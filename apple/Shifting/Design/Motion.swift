@@ -29,6 +29,8 @@ struct LayerLoop: UIViewRepresentable {
     case block(radius: CGFloat)
     /// A bar shrinks to nothing at `start` plus `duration`, from what is left of it now.
     case drain(start: Date, duration: TimeInterval)
+    /// A soft band of the colour, half as wide as the view, crosses it left to right every 2.4 s, half of that out of sight.
+    case sweep
   }
 
   let kind: Kind
@@ -48,6 +50,8 @@ struct LayerLoop: UIViewRepresentable {
 final class LoopView: UIView {
   private let icon = UIImageView()
   private let bar = UIView()
+  private let band = CAGradientLayer()
+  private var color = UIColor.clear
   private var kind: LayerLoop.Kind?
   /// The size the bar's animation was made for.
   private var laidOut = CGSize.zero
@@ -60,6 +64,12 @@ final class LoopView: UIView {
     icon.contentMode = .scaleToFill
     addSubview(icon)
     addSubview(bar)
+    band.startPoint = CGPoint(x: 0, y: 0.5)
+    band.endPoint = CGPoint(x: 1, y: 0.5)
+    band.isHidden = true
+    layer.addSublayer(band)
+    // A gradient's colours are fixed ones, so a switch to dark or light draws them again.
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: LoopView, _) in view.paintBand() }
     // The app's return from the background brings no layout, and iOS took the loop away when it left.
     NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
   }
@@ -76,8 +86,11 @@ final class LoopView: UIView {
   func show(_ kind: LayerLoop.Kind, color: UIColor) {
     icon.tintColor = color
     bar.backgroundColor = color
+    self.color = color
+    paintBand()
     guard kind != self.kind else { return }
     self.kind = kind
+    band.isHidden = kind != .sweep
     switch kind {
     case let .turn(name), let .pulse(name):
       icon.image = UIImage(named: "Design-\(name)")?.withRenderingMode(.alwaysTemplate)
@@ -87,6 +100,10 @@ final class LoopView: UIView {
     case .dot, .block, .drain:
       icon.isHidden = true
       bar.isHidden = false
+      clipsToBounds = true
+    case .sweep:
+      icon.isHidden = true
+      bar.isHidden = true
       clipsToBounds = true
     }
     laidOut = .zero
@@ -106,6 +123,12 @@ final class LoopView: UIView {
     case .drain:
       bar.layer.anchorPoint = CGPoint(x: 0, y: 0.5)
       bar.frame = bounds
+    case .sweep:
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      // Out of sight on the left until its loop moves it.
+      band.frame = CGRect(x: -bounds.width, y: 0, width: bounds.width / 2, height: bounds.height)
+      CATransaction.commit()
     case .turn, .pulse, nil:
       break
     }
@@ -132,6 +155,7 @@ final class LoopView: UIView {
   private func restart() {
     icon.layer.removeAllAnimations()
     bar.layer.removeAllAnimations()
+    band.removeAllAnimations()
     guard window != nil, bounds.width > 0, let kind else { return }
     switch kind {
     case .turn:
@@ -155,7 +179,19 @@ final class LoopView: UIView {
       drain.toValue = 0
       drain.duration = max(0.01, left * duration)
       bar.layer.add(drain, forKey: "loop")
+    case .sweep:
+      // Its middle goes from half a width before the view to half a width after it.
+      let sweep = CABasicAnimation(keyPath: "position.x")
+      sweep.fromValue = -bounds.width / 2
+      sweep.toValue = bounds.width * 1.5
+      sweep.duration = 2.4
+      band.add(Self.forever(sweep), forKey: "loop")
     }
+  }
+
+  private func paintBand() {
+    let solid = color.resolvedColor(with: traitCollection)
+    band.colors = [solid.withAlphaComponent(0).cgColor, solid.cgColor, solid.withAlphaComponent(0).cgColor]
   }
 
   private static func fade(to opacity: Float, every half: TimeInterval) -> CABasicAnimation {
@@ -171,6 +207,24 @@ final class LoopView: UIView {
   private static func forever(_ animation: CABasicAnimation) -> CABasicAnimation {
     animation.repeatCount = .infinity
     return animation
+  }
+}
+
+/// Words a light crosses while their work runs, as a running step's action and target: drawn muted, with a band of the
+/// foreground colour crossing them that Core Animation plays. With Reduce Motion they stand still in their usual colours.
+struct Sweep<Content: View>: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  var on = true
+  /// The words, all muted when `sweeping`, since the band brings the foreground colour.
+  @ViewBuilder let content: (_ sweeping: Bool) -> Content
+
+  var body: some View {
+    let sweeping = on && !reduceMotion
+    content(sweeping).overlay {
+      if sweeping {
+        LayerLoop(kind: .sweep, color: Slate.foreground).mask { content(true) }.accessibilityHidden(true)
+      }
+    }
   }
 }
 

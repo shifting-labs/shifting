@@ -19,7 +19,9 @@
   /// `--ui-task <state>` opens the task page in one of the Task Conversation design's states, drawn from the design's sample text:
   /// runPlan, planOpen, runNoPlan, waitApproval, waitQuestion, donePR, doneQuiet, review, failed, stuck, stopped, offline, long, stress.
   /// After the Mac took the question's answer given on the page, its turn running: answered.
-  /// With more steps than it shows: runSteps, failedSteps. With a send that may have run: runUnknown, runUncertain.
+  /// With more steps than it shows: runSteps, failedSteps; the newest ten of 34, two running: runTen. With a send that may have run:
+  /// runUnknown, runUncertain. An answer on its way to the agent: answerSending, answerICloud, answerReceived, answerWorking,
+  /// answerApproval.
   /// With nothing read yet: readLoading, readFailed, readOffline, readGone, and for a chat chatLoading and chatFailed.
   /// A chat after a message is sent: chatSending, chatICloud, chatSlow, chatReplying, chatNotSent, chatUnknown.
   enum TalkFixture {
@@ -70,6 +72,19 @@
 
     static var dockOpen: Bool {
       state == "planOpen"
+    }
+
+    /// The answer tapped on the page and where it is, for the answer states: Push now on a question, or Allow once on an approval.
+    static func answer(now: Date) -> (approval: Bool, delivery: TaskDelivery)? {
+      let ago = { (seconds: TimeInterval) in now.addingTimeInterval(-seconds) }
+      return switch state {
+      case "answerSending": (false, TaskDelivery(stage: .sending(iCloud: false), sentAt: ago(1)))
+      case "answerICloud": (false, TaskDelivery(stage: .inICloud, sentAt: ago(14)))
+      case "answerReceived": (false, TaskDelivery(stage: .received, sentAt: ago(20), receivedAt: ago(3)))
+      case "answerWorking": (false, TaskDelivery(stage: .working, sentAt: ago(47), receivedAt: ago(44), workingAt: ago(41)))
+      case "answerApproval": (true, TaskDelivery(stage: .working, sentAt: ago(9), receivedAt: ago(7), workingAt: ago(6)))
+      default: nil
+      }
     }
 
     static let turnIDs = (0 ..< 8).map { SampleData.id(510 + $0) }
@@ -152,6 +167,10 @@
       switch state {
       case "runPlan", "planOpen", "offline", "queuedICloud", "runUnknown", "runUncertain": return [first, second("running", ["read1", "create1", "pom", "runLive"])]
       case "runSteps": return [first, second("running", ["readme", "read1", "search1", "create1", "edit1", "pom", "run1", "runLive"])]
+      case "runTen":
+        return [first, Turn(request: benchmark, state: "running",
+                            steps: ["read1", "search1", "edit1", "run1", "readme", "searchCI", "edit2", "fetch1", "subLive", "runLive"], stepCount: 34)]
+      case "answerSending", "answerICloud", "answerReceived", "answerWorking", "answerApproval": return [first, second("running", [])]
       case "failedSteps": return [first, Turn(request: benchmark, state: "failed", steps: ["readme", "read1", "search1", "create1", "edit1", "pom", "run1", "runFail"],
                                               answer: "The build stops in checkstyle before any test runs.", seconds: 311)]
       case "waitApproval": return [first, second("running", ["read1", "create1", "pom", "runWait"])]
@@ -219,7 +238,8 @@
       if state == "long" {
         json = before == nil ? Array(json.suffix(4)) : Array(json.prefix(json.count - 4))
       }
-      return ["version": 1, "generatedAt": SampleData.ms(now), "workspaceID": workspace, "taskID": taskID, "turns": json,
+      // The ten newest steps came 12 s ago, as their Updated line says.
+      return ["version": 1, "generatedAt": SampleData.ms(state == "runTen" ? now.addingTimeInterval(-12) : now), "workspaceID": workspace, "taskID": taskID, "turns": json,
               "earlier": state == "long" && before == nil, "truncated": false]
     }
 

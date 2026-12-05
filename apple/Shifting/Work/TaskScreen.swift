@@ -31,6 +31,8 @@ struct TaskScreen: View {
   @State private var closed: Set<UUID> = []
   /// How tall the banner, dock and composer float over the page's end.
   @State private var chrome: CGFloat = 98
+  /// The running step's own row shows above the dock and composer.
+  @State private var liveSeen = true
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
@@ -38,7 +40,12 @@ struct TaskScreen: View {
     if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == route.taskID }) ?? route.task {
       let page = TaskPage(task: task, feed: feed, sync: sync, memory: memory, earlier: earlier)
       let items = items(page, task: task, mac: mac)
-      let bottom = ConversationColumn.end(chrome: chrome, dock: page.plan != nil,
+      // The dock's step line times the newest running step while that step's row is out of sight. An older Mac's step may have no
+      // row here, and then the line stays.
+      let listed = page.liveStep.map { step in items.contains { $0.id == step.id } } ?? false
+      let away = listed && !liveSeen
+      let dockStep = page.running && page.offline == nil && (away || !listed) ? page.liveStep : nil
+      let bottom = ConversationColumn.end(chrome: chrome, dock: page.plan != nil || (dockStep != nil && !listed),
                                           banner: page.failed.contains { !closed.contains($0.id) } || Self.fixtureFailed(store) != nil)
       ScrollViewReader { scroller in
         ScrollView {
@@ -46,7 +53,8 @@ struct TaskScreen: View {
             if let gap = page.gap {
               PageGapView(gap: gap, mac: mac, addresses: page.addresses, gone: Self.gone(mac))
             }
-            ConversationColumn(items: items, dimmed: page.offline != nil, viewChanges: { viewChanges(item: $0, page: page, task: task) }, bottom: bottom)
+            ConversationColumn(items: items, dimmed: page.offline != nil, viewChanges: { viewChanges(item: $0, page: page, task: task) }, bottom: bottom,
+                               watch: listed ? page.liveStep.map { step in (id: step.id, covered: chrome, seen: { liveSeen = $0 }) } : nil)
           }
           .padding(.horizontal, 16).padding(.top, 8)
         }
@@ -66,8 +74,8 @@ struct TaskScreen: View {
           } else if let failed = Self.fixtureFailed(store) {
             banner(failed.state, reason: failed.reason, mac: mac) {} dismiss: {}
           }
-          if let plan = page.plan {
-            LiveDock(plan: plan, open: Self.fixtureDockOpen(store))
+          if page.plan != nil || dockStep != nil {
+            LiveDock(plan: page.plan, step: dockStep, stuck: page.stuck != nil, open: Self.fixtureDockOpen(store))
               .padding(.horizontal, 12).padding(.bottom, 8)
           }
           TaskComposer(task: task, mac: mac, run: page.run, prompts: (running: String(localized: "Running · type to steer"), idle: String(localized: "Message the task")),
@@ -77,7 +85,12 @@ struct TaskScreen: View {
         .padding(.top, 14)
         .background(LinearGradient(stops: [.init(color: Slate.background, location: 0.64), .init(color: Slate.background.opacity(0), location: 1)],
                                    startPoint: .bottom, endPoint: .top))
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chrome = $0 }
+        // As it stands with the live row in sight: the step line that comes and goes as you scroll must not move the page's end.
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+          if !away {
+            chrome = height
+          }
+        }
       }
       .background(Slate.background)
       .toolbar(.hidden, for: .navigationBar)
@@ -118,7 +131,15 @@ struct TaskScreen: View {
     for (index, piece) in page.pieces.enumerated() {
       switch piece {
       case let .bubble(text, generated): items.append(.bubble(id: "bubble-\(index)", text: text, generated: generated))
-      case let .steps(turnID, steps): items += steps.map { .step(page.row($0, turnID: turnID)) }
+      case let .steps(turnID, steps):
+        let turn = page.turns.first { $0.turnID == turnID }
+        if let turn, turn.stepCount > steps.count {
+          items.append(.earlierSteps(id: "earlier-\(turnID)", count: turn.stepCount - steps.count))
+        }
+        items += steps.map { .step(page.row($0, turnID: turnID)) }
+        if turn?.state == .running, let at = page.stepsAt {
+          items.append(.updated(id: "updated-\(turnID)", at: at))
+        }
       case let .summary(turnID, text, tone): items.append(.summary(id: "summary-\(turnID)", text: text, tone: tone))
       case let .reply(turnID, markdown): items.append(.reply(id: "reply-\(turnID)", markdown: markdown))
       case let .meta(turnID, text):
@@ -174,7 +195,13 @@ struct TaskScreen: View {
       items.append(.card(id: card.id, AnyView(AssistantCard(item: card, actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell,
                                                                                              memory: memory, inPlace: true)))))
     } else if let answer = memory.answer, answer.inPlace, answer.mac == task.macID {
-      items.append(.card(id: "answered-\(answer.key)", AnyView(AnsweredReceipt(taskID: task.id, macID: task.macID, untilSent: true))))
+      items.append(.card(id: "answered-\(answer.key)", AnyView(AnsweredReceipt(taskID: task.id, macID: task.macID, delivery: page.delivery))))
+    } else if let fixture = Self.fixtureAnswer(store) {
+      items.append(.card(id: "answered-fixture", AnyView(AnswerCard(icon: fixture.approval ? "shield-check" : "check",
+                                                                    title: "\(fixture.approval ? "Allow once" : "Push now") · \(Feed.clock(fixture.delivery.sentAt))",
+                                                                    detail: fixture.approval ? "Approval · owner/repo#58" : "Question · owner/repo#58",
+                                                                    delivery: fixture.delivery, macName: mac.name,
+                                                                    cancel: fixture.delivery.stage.rank < TaskDelivery.Stage.received.rank ? {} : nil))))
     }
     return items
   }
@@ -290,6 +317,14 @@ struct TaskScreen: View {
     #endif
   }
 
+  private static func fixtureAnswer(_ store: AppStore) -> (approval: Bool, delivery: TaskDelivery)? {
+    #if DEBUG
+      store.isPreview ? TalkFixture.answer(now: .now) : nil
+    #else
+      nil
+    #endif
+  }
+
   private static func fixtureDockOpen(_ store: AppStore) -> Bool {
     #if DEBUG
       store.isPreview && TalkFixture.dockOpen
@@ -322,6 +357,8 @@ struct TaskPage {
   let failed: [OutboxEntry]
   /// Where the answer tapped on this page is on its way to the agent, until a step after it shows.
   let delivery: TaskDelivery?
+  /// When the Mac made the newest turns' read, by its clock, which a running turn's rows say.
+  let stepsAt: Date?
   /// When its Mac went offline.
   let offline: Date?
   let feedShowsMacs: Bool
@@ -334,14 +371,19 @@ struct TaskPage {
     let workspace = task.workspaceID
     var pages: [ReadTaskTurns] = []
     var waiting = false
+    var stepsAt: Date?
     for before in [nil] + earlier.map(Optional.some) {
       guard let workspace else { break }
       if case let .taskTurns(page) = sync.reads.state(.taskTurns(workspaceID: workspace, taskID: task.id, before: before), macID: task.macID).data {
         pages.append(page)
+        if before == nil {
+          stepsAt = Date(milliseconds: page.generatedAt)
+        }
       } else if before != nil {
         waiting = true
       }
     }
+    self.stepsAt = stepsAt
     var seen = Set<String>()
     turns = pages.flatMap(\.turns).filter { seen.insert($0.turnID).inserted }.sorted { $0.startedAt < $1.startedAt }
     // The oldest page asked for says whether more come before it.
@@ -432,6 +474,17 @@ struct TaskPage {
     return plan
   }
 
+  /// The running turn's newest step, which the dock times while its row is out of sight.
+  var liveStep: StepRowModel? {
+    guard let turn = turns.last(where: { $0.state == .running }), let step = turn.steps.last(where: { $0.state == .running }) ?? turn.steps.last else {
+      return detail?.currentTurn?.activity?.first.map { step in
+        row(ReadTaskStepRow(id: 1, kind: step.rowKind, tool: nil, target: step.target, state: step.state.rowState, at: step.at, durationMs: nil, added: nil, removed: nil),
+            turnID: detail?.currentTurn?.turnID ?? "")
+      }
+    }
+    return row(step, turnID: turn.turnID)
+  }
+
   func row(_ step: ReadTaskStepRow, turnID: String) -> StepRowModel {
     let live = turns.last { $0.state == .running }?.steps.last { $0.state == .running }
     return StepRowModel(id: "\(turnID)/\(step.id)", kind: step.kind, tool: step.tool, target: step.target, state: step.state, still: offline != nil,
@@ -484,6 +537,17 @@ struct TaskDelivery: Equatable {
     case received
     /// The agent has it, and no step after it has reached this iPhone yet.
     case working
+
+    /// Its place on the way; the page never shows an earlier one after a later.
+    var rank: Int {
+      switch self {
+      case .onPhone: 0
+      case .sending: 1
+      case .inICloud: 2
+      case .received: 3
+      case .working: 4
+      }
+    }
   }
 
   let stage: Stage
@@ -492,6 +556,13 @@ struct TaskDelivery: Equatable {
   /// When the Mac had it, and when it handed it to the agent, by the Mac's clock.
   let receivedAt: Date?
   let workingAt: Date?
+
+  init(stage: Stage, sentAt: Date, receivedAt: Date? = nil, workingAt: Date? = nil) {
+    self.stage = stage
+    self.sentAt = sentAt
+    self.receivedAt = receivedAt
+    self.workingAt = workingAt
+  }
 
   /// Nil once it failed, which the page's banner says; once a step after it, or the end of its turn, has reached this iPhone; and
   /// ten minutes after the tap, as for a failed send's banner.

@@ -125,15 +125,16 @@ struct StepRowModel: Identifiable, Equatable {
     }
   }
 
-  /// A file is named by its file, not its path.
+  /// What the row names: a tool's own line without its verb, else the target.
   var shownTarget: String {
-    if let line {
-      return line.rest
-    }
-    return switch kind {
-    case .edit, .create, .delete, .rename, .read: (target as NSString).lastPathComponent.isEmpty ? target : (target as NSString).lastPathComponent
-    default: target
-    }
+    line?.rest ?? target
+  }
+
+  /// The file a file step names, which its path shortens to when the whole path doesn't fit.
+  var file: String? {
+    guard line == nil, [.edit, .create, .delete, .rename, .read].contains(kind) else { return nil }
+    let name = (target as NSString).lastPathComponent
+    return name.isEmpty ? nil : name
   }
 
   var live: Bool {
@@ -141,36 +142,77 @@ struct StepRowModel: Identifiable, Equatable {
   }
 }
 
-/// One step: icon, verb, monospace target, the lines it changed, then its state.
+/// One step: icon, verb, monospace target, the lines it changed, then its state. A running step keeps its own icon, fading, and a
+/// light crosses its words; when it finishes only the icon's motion, the time and the fill change, in place.
 struct StepRow: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let step: StepRowModel
 
   var body: some View {
-    HStack(spacing: 8) {
-      Group {
-        if step.state == .running, !step.stuck, !step.still {
-          Spinner(size: 16, color: iconColor)
-        } else {
-          DesignIcon(step.icon, size: 16)
+    let running = step.state == .running && !step.stuck && !step.still
+    Group {
+      if typeSize.isAccessibilitySize {
+        // The target takes a line of its own; the action, the lines it changed and the time keep the first.
+        VStack(alignment: .leading, spacing: 0) {
+          HStack(spacing: 8) {
+            mark(running)
+            Sweep(on: running) { verb($0) }
+            counts
+            Spacer(minLength: 0)
+            StepTrailing(step: step)
+          }
+          Sweep(on: running) { target($0) }.padding(.leading, 26)
+        }
+      } else {
+        HStack(spacing: 8) {
+          mark(running)
+          // One band crosses the action and the target together.
+          Sweep(on: running) { sweeping in
+            HStack(spacing: 8) {
+              verb(sweeping)
+              target(sweeping).layoutPriority(-1)
+            }
+          }
+          .layoutPriority(-1)
+          counts
+          Spacer(minLength: 0)
+          StepTrailing(step: step)
         }
       }
-      .foregroundStyle(iconColor).frame(width: 18)
-      Text(step.verb).slateText(.ui).foregroundStyle(step.kind == .retry ? Slate.mutedForeground : Slate.foreground).fixedSize()
-      Text(verbatim: step.shownTarget)
-        .slateText(step.kind == .retry ? .caption.weight(.regular) : .diff).foregroundStyle(Slate.mutedForeground)
-        .lineLimit(1).truncationMode(.tail).layoutPriority(-1)
-      if let added = step.added {
-        Counts(added: added, removed: step.removed ?? 0)
-      }
-      Spacer(minLength: 0)
-      StepTrailing(step: step)
     }
     .padding(.horizontal, 8).padding(.vertical, 4).frame(minHeight: 44)
     .background(step.live ? Slate.muted.opacity(0.7) : .clear, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
     .padding(.horizontal, -8)
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: step.state)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(label)
     .accessibilityAddTraits(.isStaticText)
+  }
+
+  private func mark(_ running: Bool) -> some View {
+    Group {
+      if running {
+        Pulse(size: 16, icon: step.icon, color: iconColor)
+      } else {
+        DesignIcon(step.icon, size: 16)
+      }
+    }
+    .foregroundStyle(iconColor).frame(width: 18)
+  }
+
+  private func verb(_ sweeping: Bool) -> some View {
+    Text(step.verb).slateText(.ui).foregroundStyle(step.kind == .retry || sweeping ? Slate.mutedForeground : Slate.foreground).fixedSize()
+  }
+
+  private func target(_: Bool) -> some View {
+    StepTarget(step: step).slateText(step.kind == .retry ? .caption.weight(.regular) : .diff).foregroundStyle(Slate.mutedForeground)
+  }
+
+  @ViewBuilder private var counts: some View {
+    if let added = step.added {
+      Counts(added: added, removed: step.removed ?? 0)
+    }
   }
 
   private var iconColor: Color {
@@ -207,9 +249,10 @@ private struct StepTrailing: View {
     }
   }
 
+  /// In a slot of its own width, so the words before it stay put as it changes.
   @ViewBuilder private func trailing(_ text: String?) -> some View {
     if let text {
-      Text(text).slateCaption().monospacedDigit().foregroundStyle(color).fixedSize()
+      Text(text).slateCaption().monospacedDigit().foregroundStyle(color).fixedSize().frame(minWidth: 40, alignment: .trailing)
     }
   }
 
@@ -227,8 +270,56 @@ private struct StepTrailing: View {
     case .failed: String(localized: "Failed")
     case .rejected: String(localized: "Rejected")
     case .waiting: String(localized: "Needs you")
-    case .done: [.run, .subagent].contains(step.kind) ? step.duration.map(Talk.duration) : nil
+    // A step that changed lines shows those instead.
+    case .done: step.added == nil && step.kind != .retry ? step.duration.map(Talk.stepDuration) : nil
     }
+  }
+}
+
+/// A step's target on one line: a path whole when it fits, else its file after "…/", else the file cut in the middle; anything
+/// else cut at its end.
+struct StepTarget: View {
+  let step: StepRowModel
+
+  var body: some View {
+    if let file = step.file {
+      ViewThatFits(in: .horizontal) {
+        Text(verbatim: step.target)
+        if file != step.target {
+          Text(verbatim: "…/\(file)")
+        }
+        Text(verbatim: file).truncationMode(.middle)
+      }
+      .lineLimit(1)
+    } else {
+      Text(verbatim: step.shownTarget).lineLimit(1).truncationMode(.tail)
+    }
+  }
+}
+
+/// "24 earlier steps" above a turn's newest rows: a count, with nothing to open.
+struct EarlierSteps: View {
+  let count: Int
+
+  var body: some View {
+    HStack(spacing: 8) {
+      DesignIcon("history", size: 14).frame(width: 18)
+      Text(count == 1 ? String(localized: "1 earlier step") : String(localized: "\(count) earlier steps"))
+    }
+    .slateCaption().frame(minHeight: 32)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// "Updated 12 s ago" under a running turn's rows: when the Mac last sent them, as their clocks tick between sends.
+struct StepsUpdated: View {
+  let at: Date
+
+  var body: some View {
+    Clock(from: at) { now in
+      Text(Talk.updated(now.timeIntervalSince(at))).slateCaption().monospacedDigit()
+    }
+    .padding(.leading, 26).padding(.top, 4)
   }
 }
 
@@ -431,6 +522,20 @@ extension Talk {
       return String(localized: "\(value / 60) min \(String(format: "%02d", value % 60)) s")
     }
     return String(localized: "\(value / 3600) h \(value / 60 % 60) min")
+  }
+
+  /// "0.4 s", "8 s", "41 s", "1 min 04 s": how long a step took, to a tenth under ten seconds.
+  nonisolated static func stepDuration(_ seconds: TimeInterval) -> String {
+    seconds < 9.95 ? String(localized: "\(max(0, seconds).formatted(.number.precision(.fractionLength(0 ... 1)))) s") : duration(seconds)
+  }
+
+  /// "Updated just now", "Updated 12 s ago", "Updated 3 min ago": how old the newest steps are.
+  nonisolated static func updated(_ seconds: TimeInterval) -> String {
+    let value = max(0, Int(seconds))
+    if value < 5 {
+      return String(localized: "Updated just now")
+    }
+    return value < 60 ? String(localized: "Updated \(value) s ago") : String(localized: "Updated \(value / 60) min ago")
   }
 
   /// "48 s", "12 min", "2 h 10 min": how long a task has run, for its header.

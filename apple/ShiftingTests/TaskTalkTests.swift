@@ -151,6 +151,13 @@ struct TaskTalkTests {
     #expect(Talk.span(48) == "48 s")
     #expect(Talk.span(720) == "12 min")
     #expect(Talk.span(7800) == "2 h 10 min")
+    // A step's own length, to a tenth under ten seconds; and how old the newest rows are.
+    #expect(Talk.stepDuration(0.4) == "0.4 s")
+    #expect(Talk.stepDuration(1) == "1 s")
+    #expect(Talk.stepDuration(41) == "41 s")
+    #expect(Talk.updated(3) == "Updated just now")
+    #expect(Talk.updated(12) == "Updated 12 s ago")
+    #expect(Talk.updated(75) == "Updated 1 min ago")
   }
 
   private func step(_ id: Int, _ kind: String, state: String = "done", added: Int? = nil, removed: Int? = nil) -> [String: Any] {

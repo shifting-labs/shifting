@@ -13,57 +13,90 @@
  */
 import SwiftUI
 
-/// While a task runs with a plan: the plan's progress, in a bar floating above the composer. A tap opens the plan in place. The
-/// step it is on shows once, as the newest row of the conversation.
+/// While a task runs: its plan's progress and the step it is on with its timer, in a bar floating above the composer. A tap opens
+/// the plan in place. The step's line shows only while its own row is out of sight, so the dock never repeats a row you can see.
 struct LiveDock: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  let plan: [ReadTaskPlanStep]
+  /// Done and total steps of the plan, and the one in progress; nil without a plan.
+  let plan: [ReadTaskPlanStep]?
+  /// The step it is on, when its line shows.
+  let step: StepRowModel?
+  let stuck: Bool
   @State private var open: Bool
 
-  init(plan: [ReadTaskPlanStep], open: Bool = false) {
+  init(plan: [ReadTaskPlanStep]?, step: StepRowModel?, stuck: Bool, open: Bool = false) {
     self.plan = plan
+    self.step = step
+    self.stuck = stuck
     _open = State(initialValue: open)
   }
 
   var body: some View {
-    let done = plan.count { $0.state == .completed }
-    let total = plan.count
-    let now = plan.first { $0.state == .inProgress }
-    let step = String(localized: "Step \(min(total, done + 1)) of \(total)")
+    let done = plan?.count { $0.state == .completed } ?? 0
+    let total = plan?.count ?? 0
+    let now = plan?.first { $0.state == .inProgress }
     let shape = RoundedRectangle(cornerRadius: Slate.cardRadius)
     Button {
+      guard plan != nil else { return }
       withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { open.toggle() }
     } label: {
       VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 8) {
-          Text(verbatim: "\(min(total, done + (now == nil ? 0 : 1)))/\(total)").slateText(.ui).monospacedDigit().foregroundStyle(Slate.foreground).fixedSize()
-          if let now {
-            Text("Now: \(now.text)").slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
-          }
-          Spacer(minLength: 0)
-          DesignIcon("chevron-up", size: 14).foregroundStyle(Slate.mutedForeground).rotationEffect(.degrees(open ? 180 : 0))
-        }
-        GeometryReader { geometry in
-          Capsule().fill(Slate.muted)
-            .overlay(alignment: .leading) {
-              Capsule().fill(Slate.primary).frame(width: geometry.size.width * max(0, Double(done) + (now == nil ? 0 : 0.5)) / Double(total))
-            }
-        }
-        .frame(height: 4)
-        if open {
-          VStack(alignment: .leading, spacing: 0) {
-            ForEach(plan.indices, id: \.self) { index in
-              let item = plan[index]
-              HStack(spacing: 8) {
-                DesignIcon(item.state == .completed ? "circle-check" : item.state == .inProgress ? "circle-dot" : "circle", size: 16)
-                  .foregroundStyle(item.state == .completed ? Slate.successText : item.state == .inProgress ? Slate.infoText : Slate.mutedForeground)
-                Text(item.text).foregroundStyle(item.state == .pending ? Slate.mutedForeground : Slate.foreground).lineLimit(1)
+        if let plan, total > 0 {
+          VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+              Text(verbatim: "\(min(total, done + (now == nil ? 0 : 1)))/\(total)").slateText(.ui).monospacedDigit().foregroundStyle(Slate.foreground).fixedSize()
+              if let now {
+                Text("Now: \(now.text)").slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
               }
-              .slateText(.muted).frame(minHeight: 32)
-              .accessibilityElement(children: .combine)
-              .accessibilityValue(item.state.label)
+              Spacer(minLength: 0)
+              DesignIcon("chevron-up", size: 14).foregroundStyle(Slate.mutedForeground).rotationEffect(.degrees(open ? 180 : 0))
+            }
+            GeometryReader { geometry in
+              Capsule().fill(Slate.muted)
+                .overlay(alignment: .leading) {
+                  Capsule().fill(Slate.primary).frame(width: geometry.size.width * max(0, Double(done) + (now == nil ? 0 : 0.5)) / Double(total))
+                }
+            }
+            .frame(height: 4)
+          }
+          if open {
+            VStack(alignment: .leading, spacing: 0) {
+              ForEach(plan.indices, id: \.self) { index in
+                let item = plan[index]
+                HStack(spacing: 8) {
+                  DesignIcon(item.state == .completed ? "circle-check" : item.state == .inProgress ? "circle-dot" : "circle", size: 16)
+                    .foregroundStyle(item.state == .completed ? Slate.successText : item.state == .inProgress ? Slate.infoText : Slate.mutedForeground)
+                  Text(item.text).foregroundStyle(item.state == .pending ? Slate.mutedForeground : Slate.foreground).lineLimit(1)
+                }
+                .slateText(.muted).frame(minHeight: 32)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(item.state.label)
+              }
             }
           }
+        }
+        if let step {
+          HStack(spacing: 8) {
+            Group {
+              if stuck {
+                DesignIcon("hourglass", size: 16).foregroundStyle(Slate.warningText)
+              } else {
+                Pulse(size: 16, icon: step.icon, color: Slate.mutedForeground)
+              }
+            }
+            Sweep(on: !stuck) { sweeping in
+              HStack(spacing: 8) {
+                Text(step.verb).slateText(.ui).foregroundStyle(sweeping ? Slate.mutedForeground : Slate.foreground).fixedSize()
+                StepTarget(step: step).slateText(.diff).foregroundStyle(Slate.mutedForeground)
+              }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Clock(from: step.startedAt) { date in
+              Text(Talk.timer(date.timeIntervalSince(step.startedAt))).slateCaption().monospacedDigit().foregroundStyle(stuck ? Slate.warningText : Slate.mutedForeground)
+            }
+            .fixedSize()
+          }
+          .frame(minHeight: 20)
         }
       }
       .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
@@ -72,9 +105,18 @@ struct LiveDock: View {
       .contentShape(shape)
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(now.map { "\(step), \($0.text)" } ?? step)
+    .accessibilityLabel(dockLabel(done: done, total: total))
     // The open plan reads as the button's value, each step with its state.
-    .accessibilityValue(open ? plan.map { "\($0.text), \($0.state.label)" }.joined(separator: "; ") : "")
+    .accessibilityValue(open ? (plan ?? []).map { "\($0.text), \($0.state.label)" }.joined(separator: "; ") : "")
+  }
+}
+
+extension LiveDock {
+  private func dockLabel(done: Int, total: Int) -> String {
+    let doing = step.map { "\($0.verb) \($0.target)" }
+    guard plan != nil else { return doing ?? "" }
+    let at = String(localized: "Step \(min(total, done + 1)) of \(total)")
+    return doing.map { "\(at), \($0)" } ?? at
   }
 }
 

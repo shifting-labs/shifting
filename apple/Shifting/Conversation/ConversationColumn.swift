@@ -19,6 +19,10 @@ enum TalkItem: Identifiable {
   case bubble(id: String, text: String, generated: String?)
   case queued(id: String, text: String, status: String, icon: String = "clock", sendNow: (() -> Void)?, undo: () -> Void)
   case step(StepRowModel)
+  /// How many of a turn's steps come before its newest rows.
+  case earlierSteps(id: String, count: Int)
+  /// When a running turn's rows last came from its Mac.
+  case updated(id: String, at: Date)
   case summary(id: String, text: String, tone: TalkPiece.Tone)
   case reply(id: String, markdown: String)
   /// A task turn's line is `plain`; a chat's keeps its chevron.
@@ -40,7 +44,7 @@ enum TalkItem: Identifiable {
     case .progress: "progress"
     case let .failed(id, _, _, _): id
     case let .bubble(id, _, _), let .queued(id, _, _, _, _, _), let .summary(id, _, _), let .reply(id, _), let .meta(id, _, _, _, _), let .files(id, _, _),
-         let .pullRequest(id, _, _, _, _, _), let .quiet(id, _, _), let .card(id, _), let .caption(id, _): id
+         let .pullRequest(id, _, _, _, _, _), let .quiet(id, _, _), let .card(id, _), let .caption(id, _), let .earlierSteps(id, _), let .updated(id, _): id
     case let .step(step): step.id
     }
   }
@@ -57,11 +61,12 @@ enum TalkItem: Identifiable {
       return 26
     case .queued: return 12
     case .failed, .progress: return 8
-    case .step:
+    case .step, .updated:
       switch previous {
-      case .step, .summary: return 0
+      case .step, .summary, .earlierSteps: return 0
       default: return 8
       }
+    case .earlierSteps: return 8
     case .summary, .files, .pullRequest: return 8
     case .reply: return 10
     case .meta, .quiet: return 2
@@ -79,6 +84,8 @@ struct ConversationColumn: View {
   var viewChanges: ((_ item: String) -> Void)?
   /// The space after the last item, for what floats over the page's end.
   var bottom: CGFloat = 0
+  /// An item to watch, and what to tell whether it shows above the `covered` points that float over the page's end.
+  var watch: (id: String, covered: CGFloat, seen: (Bool) -> Void)?
   @Environment(Overlays.self) private var overlays
 
   var body: some View {
@@ -94,6 +101,7 @@ struct ConversationColumn: View {
         view(item)
           .padding(.top, item.gap(after: index == 0 ? nil : items[index - 1]))
           .opacity(away ? 0.5 : 1).grayscale(away ? 1 : 0)
+          .modifier(Watched(watch: watch?.id == item.id ? watch : nil))
           .id(item.id)
       }
       Color.clear.frame(height: bottom).id(Self.end)
@@ -118,6 +126,8 @@ struct ConversationColumn: View {
     case let .bubble(_, text, generated): RequestBubble(text: text, generated: generated)
     case let .queued(_, text, status, icon, sendNow, undo): QueuedBubble(text: text, status: status, icon: icon, sendNow: sendNow, undo: undo)
     case let .step(step): StepRow(step: step)
+    case let .earlierSteps(_, count): EarlierSteps(count: count)
+    case let .updated(_, at): StepsUpdated(at: at)
     case let .summary(_, text, tone): TurnSummary(text: text, tone: tone)
     case let .reply(_, markdown): ReplyText(markdown: markdown)
     case let .meta(_, text, copy, plain, more):
@@ -132,6 +142,23 @@ struct ConversationColumn: View {
     case let .progress(line, mac, address): ChatLineRow(line: line, mac: mac, address: address)
     case let .card(_, card): card
     case let .caption(_, text): Text(text).slateText(.caption).foregroundStyle(Slate.mutedForeground).padding(.horizontal, 2)
+    }
+  }
+}
+
+/// Tells whether an item's middle shows between the scroll view's top and what floats over its end.
+private struct Watched: ViewModifier {
+  let watch: (id: String, covered: CGFloat, seen: (Bool) -> Void)?
+
+  func body(content: Content) -> some View {
+    if let watch {
+      content.onGeometryChange(for: Bool.self) { proxy in
+        guard let shown = proxy.bounds(of: .scrollView) else { return true }
+        let middle = proxy.size.height / 2
+        return middle > shown.minY && middle < shown.maxY - watch.covered
+      } action: { watch.seen($0) }
+    } else {
+      content
     }
   }
 }

@@ -54,6 +54,20 @@ struct RequestPresentationTests {
     #expect(try stage(f.entry(), turns: f.turns(stepAt: handed - 1, endedAt: handed)) == nil)
     #expect(try stage(f.entry(status: .rejected)) == nil)
     #expect(try TaskDelivery(f.entry(status: .accepted), linked: true, turns: [], now: f.now.addingTimeInterval(600)) == nil)
+    // Its card: Cancel until its Mac has it; a tap not saved yet already reads as sending; its card comes back once it waits or failed.
+    let received = TaskDelivery(stage: .received, sentAt: f.now, receivedAt: f.now.addingTimeInterval(3))
+    #expect(AnsweredReceipt.shown(.sending(option: "push"), delivery: TaskDelivery(stage: .inICloud, sentAt: f.now))?.cancellable == true)
+    #expect(AnsweredReceipt.shown(.sending(option: "push"), delivery: received)?.cancellable == false)
+    #expect(AnsweredReceipt.shown(.sending(option: "push"), delivery: nil)?.delivery?.stage == .sending(iCloud: false))
+    #expect(AnsweredReceipt.shown(.sent(option: "push", at: f.now), delivery: received)?.cancellable == false)
+    #expect(AnsweredReceipt.shown(.sent(option: "push", at: f.now), delivery: nil) == nil)
+    #expect(AnsweredReceipt.shown(.queued(option: "push"), delivery: received) == nil)
+    #expect(AnsweredReceipt.shown(.failed(option: "push", message: nil), delivery: received) == nil)
+    #expect(AnswerCard.words(.inICloud, macName: "Studio Mac", away: false) == "In iCloud · waiting for Studio Mac")
+    #expect(AnswerCard.words(.onPhone, macName: "Studio Mac", away: true) == "Waiting on this iPhone · sends when Studio Mac is back")
+    #expect(AnswerCard.times(received, macName: "Studio Mac").map(\.0) == ["Sent from this iPhone", "Studio Mac had it"])
+    #expect(AnswerCard.times(received, macName: "Studio Mac").last?.1 == "+3 s")
+    #expect([TaskDelivery.Stage.onPhone, .sending(iCloud: true), .inICloud, .received, .working].map(\.rank) == [0, 1, 2, 3, 4])
   }
 }
 

@@ -17,7 +17,8 @@ import XCTest
 /// text. With `SHIFTING_TASK_CAPTURE` set to a folder, each is saved there, with its texts' frames, for comparing with the design.
 final class TaskDesignTests: XCTestCase {
   private let states = ["runPlan", "planOpen", "runNoPlan", "waitApproval", "waitQuestion", "donePR", "doneQuiet", "review", "failed", "stuck", "stopped",
-                        "offline", "long", "stress", "chat", "steps", "changes"]
+                        "offline", "long", "stress", "chat", "steps", "changes", "runTen", "answerSending", "answerICloud", "answerReceived",
+                        "answerWorking", "answerApproval"]
 
   @MainActor
   func testEveryStateInLightAndDark() {
@@ -211,7 +212,7 @@ final class TaskDesignTests: XCTestCase {
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "value CONTAINS %@", "Report the timings, Pending")).firstMatch.waitForExistence(timeout: 5))
   }
 
-  /// The step a running turn is on shows once, as its newest row; the dock over the composer carries only the plan.
+  /// The step a running turn is on shows once, as its newest row; the dock over the composer leaves it out while that row shows.
   @MainActor
   func testTheRunningStepShowsOnce() {
     for (state, live) in [("runNoPlan", "Compare CI and local JVM flags"), ("runPlan", "./mvnw test -pl :catalog")] {
@@ -230,6 +231,34 @@ final class TaskDesignTests: XCTestCase {
     let shown = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Cap at 16"))
     XCTAssertTrue(shown.firstMatch.waitForExistence(timeout: 10))
     XCTAssertEqual(shown.count, 1)
+  }
+
+  /// The newest ten of 34 steps say how many came before and when they came; the dock repeats the running step only once its row is
+  /// out of sight. An answer says where it is, with Cancel until its Mac has it, and its times on a tap.
+  @MainActor
+  func testStepsAndAnAnswerSayWhatIsHappening() {
+    var app = launch(["--ui-task", "runTen"], dark: false)
+    XCTAssertTrue(app.staticTexts["24 earlier steps"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Updated ")).firstMatch.exists)
+    let dock = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Run ./mvnw test")).firstMatch
+    XCTAssertFalse(dock.exists)
+    let row = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Run, ./mvnw test -pl :catalog, 0:")).firstMatch
+    for _ in 0 ..< 5 where row.isHittable {
+      app.swipeDown()
+    }
+    XCTAssertTrue(dock.waitForExistence(timeout: 5))
+    app.terminate()
+    for (state, words, cancel) in [("answerICloud", "In iCloud · waiting for Studio Mac", true), ("answerReceived", "Studio Mac has it", false),
+                                   ("answerWorking", "Agent is on it", false)]
+    {
+      app = launch(["--ui-task", state], dark: false)
+      let status = app.buttons[words]
+      XCTAssertTrue(status.waitForExistence(timeout: 10), state)
+      XCTAssertEqual(app.buttons["Cancel"].exists, cancel, state)
+      status.tap()
+      XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Sent from this iPhone")).firstMatch.waitForExistence(timeout: 5), state)
+      app.terminate()
+    }
   }
 
   private func launch(_ arguments: [String], dark: Bool) -> XCUIApplication {

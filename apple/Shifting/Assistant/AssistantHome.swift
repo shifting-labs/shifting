@@ -518,18 +518,20 @@ private struct FirstRun: View {
   }
 }
 
-/// The running tile's activity mark, fading in and out, as Core Animation plays it; still with Reduce Motion.
+/// An icon fading in and out, as Core Animation plays it; still with Reduce Motion. The running tile's activity mark, and a running
+/// step's own icon.
 struct Pulse: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @ScaledMetric private var scale: CGFloat = 1
   var size: CGFloat = 16
+  var icon = "activity"
   let color: Color
 
   var body: some View {
     if reduceMotion {
-      DesignIcon("activity", size: size).foregroundStyle(color)
+      DesignIcon(icon, size: size).foregroundStyle(color)
     } else {
-      LayerLoop(kind: .pulse(icon: "activity"), color: color).frame(width: size * min(scale, 1.6), height: size * min(scale, 1.6)).accessibilityHidden(true)
+      LayerLoop(kind: .pulse(icon: icon), color: color).frame(width: size * min(scale, 1.6), height: size * min(scale, 1.6)).accessibilityHidden(true)
     }
   }
 }

@@ -60,6 +60,7 @@ final class MotionTests: XCTestCase {
     let moving: [(String, AnyView)] = [
       ("spinner", AnyView(Spinner(size: 16, color: Slate.mutedForeground))),
       ("pulse", AnyView(Pulse(size: 16, color: Slate.warning))),
+      ("sweep", AnyView(Sweep { _ in Text(verbatim: "Run ./gradlew test") })),
       ("dot", AnyView(PulsingDot(color: Slate.warning))),
       ("running row", AnyView(RunningRow(row: row) {})),
       ("hold bar", AnyView(DrainBar(start: .now, duration: 10, color: Slate.info))),

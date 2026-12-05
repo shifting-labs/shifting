@@ -583,8 +583,9 @@ struct TaskDecisionCard: View {
   }
 }
 
-/// In a conversation, a card answered there stays as its receipt: Sending with Cancel, then the answer and its time, with Undo when
-/// it can be undone. A queued or failed answer brings its card back, which shows its own receipt.
+/// In a conversation, a card answered there stays as its receipt. On a task's page that is the answer and its time with a row
+/// that says where it is on its way to the agent, and Cancel while it can still be taken back; a chat shows Sending with Cancel
+/// until its Mac has it. A queued or failed answer brings its card back, which shows its own receipt.
 struct AnsweredReceipt: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
@@ -595,22 +596,47 @@ struct AnsweredReceipt: View {
   let macID: UUID
   /// Until its Mac has it; then the Mac's own receipt in the conversation takes over.
   var untilSent = false
+  /// Where the answer is, on a task's page.
+  var delivery: TaskDelivery?
 
   var body: some View {
     if let answer = memory.answer, answer.inPlace, answer.mac == macID, let kept = memory.kept[answer.key],
        (kept.card.taskID ?? kept.card.subject.taskID) == taskID
     {
+      let feed = Feed(store: store, sync: sync)
       let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory, inPlace: true)
       let short = "\(kept.card.kind.label) · \(kept.card.subject.ref)"
-      switch Feed(store: store, sync: sync).phase(of: answer, memory: memory) {
-      case .sending:
-        ReceiptRow(icon: "check", hue: .green, text: String(localized: "Sending: \(answer.label)"), sub: short,
-                   action: answer.cancelling ? nil : String(localized: "Cancel")) { Task { await actions.cancel(answer) } }
-      case let .sent(_, at) where !untilSent:
-        ReceiptRow(icon: "check", hue: .green, text: "\(answer.label) · \(Feed.clock(at))", sub: short)
-      default:
-        EmptyView()
+      let phase = feed.phase(of: answer, memory: memory)
+      let cancel: (() -> Void)? = answer.cancelling ? nil : { Task { await actions.cancel(answer) } }
+      if untilSent {
+        if case .sending = phase {
+          ReceiptRow(icon: "check", hue: .green, text: String(localized: "Sending: \(answer.label)"), sub: short,
+                     action: cancel == nil ? nil : String(localized: "Cancel"), act: cancel)
+        }
+      } else if let shown = Self.shown(phase, delivery: delivery) {
+        let mac = feed.mac(macID)
+        let away: String? = switch feed.macState(mac) {
+        case .asleep: "moon"
+        case .offline: "wifi-off"
+        case .normal, .stale: nil
+        }
+        // One card from the tap on, so its row keeps the stage it shows as the answer moves on.
+        AnswerCard(icon: kept.card.kind == .approval ? "shield-check" : "check", title: "\(answer.label) · \(Feed.clock(shown.at))", detail: short,
+                   delivery: shown.delivery, macName: mac.name, away: away, cancel: shown.cancellable ? cancel : nil)
       }
+    }
+  }
+
+  /// The tap's time and where the answer is while it is sending or sent; a tap not saved yet already counts as sending. Nil once it
+  /// waits for its Mac or failed, when its card comes back instead, and once it is sent with nothing left to say where it is, when
+  /// the turn it started shows it as its request.
+  static func shown(_ phase: CardPhase, delivery: TaskDelivery?) -> (at: Date, delivery: TaskDelivery?, cancellable: Bool)? {
+    switch phase {
+    case .sending:
+      let delivery = delivery ?? TaskDelivery(stage: .sending(iCloud: false), sentAt: .now)
+      return (delivery.sentAt, delivery, delivery.stage.rank < TaskDelivery.Stage.received.rank)
+    case .sent: return delivery.map { ($0.sentAt, $0, false) }
+    case .idle, .queued, .failed: return nil
     }
   }
 }
