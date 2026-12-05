@@ -310,7 +310,17 @@ struct HomeActions {
     save(key, .answer(option: hold.option)) {
       await deliver(card: hold.item, option: hold.option, text: hold.text, findings: hold.findings, mac: mac, choice: Self.choice(hold))
     }
+    // A mark goes to every Mac that lists the same item, or the next read of one that didn't get it brings the item back.
+    guard Self.marks.contains(hold.option) else { return }
+    for copy in Feed(store: store, sync: sync).copies(of: hold.subject, option: hold.option, besides: hold.mac) {
+      save("\(copy.mac.id.uuidString.lowercased())/\(copy.item)", .answer(option: hold.option)) {
+        await deliver(card: copy.item, option: hold.option, text: nil, findings: nil, mac: copy.mac)
+      }
+    }
   }
+
+  /// Clear (Got it, Mark read, Dismiss), Tomorrow and Less like this: what puts an item away rather than acts on it.
+  static let marks: Set<String> = ["dismiss", "tomorrow", "less"]
 
   /// The words of what a hold chose, for the notice when it can't reach its Mac.
   private static func choice(_ hold: HomeHold) -> String? {

@@ -24,7 +24,6 @@ struct AssistantCard: View {
   @Environment(HomeMemory.self) private var memory
   @Environment(Talk.self) private var talk
   let item: HomeModel.Card
-  var showsMac = false
   let actions: HomeActions
   @State private var contextOpen: Bool
   @State private var commandOpen = false
@@ -33,9 +32,8 @@ struct AssistantCard: View {
   @State private var ownWords = false
   @State private var lit = false
 
-  init(item: HomeModel.Card, showsMac: Bool = false, actions: HomeActions, contextOpen: Bool = false, confirming: String? = nil) {
+  init(item: HomeModel.Card, actions: HomeActions, contextOpen: Bool = false, confirming: String? = nil) {
     self.item = item
-    self.showsMac = showsMac
     self.actions = actions
     _contextOpen = State(initialValue: contextOpen)
     _confirming = State(initialValue: confirming)
@@ -161,20 +159,18 @@ struct AssistantCard: View {
     .accessibilityValue(contextOpen ? String(localized: "Expanded") : String(localized: "Collapsed"))
   }
 
-  /// View conversation when the card has no Context; the Mac when 2 or more are paired; then Dismiss.
+  /// View conversation when the card has no Context; the Mac it came from; then Dismiss.
   private var footer: some View {
     HStack(spacing: 8) {
       if !hasContext, let task = card.taskID {
         QuietButton(label: String(localized: "View conversation")) { actions.openTask(task, mac: item.mac) }.padding(.leading, -16)
       }
-      if showsMac {
-        HStack(spacing: 4) {
-          DesignIcon("laptop", size: 12)
-          Text(item.mac.name).lineLimit(1).truncationMode(.tail)
-        }
-        .slateCaption()
-        .layoutPriority(-1)
+      HStack(spacing: 4) {
+        DesignIcon("laptop", size: 12)
+        Text(item.mac.name).lineLimit(1).truncationMode(.tail).accessibilityIdentifier("card-mac")
       }
+      .slateCaption()
+      .layoutPriority(-1)
       Spacer(minLength: 0)
       QuietButton(label: card.dismiss.label) { answer(card.dismiss.id) }.padding(.trailing, -16)
     }

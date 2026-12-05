@@ -27,6 +27,92 @@ struct HomeFeedTests {
     return (store, sync)
   }
 
+  /// Both sample Macs list the same Home, read at these times; `edit` changes it first.
+  private func bothMacs(_ sync: CompanionSyncService, studioAt: Date, travelAt: Date, edit: (UUID, inout [String: Any]) -> Void = { _, _ in }) throws {
+    for (mac, at) in [(SampleData.studio, studioAt), (SampleData.travel, travelAt)] {
+      var home = SampleHome.home(.busy, travel: false, now: now)
+      home["generatedAt"] = SampleData.ms(at)
+      edit(mac, &home)
+      let data = try ReadData.decode(JSONSerialization.data(withJSONObject: home), query: .assistantHome)
+      sync.reads.adopt(ReadViewState(data: data, generatedAt: .distantFuture), query: .assistantHome, macID: mac)
+    }
+  }
+
+  /// A GitHub item two Macs list shows once, from the awake Mac with the newest read, though each Mac names it its own way; a task's
+  /// card or a ticket stays each Mac's own, and so do one Mac's different items about the same pull request.
+  @Test func aSharedItemShowsOnceFromTheAwakeMacWithTheNewestRead() throws {
+    let (store, sync) = try sample(.stress)
+    try bothMacs(sync, studioAt: now.addingTimeInterval(-600), travelAt: now) { mac, home in
+      var cards = home["cards"] as? [[String: Any]] ?? []
+      // An issue's id names its Mac's workspace.
+      for index in cards.indices where cards[index]["id"] as? String == "pick:issue:owner/repo#61" {
+        cards[index]["id"] = "pick:issue:\(mac.uuidString.lowercased()):owner/repo#61"
+      }
+      // Beside its ask, the Mac says the same pull request's branch is behind.
+      if var behind = cards.first(where: { $0["id"] as? String == "pick:pr:owner/repo#41" }) {
+        behind["id"] = "needs:owner/repo#41"
+        cards.append(behind)
+      }
+      home["cards"] = cards
+    }
+    let home = Feed(store: store, sync: sync, now: now).home(memory: HomeMemory())
+    let shared = home.picks.filter { $0.value.id == "pick:pr:p1" }
+    #expect(shared.count == 1 && shared.first?.mac.id == SampleData.travel)
+    #expect(home.picks.count { $0.value.id == "pick:jira:p3" } == 2)
+    #expect(home.cards.filter { $0.card.id.hasPrefix("pick:issue:") }.map(\.mac.id) == [SampleData.travel])
+    let pull = home.cards.filter { ["needs:owner/repo#41", "pick:pr:owner/repo#41"].contains($0.card.id) }
+    #expect(pull.map(\.card.id).sorted() == ["needs:owner/repo#41", "pick:pr:owner/repo#41"] && pull.allSatisfy { $0.mac.id == SampleData.travel })
+    #expect(home.cards.count { $0.card.id == "decision:ap1" } == 2)
+    store.previewMacStates[SampleData.travel] = .asleep
+    #expect(Feed(store: store, sync: sync, now: now).home(memory: HomeMemory()).picks.first { $0.value.id == "pick:pr:p1" }?.mac.id == SampleData.studio)
+  }
+
+  /// What two Macs both finished counts once in Today's tally, and shows once among the finished.
+  @Test func aSharedItemDoneOnTwoMacsCountsOnce() throws {
+    let (store, sync) = try sample(.stress)
+    try bothMacs(sync, studioAt: now, travelAt: now) { _, home in
+      home["work"] = (home["work"] as? [[String: Any]] ?? []).filter { $0["id"] as? String == "pick:pr:p5" }
+      home["done"] = 1
+    }
+    let home = Feed(store: store, sync: sync, now: now).home(memory: HomeMemory())
+    #expect(home.done == 1 && home.work.count == 1)
+  }
+
+  /// A Mac that hasn't answered for 3 hours leaves the merge; until then its read counts, and its offline mark says it is away.
+  @Test func aMacWithNoFreshReadLeavesTheMerge() throws {
+    func home(at date: Date) throws -> ReadAssistantHome {
+      var json = SampleHome.home(.busy, travel: false, now: now)
+      json["generatedAt"] = SampleData.ms(date)
+      guard case let .assistantHome(home) = try ReadData.decode(JSONSerialization.data(withJSONObject: json), query: .assistantHome) else { throw PairingError.invalidData }
+      return home
+    }
+    #expect(try Feed.merges(home(at: now.addingTimeInterval(-2 * 3600)), now: now))
+    #expect(try !Feed.merges(home(at: now.addingTimeInterval(-3 * 3600 - 1)), now: now))
+  }
+
+  /// Tomorrow on an item two Macs list goes to both, so neither brings it back; a step that acts goes to one.
+  @Test func aMarkGoesToEveryMacThatListsTheItem() async throws {
+    let (store, sync) = try sample(.stress)
+    try bothMacs(sync, studioAt: now.addingTimeInterval(-600), travelAt: now)
+    let memory = HomeMemory()
+    memory.frozen = true
+    let actions = HomeActions(store: store, sync: sync, overlays: Overlays(), shell: Shell(), memory: memory)
+    let pick = try #require(Feed(store: store, sync: sync, now: now).home(memory: memory).picks.first { $0.value.id == "pick:pr:p1" })
+    let other = "\((pick.mac.id == SampleData.studio ? SampleData.travel : SampleData.studio).uuidString.lowercased())/pick:pr:p1"
+    for (option, copied) in [("tomorrow", true), ("review", false)] {
+      memory.previewPhases = [:]
+      let hold = HomeHold(key: pick.id, mac: pick.mac.id, subject: .pick(pick.value), option: option, control: "b\(option)", present: "Sending", past: "Sent",
+                          icon: "sunrise", hue: .grey, text: nil, findings: nil, startedAt: now)
+      memory.holds = [hold]
+      actions.release(hold.key, startedAt: hold.startedAt)
+      for _ in 0 ..< 100 where memory.previewPhases[pick.id] == nil {
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      #expect(memory.previewPhases[pick.id]?.option == option)
+      #expect((memory.previewPhases[other]?.option == option) == copied, "\(option)")
+    }
+  }
+
   /// A morning time drops its "AM", but not in the hour after midnight, where "12:24" alone would read as noon.
   @Test func aTimeJustAfterMidnightKeepsItsAM() throws {
     let calendar = Calendar.current
@@ -36,15 +122,12 @@ struct HomeFeedTests {
     #expect(!Feed.clock(now, now: afternoon).contains("AM"))
   }
 
-  /// Decide: the timed asks with the least time left first, then other people's asks, results to decide and news; Mac names
-  /// only with two Macs.
+  /// Decide: the timed asks with the least time left first, then other people's asks, results to decide and news.
   @Test func decidePutsTheMostUrgentFirst() throws {
     let (store, sync) = try sample(.busy)
     let home = Feed(store: store, sync: sync, now: now).home(memory: HomeMemory())
     #expect(home.cards.map(\.card.id) == ["decision:ap1", "decision:q1", "pick:issue:owner/repo#61", "pick:pr:owner/repo#41", "result:rv1", "result:dr1", "result:fy1"])
-    #expect(home.picks.count == 4 && home.rows.count == 3 && home.yourDay == nil && !home.showsMacNames)
-    let (stressStore, stressSync) = try sample(.stress)
-    #expect(Feed(store: stressStore, sync: stressSync, now: now).home(memory: HomeMemory()).showsMacNames)
+    #expect(home.picks.count == 4 && home.rows.count == 3 && home.yourDay == nil)
   }
 
   /// Nothing open leaves Your day; a Mac with nothing yet is the first run.

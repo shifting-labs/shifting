@@ -29,7 +29,6 @@ struct QueueCard: View {
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
   let source: Source
   var fresh = false
-  var showsMac = false
   let actions: HomeActions
   @State private var contextOpen = false
   /// The pull request's description is open under its facts row.
@@ -61,12 +60,11 @@ struct QueueCard: View {
     #endif
   }
 
-  init(source: Source, fresh: Bool = false, showsMac: Bool = false, actions: HomeActions, confirming: String? = nil, contextOpen: Bool = false,
+  init(source: Source, fresh: Bool = false, actions: HomeActions, confirming: String? = nil, contextOpen: Bool = false,
        pullOpen: Bool = false, drag: SwipeDrag? = nil)
   {
     self.source = source
     self.fresh = fresh
-    self.showsMac = showsMac
     self.actions = actions
     _confirming = State(initialValue: confirming)
     _contextOpen = State(initialValue: contextOpen)
@@ -254,9 +252,7 @@ struct QueueCard: View {
       } else if let since = card?.since ?? pick?.since {
         Text(Feed.waited(Date(milliseconds: since))).slateCaption().monospacedDigit().fixedSize()
       }
-      if showsMac {
-        Text(mac.name).slateCaption().lineLimit(1).fixedSize()
-      }
+      Text(mac.name).slateCaption().lineLimit(1).fixedSize().accessibilityIdentifier("card-mac")
     }
     .frame(minHeight: 24)
   }

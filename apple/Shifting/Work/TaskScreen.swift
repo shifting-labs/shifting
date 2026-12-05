@@ -171,9 +171,8 @@ struct TaskScreen: View {
     if let decision = page.decision {
       items.append(.card(id: "decision-\(decision.id)", AnyView(TaskDecisionCard(decision: decision))))
     } else if let card = page.card {
-      items.append(.card(id: card.id, AnyView(AssistantCard(item: card, showsMac: page.feedShowsMacs,
-                                                            actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell, memory: memory,
-                                                                                 inPlace: true)))))
+      items.append(.card(id: card.id, AnyView(AssistantCard(item: card, actions: HomeActions(store: store, sync: sync, overlays: overlays, shell: shell,
+                                                                                             memory: memory, inPlace: true)))))
     } else if let answer = memory.answer, answer.inPlace, answer.mac == task.macID {
       items.append(.card(id: "answered-\(answer.key)", AnyView(AnsweredReceipt(taskID: task.id, macID: task.macID, untilSent: true))))
     }

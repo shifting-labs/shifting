@@ -38,6 +38,18 @@ final class AssistantUITests: AssistantTestCase {
     }
   }
 
+  /// A card says which Mac it came from, even with only one Mac paired.
+  @MainActor
+  func testACardNamesItsMacWithOneMacPaired() {
+    continueAfterFailure = false
+    let app = launch(["--ui-sample", "--ui-home", "busy"])
+    XCTAssertTrue(decideTab(app).waitForExistence(timeout: 10))
+    let mac = app.staticTexts.matching(identifier: "card-mac").firstMatch
+    XCTAssertTrue(mac.waitForExistence(timeout: 5))
+    XCTAssertEqual(mac.label, "Studio Mac")
+    app.terminate()
+  }
+
   @MainActor
   func testComposerKeepsEachMacsDraft() {
     continueAfterFailure = false

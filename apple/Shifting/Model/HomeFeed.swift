@@ -99,10 +99,6 @@ struct HomeModel {
   var firstRun: Bool {
     loaded && cards.isEmpty && picks.isEmpty && rows.isEmpty && work.isEmpty && decisions.isEmpty && yourDay == nil && done + tomorrow == 0
   }
-
-  var showsMacNames: Bool {
-    macs.count > 1
-  }
 }
 
 /// Where a held action's answer is, for its folded line: whether it goes through iCloud, when it left, and once its Mac took it,
@@ -320,13 +316,64 @@ extension Feed {
   /// After this long in iCloud, a sending row says iCloud is slow right now.
   nonisolated static let slowICloud: TimeInterval = 30
 
-  func home(memory: HomeMemory) -> HomeModel {
-    var reads: [(MacBadge, ReadAssistantHome)] = []
-    for mac in macs {
-      if case let .assistantHome(value) = sync.reads.state(.assistantHome, macID: mac.id).data {
-        reads.append((mac, value))
-      }
+  /// How long a Mac's Home read stays in the merge; its offline mark says it is away well before then.
+  nonisolated static let mergedFor: TimeInterval = 3 * 3600
+
+  /// Whether a Mac's Home read is fresh enough to merge with the others'.
+  nonisolated static func merges(_ home: ReadAssistantHome, now: Date) -> Bool {
+    now.timeIntervalSince(Date(timeIntervalSince1970: TimeInterval(home.generatedAt) / 1000)) < mergedFor
+  }
+
+  /// Each Mac's Home read while it merges. The sample never refreshes, so it always does.
+  func homeReads() -> [(MacBadge, ReadAssistantHome)] {
+    macs.compactMap { mac in
+      guard case let .assistantHome(value) = sync.reads.state(.assistantHome, macID: mac.id).data, store.isPreview || Self.merges(value, now: now) else { return nil }
+      return (mac, value)
     }
+  }
+
+  /// The key of an item about a GitHub pull request or issue, the same on every Mac that lists it: its subject and its form. A pick and
+  /// the card it becomes are both "pick"; a Mac's other cards about the item have their own form, such as "needs". Ids can't be the key:
+  /// an issue's names the Mac's own workspace. A task's card or pick, or anything else, is one Mac's own.
+  nonisolated static func sharedKey(_ subject: HomeSubject, taskID: String?, id: String) -> String? {
+    guard taskID == nil, subject.kind == .pullRequest || subject.kind == .issue else { return nil }
+    return "\(subject.kind.rawValue):\(subject.ref.lowercased())|\(id.prefix { $0 != ":" })"
+  }
+
+  /// One Mac's copy of each GitHub item several Macs list: the copy whose answer is on its way, else the awake Mac's with the newest
+  /// read, which takes the actions on it. One Mac's own items never merge with each other.
+  private func onePerItem<T>(_ items: [T], key: (T) -> String?, mac: (T) -> MacBadge, busy: (T) -> Bool, readAt: [UUID: Int64]) -> [T] {
+    func rank(_ item: T) -> (Int, Int, Int64) {
+      (busy(item) ? 1 : 0, macState(mac(item)).isAway ? 0 : 1, readAt[mac(item).id] ?? 0)
+    }
+    var chosen: [String: Int] = [:]
+    for (index, item) in items.enumerated() {
+      guard let key = key(item) else { continue }
+      if let best = chosen[key], rank(items[best]) >= rank(item) {
+        continue
+      }
+      chosen[key] = index
+    }
+    return items.filter { item in key(item).flatMap { chosen[$0] }.map { mac(items[$0]).id == mac(item).id } ?? true }
+  }
+
+  /// The same GitHub item as `subject` on the other Macs that list it and offer `option` there, so a mark reaches each of them.
+  func copies(of subject: HomeHold.Subject, option: String, besides mac: UUID) -> [(mac: MacBadge, item: String)] {
+    let key = switch subject {
+    case let .card(card): Self.sharedKey(card.subject, taskID: card.taskID, id: card.id)
+    case let .pick(pick): Self.sharedKey(pick.subject, taskID: nil, id: pick.id)
+    }
+    guard let key else { return [] }
+    return homeReads().filter { $0.0.id != mac }.flatMap { other, home in
+      Set(home.cards.filter { Self.sharedKey($0.subject, taskID: $0.taskID, id: $0.id) == key }.map(\.id)
+        + home.picks.filter { Self.sharedKey($0.subject, taskID: nil, id: $0.id) == key }.map(\.id))
+        .filter { home.offer(option, on: $0) == .offered }.map { (mac: other, item: $0) }
+    }
+  }
+
+  func home(memory: HomeMemory) -> HomeModel {
+    let reads = homeReads()
+    let readAt = Dictionary(reads.map { ($0.0.id, $0.1.generatedAt) }, uniquingKeysWith: max)
     var cards: [HomeModel.Card] = []
     var shown = Set<String>()
     for (mac, home) in reads {
@@ -352,7 +399,8 @@ extension Feed {
       cards.append(item)
     }
     cards.sort(by: Self.decideOrder)
-    let picks = reads.flatMap { mac, home in
+    cards = onePerItem(cards, key: { Self.sharedKey($0.card.subject, taskID: $0.card.taskID, id: $0.card.id) }, mac: \.mac, busy: { $0.phase != .idle }, readAt: readAt)
+    let listed = reads.flatMap { mac, home in
       home.picks.compactMap { pick -> HomeModel.Item<HomePick>? in
         let answer = store.isPreview ? nil : latestAnswer(mac: mac, card: pick.id)
         let phase = cardPhase("\(mac.id.uuidString.lowercased())/\(pick.id)", answer: answer, mac: mac, memory: memory)
@@ -365,14 +413,24 @@ extension Feed {
         return HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\(pick.id)", value: pick, answer: answer, phase: phase)
       }
     }
+    let picks = onePerItem(listed, key: { Self.sharedKey($0.value.subject, taskID: nil, id: $0.value.id) }, mac: \.mac, busy: { $0.phase != .idle }, readAt: readAt)
     let rows = reads.flatMap { mac, home in
       home.rows.map { row in HomeModel.Row(mac: mac, row: row, phase: phase(mac: mac, card: row.id, memory: memory)) }
     }.sorted { $0.row.startedAt < $1.row.startedAt }
     let yourDay = reads.lazy.compactMap { mac, home in
       home.yourDay.map { HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\($0.id)", value: $0) }
     }.first
-    let work = reads.flatMap { mac, home in home.work.map { HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\($0.id)", value: $0) } }
+    let handled = reads.flatMap { mac, home in home.work.map { HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\($0.id)", value: $0) } }
       .sorted { ($0.value.at ?? 0) > ($1.value.at ?? 0) }
+    let work = onePerItem(handled, key: { Self.sharedKey($0.value.subject, taskID: nil, id: $0.value.id) }, mac: \.mac, busy: { _ in false }, readAt: readAt)
+    // A GitHub item handled on several Macs counts once.
+    // ponytail: only the 20 newest handled items of each Mac are known, so a repeat older than those still counts twice.
+    func repeats(_ kinds: Set<HomeHandled.Kind>) -> Int {
+      let macs = Dictionary(grouping: handled.filter { kinds.contains($0.value.kind) }.compactMap { item in
+        Self.sharedKey(item.value.subject, taskID: nil, id: item.value.id).map { (key: $0, mac: item.mac.id) }
+      }, by: \.key)
+      return macs.values.reduce(0) { $0 + Set($1.map(\.mac)).count - 1 }
+    }
     let decided = reads.flatMap { mac, home in home.decisions.map { HomeModel.Item(mac: mac, id: "\(mac.id.uuidString.lowercased())/\($0.id)", value: $0) } }
       .sorted { $0.value.at > $1.value.at }
     let offline = macs.filter {
@@ -382,7 +440,8 @@ extension Feed {
         false
       }
     }
-    return HomeModel(macs: macs, cards: cards, picks: picks, done: reads.reduce(0) { $0 + $1.1.done }, tomorrow: reads.reduce(0) { $0 + $1.1.tomorrow },
+    return HomeModel(macs: macs, cards: cards, picks: picks, done: reads.reduce(0) { $0 + $1.1.done } - repeats([.done]),
+                     tomorrow: reads.reduce(0) { $0 + $1.1.tomorrow } - repeats([.tomorrow, .less]),
                      yourDay: yourDay, rows: rows, work: work, decisions: decided, dimmed: !macs.isEmpty && offline.count == macs.count, loaded: !reads.isEmpty)
   }
 

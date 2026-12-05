@@ -372,7 +372,7 @@ struct UpFront: View {
     ForEach(queues.cardLines) { FoldedRow(line: $0, actions: actions) }
     if count > 0 {
       ForEach(queues.cards.prefix(Self.shownCards)) { card in
-        swipesItself(QueueCard(source: .decision(card), showsMac: home.showsMacNames, actions: actions), id: card.id, main: main)
+        swipesItself(QueueCard(source: .decision(card), actions: actions), id: card.id, main: main)
       }
       if count > Self.shownCards {
         let next = queues.cards[Self.shownCards].card
@@ -404,7 +404,7 @@ struct UpFront: View {
       ForEach(queues.pickLines) { FoldedRow(line: $0, actions: actions) }
       // The pick that took the head after the one before it finished, tinted until the next action.
       let fresh = head.value.upNext && queues.sentPick
-      swipesItself(QueueCard(source: .pick(head), fresh: fresh, showsMac: home.showsMacNames, actions: actions), id: head.id, main: main).id(head.id)
+      swipesItself(QueueCard(source: .pick(head), fresh: fresh, actions: actions), id: head.id, main: main).id(head.id)
         .transition(reduceMotion ? .identity : .opacity.animation(.easeOut(duration: 0.4)))
       let peeks = Array(queues.picks.dropFirst().prefix(2))
       if !peeks.isEmpty {
