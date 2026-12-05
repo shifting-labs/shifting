@@ -236,7 +236,7 @@ struct ConversationView: View {
         if let message = SentMessage(entry, linked: linked, now: now) {
           sent.append(message)
         }
-      case let .stop(.assistantReply(id, reply)) where id == route.conversationID && [.accepted, .completed].contains(entry.state(now: now)):
+      case let .stop(.assistantReply(id, reply)) where id == route.conversationID && [.accepted, .working, .completed].contains(entry.state(now: now)):
         stopped.insert(reply)
       default: continue
       }

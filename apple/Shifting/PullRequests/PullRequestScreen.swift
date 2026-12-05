@@ -184,7 +184,7 @@ struct PullRequestScreen: View {
   /// The review read changes soon: a finding's answer is on its way, or a request about one is.
   private var reviewWaiting: Bool {
     guard let head = detail?.expectedHead, case let .pullRequestReview(review) = section(reviewQuery(head)) else { return false }
-    let inFlight: [OutboxEntry.State] = [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted, .accepted]
+    let inFlight: [OutboxEntry.State] = [.localUnsent, .deliveryUnconfirmed, .cloudSubmitted, .accepted, .working]
     return review.findings.contains { $0.replying == true } || sync.outbox.visibleEntries.contains { entry in
       guard entry.request.destinationMacID == request.macID else { return false }
       switch entry.request.operation {

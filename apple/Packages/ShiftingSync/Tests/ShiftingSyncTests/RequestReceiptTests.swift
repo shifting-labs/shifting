@@ -44,9 +44,15 @@ import Testing
   try renewed.checkCurrent(now: f.now + 86_400_000)
   #expect(throws: PairingError.invalidData) { try accepted.checkSupersedes(renewed) }
   #expect(throws: PairingError.invalidData) { try f.receipt(.accepted, message: "Different same-revision content").checkSupersedes(accepted) }
+  // Started work says so, and never goes back to only taken.
+  let working = try f.receipt(.working, revision: 2, updatedAt: f.now + 1)
+  try working.checkSupersedes(accepted)
+  #expect(throws: PairingError.invalidData) { try f.receipt(.accepted, revision: 3, updatedAt: f.now + 2).checkSupersedes(working) }
+  #expect(throws: PairingError.invalidData) { try f.receipt(.working, protectedOutcome: false) }
   let uncertain = try f.receipt(.uncertain, revision: 2, updatedAt: f.now + 1)
   try uncertain.checkSupersedes(accepted)
   #expect(throws: PairingError.invalidData) { try f.receipt(.accepted, revision: 3, updatedAt: f.now + 2).checkSupersedes(uncertain) }
+  #expect(throws: PairingError.invalidData) { try f.receipt(.working, revision: 3, updatedAt: f.now + 2).checkSupersedes(uncertain) }
   let result = try RequestReceipt.Result(kind: .task, id: "task-1", workspaceID: "workspace")
   let completed = try f.receipt(.completed, revision: 3, updatedAt: f.now + 2, result: result)
   try completed.checkSupersedes(uncertain)

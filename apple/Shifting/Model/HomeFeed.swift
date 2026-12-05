@@ -514,7 +514,7 @@ extension Feed {
     switch entry.state(now: now) {
     case .localUnsent, .deliveryUnconfirmed, .cloudSubmitted:
       return Self.unanswered(entry.state(now: now), option: option, away: away, waited: now.timeIntervalSince(entry.request.createdAt))
-    case .accepted, .completed:
+    case .accepted, .working, .completed:
       return .sent(option: option, at: Date(milliseconds: entry.receipt?.acceptedAt ?? Self.milliseconds(now)))
     case .rejected:
       return .failed(option: option, message: entry.receipt?.message)

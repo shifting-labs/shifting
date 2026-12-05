@@ -47,6 +47,9 @@ it('rejects duplicate, oversized, wrong-account, revoked, or unprotected pending
   expect(() => requestReceipts(feed([{ ...receipt, accountScope: 'c'.repeat(64) }]), state)).toThrow();
   expect(() => requestReceipts(feed([receipt]), { ...state, grants: state.grants.map(grant => ({ ...grant, status: 'revoked' })) })).toThrow();
   expect(() => requestReceipts(feed([{ ...receipt, status: 'accepted' }]), state)).toThrow();
+  expect(() => requestReceipts(feed([{ ...receipt, status: 'working' }]), state)).toThrow();
+  // Started work passes on as itself while its outcome is still open.
+  expect(requestReceipts(feed([{ ...receipt, status: 'working', protectedOutcome: true }]), state)[0].status).toBe('working');
   expect(() => requestReceipts(feed([{ ...receipt, message: '🧭'.repeat(513) }]), state)).toThrow();
 });
 

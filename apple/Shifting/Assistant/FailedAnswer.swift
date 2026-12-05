@@ -104,7 +104,7 @@ enum Remedy: Equatable {
     case .expiredUnsent: .retry
     case .rejected: refused(at: entry.receipt?.updatedAt, home: home) { $0.offer(option, on: item, place: place, findings: findings) }
     // It may have happened, so the user checks first.
-    case .uncertain, .outcomeUnknown, .accepted, .completed: .dismiss
+    case .uncertain, .outcomeUnknown, .accepted, .working, .completed: .dismiss
     }
   }
 
@@ -180,7 +180,7 @@ extension HomeActions {
     let mac = feed.mac(hold.mac)
     let answer = newest(hold.item, on: mac)
     let phase = feed.cardPhase(hold.key, answer: answer, mac: mac, memory: memory)
-    if case .sent = phase, answer?.state() == .accepted {
+    if case .sent = phase, [.accepted, .working].contains(answer?.state()) {
       return .sending(option: hold.option)
     }
     return phase == .idle && !store.isPreview ? nil : phase

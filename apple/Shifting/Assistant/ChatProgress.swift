@@ -134,7 +134,7 @@ struct ChatProgress: Equatable {
       case .completed:
         guard let takenAt = message.receiptAt else { return false }
         return now.timeIntervalSince(takenAt) < newsLasts && readAt.map { $0 < takenAt } ?? true
-      case .deliveryUnconfirmed, .cloudSubmitted, .accepted, .uncertain, .outcomeUnknown:
+      case .deliveryUnconfirmed, .cloudSubmitted, .accepted, .working, .uncertain, .outcomeUnknown:
         let words = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let match = messages.first(where: {
           $0.kind == "USER" && !claimed.contains($0.id) && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == words
@@ -148,7 +148,7 @@ struct ChatProgress: Equatable {
 
   private static func delivery(_ message: SentMessage, away: Bool, retrying: Bool, now: Date) -> Delivery {
     switch message.state {
-    case .accepted, .completed: .sent
+    case .accepted, .working, .completed: .sent
     case .rejected, .expiredUnsent: .failed(.again)
     case .uncertain, .outcomeUnknown: .failed(nil)
     case _ where retrying: .sent

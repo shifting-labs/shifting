@@ -16,7 +16,8 @@ import Foundation
 
 public struct RequestReceipt: Codable, Equatable, Sendable {
   public enum Status: String, Codable, Sendable {
-    case accepted, completed, rejected, uncertain
+    /// The Mac took the request durably, then started it.
+    case accepted, working, completed, rejected, uncertain
     public var isTerminal: Bool {
       self == .completed || self == .rejected
     }
@@ -146,7 +147,11 @@ public struct RequestReceipt: Codable, Equatable, Sendable {
     if previous.status.isTerminal {
       guard status == previous.status, result == previous.result else { throw PairingError.invalidData }
     }
+    // Work once started, or whose outcome went unknown, never goes back to waiting or running.
     if previous.status == .uncertain {
+      guard status != .accepted, status != .working else { throw PairingError.invalidData }
+    }
+    if previous.status == .working {
       guard status != .accepted else { throw PairingError.invalidData }
     }
     if revision == previous.revision {

@@ -31,7 +31,10 @@ struct RequestPresentation {
       detail = String(localized: "The destination Mac has not acknowledged this request yet.")
     case .accepted:
       title = String(localized: "Accepted by Mac")
-      detail = String(localized: "The Mac is handling this request. Its result is not confirmed yet.")
+      detail = String(localized: "The Mac has this request and will start it. Its result is not confirmed yet.")
+    case .working:
+      title = String(localized: "Working on Mac")
+      detail = String(localized: "The Mac started this request. Its result is not confirmed yet.")
     case .completed:
       title = String(localized: "Dispatched by Mac")
       detail = String(localized: "The Mac handled the command. Follow the task, review, or Assistant for its result.")

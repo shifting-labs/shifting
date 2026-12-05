@@ -211,6 +211,8 @@ class TestCompanionRequestService
         CompanionRequestsFixture test = new CompanionRequestsFixture();
         test.service.accept(CompanionRequestsFixture.golden());
         test.ledger.settle(ID, CompanionRequest.State.EXECUTING, "dispatching", Optional.empty());
+        // A request the Mac started tells the phone so, apart from one it only took.
+        assertThat(test.service.receipt(test.rows.get(ID)).status()).isEqualTo("working");
         test.service.recover();
         test.service.dispatch();
         assertThat(test.rows.get(ID).state()).isEqualTo(CompanionRequest.State.UNCERTAIN);

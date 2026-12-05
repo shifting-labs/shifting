@@ -407,7 +407,14 @@ struct RemoteOutboxTests {
     #expect(outbox.visibleEntries.first?.state(now: f.now) == .accepted)
     let reloaded = f.outbox()
     #expect(reloaded.visibleEntries.first?.receipt?.status == .accepted)
-    try await f.publish(entry, status: .completed, revision: 2)
+    // The Mac started it: the phone says so, apart from only taken.
+    try await f.publish(entry, status: .working, revision: 2)
+    await reloaded.refresh(via: f.cloud, now: f.now)
+    #expect(reloaded.visibleEntries.first?.state(now: f.now) == .working)
+    let started = try #require(reloaded.visibleEntries.first)
+    #expect(Delivery.of(started, mac: MacBadge(id: f.grant.macID, name: "Studio Mac", icon: "laptop", colorIndex: 0, online: true, needsUpdate: false,
+                                               lastContact: f.now), now: f.now).label == "Working")
+    try await f.publish(entry, status: .completed, revision: 3)
     await reloaded.refresh(via: f.cloud, now: f.now)
     #expect(reloaded.visibleEntries.first?.receipt?.result?.id == "task-1")
     #expect(reloaded.visibleEntries.first?.state(now: f.now) == .completed)

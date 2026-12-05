@@ -21,7 +21,7 @@ export type ReceiptResult = {
 };
 export type RequestReceipt = {
   version: 1; requestID: string; grantID: string; phoneID: string; macID: string; accountScope: string; wireHash: string;
-  requestExpiresAt: number; revision: number; status: 'accepted' | 'completed' | 'rejected' | 'uncertain'; protectedOutcome: boolean;
+  requestExpiresAt: number; revision: number; status: 'accepted' | 'working' | 'completed' | 'rejected' | 'uncertain'; protectedOutcome: boolean;
   message: string; acceptedAt: number; updatedAt: number; expiresAt: number; result: ReceiptResult | null;
 };
 export type ReceiptAcknowledgement = Pick<RequestReceipt, 'requestID' | 'revision' | 'expiresAt' | 'wireHash'>;
@@ -77,7 +77,7 @@ function result(value: unknown): ReceiptResult | null {
 
 function receipt(value: unknown, state: CompanionState): RequestReceipt {
   const row = object(value);
-  if (row.version !== 1 || typeof row.status !== 'string' || !['accepted', 'completed', 'rejected', 'uncertain'].includes(row.status)
+  if (row.version !== 1 || typeof row.status !== 'string' || !['accepted', 'working', 'completed', 'rejected', 'uncertain'].includes(row.status)
     || typeof row.protectedOutcome !== 'boolean') {
     throw new Error('Invalid companion receipt.');
   }
@@ -90,7 +90,7 @@ function receipt(value: unknown, state: CompanionState): RequestReceipt {
   if (!state.enabled || selected.macID !== state.macID || selected.accountScope !== state.accountScope
     || !state.grants.some(grant => grant.status === 'active' && grant.grantID === selected.grantID && grant.phoneID === selected.phoneID)
     || selected.updatedAt < selected.acceptedAt || selected.expiresAt <= selected.updatedAt
-    || !selected.protectedOutcome && (selected.status === 'accepted' || selected.status === 'uncertain')
+    || !selected.protectedOutcome && (selected.status === 'accepted' || selected.status === 'working' || selected.status === 'uncertain')
     || Buffer.byteLength(JSON.stringify(selected)) > 10 * 1024) throw new Error('The receipt does not match the current iPhone access.');
   return selected;
 }

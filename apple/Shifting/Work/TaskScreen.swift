@@ -508,7 +508,7 @@ struct TaskDelivery: Equatable {
     case .localUnsent: stage = .onPhone
     case .deliveryUnconfirmed: stage = .sending(iCloud: entry.throughICloud(linked: linked))
     case .cloudSubmitted: stage = .inICloud
-    case .accepted: stage = .received
+    case .accepted, .working: stage = .received
     case .completed:
       let handed = entry.receipt?.updatedAt ?? 0
       guard !turns.contains(where: { turn in turn.steps.contains { $0.at >= handed } || (turn.endedAt ?? 0) >= handed }) else { return nil }

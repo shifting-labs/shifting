@@ -319,7 +319,7 @@ public class CompanionRequestService
         long settled = value.result().flatMap(CompanionRequest.Result::sealed).isPresent() ? SIGN_IN_RECEIPT_LIFETIME : CLOUD_RECEIPT_LIFETIME;
         long expires = value.protectedOutcome() ? Math.floorDiv(clock.millis(), DAY) * DAY + CLOUD_RECEIPT_LIFETIME
                 : Math.max(Math.addExact(value.updatedAt(), settled), Math.addExact(value.requestExpiresAt(), 1));
-        String status = value.state() == CompanionRequest.State.EXECUTING ? "accepted" : value.state().name().toLowerCase(Locale.ROOT);
+        String status = value.state() == CompanionRequest.State.EXECUTING ? "working" : value.state().name().toLowerCase(Locale.ROOT);
         String message = value.state() == CompanionRequest.State.COMPLETED && value.protectedOutcome()
                 ? "Assistant accepted the message; an action is still running or its outcome needs checking" : value.message();
         return new Receipt(1, value.id(), value.grantId(), value.phoneId(), value.macId(), value.accountScope(), value.wireHash(), value.requestExpiresAt(), value.revision(),

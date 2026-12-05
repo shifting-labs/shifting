@@ -719,6 +719,9 @@ struct RequestsPage: View {
       let took = entry.took().map(OutboxEntry.took) ?? ""
       return (delivery.icon, delivery.tone, entry.throughICloud(linked: linked) ? String(localized: "Delivered through iCloud · \(took)") : String(localized: "Delivered to \(mac.name) · \(took)"),
               false, false)
+    case .working:
+      let took = entry.took().map(OutboxEntry.took) ?? ""
+      return ("loader", .info, String(localized: "Working on \(mac.name) · \(took)"), true, false)
     case .cloudSubmitted where mac.online, .deliveryUnconfirmed where entry.throughICloud(linked: linked) && mac.online:
       return ("loader", .info, String(localized: "Waiting · through iCloud"), true, true)
     default:

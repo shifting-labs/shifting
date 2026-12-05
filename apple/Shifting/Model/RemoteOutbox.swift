@@ -18,7 +18,7 @@ import ShiftingSync
 struct OutboxEntry: Codable, Identifiable, Sendable {
   /// Where the request went: `link` is the same-Wi-Fi link, whose answer came with it.
   enum Delivery: String, Codable, Sendable { case localUnsent, unconfirmed, cloudSubmitted, link }
-  enum State: Equatable { case localUnsent, deliveryUnconfirmed, cloudSubmitted, accepted, completed, rejected, uncertain, expiredUnsent, outcomeUnknown }
+  enum State: Equatable { case localUnsent, deliveryUnconfirmed, cloudSubmitted, accepted, working, completed, rejected, uncertain, expiredUnsent, outcomeUnknown }
 
   let signedRequest: SignedPayload
   let macPublicKey: Data
@@ -79,6 +79,7 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     if let receipt {
       switch receipt.status {
       case .accepted: return .accepted
+      case .working: return .working
       case .completed: return .completed
       case .rejected: return .rejected
       case .uncertain: return .uncertain
