@@ -1898,6 +1898,26 @@ struct CompanionSyncServiceTests {
     #expect(await fixture.cloud.readCount == reads)
   }
 
+  @Test func aFollowUpOnATaskReadOverAMinuteOldReadsTheTaskAgainAndSends() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let (_, query) = try await fixture.publishDecision(service, store: store)
+    guard case let .task(workspace, taskID) = query else { throw PairingError.invalidData }
+    let mac = fixture.mac.id
+    let grant = try #require(service.paired.first { $0.id == mac }).grant
+    // The page's last read, as a minute's poll leaves it just before the next answer arrives.
+    try service.reads.adopt(ReadViewState(sourceGrant: grant, data: ReadData.decode(fixture.taskRead(query), query: query), generatedAt: .now - 70),
+                            query: query, macID: mac)
+    let task = TaskSummary(id: taskID, macID: mac, title: "Task", repository: "sample/app", agent: "Codex", status: .completed, currentRequest: "",
+                           latestResult: nil, updatedAt: .now, elapsedSeconds: 60, workspaceID: workspace)
+    let answer = Task { try await fixture.answer(query) }
+    let operation = await InlineField.operation(.continue, task: task, text: "Next", store: store, sync: service)
+    try await answer.value
+    #expect(operation == .continueTask(workspaceID: workspace, taskID: taskID, expectedTaskVersion: 1, text: "Next"))
+  }
+
   @Test func anAlertsUnansweredReadEndsAtItsDeadlineAndAnUnknownAlertReadsNothing() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -2168,18 +2188,23 @@ private struct SyncFixture {
       stored = await cloud.stored(key)
     }
     let interest = try ReadInterest.decode(SignedPayload.decode(#require(stored).payload).payload)
-    guard case let .task(workspaceID, taskID) = query else { throw PairingError.invalidData }
-    let data = try JSONSerialization.data(withJSONObject: [
-      "version": 1, "generatedAt": now, "workspaceID": workspaceID, "taskID": taskID, "title": "Task", "repository": "sample/app", "agent": "Codex",
-      "state": "OPEN", "taskVersion": 1, "interactive": true, "followUpAvailability": "available", "updatedAt": now, "currentTurn": NSNull(),
-      "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false, "decisions": [],
-      "decisionsUnavailable": false, "truncated": false,
-    ])
+    let data = try taskRead(query)
     let projection = try ReadProjection(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0),
                                         interest: interest, generatedAt: Int64(Date.now.timeIntervalSince1970 * 1000), status: .ok, data: data)
     try await cloud.set(CloudDocument(key: CloudDocument.key(.readProjection, id: interest.cacheID), kind: .readProjection, macID: mac.id,
                                       expiresAt: Date(timeIntervalSince1970: Double(projection.expiresAt) / 1000),
                                       payload: mac.sign(payload: projection.encoded(), purpose: .readProjection).encoded()))
+  }
+
+  /// The Mac's read of an idle task that takes a follow-up.
+  func taskRead(_ query: ReadQuery) throws -> Data {
+    guard case let .task(workspaceID, taskID) = query else { throw PairingError.invalidData }
+    return try JSONSerialization.data(withJSONObject: [
+      "version": 1, "generatedAt": now, "workspaceID": workspaceID, "taskID": taskID, "title": "Task", "repository": "sample/app", "agent": "Codex",
+      "state": "OPEN", "taskVersion": 1, "interactive": true, "followUpAvailability": "available", "updatedAt": now, "currentTurn": NSNull(),
+      "latestResult": NSNull(), "queuedInputs": [], "queueTruncated": false, "subagents": [], "subagentsTruncated": false, "decisions": [],
+      "decisionsUnavailable": false, "truncated": false,
+    ])
   }
 
   /// The Mac's signed snapshot, put in iCloud unless `publish` is false, as when the link carries it.

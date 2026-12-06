@@ -765,11 +765,22 @@ final class CompanionSyncService {
     for macID in Set(known.map(\.0)) {
       await load(.assistantHome, macID: macID, store: store)
     }
-    var waiting = known.map { ReadAddress(macID: $0.0, query: .task(workspaceID: $0.1.workspaceID, taskID: $0.1.taskID)) }
+    await loadAnswers(known.map { ReadAddress(macID: $0.0, query: .task(workspaceID: $0.1.workspaceID, taskID: $0.1.taskID)) }, store: store,
+                      until: deadline, every: every)
+  }
+
+  /// Asks for these reads and checks every `every` until each Mac answers or `deadline` passes. `forceRefresh` asks anew even
+  /// for a read answered moments ago.
+  func loadAnswers(_ addresses: [ReadAddress], store: AppStore, forceRefresh: Bool = false, until deadline: ContinuousClock.Instant,
+                   every: Duration = .seconds(2)) async
+  {
+    var waiting = addresses
+    var force = forceRefresh
     while !Task.isCancelled {
       for address in waiting {
-        await load(address.query, macID: address.macID, store: store)
+        await load(address.query, macID: address.macID, store: store, forceRefresh: force)
       }
+      force = false
       waiting = waiting.filter { reads.state($0.query, macID: $0.macID).isWaiting }
       guard !waiting.isEmpty, ContinuousClock.now + every < deadline else { return }
       try? await Task.sleep(for: every)

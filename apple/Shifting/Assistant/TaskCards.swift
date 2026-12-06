@@ -400,18 +400,26 @@ struct KeepsEditingFieldVisible: ViewModifier {
 struct InlineField: View {
   enum Kind { case guide, `continue` }
 
-  /// Guidance for a running turn or a follow-up for a finished one, bound to the task version this iPhone read last.
-  static func operation(_ kind: Kind, task: TaskSummary, text: String, store: AppStore, sync: CompanionSyncService) -> RemoteOperation? {
+  /// Guidance for a running turn or a follow-up for a finished one, bound to the task version this iPhone read last, which must be
+  /// under a minute old. A page reads an idle task only once a minute, so a send its read refuses reads the task again first.
+  static func operation(_ kind: Kind, task: TaskSummary, text: String, store: AppStore, sync: CompanionSyncService) async -> RemoteOperation? {
     guard let workspace = task.workspaceID else { return nil }
     if store.isPreview {
       return .steer(target: .task(taskID: task.id, turnID: task.id), text: text)
     }
     let address = ReadAddress(macID: task.macID, query: .task(workspaceID: workspace, taskID: task.id))
-    let read = sync.reads.state(address.query, macID: task.macID)
-    guard let grant = sync.activeGrant(task.macID) else { return nil }
-    return kind == .guide
-      ? try? TaskGuidance(read: read, address: address, grant: grant).operation(text: text, read: read, address: address, grant: grant)
-      : try? TaskFollowUp(read: read, address: address, grant: grant).operation(text: text, read: read, address: address, grant: grant)
+    func operation() -> RemoteOperation? {
+      let read = sync.reads.state(address.query, macID: task.macID)
+      guard let grant = sync.activeGrant(task.macID) else { return nil }
+      return kind == .guide
+        ? try? TaskGuidance(read: read, address: address, grant: grant).operation(text: text, read: read, address: address, grant: grant)
+        : try? TaskFollowUp(read: read, address: address, grant: grant).operation(text: text, read: read, address: address, grant: grant)
+    }
+    if let ready = operation() {
+      return ready
+    }
+    await sync.loadAnswers([address], store: store, forceRefresh: true, until: .now + .seconds(15))
+    return operation()
   }
 
   @Environment(AppStore.self) private var store
@@ -528,15 +536,16 @@ struct InlineField: View {
   private func send(_ chosen: String? = nil) {
     let value = (chosen ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !value.isEmpty, talk.target != target, chosen == nil || !suggestionsOff else { return }
-    guard let operation = Self.operation(kind, task: task, text: value, store: store, sync: sync) else {
-      overlays.show(toast: String(localized: "Refresh the task, then try again"))
-      return
-    }
     // Taken out as sent, so it can't go twice; back if sending fails.
     text = ""
     sending += 1
     Task {
-      let sent = await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID)
+      var sent = false
+      if let operation = await Self.operation(kind, task: task, text: value, store: store, sync: sync) {
+        sent = await CardSender(store: store, sync: sync, overlays: overlays).send(operation, to: task.macID)
+      } else {
+        overlays.show(toast: String(localized: "Refresh the task, then try again"))
+      }
       sending -= 1
       // Words said meanwhile would go by themselves: after the field closed, or over the ones that come back.
       talk.end(target, gone: true)

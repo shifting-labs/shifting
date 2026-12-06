@@ -428,22 +428,24 @@ struct TaskComposer: View {
   private func send(_ task: TaskSummary, guiding: Bool, dictated: String? = nil) {
     let text = (dictated ?? memory.words(wordsID).wrappedValue).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return }
-    guard var operation = InlineField.operation(guiding ? .guide : .continue, task: task, text: text, store: store, sync: sync) else {
-      overlays.show(toast: String(localized: "Refresh the task, then try again"))
-      if dictated != nil {
-        memory.putBack(text, wordsID)
-      }
-      return
-    }
-    // The guidance check above proved the read fresh; the queue holds the words at the task version it read.
-    if queues, guiding, case .steer = operation, let workspace = task.workspaceID, let version = run.detail?.taskVersion {
-      operation = .queueTask(workspaceID: workspace, taskID: task.id, expectedTaskVersion: version, text: text)
-    }
     // Taken out as sent, so it can't go twice; back if sending fails.
     if dictated == nil {
       memory.words(wordsID).wrappedValue = ""
     }
-    Task { _ = await CardSender(store: store, sync: sync, overlays: overlays).send(operation, words: text, task: wordsID, memory: memory, to: task.macID) }
+    Task {
+      guard var operation = await InlineField.operation(guiding ? .guide : .continue, task: task, text: text, store: store, sync: sync) else {
+        overlays.show(toast: String(localized: "Refresh the task, then try again"))
+        memory.putBack(text, wordsID)
+        return
+      }
+      // The guidance check above proved the read fresh, perhaps by reading again; the queue holds the words at the task version it read.
+      if queues, guiding, case .steer = operation, let workspace = task.workspaceID,
+         case let .task(detail) = sync.reads.state(.task(workspaceID: workspace, taskID: task.id), macID: task.macID).data
+      {
+        operation = .queueTask(workspaceID: workspace, taskID: task.id, expectedTaskVersion: detail.taskVersion, text: text)
+      }
+      _ = await CardSender(store: store, sync: sync, overlays: overlays).send(operation, words: text, task: wordsID, memory: memory, to: task.macID)
+    }
   }
 
   private func stop(_ task: TaskSummary, run: Feed.Run, mac: MacBadge) {
