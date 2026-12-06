@@ -20,6 +20,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -65,6 +66,18 @@ public interface AgentTurnJpaRepository
 
     @Query("SELECT turn.taskId AS taskId, turn.metrics AS metrics FROM AgentTurnEntity turn WHERE turn.taskId IN :ids")
     List<TaskMetrics> findMetricsForTasks(@Param("ids") Set<String> ids);
+
+    interface EndedTurn
+    {
+        Instant getEndedAt();
+
+        String getModel();
+
+        AgentMetricsColumns getMetrics();
+    }
+
+    @Query("SELECT turn.endedAt AS endedAt, turn.model AS model, turn.metrics AS metrics FROM AgentTurnEntity turn WHERE turn.endedAt >= :since")
+    List<EndedTurn> findEndedSince(@Param("since") Instant since);
 
     interface TurnIds
     {

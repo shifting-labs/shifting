@@ -16,9 +16,11 @@ package io.github.shiftinglabs.shifting.agent.core.store;
 import io.github.shiftinglabs.shifting.agent.core.AgentMetrics;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnNotFoundException;
+import io.github.shiftinglabs.shifting.agent.core.EndedTurnUsage;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -107,4 +109,7 @@ public interface AgentTurnStore
      * @return recoverable turns in stable creation order
      */
     List<AgentTurn> listRecoverable();
+
+    /** What every turn that ended at or after {@code since} used, across all tasks. */
+    List<EndedTurnUsage> endedSince(Instant since);
 }

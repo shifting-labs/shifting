@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.agent.core.AgentMetrics;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnNotFoundException;
+import io.github.shiftinglabs.shifting.agent.core.EndedTurnUsage;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
@@ -25,6 +26,7 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.repository.AgentTurnJp
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -148,6 +150,18 @@ public class SqliteAgentTurnStore
     {
         return repository.findByActiveTaskIdIsNotNullOrderByCreatedAtAsc().stream()
                 .map(AgentTurnEntity::toDomain)
+                .collect(toImmutableList());
+    }
+
+    @Override
+    public List<EndedTurnUsage> endedSince(Instant since)
+    {
+        requireNonNull(since, "since is null");
+        return repository.findEndedSince(since).stream()
+                .map(row -> {
+                    AgentMetrics metrics = row.getMetrics().toDomain();
+                    return new EndedTurnUsage(row.getEndedAt(), Optional.ofNullable(row.getModel()), metrics.inputTokens() + metrics.outputTokens());
+                })
                 .collect(toImmutableList());
     }
 }

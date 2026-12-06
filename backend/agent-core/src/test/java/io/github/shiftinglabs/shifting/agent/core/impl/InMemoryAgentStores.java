@@ -29,6 +29,7 @@ import io.github.shiftinglabs.shifting.agent.core.ApprovalDecision;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalId;
 import io.github.shiftinglabs.shifting.agent.core.CleanupState;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
+import io.github.shiftinglabs.shifting.agent.core.EndedTurnUsage;
 import io.github.shiftinglabs.shifting.agent.core.EventId;
 import io.github.shiftinglabs.shifting.agent.core.InputDeliveryId;
 import io.github.shiftinglabs.shifting.agent.core.QueuedAgentInput;
@@ -371,6 +372,15 @@ final class InMemoryAgentStores
         return turns.values().stream()
                 .filter(turn -> turn.state().active())
                 .sorted(Comparator.comparing(AgentTurn::createdAt))
+                .collect(toImmutableList());
+    }
+
+    @Override
+    public synchronized List<EndedTurnUsage> endedSince(Instant since)
+    {
+        return turns.values().stream()
+                .filter(turn -> turn.endedAt().filter(ended -> !ended.isBefore(since)).isPresent())
+                .map(turn -> new EndedTurnUsage(turn.endedAt().orElseThrow(), turn.model(), turn.metrics().inputTokens() + turn.metrics().outputTokens()))
                 .collect(toImmutableList());
     }
 

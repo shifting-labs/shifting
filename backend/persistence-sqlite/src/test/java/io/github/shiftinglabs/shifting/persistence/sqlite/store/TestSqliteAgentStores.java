@@ -36,6 +36,7 @@ import io.github.shiftinglabs.shifting.agent.core.ChildSummary;
 import io.github.shiftinglabs.shifting.agent.core.CleanupState;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
+import io.github.shiftinglabs.shifting.agent.core.EndedTurnUsage;
 import io.github.shiftinglabs.shifting.agent.core.EventId;
 import io.github.shiftinglabs.shifting.agent.core.InputDeliveryId;
 import io.github.shiftinglabs.shifting.agent.core.LaunchOwnerKind;
@@ -238,6 +239,21 @@ class TestSqliteAgentStores
         }
         assertThat(turnStore.countRequested(task.id())).isEqualTo(2);
         assertThat(turnStore.countRequested(TaskId.random())).isZero();
+    }
+
+    @Test
+    void listsWhatTurnsThatEndedSinceATimeUsed()
+    {
+        Instant now = Instant.parse("2026-08-16T00:00:00Z");
+        AgentTask task = newTask(now);
+        taskStore.insert(task);
+        AgentMetrics metrics = new AgentMetrics(10, 4, 5, Optional.empty(), Duration.ofSeconds(3));
+        turnStore.insert(finished(AgentTurn.accepted(TurnId.random(), task.id(), "before", turnSettings(), now.minusSeconds(60)), now.minusSeconds(1)));
+        turnStore.insert(AgentTurn.accepted(TurnId.random(), task.id(), "ended", turnSettings(), now).markDeliveryStarted(now)
+                .running(new ProviderTurnRef("ref"), Optional.of("model")).finish(TurnState.COMPLETED, metrics, Optional.empty(), now.plusMillis(1)));
+        turnStore.insert(AgentTurn.accepted(TurnId.random(), task.id(), "running", turnSettings(), now.plusSeconds(1)));
+
+        assertThat(turnStore.endedSince(now)).containsExactly(new EndedTurnUsage(now.plusMillis(1), Optional.of("model"), 15));
     }
 
     private static AgentTurn finished(AgentTurn turn, Instant at)
