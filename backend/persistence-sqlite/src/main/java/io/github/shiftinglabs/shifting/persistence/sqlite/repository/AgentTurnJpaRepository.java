@@ -76,7 +76,9 @@ public interface AgentTurnJpaRepository
         AgentMetricsColumns getMetrics();
     }
 
-    @Query("SELECT turn.endedAt AS endedAt, turn.model AS model, turn.metrics AS metrics FROM AgentTurnEntity turn WHERE turn.endedAt >= :since")
+    // Providers rarely report the model they ran on, so a turn without one counts under the model it asked for.
+    @Query("SELECT turn.endedAt AS endedAt, COALESCE(turn.model, turn.settings.requestedModel) AS model, turn.metrics AS metrics FROM AgentTurnEntity turn "
+            + "WHERE turn.endedAt >= :since")
     List<EndedTurn> findEndedSince(@Param("since") Instant since);
 
     interface TurnIds

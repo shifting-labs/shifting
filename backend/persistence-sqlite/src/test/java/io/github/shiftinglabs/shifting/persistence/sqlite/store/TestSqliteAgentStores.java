@@ -252,8 +252,11 @@ class TestSqliteAgentStores
         turnStore.insert(AgentTurn.accepted(TurnId.random(), task.id(), "ended", turnSettings(), now).markDeliveryStarted(now)
                 .running(new ProviderTurnRef("ref"), Optional.of("model")).finish(TurnState.COMPLETED, metrics, Optional.empty(), now.plusMillis(1)));
         turnStore.insert(AgentTurn.accepted(TurnId.random(), task.id(), "running", turnSettings(), now.plusSeconds(1)));
+        // No reported model: the turn counts under the one it asked for.
+        turnStore.insert(finished(AgentTurn.accepted(TurnId.random(), task.id(), "unreported", turnSettings(), now.plusSeconds(2)), now.plusSeconds(3)));
 
-        assertThat(turnStore.endedSince(now)).containsExactly(new EndedTurnUsage(now.plusMillis(1), Optional.of("model"), 15));
+        assertThat(turnStore.endedSince(now)).containsExactlyInAnyOrder(new EndedTurnUsage(now.plusMillis(1), Optional.of("model"), 15),
+                new EndedTurnUsage(now.plusSeconds(3), Optional.of("model"), 0));
     }
 
     private static AgentTurn finished(AgentTurn turn, Instant at)

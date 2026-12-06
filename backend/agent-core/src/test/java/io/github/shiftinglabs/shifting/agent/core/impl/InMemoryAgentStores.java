@@ -25,6 +25,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskNotFoundException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnNotFoundException;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalDecision;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalId;
 import io.github.shiftinglabs.shifting.agent.core.CleanupState;
@@ -381,7 +382,8 @@ final class InMemoryAgentStores
     {
         return turns.values().stream()
                 .filter(turn -> turn.endedAt().filter(ended -> !ended.isBefore(since)).isPresent())
-                .map(turn -> new EndedTurnUsage(turn.endedAt().orElseThrow(), turn.model(), turn.metrics().inputTokens() + turn.metrics().outputTokens()))
+                .map(turn -> new EndedTurnUsage(turn.endedAt().orElseThrow(), turn.model().or(() -> turn.settings().flatMap(AgentTurnSettings::model)),
+                        turn.metrics().inputTokens() + turn.metrics().outputTokens()))
                 .collect(toImmutableList());
     }
 

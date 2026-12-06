@@ -22,7 +22,7 @@ import static java.util.Objects.requireNonNull;
 /**
  * What a finished turn used.
  *
- * @param model the model it ran on, when known
+ * @param model the model the provider said it ran on, else the one the turn asked for; empty when neither is known
  * @param tokens its input and output tokens; cached input is already part of input
  */
 public record EndedTurnUsage(Instant endedAt, Optional<String> model, long tokens)
