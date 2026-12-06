@@ -12,9 +12,8 @@
  * limitations under the License.
  */
 import Foundation
-import ShiftingSync
 
-enum HelperError: Error {
+public enum HelperError: Error, Sendable {
   case invalidRequest
   /// Saved state names another helper identity, as after a lost Keychain item or a new bundle ID.
   case identityChanged
@@ -22,11 +21,11 @@ enum HelperError: Error {
   case linkUnavailable
 }
 
-struct HelperRequest: Decodable {
-  let id: UUID
-  let operation: Operation
+public struct HelperRequest: Decodable, Sendable {
+  public let id: UUID
+  public let operation: Operation
 
-  enum Operation {
+  public enum Operation: Sendable {
     case checkConnection
     case identity(String)
     case createInvitation(HelperState)
@@ -45,7 +44,7 @@ struct HelperRequest: Decodable {
     /// Status for a linked phone only, between the iCloud saves Electron spaces out.
     case linkStatus(HelperState, SnapshotProjection, SourceRevision)
 
-    var isControl: Bool {
+    public var isControl: Bool {
       switch self {
       case .synchronize, .publishStatus, .publishReceipts, .publishReadResult, .publishSources, .cloudCheck, .linkInbox, .linkReceipts, .linkReadResult,
            .linkStatus: false
@@ -54,7 +53,7 @@ struct HelperRequest: Decodable {
     }
 
     /// Link operations never wait behind an iCloud turn.
-    var isLink: Bool {
+    public var isLink: Bool {
       switch self {
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus: true
       default: false
@@ -62,12 +61,12 @@ struct HelperRequest: Decodable {
     }
   }
 
-  init(id: UUID, operation: Operation) {
+  public init(id: UUID, operation: Operation) {
     self.id = id
     self.operation = operation
   }
 
-  init(from decoder: any Decoder) throws {
+  public init(from decoder: any Decoder) throws {
     let root = try decoder.container(keyedBy: Field.self)
     guard Set(root.allKeys.map(\.stringValue)).isSubset(of: ["id", "operation", "payload"]) else { throw HelperError.invalidRequest }
     id = try root.decode(UUID.self, forKey: Field("id"))
@@ -150,19 +149,19 @@ private struct Field: CodingKey {
   }
 }
 
-struct HelperState: Decodable {
-  let version: Int
-  let enabled: Bool
-  let macID: UUID?
-  let accountScope: String?
-  let macName: String?
-  let macPublicKey: Data?
-  let revision: Int64
-  let invitation: HelperInvitation?
-  let pendingClaim: PairingClaim?
-  let grants: [PairingGrant]
+public struct HelperState: Decodable, Sendable {
+  public let version: Int
+  public let enabled: Bool
+  public let macID: UUID?
+  public let accountScope: String?
+  public let macName: String?
+  public let macPublicKey: Data?
+  public let revision: Int64
+  public let invitation: HelperInvitation?
+  public let pendingClaim: PairingClaim?
+  public let grants: [PairingGrant]
 
-  func validate(identity: DevicePublicIdentity, scope: String) throws {
+  public func validate(identity: DevicePublicIdentity, scope: String) throws {
     guard version == 1, revision >= 0, grants.count <= 32,
           Set(grants.map(\.grantID)).count == grants.count,
           pendingClaim == nil || invitation != nil,
@@ -184,45 +183,76 @@ struct HelperState: Decodable {
   }
 }
 
-struct HelperIdentity: Encodable {
-  let macID: UUID
-  let accountScope: String
-  let macName: String
-  let macPublicKey: Data
+public struct HelperIdentity: Encodable, Sendable {
+  public let macID: UUID
+  public let accountScope: String
+  public let macName: String
+  public let macPublicKey: Data
+
+  public init(macID: UUID, accountScope: String, macName: String, macPublicKey: Data) {
+    self.macID = macID
+    self.accountScope = accountScope
+    self.macName = macName
+    self.macPublicKey = macPublicKey
+  }
 }
 
-struct HelperInvitation: Codable {
-  let invitationID: UUID
-  let issuedAt: Int64
-  let expiresAt: Int64
-  var code: String?
+public struct HelperInvitation: Codable, Sendable {
+  public let invitationID: UUID
+  public let issuedAt: Int64
+  public let expiresAt: Int64
+  public var code: String?
+
+  public init(invitationID: UUID, issuedAt: Int64, expiresAt: Int64, code: String? = nil) {
+    self.invitationID = invitationID
+    self.issuedAt = issuedAt
+    self.expiresAt = expiresAt
+    self.code = code
+  }
 }
 
-struct HelperCheck: Encodable {
-  let verifiedAt: Date
-  let roundTripMilliseconds: Int
+public struct HelperCheck: Encodable, Sendable {
+  public let verifiedAt: Date
+  public let roundTripMilliseconds: Int
+
+  public init(verifiedAt: Date, roundTripMilliseconds: Int) {
+    self.verifiedAt = verifiedAt
+    self.roundTripMilliseconds = roundTripMilliseconds
+  }
 }
 
-struct ReceiptAcknowledgement: Encodable {
-  let requestID: UUID
-  let revision: Int64
-  let expiresAt: Int64
-  let wireHash: String
+public struct ReceiptAcknowledgement: Encodable, Sendable {
+  public let requestID: UUID
+  public let revision: Int64
+  public let expiresAt: Int64
+  public let wireHash: String
+
+  public init(requestID: UUID, revision: Int64, expiresAt: Int64, wireHash: String) {
+    self.requestID = requestID
+    self.revision = revision
+    self.expiresAt = expiresAt
+    self.wireHash = wireHash
+  }
 }
 
-struct HelperReadRequest: Encodable {
-  let request: SignedPayload
-  let query: ReadQuery
+public struct HelperReadRequest: Encodable, Sendable {
+  public let request: SignedPayload
+  public let query: ReadQuery
+
+  public init(request: SignedPayload, query: ReadQuery) {
+    self.request = request
+    self.query = query
+  }
 }
 
-struct HelperReadResult {
-  let source: SourceRevision
-  let request: SignedPayload
-  let status: ReadProjection.Status
-  let data: Data?
-  let message: String?
+public struct HelperReadResult: Sendable {
+  public let source: SourceRevision
+  public let request: SignedPayload
+  public let status: ReadProjection.Status
+  public let data: Data?
+  public let message: String?
 
-  init(source: SourceRevision, request: SignedPayload, status: ReadProjection.Status, data: Data?, message: String?) throws {
+  public init(source: SourceRevision, request: SignedPayload, status: ReadProjection.Status, data: Data?, message: String?) throws {
     let interest = try ReadInterest.decode(request.payload)
     _ = try ReadProjection(source: source, interest: interest, generatedAt: 0, status: status, data: data, message: message)
     self.source = source
@@ -233,32 +263,75 @@ struct HelperReadResult {
   }
 }
 
-struct HelperResponse: Encodable {
-  var id: UUID?
-  let status: Status
-  var message: String?
-  var code: String?
-  var identity: HelperIdentity?
-  var invitation: HelperInvitation?
-  var check: HelperCheck?
-  var claim: PairingClaim?
-  var contentBytes: Int64?
-  var retryAfterSeconds: Double?
-  var requests: [SignedPayload]?
-  var publishedReceipts: [ReceiptAcknowledgement]?
-  var publishedSources: [SourceAcknowledgement]?
-  var readRequests: [HelperReadRequest]?
-  var moreChanges: Bool?
+public struct HelperResponse: Encodable, Sendable {
+  public var id: UUID?
+  public let status: Status
+  public var message: String?
+  public var code: String?
+  public var identity: HelperIdentity?
+  public var invitation: HelperInvitation?
+  public var check: HelperCheck?
+  public var claim: PairingClaim?
+  public var contentBytes: Int64?
+  public var retryAfterSeconds: Double?
+  public var requests: [SignedPayload]?
+  public var publishedReceipts: [ReceiptAcknowledgement]?
+  public var publishedSources: [SourceAcknowledgement]?
+  public var readRequests: [HelperReadRequest]?
+  public var moreChanges: Bool?
   /// Phones whose same-Wi-Fi link is verified now; Electron pushes changes while there is one.
-  var linkedPhones: [UUID]?
+  public var linkedPhones: [UUID]?
   /// Phones whose request or read this Mac verified since its last answer, by iCloud or the link.
-  var reachedPhones: [UUID]?
+  public var reachedPhones: [UUID]?
   /// macOS seems to keep Local Network off for Shifting, so phones reach this Mac only through iCloud.
-  var localNetworkDenied: Bool?
+  public var localNetworkDenied: Bool?
   /// A light check found phone work that the last turn didn't have.
-  var changed: Bool?
+  public var changed: Bool?
   /// Phones whose app is open now, by their session marks in this Mac's inbox.
-  var sessions: Int?
+  public var sessions: Int?
 
-  enum Status: String, Encodable { case ok, error, unavailable, invalidRequest, requestTooLarge }
+  public enum Status: String, Encodable, Sendable { case ok, error, unavailable, invalidRequest, requestTooLarge }
+
+  public init(id: UUID? = nil,
+              status: Status,
+              message: String? = nil,
+              code: String? = nil,
+              identity: HelperIdentity? = nil,
+              invitation: HelperInvitation? = nil,
+              check: HelperCheck? = nil,
+              claim: PairingClaim? = nil,
+              contentBytes: Int64? = nil,
+              retryAfterSeconds: Double? = nil,
+              requests: [SignedPayload]? = nil,
+              publishedReceipts: [ReceiptAcknowledgement]? = nil,
+              publishedSources: [SourceAcknowledgement]? = nil,
+              readRequests: [HelperReadRequest]? = nil,
+              moreChanges: Bool? = nil,
+              linkedPhones: [UUID]? = nil,
+              reachedPhones: [UUID]? = nil,
+              localNetworkDenied: Bool? = nil,
+              changed: Bool? = nil,
+              sessions: Int? = nil)
+  {
+    self.id = id
+    self.status = status
+    self.message = message
+    self.code = code
+    self.identity = identity
+    self.invitation = invitation
+    self.check = check
+    self.claim = claim
+    self.contentBytes = contentBytes
+    self.retryAfterSeconds = retryAfterSeconds
+    self.requests = requests
+    self.publishedReceipts = publishedReceipts
+    self.publishedSources = publishedSources
+    self.readRequests = readRequests
+    self.moreChanges = moreChanges
+    self.linkedPhones = linkedPhones
+    self.reachedPhones = reachedPhones
+    self.localNetworkDenied = localNetworkDenied
+    self.changed = changed
+    self.sessions = sessions
+  }
 }

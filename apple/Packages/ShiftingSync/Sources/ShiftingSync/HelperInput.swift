@@ -17,16 +17,16 @@ import Foundation
 /// its line is read, beside any iCloud call still running, which can take a minute while iCloud is slow; the phone stops waiting for
 /// a link answer after a few seconds. Everything else runs one at a time in the order it came, and so do the answers to lines that
 /// are not requests.
-enum HelperInput {
-  static let maximumFrameBytes = 512 * 1024
+public enum HelperInput {
+  public static let maximumFrameBytes = 512 * 1024
 
   private enum Step {
     case perform(HelperRequest)
     case answer(HelperResponse)
   }
 
-  static func serve<Bytes: AsyncSequence>(_ bytes: Bytes, perform: @escaping @Sendable (HelperRequest) async -> HelperResponse,
-                                          reply: @escaping @Sendable (HelperResponse) async throws -> Void) async throws where Bytes.Element == UInt8
+  public static func serve<Bytes: AsyncSequence>(_ bytes: Bytes, perform: @escaping @Sendable (HelperRequest) async -> HelperResponse,
+                                                 reply: @escaping @Sendable (HelperResponse) async throws -> Void) async throws where Bytes.Element == UInt8
   {
     let (steps, queue) = AsyncStream.makeStream(of: Step.self)
     let inOrder = Task {

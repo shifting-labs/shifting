@@ -12,25 +12,24 @@
  * limitations under the License.
  */
 import Foundation
-import ShiftingSync
 
-struct HelperSources: Decodable {
-  let version: Int
-  let macID: UUID
-  let accountScope: String
-  let current: SourceRevision
-  let pending: [SourceDeletion]
-  let checkpoint: Checkpoint?
+public struct HelperSources: Decodable, Sendable {
+  public let version: Int
+  public let macID: UUID
+  public let accountScope: String
+  public let current: SourceRevision
+  public let pending: [SourceDeletion]
+  public let checkpoint: Checkpoint?
 
-  struct Checkpoint: Decodable {
-    let version: Int
-    let macID: UUID
-    let accountScope: String
-    let source: SourceRevision
-    let recent: [SourceCheckpoint.Reference]
+  public struct Checkpoint: Decodable, Sendable {
+    public let version: Int
+    public let macID: UUID
+    public let accountScope: String
+    public let source: SourceRevision
+    public let recent: [SourceCheckpoint.Reference]
   }
 
-  func validateStructure() throws {
+  public func validateStructure() throws {
     guard version == 1, pending.count <= 32,
           Set(pending.map(\.deletionID)).count == pending.count,
           Set(pending.map(\.source.revision)).count == pending.count else { throw HelperError.invalidRequest }
@@ -47,7 +46,7 @@ struct HelperSources: Decodable {
     }
   }
 
-  func validate(mac: DevicePublicIdentity, scope: String, now: Int64) throws {
+  public func validate(mac: DevicePublicIdentity, scope: String, now: Int64) throws {
     try validateStructure()
     guard macID == mac.id, accountScope == scope else { throw HelperError.invalidRequest }
     for row in pending {
@@ -56,9 +55,16 @@ struct HelperSources: Decodable {
   }
 }
 
-struct SourceAcknowledgement: Encodable {
-  let deletionID: UUID
-  let revision: Int64
-  let issuedAt: Int64
-  let expiresAt: Int64
+public struct SourceAcknowledgement: Encodable, Sendable {
+  public let deletionID: UUID
+  public let revision: Int64
+  public let issuedAt: Int64
+  public let expiresAt: Int64
+
+  public init(deletionID: UUID, revision: Int64, issuedAt: Int64, expiresAt: Int64) {
+    self.deletionID = deletionID
+    self.revision = revision
+    self.issuedAt = issuedAt
+    self.expiresAt = expiresAt
+  }
 }

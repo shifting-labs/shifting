@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import Foundation
-@testable import HelperPairing
+@testable import ShiftingSync
 import Testing
 
 /// The phone stops waiting for a link answer after a few seconds, so a link request is answered while an iCloud call still runs.

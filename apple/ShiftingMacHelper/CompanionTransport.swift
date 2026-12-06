@@ -50,8 +50,6 @@ actor CompanionTransport {
   private var lastPublished: (projection: SnapshotProjection, source: SourceRevision, name: String, identity: DeviceIdentity, scope: String)?
   /// The status in iCloud says the Mac is asleep; the first sync after waking replaces it.
   private var publishedAsleep = false
-  /// The status a linked phone last got, which can be newer than iCloud's while Electron spaces out iCloud saves.
-  private var linkedProjection: Data?
 
   /// Marks the Mac's status asleep, so a phone says so rather than "offline" and keeps its answers until the Mac wakes. Best
   /// effort: a Mac that sleeps before the write finishes simply shows as offline.
@@ -61,12 +59,8 @@ actor CompanionTransport {
   }
 
   private let link: LinkServer
-  /// Receipts already sent over the link, so a receipt goes again only when it changes.
-  private var linkedReceipts: [UUID: Data] = [:]
-  /// When the phone made each request in flight, for the timing line its first receipt logs.
-  private var requestMadeAt: [UUID: Date] = [:]
-  /// Phones heard from since the last answer to Electron, which keeps when each phone last reached this Mac.
-  private var reached: Set<UUID> = []
+  /// The checks and memory every direct path to a phone shares.
+  private var core = LinkCore()
   private let timing = Logger(subsystem: "io.github.shifting-labs.shifting.companion", category: "Timing")
 
   init(onLinkInput: @escaping @Sendable () -> Void = {}) {
@@ -186,34 +180,16 @@ actor CompanionTransport {
       switch request.operation {
       case let .linkInbox(state):
         let (identity, scope) = try await validateLink(state)
-        let drained = link.drain()
+        let checked = core.inbox(link.drain(), state: state, identity: identity, scope: scope)
         // Electron takes as many as one iCloud turn returns, and asks again at once while more wait.
-        response.moreChanges = drained.more
-        response.requests = drained.requests.filter { signed in
-          guard let request = try? verifyRequest(signed, state: state, identity: identity, scope: scope) else { return false }
-          requestMadeAt[request.requestID] = requestMadeAt[request.requestID] ?? request.createdAt
-          return true
-        }
-        response.readRequests = drained.interests.compactMap { signed in
-          (try? verifyInterest(signed, state: state, identity: identity, scope: scope)).map { HelperReadRequest(request: signed, query: $0.query) }
-        }
+        response.moreChanges = checked.more
+        response.requests = checked.requests
+        response.readRequests = checked.reads
         presence(&response, authorized: true)
       case let .linkReceipts(state, receipts):
         let (identity, scope) = try await validateLink(state)
-        for receipt in receipts {
-          try checkReceipt(receipt, state: state, identity: identity, scope: scope)
-          let payload = try receipt.encoded()
-          if linkedReceipts[receipt.requestID] != payload,
-             try link.send(.receipt(identity.sign(payload: payload, purpose: .remoteReceipt)), to: receipt.phoneID)
-          {
-            linkedReceipts[receipt.requestID] = payload
-            logAnswer(receipt.requestID, by: "link")
-          }
-        }
-        if linkedReceipts.count > 128 {
-          let current = Set(receipts.map(\.requestID))
-          linkedReceipts = linkedReceipts.filter { current.contains($0.key) }
-        }
+        try core.sendReceipts(receipts, state: state, identity: identity, scope: scope, send: { link.send($0, to: $1) },
+                              answeredAfter: { logAnswer($0, by: "link") })
       case let .linkStatus(state, snapshot, source):
         let (identity, scope) = try await validateLink(state)
         guard state.grants.contains(where: { $0.status == .active }), let name = state.macName, source == publishedSource else {
@@ -222,10 +198,9 @@ actor CompanionTransport {
         try await publish(snapshot, source: source, name: name, identity: identity, scope: scope, cloud: nil)
       case let .linkReadResult(state, result):
         let (identity, scope) = try await validateLink(state)
-        guard result.source == publishedSource else { throw HelperError.invalidRequest }
-        let interest = try verifyInterest(result.request, state: state, identity: identity, scope: scope)
-        let projection = try projection(result, interest: interest)
-        if try link.send(.projection(identity.sign(payload: projection.encoded(), purpose: .readProjection)), to: interest.phoneID) {
+        if let interest = try core.sendReadResult(result, state: state, identity: identity, scope: scope, publishedSource: publishedSource,
+                                                  send: { link.send($0, to: $1) })
+        {
           logRead(interest, by: "link")
         }
       default:
@@ -405,9 +380,9 @@ actor CompanionTransport {
   /// Which phones are on the link now, which were heard from, and whether macOS keeps the link off.
   private func presence(_ response: inout HelperResponse, authorized: Bool) {
     response.linkedPhones = authorized ? link.linkedPhones : []
-    response.reachedPhones = authorized ? Array(reached) : []
+    let heard = core.takeReached()
+    response.reachedPhones = authorized ? heard : []
     response.localNetworkDenied = authorized && link.isLocalNetworkDenied
-    reached.removeAll()
   }
 
   /// Serves the link to the active grants; a listener that failed, as after a network change, starts again.
@@ -514,7 +489,7 @@ actor CompanionTransport {
   {
     var changed: [(receipt: RequestReceipt, payload: Data, document: CloudDocument)] = []
     for receipt in receipts {
-      try checkReceipt(receipt, state: state, identity: identity, scope: scope)
+      try LinkCore.checkReceipt(receipt, state: state, identity: identity, scope: scope)
       let payload = try receipt.encoded()
       if publishedReceipts[receipt.requestID] == payload {
         continue
@@ -533,20 +508,15 @@ actor CompanionTransport {
       }
       for item in changed {
         publishedReceipts[item.receipt.requestID] = item.payload
-        logAnswer(item.receipt.requestID, by: "iCloud")
+        if let milliseconds = core.answered(item.receipt.requestID) {
+          logAnswer(milliseconds, by: "iCloud")
+        }
       }
     }
     if publishedReceipts.count > 128 {
       let current = Set(receipts.map(\.requestID))
       publishedReceipts = publishedReceipts.filter { current.contains($0.key) }
     }
-  }
-
-  private func checkReceipt(_ receipt: RequestReceipt, state: HelperState, identity: DeviceIdentity, scope: String) throws {
-    guard receipt.macID == identity.id, receipt.accountScope == scope,
-          state.grants.contains(where: { $0.status == .active && $0.grantID == receipt.grantID && $0.phoneID == receipt.phoneID })
-    else { throw HelperError.invalidRequest }
-    try receipt.checkCurrent(now: milliseconds())
   }
 
   private func incoming(state: HelperState, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws -> ([SignedPayload], [HelperReadRequest], Bool) {
@@ -613,7 +583,7 @@ actor CompanionTransport {
         guard document.macID == identity.id else { throw PairingError.wrongDevice }
         let signed = try SignedPayload.decode(document.payload)
         if document.kind == .readInterest {
-          let interest = try verifyInterest(signed, state: state, identity: identity, scope: scope)
+          let interest = try core.verifyInterest(signed, state: state, identity: identity, scope: scope)
           guard try key == CloudDocument.key(.readInterest, id: interest.cacheID), document.expiresAt == date(interest.expiresAt) else {
             throw PairingError.invalidData
           }
@@ -621,8 +591,8 @@ actor CompanionTransport {
           continue
         }
         guard document.kind == .remoteRequest else { throw PairingError.invalidData }
-        let request = try verifyRequest(signed, state: state, identity: identity, scope: scope)
-        requestMadeAt[request.requestID] = requestMadeAt[request.requestID] ?? request.createdAt
+        let request = try core.verifyRequest(signed, state: state, identity: identity, scope: scope)
+        core.noteMade(request)
         guard key == CloudDocument.key(.remoteRequest, id: request.requestID), document.expiresAt == request.expiresAt else {
           throw PairingError.invalidData
         }
@@ -651,38 +621,19 @@ actor CompanionTransport {
       guard let mark = try? SessionMark.read(document),
             state.grants.contains(where: { $0.status == .active && $0.phoneID == mark.phoneID }) else { continue }
       sessions[mark.phoneID] = (document.expiresAt, mark.macCount)
-      reached.insert(mark.phoneID)
+      core.noteReached(mark.phoneID)
     }
     sessions = sessions.filter { $0.value.expiresAt > .now }
     await cloud.share(devices: 1 + sessions.count + max(0, (sessions.values.map(\.macCount).max() ?? 1) - 1))
-  }
-
-  private func verifyRequest(_ signed: SignedPayload, state: HelperState, identity: DeviceIdentity, scope: String) throws -> RemoteRequest {
-    let authorization = try RemoteRequestAuthorization.decode(signed.payload)
-    guard let grant = state.grants.first(where: { $0.grantID == authorization.grantID && $0.status == .active }) else {
-      throw PairingError.revoked
-    }
-    let request = try signed.verifiedRequest(grant: grant, accountScope: scope, destinationMacID: identity.id, now: .now)
-    reached.insert(grant.phoneID)
-    return request
-  }
-
-  private func verifyInterest(_ signed: SignedPayload, state: HelperState, identity: DeviceIdentity, scope: String) throws -> ReadInterest {
-    guard state.enabled else { throw PairingError.revoked }
-    let interest = try ReadInterest.decode(signed.payload)
-    guard let grant = state.grants.first(where: { $0.grantID == interest.grantID && $0.status == .active }) else { throw PairingError.revoked }
-    let verified = try signed.verifiedReadInterest(grant: grant, accountScope: scope, destinationMacID: identity.id, now: milliseconds())
-    reached.insert(grant.phoneID)
-    return verified
   }
 
   private func publishReadResult(_ result: HelperReadResult, state: HelperState, identity: DeviceIdentity,
                                  scope: String, cloud: CloudKitConnection) async throws
   {
     guard result.source == publishedSource else { throw HelperError.invalidRequest }
-    let interest = try verifyInterest(result.request, state: state, identity: identity, scope: scope)
+    let interest = try core.verifyInterest(result.request, state: state, identity: identity, scope: scope)
     let cacheID = try interest.cacheID
-    let projection = try projection(result, interest: interest)
+    let projection = try LinkCore.projection(result, interest: interest)
     let signed = try identity.sign(payload: projection.encoded(), purpose: .readProjection)
     let document = try CloudDocument(key: CloudDocument.key(.readProjection, id: cacheID), kind: .readProjection,
                                      macID: identity.id, expiresAt: date(projection.expiresAt), payload: signed.encoded())
@@ -695,26 +646,13 @@ actor CompanionTransport {
   }
 
   /// How long after the phone made a request its first receipt went out, by the link or iCloud: times only, never what it was.
-  private func logAnswer(_ requestID: UUID, by path: String) {
-    guard let made = requestMadeAt.removeValue(forKey: requestID) else { return }
-    timing.notice("Answered a request by \(path, privacy: .public) \(Int(Date.now.timeIntervalSince(made) * 1000), privacy: .public) ms after the phone made it")
-    if requestMadeAt.count > 128 {
-      requestMadeAt.removeAll()
-    }
+  private func logAnswer(_ milliseconds: Int, by path: String) {
+    timing.notice("Answered a request by \(path, privacy: .public) \(milliseconds, privacy: .public) ms after the phone made it")
   }
 
   private func logRead(_ interest: ReadInterest, by path: String) {
     let age = milliseconds() - interest.createdAt
     timing.notice("Answered a read by \(path, privacy: .public) \(age, privacy: .public) ms after the phone asked")
-  }
-
-  private func projection(_ result: HelperReadResult, interest: ReadInterest) throws -> ReadProjection {
-    let message: String? = switch result.status {
-    case .ok: nil
-    case .unavailable: "This view is unavailable in its current Mac and repository scope."
-    case .failed: "This view could not be refreshed. The last received data may still be available."
-    }
-    return try ReadProjection(source: result.source, interest: interest, generatedAt: milliseconds(), status: result.status, data: result.data, message: message)
   }
 
   private func saveInbox(_ checkpoint: RequestInbox) throws {
@@ -731,29 +669,18 @@ actor CompanionTransport {
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     let data = try encoder.encode(projection)
     if cloud == nil {
-      guard data != linkedProjection, !link.linkedPhones.isEmpty else { return }
+      guard data != core.linkedProjection, !link.linkedPhones.isEmpty else { return }
     } else {
       // Status changes wake the phone, so publish only real changes, renewing weekly before the 30-day expiry. A renamed Mac is one:
       // phones name it from this snapshot.
       guard sleeping || publishedAsleep || source != snapshotSource || data != lastProjection || name != lastPublished?.name
         || Date.now.timeIntervalSince(lastSnapshotAt) >= 7 * 86400 else { return }
     }
-    let defaults = UserDefaults.standard
-    let key = "publishedAt.\(scope).\(identity.id.uuidString)"
-    let previous = defaults.object(forKey: key) as? Int64 ?? 0
     let now = milliseconds()
-    guard previous < Int64.max, previous <= now + 30000 else { throw PairingError.notYetValid }
-    let publishedAt = max(now, previous + 1)
-    let expiry = publishedAt + 30 * 86400 * 1000
-    let snapshot = try MacSnapshot(source: source, macID: identity.id, accountScope: scope, macName: name,
-                                   publishedAt: publishedAt, expiresAt: expiry, snapshot: projection, sleepingSince: sleeping ? publishedAt : nil)
-    let signed = try identity.sign(payload: snapshot.encoded(), purpose: .macSnapshot)
-    // Save the replay watermark before publishing; an interrupted write can safely leave a gap.
-    defaults.set(publishedAt, forKey: key)
-    guard defaults.synchronize() else { throw HelperError.invalidRequest }
+    let (signed, expiry) = try LinkCore.signStatus(projection, source: source, name: name, identity: identity, scope: scope, sleeping: sleeping, now: now)
     // A linked phone has it first; the iCloud copy below is the same signed bytes.
     link.broadcast(.snapshot(signed))
-    linkedProjection = data
+    core.linkedProjection = data
     guard let cloud else { return }
     let document = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: identity.id), kind: .macSnapshot,
                                      macID: identity.id, expiresAt: date(expiry), retainWhileActive: projection.tasks.contains {
@@ -780,7 +707,7 @@ actor CompanionTransport {
 
   private func resetAccount() {
     link.stop(removeIdentity: false)
-    linkedReceipts.removeAll()
+    core.forgetReceipts()
     pairing = nil
     publishedPairingOffer = nil
     pairingOfferAbsent = false
