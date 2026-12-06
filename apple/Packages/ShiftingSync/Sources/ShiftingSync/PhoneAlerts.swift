@@ -191,17 +191,6 @@ public enum PhoneAlerts {
 }
 
 public extension CloudKitConnection {
-  /// Saving the same alert again only updates it, which the subscription does not announce.
-  func raiseAlert(_ alert: PhoneAlerts.Alert, macID: UUID, macName: String, accountScope: String) async throws {
-    do {
-      let account = try await boundAccount(accountScope)
-      try await ensureZones([.shared], account: account)
-      try await verifyAccount(account)
-      try await modify(saving: [PhoneAlerts.record(macID: macID, macName: macName, alert: alert)], deleting: [], savePolicy: .allKeys)
-      try await verifyAccount(account)
-    } catch { throw safeError(error) }
-  }
-
   /// A Mac's status and the alerts that name it, in one request, so a tapped alert finds the status it names.
   func publishStatus(_ status: CloudDocument, alerts: [PhoneAlerts.Alert], macID: UUID, macName: String, accountScope: String) async throws {
     try await replaceDocuments([status], accountScope: accountScope) {

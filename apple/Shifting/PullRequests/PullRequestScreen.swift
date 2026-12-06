@@ -56,13 +56,10 @@ struct PullRequestScreen: View {
   @Environment(Overlays.self) private var overlays
   @Environment(Shell.self) private var shell
   @Environment(\.scenePhase) private var phase
-  @Environment(\.dismiss) private var dismiss
   let request: PullRequestSummary
   @State private var tab = Self.firstTab
   /// The linked task whose conversation shows in a sheet.
   @State private var agent: AgentRole?
-  /// The task whose pull request card opened this page, which its back button names.
-  @State private var originTask: String?
   #if DEBUG
     /// `--ui-screen pr-checks` or `pr-files` opens on that tab for screenshots.
     nonisolated(unsafe) static var firstTab = Tab.conversation
@@ -104,7 +101,7 @@ struct PullRequestScreen: View {
     VStack(spacing: 0) {
       // As on GitHub: the title, with its repository under it.
       SlateHeader(title: detail.map { $0.title.replacingOccurrences(of: "`", with: "") } ?? "\(request.repository) #\(request.number)",
-                  subtitle: detail == nil ? nil : request.repository) { SlateBackButton(label: originTask == nil ? nil : String(localized: "Task")) } trailing: {
+                  subtitle: detail == nil ? nil : request.repository) { SlateBackButton() } trailing: {
         HStack(spacing: 0) {
           if let detail {
             SlateIconButton(icon: "info", label: String(localized: "Details")) { details(detail) }
@@ -151,11 +148,6 @@ struct PullRequestScreen: View {
         GeometryReader { geometry in
           AgentSheet(request: request, linked: linked(head), role: $agent, height: geometry.size.height, openTask: openTask)
         }
-      }
-    }
-    .onAppear {
-      if let origin = shell.pullRequestOrigins.removeValue(forKey: request.scopedID) {
-        originTask = origin
       }
     }
     .modifier(ReadPolling(addresses: addresses, interval: .seconds(reviewWaiting ? 5 : 60)))
@@ -905,13 +897,9 @@ struct PullRequestScreen: View {
     return LinkedTasks(request, tasks: store.tasks, review: review)
   }
 
-  /// The task page, or back to it when it opened this pull request.
+  /// The task page.
   private func openTask(_ task: TaskSummary) {
-    if originTask == task.id {
-      dismiss()
-    } else {
-      shell.show(TaskRoute(macID: task.macID, taskID: task.id, fromPullRequest: request.number))
-    }
+    shell.show(TaskRoute(macID: task.macID, taskID: task.id, fromPullRequest: request.number))
   }
 
   private func reviewRunning(_ data: ReadData?) -> Bool {

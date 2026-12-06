@@ -95,18 +95,6 @@ struct ReadWorkItemDetail: Decodable, Equatable, Sendable {
 
 enum WorkItemStartAvailability: String, Decodable, Sendable {
   case available, terminal, epic, existingTask, sourceAttemptEnded, sourceUnavailable, sourceAmbiguous
-
-  var explanation: String {
-    switch self {
-    case .available: "The Mac uses this item's full context and saved task settings."
-    case .terminal: "This work item is done or dropped and cannot start a task."
-    case .epic: "Open one of this Epic's work items to start its task."
-    case .existingTask: "A linked task is already open. Continue that task instead of starting another."
-    case .sourceAttemptEnded: "The source already has a finalized task. Start a replacement from your Mac."
-    case .sourceUnavailable: "The source is unavailable or needs attention on your Mac."
-    case .sourceAmbiguous: "This item has more than one possible source. Resolve its source on your Mac."
-    }
-  }
 }
 
 struct ReadWorkItemTask: Decodable, Equatable, Sendable {

@@ -261,8 +261,6 @@ final class HomeMemory {
   var seenDecisions = 0
   /// The pick the user moved to the head from a peek.
   var headPick: String?
-  /// The pick that just took the head after the one before it finished, tinted until the next action.
-  var freshPick: String?
   /// The composer's card, when it sits in one.
   var asking: Asking?
   /// Running tasks opened into their card, by task, with their row as last read: one that fails while open stays until closed.

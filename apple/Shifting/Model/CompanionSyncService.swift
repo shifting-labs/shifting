@@ -706,12 +706,6 @@ final class CompanionSyncService {
     persist()
   }
 
-  func dismissExpired(_ invitationID: UUID) {
-    generation = UUID()
-    pending.removeAll { $0.id == invitationID && $0.expiresAt <= .now }
-    persist()
-  }
-
   func load(_ query: ReadQuery, macID: UUID, store: AppStore, forceRefresh: Bool = false, background: Bool = false) async {
     guard !Task.isCancelled, isEnabled, !store.isPreview, accountVerified, let grant = activeGrant(macID) else { return }
     if let note = versionNotes[macID] {

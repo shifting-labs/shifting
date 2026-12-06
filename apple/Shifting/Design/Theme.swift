@@ -20,18 +20,6 @@ extension Date {
   }
 }
 
-private extension Font.Weight {
-  var uiWeight: UIFont.Weight {
-    switch self {
-    case .bold: .bold
-    case .semibold: .semibold
-    case .medium: .medium
-    case .heavy: .heavy
-    default: .regular
-    }
-  }
-}
-
 /// One of the bundled Lucide outline icons the design draws, tinted by the foreground style.
 struct DesignIcon: View {
   let name: String

@@ -82,18 +82,6 @@ struct ReadTaskDetail: Decodable, Equatable, Sendable {
 
 enum TaskFollowUpAvailability: String, Decodable, Sendable {
   case available, nonInteractive, terminal, running, queued, automation, worktreeBusy
-
-  var explanation: String {
-    switch self {
-    case .available: "Send another message using this task's existing working copy and settings."
-    case .nonInteractive: "This task is managed by another workflow and cannot accept a follow-up here."
-    case .terminal: "This task has been finalized. Start a new task for further work."
-    case .running: "A turn is still running. Use guidance for the current turn."
-    case .queued: "This task has queued input. Check its queue on the Mac before sending another message."
-    case .automation: "Task automation is still running. Wait for it to finish before sending another message."
-    case .worktreeBusy: "The working copy is busy or needs attention on the Mac."
-    }
-  }
 }
 
 struct ReadTaskCurrentTurn: Decodable, Equatable, Sendable {

@@ -100,9 +100,6 @@ final class Shell {
 
   /// Called as soon as another page or area shows in place of the one showing, before that has moved away.
   @ObservationIgnored var left: (() -> Void)?
-  /// Pull requests opened from a task's card, by `scopedID`, with that task's id: the page names it on its back button and
-  /// returns to it rather than opening it again.
-  var pullRequestOrigins: [String: String] = [:]
   /// The Assistant composer's "@" shortcuts panel, which its @ button opens; a pick, the button again or a tap elsewhere closes it.
   var shortcutsOpen = false
   /// Opens an address outside the app, in its own app or the browser. Not `openURL`, which looks for a pull request's repository by

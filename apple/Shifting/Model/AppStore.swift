@@ -494,13 +494,6 @@ final class AppStore {
     }
   }
 
-  /// A Mac workspace's repository from what this iPhone already holds: the Mac's catalog, else a task or pull request in it.
-  func repositoryName(macID: UUID, workspaceID: String) -> String? {
-    repositories.first { $0.macID == macID && $0.id == workspaceID }?.name
-      ?? tasks.first { $0.macID == macID && $0.workspaceID == workspaceID }?.repository
-      ?? pullRequests.first { $0.macID == macID && $0.workspaceID == workspaceID }?.repository
-  }
-
   /// A Mac's repositories as owner/name, for the composer's "@" commands.
   func repositoryNames(macID: UUID) -> [String] {
     var seen = Set<String>()

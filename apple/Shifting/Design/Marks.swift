@@ -128,18 +128,6 @@ enum AvatarImages {
   }
 }
 
-/// GitHub's or GitLab's mark, as the desktop shows a repository's host.
-struct HostMark: View {
-  let provider: String
-  var size: CGFloat = 14
-  @ScaledMetric private var scale: CGFloat = 1
-
-  var body: some View {
-    Image(provider == "GITLAB" ? "Host-gitlab" : "Host-github").resizable().scaledToFit().frame(width: size * scale, height: size * scale)
-      .accessibilityLabel(provider == "GITLAB" ? "GitLab" : "GitHub")
-  }
-}
-
 /// The agent's company mark, as the desktop shows it beside Claude, Codex or DeepSeek; nothing for an agent it doesn't know.
 struct AgentMark: View {
   let agent: String
