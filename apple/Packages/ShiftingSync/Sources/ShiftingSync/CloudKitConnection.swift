@@ -63,9 +63,7 @@ public actor CloudKitConnection {
         throw CloudKitConnectionError.uncertainOutcome
       }
       try await delete([id], account: account)
-      let elapsed = started.duration(to: .now).components
-      return ConnectionCheck(verifiedAt: .now,
-                             roundTripMilliseconds: Int(elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000))
+      return ConnectionCheck(verifiedAt: .now, roundTripMilliseconds: Int(started.duration(to: .now) / .milliseconds(1)))
     } catch {
       throw safeError(error)
     }

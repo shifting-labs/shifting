@@ -46,7 +46,7 @@ private struct Card: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 10) {
         Text("Update \(ticks.count)")
-        LineOne(spacing: 6, lineSpacing: 4, subjectBasis: 60) {
+        LineOne {
           Text("Mention").fixedSize()
           Counted { KeyText(key: "owner/repository-with-a-long-name#12350") }.frame(maxWidth: .infinity, alignment: .leading)
           Text(ticks.chip).fixedSize().onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ticks.chipWidth = $0 }

@@ -231,7 +231,7 @@ struct QueueCard: View {
   // MARK: Line 1, title, verdict
 
   private var lineOne: some View {
-    LineOne(spacing: 8, lineSpacing: 4, subjectBasis: 60) {
+    LineOne {
       HStack(spacing: 4) {
         if let card {
           KindTile(label: card.kind.label, icon: card.kind.icon, tint: card.kind.tint)

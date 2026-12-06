@@ -67,7 +67,7 @@ struct AssistantCard: View {
 
   /// Home's card, answered in place: no hold, so a tap sends at once.
   @ViewBuilder private var full: some View {
-    LineOne(spacing: 8, lineSpacing: 4, subjectBasis: 60) {
+    LineOne {
       KindTile(label: card.kind.label, icon: card.kind.icon, tint: card.kind.tint).fixedSize()
       SubjectKey(subject: card.subject) { actions.open(card.subject, mac: item.mac) }
       if let deadline = card.deadline {
@@ -290,19 +290,15 @@ struct PressedFade: ButtonStyle {
 /// timer at their own width; whatever doesn't fit on a line moves to the next, then the subject grows to fill its line and ends in
 /// an ellipsis. The badge and timer never shrink. Every piece is one line high whatever its width.
 struct LineOne: Layout {
-  var spacing: CGFloat
-  var lineSpacing: CGFloat
-  var subjectBasis: CGFloat = 80
+  private let spacing: CGFloat = 8
+  private let lineSpacing: CGFloat = 4
+  private let subjectBasis: CGFloat = 60
 
   /// Each piece's own size, measured once per change. SwiftUI asks the line's size at several widths in each pass, narrow ones
   /// too, and measuring the pieces at each width made the subject try every shorter form of its ref each time: most of a Home
   /// update's work on the phone.
   func makeCache(subviews: Subviews) -> [CGSize] {
     subviews.map { $0.sizeThatFits(.unspecified) }
-  }
-
-  func updateCache(_ cache: inout [CGSize], subviews: Subviews) {
-    cache = makeCache(subviews: subviews)
   }
 
   func sizeThatFits(proposal: ProposedViewSize, subviews _: Subviews, cache: inout [CGSize]) -> CGSize {

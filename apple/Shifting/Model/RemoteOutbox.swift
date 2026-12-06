@@ -113,16 +113,6 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
                   phonePublicKey: v.decode(Data.self, forKey: .phonePublicKey), delivery: v.decode(Delivery.self, forKey: .delivery), signedReceipt: v.decodeIfPresent(SignedPayload.self, forKey: .signedReceipt),
                   withdrawnAt: v.decodeIfPresent(Date.self, forKey: .withdrawnAt))
   }
-
-  func encode(to encoder: any Encoder) throws {
-    var v = encoder.container(keyedBy: CodingKeys.self)
-    try v.encode(signedRequest, forKey: .signedRequest)
-    try v.encode(macPublicKey, forKey: .macPublicKey)
-    try v.encode(phonePublicKey, forKey: .phonePublicKey)
-    try v.encode(delivery, forKey: .delivery)
-    try v.encodeIfPresent(signedReceipt, forKey: .signedReceipt)
-    try v.encodeIfPresent(withdrawnAt, forKey: .withdrawnAt)
-  }
 }
 
 enum OutboxError: Error, LocalizedError {
