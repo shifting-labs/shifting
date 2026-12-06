@@ -25,7 +25,7 @@ struct FinishedRowChecks {
   private let sync = CompanionSyncService(isEnabled: false)
 
   private func store() throws -> AppStore {
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "finished-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "finished-\(UUID())")), recentFile: nil)
     let now = Date.now
     try store.replaceConnectedSnapshots(macs.map {
       try MacSnapshot(source: SourceRevision(epoch: UUID(), revision: 0), macID: $0, accountScope: String(repeating: "a", count: 64), macName: "Test Mac",

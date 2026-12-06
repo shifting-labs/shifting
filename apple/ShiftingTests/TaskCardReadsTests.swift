@@ -45,7 +45,7 @@ struct TaskCardReadsTests {
     struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
     try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
     let cloud = try TasksCloud(fixture: fixture, grant: grant)
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, viewsDirectory: nil, outboxFile: nil, failureLog: nil,
                                     makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
     let memory = HomeMemory()

@@ -22,7 +22,7 @@ struct MeasuredOnceTests {
   /// Text layouts while typing ten characters into a card's composer on Home: a long card asked in, with running tasks whose tiles
   /// animate every frame.
   private func layoutsWhileTyping() async throws -> Int {
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "typing-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "typing-\(UUID())")), recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: store, board: .answered)
     let memory = HomeMemory()

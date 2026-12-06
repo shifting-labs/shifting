@@ -438,9 +438,6 @@ final class CompanionSyncService {
   }
 
   func refresh(store: AppStore, receiveOnly: Bool = false, asked: Bool = false) async -> CompanionRefreshResult {
-    if !store.isPreview {
-      store.attention.prune()
-    }
     guard isEnabled, !store.isPreview, hasLinks else { return .noData }
     guard !isRefreshing, !isPairing else { return .deferred }
     let current = generation
@@ -512,9 +509,6 @@ final class CompanionSyncService {
         } catch {
           try checkGeneration(current)
           let linked = link.linkedMacs.contains(entry.id)
-          if error as? PairingError == .revoked {
-            store.attention.remove(macID: entry.id)
-          }
           if error as? PairingError == .expired || error as? PairingError == .revoked {
             removeSnapshot(entry.id)
           } else {
@@ -1376,7 +1370,6 @@ final class CompanionSyncService {
     pending.removeAll { $0.id == entry.id }
     if grant.status == .revoked {
       removeSnapshot(mac.id)
-      store.attention.remove(macID: mac.id)
       showMacs(store: store)
       message = Self.safeMessage(PairingError.revoked)
     }
@@ -1593,8 +1586,7 @@ final class CompanionSyncService {
       store.clearConnectedData(clearHistory: true)
     }
     savedScope = scope
-    store.activateAttention(scope: scope, macIDs: Set(paired.filter { $0.grant.status == .active }.map(\.id)),
-                            sources: Dictionary(uniqueKeysWithValues: paired.compactMap { entry in entry.sources.map { (entry.id, $0.source) } }))
+    store.retainSources(Dictionary(uniqueKeysWithValues: paired.compactMap { entry in entry.sources.map { (entry.id, $0.source) } }))
     reads.activate(accountScope: scope)
     outbox.activate(accountScope: scope)
     accountVerified = true

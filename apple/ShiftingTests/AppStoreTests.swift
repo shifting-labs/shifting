@@ -37,7 +37,7 @@ struct AppStoreTests {
   /// A card shows the account its own repository uses on its own Mac. In no watched repository, it takes that Mac's GitHub.com
   /// account, else its only one, and never guesses between several.
   @Test func aCardShowsItsOwnAccountAndNeverGuessesOne() throws {
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "viewer-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "viewer-\(UUID())")), recentFile: nil)
     let now = Date.now
     let at = SampleData.ms(now)
     func add(_ workspaces: [(id: String, login: String?, host: String)]) throws -> UUID {
@@ -391,7 +391,7 @@ struct AppStoreTests {
     let suite = "ShiftingWorkHome.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     let mac = UUID()
     let now = Date.now
     let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
@@ -415,7 +415,7 @@ struct AppStoreTests {
     let suite = "ShiftingRepositoryBrowse.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     let macs = [UUID(), UUID()]
     let now = Date.now
     let milliseconds = Int64(now.timeIntervalSince1970 * 1000)

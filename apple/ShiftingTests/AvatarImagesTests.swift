@@ -102,7 +102,7 @@ struct AvatarImagesTests {
     // avatars may reach the stub too.
     let run = UUID().uuidString.lowercased()
     let macs = [UUID(), UUID(), pull.macID]
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "faces-\(run)")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "faces-\(run)")), recentFile: nil)
     try store.replaceConnectedSnapshots(macs.map {
       try MacSnapshot(source: SourceRevision(epoch: UUID(), revision: 0), macID: $0, accountScope: String(repeating: "a", count: 64), macName: "Test Mac",
                       publishedAt: SampleData.ms(now), expiresAt: SampleData.ms(now) + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))

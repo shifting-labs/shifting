@@ -97,7 +97,7 @@
       let cloud = try AssistantFixtureCloud(mac: mac, grant: grant, scenario: scenario, sends: HomeFixture.argument("--assistant-ui-sends"),
                                             release: HomeFixture.argument("--assistant-ui-release"))
       self.cloud = cloud
-      store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+      store = AppStore(defaults: defaults, recentFile: nil)
       let outboxFile = scenario == .reply || scenario.sends ? FileManager.default.temporaryDirectory.appending(path: "ShiftingAssistantReplyFixture.json") : nil
       if let outboxFile, FileManager.default.fileExists(atPath: outboxFile.path) {
         try FileManager.default.removeItem(at: outboxFile)

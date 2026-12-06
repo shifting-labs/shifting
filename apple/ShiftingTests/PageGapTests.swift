@@ -102,7 +102,7 @@ struct PageGapTests {
   }
 
   private func page(_ sync: CompanionSyncService, workspace: String? = "workspace") throws -> TaskPage {
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "gap-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "gap-\(UUID())")), recentFile: nil)
     let task = TaskSummary(id: taskID, macID: mac, title: "Task", repository: "owner/repo", agent: "Codex", status: .running, currentRequest: "", latestResult: nil,
                            updatedAt: .now, elapsedSeconds: 420, workspaceID: workspace)
     return TaskPage(task: task, feed: Feed(store: store, sync: sync), sync: sync, memory: HomeMemory(), earlier: [])

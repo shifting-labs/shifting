@@ -20,7 +20,7 @@ import UIKit
 struct HiddenTabTests {
   /// The app on sample data in a window, Home showing.
   private func showApp(_ shell: Shell) async throws -> (UIWindow, AppStore, CompanionSyncService) {
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "tabs-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "tabs-\(UUID())")), recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: store, board: .answered)
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)

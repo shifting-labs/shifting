@@ -22,46 +22,6 @@ import XCTest
 
 @MainActor
 struct CompanionSyncServiceTests {
-  @Test func offlineRefreshPrunesOldInboxDisplayAndPreservesReadMarksAndPendingDecisions() async throws {
-    let fixture = try SyncFixture()
-    defer { fixture.clean() }
-    let file = fixture.cache.appending(path: "inbox.json")
-    let store = AppStore(defaults: fixture.defaults, recentFile: nil, attentionFile: file)
-    let service = fixture.service()
-    _ = try await fixture.pair(service, store: store)
-    let past = fixture.now - 8 * 86_400_000
-    let taskID = UUID().uuidString
-    let resultID = UUID().uuidString
-    let resolvedID = UUID().uuidString
-    let pendingID = UUID().uuidString
-    let result = try SnapshotProjection.Attention(id: resultID, kind: .result, workspaceID: "workspace", taskID: taskID, turnID: resultID,
-                                                  title: "Old read result", occurredAt: past, revision: 0, status: .available, expiresAt: fixture.now + 22 * 86_400_000)
-    let resolved = try SnapshotProjection.Attention(id: resolvedID, kind: .decision, workspaceID: "workspace", taskID: taskID, turnID: resultID, decisionID: resolvedID,
-                                                    title: "Old resolved decision", occurredAt: past, revision: past, status: .resolved,
-                                                    expiresAt: past + 7 * 86_400_000, deadline: past + 300_000)
-    let pending = try SnapshotProjection.Attention(id: pendingID, kind: .decision, workspaceID: "workspace", taskID: taskID, turnID: resultID, decisionID: pendingID,
-                                                   title: "Current pending decision", occurredAt: fixture.now, revision: 0, status: .pending,
-                                                   expiresAt: fixture.now + 300_000 + 7 * 86_400_000, deadline: fixture.now + 300_000, ask: .approval)
-    let snapshot = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: fixture.mac.id, accountScope: fixture.scope, macName: "Fixture Mac", publishedAt: fixture.now,
-                                   expiresAt: fixture.now + 30 * 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false, attention: [result, resolved, pending]))
-    let pastDate = Date(timeIntervalSince1970: Double(past) / 1000)
-    store.attention.merge(snapshot, now: pastDate)
-    try store.attention.markRead(#require(store.attention.visible(now: pastDate).first { $0.sourceID == result.id }), now: pastDate)
-    #expect(try String(decoding: Data(contentsOf: file), as: UTF8.self).contains("Old read result"))
-    await fixture.cloud.failAccountScope()
-    #expect(await service.refresh(store: store) == .failed)
-    let saved = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
-    let entries = try #require(saved["entries"] as? [[String: Any]])
-    let watermark = try #require(entries.first { $0["sourceID"] as? String == result.id })
-    #expect(watermark["display"] == nil && watermark["readAt"] as? Int64 == past)
-    #expect(!entries.contains { $0["sourceID"] as? String == resolved.id })
-    #expect(store.attention.visible().map(\.sourceID) == [pending.id])
-    let restored = AttentionInbox(file: file)
-    restored.activate(scope: fixture.scope)
-    restored.merge(snapshot)
-    #expect(restored.visible(unreadOnly: true).map(\.sourceID) == [pending.id])
-  }
-
   @Test func aBackgroundRefreshFailureStaysSilentWhileMacDataShows() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
@@ -1081,7 +1041,7 @@ struct CompanionSyncServiceTests {
                                                 status: .available, expiresAt: fixture.now + 86_400_000)
     try await fixture.snapshot(publishedAt: fixture.now + 1, title: "Previous task", attention: [item])
     await service.refresh(store: store)
-    #expect(store.tasks.count == 1 && store.attention.visible().count == 1)
+    #expect(store.tasks.count == 1 && store.attentionNow[fixture.mac.id]?.count == 1)
     let invitation = try PairingInvitation.create(mac: fixture.mac.publicIdentity, name: "Test Mac", accountScope: fixture.scope, now: fixture.now)
     try await fixture.cloud.offer(invitation, mac: fixture.mac)
     #expect(await service.pair(code: "123456", macID: fixture.mac.id, phoneName: "Test iPhone", store: store))
@@ -1091,7 +1051,7 @@ struct CompanionSyncServiceTests {
     #expect(service.pending.isEmpty && service.paired.count == 1)
     #expect(service.paired.first?.grant.grantID == replacementClaim.invitationID)
     #expect(service.paired.first?.grant.status == .revoked && service.activeGrant(fixture.mac.id) == nil)
-    #expect(service.snapshots.isEmpty && store.tasks.isEmpty && store.attention.visible().isEmpty)
+    #expect(service.snapshots.isEmpty && store.tasks.isEmpty && store.attentionNow.isEmpty)
     #expect(CompanionSnapshotCache(directory: fixture.cache).load(documentID: fixture.mac.id, scope: fixture.scope) == nil)
     #expect(service.message == PairingError.revoked.localizedDescription)
     await fixture.cloud.remove(CloudDocument.key(.pairingGrant, id: replacementClaim.invitationID))
@@ -1335,7 +1295,7 @@ struct CompanionSyncServiceTests {
                                                     deadline: fixture.now + 300_000, ask: .approval)
     let pushed = try await fixture.snapshot(publishedAt: fixture.now + 1, title: "Sample task", attention: [decision], lifetime: 8 * 86_400_000, publish: false)
     service.adoptLinkSnapshot(pushed, from: fixture.mac.id, store: store)
-    #expect(store.attention.visible().contains { $0.sourceID == id })
+    #expect(store.attentionNow[fixture.mac.id]?.contains { $0.id == id } == true)
     #expect(await fixture.cloud.readCount == reads)
     let older = try await fixture.snapshot(publishedAt: fixture.now, title: "Sample task", publish: false)
     service.adoptLinkSnapshot(older, from: fixture.mac.id, store: store)
@@ -2107,7 +2067,7 @@ private struct SyncFixture {
   }
 
   func store() -> AppStore {
-    AppStore(defaults: defaults, attentionFile: nil)
+    AppStore(defaults: defaults)
   }
 
   /// This paired Mac on the Wi-Fi link, beside any other, answering every read at once. `phone`: the service's, when another fixture's.

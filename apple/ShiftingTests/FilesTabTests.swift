@@ -24,7 +24,7 @@ struct FilesTabTests {
     let suite = "FilesTab-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: store)
     let request = try #require(SampleData.pullRequests(now: .now).first { $0.number == 142 })

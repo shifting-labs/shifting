@@ -64,7 +64,7 @@ struct FindingSkipTests {
     }) { first, _ in first }
     let mac = MacBadge(id: request.macID, name: "Studio", icon: "laptop", colorIndex: 0, online: true, needsUpdate: false, lastContact: .now)
     let page = Page()
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "findings-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "findings-\(UUID())")), recentFile: nil)
     await OnScreen.take()
     defer { OnScreen.free() }
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)

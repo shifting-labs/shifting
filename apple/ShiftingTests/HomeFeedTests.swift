@@ -21,7 +21,7 @@ struct HomeFeedTests {
   private let now = Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: .now)!
 
   private func sample(_ board: SampleHome.Board) throws -> (AppStore, CompanionSyncService) {
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "home-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "home-\(UUID())")), recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: store, now: now, board: board)
     return (store, sync)

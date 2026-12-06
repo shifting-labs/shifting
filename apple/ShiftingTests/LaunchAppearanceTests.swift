@@ -30,7 +30,7 @@ struct LaunchAppearanceTests {
     let saved = UserDefaults.standard.string(forKey: Appearance.key)
     let key = scene.keyWindow
     UserDefaults.standard.set(choice.rawValue, forKey: Appearance.key)
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "look-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "look-\(UUID())")), recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: store, board: .answered)
     let window = UIWindow(windowScene: scene)

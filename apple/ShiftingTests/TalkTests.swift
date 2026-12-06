@@ -786,7 +786,7 @@ struct TalkTests {
         for target in [HomeComposer.fieldID, "chat"] {
           let driver = VoiceDriverStub()
           let talk = talk(driver)
-          let store = try AppStore(defaults: #require(UserDefaults(suiteName: "home-field-\(UUID())")), recentFile: nil, attentionFile: nil)
+          let store = try AppStore(defaults: #require(UserDefaults(suiteName: "home-field-\(UUID())")), recentFile: nil)
           let sync = CompanionSyncService(isEnabled: false)
           sync.enterSample(store: store, board: .busy)
           let card = TaskSheetCard()
@@ -1066,7 +1066,7 @@ struct TalkTests {
           let card = TaskFieldCard(task("one"))
           let window = UIWindow(windowScene: scene)
           defer { window.isHidden = true }
-          let store = try AppStore(defaults: #require(UserDefaults(suiteName: "task-field-\(UUID())")), recentFile: nil, attentionFile: nil)
+          let store = try AppStore(defaults: #require(UserDefaults(suiteName: "task-field-\(UUID())")), recentFile: nil)
           window.rootViewController = UIHostingController(rootView: TaskFieldPage(card: card).environment(store).environment(CompanionSyncService(isEnabled: false))
             .environment(overlays).environment(talk).environment(Shell()))
           window.isHidden = false

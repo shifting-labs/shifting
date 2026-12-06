@@ -62,7 +62,7 @@ struct ReadRetentionTests {
     cache.save([closed, open], scope: String(repeating: "a", count: 64), sources: sources, now: deadline.addingTimeInterval(-1))
     #expect(cache.load(scope: String(repeating: "a", count: 64), sources: sources, now: deadline.addingTimeInterval(-1)).count == 2)
     #expect(cache.load(scope: String(repeating: "a", count: 64), sources: sources, now: deadline).map(\.macID) == [open.macID])
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     store.recentDays = 90
     #expect(store.filteredPullRequests(section: .yours, now: deadline, from: [closed, open]).map(\.macID) == [open.macID])
     cache.save([closed, open], scope: String(repeating: "a", count: 64), sources: sources, now: deadline)
@@ -94,11 +94,11 @@ struct ReadRetentionTests {
     try defaults.set(JSONEncoder().encode(history), forKey: "recentVisits")
     let cache = RecentCardsCache(file: file)
     cache.save([closed], scope: scope, sources: [macID: source], now: now)
-    let store = AppStore(defaults: defaults, recentFile: file, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: file)
     let timestamp = Int64(now.timeIntervalSince1970 * 1000)
     try store.replaceConnectedSnapshots([MacSnapshot(source: source, macID: macID, accountScope: scope, macName: "Example Mac", publishedAt: timestamp,
                                                      expiresAt: timestamp + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))], now: now)
-    store.activateAttention(scope: scope, macIDs: [macID], sources: [macID: source])
+    store.retainSources([macID: source])
     store.activateRecent(scope: scope, now: now)
     #expect(store.filteredPullRequests(section: .recent, now: now).count == 1)
     for _ in 0 ..< 60 where !store.pullRequests.isEmpty {

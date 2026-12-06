@@ -32,7 +32,7 @@ struct SampleDataTests {
   }
 
   @Test func sampleModeShowsTheDesignsAssistantPage() throws {
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "sample-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "sample-\(UUID())")), recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: store, now: now)
     let feed = Feed(store: store, sync: sync, now: now)
@@ -55,7 +55,7 @@ struct SampleDataTests {
   /// A Today row or a link opens its pull request even when no list on this iPhone has it; only an unknown repository has nowhere
   /// to go. A finished row's link goes by the same.
   @Test func aPullRequestOpensFromItsRepositoryAndNumber() throws {
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "sample-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "sample-\(UUID())")), recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: store, now: now)
     let listed = try #require(store.pullRequests.first { $0.macID == SampleData.studio && $0.workspaceID == "app" })

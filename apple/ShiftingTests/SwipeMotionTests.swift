@@ -39,7 +39,7 @@ struct SwipeMotionTests {
   /// A swipe moves the card without running or laying it out again. When the card read the drag itself, every frame ran the whole
   /// card again, about 100 ms of the phone's main thread for the first.
   @Test func aDragMovesTheCardWithoutLayingItOut() async throws {
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "swipe-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "swipe-\(UUID())")), recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: store, board: .busy)
     let memory = HomeMemory(), shell = Shell(), overlays = Overlays()

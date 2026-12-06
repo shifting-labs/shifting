@@ -18,7 +18,6 @@ import ShiftingSync
 @MainActor
 @Observable
 final class AppStore {
-  let attention: AttentionInbox
   private(set) var isPreview = false
   var selectedMacID: UUID?
   /// The alert a tapped notification names; the shell opens it and clears it.
@@ -124,8 +123,7 @@ final class AppStore {
   private var savedRecentDays: Int
   @ObservationIgnored private let defaults: UserDefaults
 
-  init(defaults: UserDefaults = .standard, recentFile: URL? = RecentCardsCache.defaultFile, attentionFile: URL? = AttentionInbox.defaultFile) {
-    attention = AttentionInbox(file: attentionFile)
+  init(defaults: UserDefaults = .standard, recentFile: URL? = RecentCardsCache.defaultFile) {
     self.defaults = defaults
     recentCache = RecentCardsCache(file: recentFile)
     hiddenRepositories = Set((defaults.stringArray(forKey: "hiddenRepositories") ?? []).prefix(500).filter { $0.utf8.count <= 1024 })
@@ -342,7 +340,6 @@ final class AppStore {
   func clearConnectedData(clearHistory: Bool = false) {
     recentExpiryTask?.cancel()
     recentExpiryTask = nil
-    attention.suspend()
     recentScope = nil
     recentCards = []
     if clearHistory {
@@ -378,11 +375,7 @@ final class AppStore {
   func replaceConnectedSnapshots(_ snapshots: [MacSnapshot], now: Date = .now) {
     guard !isPreview else { return }
     let millis = Int64(now.timeIntervalSince1970 * 1000)
-    let current = snapshots.filter { $0.expiresAt > millis }
-    for snapshot in current {
-      attention.merge(snapshot, now: now)
-    }
-    adopt(current, now: now)
+    adopt(snapshots.filter { $0.expiresAt > millis }, now: now)
   }
 
   /// Macs, tasks and attention from current snapshots, the Macs' or the sample's. Each refresh calls this, so only what changed
@@ -541,7 +534,6 @@ final class AppStore {
 
   func removeSavedData(macID: UUID) {
     guard !isPreview else { return }
-    attention.remove(macID: macID)
     recent.remove(macID: macID)
     recentCards.removeAll { $0.macID == macID }
     drafts.removeValue(forKey: macID)
@@ -555,7 +547,6 @@ final class AppStore {
 
   func removeDeletedSource(_ source: SourceDeletion) {
     guard !isPreview else { return }
-    attention.remove(source: source)
     let deleted = source.kind == .task ? [source.sourceID] : source.kind == .workspace
       ? tasks.filter { $0.macID == source.macID && $0.workspaceID == source.sourceID }.map(\.id) : []
     deletedTasks.formUnion(deleted.map { HomeModel.Row.id(mac: source.macID, taskID: $0).lowercased() })
@@ -576,7 +567,6 @@ final class AppStore {
 
   /// Every read confirms the source; only a new one is saved.
   func confirmSource(_ source: SourceRevision, macID: UUID) {
-    attention.confirmSource(source, macID: macID)
     guard sourceFences[macID] != source || !recent.hasConfirmed(source, macID: macID) else { return }
     sourceFences[macID] = source
     recent.confirmSource(source, macID: macID)
@@ -586,7 +576,6 @@ final class AppStore {
   func rebuildDisplayCache(macID: UUID) {
     guard !isPreview else { return }
     catalogTimes[macID] = nil
-    attention.remove(macID: macID)
     recent.remove(macID: macID)
     recentCards.removeAll { $0.macID == macID }
     tasks.removeAll { $0.macID == macID }
@@ -597,13 +586,10 @@ final class AppStore {
     persistRecent()
   }
 
-  func activateAttention(scope: String, macIDs: Set<UUID>, sources: [UUID: SourceRevision] = [:]) {
+  func retainSources(_ sources: [UUID: SourceRevision]) {
     guard !isPreview else { return }
     sourceFences = sources
     recent.retainSources(sources)
-    attention.activate(scope: scope)
-    attention.retainSources(sources)
-    attention.retain(macs: macIDs)
   }
 
   func activateRecent(scope: String, now: Date = .now) {

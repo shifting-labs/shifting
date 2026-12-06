@@ -34,7 +34,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
     try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
     let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
                                     makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
     _ = await sync.refresh(store: store)
@@ -60,7 +60,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
     try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
     let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     let hosting = HostingAccounts(defaults: defaults, tokens: MemoryHostingTokens(), session: HostingStub.session)
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
                                     makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity }, hosting: hosting)
@@ -90,7 +90,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
     try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
     let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     let failing = OSAllocatedUnfairLock(initialState: false)
     let token = HostingStub.route { request in
       failing.withLock { $0 } ? StubResponse(status: 502, json: "{}") : PRRenderCloud.github(request, fixture: fixture)
@@ -141,7 +141,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
       CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil, makeCloud: { cloud }, identity: { fixture.phone },
                            publicIdentity: { try fixture.phone.publicIdentity }, hosting: hosting)
     }
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     let sync = service()
     _ = await sync.refresh(store: store)
     // The Mac's repository list goes to iCloud first; its answer is there when asked again, and this iPhone keeps it.
@@ -158,7 +158,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     _ = try PullRequestActionContext(read: read, request: fixture.request(), grant: grant, requiresWrite: true)
 
     // After a relaunch, before any list is read.
-    let fresh = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let fresh = AppStore(defaults: defaults, recentFile: nil)
     let relaunched = service()
     XCTAssertNotNil(relaunched.repository("workspace", macID: fixture.mac.id))
     _ = await relaunched.refresh(store: fresh)
@@ -188,7 +188,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     defer { HostingStub.forget(token) }
     let hosting = HostingAccounts(defaults: defaults, tokens: MemoryHostingTokens(), session: HostingStub.session)
     _ = try await hosting.add(provider: .github, serverHost: "github.com", token: token)
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil, makeCloud: { cloud }, identity: { fixture.phone },
                                     publicIdentity: { try fixture.phone.publicIdentity }, hosting: hosting)
     _ = await sync.refresh(store: store)
@@ -244,7 +244,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
       struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
       try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
       let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
-      let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+      let store = AppStore(defaults: defaults, recentFile: nil)
       // The old token still names its user but every read is refused, as an expired GitLab OAuth token is.
       let expired = HostingStub.route { request in
         request.url.hasSuffix("/user") ? PRRenderCloud.github(request, fixture: fixture) : StubResponse(status: 401, json: #"{"message": "Bad credentials"}"#)
@@ -293,7 +293,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
     try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
     let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     let reviews = OSAllocatedUnfairLock(initialState: StubResponse(json: "{}"))
     let token = HostingStub.route { request in
       request.url.hasSuffix("/pulls/12/reviews") ? reviews.withLock { $0 } : PRRenderCloud.github(request, fixture: fixture)
@@ -351,7 +351,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     defer { try? FileManager.default.removeItem(at: directory) }
     let grant = try fixture.grant()
     let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: directory, outboxFile: directory.appending(path: "requests.json"),
                                     makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
     let snapshot = try MacSnapshot(source: SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0), macID: fixture.mac.id, accountScope: fixture.scope, macName: "Fixture Mac", publishedAt: fixture.milliseconds,
@@ -412,7 +412,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     struct Saved: Encodable { let scope: String; let pending: [PendingPairing]; let paired: [PairedMac] }
     try defaults.set(JSONEncoder().encode(Saved(scope: fixture.scope, pending: [], paired: [PairedMac(grant: grant)])), forKey: "companionPairings")
     let cloud = try PRRenderCloud(fixture: fixture, grant: grant)
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     // The Mac answers only the catalog; the pull request comes from a stubbed GitHub account on this phone.
     let token = HostingStub.route { request in PRRenderCloud.github(request, fixture: fixture) }
     defer { HostingStub.forget(token) }

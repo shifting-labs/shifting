@@ -299,7 +299,7 @@ struct HomeTaskListTests {
     #expect(typed.wrappedValue == "Keep the old column")
 
     // Sent as sample data sends: not at all. Its words left the field first, and more were typed since.
-    let preview = try AppStore(defaults: #require(UserDefaults(suiteName: "words-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let preview = try AppStore(defaults: #require(UserDefaults(suiteName: "words-\(UUID())")), recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: preview, board: .busy)
     let steer = RemoteOperation.steer(target: .task(taskID: Self.task, turnID: Self.task), text: "Keep the old column")
@@ -308,7 +308,7 @@ struct HomeTaskListTests {
     #expect(typed.wrappedValue == "Keep the old column and its index" && memory.words(others).wrappedValue == "Other task")
 
     // Deleted on its Mac, named in either case, or unpaired: gone, and a send still failing brings nothing back.
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "words-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "words-\(UUID())")), recentFile: nil)
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
     try store.removeDeletedSource(SourceDeletion(macID: Self.studio, accountScope: String(repeating: "a", count: 64), deletionID: UUID(),
                                                  source: SourceRevision(epoch: UUID(), revision: 1), kind: .task, sourceID: Self.task.uppercased(),

@@ -42,7 +42,7 @@ struct RecentCardsCacheTests {
                                    expiresAt: now + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
     store.replaceConnectedSnapshots([snapshot])
     #expect(store.pullRequests.isEmpty)
-    try store.activateAttention(scope: scope, macIDs: [card.macID], sources: [card.macID: SourceRevision(epoch: card.macID, revision: 0)])
+    try store.retainSources([card.macID: SourceRevision(epoch: card.macID, revision: 0)])
     store.activateRecent(scope: scope)
     #expect(store.filteredPullRequests(section: .recent).map(\.scopedID) == [card.scopedID])
     store.removeSavedData(macID: card.macID)
@@ -67,7 +67,7 @@ struct RecentCardsCacheTests {
     store.clearRecent()
     #expect(try Data(contentsOf: file) == original)
     store.exitPreview()
-    try store.activateAttention(scope: scope, macIDs: [card.macID], sources: [card.macID: SourceRevision(epoch: card.macID, revision: 0)])
+    try store.retainSources([card.macID: SourceRevision(epoch: card.macID, revision: 0)])
     store.activateRecent(scope: scope)
     #expect(try cache.load(scope: scope, sources: [card.macID: SourceRevision(epoch: card.macID, revision: 0)]).isEmpty)
   }

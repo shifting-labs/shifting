@@ -49,7 +49,7 @@ struct ShellAlertTests {
     shell.show(route)
     #expect(shell.workPath.count == 2 && shell.assistantPath.count == 1)
 
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "changes-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "changes-\(UUID())")), recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false), overlays = Overlays(), memory = HomeMemory(), home = Shell()
     sync.enterSample(store: store, board: .review)
     let actions = HomeActions(store: store, sync: sync, overlays: overlays, shell: home, memory: memory)
@@ -103,7 +103,7 @@ struct ShellAlertTests {
   }
 
   private func sample(_ board: SampleHome.Board = .links) throws -> (AppStore, CompanionSyncService) {
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "links-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "links-\(UUID())")), recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: store, board: board)
     return (store, sync)
@@ -231,7 +231,7 @@ struct ShellAlertTests {
     defer { defaults.removePersistentDomain(forName: suite) }
     try defaults.set(JSONEncoder().encode([HostingAccount(provider: .github, serverHost: "github.com", login: "riley"),
                                            HostingAccount(provider: .gitlab, serverHost: "gitlab.example.com:8443", login: "riley")]), forKey: "hostingAccounts")
-    let store = AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = AppStore(defaults: defaults, recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false, defaults: defaults, cacheDirectory: nil,
                                     hosting: HostingAccounts(defaults: defaults, tokens: MemoryHostingTokens(), session: HostingStub.session))
     let feed = Feed(store: store, sync: sync)
@@ -394,7 +394,7 @@ struct ShellAlertTests {
   /// A tapped link opens in the repository a Mac lists under its host and name, whoever reads it: a pull request on the tab it names,
   /// an issue on its page. One no Mac lists opens only for a Mac to read it on.
   @Test func tappedLinksOpenInTheRepositoryAMacLists() throws {
-    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "tapped-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "tapped-\(UUID())")), recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: store)
     let feed = Feed(store: store, sync: sync)

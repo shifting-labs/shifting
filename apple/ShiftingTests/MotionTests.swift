@@ -76,7 +76,7 @@ final class MotionTests: XCTestCase {
   /// second before.
   @MainActor
   func testHomeWithTasksRunningIsQuiet() async throws {
-    let store = try AppStore(defaults: XCTUnwrap(UserDefaults(suiteName: "motion-\(UUID())")), recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: XCTUnwrap(UserDefaults(suiteName: "motion-\(UUID())")), recentFile: nil)
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: store, board: .answered)
     let memory = HomeMemory()

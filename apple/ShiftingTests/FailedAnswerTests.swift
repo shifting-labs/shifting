@@ -788,7 +788,7 @@ private extension FailedAnswerTests {
     #expect(phone.line(key) == nil && phone.shown(key))
 
     for state in [MacState.asleep, .offline(since: f.now)] {
-      let store = try AppStore(defaults: #require(UserDefaults(suiteName: "away-\(UUID())")), recentFile: nil, attentionFile: nil)
+      let store = try AppStore(defaults: #require(UserDefaults(suiteName: "away-\(UUID())")), recentFile: nil)
       let sync = CompanionSyncService(isEnabled: false)
       sync.enterSample(store: store, board: .busy)
       store.previewMacStates[SampleData.studio] = state
@@ -911,7 +911,7 @@ private final class FailedFixture {
     try await cloud.publish(grant: grant, source: source, mac: mac, now: millis)
     let cloud = cloud
     let phone = phone
-    let store = try AppStore(defaults: defaults, recentFile: nil, attentionFile: nil)
+    let store = try AppStore(defaults: defaults, recentFile: nil)
     let sync = try CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: outboxFile, failureLog: nil, makeCloud: { cloud },
                                         identity: { phone }, publicIdentity: { try phone.publicIdentity })
     await sync.refresh(store: store)
