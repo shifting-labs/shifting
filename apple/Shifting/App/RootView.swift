@@ -330,10 +330,10 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         let circle = requested == "prs-circle" ? SampleData.circles.first?.scopedID : nil
         shell.workPath = NavigationPath([PullRequestListRoute(list: list, circle: circle)])
       case "settings": shell.area = .settings
-      case "mac", "mac-travel", "pair", "notifications", "appearance", "recent", "icloud", "requests", "account", "voice":
+      case "mac", "mac-travel", "pair", "notifications", "appearance", "recent", "icloud", "requests", "account", "voice", "usage":
         shell.area = .settings
         let routes: [String: SettingsRoute] = ["mac": .mac(SampleData.studio), "mac-travel": .mac(SampleData.travel), "pair": .pair, "notifications": .notifications, "appearance": .appearance,
-                                               "recent": .recent, "icloud": .icloud, "requests": .requests, "account": .account(.gitlab), "voice": .voice]
+                                               "recent": .recent, "icloud": .icloud, "requests": .requests, "account": .account(.gitlab), "voice": .voice, "usage": .usage]
         shell.settingsPath = NavigationPath([routes[requested ?? ""] ?? .pair])
       default: break
       }

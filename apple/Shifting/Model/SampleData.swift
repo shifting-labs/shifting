@@ -1022,3 +1022,39 @@ extension SampleData {
     }
   }
 }
+
+extension SampleData {
+  /// The first Mac's Usage page: the Mac popover's own example, with one limit running out before its reset.
+  static func usage(now: Date) -> ReadUsage {
+    let millis = Double(ms(now))
+    let hour = 3_600_000.0
+    func limit(_ id: String, _ label: String, _ used: Double, since: Double, until: Double) -> ReadUsageLimit {
+      ReadUsageLimit(id: id, label: label, usedPercent: used, startsAt: Int64(millis - since * hour), resetsAt: Int64(millis + until * hour),
+                     readings: [0.5, 0.75].map { ReadUsageLimit.Reading(at: Int64(millis - since * hour * (1 - $0)), usedPercent: used * $0 * $0) })
+    }
+    func account(_ id: String, _ label: String, plan: String?, _ windows: [ReadUsageLimit], balances: [ReadUsageAccount.Balance] = [],
+                 message: String? = nil) -> ReadUsageAccount
+    {
+      ReadUsageAccount(id: id, label: label, usage: .init(plan: plan, windows: windows, balances: balances, checkedAt: Int64(millis), message: message))
+    }
+    let day = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
+    let date = { (back: Int) in (Calendar.current.date(byAdding: .day, value: -back, to: now) ?? now).formatted(day) }
+    let days = (0 ..< 30).map { index in
+      let back = 29 - index
+      let total = Int64(max(0, 30 - back) * 600_000 + (back % 3 == 0 ? 0 : 900_000))
+      return ReadTokenUsage.Row(date: date(back), tokens: [total * 5 / 10, total * 3 / 10, total * 15 / 100, total / 20])
+    }
+    let hours = (0 ..< 7).map { index in
+      ReadTokenUsage.Row(date: date(6 - index), tokens: (0 ..< 24).map { hour in (9 ... 18).contains(hour) ? Int64((hour * 7 + index * 13) % 11 + 1) * 90000 : 0 })
+    }
+    return ReadUsage(version: 1, generatedAt: ms(now), accounts: [
+      account("codex", "Codex", plan: "pro", [limit("five_hour", "5-hour", 22, since: 2, until: 3), limit("weekly", "Weekly", 15, since: 50, until: 118)]),
+      account("claude", "Claude", plan: "max", [limit("five_hour", "5-hour", 34, since: 2.6, until: 2.4),
+                                                limit("seven_day", "Weekly · all models", 89, since: 122, until: 46),
+                                                limit("seven_day_opus", "Weekly · Opus", 60, since: 122, until: 46)]),
+      account("claude-account-work", "Claude · Work", plan: nil, [], message: "This account does not expose usage limits."),
+      account("api-key-sample", "DeepSeek · ds-001", plan: nil, [], balances: [.init(amount: 12.3456, currency: "USD")]),
+    ], tokens: ReadTokenUsage(models: ["opus", "gpt-5.6-codex", "sonnet"], days: days, hours: hours), modelNames: ["Opus 5.5", "GPT-5.6-Codex", "Sonnet 5.5"],
+    truncated: false)
+  }
+}

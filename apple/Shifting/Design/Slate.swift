@@ -78,6 +78,10 @@ enum Slate {
   static let chart3 = color(oklch(0.442, 0.017, 285.786))
   static let chart4 = color(oklch(0.37, 0.013, 285.805))
   static let chart5 = color(oklch(0.274, 0.006, 286.033))
+  /// Series told apart by color, used in this order, as tokens.css has them; others take `chart2`.
+  static let series1 = color(rgb(0x257DE0), rgb(0x338CED))
+  static let series2 = color(rgb(0xF47230), rgb(0xE76624))
+  static let series3 = color(rgb(0x00B894), rgb(0x00A888))
   static let sidebar = color(oklch(0.985, 0, 0), oklch(0.21, 0.006, 285.885))
   static let sidebarForeground = color(oklch(0.141, 0.005, 285.823), oklch(0.985, 0, 0))
   static let sidebarPrimary = color(oklch(0.21, 0.006, 285.885), oklch(0.488, 0.243, 264.376))

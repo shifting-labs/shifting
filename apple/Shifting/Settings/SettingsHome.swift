@@ -16,7 +16,7 @@ import SwiftUI
 
 /// The Settings pages a row opens.
 enum SettingsRoute: Hashable {
-  case mac(UUID), pair, account(HostingAccount.Provider), notifications, appearance, voice, recent, icloud, requests
+  case mac(UUID), pair, account(HostingAccount.Provider), notifications, appearance, voice, recent, icloud, requests, usage
 }
 
 /// Light or dark for this iPhone's app, or the iPhone's own setting. Kept on this iPhone only.
@@ -87,6 +87,14 @@ struct SettingsHome: View {
           }
         }
         let facts = LinkFacts(store: store, sync: sync)
+        if !feed.macs.isEmpty || store.isPreview {
+          GroupedSection {
+            link(.usage) {
+              GroupedRow(title: String(localized: "Usage"), chevron: true) { IconTile(icon: "gauge") }
+            }
+            .accessibilityIdentifier("usage")
+          }
+        }
         GroupedSection(header: String(localized: "Macs"),
                        footer: facts.isDenied && !feed.macs.isEmpty ? String(localized: "Local Network is off for Shifting, so your Macs are reached through iCloud and taps take a few seconds. Turn it on in iOS Settings › Shifting › Local Network.") : nil,
                        big: true)
@@ -212,12 +220,13 @@ struct SettingsHome: View {
     case .recent: RecentHistoryPage()
     case .icloud: CloudPage()
     case .requests: RequestsPage()
+    case .usage: UsagePage()
     }
   }
 }
 
 /// A Settings page: the glass header over grouped content.
-private struct SettingsPage<Content: View>: View {
+struct SettingsPage<Content: View>: View {
   let title: String
   @ViewBuilder var content: Content
 

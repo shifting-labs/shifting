@@ -24,6 +24,8 @@ struct ReadPolling: ViewModifier {
   var interval: Duration = .seconds(60)
   /// No one waits on these reads, so one someone does wait on takes their place when this iPhone has many in flight.
   var background = false
+  /// A page that needn't show the newest numbers, such as Usage, first waits until its oldest saved answer is this old.
+  var freshFor: Duration?
   private var current: [ReadAddress] {
     store.isPreview || phase != .active || !shown || !sync.accountVerified ? [] : addresses
   }
@@ -63,6 +65,13 @@ struct ReadPolling: ViewModifier {
         guard !requested.isEmpty else { return }
         let macs = Set(requested.map(\.macID))
         var quick = 0
+        let saved = requested.map { sync.reads.state($0.query, macID: $0.macID).generatedAt }
+        if let freshFor, saved.allSatisfy({ $0 != nil }), let oldest = saved.compactMap(\.self).min() {
+          let left = freshFor - .seconds(Date.now.timeIntervalSince(oldest))
+          if left > .zero {
+            try? await Task.sleep(for: left)
+          }
+        }
         while !Task.isCancelled {
           // Taken before the reads, so a link that comes up while they wait in iCloud wakes the pause below.
           let linked = sync.link.linkedMacs.intersection(macs)
