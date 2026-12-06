@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.companion;
 
+import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.service.settings.ProviderUsageService;
 import io.github.shiftinglabs.shifting.app.service.settings.TokenUsageService;
 import io.github.shiftinglabs.shifting.app.service.settings.TokenUsageService.TokenUsage;
@@ -21,8 +22,10 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
 /** The phone's Usage page: every account's limits and balance as the Mac popover shows them, and this Mac's tokens in the phone's own time zone. */
@@ -31,12 +34,14 @@ public class CompanionUsageReader
 {
     private final ProviderUsageService usage;
     private final TokenUsageService tokens;
+    private final ModelSettingsService models;
     private final Clock clock;
 
-    public CompanionUsageReader(ProviderUsageService usage, TokenUsageService tokens, Clock clock)
+    public CompanionUsageReader(ProviderUsageService usage, TokenUsageService tokens, ModelSettingsService models, Clock clock)
     {
         this.usage = requireNonNull(usage, "usage is null");
         this.tokens = requireNonNull(tokens, "tokens is null");
+        this.models = requireNonNull(models, "models is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -45,10 +50,21 @@ public class CompanionUsageReader
         List<Account> accounts = usage.accounts().stream()
                 .map(account -> new Account(account.id(), account.label(), usage.usage(account.id())))
                 .collect(toImmutableList());
-        return new Usage(1, clock.millis(), accounts, tokens.tokens(zone), false);
+        TokenUsage counted = tokens.tokens(zone);
+        // The phone has no model catalog, so the Mac names each model as its own Settings does.
+        Map<String, String> names = models.get().providers().stream()
+                .flatMap(provider -> provider.models().stream())
+                .collect(toImmutableMap(ModelSettingsService.ModelOption::id, ModelSettingsService.ModelOption::name, (first, second) -> first));
+        List<String> modelNames = counted.models().stream().map(id -> names.getOrDefault(id, id)).collect(toImmutableList());
+        return new Usage(1, clock.millis(), accounts, counted, modelNames, false);
     }
 
-    public record Usage(int version, long generatedAt, List<Account> accounts, TokenUsage tokens, boolean truncated) {}
+    /**
+     * The Usage page's answer.
+     *
+     * @param modelNames the display name of each of {@code tokens.models()}, in the same order
+     */
+    public record Usage(int version, long generatedAt, List<Account> accounts, TokenUsage tokens, List<String> modelNames, boolean truncated) {}
 
     /**
      * One account and its usage.

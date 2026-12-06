@@ -31,7 +31,9 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' }
   // The open tasks this Mac's snapshot leaves out, a page at a time; search covers every one of them.
   | { kind: 'openTasks'; page: number; pageSize: number; search: string | null }
   // The phone reads pull requests from GitHub or GitLab itself; only a private review's findings come from this Mac.
-  | { kind: 'pullRequestReview'; workspaceID: string; number: number; expectedHead: string; page: number; pageSize: number };
+  | { kind: 'pullRequestReview'; workspaceID: string; number: number; expectedHead: string; page: number; pageSize: number }
+  // Every account's limits and balance, and this Mac's tokens by day and hour in the phone's time zone.
+  | { kind: 'usage'; zone: string };
 export type ReadRequest = { request: SignedRequest; query: ReadQuery };
 
 function string(value: unknown, maximum: number): string {
@@ -67,6 +69,27 @@ const head = (value: unknown): string => {
   return value;
 };
 const envelope = { version, generatedAt: number, truncated: boolean };
+const decimal = (minimum: number): Parse => value => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < minimum || Math.abs(value) > 1e15) throw new Error('Invalid companion display number.');
+  return value;
+};
+// The backend writes times as ISO text; the phone's reads carry epoch milliseconds, as every other read does.
+const epoch: Parse = value => {
+  const milliseconds = Date.parse(string(value, 40));
+  if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) throw new Error('Invalid companion display time.');
+  return milliseconds;
+};
+const usageWindow = fields({ id, label: text(200), usedPercent: decimal(0), startsAt: nullable(epoch), resetsAt: nullable(epoch),
+  readings: list(fields({ at: epoch, usedPercent: decimal(0) }), 96) });
+const usageAccount = fields({ id, label: text(200), usage: fields({ plan: nullable(text(64)), windows: list(usageWindow, 12),
+  balances: list(fields({ amount: decimal(-1e15), currency: text(3) }), 4), checkedAt: epoch, message: nullable(text(500)) }) });
+// A row holds one count per named model and one for the rest (1 to 4), or one per hour (exactly 24).
+const counts = (minimum: number, maximum: number): Parse => value => {
+  const values = list(number, maximum)(value) as unknown[];
+  if (values.length < minimum) throw new Error('Too little companion display data.');
+  return values;
+};
+const tokenRows = (minimum: number, width: number, maximum: number) => list(fields({ date: text(10), tokens: counts(minimum, width) }), maximum);
 const conversation = fields({ id, title: text(2000), updatedAt: number, expiresAt: number, runningReplyID: nullable(id) });
 const workspace = fields({ id, name: text(2000), repository: text(1600), watched: boolean, hostingAccountID: nullable(positive),
   hostingRepositoryID: nullable(positive), provider: text(32), serverHost: id, lastMetadataSyncAt: nullable(number), hostingLogin: nullable(id) });
@@ -150,6 +173,8 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
   workItems: fields({ ...envelope, workspaceID: id, workItems: list(workItem, 100) }),
   taskResults: fields({ ...envelope, workspaceID: id, results: list(taskResult, 100) }),
   openTasks: fields({ ...envelope, page: positive, pageSize: positive, search: nullable(text(200)), tasks: list(openTask, 50), total: number, hasNext: boolean }),
+  usage: fields({ ...envelope, accounts: list(usageAccount, 20), tokens: fields({ models: list(text(200), 3), days: tokenRows(1, 4, 30), hours: tokenRows(24, 24, 7) }),
+    modelNames: list(text(200), 3) }),
 };
 
 function query(value: unknown): ReadQuery {
@@ -198,6 +223,12 @@ function query(value: unknown): ReadQuery {
       if (search !== null && (!search || search !== search.trim() || /\p{Cc}/u.test(search))) throw new Error('Invalid companion task search.');
       return { kind: row.kind, page: integer(row.page, 1, 10000), pageSize: integer(row.pageSize, 1, 50), search };
     }
+    case 'usage': {
+      // The same characters the phone allows; the backend then checks it names a real zone.
+      const zone = string(row.zone, 64);
+      if (!/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone)) throw new Error('Invalid companion time zone.');
+      return { kind: row.kind, zone };
+    }
     default: throw new Error('Unsupported companion read query.');
   }
 }
@@ -231,6 +262,7 @@ export function readRoute(query: ReadQuery): string {
       expectedHead: query.expectedHead, page: String(query.page), pageSize: String(query.pageSize) })}`;
     case 'workItems': return `/work-items?${new URLSearchParams({ workspaceID: query.workspaceID })}`;
     case 'taskResults': return `/task-results?${new URLSearchParams({ workspaceID: query.workspaceID })}`;
+    case 'usage': return `/usage?${new URLSearchParams({ zone: query.zone })}`;
     case 'openTasks': return `/open-tasks?${new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize),
       ...query.search === null ? {} : { search: query.search } })}`;
   }

@@ -40,9 +40,11 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   /// A page of the open tasks the Mac's snapshot leaves out, newest first; `search` asks the Mac for every one whose title or
   /// repository has those words.
   case openTasks(page: Int, pageSize: Int, search: String?)
+  /// Every account's limits and balance on the Mac, and its tokens by day and hour in the phone's time zone (an IANA name).
+  case usage(zone: String)
 
-  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step, cloudID, issueID, search }
-  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket, openTasks }
+  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step, cloudID, issueID, search, zone }
+  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket, openTasks, usage }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: Field.self)
@@ -81,6 +83,7 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case .jiraTicket: self = try .jiraTicket(cloudID: v.decode(String.self, forKey: .cloudID), issueID: v.decode(String.self, forKey: .issueID))
     case .openTasks:
       self = try .openTasks(page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize), search: v.decodeIfPresent(String.self, forKey: .search))
+    case .usage: self = try .usage(zone: v.decode(String.self, forKey: .zone))
     }
     try validate()
   }
@@ -158,6 +161,9 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       try v.encode(page, forKey: .page)
       try v.encode(pageSize, forKey: .pageSize)
       try v.encodeIfPresent(search, forKey: .search)
+    case let .usage(zone):
+      try v.encode(Kind.usage, forKey: .kind)
+      try v.encode(zone, forKey: .zone)
     case let .pullRequestPatch(id, number, head, path):
       try v.encode(Kind.pullRequestPatch, forKey: .kind)
       try v.encode(id, forKey: .workspaceID)
@@ -218,6 +224,10 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case let .pullRequestPatch(id, number, head, path):
       try readPullRequest(id, number: number, head: head)
       guard !path.isEmpty, path.utf8.count <= 2048, !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw PairingError.invalidData }
+    case let .usage(zone):
+      // A zone name such as "America/Argentina/Buenos_Aires" or "Etc/GMT+8"; the Mac checks it names a real zone.
+      guard (1 ... 64).contains(zone.utf8.count), zone.utf8.allSatisfy({ (48 ... 57).contains($0) || (65 ... 90).contains($0) || (97 ... 122).contains($0)
+          || [UInt8(ascii: "_"), UInt8(ascii: "+"), UInt8(ascii: "-"), UInt8(ascii: "/")].contains($0) }) else { throw PairingError.invalidData }
     }
   }
 

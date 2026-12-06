@@ -327,6 +327,30 @@ struct CompanionReadDataTests {
     #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
   }
 
+  @Test func usageKeepsEveryAccountsLimitsAndBoundsTheTokenRows() throws {
+    let query = ReadQuery.usage(zone: "Asia/Shanghai")
+    let limit: [String: Any] = ["id": "seven_day", "label": "Weekly · all models", "usedPercent": 89.5, "startsAt": 1, "resetsAt": 604_800_001,
+                                "readings": [["at": 2, "usedPercent": 88]]]
+    let account: [String: Any] = ["id": "claude", "label": "Claude", "usage": ["plan": "max", "windows": [limit], "balances": [], "checkedAt": 3, "message": NSNull()]]
+    let key: [String: Any] = ["id": "api-key-1", "label": "DeepSeek · ds-001",
+                              "usage": ["plan": NSNull(), "windows": [], "balances": [["amount": -0.01, "currency": "USD"]], "checkedAt": 3, "message": NSNull()]]
+    var tokens: [String: Any] = ["models": ["opus"], "days": [["date": "2026-12-06", "tokens": [5, 1]]], "hours": [["date": "2026-12-06", "tokens": Array(repeating: 0, count: 24)]]]
+    var value: [String: Any] = ["version": 1, "generatedAt": 4, "truncated": false, "accounts": [account, key], "tokens": tokens, "modelNames": ["Opus 5.5"]]
+    guard case let .usage(usage) = try ReadData.decode(json(value), query: query) else { Issue.record("Expected usage"); return }
+    #expect(usage.accounts.map(\.isKey) == [false, true])
+    #expect(usage.accounts[0].usage.windows[0].readings == [ReadUsageLimit.Reading(at: 2, usedPercent: 88)])
+    #expect(usage.accounts[1].usage.balances[0].amount == -0.01)
+    #expect(usage.modelNames == ["Opus 5.5"])
+    // A day row needs a count per named model and one for the rest; an hour row needs all 24.
+    tokens["days"] = [["date": "2026-12-06", "tokens": [5]]]
+    value["tokens"] = tokens
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+    tokens["days"] = [["date": "2026-12-06", "tokens": [5, 1]]]
+    tokens["hours"] = [["date": "2026-12-06", "tokens": [0]]]
+    value["tokens"] = tokens
+    #expect(throws: (any Error).self) { try ReadData.decode(json(value), query: query) }
+  }
+
   private func json(_ object: [String: Any]) throws -> Data {
     try JSONSerialization.data(withJSONObject: object)
   }

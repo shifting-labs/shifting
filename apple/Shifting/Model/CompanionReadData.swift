@@ -34,6 +34,7 @@ enum ReadData: Equatable, Sendable {
   case pullRequestReview(ReadPRReview)
   case jiraTicket(ReadJiraTicket)
   case openTasks(ReadOpenTasks)
+  case usage(ReadUsage)
 
   static func decode(_ data: Data, query: ReadQuery) throws -> Self {
     guard !data.isEmpty, data.count <= 128 * 1024 else { throw PairingError.invalidData }
@@ -126,6 +127,10 @@ enum ReadData: Equatable, Sendable {
       try value.validate()
       guard value.page == page, value.pageSize == pageSize, value.search == search, value.tasks.count <= pageSize else { throw PairingError.invalidData }
       return .openTasks(value)
+    case .usage:
+      let value = try decoder.decode(ReadUsage.self, from: data)
+      try value.validate()
+      return .usage(value)
     }
   }
 }

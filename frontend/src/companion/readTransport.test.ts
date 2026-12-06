@@ -161,6 +161,34 @@ it('routes a linked Jira ticket by its cloud and id and keeps only its display f
   expect(() => readProjection(query, { ...ticket, comments: Array(11).fill(ticket.comments[0]) })).toThrow();
 });
 
+it('routes usage with the phone\u2019s time zone and keeps only what the Usage page shows', () => {
+  const query = { kind: 'usage' as const, zone: 'America/Argentina/Buenos_Aires' };
+  expect(readRequests([{ request: signed, query: { ...query, workspaceID: 'ignored' } }])).toEqual([{ request: signed, query }]);
+  expect(readRoute(query)).toBe('/usage?zone=America%2FArgentina%2FBuenos_Aires');
+  for (const zone of ['', '../etc', 'UTC&x=1', 'Asia Shanghai', 'x'.repeat(65)]) {
+    expect(() => readRequests([{ request: signed, query: { ...query, zone } }])).toThrow();
+  }
+  const window = { id: 'seven_day', label: 'Weekly · all models', usedPercent: 89.5, startsAt: '2026-11-30T10:00:00Z', resetsAt: '2026-12-07T10:00:00Z', amount: null,
+    readings: [{ at: '2026-12-06T09:00:00Z', usedPercent: 88 }] };
+  const account = { id: 'claude', label: 'Claude', usage: { plan: 'max', windows: [window], balances: [], checkedAt: '2026-12-06T10:00:00Z', message: null } };
+  const key = { id: 'api-key-1', label: 'DeepSeek · ds-001', usage: { plan: null, windows: [], balances: [{ amount: -0.01, currency: 'USD' }],
+    checkedAt: '2026-12-06T10:00:00Z', message: 'Insufficient balance for API calls. Top up your DeepSeek account.' } };
+  const tokens = { models: ['opus'], days: [{ date: '2026-12-06', tokens: [5, 1] }], hours: [{ date: '2026-12-06', tokens: new Array(24).fill(0) }] };
+  const answer = { version: 1, generatedAt: 2, truncated: false, accounts: [account, key], tokens, modelNames: ['Opus 5.5'] };
+  const projected = readProjection(query, { ...answer, accounts: [{ ...account, usage: { ...account.usage, accountId: 'claude', debug: 'private' } }, key] });
+  // Times reach the phone as epoch milliseconds; a limit's money amount isn't shown there, so it isn't sent.
+  const ms = (text: string) => Date.parse(text);
+  expect(JSON.parse(Buffer.from(projected, 'base64').toString())).toEqual({ ...answer, accounts: [
+    { ...account, usage: { ...account.usage, checkedAt: ms(account.usage.checkedAt), windows: [{ id: window.id, label: window.label, usedPercent: window.usedPercent,
+      startsAt: ms(window.startsAt), resetsAt: ms(window.resetsAt), readings: [{ at: ms(window.readings[0].at), usedPercent: 88 }] }] } },
+    { ...key, usage: { ...key.usage, checkedAt: ms(key.usage.checkedAt) } }] });
+  expect(() => readProjection(query, { ...answer, accounts: [{ ...account, usage: { ...account.usage, checkedAt: 'yesterday' } }] })).toThrow();
+  expect(() => readProjection(query, { ...answer, accounts: [{ ...account, usage: { ...account.usage, windows: [{ ...window, usedPercent: -1 }] } }] })).toThrow();
+  expect(() => readProjection(query, { ...answer, tokens: { ...tokens, hours: [{ date: '2026-12-06', tokens: [1] }] } })).toThrow();
+  expect(() => readProjection(query, { ...answer, accounts: [{ ...account, usage: { ...account.usage, windows: [{ ...window, readings: Array(97).fill(window.readings[0]) }] } }] }))
+    .toThrow();
+});
+
 it('routes a page of open tasks with its search and keeps only their row fields', () => {
   const query = { kind: 'openTasks' as const, page: 2, pageSize: 20, search: 'plugin/storage & more' };
   expect(readRequests([{ request: signed, query: { ...query, workspaceID: 'ignored' } }])).toEqual([{ request: signed, query }]);

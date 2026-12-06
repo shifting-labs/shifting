@@ -122,6 +122,20 @@ import Testing
   }
 }
 
+@Test func usageCarriesOnlyThePhonesTimeZone() throws {
+  let f = try ReadFixture()
+  for query in [ReadQuery.usage(zone: "Asia/Shanghai"), .usage(zone: "America/Argentina/Buenos_Aires"), .usage(zone: "Etc/GMT+8")] {
+    #expect(try ReadInterest.decode(f.interest(query).encoded()).query == query)
+    #expect(query.isAnsweredByMac)
+  }
+  // Dots never pass, so a zone can't climb out of the route the Mac puts it in.
+  for unsafe in [ReadQuery.usage(zone: ""), .usage(zone: "Asia/Shanghai&x=1"), .usage(zone: "../etc"), .usage(zone: "Asia Shanghai"),
+                 .usage(zone: String(repeating: "x", count: 65))]
+  {
+    #expect(throws: PairingError.invalidData) { try f.interest(unsafe) }
+  }
+}
+
 @Test func openTaskPagesCarryOnlyTheirPageAndTrimmedSearch() throws {
   let f = try ReadFixture()
   for query in [ReadQuery.openTasks(page: 1, pageSize: 20, search: nil), .openTasks(page: 3, pageSize: 20, search: "plugin/storage reader")] {
