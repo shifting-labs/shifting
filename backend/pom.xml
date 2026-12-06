@@ -19,6 +19,7 @@
     <description>Local sidecar for the Shifting macOS app</description>
 
     <modules>
+        <module>support</module>
         <module>core</module>
         <module>agent-spi</module>
         <module>agent-core</module>

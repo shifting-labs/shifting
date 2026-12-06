@@ -40,14 +40,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.AlgorithmParameters;
 import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
-import java.security.Signature;
 import java.security.interfaces.ECPublicKey;
-import java.security.spec.ECGenParameterSpec;
-import java.security.spec.ECParameterSpec;
-import java.security.spec.X509EncodedKeySpec;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +55,8 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.GRANT_LIFETIME;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.MAX_GRANTS;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.base64;
+import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
+import static io.github.shiftinglabs.shifting.support.DeviceSignatures.verifies;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -329,11 +325,7 @@ public class CompanionPairingService
         try {
             Claim claim = mapper.readValue(payload, Claim.class);
             checkArgument(claim != null, "Pairing claim is missing");
-            Signature verifier = Signature.getInstance("SHA256withECDSA");
-            verifier.initVerify(publicKey(claim.phonePublicKey()));
-            verifier.update(CLAIM_DOMAIN);
-            verifier.update(payload);
-            checkArgument(verifier.verify(base64(envelope.signature(), 128)), "Invalid phone signature");
+            checkArgument(verifies(publicKey(claim.phonePublicKey()), CLAIM_DOMAIN, payload, base64(envelope.signature(), 128)), "Invalid phone signature");
             return claim;
         }
         catch (IOException | GeneralSecurityException invalid) {
@@ -343,21 +335,7 @@ public class CompanionPairingService
 
     static ECPublicKey publicKey(String encoded)
     {
-        try {
-            var key = KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(base64(encoded, 256)));
-            checkArgument(key instanceof ECPublicKey, "Pairing key must use P-256");
-            ECPublicKey ec = (ECPublicKey) key;
-            AlgorithmParameters parameters = AlgorithmParameters.getInstance("EC");
-            parameters.init(new ECGenParameterSpec("secp256r1"));
-            ECParameterSpec expected = parameters.getParameterSpec(ECParameterSpec.class);
-            ECParameterSpec actual = ec.getParams();
-            checkArgument(expected.getCurve().equals(actual.getCurve()) && expected.getGenerator().equals(actual.getGenerator())
-                    && expected.getOrder().equals(actual.getOrder()) && expected.getCofactor() == actual.getCofactor(), "Pairing key must use P-256");
-            return ec;
-        }
-        catch (GeneralSecurityException invalid) {
-            throw new IllegalArgumentException("Invalid P-256 pairing key");
-        }
+        return pairingKey(base64(encoded, 256));
     }
 
     private State enabled()

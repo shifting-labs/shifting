@@ -25,7 +25,7 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.spi.BridgeResolver;
 import io.github.shiftinglabs.shifting.agent.spi.RelatedWorkspaceBridge;
 import io.github.shiftinglabs.shifting.app.backport.BackportChainService;
-import io.github.shiftinglabs.shifting.app.json.JsonContracts;
+import io.github.shiftinglabs.shifting.support.JsonContracts;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 

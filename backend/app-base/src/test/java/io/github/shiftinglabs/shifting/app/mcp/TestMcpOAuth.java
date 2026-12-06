@@ -17,7 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import io.github.shiftinglabs.shifting.app.json.JsonContracts;
+import io.github.shiftinglabs.shifting.support.JsonContracts;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

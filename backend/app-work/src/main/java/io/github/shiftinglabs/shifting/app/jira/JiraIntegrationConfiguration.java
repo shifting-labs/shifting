@@ -14,7 +14,6 @@
 package io.github.shiftinglabs.shifting.app.jira;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.shiftinglabs.shifting.app.json.JsonContracts;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import io.github.shiftinglabs.shifting.core.store.JiraConnectionStore;
 import io.github.shiftinglabs.shifting.integration.jira.JiraClient;
@@ -23,6 +22,7 @@ import io.github.shiftinglabs.shifting.integration.jira.impl.DefaultJiraConnecti
 import io.github.shiftinglabs.shifting.integration.jira.impl.JiraActivityLog;
 import io.github.shiftinglabs.shifting.integration.jira.impl.JiraCache;
 import io.github.shiftinglabs.shifting.integration.jira.impl.JiraHttpClient;
+import io.github.shiftinglabs.shifting.support.JsonContracts;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

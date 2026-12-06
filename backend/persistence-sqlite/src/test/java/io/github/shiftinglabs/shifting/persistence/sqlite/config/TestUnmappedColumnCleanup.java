@@ -51,7 +51,7 @@ class TestUnmappedColumnCleanup
         createTableWithRemovedFields();
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + DATABASE_PATH + "?foreign_keys=ON");
         registry.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
-        registry.add("spring.jpa.database-platform", () -> "io.github.shiftinglabs.shifting.persistence.sqlite.config.SqliteDialect");
+        registry.add("spring.jpa.database-platform", () -> "io.github.shiftinglabs.shifting.support.SqliteDialect");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "update");
         registry.add("spring.datasource.hikari.maximum-pool-size", () -> "1");
     }

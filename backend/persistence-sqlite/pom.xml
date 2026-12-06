@@ -23,6 +23,12 @@
 
         <dependency>
             <groupId>io.github.shifting-labs</groupId>
+            <artifactId>support</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.github.shifting-labs</groupId>
             <artifactId>agent-core</artifactId>
             <version>${project.version}</version>
         </dependency>

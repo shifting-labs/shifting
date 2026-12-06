@@ -369,6 +369,7 @@ Key creation and billing remain in Google AI Studio.
 ```text
 .
 ├── backend/          # Maven reactor for the Spring Boot sidecar
+│   ├── support/      # Strict JSON, the SQLite dialect, device signature checks
 │   ├── core/         # Shared domain values and storage ports
 │   ├── agent-spi/    # Provider contracts and normalized events
 │   ├── agent-core/   # Agent task, turn, approval, queue, and retention logic

@@ -38,7 +38,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.Signature;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -61,6 +60,7 @@ import static io.github.shiftinglabs.shifting.app.companion.CompanionRequestCont
 import static io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.RECEIPT_LIFETIME;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.SIGN_IN_RECEIPT_LIFETIME;
 import static io.github.shiftinglabs.shifting.app.config.AsyncConfig.IO_EXECUTOR;
+import static io.github.shiftinglabs.shifting.support.DeviceSignatures.verifies;
 import static java.util.Objects.requireNonNull;
 
 @Service
@@ -329,11 +329,7 @@ public class CompanionRequestService
     private static void verify(String key, byte[] payload, byte[] signature)
     {
         try {
-            Signature verifier = Signature.getInstance("SHA256withECDSA");
-            verifier.initVerify(CompanionPairingService.publicKey(key));
-            verifier.update(DOMAIN);
-            verifier.update(payload);
-            checkArgument(verifier.verify(signature), "Invalid remote request signature");
+            checkArgument(verifies(CompanionPairingService.publicKey(key), DOMAIN, payload, signature), "Invalid remote request signature");
         }
         catch (GeneralSecurityException invalid) {
             throw new IllegalArgumentException("Invalid remote request signature");

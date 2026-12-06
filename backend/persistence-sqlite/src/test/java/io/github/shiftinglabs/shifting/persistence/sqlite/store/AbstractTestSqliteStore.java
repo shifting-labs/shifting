@@ -40,7 +40,7 @@ abstract class AbstractTestSqliteStore
     {
         registry.add("spring.datasource.url", () -> url);
         registry.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
-        registry.add("spring.jpa.database-platform", () -> "io.github.shiftinglabs.shifting.persistence.sqlite.config.SqliteDialect");
+        registry.add("spring.jpa.database-platform", () -> "io.github.shiftinglabs.shifting.support.SqliteDialect");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> ddlAuto);
         registry.add("spring.datasource.hikari.maximum-pool-size", () -> "1");
     }
