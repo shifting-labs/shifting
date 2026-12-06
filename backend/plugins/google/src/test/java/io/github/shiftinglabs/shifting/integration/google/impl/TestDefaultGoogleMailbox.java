@@ -37,6 +37,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -66,6 +67,9 @@ class TestDefaultGoogleMailbox
         when(connector.installed()).thenReturn(true);
         when(connector.open(anyString(), any(Boolean.class), any(Runnable.class))).thenReturn(session);
         when(session.alive()).thenReturn(true);
+        when(session.calls(anyList())).thenAnswer(invocation -> invocation.<List<WorkspaceConnector.Session.Call>>getArgument(0).stream()
+                .map(call -> session.call(call.tool(), call.arguments()))
+                .toList());
         when(session.call(eq("people_getMe"), anyMap())).thenReturn(json("{\"resourceName\":\"people/one\",\"emailAddresses\":[{\"value\":\"jamie@example.com\"}]}"));
         accounts.addAccount();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
@@ -106,6 +110,8 @@ class TestDefaultGoogleMailbox
         assertThat(page.mail().getFirst().snippet()).isEqualTo("It's on");
         assertThat(page.mail().getFirst().from().email()).isEqualTo("riley@example.com");
         verify(session, never()).call(eq("gmail_get"), argThat(args -> "full".equals(args.get("format"))));
+        // The attachment search and both rows' reads go out together.
+        verify(session).calls(argThat(calls -> calls.size() == 3));
     }
 
     @Test

@@ -100,6 +100,34 @@ class TestWorkspaceConnector
     }
 
     @Test
+    void sendsABatchBeforeReadingAnswersAndMatchesThemById()
+            throws Exception
+    {
+        // The fake reads all three calls before it answers any, so a session that waited for each answer would time out.
+        Process process = new ProcessBuilder("/bin/sh", "-c", """
+                read request
+                printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{}}}}'
+                read notification
+                read first
+                read second
+                read third
+                printf '%s\n' '{"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"{\\"n\\":3}"}]}}'
+                printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\\"n\\":1}"}]}}'
+                printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\\"n\\":2}"}]}}'
+                read request
+                """).start();
+        try (var session = new WorkspaceConnector.Session(process, new ObjectMapper(), Duration.ofSeconds(2), () -> {})) {
+            assertThat(session.calls(ImmutableList.of(
+                    new WorkspaceConnector.Session.Call("gmail_search", ImmutableMap.of()),
+                    new WorkspaceConnector.Session.Call("gmail_get", ImmutableMap.of("messageId", "m1")),
+                    new WorkspaceConnector.Session.Call("gmail_get", ImmutableMap.of("messageId", "m2")))))
+                    .extracting(result -> result.path("n").asInt())
+                    .containsExactly(1, 2, 3);
+        }
+        assertThat(process.waitFor(2, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
     void terminatesAConnectorThatNeverInitializes()
             throws Exception
     {

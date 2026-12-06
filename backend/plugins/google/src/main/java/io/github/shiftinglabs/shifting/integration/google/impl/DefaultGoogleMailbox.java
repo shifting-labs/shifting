@@ -33,6 +33,7 @@ import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -77,21 +78,32 @@ public class DefaultGoogleMailbox
             JsonNode results = session.call("gmail_search", ImmutableMap.of("query", query, "maxResults", PAGE, "pageToken", pageToken));
             JsonNode messages = results.path("messages");
             checkState(messages.isMissingNode() || messages.isArray() && messages.size() <= PAGE, "Unexpected Gmail search result.");
+            String next = GoogleData.text(results, "nextPageToken");
+            Optional<String> nextPage = next.isEmpty() ? Optional.empty() : Optional.of(next);
+            if (messages.isEmpty()) {
+                return new GoogleMailPage(ImmutableList.of(), nextPage);
+            }
             // Gmail's metadata read has no parts, so one search for the same mail with attachments marks the rows that have them.
-            Set<String> withFiles = messages.isEmpty() ? ImmutableSet.of()
-                    : ids(session.call("gmail_search", ImmutableMap.of("query", query.isBlank() ? "has:attachment" : "(" + query + ") has:attachment", "maxResults", 500)));
-            ImmutableList.Builder<GoogleMailSummary> mail = ImmutableList.builder();
+            // It goes out with every row's read in one batch: one after another, a page took about ten seconds.
+            List<WorkspaceConnector.Session.Call> reads = new ArrayList<>();
+            reads.add(new WorkspaceConnector.Session.Call("gmail_search",
+                    ImmutableMap.of("query", query.isBlank() ? "has:attachment" : "(" + query + ") has:attachment", "maxResults", 500)));
             for (JsonNode message : messages) {
-                String id = GoogleData.required(message, "id");
-                JsonNode detail = session.call("gmail_get", ImmutableMap.of("messageId", id, "format", "metadata"));
+                reads.add(new WorkspaceConnector.Session.Call("gmail_get", ImmutableMap.of("messageId", GoogleData.required(message, "id"), "format", "metadata")));
+            }
+            List<JsonNode> answers = session.calls(reads);
+            Set<String> withFiles = ids(answers.getFirst());
+            ImmutableList.Builder<GoogleMailSummary> mail = ImmutableList.builder();
+            for (int index = 0; index < messages.size(); index++) {
+                String id = GoogleData.required(messages.get(index), "id");
+                JsonNode detail = answers.get(index + 1);
                 checkState(id.equals(GoogleData.required(detail, "id")), "Gmail returned a different message.");
                 Set<String> labels = labels(detail);
                 mail.add(new GoogleMailSummary(id, GoogleData.text(detail, "threadId"), GoogleMime.address(GoogleData.text(detail, "from")),
                         GoogleData.text(detail, "subject"), GoogleMime.unescape(GoogleData.text(detail, "snippet")), GoogleMime.date(GoogleData.text(detail, "date")),
                         labels.contains("UNREAD"), labels.contains("STARRED"), withFiles.contains(id)));
             }
-            String next = GoogleData.text(results, "nextPageToken");
-            return new GoogleMailPage(mail.build(), next.isEmpty() ? Optional.empty() : Optional.of(next));
+            return new GoogleMailPage(mail.build(), nextPage);
         });
     }
 

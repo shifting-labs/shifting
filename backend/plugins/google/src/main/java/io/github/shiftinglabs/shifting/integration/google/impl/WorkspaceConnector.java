@@ -27,7 +27,9 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -307,7 +309,8 @@ public class WorkspaceConnector
         private final ObjectMapper mapper;
         private final Duration timeout;
         private final Runnable authenticationRequired;
-        private final ArrayBlockingQueue<JsonNode> responses = new ArrayBlockingQueue<>(32);
+        private static final int MOST_CALLS = 32;
+        private final ArrayBlockingQueue<JsonNode> responses = new ArrayBlockingQueue<>(2 * MOST_CALLS);
         private int sequence;
 
         Session(Process process, ObjectMapper mapper, Duration timeout, Runnable authenticationRequired)
@@ -336,8 +339,31 @@ public class WorkspaceConnector
 
         public JsonNode call(String tool, Map<String, Object> arguments)
         {
-            checkArgument(TOOLS.contains(tool), "This Google tool is not available in Shifting.");
-            JsonNode result = request("tools/call", ImmutableMap.of("name", tool, "arguments", arguments));
+            return calls(ImmutableList.of(new Call(tool, arguments))).getFirst();
+        }
+
+        /**
+         * Sends every call before reading any answer, so the connector runs them together instead of one after another. The results
+         * come back in the calls' order.
+         */
+        public List<JsonNode> calls(List<Call> calls)
+        {
+            checkArgument(calls.size() <= MOST_CALLS, "Too many Google calls at once.");
+            for (Call call : calls) {
+                checkArgument(TOOLS.contains(call.tool()), "This Google tool is not available in Shifting.");
+            }
+            List<JsonNode> results = requests("tools/call", calls.stream()
+                    .map(call -> (Map<String, Object>) ImmutableMap.<String, Object>of("name", call.tool(), "arguments", call.arguments()))
+                    .toList());
+            ImmutableList.Builder<JsonNode> data = ImmutableList.builder();
+            for (int index = 0; index < calls.size(); index++) {
+                data.add(data(calls.get(index).tool(), results.get(index)));
+            }
+            return data.build();
+        }
+
+        private JsonNode data(String tool, JsonNode result)
+        {
             String text = "";
             for (JsonNode content : result.path("content")) {
                 if (content.path("type").asText().equals("text")) {
@@ -366,20 +392,34 @@ public class WorkspaceConnector
 
         private JsonNode request(String method, Map<String, Object> params)
         {
-            int id = ++sequence;
-            send(ImmutableMap.of("jsonrpc", "2.0", "id", id, "method", method, "params", params));
+            return requests(method, ImmutableList.of(params)).getFirst();
+        }
+
+        private List<JsonNode> requests(String method, List<Map<String, Object>> params)
+        {
+            Map<Integer, Integer> positions = new HashMap<>();
+            for (Map<String, Object> each : params) {
+                int id = ++sequence;
+                positions.put(id, positions.size());
+                send(ImmutableMap.of("jsonrpc", "2.0", "id", id, "method", method, "params", each));
+            }
+            JsonNode[] results = new JsonNode[params.size()];
             long deadline = System.nanoTime() + timeout.toNanos();
             try {
-                while (System.nanoTime() < deadline) {
+                while (!positions.isEmpty() && System.nanoTime() < deadline) {
                     JsonNode response = responses.poll(Math.min(TimeUnit.SECONDS.toNanos(1), deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
                     if (response != null && response.path("method").asText().equals("notifications/message")) {
                         authenticationRequired.run();
                     }
-                    if (response != null && response.path("id").asInt(-1) == id) {
+                    Integer position = response == null ? null : positions.remove(response.path("id").asInt(-1));
+                    if (position != null) {
                         checkState(!response.has("error") && response.has("result"), "Google connector request failed. Reconnect in Settings.");
-                        return response.path("result");
+                        results[position] = response.path("result");
                     }
-                    checkState(process.isAlive() || !responses.isEmpty(), "The Google connector stopped. Reinstall it in Settings and try again.");
+                    checkState(process.isAlive() || !responses.isEmpty() || positions.isEmpty(), "The Google connector stopped. Reinstall it in Settings and try again.");
+                }
+                if (positions.isEmpty()) {
+                    return Arrays.asList(results);
                 }
                 throw new IllegalStateException("Google did not respond in time. Complete browser sign-in or try again.");
             }
@@ -431,6 +471,16 @@ public class WorkspaceConnector
         public void close()
         {
             stop(process);
+        }
+
+        /** One connector tool call. */
+        public record Call(String tool, Map<String, Object> arguments)
+        {
+            public Call
+            {
+                requireNonNull(tool, "tool is null");
+                arguments = ImmutableMap.copyOf(requireNonNull(arguments, "arguments is null"));
+            }
         }
     }
 }
