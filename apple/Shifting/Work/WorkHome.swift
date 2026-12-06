@@ -65,7 +65,7 @@ struct WorkHome: View {
   /// What My work counts, read here so a count is right before its list has been opened: yours and those asking for your
   /// review from each repository's first page, as Home does, and the Macs' open work items.
   static func countReads(_ store: AppStore) -> [ReadAddress] {
-    store.repositories.filter { $0.isVisible && store.canRead($0) }.map(PullRequestList.firstPage) + IssueList.trackedReads(store)
+    store.repositories.filter { store.canRead($0) }.map(PullRequestList.firstPage) + IssueList.trackedReads(store)
   }
 
   @ViewBuilder private func content(_ feed: Feed) -> some View {
@@ -100,7 +100,7 @@ struct WorkHome: View {
         }
       }
     }
-    let repositories = store.repositories.filter { macs.contains($0.macID) && $0.isVisible && store.canRead($0) }
+    let repositories = store.repositories.filter { macs.contains($0.macID) && store.canRead($0) }
     if !repositories.isEmpty {
       section("Repositories") {
         ForEach(Array(repositories.enumerated()), id: \.element.scopedID) { index, repository in

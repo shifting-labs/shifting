@@ -115,7 +115,6 @@ final class AppStore {
   private var sourceFences: [UUID: SourceRevision] = [:]
   private var recentCards: [PullRequestSummary] = []
   private var recentScope: String?
-  private var hiddenRepositories: Set<String> = []
   @ObservationIgnored private let recentCache: RecentCardsCache
   @ObservationIgnored private var recentExpiryTask: Task<Void, Never>?
   private var previewRecent = RecentHistory()
@@ -126,7 +125,6 @@ final class AppStore {
   init(defaults: UserDefaults = .standard, recentFile: URL? = RecentCardsCache.defaultFile) {
     self.defaults = defaults
     recentCache = RecentCardsCache(file: recentFile)
-    hiddenRepositories = Set((defaults.stringArray(forKey: "hiddenRepositories") ?? []).prefix(500).filter { $0.utf8.count <= 1024 })
     dismissedResults = Set((defaults.stringArray(forKey: "dismissedResults") ?? []).suffix(500))
     clearedInOrder = Array((defaults.stringArray(forKey: "clearedAnswers") ?? []).compactMap(UUID.init).suffix(Self.maximumClearedAnswers))
     clearedAnswers = Set(clearedInOrder)
@@ -180,7 +178,6 @@ final class AppStore {
     section: PRSection,
     circle: CircleFilter = .none,
     search: String = "",
-    includingHiddenRepositoryScopedID: String? = nil,
     now: Date = .now,
     from requests: [PullRequestSummary]? = nil
   ) -> [PullRequestSummary] {
@@ -199,7 +196,7 @@ final class AppStore {
     let visited: [String: Date] = section == .recent
       ? Dictionary(candidates.compactMap { pr in history.lastVisit(to: pr, now: now, days: recentDays).map { (pr.scopedID, $0) } }) { first, _ in first }
       : [:]
-    let watched = Set(repositories.filter { $0.isVisible || $0.scopedID == includingHiddenRepositoryScopedID }.map(\.scopedID))
+    let watched = Set(repositories.map(\.scopedID))
     return candidates.filter { pr in
       guard isPreview || pr.isRetained(at: now), !unread.contains("\(pr.macID.uuidString)/\(pr.workspaceID)"), selectedMacID == nil || pr.macID == selectedMacID, circle == .none || selectedCircles.contains(where: { $0.matches(pr) }),
             query.isEmpty || "\(pr.title) \(pr.repository) \(pr.author) #\(pr.number)"
@@ -283,21 +280,6 @@ final class AppStore {
   func setDraft(_ text: String, for macID: UUID) {
     guard macs.contains(where: { $0.id == macID }) else { return }
     drafts[macID] = text
-  }
-
-  func setRepositoryVisible(_ visible: Bool, id: String, macID: UUID) {
-    guard let index = repositories.firstIndex(where: { $0.id == id && $0.macID == macID })
-    else { return }
-    repositories[index].isVisible = visible
-    if !isPreview {
-      let key = repositories[index].scopedID
-      if visible {
-        hiddenRepositories.remove(key)
-      } else if hiddenRepositories.count < 500 {
-        hiddenRepositories.insert(key)
-      }
-      defaults.set(Array(hiddenRepositories), forKey: "hiddenRepositories")
-    }
   }
 
   func enterPreview(now: Date = .now, board: SampleHome.Board? = SampleData.fixtureBoard) {
@@ -476,7 +458,7 @@ final class AppStore {
       macFacts[macID] = value.mac
       repositories.removeAll { $0.macID == macID }
       repositories += value.workspaces.map { WatchedRepository(id: $0.id, macID: macID, name: $0.repository, provider: $0.provider,
-                                                               accountLabel: "\($0.serverHost) · \($0.hostingAccountID.map(String.init) ?? "Unlinked")", isVisible: !hiddenRepositories.contains("\(macID.uuidString)/\($0.id)"),
+                                                               accountLabel: "\($0.serverHost) · \($0.hostingAccountID.map(String.init) ?? "Unlinked")",
                                                                serverHost: $0.serverHost, hostingLogin: $0.hostingLogin) }
       circles.removeAll { $0.macID == macID }
       circles += value.circles.map { CircleSummary(id: $0.id, macID: macID, name: $0.name, hostingAccountID: String($0.hostingAccountID),
@@ -537,8 +519,6 @@ final class AppStore {
     recent.remove(macID: macID)
     recentCards.removeAll { $0.macID == macID }
     drafts.removeValue(forKey: macID)
-    hiddenRepositories = hiddenRepositories.filter { !$0.hasPrefix(macID.uuidString + "/") }
-    defaults.set(Array(hiddenRepositories), forKey: "hiddenRepositories")
     persistRecent()
   }
 

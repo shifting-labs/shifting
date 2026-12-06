@@ -143,9 +143,9 @@ struct IssueList: View {
     }
   }
 
-  /// Every visible repository this iPhone can read, on the chosen Mac.
+  /// Every repository this iPhone can read, on the chosen Mac.
   private var searched: [WatchedRepository] {
-    store.repositories.filter { $0.isVisible && store.canRead($0) && (store.selectedMacID == nil || $0.macID == store.selectedMacID) }
+    store.repositories.filter { store.canRead($0) && (store.selectedMacID == nil || $0.macID == store.selectedMacID) }
   }
 
   private var filter: IssueFilter {
@@ -185,9 +185,9 @@ struct IssueList: View {
     Self.trackedReads(store)
   }
 
-  /// Each visible repository's issues and work items, which its Mac reads.
+  /// Each repository's issues and work items, which its Mac reads.
   static func trackedReads(_ store: AppStore) -> [ReadAddress] {
-    store.isPreview ? [] : store.repositories.filter(\.isVisible).map { ReadAddress(macID: $0.macID, query: .workItems(workspaceID: $0.id)) }
+    store.isPreview ? [] : store.repositories.map { ReadAddress(macID: $0.macID, query: .workItems(workspaceID: $0.id)) }
   }
 }
 

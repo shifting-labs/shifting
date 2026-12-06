@@ -122,19 +122,18 @@ struct PullRequestList: View {
     if hosted, search.answered || !query.isEmpty {
       return search.rows.filter { pull in chosenCircle.map { $0.matches(pull) } ?? true }
     }
-    // A repository chosen here lists its pull requests even when it is hidden on this iPhone.
-    let pulls = store.filteredPullRequests(section: list, circle: circle.map { .circle($0) } ?? .none, search: query, includingHiddenRepositoryScopedID: repository)
+    let pulls = store.filteredPullRequests(section: list, circle: circle.map { .circle($0) } ?? .none, search: query)
     return pulls.filter { pull in
       (repository == nil || repository == "\(pull.macID.uuidString)/\(pull.workspaceID)")
         && (list == .recent || (closed ? pull.state == .closed || pull.state == .merged : pull.state == .open))
     }
   }
 
-  /// The repositories a search covers: the one chosen, else every visible one this iPhone can read, on the chosen Mac and in the
-  /// chosen Circle.
+  /// The repositories a search covers: the one chosen, else every one this iPhone can read, on the chosen Mac and in the chosen
+  /// Circle.
   private var searched: [WatchedRepository] {
     store.repositories.filter { repo in
-      (repo.isVisible || repo.scopedID == repository) && store.canRead(repo) && (store.selectedMacID == nil || repo.macID == store.selectedMacID)
+      store.canRead(repo) && (store.selectedMacID == nil || repo.macID == store.selectedMacID)
         && (repository == nil || repo.scopedID == repository)
         && (chosenCircle.map { $0.repositoryNames.isEmpty || $0.repositoryNames.contains { $0.caseInsensitiveCompare(repo.name) == .orderedSame } } ?? true)
     }

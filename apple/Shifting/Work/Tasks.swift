@@ -472,7 +472,7 @@ struct NewTaskSheet: View {
   }
 
   var body: some View {
-    let repositories = store.repositories.filter { $0.macID == mac && $0.isVisible }
+    let repositories = store.repositories.filter { $0.macID == mac }
     let chosen = repositories.first { $0.id == repository } ?? repositories.first
     let name = macs.first { $0.id == mac }?.name ?? ""
     VStack(alignment: .leading, spacing: 12) {

@@ -178,7 +178,6 @@ struct WatchedRepository: Identifiable, Hashable, Sendable {
   /// GITHUB or GITLAB.
   let provider: String
   let accountLabel: String
-  var isVisible: Bool
   var serverHost = ""
   var hostingLogin: String?
   var scopedID: String {

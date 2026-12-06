@@ -24,11 +24,11 @@ struct AppStoreTests {
     defer { defaults.removePersistentDomain(forName: suite) }
     let store = AppStore(defaults: defaults)
     let mac = UUID()
-    let github = WatchedRepository(id: "app", macID: mac, name: "example/app", provider: "GITHUB", accountLabel: "", isVisible: true,
+    let github = WatchedRepository(id: "app", macID: mac, name: "example/app", provider: "GITHUB", accountLabel: "",
                                    serverHost: "GitHub.com", hostingLogin: "Example-User")
-    let gitlab = WatchedRepository(id: "mobile", macID: mac, name: "example/mobile", provider: "GITLAB", accountLabel: "", isVisible: true,
+    let gitlab = WatchedRepository(id: "mobile", macID: mac, name: "example/mobile", provider: "GITLAB", accountLabel: "",
                                    serverHost: "gitlab.com", hostingLogin: "example-user")
-    let unlinked = WatchedRepository(id: "docs", macID: mac, name: "example/docs", provider: "GITHUB", accountLabel: "", isVisible: true)
+    let unlinked = WatchedRepository(id: "docs", macID: mac, name: "example/docs", provider: "GITHUB", accountLabel: "")
     #expect([github, gitlab, unlinked].allSatisfy(store.canRead))
     store.phoneAccounts = [HostingAccount(provider: .github, serverHost: "github.com", login: "example-user").id]
     #expect(store.canRead(github) && !store.canRead(gitlab) && !store.canRead(unlinked))
@@ -378,10 +378,7 @@ struct AppStoreTests {
     #expect(store.filteredPullRequests(section: .yours).count == 6)
 
     let studio = store.macs[0].id
-    store.setRepositoryVisible(false, id: "app", macID: studio)
-    #expect(!store.filteredPullRequests(section: .all).contains { $0.workspaceID == "app" && $0.macID == studio })
     #expect(store.filteredPullRequests(section: .recent).count == 4)
-    #expect(store.repositories.first { $0.id == "engine" && $0.macID != studio }?.isVisible == true)
     store.selectedMacID = studio
     #expect(store.filteredPullRequests(section: .recent).count == 3)
   }
@@ -405,56 +402,9 @@ struct AppStoreTests {
     }
     let catalog = ReadCatalog(version: 1, generatedAt: milliseconds, workspaces: workspaces, circles: [], truncated: false, mac: ReadMacFacts(model: "Mac Studio", version: "0.6.0"))
     store.apply(ReadViewState(data: .catalog(catalog), generatedAt: now), query: .catalog, macID: mac)
-    store.setRepositoryVisible(false, id: "library", macID: mac)
     let reads = WorkHome.countReads(store)
     #expect(reads.contains(ReadAddress(macID: mac, query: .workItems(workspaceID: "app"))))
-    #expect(!reads.contains(ReadAddress(macID: mac, query: .workItems(workspaceID: "library"))))
-  }
-
-  @Test func explicitRepositoryBrowseIncludesOnlyItsHiddenScopeWithoutChangingVisibility() throws {
-    let suite = "ShiftingRepositoryBrowse.\(UUID())"
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
-    let store = AppStore(defaults: defaults, recentFile: nil)
-    let macs = [UUID(), UUID()]
-    let now = Date.now
-    let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
-    try store.replaceConnectedSnapshots(macs.map {
-      try MacSnapshot(source: SourceRevision(epoch: $0, revision: 0), macID: $0, accountScope: String(repeating: "a", count: 64), macName: "Test Mac", publishedAt: milliseconds,
-                      expiresAt: milliseconds + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
-    }, now: now)
-    let workspaces = ["app", "library"].map {
-      ReadWorkspace(id: $0, name: $0, repository: "sample/\($0)", watched: true, hostingAccountID: 1, hostingRepositoryID: 2,
-                    provider: "GITHUB", serverHost: "github.com", lastMetadataSyncAt: milliseconds)
-    }
-    let circle = ReadCircle(id: "team", hostingAccountID: 1, provider: "GITHUB", serverHost: "github.com", name: "Team", repositories: ["sample/app"], memberLogins: ["sam"])
-    let catalog = ReadCatalog(version: 1, generatedAt: milliseconds, workspaces: workspaces, circles: [circle], truncated: false, mac: ReadMacFacts(model: "Mac Studio", version: "0.6.0"))
-    for macID in macs {
-      store.apply(ReadViewState(data: .catalog(catalog), generatedAt: now), query: .catalog, macID: macID)
-      for workspace in workspaces {
-        store.setRepositoryVisible(false, id: workspace.id, macID: macID)
-      }
-    }
-    #expect(store.macFacts[macs[0]] == ReadMacFacts(model: "Mac Studio", version: "0.6.0"))
-    let repository = try #require(store.repositories.first { $0.macID == macs[0] && $0.id == "app" })
-    let ownCircle = try #require(store.circles.first { $0.macID == macs[0] })
-    let otherCircle = try #require(store.circles.first { $0.macID == macs[1] })
-    let request = makePR(macID: macs[0], account: "1")
-    var expired = makePR(id: "expired", macID: macs[0], account: "1")
-    expired.expiresAt = now
-    let rows = [request, expired, makePR(macID: macs[1], account: "1"), makePR(macID: macs[0], workspaceID: "library", account: "1")]
-    let savedVisibility = defaults.stringArray(forKey: "hiddenRepositories")
-
-    #expect(store.filteredPullRequests(section: .all, now: now, from: rows).isEmpty)
-    #expect(store.filteredPullRequests(section: .all, includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).map(\.scopedID) == [request.scopedID])
-    #expect(store.filteredPullRequests(section: .all, circle: .circle(ownCircle.scopedID), search: "#1", includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).map(\.scopedID) == [request.scopedID])
-    #expect(store.filteredPullRequests(section: .all, circle: .circle(otherCircle.scopedID), includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).isEmpty)
-    #expect(store.filteredPullRequests(section: .all, search: "missing", includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).isEmpty)
-    store.selectedMacID = macs[1]
-    #expect(store.filteredPullRequests(section: .all, includingHiddenRepositoryScopedID: repository.scopedID, now: now, from: rows).isEmpty)
-    #expect(store.filteredPullRequests(section: .all, now: now, from: rows).isEmpty)
-    #expect(store.repositories.allSatisfy { !$0.isVisible })
-    #expect(defaults.stringArray(forKey: "hiddenRepositories") == savedVisibility)
+    #expect(reads.contains(ReadAddress(macID: mac, query: .workItems(workspaceID: "library"))))
   }
 
   private func makePR(

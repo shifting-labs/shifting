@@ -434,7 +434,7 @@ extension SampleData {
   }
 
   private static func repository(_ id: String, _ mac: UUID, gitLab: Bool = false) -> WatchedRepository {
-    WatchedRepository(id: id, macID: mac, name: "sample/\(id)", provider: gitLab ? "GITLAB" : "GITHUB", accountLabel: gitLab ? "gitlab.com · alex" : "github.com · alex", isVisible: true,
+    WatchedRepository(id: id, macID: mac, name: "sample/\(id)", provider: gitLab ? "GITLAB" : "GITHUB", accountLabel: gitLab ? "gitlab.com · alex" : "github.com · alex",
                       serverHost: gitLab ? "gitlab.com" : "github.com")
   }
 
