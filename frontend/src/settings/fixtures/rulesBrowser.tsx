@@ -425,12 +425,18 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     await view.click('All CI checks pass');
     await view.click('At least one approval');
     await view.click('All CI checks pass');
-    assert(view.field('Rules').value === 'At least one approval' && chip('At least one approval')?.getAttribute('aria-pressed') === 'true'
-      && chip('All CI checks pass')?.getAttribute('aria-pressed') === 'false', `Suggestions are picked and dropped as lines of the box: ${view.field('Rules').value}`);
-    await view.fill('Rules', 'At least one approval\nChanges under storage/ need a maintainer');
+    await view.fill('Rule', 'Changes under storage/ need a maintainer');
+    view.field('Rule').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await settle();
+    const items = () => [...view.dialog()?.querySelectorAll('[aria-label="Rules to add"] [role="listitem"]') ?? []].map(item => item.textContent);
+    assert(JSON.stringify(items()) === JSON.stringify(['At least one approval', 'Changes under storage/ need a maintainer']) && view.field('Rule').value === ''
+      && chip('At least one approval')?.getAttribute('aria-pressed') === 'true' && chip('All CI checks pass')?.getAttribute('aria-pressed') === 'false',
+      `Suggestions are picked and dropped, and Enter lists a rule of your own, each as its own item: ${JSON.stringify(items())}`);
+    await view.click('Remove At least one approval');
+    await view.fill('Rule', 'Every new endpoint has a test');
     await view.click('Save 2 rules');
-    assert(view.dialog() === null && backend.repository['ws-1'] === 'At least one approval\nChanges under storage/ need a maintainer'
-      && backend.everywhere === 'All CI checks pass', 'One save adds every rule in the box, to that repository’s list only');
+    assert(view.dialog() === null && backend.repository['ws-1'] === 'Changes under storage/ need a maintainer\nEvery new endpoint has a test'
+      && backend.everywhere === 'All CI checks pass', 'One save adds every listed rule and the one still typed, to that repository’s list only');
     assert(view.standards().some(row => row.startsWith('Changes under storage/ need a maintaineracme/warehouse only')), `The page lists it: ${view.standards().join(' | ')}`);
     await view.click('Edit Under 500 changed lines');
     await view.fill('Rule', 'Under 400 changed lines');

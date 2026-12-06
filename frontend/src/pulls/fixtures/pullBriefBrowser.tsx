@@ -184,7 +184,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         assert(element<HTMLSelectElement>('select[aria-label="Applies to"]', dialog).value === 'workspace-1', 'For this repository alone');
         assert(element('[aria-label="What the brief then shows"]', dialog).textContent?.includes('Not good') === true, 'It shows what a rule does to the brief');
         button('All CI checks pass', dialog).click(); await settle();
-        assert(element<HTMLTextAreaElement>('textarea[aria-label="Rules"]', dialog).value === 'All CI checks pass', 'A suggestion fills the box');
+        assert(element('[aria-label="Rules to add"]', dialog).textContent === 'All CI checks pass', 'A suggestion becomes an item');
         button('Save rule', dialog).click();
         await until(() => host.querySelector('dialog.setw-dialog') === null, 'Saving closes the dialog');
         assert(page.saved.length === 1 && page.saved[0].repository === 'All CI checks pass' && page.saved[0].everywhere === '', 'The rule joins this repository’s list');

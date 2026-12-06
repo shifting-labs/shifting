@@ -700,6 +700,7 @@
 .setw-chip:hover:not(:disabled, .is-picked) { background: var(--fill); }
 .setw-chip.is-added { color: var(--muted-foreground); border-style: dashed; cursor: default; }
 .setw-chip.is-picked { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
+.setw-rule-items { gap: 6px; margin-bottom: 6px; }
 .setw-rule-where { display: flex; gap: 6px; }
 .setw-rule-where label { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted-foreground); }
 .setw-rule-example {

@@ -11,7 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Check, CircleCheck, CircleHelp, CircleX, Lightbulb } from 'lucide-react';
+import { Button, Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@shifting/ui/slate';
+import { Check, CircleCheck, CircleHelp, CircleX, Lightbulb, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { BriefRulesDto } from '../artifacts/contracts';
 import { Dialog, Segmented } from '../settings/primitives';
@@ -144,6 +145,7 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
 }) {
   const [kind, setKind] = useState(initial);
   const [act, setAct] = useState(EMPTY_ACT);
+  const [standards, setStandards] = useState<string[]>([]);
   const [standard, setStandard] = useState('');
   const [scope, setScope] = useState(workspaceId ?? '');
   const [saved, setSaved] = useState<Record<string, BriefRulesDto>>({});
@@ -163,16 +165,17 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
     return () => { current = false; };
   }, [kind, target, saved]);
   const counted = target === undefined || saved[target] === undefined ? [] : ruleLines(scope === '' ? saved[target].everywhere : saved[target].repository);
-  const entered = ruleLines(standard);
+  // What Save adds: the listed rules, and one still being typed.
+  const adding = ruleLines([...standards, standard].join('\n'));
   const repo = workspaces.find(each => each.id === scope)?.repo;
 
   const event = EVENTS.find(each => each.event === act.event) ?? EVENTS[0];
-  const ready = !busy && (kind === 'act' || kind === 'good' && standard.trim() !== '' && target !== undefined || kind === 'work' && instruction.trim() !== '');
+  const ready = !busy && (kind === 'act' || kind === 'good' && adding.length > 0 && target !== undefined || kind === 'work' && instruction.trim() !== '');
   const save = () => {
     if (!ready) return;
     void run(async () => {
       if (kind === 'act') await window.bridge.addAgentRule(ruleText(act));
-      else if (kind === 'good' && target !== undefined) await changeStandards(target, scope === '', lines => ruleLines([...lines, standard].join('\n')));
+      else if (kind === 'good' && target !== undefined) await changeStandards(target, scope === '', lines => ruleLines([...lines, ...adding].join('\n')));
       else await window.bridge.addAgentSkill({ name: instructionName(instruction), instructions: instruction.trim(), enabled: true, scope: followers });
       onSaved(kind);
       onClose();
@@ -192,7 +195,7 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
     {added && <Check size={12} strokeWidth={2} aria-hidden="true" />}{label}</button>;
 
   return (
-    <Dialog wide title="Add a rule" confirmLabel={kind === 'good' && entered.length > 1 ? `Save ${entered.length} rules` : 'Save rule'} confirmDisabled={!ready}
+    <Dialog wide title="Add a rule" confirmLabel={kind === 'good' && adding.length > 1 ? `Save ${adding.length} rules` : 'Save rule'} confirmDisabled={!ready}
       onConfirm={save} onCancel={() => { if (!busy) onClose(); }} destructive={kind === 'act' && onPaste !== undefined
         ? <button type="button" className="setw-link" disabled={busy} onClick={onPaste}>Paste a rule file</button> : undefined}>
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
@@ -243,12 +246,28 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
         </div>
         <div className="setw-field-label">Suggestions</div>
         <div className="setw-chips">{GOOD_SUGGESTIONS.map(suggestion => chip(suggestion, counted.includes(suggestion), () => {
-          setStandard((entered.includes(suggestion) ? entered.filter(line => line !== suggestion) : [...entered, suggestion]).join('\n'));
+          setStandards(list => list.includes(suggestion) ? list.filter(rule => rule !== suggestion) : [...list, suggestion]);
           setError(null);
-        }, entered.includes(suggestion)))}</div>
-        <div className="setw-field-label">Rules <span className="setw-field-optional">one a line</span></div>
-        <textarea aria-label="Rules" rows={Math.min(6, Math.max(2, standard.split('\n').length))} value={standard} disabled={busy} placeholder="All CI checks pass"
-          maxLength={4000} onChange={next => { setStandard(next.target.value); setError(null); }} />
+        }, standards.includes(suggestion)))}</div>
+        <div className="setw-field-label">Rules</div>
+        {standards.length > 0 && <ItemGroup className="setw-rule-items" aria-label="Rules to add">
+          {standards.map(rule => <Item key={rule} role="listitem" variant="outline" size="sm">
+            <ItemContent><ItemTitle>{rule}</ItemTitle></ItemContent>
+            <ItemActions>
+              <Button variant="ghost" size="icon-xs" type="button" aria-label={`Remove ${rule}`} disabled={busy}
+                onClick={() => setStandards(list => list.filter(each => each !== rule))}><X aria-hidden="true" /></Button>
+            </ItemActions>
+          </Item>)}
+        </ItemGroup>}
+        <input aria-label="Rule" value={standard} disabled={busy} placeholder="Write your own, then press Enter" maxLength={1000}
+          onChange={next => { setStandard(next.target.value); setError(null); }} onKeyDown={next => {
+            const typed = standard.trim();
+            // Enter that picks an input method's word is still typing.
+            if (next.key !== 'Enter' || next.nativeEvent.isComposing || typed === '') return;
+            next.preventDefault();
+            setStandards(list => list.includes(typed) ? list : [...list, typed]);
+            setStandard('');
+          }} />
         <div className="setw-field-label">Applies to</div>
         <select aria-label="Applies to" value={scope} disabled={busy} onChange={next => setScope(next.target.value)}>
           <option value="">Every repository</option>
