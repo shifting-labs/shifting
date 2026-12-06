@@ -85,24 +85,14 @@ public class SqlitePersistenceConfiguration
     }
 
     @Bean
-    HibernatePropertiesCustomizer schemaCleanup()
+    HibernatePropertiesCustomizer sqliteHibernateProperties()
     {
-        return properties -> properties.put(JpaSettings.INTEGRATOR_PROVIDER, (IntegratorProvider) () -> ImmutableList.of(new SqliteSchemaCleanup()));
-    }
-
-    @Bean
-    HibernatePropertiesCustomizer jsonColumns()
-    {
-        return properties -> properties.put(AvailableSettings.JSON_FORMAT_MAPPER, new JacksonJsonFormatMapper(JsonColumns.mapper()));
-    }
-
-    /**
-     * Hibernate's default UTC Instant type reads every timestamp through one static Calendar, which sqlite-jdbc sets and then reads back,
-     * so parallel readers swapped values between rows. Plain TIMESTAMP reads the same stored epoch milliseconds without a shared Calendar.
-     */
-    @Bean
-    HibernatePropertiesCustomizer instantColumns()
-    {
-        return properties -> properties.put(AvailableSettings.PREFERRED_INSTANT_JDBC_TYPE, SqlTypes.TIMESTAMP);
+        return properties -> {
+            properties.put(JpaSettings.INTEGRATOR_PROVIDER, (IntegratorProvider) () -> ImmutableList.of(new SqliteSchemaCleanup()));
+            properties.put(AvailableSettings.JSON_FORMAT_MAPPER, new JacksonJsonFormatMapper(JsonColumns.mapper()));
+            // Hibernate's default UTC Instant type reads every timestamp through one static Calendar, which sqlite-jdbc sets and then reads back,
+            // so parallel readers swapped values between rows. Plain TIMESTAMP reads the same stored epoch milliseconds without a shared Calendar.
+            properties.put(AvailableSettings.PREFERRED_INSTANT_JDBC_TYPE, SqlTypes.TIMESTAMP);
+        };
     }
 }
