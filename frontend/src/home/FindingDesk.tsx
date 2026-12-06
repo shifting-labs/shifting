@@ -232,7 +232,7 @@ export function FindingDesk({ review, finding, position, count, problem, retry, 
         </ReviewTick>
       )}
       words={<>
-        <CommentPlace diff={diff} whole="Whole change" onOpen={lines === null ? undefined : () => actions.onNavigate?.(finding)} detail={better.choosing ? null : detail}
+        <CommentPlace diff={diff} onOpen={lines === null ? undefined : () => actions.onNavigate?.(finding)} detail={better.choosing ? null : detail}
           onDetail={next => { better.close(); setDetail(next); }}
           level={<>
             {severity !== null && <span className={`comment-desk__level is-${severity.toLowerCase()}`}>{severity}</span>}

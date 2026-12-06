@@ -33,11 +33,10 @@ export function useCandidates(goal: { items: WorkItemDto[] }, search: (query: st
   return { query, setQuery, results: addable(found, goal) };
 }
 
-export function Candidate({ item, onAdd, board, sub = board ? item.status : undefined, action = 'Add' }: {
+export function Candidate({ item, onAdd, sub, action = 'Add' }: {
   item: GoalItemDto;
   onAdd: (item: GoalItemDto) => Promise<unknown>;
-  board?: boolean;
-  /** Where the item stands, beside its title; a board shows its status. */
+  /** Where the item stands, beside its title. */
   sub?: string;
   action?: string;
 }): React.JSX.Element {

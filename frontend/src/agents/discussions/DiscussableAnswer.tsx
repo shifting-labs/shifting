@@ -31,7 +31,7 @@ const RESIZE_GRIP = 18;
 export type SelectedPassage = { turnId: string; quote: string; occurrence: number };
 
 /** Why a selection cannot be asked about, when it cannot. */
-type Refusal = 'overruns' | 'streaming' | 'completed';
+type Refusal = 'overruns' | 'streaming';
 
 type Offer = { left: number; top: number; above: number } & (
   | { kind: 'ask'; passage: SelectedPassage }
@@ -47,7 +47,6 @@ function Glyph({ size, children }: { size: number; children: React.ReactNode }):
 const REFUSALS: Record<Refusal, { text: string; fix?: string }> = {
   overruns: { text: 'Selection runs past the end of this answer', fix: 'Trim to this answer' },
   streaming: { text: 'You can ask once this answer finishes' },
-  completed: { text: 'Task completed — no new discussions.' },
 };
 
 /**
@@ -57,14 +56,12 @@ const REFUSALS: Record<Refusal, { text: string; fix?: string }> = {
  * eye is still on the sentence; every question after it belongs to the thread and is asked in the
  * panel. A footer hangs under the block holding its passage rather than at the end of the answer.
  */
-export function DiscussableAnswer({ turnId, text, repository, discussions, completed = false, streaming = false, busy = false, focused, onSelect, onOpen, onHover }: {
+export function DiscussableAnswer({ turnId, text, repository, discussions, streaming = false, busy = false, focused, onSelect, onOpen, onHover }: {
   turnId: string | null;
   text: string;
   /** `owner/repo` a bare `#1234` in the answer refers to. */
   repository?: string | null;
   discussions: TaskDiscussionDto[];
-  /** The task released its files, so no new discussion can be anchored here. */
-  completed?: boolean;
   /** This answer is still being written, so it has nothing stable to anchor to. */
   streaming?: boolean;
   /** Another discussion on the task is being answered; the backend takes one question at a time. */
@@ -140,8 +137,8 @@ export function DiscussableAnswer({ turnId, text, repository, discussions, compl
       setOffer({ kind: 'inert', ...at, reason: 'overruns' });
       return;
     }
-    if (streaming || completed) {
-      setOffer({ kind: 'inert', ...at, reason: streaming ? 'streaming' : 'completed' });
+    if (streaming) {
+      setOffer({ kind: 'inert', ...at, reason: 'streaming' });
       return;
     }
     if (turnId === null || onSelect === undefined) return;
@@ -151,7 +148,7 @@ export function DiscussableAnswer({ turnId, text, repository, discussions, compl
     before.setStart(container, 0);
     before.setEnd(range.startContainer, range.startOffset);
     setOffer({ kind: 'ask', ...at, passage: { turnId, quote, occurrence: occurrencesIn(before.toString(), quote) + 1 } });
-  }, [completed, offer?.kind, onSelect, streaming, turnId]);
+  }, [offer?.kind, onSelect, streaming, turnId]);
 
   useLayoutEffect(() => {
     const popup = anchor.current;

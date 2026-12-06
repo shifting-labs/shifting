@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import type { CSSProperties, MouseEvent, ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import './cards.css';
 
@@ -67,18 +67,17 @@ export function IconButton({ label, title = label, tone, pressed, disabled, onCl
 }
 
 /** A short label in a tone, or a plain outline for where an item stands; a running state spins. */
-export function Pill({ tone = 'neutral', outline = false, spinning = false, className = '', style, title, children }: {
+export function Pill({ tone = 'neutral', outline = false, spinning = false, className = '', title, children }: {
   tone?: CardTone;
   outline?: boolean;
   spinning?: boolean;
   /** `is-square` and `is-struck` draw a ticket's status as it moved. */
   className?: string;
-  style?: CSSProperties;
   title?: string;
   children: ReactNode;
 }): React.JSX.Element {
   return (
-    <span className={`pill ${outline ? 'is-outline' : `is-${tone}`} ${className}`.trim()} style={style} title={title}>
+    <span className={`pill ${outline ? 'is-outline' : `is-${tone}`} ${className}`.trim()} title={title}>
       {spinning && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" aria-hidden="true" /></span>}
       {children}
     </span>

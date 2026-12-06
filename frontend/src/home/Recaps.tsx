@@ -25,7 +25,7 @@ import { LevelRings } from '../assistant/Lately';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';
 import type { AgendaItemDto, AgendaTargetDto, RecapDayDto, RecapLineDto, RecapWeekDto, StoryLinkDto, WeeklyReportMarkDto } from '../types';
-import { EffortTicks, LEVEL_NAMES, LessonRow, effortTip, showsAsCard, subjectOf } from './DoneCard';
+import { LEVEL_NAMES, LessonRow, effortTip, showsAsCard, subjectOf } from './DoneCard';
 import { ACTION_ICONS, ACTION_LABELS, KeyButton } from './TodayList';
 import { standupText } from './done';
 import { areaFolder, areaNames, dayText, pickKey, shortDay, shortKey, subjectNumber } from './today';
@@ -64,15 +64,13 @@ function lineTip(line: RecapLineDto): string {
   return `${KINDS[line.kind].name}: ${line.title}${key === '' ? '' : ` (${key})`} · ${effort}`;
 }
 
-/** What each mark of a recap means, once, so the lines need no sentences; the week's `bars` show how each kind's bar is drawn. */
-function GainsKey({ bars = false }: { bars?: boolean }) {
+/** What each mark of the week's recap means, once, so the lines need no sentences, and how each kind's bar is drawn. */
+function GainsKey() {
   const effort = 'One point per unit of effort, 1 to 14, from size, review rounds, days open and a first change in an area. Only finished work counts.';
   return (
     <div className="pick-key" role="list" aria-label="Key for gains">
-      <span role="listitem" className="pick-key__item" title={bars ? `Each bar is one finished item, as long as its effort. ${effort}` : effort}>
-        {bars
-          ? <span className="recap-key-blocks" aria-hidden="true"><span className="recap-block" /><span className="recap-block" /></span>
-          : <EffortTicks effort={5} title="Effort" />}
+      <span role="listitem" className="pick-key__item" title={`Each bar is one finished item, as long as its effort. ${effort}`}>
+        <span className="recap-key-blocks" aria-hidden="true"><span className="recap-block" /><span className="recap-block" /></span>
         Effort
       </span>
       {(Object.keys(KINDS) as RecapLineDto['kind'][]).map(kind => {
@@ -80,28 +78,20 @@ function GainsKey({ bars = false }: { bars?: boolean }) {
         return (
           <span key={kind} role="listitem" className="pick-key__item" title={tip}>
             <Icon size={13} className={`recap-kind is-${kind}`} aria-hidden="true" />
-            {bars && <span className={`recap-block recap-key-block is-${kind}`} aria-hidden="true" />}
+            <span className={`recap-block recap-key-block is-${kind}`} aria-hidden="true" />
             {name}
           </span>
         );
       })}
-      {!bars && <>
-        <span role="listitem" className="pick-key__item" title="An area grew; its level may have changed">
-          <Sprout size={13} className="recap-kind is-grown" aria-hidden="true" />Strengthened
-        </span>
-        <span role="listitem" className="pick-key__item" title="Area bar: effort before (light) and what this work added (bright)">
-          <span className="recap-key-bar" aria-hidden="true"><span /><span /></span>Effort added
-        </span>
-      </>}
     </div>
   );
 }
 
-/** The section head a recap stands under, as Today's own: its label, the date and the Key. */
-function RecapHead({ label, date, on, onToggle }: { label: string; date: string; on: boolean; onToggle: () => void }) {
+/** The section head the week's recap stands under, as Today's own: its name, the date and the Key. */
+function RecapHead({ date, on, onToggle }: { date: string; on: boolean; onToggle: () => void }) {
   return (
     <div className="today-head">
-      <span className="today-head__label"><span className="today-head__title">{label}</span></span>
+      <span className="today-head__label"><span className="today-head__title">Week</span></span>
       <span className="today-head__date">{date}</span>
       <span className="today-head__spacer" />
       <span className="today-head__facts"><KeyButton on={on} onToggle={onToggle} /></span>
@@ -292,8 +282,8 @@ export function WeekRecap({ week, items, onOpen, soFar = false, stories = {} }: 
 
   return (
     <section className="today recap" aria-label={soFar ? 'This week' : 'Week look-back'}>
-      <RecapHead label="Week" date={soFar ? 'so far' : 'first look'} on={key} onToggle={() => setKey(value => !value)} />
-      {key && <GainsKey bars />}
+      <RecapHead date={soFar ? 'so far' : 'first look'} on={key} onToggle={() => setKey(value => !value)} />
+      {key && <GainsKey />}
       <div className="recap-card">
         <div className="recap-card__head">
           <CalendarRange size={14} className="recap-card__icon" aria-hidden="true" />

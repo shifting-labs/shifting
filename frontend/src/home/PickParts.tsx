@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { AtSign, CircleDashed, CirclePause, Compass, Focus, LoaderCircle, type LucideIcon } from 'lucide-react';
+import { AtSign, CircleDashed, CirclePause, Compass, Focus, type LucideIcon } from 'lucide-react';
 import type { RuleHistory } from '../cards/RuleSource';
 import type { AgendaItemDto, EventReadDto, PickReason } from '../types';
 import { areaFolder } from './today';
@@ -39,18 +39,17 @@ export function pickHistory(item: AgendaItemDto, read?: EventReadDto): RuleHisto
   ] };
 }
 
-/** The tile that says why a pick is here: a tinted square with the reason's icon; an explore pick's is dashed instead. */
 /** What holds an open pick, such as a paused CI Autofix, under its why. */
 export function PickNote({ note }: { note: string }) {
   return <div className="pick-note"><CirclePause size={12} aria-hidden="true" /><span>{note}</span></div>;
 }
 
-export function ReasonTile({ reason, size = 26, running }: { reason: PickReason; size?: 24 | 26; running?: string | null }) {
-  // While something works on the pick, such as its checks, the tile spins and says what.
-  const Icon = running != null ? LoaderCircle : REASONS[reason].icon;
+/** The tile that says why a pick is here: a tinted square with the reason's icon; an explore pick's is dashed instead. */
+export function ReasonTile({ reason }: { reason: PickReason }) {
+  const Icon = REASONS[reason].icon;
   return (
-    <span className={`pick-tile is-${reason}${size === 24 ? ' is-small' : ''}`} title={running ?? REASONS[reason].tip}>
-      <Icon size={size === 24 ? 14 : 15} className={running != null ? 'pick-spin' : undefined} aria-hidden="true" />
+    <span className={`pick-tile is-${reason}`} title={REASONS[reason].tip}>
+      <Icon size={14} aria-hidden="true" />
     </span>
   );
 }

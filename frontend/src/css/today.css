@@ -327,19 +327,16 @@
 /* The reason's tile: a tinted square and its icon, which say why without a side line. */
 .pick-tile {
   display: flex;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   flex: none;
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  margin-top: -4px;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
 }
 
-.pick-tile.is-small { width: 24px; height: 24px; margin-top: 0; }
-.pick-tile.is-asked { background: color-mix(in oklab, var(--warning) 18%, transparent); color: var(--warning-text); }
 .pick-tile.is-unfinished,
 .pick-tile.is-focus { background: color-mix(in oklab, var(--primary) 16%, transparent); color: var(--foreground); }
 .pick-tile.is-explore { border: 1px dashed var(--muted-foreground); color: var(--muted-foreground); }

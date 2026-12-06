@@ -97,7 +97,7 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
             const off = picks !== null && !picks.personalized && (reason === 'focus' || reason === 'explore');
             return (
               <div key={reason} className={`picks-sheet__reason${off ? ' is-off' : ''}`} title={REASONS[reason].tip}>
-                <ReasonTile reason={reason} size={24} />
+                <ReasonTile reason={reason} />
                 <span className="picks-sheet__reason-label">{REASONS[reason].label}</span>
                 <span className="picks-sheet__reason-phrase">{REASONS[reason].phrase}</span>
                 {off && <span className="picks-sheet__off">Off</span>}

@@ -142,15 +142,12 @@ export function TaskPullRequestView({
  * detail there is nothing to hang threads on, so it falls back to the plain viewer.
  */
 export function TaskChangesView({
-  pr, detail, changes, workspaceId, commitRange, reviewDraft, pendingComments, agentReview, toolbarTarget, toolbarStart, defaultTreeOpen, toolbarVisible,
+  pr, detail, changes, workspaceId, commitRange, reviewDraft, pendingComments, agentReview, toolbarTarget,
   onCommitRangeChange, onPendingCommentsChange, onRefresh, onDetailUpdate, onDetailChange, onAskAgent, onAskAgentDisabled, localReview,
 }: {
   pr: PullRequestDto | null;
   agentReview?: AgentReviewProjection;
   toolbarTarget?: HTMLElement | null;
-  toolbarStart?: React.ReactNode;
-  defaultTreeOpen?: boolean;
-  toolbarVisible?: boolean;
   localReview?: LocalReviewThreads;
   detail: PullRequestDetailDto | null;
   changes: TaskPullRequestChanges;
@@ -174,7 +171,7 @@ export function TaskChangesView({
   };
   const loadFileContent = (path: string, baseSha?: string, headSha?: string) =>
     window.bridge.refreshPrDiffFileContent(pr.repo, pr.number, path, baseSha, headSha, workspaceId);
-  const diff = { toolbarTarget, toolbarStart, defaultTreeOpen, toolbarVisible,
+  const diff = { toolbarTarget,
     files: changes.files, commits: changes.commits, loading: changes.loading, commitRange, onCommitRangeChange,
     localReview: pullRequestReview, agentReview, onAskAgent, onAskAgentDisabled };
   return (

@@ -50,7 +50,7 @@ export function LocalNote() {
 }
 
 /** A button with a menu hanging from it; the menu closes on a pick, an outside press or Escape. */
-export function MenuButton({ button, label, title, up = false, left = false, width, disabled = false, onOpen, children }: {
+export function MenuButton({ button, label, title, up = false, left = false, width, onOpen, children }: {
   /** The button's class and content. */
   button: { className: string; content: ReactNode };
   label?: string;
@@ -60,7 +60,6 @@ export function MenuButton({ button, label, title, up = false, left = false, wid
   /** Hangs from the button's left edge. */
   left?: boolean;
   width?: number;
-  disabled?: boolean;
   onOpen?: () => void;
   children: (close: () => void) => ReactNode;
 }) {
@@ -68,7 +67,7 @@ export function MenuButton({ button, label, title, up = false, left = false, wid
   const close = useCallback(() => setOpen(false), []);
   const menu = usePopoverDismiss(close, true, open);
   return <span className="sm-menu-host">
-    <button type="button" className={button.className} aria-label={label} title={title} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
+    <button type="button" className={button.className} aria-label={label} title={title} aria-haspopup="menu" aria-expanded={open}
       onClick={() => { if (!open) onOpen?.(); setOpen(!open); }}>{button.content}</button>
     {open && <div ref={menu} className={`sm-menu${up ? ' is-up' : ''}${left ? ' is-left' : ''}`} role="menu" style={width === undefined ? undefined : { width }}>
       {children(close)}

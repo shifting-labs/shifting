@@ -26,16 +26,14 @@ export function commentIndexTarget(author: 'human' | 'agent', label: string, bod
 type Entry = { target: HTMLElement; author: string; label: string; preview: string };
 
 /** Index the rendered comments so filtering, replies and nested review panels share the page's actual destinations. */
-export default function ReviewCommentIndex({ children, className, ref, enabled = true, ...attributes }: {
+export default function ReviewCommentIndex({ children, className, ref, ...attributes }: {
   children: ReactNode;
   className?: string;
   ref?: Ref<HTMLDivElement>;
-  enabled?: boolean;
   hidden?: boolean;
-  'aria-label'?: string;
 }) {
   const indexed = useContext(IndexedPage);
-  const active = enabled && !indexed;
+  const active = !indexed;
   const content = useRef<HTMLDivElement>(null);
   const markers = useRef<HTMLOListElement>(null);
   const followLatest = useRef(true);
@@ -95,8 +93,7 @@ export default function ReviewCommentIndex({ children, className, ref, enabled =
     return () => { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('resize', close); };
   }, [preview]);
 
-  const role = attributes['aria-label'] === undefined ? undefined : 'region';
-  if (!active) return <div className={className} ref={ref} role={role} {...attributes}>{children}</div>;
+  if (!active) return <div className={className} ref={ref} {...attributes}>{children}</div>;
   const jump = (target: HTMLElement) => {
     setPreview(null);
     for (let ancestor: HTMLElement | null = target; ancestor !== null && ancestor !== content.current; ancestor = ancestor.parentElement) {
@@ -112,7 +109,7 @@ export default function ReviewCommentIndex({ children, className, ref, enabled =
     });
   };
   return <IndexedPage.Provider value>
-    <div className={`${className ?? ''} review-comment-layout`} ref={ref} role={role} {...attributes}>
+    <div className={`${className ?? ''} review-comment-layout`} ref={ref} {...attributes}>
       {entries.length > 0 && <nav className="review-comment-index" aria-label="Review comment index"
         onMouseLeave={() => setPreview(null)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPreview(null); }}>
         <ol ref={markers} onScroll={event => {

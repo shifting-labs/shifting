@@ -73,11 +73,6 @@
   border-top: 1px solid var(--border);
 }
 
-/* The key's "effort added" swatch: the area bar's light and bright parts. */
-.recap-key-bar { display: inline-flex; width: 26px; height: 8px; gap: 1px; }
-.recap-key-bar > span { flex: 1; border-radius: 2px 0 0 2px; background: var(--heatmap-2); }
-.recap-key-bar > span + span { border-radius: 0 2px 2px 0; background: var(--heatmap-4); }
-
 .recap-stat {
   display: inline-flex;
   flex: none;

@@ -16,8 +16,8 @@ import { Chevron } from '../Chevron';
 import { useFold } from './foldState';
 
 /** The long parts of a card, one row each, under what the card says first. */
-export function Folds({ label = 'More about it', children }: { label?: string; children: ReactNode }) {
-  return <div className="home-folds" role="group" aria-label={label}>{children}</div>;
+export function Folds({ children }: { children: ReactNode }) {
+  return <div className="home-folds" role="group" aria-label="More about it">{children}</div>;
 }
 
 /**

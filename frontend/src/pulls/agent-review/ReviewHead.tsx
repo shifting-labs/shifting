@@ -27,9 +27,9 @@ export type ReviewHeadRound = { id: string; headSha: string; when: string; count
 
 export type ReviewPanel = 'ask' | 'activity' | 'evidence';
 
-export function StateTile({ state, size }: { state: ReviewHeadState; size?: 'sm' }) {
-  return <Tile tone={state.tone} size={size} title={size === undefined ? undefined : [state.label, state.sub].filter(Boolean).join(' ')}>
-    {state.icon === null ? <span className="agr-spinner" aria-hidden="true" /> : <state.icon size={size === 'sm' ? 10 : 12} strokeWidth={1.75} aria-hidden="true" />}
+export function StateTile({ state }: { state: ReviewHeadState }) {
+  return <Tile tone={state.tone}>
+    {state.icon === null ? <span className="agr-spinner" aria-hidden="true" /> : <state.icon size={12} strokeWidth={1.75} aria-hidden="true" />}
   </Tile>;
 }
 

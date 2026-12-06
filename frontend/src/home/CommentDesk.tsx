@@ -66,20 +66,16 @@ export function DeskSlot() {
 }
 
 /** Where the comment is, with its code or its evidence folded behind a word. */
-export function CommentPlace({ diff, file: wholeFile, whole, level, onOpen, detail, evidence, onDetail }: {
-  /** Null when it is about no lines. */
+export function CommentPlace({ diff, level, onOpen, detail, evidence, onDetail }: {
+  /** Null when it is about the whole change. */
   diff: CommentDiff | null;
-  /** The file it is about then, if any. */
-  file?: string | null;
-  /** What it is about then. */
-  whole: string;
   level?: ReactNode;
   onOpen?: () => void;
   detail: CommentDetail;
   evidence?: ReactNode;
   onDetail: (next: CommentDetail) => void;
 }) {
-  const path = diff?.path ?? wholeFile ?? undefined;
+  const path = diff?.path ?? undefined;
   const file = path?.slice(path.lastIndexOf('/') + 1);
   const toggle = (which: 'code' | 'evidence', label: string, title?: string) => (
     <button type="button" className="comment-desk__toggle" aria-expanded={detail === which} title={title} onClick={() => onDetail(detail === which ? null : which)}>{label}</button>
@@ -88,7 +84,7 @@ export function CommentPlace({ diff, file: wholeFile, whole, level, onOpen, deta
     <div className="comment-desk__place">
       {file !== undefined && (onOpen === undefined ? <code title={path}>{file}</code>
         : <button type="button" className="comment-desk__file" title={`${path ?? ''} · View in Changes`} onClick={onOpen}><code>{file}</code></button>)}
-      <span className="comment-desk__range">{diff?.range ?? whole}</span>
+      <span className="comment-desk__range">{diff?.range ?? 'Whole change'}</span>
       {level}
       <span className="comment-desk__toggles">
         {evidence !== undefined && toggle('evidence', detail === 'evidence' ? 'Hide evidence' : 'Evidence', 'How the reviewer got here and what it read. Never posted.')}

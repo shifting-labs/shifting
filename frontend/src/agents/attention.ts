@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { QUESTION_TOOL, type AttentionItem, type AttentionKind, type AttentionLink, type AttentionTone } from '../home/attention';
 import { isDeepSeekKeyLane, laneLabel } from '../settings/model';
-import type { AgentQueuedInputDto, AgentTaskActivityDto, AgentTaskDto, AgentTaskPullRequestDto, Bridge } from '../types';
+import type { AgentQueuedInputDto, AgentTaskActivityDto, AgentTaskDto, AgentTaskPullRequestDto } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { taskArchived, taskStatePill } from './taskStatus';
 
@@ -176,8 +176,6 @@ export function linkTasks(items: AttentionItem[], tasks: WorkspaceTask[]): Atten
   });
 }
 
-type TaskAttentionBridge = Pick<Bridge, 'listAgentTasks' | 'listAgentTaskActivity' | 'getModelSettings'>;
-
 export type TaskAttention = {
   items: AttentionItem[];
   tasks: WorkspaceTask[];
@@ -189,18 +187,12 @@ export type TaskAttention = {
   refresh: () => void;
 };
 
-/** One function for every render, so the reads below do not restart on each one. */
-const windowBridge = (): TaskAttentionBridge => window.bridge;
-
 /**
  * The attention items of every listed workspace's tasks, re-read on a short tick while the page is
  * visible, and the tasks themselves for linking. Every read is local: the task list and what each
  * task last said and waits on.
  */
-export function useTaskAttention(
-  workspaces: TaskAttentionWorkspace[],
-  bridge: () => TaskAttentionBridge = windowBridge,
-): TaskAttention {
+export function useTaskAttention(workspaces: TaskAttentionWorkspace[]): TaskAttention {
   const [state, setState] = useState<{ key: string; loaded: {
     workspace: TaskAttentionWorkspace; tasks: AgentTaskDto[]; activity: Record<string, AgentTaskActivityDto>; readStartedAt: number;
   }[] } | null>(null);
@@ -211,12 +203,12 @@ export function useTaskAttention(
   useEffect(() => {
     let active = true;
     const listed = JSON.parse(key) as TaskAttentionWorkspace[];
-    void Promise.allSettled(listed.map(workspace => bridge().getModelSettings(workspace.id))).then(results => {
+    void Promise.allSettled(listed.map(workspace => window.bridge.getModelSettings(workspace.id))).then(results => {
       if (active) setLaneNames(new Map(results.flatMap(result => result.status === 'fulfilled'
         ? result.value.providers.map(provider => [provider.id, provider.label] as const) : [])));
     });
     return () => { active = false; };
-  }, [bridge, key]);
+  }, [key]);
   useEffect(() => {
     const listed = JSON.parse(key) as TaskAttentionWorkspace[];
     if (listed.length === 0) {
@@ -227,8 +219,8 @@ export function useTaskAttention(
     const read = () => {
       const readStartedAt = performance.now();
       return Promise.allSettled(listed.map((workspace) => Promise.all([
-        bridge().listAgentTasks(workspace.id),
-        bridge().listAgentTaskActivity(workspace.id),
+        window.bridge.listAgentTasks(workspace.id),
+        window.bridge.listAgentTaskActivity(workspace.id),
       ]).then(([tasks, activity]) => ({ workspace, tasks, activity, readStartedAt })))).then((results) => {
         if (!active) return;
         setState(previous => {
@@ -242,7 +234,7 @@ export function useTaskAttention(
     };
     const stop = pollVisible(read, TASK_ATTENTION_POLL_MS);
     return () => { active = false; stop(); };
-  }, [bridge, key, tick]);
+  }, [key, tick]);
   return useMemo(() => {
     // Clear the previous workspace's tasks and approval count before the new workspace's first read lands.
     const loaded = state?.key === key ? state.loaded : [];

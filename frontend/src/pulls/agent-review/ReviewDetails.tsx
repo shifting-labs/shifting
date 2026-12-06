@@ -12,7 +12,6 @@
  * limitations under the License.
  */
 import MarkdownBody from '../MarkdownBody';
-import type { ReactNode } from 'react';
 import { evidenceTarget, ReviewEvidenceLink } from './ReviewEvidenceLinks';
 import type { ReviewRunDto, ReviewThreadVerdictDto } from './contracts';
 
@@ -34,21 +33,19 @@ function ThreadVerdicts({ verdicts, repository, runId }: { verdicts: ReviewThrea
 }
 
 /** What a reader can act on beyond the selected findings; the agent's working report stays out, and the Evidence tab lists what it read. */
-export default function ReviewDetails({ run, repository, retainedFindings }: { run: ReviewRunDto; repository: string; retainedFindings?: ReactNode }) {
+export default function ReviewDetails({ run, repository }: { run: ReviewRunDto; repository: string }) {
   const threadVerdicts = run.steps.findLast(step => (step.validation?.threadVerdicts?.length ?? 0) > 0)?.validation?.threadVerdicts ?? [];
   const omissions = run.coverage?.omissions ?? [];
-  if (threadVerdicts.length === 0 && omissions.length === 0 && retainedFindings === undefined) return null;
+  if (threadVerdicts.length === 0 && omissions.length === 0) return null;
   return <details className="agr-review-details">
     <summary>Review details <span className="agr-learning-cards__scope">
       {omissions.length > 0 ? ` · ${omissions.length} ${omissions.length === 1 ? 'item' : 'items'} not reviewed` : ''}
-      {retainedFindings !== undefined ? ' · other recorded findings' : ''}
       {threadVerdicts.length > 0 ? ` · ${threadVerdicts.length} of your ${threadVerdicts.length === 1 ? 'comment' : 'comments'} followed up` : ''}
     </span></summary>
     <div className="agr-review-details__body">
       {threadVerdicts.length > 0 && <ThreadVerdicts verdicts={threadVerdicts} repository={repository} runId={run.id} />}
       {omissions.length > 0 && <><h3>Not reviewed</h3>
         <ul>{omissions.map(omission => <li key={omission}>{omission}</li>)}</ul></>}
-      {retainedFindings}
     </div>
   </details>;
 }
