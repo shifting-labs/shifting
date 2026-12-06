@@ -57,7 +57,7 @@ export function AgentAvailabilityProvider({ children }: { children: ReactNode })
   const pending = useRef(new Map<string, Promise<void>>());
   const scopes = useRef(new Set<string>(['']));
   const mounted = useRef(true);
-  const load = useCallback((workspaceId?: string, probe = false): Promise<void> => {
+  const load = useCallback(function load(workspaceId?: string, probe = false): Promise<void> {
     const key = workspaceId ?? '';
     scopes.current.add(key);
     const requestKey = `${key}:${probe}`;
@@ -67,6 +67,9 @@ export function AgentAvailabilityProvider({ children }: { children: ReactNode })
       ? window.bridge.refreshModelSettings(false, workspaceId) : window.bridge.getModelSettings(workspaceId))
       .then(settings => {
         if (mounted.current) setCatalogs(previous => loaded(previous, key, settings));
+        // A check that failed, as a slow CLI at startup does, would otherwise block starts until Settings checks again.
+        // The backend checks at most every five minutes; missing or signed-out providers still wait for setup.
+        if (!probe && mounted.current && settings.providers.some(provider => provider.readiness === 'TEMPORARILY_UNAVAILABLE')) void load(workspaceId, true);
       }).catch(() => {
         if (mounted.current) setCatalogs(previous => loaded(previous, key, null));
       }).finally(() => { pending.current.delete(requestKey); });

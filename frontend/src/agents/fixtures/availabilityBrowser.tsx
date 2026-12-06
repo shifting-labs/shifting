@@ -62,6 +62,14 @@ async function readinessAndScope() {
     await settle();
     assert(reads > beforeFocus && probes === 1, 'Focus must reread readiness without repeating expensive CLI checks');
     assert(host.querySelector('button') === null && host.textContent?.includes('Saved task history'), 'Lost authentication hides starts and preserves history');
+    const failed: ModelSettingsDto = { ...settings, providers: [{ ...settings.providers[0], workspaceId: null, readiness: 'TEMPORARILY_UNAVAILABLE' }] };
+    settings = failed;
+    const beforeRecheck = probes;
+    window.bridge.refreshModelSettings = async () => { probes += 1; return { ...failed, providers: [{ ...failed.providers[0], readiness: 'READY' }] }; };
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    assert(probes - beforeRecheck === 2 && host.querySelectorAll('button').length === 2,
+      'A check that failed must be run again for each scope, so a slow CLI at startup does not block starts until Settings opens');
   }
   finally { dispose(); }
 }
