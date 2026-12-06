@@ -171,6 +171,29 @@ class TestProviderUsageService
         assertThat(readings.forAccount("codex", start.minusSeconds(86_400))).hasSize(5);
     }
 
+    @Test
+    void readsOnlySubscriptionAccountsInTheBackground()
+    {
+        LaneAgents lanes = mock(LaneAgents.class);
+        ClaudeAccounts accounts = mock(ClaudeAccounts.class);
+        when(accounts.list()).thenReturn(ImmutableList.of());
+        ModelApiKeyStore keys = mock(ModelApiKeyStore.class);
+        ModelApiKey deepSeek = new ModelApiKey("11111111-1111-4111-8111-111111111111", "ds-001", "DeepSeek", "masked", Instant.now());
+        when(keys.findAll()).thenReturn(ImmutableList.of(deepSeek));
+        Agent codex = mock(Agent.class);
+        Agent claude = mock(Agent.class);
+        when(lanes.require(AgentLaneId.CODEX_CLI)).thenReturn(codex);
+        when(lanes.require(AgentLaneId.CLAUDE_CLI)).thenReturn(claude);
+        when(codex.limits()).thenReturn(new Limits(Optional.empty(), ImmutableList.of(), Optional.empty()));
+        when(claude.limits()).thenReturn(new Limits(Optional.empty(), ImmutableList.of(), Optional.empty()));
+
+        new ProviderUsageService(lanes, accounts, mock(CodexAccounts.class), keys, NO_READINGS, Clock.systemUTC()).readLimits();
+
+        verify(codex).limits();
+        verify(claude).limits();
+        verify(lanes, never()).require(new AgentLaneId("deepseek-key-" + deepSeek.id()));
+    }
+
     private static final class MemoryReadings
             implements UsageReadingStore
     {

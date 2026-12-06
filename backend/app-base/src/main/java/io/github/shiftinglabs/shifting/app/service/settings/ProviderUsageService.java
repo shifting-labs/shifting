@@ -105,6 +105,12 @@ public class ProviderUsageService
         }
     }
 
+    /** Reads each subscription account's limits so their readings build up while the popover is closed; API keys have no limits to draw. */
+    public void readLimits()
+    {
+        accounts().stream().filter(account -> !account.id().startsWith(API_KEY_PREFIX)).forEach(account -> usage(account.id()));
+    }
+
     private Usage load(String accountId, Agent agent)
     {
         Limits quota;
