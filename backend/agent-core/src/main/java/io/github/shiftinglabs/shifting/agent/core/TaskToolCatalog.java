@@ -30,7 +30,6 @@ import io.github.shiftinglabs.shifting.agent.spi.CiDescriptionProposal;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultBridge;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.agent.spi.DraftPullRequestPublisher;
-import io.github.shiftinglabs.shifting.agent.spi.GoogleWorkspaceBridge;
 import io.github.shiftinglabs.shifting.agent.spi.IssueContextBridge;
 import io.github.shiftinglabs.shifting.agent.spi.LocalReviewBridge;
 import io.github.shiftinglabs.shifting.agent.spi.MemoryBridge;
@@ -102,11 +101,6 @@ public final class TaskToolCatalog
             .put("page", ImmutableMap.of("type", "integer", "minimum", 1, "maximum", Integer.MAX_VALUE))
             .put("offset", ImmutableMap.of("type", "integer", "minimum", 0, "maximum", Integer.MAX_VALUE))
             .buildOrThrow(), "action"));
-    private static final String GOOGLE_WORKSPACE_DESCRIPTION = "Read the user's saved Gmail and Calendar snapshots. LIST then READ; no live sync or remote writes";
-    private static final String GOOGLE_WORKSPACE_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
-            "action", ImmutableMap.of("type", "string", "enum", ImmutableList.of("LIST", "READ")),
-            "source", ImmutableMap.of("type", "string", "enum", ImmutableList.of("MAIL", "CALENDAR")),
-            "id", ImmutableMap.of("type", "string"), "query", ImmutableMap.of("type", "string")), "action", "source"));
     private static final String WORK_ITEMS_DESCRIPTION =
             "LIST/READ workspace work; CREATE local items; MARK_EPIC/ASSIGN_EPIC; LINK_CONTEXT/UNLINK_CONTEXT by id and targetId. Never publishes";
     private static final String WORK_ITEMS_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
@@ -291,7 +285,6 @@ public final class TaskToolCatalog
     private final BridgeResolver<PullRequestContextBridge> pullRequestContexts;
     private final BridgeResolver<PullRequestLookupBridge> pullRequestLookups;
     private final BridgeResolver<WorkItemBridge> workItems;
-    private final BridgeResolver<GoogleWorkspaceBridge> googleWorkspace;
     private final BridgeResolver<PullRequestCiBridge> pullRequestChecks;
     private final CiMemoryReader ciMemory;
     private final BridgeResolver<LocalReviewBridge> localReviews;
@@ -317,7 +310,6 @@ public final class TaskToolCatalog
         private BridgeResolver<PullRequestContextBridge> pullRequestContexts = BridgeResolver.none();
         private BridgeResolver<PullRequestLookupBridge> pullRequestLookups = BridgeResolver.none();
         private BridgeResolver<WorkItemBridge> workItems = BridgeResolver.none();
-        private BridgeResolver<GoogleWorkspaceBridge> googleWorkspace = BridgeResolver.none();
         private BridgeResolver<PullRequestCiBridge> pullRequestChecks = BridgeResolver.none();
         private CiMemoryReader ciMemory = (taskId, query) -> "";
         private BridgeResolver<LocalReviewBridge> localReviews = BridgeResolver.none();
@@ -336,7 +328,7 @@ public final class TaskToolCatalog
     @Builder(builderMethodName = "")
     private TaskToolCatalog(BridgeResolver<ReviewBridge> reviews, BridgeResolver<IssueContextBridge> issueContexts,
             BridgeResolver<PullRequestContextBridge> pullRequestContexts, BridgeResolver<PullRequestLookupBridge> pullRequestLookups,
-            BridgeResolver<WorkItemBridge> workItems, BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
+            BridgeResolver<WorkItemBridge> workItems,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews, BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
@@ -347,7 +339,6 @@ public final class TaskToolCatalog
         this.pullRequestContexts = requireNonNull(pullRequestContexts, "pullRequestContexts is null");
         this.pullRequestLookups = requireNonNull(pullRequestLookups, "pullRequestLookups is null");
         this.workItems = requireNonNull(workItems, "workItems is null");
-        this.googleWorkspace = requireNonNull(googleWorkspace, "googleWorkspace is null");
         this.pullRequestChecks = requireNonNull(pullRequestChecks, "pullRequestChecks is null");
         this.ciMemory = requireNonNull(ciMemory, "ciMemory is null");
         this.localReviews = requireNonNull(localReviews, "localReviews is null");
@@ -422,15 +413,11 @@ public final class TaskToolCatalog
             tools.add(pullRequestContextTool(taskId));
             instructions.add(PullRequestContextBridge.INSTRUCTION);
         });
-        // A review reads the code under review, not the user's mail and calendar.
-        Optional<GoogleWorkspaceBridge> google = scope.review() ? Optional.empty() : googleWorkspace.resolve(taskId);
         Optional<WorkItemBridge> work = workItems.resolve(taskId);
-        google.ifPresent(bridge -> tools.add(googleWorkspaceTool(bridge)));
         work.ifPresent(bridge -> {
             tools.add(forSubagentsIf(workItemsTool(bridge), childWrites));
             instructions.add(WorkItemBridge.INSTRUCTION);
         });
-        google.ifPresent(ignored -> instructions.add(GoogleWorkspaceBridge.INSTRUCTION));
         boolean ciRepair = scope.policy() == AgentPermissionPolicy.CI_AUTOFIX;
         // Only a turn that may read remotes, or whose publication Shifting owns, needs its pull request's CI; checking costs a lookup.
         Optional<PullRequestCiBridge> ci = ciRepair || scope.githubCommands() || scope.publicationProtected() ? pullRequestChecks.resolve(taskId) : Optional.empty();
@@ -602,18 +589,6 @@ public final class TaskToolCatalog
     {
         checkArgument(!input.has(field) || input.get(field).isTextual(), "%s must be a string", field);
         return input.has(field) ? Optional.of(input.get(field).textValue()) : Optional.empty();
-    }
-
-    private static Tool googleWorkspaceTool(GoogleWorkspaceBridge bridge)
-    {
-        return Tool.withSchema(GoogleWorkspaceBridge.TOOL_NAME, GOOGLE_WORKSPACE_DESCRIPTION, GOOGLE_WORKSPACE_SCHEMA, arguments -> {
-            try {
-                return bridge.call().apply(arguments);
-            }
-            catch (RuntimeException failure) {
-                throw new IllegalStateException("Google data could not be read. Check access in Settings or list saved items again.", failure);
-            }
-        }).forSubagents();
     }
 
     private static Tool workItemsTool(WorkItemBridge bridge)

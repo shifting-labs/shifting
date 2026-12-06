@@ -83,11 +83,12 @@ function TodayFeature() {
   useEffect(() => {
     let current = true;
     void window.bridge.getAgendaSchedule().then(value => { if (current) setSchedule(value); }).catch(fail);
-    // Without Google Apps the calendar row stays hidden; there is nothing to nudge toward here.
+    // Without a Google account the calendar row stays hidden; there is nothing to nudge toward here.
     void window.bridge.getGoogleStatus().then(value => { if (current) setGoogle(value); }).catch((): void => undefined);
     return () => { current = false; };
   }, [fail]);
-  const account = google?.snapshot ?? null;
+  // The account already chosen, else the first one signed in.
+  const account = google?.accounts.find(item => item.accountId === schedule?.calendarAccountId) ?? google?.accounts[0] ?? null;
 
   const save = (next: AgendaScheduleDto) => {
     if (saving.current) return;

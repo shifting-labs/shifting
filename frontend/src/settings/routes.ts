@@ -88,7 +88,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     rows: ['Account', 'PR details kept ready', 'Notification summaries'],
   },
   { section: 'gitlab', group: 'Integrations', label: 'GitLab', slug: 'gitlab', rows: ['Accounts', 'GitLab server', 'Personal access token'] },
-  { section: 'google', group: 'Integrations', label: 'Google Apps', slug: 'google', rows: ['Gmail', 'Calendar', 'Gemini', 'API key', 'Conversation', 'Accounts', 'Add account', 'Sign in', 'Connector', 'Agent access'] },
+  { section: 'google', group: 'Integrations', label: 'Google Workspace', slug: 'google', rows: ['Gmail', 'Calendar', 'Connector', 'Install', 'Repair', 'Accounts', 'Add account', 'Sign in', 'Reconnect', 'Remove'] },
   { section: 'jira', group: 'Integrations', label: 'Jira', slug: 'jira', rows: ['Accounts', 'Add account', 'Reconnect', 'Sites'] },
   {
     section: 'ws-repository',

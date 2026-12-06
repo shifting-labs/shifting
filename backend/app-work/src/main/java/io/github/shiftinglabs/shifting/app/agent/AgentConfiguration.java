@@ -51,7 +51,6 @@ import io.github.shiftinglabs.shifting.agent.core.store.TaskLogStore;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.BridgeResolver;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultBridge;
-import io.github.shiftinglabs.shifting.agent.spi.GoogleWorkspaceBridge;
 import io.github.shiftinglabs.shifting.agent.spi.IssueContextBridge;
 import io.github.shiftinglabs.shifting.agent.spi.LocalReviewBridge;
 import io.github.shiftinglabs.shifting.agent.spi.MemoryBridge;
@@ -270,7 +269,6 @@ public class AgentConfiguration
             BridgeResolver<PullRequestContextBridge> pullRequestContexts,
             BridgeResolver<PullRequestLookupBridge> pullRequestLookups,
             BridgeResolver<WorkItemBridge> workItems,
-            BridgeResolver<GoogleWorkspaceBridge> googleWorkspace,
             TaskMcpTools mcpTools,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks,
             ObjectProvider<CiMemoryService> ciMemory,
@@ -306,7 +304,6 @@ public class AgentConfiguration
                         .pullRequestContexts(pullRequestContexts)
                         .pullRequestLookups(pullRequestLookups)
                         .workItems(workItems)
-                        .googleWorkspace(googleWorkspace)
                         .mcpTools(mcpTools::forTask)
                         .pullRequestChecks(pullRequestChecks)
                         .ciMemory((taskId, query) -> ciMemory.getObject().read(TaskId.valueOf(taskId), query))

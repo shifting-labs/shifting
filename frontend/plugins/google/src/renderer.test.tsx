@@ -14,18 +14,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { createGoogleBridge } from './preload';
-import { GooglePage, GoogleScreen, type GoogleHost } from './renderer';
+import { GoogleSettings, type GoogleHost } from './renderer';
 
 it('renders the standalone Google surfaces with an explicit host and no desktop globals', () => {
   const invoke = vi.fn();
-  const host: GoogleHost = {
-    bridge: { ...createGoogleBridge({ invoke }), openExternal: vi.fn() },
-    settingsUrl: '#/settings/integrations/google',
-    openGitHubLink: vi.fn(),
-    Markdown: ({ body }) => <p>{body}</p>,
-    BetterWords: () => <button type="button">Better words</button>,
-  };
-  expect(renderToStaticMarkup(<GoogleScreen host={host} />)).toContain('Loading Google Apps');
-  expect(renderToStaticMarkup(<GooglePage host={host} />)).toContain('Loading Google settings');
+  const host: GoogleHost = { bridge: createGoogleBridge({ invoke }), ConfirmDialog: ({ children }) => <div>{children}</div> };
+  expect(renderToStaticMarkup(<GoogleSettings host={host} />)).toContain('Loading');
   expect(invoke).not.toHaveBeenCalled();
 });

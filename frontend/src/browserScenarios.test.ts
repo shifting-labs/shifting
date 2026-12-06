@@ -73,8 +73,8 @@ testBrowserScenarios([
     },
   },
   {
-    name: 'uses cached Google data and Gemini and manages account access in Chromium',
-    expected: 17, timeout: 30_000,
+    name: 'sets up the Google Workspace connector and accounts in Chromium',
+    expected: 5, timeout: 30_000,
     fixture: { prefix: 'shifting-google-', entry: 'src/integrations/fixtures/googleBrowser.tsx', global: 'GoogleTests', styles: true, width: 1120, height: 820 },
   },
   {

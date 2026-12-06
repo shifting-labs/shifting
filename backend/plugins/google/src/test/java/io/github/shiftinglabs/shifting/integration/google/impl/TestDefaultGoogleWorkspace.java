@@ -15,44 +15,47 @@ package io.github.shiftinglabs.shifting.integration.google.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
-import io.github.shiftinglabs.shifting.integration.google.GoogleBusyTime;
-import io.github.shiftinglabs.shifting.integration.google.GoogleSnapshot;
+import io.github.shiftinglabs.shifting.integration.google.GoogleAccount;
+import io.github.shiftinglabs.shifting.integration.google.GoogleStatus;
+import io.github.shiftinglabs.shifting.integration.google.GoogleStatus.ConnectorState;
+import io.github.shiftinglabs.shifting.integration.google.GoogleStatus.SignInState;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
-import java.util.Base64;
-import java.util.List;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TestDefaultGoogleWorkspace
 {
+    private static final String ME = "{\"resourceName\":\"people/one\",\"emailAddresses\":[{\"value\":\"one@example.com\"}],\"names\":[{\"displayName\":\"One\"}]}";
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
     private final WorkspaceConnector connector = mock(WorkspaceConnector.class);
     private final WorkspaceConnector.Session session = mock(WorkspaceConnector.Session.class);
+    private final WorkspaceConnector.Session signInSession = mock(WorkspaceConnector.Session.class);
     private final AppSettingsStore settings = mock(AppSettingsStore.class);
     private final Map<String, String> saved = new ConcurrentHashMap<>();
     private final DefaultGoogleWorkspace google = new DefaultGoogleWorkspace(connector, settings, mapper);
@@ -62,23 +65,16 @@ class TestDefaultGoogleWorkspace
             throws Exception
     {
         when(settings.get(anyString())).thenAnswer(call -> Optional.ofNullable(saved.get(call.getArgument(0))));
-        doAnswer(call -> {
-            saved.put(call.getArgument(0), call.getArgument(1));
-            return null;
-        }).when(settings).put(anyString(), anyString());
-        doAnswer(call -> {
-            saved.remove(call.getArgument(0));
-            return null;
-        }).when(settings).delete(anyString());
+        doAnswer(call -> saved.put(call.getArgument(0), call.getArgument(1))).when(settings).put(anyString(), anyString());
+        doAnswer(call -> saved.remove(call.getArgument(0))).when(settings).delete(anyString());
         when(connector.installed()).thenReturn(true);
-        when(connector.open(anyString(), anyBoolean())).thenReturn(session);
-        when(connector.open(anyString(), anyBoolean(), any(Runnable.class))).thenReturn(session);
-        when(session.call(eq("people_getMe"), anyMap())).thenReturn(json("{\"resourceName\":\"people/one\",\"emailAddresses\":[{\"value\":\"one@example.com\"}]}"));
-        when(session.call(eq("gmail_search"), anyMap())).thenReturn(json("{\"messages\":[{\"id\":\"m1\"}],\"nextPageToken\":\"next\"}"));
-        when(session.call(eq("gmail_get"), anyMap())).thenReturn(json("{\"id\":\"m1\",\"subject\":\"Project\",\"body\":\"saved text\",\"labelIds\":[\"UNREAD\"]}"));
+        when(connector.open(anyString(), eq(false), any(Runnable.class))).thenReturn(session);
+        when(connector.open(anyString(), eq(true), any(Runnable.class))).thenReturn(signInSession);
+        when(session.alive()).thenReturn(true);
+        when(session.call(eq("people_getMe"), anyMap())).thenReturn(json(ME));
+        when(signInSession.call(eq("people_getMe"), anyMap())).thenReturn(json(ME));
+        when(session.call(eq("calendar_listEvents"), anyMap())).thenReturn(json("[]"));
         google.loadAccounts();
-        google.connect(false);
-        awaitDone();
     }
 
     @AfterEach
@@ -88,188 +84,32 @@ class TestDefaultGoogleWorkspace
     }
 
     @Test
-    void waitsForSignInOnlyWhenTheConnectorRequestsAuthentication()
+    void signsInANewAccountAndSavesOnlyWhoItIs()
             throws Exception
     {
-        String selected = google.status().profile();
-        CountDownLatch entered = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        AtomicReference<Runnable> authenticationRequired = new AtomicReference<>();
-        when(connector.open(eq(selected), eq(true), any(Runnable.class))).thenAnswer(call -> {
-            authenticationRequired.set(call.getArgument(2));
-            entered.countDown();
-            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
-            return session;
-        });
-        assertThat(google.connect(false).operation()).isEqualTo("Checking Google connection");
-        assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-        try {
-            assertThat(google.status().operation()).isEqualTo("Checking Google connection");
-            authenticationRequired.get().run();
-            assertThat(google.status().operation()).isEqualTo("Waiting for Google sign-in");
-        }
-        finally {
-            release.countDown();
-        }
-        awaitDone();
-        assertThat(google.status().profile()).isEqualTo(selected);
-        assertThat(google.status().error()).isEmpty();
-        google.connect(false);
-        awaitDone();
-        assertThat(google.status().error()).isEmpty();
+        assertThat(google.addAccount().signIn()).map(GoogleStatus.SignIn::state).contains(SignInState.CHECKING);
+        GoogleStatus status = await(done());
+
+        assertThat(status.signIn()).isEmpty();
+        GoogleAccount account = status.accounts().getFirst();
+        assertThat(account.email()).isEqualTo("one@example.com");
+        assertThat(account.name()).isEqualTo("One");
+        assertThat(account.state()).isEqualTo(GoogleAccount.State.READY);
+        JsonNode stored = mapper.readTree(saved.get("google.workspace.accounts")).get(0);
+        assertThat(stored.properties()).extracting(Map.Entry::getKey).containsExactlyInAnyOrder("profile", "accountId", "email", "name");
     }
 
     @Test
-    void savesAReadOnlyPageAndPreservesItAfterFailure()
-            throws Exception
+    void readsAccountsThatEarlierReleasesSaved()
     {
-        assertThat(google.snapshot().orElseThrow().agentAccess()).isFalse();
-        google.refreshMail("in:inbox", "");
-        awaitDone();
-        GoogleSnapshot initial = google.snapshot().orElseThrow();
-        assertThat(initial.mail()).hasSize(1);
-        assertThat(initial.mail().getFirst().body()).isEqualTo("saved text");
-        assertThat(initial.mail().getFirst().unread()).isTrue();
-        verify(session).call("gmail_search", ImmutableMap.of("query", "in:inbox", "maxResults", 25, "pageToken", ""));
-        when(session.call(eq("gmail_get"), anyMap())).thenThrow(new IllegalStateException("Unable to read message"));
-        google.refreshMail("newer_than:1d", "");
-        awaitDone();
-        assertThat(google.status().error()).contains("Unable to read message");
-        assertThat(google.snapshot()).contains(initial);
-        assertThatThrownBy(() -> google.refreshMail("different", "next")).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void changedSharedAccountCannotOverwriteSavedMail()
-            throws Exception
-    {
-        GoogleSnapshot initial = google.snapshot().orElseThrow();
-        when(session.call(eq("people_getMe"), anyMap())).thenReturn(json("{\"resourceName\":\"people/two\",\"emailAddresses\":[{\"value\":\"two@example.com\"}]}"));
-        google.refreshMail("in:inbox", "");
-        awaitDone();
-        assertThat(google.status().error()).get().asString().contains("another Google account");
-        assertThat(google.snapshot()).contains(initial);
-        verify(session, never()).call(eq("gmail_search"), anyMap());
-        google.agentAccess(true);
-        google.connect(false);
-        awaitDone();
-        assertThat(google.snapshot().orElseThrow().accountId()).isEqualTo("people/one");
-        assertThat(google.status().error()).get().asString().contains("Use Add account");
-    }
-
-    @Test
-    void serializesRefreshAndPreservesRevokedAgentAccess()
-            throws Exception
-    {
-        CountDownLatch entered = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        when(session.call(eq("gmail_search"), anyMap())).thenAnswer(call -> {
-            entered.countDown();
-            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
-            return json("{\"messages\":[]}");
-        });
-        google.agentAccess(true);
-        google.refreshMail("in:inbox", "");
-        assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-        try {
-            assertThatThrownBy(google::disconnect).isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> google.connect(false)).isInstanceOf(IllegalStateException.class);
-            google.agentAccess(false);
-        }
-        finally {
-            release.countDown();
-        }
-        awaitDone();
-        assertThat(google.snapshot().orElseThrow().agentAccess()).isFalse();
-        google.disconnect();
-        assertThat(google.snapshot()).isEmpty();
-        verify(session, never()).call(eq("auth_clear"), anyMap());
-    }
-
-    @Test
-    void cancellingRefreshKeepsTheSavedSnapshot()
-            throws Exception
-    {
-        google.refreshMail("in:inbox", "");
-        awaitDone();
-        GoogleSnapshot before = google.snapshot().orElseThrow();
-        CountDownLatch entered = new CountDownLatch(1);
-        when(session.call(eq("gmail_search"), anyMap())).thenAnswer(call -> {
-            entered.countDown();
-            try {
-                new CountDownLatch(1).await(5, TimeUnit.SECONDS);
-            }
-            catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
-            // A connector can finish just as cancellation arrives; its late result must still be discarded.
-            return json("{\"messages\":[]}");
-        });
-        google.refreshMail("newer_than:1d", "");
-        assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-        google.cancel();
-        awaitDone();
-        assertThat(google.snapshot()).contains(before);
-        assertThat(google.status().error()).contains("Google operation cancelled.");
-    }
-
-    @Test
-    void savesAllDayAndTimedEventsWithExplicitCoverage()
-            throws Exception
-    {
-        when(session.call(eq("calendar_list"), anyMap())).thenReturn(json("[{\"id\":\"primary\",\"summary\":\"Personal\"}]"));
-        when(session.call(eq("calendar_listEvents"), anyMap())).thenReturn(json("""
-                [{"id":"e1","summary":"Day off","start":{"date":"2026-10-12"},"end":{"date":"2026-10-13"}},
-                 {"id":"e2","summary":"Meeting","start":{"dateTime":"2026-10-11T10:00:00+08:00"},"end":{"dateTime":"2026-10-11T11:00:00+08:00"}}]
-                """));
-        google.refreshCalendar("primary", "2026-10-09T00:00:00+08:00", "2026-10-16T00:00:00+08:00");
-        awaitDone();
-        GoogleSnapshot data = google.snapshot().orElseThrow();
-        assertThat(data.events()).extracting(GoogleSnapshot.Event::id).containsExactly("e2", "e1");
-        assertThat(data.events().getLast().allDay()).isTrue();
-        assertThat(data.timeMin()).isEqualTo("2026-10-09T00:00:00+08:00");
-        assertThatThrownBy(() -> google.refreshCalendar("primary", "2026-10-09T00:00:00Z", "2027-10-09T00:00:00Z"))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void readsTodaysBusyTimesWithoutTouchingTheCalendarView()
-            throws Exception
-    {
-        when(session.call(eq("calendar_listEvents"), anyMap())).thenReturn(json("""
-                [{"id":"e1","summary":"Design review","start":{"dateTime":"2026-10-16T10:00:00+08:00"},"end":{"dateTime":"2026-10-16T11:00:00+08:00"}},
-                 {"id":"e2","summary":"Focus","transparency":"transparent","start":{"dateTime":"2026-10-16T13:00:00+08:00"},"end":{"dateTime":"2026-10-16T15:00:00+08:00"}},
-                 {"id":"e3","summary":"Optional sync","attendees":[{"email":"one@example.com","self":true,"responseStatus":"declined"}],
-                  "start":{"dateTime":"2026-10-16T16:00:00+08:00"},"end":{"dateTime":"2026-10-16T17:00:00+08:00"}},
-                 {"id":"e4","summary":"Day off","start":{"date":"2026-10-16"},"end":{"date":"2026-10-17"}}]
-                """));
-        GoogleSnapshot before = google.snapshot().orElseThrow();
-
-        List<GoogleBusyTime> busy = google.busyTimes(before.accountId(), Instant.parse("2026-10-15T16:00:00Z"), Instant.parse("2026-10-16T16:00:00Z"));
-
-        assertThat(busy).containsExactly(new GoogleBusyTime("2026-10-16T10:00:00+08:00", "2026-10-16T11:00:00+08:00", false),
-                new GoogleBusyTime("2026-10-16", "2026-10-17", true));
-        assertThat(google.snapshot()).contains(before);
-        // The Calendar page reads a month at most, as the Calendar view does.
-        assertThatThrownBy(() -> google.busyTimes(before.accountId(), Instant.parse("2026-10-15T16:00:00Z"), Instant.parse("2026-11-16T16:00:00Z")))
-                .hasMessage("Choose a range of up to 31 days.");
-        assertThatThrownBy(() -> google.busyTimes("people/someone-else", Instant.parse("2026-10-15T16:00:00Z"), Instant.parse("2026-10-16T16:00:00Z")))
-                .hasMessageContaining("Another Google account");
-    }
-
-    @Test
-    void keepsMailOnlyInMemoryAcrossRestarts()
-            throws Exception
-    {
-        google.refreshMail("in:inbox", "");
-        awaitDone();
-        assertThat(saved.values()).allSatisfy(value -> assertThat(value).doesNotContain("saved text", "Project", "mailSavedAt"));
-        verify(settings).delete("google.workspace.snapshot");
-        var restarted = new DefaultGoogleWorkspace(connector, settings, mapper);
+        saved.put("google.workspace.accounts",
+                "[{\"profile\":\"0d6c6a54-5d2b-4b8e-9a51-1d7f5e0e2c11\",\"accountId\":\"people/one\",\"email\":\"one@example.com\",\"name\":\"One\"}]");
+        saved.put("google.workspace.snapshot", "{}");
+        DefaultGoogleWorkspace restarted = new DefaultGoogleWorkspace(connector, settings, mapper);
         try {
             restarted.loadAccounts();
-            assertThat(restarted.snapshot().orElseThrow().mail()).isEmpty();
-            assertThat(restarted.status().accounts()).hasSize(1);
+            assertThat(restarted.status().accounts()).extracting(GoogleAccount::email).containsExactly("one@example.com");
+            assertThat(saved).doesNotContainKey("google.workspace.snapshot");
         }
         finally {
             restarted.close();
@@ -277,116 +117,236 @@ class TestDefaultGoogleWorkspace
     }
 
     @Test
-    void switchesAccountsWithoutMixingCachedMailOrConsent()
+    void saysWaitingOnlyWhenTheConnectorOpensTheBrowser()
             throws Exception
     {
-        google.refreshMail("in:inbox", "");
-        awaitDone();
-        String first = google.status().profile();
-        google.agentAccess(true);
-        when(session.call(eq("people_getMe"), anyMap())).thenReturn(json("{\"resourceName\":\"people/two\",\"emailAddresses\":[{\"value\":\"two@example.com\"}]}"));
-        google.connect(true);
-        awaitDone();
-        assertThat(google.status().accounts()).hasSize(2);
-        assertThat(google.snapshot().orElseThrow().mail()).isEmpty();
-        assertThatThrownBy(() -> google.send(first, "to@example.com", "Subject", "Body", "")).hasMessageContaining("Select the account");
-        google.select(first);
-        assertThat(google.snapshot().orElseThrow().mail()).hasSize(1);
-        assertThat(google.snapshot().orElseThrow().agentAccess()).isFalse();
+        CountDownLatch opened = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Runnable> browser = new AtomicReference<>();
+        when(connector.open(anyString(), eq(true), any(Runnable.class))).thenAnswer(call -> {
+            browser.set(call.getArgument(2));
+            opened.countDown();
+            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            return signInSession;
+        });
+        google.addAccount();
+        assertThat(opened.await(5, TimeUnit.SECONDS)).isTrue();
+        try {
+            assertThat(google.status().signIn()).map(GoogleStatus.SignIn::state).contains(SignInState.CHECKING);
+            browser.get().run();
+            assertThat(google.status().signIn()).map(GoogleStatus.SignIn::state).contains(SignInState.WAITING);
+        }
+        finally {
+            release.countDown();
+        }
+        assertThat(await(done()).accounts()).hasSize(1);
     }
 
     @Test
-    void verifiesAccountBeforeWritesAndPreservesMailAfterFailure()
+    void keepsGooglesWordsWhenItRefusesASignInAndLeavesNothingBehind()
             throws Exception
     {
-        google.refreshMail("in:inbox", "");
-        awaitDone();
-        String selected = google.status().profile();
-        when(session.call(eq("people_getMe"), anyMap())).thenReturn(json("{\"resourceName\":\"people/wrong\"}"));
-        google.archive(selected, "m1");
-        awaitDone();
-        verify(session, never()).call(eq("gmail_modify"), anyMap());
-        assertThat(google.snapshot().orElseThrow().mail()).hasSize(1);
-        assertThatThrownBy(() -> google.send(selected, "a@example.com\r\nBcc: b@example.com", "Hi", "Body", ""))
-                .isInstanceOf(IllegalArgumentException.class);
+        String refusal = "Google OAuth error: admin_policy_enforced. Your administrator has not allowed this app.";
+        when(signInSession.call(eq("people_getMe"), anyMap())).thenThrow(new GoogleCallException("people_getMe", refusal));
+        google.addAccount();
+        GoogleStatus status = await(done());
+
+        assertThat(status.accounts()).isEmpty();
+        GoogleStatus.SignIn signIn = status.signIn().orElseThrow();
+        assertThat(signIn.state()).isEqualTo(SignInState.REFUSED);
+        assertThat(signIn.message()).contains(refusal);
+        verify(connector).forget(anyString());
+        assertThat(google.dismiss().signIn()).isEmpty();
     }
 
     @Test
-    void sendsToValidatedRecipientsAndArchivesOnlyTheSelectedMessage()
+    void refusesTheSameAccountTwice()
             throws Exception
     {
-        google.refreshMail("in:inbox", "");
-        awaitDone();
-        when(session.call(eq("gmail_send"), anyMap())).thenReturn(json("{\"id\":\"sent-1\"}"));
-        google.send(google.status().profile(), "one@example.com, two@example.com", "Hello", "Message", "");
-        awaitDone();
-        assertThat(google.status().error()).isEmpty();
-        verify(session).call("gmail_send", ImmutableMap.of("to", ImmutableList.of("one@example.com", "two@example.com"), "subject", "Hello", "body", "Message", "isHtml", false));
-        google.archive(google.status().profile(), "m1");
-        awaitDone();
-        assertThat(google.status().error()).isEmpty();
-        assertThat(google.snapshot().orElseThrow().mail()).isEmpty();
+        signIn();
+        google.addAccount();
+        GoogleStatus status = await(done());
+        assertThat(status.accounts()).hasSize(1);
+        assertThat(status.signIn().orElseThrow().message()).contains("one@example.com is already signed in.");
     }
 
     @Test
-    void sendsRepliesAsThreadedDraftsWithoutAutomaticRetries()
+    void cancellingASignInEndsItQuietly()
             throws Exception
     {
-        google.refreshMail("in:inbox", "");
-        awaitDone();
-        when(session.call(eq("gmail_createDraft"), anyMap())).thenReturn(json("{\"id\":\"draft-1\"}"));
-        when(session.call(eq("gmail_sendDraft"), anyMap())).thenThrow(new IllegalStateException("timeout"));
-        when(session.call("gmail_get", ImmutableMap.of("messageId", "m1", "format", "raw"))).thenReturn(rawMail("From: to@example.com"));
-        google.send(google.status().profile(), "to@example.com", "Re: Project", "Reply body", "m1");
-        awaitDone();
-        verify(session).call("gmail_sendDraft", ImmutableMap.of("draftId", "draft-1"));
-        assertThat(google.status().error()).get().asString().contains("Check Sent mail and Drafts");
+        CountDownLatch opened = new CountDownLatch(1);
+        when(connector.open(anyString(), eq(true), any(Runnable.class))).thenAnswer(call -> {
+            opened.countDown();
+            try {
+                Thread.sleep(10_000);
+            }
+            catch (InterruptedException interrupted) {
+                throw new IllegalStateException("Google sign-in was interrupted.");
+            }
+            return signInSession;
+        });
+        google.addAccount();
+        assertThat(opened.await(5, TimeUnit.SECONDS)).isTrue();
+        google.cancel();
+        GoogleStatus status = await(done());
+        assertThat(status.signIn()).isEmpty();
+        assertThat(status.accounts()).isEmpty();
     }
 
     @Test
-    void resolvesReplyRecipientsAndVerifiesTheConfirmedAddressesBeforeSending()
+    void reconnectClearsTheSignInBeforeOpeningTheBrowserAndKeepsTheAccount()
             throws Exception
     {
-        google.refreshMail("in:inbox", "");
-        awaitDone();
-        String selected = google.status().profile();
-        when(session.call("gmail_get", ImmutableMap.of("messageId", "m1", "format", "raw")))
-                .thenReturn(rawMail("From: notifications@example.com\r\nReply-To: Support <support@example.com>, Team <team@example.com>"));
-        assertThat(google.replyRecipients(selected, "m1")).containsExactly("support@example.com", "team@example.com");
-        assertThatThrownBy(() -> google.replyRecipients("other-account", "m1")).hasMessageContaining("Select the account");
-        assertThatThrownBy(() -> google.replyRecipients(selected, "missing")).hasMessageContaining("select a message");
-        when(session.call(eq("gmail_createDraft"), anyMap())).thenReturn(json("{\"id\":\"reply-draft\"}"));
-        when(session.call(eq("gmail_sendDraft"), anyMap())).thenReturn(json("{\"id\":\"sent\"}"));
-        google.send(selected, "notifications@example.com", "Re: Project", "Body", "m1");
-        awaitDone();
-        assertThat(google.status().error()).isPresent();
-        verify(session, never()).call(eq("gmail_createDraft"), anyMap());
-        google.send(selected, "support@example.com, team@example.com", "Re: Project", "Body", "m1");
-        awaitDone();
-        assertThat(google.status().error()).isEmpty();
-        verify(session).call("gmail_createDraft", ImmutableMap.of("to", ImmutableList.of("support@example.com", "team@example.com"),
-                "subject", "Re: Project", "body", "Body", "isHtml", false, "threadId", ""));
+        String profile = signIn();
+        google.reconnect(profile);
+        GoogleStatus status = await(done());
+
+        var order = inOrder(connector);
+        order.verify(connector).forget(profile);
+        order.verify(connector).open(eq(profile), eq(true), any(Runnable.class));
+        assertThat(status.accounts()).extracting(GoogleAccount::profile).containsExactly(profile);
+        assertThat(status.accounts().getFirst().state()).isEqualTo(GoogleAccount.State.READY);
     }
 
-    private JsonNode rawMail(String headers)
+    @Test
+    void reconnectRefusesAnotherGoogleAccount()
+            throws Exception
     {
-        // MIME bodies may exceed the text-field limit even when the reply headers are short.
-        return mapper.valueToTree(ImmutableMap.of("id", "m1", "raw", Base64.getUrlEncoder().encodeToString((headers + "\r\n\r\n" + "x".repeat(1024 * 1024)).getBytes(UTF_8))));
+        String profile = signIn();
+        when(signInSession.call(eq("people_getMe"), anyMap())).thenReturn(json("{\"resourceName\":\"people/two\",\"emailAddresses\":[{\"value\":\"two@example.com\"}]}"));
+        google.reconnect(profile);
+        GoogleStatus status = await(done());
+        assertThat(status.signIn().orElseThrow().message()).contains("You signed in as two@example.com, another Google account. Use Add account for it.");
+        assertThat(status.accounts().getFirst().state()).isEqualTo(GoogleAccount.State.EXPIRED);
+        // The other account's sign-in is not left under this one.
+        verify(connector, times(2)).forget(profile);
     }
 
-    private void awaitDone()
+    @Test
+    void marksAnAccountExpiredWhenGoogleEndsItsSignInAndClearsTheMarkOnTheNextGoodRead()
+            throws Exception
+    {
+        signIn();
+        when(session.call(eq("calendar_listEvents"), anyMap()))
+                .thenThrow(new GoogleCallException("calendar_listEvents", "Token refresh failed: 400 {\"error\":\"invalid_grant\"}"))
+                .thenReturn(json("[]"));
+        Instant from = Instant.parse("2026-12-07T00:00:00Z");
+        assertThatThrownBy(() -> google.busyTimes("people/one", from, from.plus(1, ChronoUnit.DAYS)))
+                .hasMessage("The Google sign-in for one@example.com ended. Reconnect it in Settings.");
+        assertThat(google.status().accounts().getFirst().state()).isEqualTo(GoogleAccount.State.EXPIRED);
+
+        assertThat(google.busyTimes("people/one", from, from.plus(1, ChronoUnit.DAYS))).isEmpty();
+        assertThat(google.status().accounts().getFirst().state()).isEqualTo(GoogleAccount.State.READY);
+    }
+
+    @Test
+    void marksAnAccountBlockedWithGooglesWords()
+            throws Exception
+    {
+        signIn();
+        String words = "Request had insufficient authentication scopes: admin_policy_enforced";
+        when(session.call(eq("calendar_listEvents"), anyMap())).thenThrow(new GoogleCallException("calendar_listEvents", words));
+        Instant from = Instant.parse("2026-12-07T00:00:00Z");
+        assertThatThrownBy(() -> google.busyTimes("people/one", from, from.plus(1, ChronoUnit.DAYS))).hasMessage("Google: " + words);
+        GoogleAccount account = google.status().accounts().getFirst();
+        assertThat(account.state()).isEqualTo(GoogleAccount.State.BLOCKED);
+        assertThat(account.problem()).contains(words);
+    }
+
+    @Test
+    void keepsOneConnectorProcessPerAccountAndChecksWhoItIsOnce()
+            throws Exception
+    {
+        signIn();
+        Instant from = Instant.parse("2026-12-07T00:00:00Z");
+        google.busyTimes("people/one", from, from.plus(1, ChronoUnit.DAYS));
+        google.busyTimes("people/one", from, from.plus(1, ChronoUnit.DAYS));
+        verify(connector, times(1)).open(anyString(), eq(false), any(Runnable.class));
+        verify(session, times(2)).call(eq("calendar_listEvents"), anyMap());
+    }
+
+    @Test
+    void refusesAReadWhenTheSignInBelongsToAnotherAccount()
+            throws Exception
+    {
+        signIn();
+        when(session.call(eq("people_getMe"), anyMap())).thenReturn(json("{\"resourceName\":\"people/two\"}"));
+        Instant from = Instant.parse("2026-12-07T00:00:00Z");
+        assertThatThrownBy(() -> google.busyTimes("people/one", from, from.plus(1, ChronoUnit.DAYS)))
+                .hasMessage("The sign-in for one@example.com now belongs to another Google account. Reconnect it in Settings.");
+        verify(session, never()).call(eq("calendar_listEvents"), anyMap());
+    }
+
+    @Test
+    void removeForgetsTheAccountAndClearsItsSignIn()
+            throws Exception
+    {
+        String profile = signIn();
+        Instant from = Instant.parse("2026-12-07T00:00:00Z");
+        google.busyTimes("people/one", from, from.plus(1, ChronoUnit.DAYS));
+
+        assertThat(google.remove(profile).accounts()).isEmpty();
+        verify(session).close();
+        verify(connector).forget(profile);
+        assertThat(mapper.readTree(saved.get("google.workspace.accounts"))).isEmpty();
+        assertThatThrownBy(() -> google.busyTimes("people/one", from, from.plus(1, ChronoUnit.DAYS))).hasMessage("That Google account is no longer signed in.");
+    }
+
+    @Test
+    void installShowsEachStepAndKeepsTheFailureOutput()
+            throws Exception
+    {
+        CountDownLatch second = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        doAnswer(call -> {
+            IntConsumer step = call.getArgument(0);
+            step.accept(1);
+            step.accept(2);
+            second.countDown();
+            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            throw new IllegalStateException("Connector setup failed. Check Node.js, npm and your network, then retry.\nnpm error code EACCES");
+        }).when(connector).install(any());
+        when(connector.installed()).thenReturn(false);
+
+        assertThat(google.install().connector().state()).isEqualTo(ConnectorState.INSTALLING);
+        assertThat(second.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(google.status().connector().step()).isEqualTo(2);
+        release.countDown();
+        GoogleStatus status = await(current -> current.connector().state() != ConnectorState.INSTALLING);
+        assertThat(status.connector().state()).isEqualTo(ConnectorState.FAILED);
+        assertThat(status.connector().failure().orElseThrow()).endsWith("npm error code EACCES");
+        assertThatThrownBy(google::addAccount).hasMessage("Install the Google connector first.");
+    }
+
+    private String signIn()
+            throws Exception
+    {
+        google.addAccount();
+        return await(done()).accounts().getFirst().profile();
+    }
+
+    private static Predicate<GoogleStatus> done()
+    {
+        return status -> status.signIn().map(signIn -> signIn.state() == SignInState.REFUSED || signIn.state() == SignInState.FAILED).orElse(true);
+    }
+
+    private GoogleStatus await(Predicate<GoogleStatus> condition)
             throws InterruptedException
     {
-        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (!google.status().operation().isEmpty() && System.nanoTime() < until) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            GoogleStatus status = google.status();
+            if (condition.test(status)) {
+                return status;
+            }
             Thread.sleep(10);
         }
-        assertThat(google.status().operation()).isEmpty();
+        throw new AssertionError("Google status did not settle: " + google.status());
     }
 
-    private JsonNode json(String raw)
+    private JsonNode json(String value)
             throws Exception
     {
-        return mapper.readTree(raw);
+        return mapper.readTree(value);
     }
 }

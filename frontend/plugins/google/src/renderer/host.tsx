@@ -11,19 +11,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { createContext, useContext, type ComponentType, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import type { GoogleBridge } from '../contracts';
 
 export type GoogleHost = {
-  bridge: GoogleBridge & { openExternal: (url: string) => Promise<void> };
-  settingsUrl: string;
-  openGitHubLink: (url: string) => Promise<void>;
-  Markdown: ComponentType<{ body: string }>;
-  BetterWords: ComponentType<{
-    text: string;
-    textareaRef: RefObject<HTMLTextAreaElement | null>;
-    disabled?: boolean;
-    onError?: (failure: unknown | null) => void;
+  bridge: GoogleBridge;
+  /** The app's confirm dialog, so a destructive step looks like every other one in Shifting. */
+  ConfirmDialog: ComponentType<{
+    title: string; children: ReactNode; confirmLabel: string; destructive?: boolean; busy?: boolean; onConfirm: () => void; onCancel: () => void;
   }>;
 };
 
@@ -35,6 +30,6 @@ export function GoogleHostProvider({ host, children }: { host: GoogleHost; child
 
 export function useGoogleHost(): GoogleHost {
   const host = useContext(Host);
-  if (host === null) throw new Error('Google Apps requires its desktop host.');
+  if (host === null) throw new Error('Google Workspace requires its desktop host.');
   return host;
 }

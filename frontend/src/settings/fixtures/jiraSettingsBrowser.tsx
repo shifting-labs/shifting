@@ -82,7 +82,7 @@ export async function mountPreview(values: JiraConnection[] = [connected, { ...c
     getQuietHours: async () => ({ ...quietHours }),
     listOldWorkspaceFolders: async () => [],
     saveQuietHours: async (value: QuietHoursDto) => { quietWrites.push(value); quietHours = await nextQuietSave(value); return { ...quietHours }; },
-    getGoogleStatus: async () => ({ accounts: [], profile: '', installed: false, operation: '', error: null, snapshot: null }),
+    getGoogleStatus: async () => ({ connector: { state: 'MISSING' as const, step: 0, failure: null }, accounts: [], signIn: null }),
     getGitHubAccount: async () => ({ configured: false, source: 'PERSONAL_ACCESS_TOKEN' as const }),
     getJiraConfig: async () => ({ configured }),
     listJiraConnections: async () => { reads += 1; return accounts.map(value => ({ ...value })); },

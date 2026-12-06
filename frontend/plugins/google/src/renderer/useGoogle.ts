@@ -14,8 +14,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GOOGLE_CHANGED, type GoogleBridge, type GoogleStatus } from '../contracts';
 
+const POLL_MS = 1200;
+
+/** True while Shifting waits on the connector's install or on a browser sign-in. */
+export const googleWorking = (status: GoogleStatus | null) => status !== null
+  && (status.connector.state === 'INSTALLING' || status.signIn?.state === 'CHECKING' || status.signIn?.state === 'WAITING');
+
+/**
+ * The connector and accounts, read again on focus and while something runs. Only an action the user started reports an error;
+ * a background read that fails keeps what is on screen.
+ */
 export function useGoogle(bridge: GoogleBridge) {
   const [status, setStatus] = useState<GoogleStatus | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const revision = useRef(0);
@@ -24,9 +35,9 @@ export function useGoogle(bridge: GoogleBridge) {
     const current = ++revision.current;
     try {
       const next = await bridge.getGoogleStatus();
-      if (mounted.current && current === revision.current) { setStatus(next); setError(null); }
+      if (mounted.current && current === revision.current) { setStatus(next); setLoadError(null); }
     } catch (cause) {
-      if (mounted.current && current === revision.current) setError(cause instanceof Error ? cause.message : 'Unable to load Google data.');
+      if (mounted.current && current === revision.current) setLoadError(cause instanceof Error ? cause.message : 'Unable to read Google settings.');
     }
   }, [bridge]);
   useEffect(() => {
@@ -37,17 +48,12 @@ export function useGoogle(bridge: GoogleBridge) {
     window.addEventListener('focus', refresh);
     return () => { mounted.current = false; window.removeEventListener(GOOGLE_CHANGED, refresh); window.removeEventListener('focus', refresh); };
   }, [reload]);
+  const working = googleWorking(status);
   useEffect(() => {
-    if (!status?.operation) return;
-    let stopped = false;
-    let timer: number;
-    const poll = async () => {
-      await reload();
-      if (!stopped) timer = window.setTimeout(() => { void poll(); }, 1200);
-    };
-    timer = window.setTimeout(() => { void poll(); }, 1200);
-    return () => { stopped = true; window.clearTimeout(timer); };
-  }, [status?.operation, reload]);
+    if (!working) return;
+    const timer = window.setInterval(() => { void reload(); }, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [working, reload]);
   const act = async (action: () => Promise<GoogleStatus>) => {
     revision.current++; setPending(true); setError(null);
     try {
@@ -57,5 +63,5 @@ export function useGoogle(bridge: GoogleBridge) {
       if (mounted.current) setError(cause instanceof Error ? cause.message : 'Google request failed.');
     } finally { if (mounted.current) setPending(false); }
   };
-  return { status, error: error ?? status?.error ?? null, busy: pending || Boolean(status?.operation), act, reload };
+  return { status, error, loadError, busy: pending || working, act, reload };
 }

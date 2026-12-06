@@ -13,17 +13,14 @@
  */
 package io.github.shiftinglabs.shifting.app.google;
 
-import io.github.shiftinglabs.shifting.integration.google.GoogleSnapshot;
+import io.github.shiftinglabs.shifting.integration.google.GoogleStatus;
 import io.github.shiftinglabs.shifting.integration.google.GoogleWorkspace;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 import static java.util.Objects.requireNonNull;
 
@@ -39,98 +36,44 @@ public class GoogleWorkspaceController
     }
 
     @GetMapping
-    public GoogleSnapshot.Status status()
+    public GoogleStatus status()
     {
         return google.status();
     }
 
     @PostMapping("/install")
-    public GoogleSnapshot.Status install()
+    public GoogleStatus install()
     {
         return google.install();
     }
 
-    @PostMapping("/connect")
-    public GoogleSnapshot.Status connect()
+    @PostMapping("/accounts")
+    public GoogleStatus addAccount()
     {
-        return google.connect(false);
+        return google.addAccount();
     }
 
-    @DeleteMapping
-    public GoogleSnapshot.Status disconnect()
+    @PostMapping("/accounts/{profile}/reconnect")
+    public GoogleStatus reconnect(@PathVariable String profile)
     {
-        return google.disconnect();
+        return google.reconnect(profile);
+    }
+
+    @DeleteMapping("/accounts/{profile}")
+    public GoogleStatus remove(@PathVariable String profile)
+    {
+        return google.remove(profile);
     }
 
     @PostMapping("/cancel")
-    public GoogleSnapshot.Status cancel()
+    public GoogleStatus cancel()
     {
         return google.cancel();
     }
 
-    @PostMapping("/mail")
-    public GoogleSnapshot.Status mail(@RequestBody MailRequest request)
+    @PostMapping("/dismiss")
+    public GoogleStatus dismiss()
     {
-        return google.refreshMail(request.query(), request.pageToken());
+        return google.dismiss();
     }
-
-    @PostMapping("/calendar")
-    public GoogleSnapshot.Status calendar(@RequestBody CalendarRequest request)
-    {
-        return google.refreshCalendar(request.calendarId(), request.timeMin(), request.timeMax());
-    }
-
-    @PutMapping("/agent-access")
-    public GoogleSnapshot.Status agentAccess(@RequestBody AgentAccess request)
-    {
-        return google.agentAccess(request.enabled());
-    }
-
-    @PostMapping("/accounts")
-    public GoogleSnapshot.Status addAccount()
-    {
-        return google.connect(true);
-    }
-
-    @PutMapping("/account")
-    public GoogleSnapshot.Status selectAccount(@RequestBody AccountRequest request)
-    {
-        return google.select(request.profile());
-    }
-
-    @PostMapping("/chat-command")
-    public List<String> chatCommand(@RequestBody AccountRequest request)
-    {
-        return google.chatCommand(request.profile());
-    }
-
-    @PostMapping("/archive")
-    public GoogleSnapshot.Status archive(@RequestBody MessageRequest request)
-    {
-        return google.archive(request.profile(), request.messageId());
-    }
-
-    @PostMapping("/reply-recipients")
-    public List<String> replyRecipients(@RequestBody MessageRequest request)
-    {
-        return google.replyRecipients(request.profile(), request.messageId());
-    }
-
-    @PostMapping("/send")
-    public GoogleSnapshot.Status send(@RequestBody SendRequest request)
-    {
-        return google.send(request.profile(), request.to(), request.subject(), request.body(), request.replyId());
-    }
-
-    public record AccountRequest(String profile) {}
-
-    public record MessageRequest(String profile, String messageId) {}
-
-    public record SendRequest(String profile, String to, String subject, String body, String replyId) {}
-
-    public record MailRequest(String query, String pageToken) {}
-
-    public record CalendarRequest(String calendarId, String timeMin, String timeMax) {}
-
-    public record AgentAccess(boolean enabled) {}
 }

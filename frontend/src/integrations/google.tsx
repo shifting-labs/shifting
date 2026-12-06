@@ -11,22 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { GooglePage as Settings, GoogleScreen as Screen, type GoogleHost } from '@shifting/google/renderer';
-import MarkdownBody from '../pulls/MarkdownBody';
-import BetterWordsButton from '../pulls/BetterWordsButton';
-import { openWatchedGitHubLink } from '../githubReference';
-import { settingsRoute } from '../settings/routes';
-import '../css/pulls.css';
-import '../css/agents.css';
+import { GoogleSettings as Settings, type GoogleHost } from '@shifting/google/renderer';
+import { ConfirmDialog } from '../ConfirmDialog';
 
-const Markdown: GoogleHost['Markdown'] = ({ body }) => <MarkdownBody body={body} repository="" />;
-const BetterWords: GoogleHost['BetterWords'] = props => <BetterWordsButton {...props} repository="" />;
-const host = (): GoogleHost => ({ bridge: window.bridge, settingsUrl: settingsRoute('google'), openGitHubLink: openWatchedGitHubLink, Markdown, BetterWords });
+const host = (): GoogleHost => ({ bridge: window.bridge, ConfirmDialog });
 
-export function GoogleScreen() {
-  return <Screen host={host()} />;
-}
-
-export function GooglePage() {
+export function GoogleSettings() {
   return <Settings host={host()} />;
 }

@@ -72,7 +72,7 @@ class TestWorkspaceConnector
     }
 
     @Test
-    void speaksMcpAndRejectsUnlistedToolsAndEmbeddedToolErrors()
+    void speaksMcpAndKeepsGoogleWordsFromEmbeddedToolErrors()
             throws Exception
     {
         Process process = new ProcessBuilder("/bin/sh", "-c", """
@@ -92,8 +92,9 @@ class TestWorkspaceConnector
             assertThat(session.call("gmail_search", ImmutableMap.of()).path("messages").isArray()).isTrue();
             assertThat(authenticationRequests.get()).isEqualTo(1);
             assertThatThrownBy(() -> session.call("auth_clear", ImmutableMap.of())).isInstanceOf(IllegalArgumentException.class);
+            // Google's words are kept so the page can say why, such as an administrator's block.
             assertThatThrownBy(() -> session.call("gmail_get", ImmutableMap.of()))
-                    .hasMessageContaining("Google could not complete").hasMessageNotContaining("private upstream");
+                    .isInstanceOfSatisfying(GoogleCallException.class, failure -> assertThat(failure.google()).isEqualTo("private upstream error"));
         }
         assertThat(process.waitFor(2, TimeUnit.SECONDS)).isTrue();
     }

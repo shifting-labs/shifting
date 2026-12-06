@@ -16,26 +16,12 @@ import type { GoogleBridge } from './contracts';
 
 export function createGoogleBridge(ipcRenderer: Pick<IpcRenderer, 'invoke'>): GoogleBridge {
   return {
-    getGeminiSetupStatus: () => ipcRenderer.invoke('gemini:status'),
-    saveGeminiSetupKey: key => ipcRenderer.invoke('gemini:save', key),
-    removeGeminiSetupKey: () => ipcRenderer.invoke('gemini:remove'),
-    getGoogleChat: profile => ipcRenderer.invoke('google-chat:status', profile),
-    promptGoogleChat: (profile, text) => ipcRenderer.invoke('google-chat:prompt', profile, text),
-    approveGoogleChat: (profile, id, option) => ipcRenderer.invoke('google-chat:approve', profile, id, option),
-    stopGoogleChat: profile => ipcRenderer.invoke('google-chat:stop', profile),
-    clearGoogleChat: profile => ipcRenderer.invoke('google-chat:clear', profile),
-    addGoogleAccount: () => ipcRenderer.invoke('google:accounts:add'),
-    selectGoogleAccount: profile => ipcRenderer.invoke('google:account:select', profile),
-    archiveGoogleMail: (profile, messageId) => ipcRenderer.invoke('google:archive', profile, messageId),
-    getGoogleReplyRecipients: (profile, messageId) => ipcRenderer.invoke('google:reply-recipients', profile, messageId),
-    sendGoogleMail: request => ipcRenderer.invoke('google:send', request),
     getGoogleStatus: () => ipcRenderer.invoke('google:status'),
     installGoogleConnector: () => ipcRenderer.invoke('google:install'),
-    connectGoogle: () => ipcRenderer.invoke('google:connect'),
-    disconnectGoogle: () => ipcRenderer.invoke('google:disconnect'),
-    cancelGoogleOperation: () => ipcRenderer.invoke('google:cancel'),
-    setGoogleAgentAccess: enabled => ipcRenderer.invoke('google:agent-access', enabled),
-    refreshGoogleMail: (query, pageToken) => ipcRenderer.invoke('google:mail', query, pageToken),
-    refreshGoogleCalendar: (calendarId, timeMin, timeMax) => ipcRenderer.invoke('google:calendar', calendarId, timeMin, timeMax),
+    addGoogleAccount: () => ipcRenderer.invoke('google:accounts:add'),
+    reconnectGoogleAccount: profile => ipcRenderer.invoke('google:accounts:reconnect', profile),
+    removeGoogleAccount: profile => ipcRenderer.invoke('google:accounts:remove', profile),
+    cancelGoogleSignIn: () => ipcRenderer.invoke('google:sign-in:cancel'),
+    dismissGoogleSignIn: () => ipcRenderer.invoke('google:sign-in:dismiss'),
   };
 }

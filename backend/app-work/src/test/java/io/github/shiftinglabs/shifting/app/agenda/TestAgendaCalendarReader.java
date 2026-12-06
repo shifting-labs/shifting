@@ -15,8 +15,9 @@ package io.github.shiftinglabs.shifting.app.agenda;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.domain.AgendaCalendar;
+import io.github.shiftinglabs.shifting.integration.google.GoogleAccount;
 import io.github.shiftinglabs.shifting.integration.google.GoogleBusyTime;
-import io.github.shiftinglabs.shifting.integration.google.GoogleSnapshot;
+import io.github.shiftinglabs.shifting.integration.google.GoogleStatus;
 import io.github.shiftinglabs.shifting.integration.google.GoogleWorkspace;
 import org.junit.jupiter.api.Test;
 
@@ -99,12 +100,11 @@ class TestAgendaCalendarReader
     void saysWhyTheCalendarWasNotRead()
     {
         GoogleWorkspace google = mock(GoogleWorkspace.class);
-        when(google.status()).thenReturn(new GoogleSnapshot.Status(true, "", Optional.empty(), Optional.empty(), ImmutableList.of(), ""));
-        when(google.snapshot()).thenReturn(Optional.empty());
+        when(google.status()).thenReturn(status());
         AgendaCalendarReader reader = new AgendaCalendarReader(google);
         assertThat(reader.today(ON, FRIDAY).state()).isEqualTo("not_connected");
 
-        when(google.snapshot()).thenReturn(Optional.of(GoogleSnapshot.empty("people/one", "one@example.com", "One")));
+        when(google.status()).thenReturn(status(account()));
         assertThat(reader.today(new AgendaSchedule(ImmutableList.of(DayOfWeek.FRIDAY), Optional.empty()), FRIDAY).state()).isEqualTo("off");
 
         when(google.busyTimes(eq("people/one"), any(), any())).thenThrow(new IllegalStateException("A Google operation is already running."));
@@ -116,8 +116,7 @@ class TestAgendaCalendarReader
             throws Exception
     {
         GoogleWorkspace google = mock(GoogleWorkspace.class);
-        when(google.status()).thenReturn(new GoogleSnapshot.Status(true, "", Optional.empty(), Optional.empty(), ImmutableList.of(), ""));
-        when(google.snapshot()).thenReturn(Optional.of(GoogleSnapshot.empty("people/one", "one@example.com", "One")));
+        when(google.status()).thenReturn(status(account()));
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch interrupted = new CountDownLatch(1);
         when(google.busyTimes(eq("people/one"), any(), any())).thenAnswer(call -> {
@@ -155,8 +154,7 @@ class TestAgendaCalendarReader
     void readsASpanOnceAndSummarizesEachOfItsDays()
     {
         GoogleWorkspace google = mock(GoogleWorkspace.class);
-        when(google.status()).thenReturn(new GoogleSnapshot.Status(true, "", Optional.empty(), Optional.empty(), ImmutableList.of(), ""));
-        when(google.snapshot()).thenReturn(Optional.of(GoogleSnapshot.empty("people/one", "one@example.com", "One")));
+        when(google.status()).thenReturn(status(account()));
         ZoneId zone = ZoneId.systemDefault();
         LocalDate saturday = FRIDAY.plusDays(1);
         when(google.busyTimes(eq("people/one"), any(), any())).thenReturn(ImmutableList.of(
@@ -178,5 +176,15 @@ class TestAgendaCalendarReader
     private static AgendaCalendar.Block block(String from, String to)
     {
         return new AgendaCalendar.Block(from, to);
+    }
+
+    private static GoogleStatus status(GoogleAccount... accounts)
+    {
+        return new GoogleStatus(new GoogleStatus.Connector(GoogleStatus.ConnectorState.READY, 0, Optional.empty()), ImmutableList.copyOf(accounts), Optional.empty());
+    }
+
+    private static GoogleAccount account()
+    {
+        return new GoogleAccount("0d6c6a54-5d2b-4b8e-9a51-1d7f5e0e2c11", "people/one", "one@example.com", "One", GoogleAccount.State.READY, Optional.empty());
     }
 }

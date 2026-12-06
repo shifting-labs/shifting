@@ -13,15 +13,9 @@
  */
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { agendaRange, dayLayout, eventHours, eventTime, githubLink, googleLink } from './contracts';
+import { dayLayout, eventHours, githubLink, googleLink } from './contracts';
 
 describe('Google display boundaries', () => {
-  it('keeps all-day dates in their original calendar day', () => {
-    expect(eventTime({ id: 'day', summary: '', description: '', start: '2026-10-09', end: '2026-10-10', allDay: true, url: '' })).toMatch(/\b9\b.* · All day$/);
-    const range = agendaRange('2026-10-09');
-    expect(new Date(range.timeMin).getDate()).toBe(9);
-    expect(new Date(range.timeMax).getDate()).toBe(16);
-  });
   it('rejects executable and non-Google calendar links', () => {
     for (const link of ['javascript:alert(1)', 'file:///etc/passwd', 'https://calendar.google.com.evil.test/', 'https://user:pass@calendar.google.com/calendar', 'http://calendar.google.com/calendar']) {
       expect(googleLink(link)).toBeNull();

@@ -20,7 +20,6 @@ import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.shifting.agent.spi.AgentApprovalHandler;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionScope;
-import io.github.shiftinglabs.shifting.agent.spi.GoogleWorkspaceBridge;
 import io.github.shiftinglabs.shifting.agent.spi.IssueContextBridge;
 import io.github.shiftinglabs.shifting.agent.spi.MemoryBridge;
 import io.github.shiftinglabs.shifting.agent.spi.PullRequestContextBridge;
@@ -158,28 +157,6 @@ class TestTaskToolCatalog
         }
         assertThatThrownBy(() -> items.call("{\"action\":\"BROKEN\"}")).hasMessage("Work item call failed: store is closed");
         assertThat(work.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false, false), NO_APPROVALS))
-                .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
-    }
-
-    @Test
-    void googleWorkspaceStaysOutOfReviewsAndHidesItsFailures()
-            throws Exception
-    {
-        TaskToolCatalog google = TaskToolCatalog.builder().googleWorkspace(taskId -> Optional.of(new GoogleWorkspaceBridge(raw -> {
-            if (raw.contains("CALENDAR")) {
-                throw new IllegalStateException("token expired for me@example.com");
-            }
-            return "Saved mail";
-        }))).build();
-        TaskToolCatalog.SessionTools offered = google.forSession("task-1", FULL, NO_APPROVALS);
-
-        assertThat(offered.instructions()).isEqualTo(GoogleWorkspaceBridge.INSTRUCTION);
-        Tool workspace = offered.tools().getFirst();
-        assertThat(workspace.name()).isEqualTo(GoogleWorkspaceBridge.TOOL_NAME);
-        assertThat(workspace.call("{\"action\":\"LIST\",\"source\":\"MAIL\"}")).isEqualTo("Saved mail");
-        assertThatThrownBy(() -> workspace.call("{\"action\":\"LIST\",\"source\":\"CALENDAR\"}"))
-                .hasMessage("Google data could not be read. Check access in Settings or list saved items again.");
-        assertThat(google.forSession("task-1", new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true, false), NO_APPROVALS))
                 .isEqualTo(new TaskToolCatalog.SessionTools(ImmutableList.of(), ""));
     }
 

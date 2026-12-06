@@ -952,33 +952,24 @@ it('reads a named Codex account and tokens in the Mac’s own time zone', async 
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
-it('authenticates Google account, mail and Gemini connector requests without exposing the session token', async () => {
-  const { GeminiSetup } = await import('@shifting/google/main');
-  vi.spyOn(GeminiSetup.prototype, 'status').mockResolvedValue({ configured: true, installed: true });
+it('authenticates Google account requests without exposing the session token', async () => {
   await startMain();
   const fetcher = vi.fn(async () => new Response('{}'));
   vi.stubGlobal('fetch', fetcher);
   const profile = '00000000-0000-0000-0000-000000000001';
-  const requests: [string, string, unknown[]][] = [
-    ['google:accounts:add', '/accounts', []],
-    ['google:account:select', '/account', [profile]],
-    ['google:archive', '/archive', [profile, 'message']],
-    ['google:reply-recipients', '/reply-recipients', [profile, 'message']],
-    ['google:send', '/send', [{ profile, to: 'to@example.com', subject: 'Hello', body: 'Text', replyId: '' }]],
+  const requests: [string, string, string, unknown[]][] = [
+    ['google:status', '', 'GET', []],
+    ['google:accounts:add', '/accounts', 'POST', []],
+    ['google:accounts:reconnect', `/accounts/${profile}/reconnect`, 'POST', [profile]],
+    ['google:accounts:remove', `/accounts/${profile}`, 'DELETE', [profile]],
   ];
-  for (const [channel, endpoint, args] of requests) {
+  for (const [channel, endpoint, method, args] of requests) {
     await desktop.handlers.get(channel)?.({}, ...args);
     expect(fetcher).toHaveBeenLastCalledWith(`http://127.0.0.1:9527/api/google${endpoint}`, expect.objectContaining({
-      headers: withHeaders({ 'Content-Type': 'application/json', 'X-Shifting-Session': 'test-session' }),
+      headers: withHeaders({ 'X-Shifting-Session': 'test-session' }),
     }));
+    expect((fetcher.mock.lastCall as unknown[] | undefined)?.[1]).toMatchObject(method === 'GET' ? {} : { method });
   }
-  // Reject before credentials or a provider process are touched; inspect the real native chat command request.
-  fetcher.mockImplementation(async () => new Response('Account unavailable', { status: 403 }));
-  await desktop.handlers.get('google-chat:prompt')?.({}, profile, 'Read mail');
-  expect(fetcher).toHaveBeenLastCalledWith('http://127.0.0.1:9527/api/google/chat-command', expect.objectContaining({
-    headers: withHeaders({ 'Content-Type': 'application/json', 'X-Shifting-Session': 'test-session' }), body: JSON.stringify({ profile }),
-  }));
-  await desktop.handlers.get('google-chat:clear')?.({}, profile);
 });
 
 it.each([

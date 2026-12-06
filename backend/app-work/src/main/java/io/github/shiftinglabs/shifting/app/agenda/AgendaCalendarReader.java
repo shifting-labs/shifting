@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.agenda;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.domain.AgendaCalendar;
 import io.github.shiftinglabs.shifting.integration.google.GoogleBusyTime;
+import io.github.shiftinglabs.shifting.integration.google.GoogleStatus;
 import io.github.shiftinglabs.shifting.integration.google.GoogleWorkspace;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,8 +43,8 @@ import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Busy times for the agenda and the Calendar page, when the user turned the calendar on: one read of the primary calendar, separate
- * from the Google Calendar view's snapshot, reduced to times before anything reaches the agent, the page or the database.
+ * Busy times for the agenda and the Calendar page, when the user turned the calendar on: one read of the chosen Google account's
+ * primary calendar, reduced to times before anything reaches the agent, the page or the database.
  */
 @Component
 class AgendaCalendarReader
@@ -87,7 +88,8 @@ class AgendaCalendarReader
     /** Each day's calendar from one read of the whole span, waiting up to 20 seconds on the calendar service. */
     Map<LocalDate, AgendaCalendar> days(AgendaSchedule schedule, LocalDate first, LocalDate last)
     {
-        if (!google.status().installed() || google.snapshot().isEmpty()) {
+        GoogleStatus status = google.status();
+        if (status.connector().state() != GoogleStatus.ConnectorState.READY || status.accounts().isEmpty()) {
             return each(first, last, day -> AgendaCalendar.of("not_connected"));
         }
         if (schedule.calendarAccountId().isEmpty()) {

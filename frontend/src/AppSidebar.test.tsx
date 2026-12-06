@@ -34,9 +34,8 @@ function render(page: AppPage, workspace: WorkspaceDto | null, {
   settings = false,
   githubConnected = true,
   jiraConnected = false,
-  googleConnected = false,
   workspaceTab = 'home',
-}: { settings?: boolean; githubConnected?: boolean; jiraConnected?: boolean; googleConnected?: boolean; workspaceTab?: WorkspaceTab } = {}) {
+}: { settings?: boolean; githubConnected?: boolean; jiraConnected?: boolean; workspaceTab?: WorkspaceTab } = {}) {
   return renderToStaticMarkup(
     <AppSidebar
       page={page}
@@ -52,7 +51,6 @@ function render(page: AppPage, workspace: WorkspaceDto | null, {
       onWorkspaceTab={vi.fn()}
       githubConnected={githubConnected}
       jiraConnected={jiraConnected}
-      googleConnected={googleConnected}
       settings={settings ? {
         section: 'models',
         workspaces: [WORKSPACE],
@@ -113,15 +111,6 @@ describe('app sidebar', () => {
     expect(workspace).not.toContain('aria-label="Jira"');
   });
 
-  it('shows Google Apps only when connected and keeps Gmail and Calendar in that shared entry', () => {
-    expect(navLabels(render('google', null), 'Application navigation')).not.toContain('Google Apps');
-    const connected = render('google', null, { googleConnected: true });
-    expect(navLabels(connected, 'Application navigation')).toEqual(['Pull requests', 'Google Apps']);
-    expect(connected).toContain('aria-label="Google Apps" aria-current="page"');
-    expect(navLabels(render('home', null, { jiraConnected: true, googleConnected: true }), 'Application navigation'))
-      .toEqual(['Pull requests', 'Jira', 'Google Apps']);
-  });
-
   it('offers Settings from inside a workspace, not only outside one', () => {
     expect(app).toContain('aria-label="Settings"');
     // The workspace tab this replaced left no way into settings from a workspace.
@@ -135,7 +124,7 @@ describe('app sidebar', () => {
     expect(settings).not.toContain('aria-label="Workspace navigation"');
     expect(settings).toContain('aria-label="Back to app"');
     expect(navLabels(settings, 'Settings navigation')).toContain('Jira');
-    expect(navLabels(settings, 'Settings navigation')).toContain('Google Apps');
+    expect(navLabels(settings, 'Settings navigation')).toContain('Google Workspace');
   });
 
   it('renders every shape through the same row, so they share size and markup', () => {

@@ -57,9 +57,9 @@ describe('settings routes', () => {
     expect(matchesSearch(entryFor('jira'), 'reconnect')).toBe(true);
   });
 
-  it('keeps optional Google Apps setup under Integrations and finds both apps', () => {
+  it('keeps optional Google Workspace setup under Integrations and finds both apps', () => {
     expect(settingsRoute('google')).toBe('#/settings/integrations/google');
-    expect(entryFor('google')).toMatchObject({ label: 'Google Apps', group: 'Integrations' });
+    expect(entryFor('google')).toMatchObject({ label: 'Google Workspace', group: 'Integrations' });
     expect(matchesSearch(entryFor('google'), 'Gmail')).toBe(true);
     expect(matchesSearch(entryFor('google'), 'Calendar')).toBe(true);
   });

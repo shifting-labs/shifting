@@ -100,7 +100,6 @@ class AssistantShow
             .put("recent", "Recent")
             .put("pulls", "Pull requests")
             .put("jira", "Jira")
-            .put("google", "Google Apps")
             .put("settings", "Settings")
             .put("settings/general", "Settings · General")
             .put("settings/appearance", "Settings · Appearance")
@@ -111,7 +110,7 @@ class AssistantShow
             .put("settings/features", "Settings · Features")
             .put("settings/github", "Settings · GitHub")
             .put("settings/jira", "Settings · Jira")
-            .put("settings/google", "Settings · Google Apps")
+            .put("settings/google", "Settings · Google Workspace")
             .buildOrThrow();
 
     private final AssistantActions actions;

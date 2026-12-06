@@ -20,6 +20,7 @@ import {
 import UsageMeter from './usage/UsageMeter';
 import UpdateButton from './updates/UpdateButton';
 import { JiraIcon } from '@shifting/jira/renderer';
+import { GoogleMark } from '@shifting/google/renderer';
 import RepoAvatar, { HostMark, shortWorkspaceName } from './RepoAvatar';
 import type { WorkspaceDto } from './types';
 import { StoredPullRequestIcon } from './pulls/PullRequestStateIcon';
@@ -59,7 +60,7 @@ const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
   mcp: <Plug size={16} strokeWidth={1.7} aria-hidden="true" />,
   rules: <ScrollText size={16} strokeWidth={1.7} aria-hidden="true" />,
   jira: <JiraIcon size={16} />,
-  google: <Globe size={16} aria-hidden="true" />,
+  google: <GoogleMark size={16} />,
   gitlab: <CircleUser size={16} strokeWidth={1.7} aria-hidden="true" />,
   github: <CircleUser size={16} strokeWidth={1.7} aria-hidden="true" />,
   'ws-repository': <Tags size={16} strokeWidth={1.7} aria-hidden="true" />,
@@ -86,7 +87,7 @@ export function WindowControls() {
 }
 
 /** `work` is All my work, which opens from Home and keeps Home marked in the sidebar. */
-export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'google' | 'settings';
+export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'settings';
 
 type NavItem = { page: AppPage; label: string; icon: ReactNode };
 
@@ -101,7 +102,6 @@ const GLOBAL_NAV_ITEMS: NavItem[] = [
 const APP_NAV_ITEMS: NavItem[] = [
   { page: 'pulls', label: 'Pull requests', icon: <PullsIcon /> },
   { page: 'jira', label: 'Jira', icon: <JiraIcon size={16} /> },
-  { page: 'google', label: 'Google Apps', icon: <Globe size={16} aria-hidden="true" /> },
 ];
 
 const WORKSPACE_TABS: Array<{ tab: WorkspaceTab; label: string; icon: ReactNode }> = [
@@ -128,7 +128,6 @@ export default function AppSidebar({
   onWorkspaceTab,
   githubConnected = true,
   jiraConnected = false,
-  googleConnected = false,
   browserRailVisible,
   onToggleBrowserRail,
   settings,
@@ -147,7 +146,6 @@ export default function AppSidebar({
   /** Home shows the desktop GitHub sign-in's work, so a GitLab-only setup has no Home. */
   githubConnected?: boolean;
   jiraConnected?: boolean;
-  googleConnected?: boolean;
   browserRailVisible: boolean;
   onToggleBrowserRail: () => void;
   /** Present only while settings is open, when the sidebar becomes its category nav. */
@@ -345,7 +343,7 @@ export default function AppSidebar({
       </nav>
       {workspace === null ? (
         <nav className="app-sidebar__nav" aria-label="Application navigation">
-          {APP_NAV_ITEMS.filter(item => (item.page !== 'jira' || jiraConnected) && (item.page !== 'google' || googleConnected)).map(navItem)}
+          {APP_NAV_ITEMS.filter(item => item.page !== 'jira' || jiraConnected).map(navItem)}
         </nav>
       ) : (
         <>

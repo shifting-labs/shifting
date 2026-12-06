@@ -15,38 +15,30 @@ package io.github.shiftinglabs.shifting.integration.google;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 
-/** Account-scoped Google operations and the user's bounded, in-memory selections. */
+/** The Google connector and the accounts signed in through it. Mail and calendar data are never stored. */
 public interface GoogleWorkspace
 {
-    GoogleSnapshot.Status status();
+    GoogleStatus status();
 
-    Optional<GoogleSnapshot> snapshot();
+    /** Installs the connector, or repairs an installed one in place; accounts stay signed in. */
+    GoogleStatus install();
 
-    GoogleSnapshot.Status select(String selected);
+    /** Opens Google's sign-in in the browser for a new account. */
+    GoogleStatus addAccount();
 
-    List<String> chatCommand(String selected);
+    /** Clears one account's sign-in on this Mac and signs it in again in the browser. */
+    GoogleStatus reconnect(String profile);
 
-    GoogleSnapshot.Status install();
+    /** Stops a sign-in that is waiting on the browser. */
+    GoogleStatus cancel();
 
-    GoogleSnapshot.Status connect(boolean add);
+    /** Forgets how the last sign-in ended. */
+    GoogleStatus dismiss();
 
-    GoogleSnapshot.Status refreshMail(String query, String pageToken);
+    /** Removes an account and clears its sign-in on this Mac. */
+    GoogleStatus remove(String profile);
 
-    GoogleSnapshot.Status refreshCalendar(String calendarId, String timeMin, String timeMax);
-
+    /** When the account's primary calendar holds its time, and nothing else about the events. */
     List<GoogleBusyTime> busyTimes(String accountId, Instant from, Instant to);
-
-    GoogleSnapshot.Status agentAccess(boolean enabled);
-
-    GoogleSnapshot.Status disconnect();
-
-    GoogleSnapshot.Status cancel();
-
-    GoogleSnapshot.Status archive(String selected, String messageId);
-
-    List<String> replyRecipients(String selected, String messageId);
-
-    GoogleSnapshot.Status send(String selected, String to, String subject, String body, String replyId);
 }

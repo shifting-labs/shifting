@@ -722,7 +722,6 @@ function prDiffUrl(pathname: string, repo: string, number: number, baseSha?: str
   return prUrl(pathname, repo, number, { ...(baseSha && headSha ? { base: baseSha, head: headSha } : {}), ...query }, route);
 }
 
-let stopGoogle = () => {};
 
 function registerIpc(): void {
   registerCompanionIpc(ipcMain, () => mainWindow, companion);
@@ -2162,8 +2161,7 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/workspaces/watch-preview`, jsonInit('POST', { selectedRepositoryId, topology })));
   ipcMain.handle('workspaces:watch', (_event, command: WatchRepositoryCommand) =>
     backendJson(`${backendBase()}/api/workspaces`, jsonInit('POST', command)));
-  stopGoogle = registerGoogleIpc({ ipc: ipcMain, home: os.homedir(), userData: app.getPath('userData'),
-    backend: (path, init) => backendJson(backendBase() + path, init) });
+  registerGoogleIpc({ ipc: ipcMain, backend: (path, init) => backendJson(backendBase() + path, init) });
   registerJiraIpc({ ipc: ipcMain, backend: (path, init) => backendJson(`${backendBase()}${path}`, init) });
   ipcMain.handle('jira:issue:local-child', (_event, location: JiraLocation, id: string, title: string, description: string) => {
     const path = `/api/jira/connections/${encodeURIComponent(location.connectionId)}/sites/${encodeURIComponent(location.cloudId)}/issues/${encodeURIComponent(location.issueId)}/local-children`;
@@ -2500,7 +2498,6 @@ function stopDesktopServices(): void {
   pairingApproval.stop();
   companion.stop();
   appNotices.stop();
-  stopGoogle();
   clearInterval(prNotificationTimer);
   // Streams read from the backend, so they stop before it does.
   agentSubscriptions.stopAll();

@@ -19,24 +19,32 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
+import io.github.shiftinglabs.shifting.integration.google.GoogleAccount;
 import io.github.shiftinglabs.shifting.integration.google.GoogleBusyTime;
-import io.github.shiftinglabs.shifting.integration.google.GoogleSnapshot;
+import io.github.shiftinglabs.shifting.integration.google.GoogleStatus;
+import io.github.shiftinglabs.shifting.integration.google.GoogleStatus.Connector;
+import io.github.shiftinglabs.shifting.integration.google.GoogleStatus.ConnectorState;
+import io.github.shiftinglabs.shifting.integration.google.GoogleStatus.SignIn;
+import io.github.shiftinglabs.shifting.integration.google.GoogleStatus.SignInState;
 import io.github.shiftinglabs.shifting.integration.google.GoogleWorkspace;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.Arrays;
-import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
@@ -46,40 +54,53 @@ public class DefaultGoogleWorkspace
         implements GoogleWorkspace
 {
     private static final String KEY = "google.workspace.accounts";
-    private final Map<String, GoogleSnapshot.Account> accounts = new LinkedHashMap<>();
-    private final Map<String, GoogleSnapshot> cache = new LinkedHashMap<>();
-    private String profile = "";
+    private static final Duration IDLE = Duration.ofMinutes(2);
+    private static final Pattern EXPIRED = Pattern.compile("(?i)invalid_grant|no refresh token|token has been expired or revoked|token refresh failed|waiting for authentication");
+    private static final Pattern REFUSED = Pattern.compile(
+            "(?i)admin_policy_enforced|access_denied|org_internal|blocked by your administrator|not allowed by your administrator|google oauth error");
     private final WorkspaceConnector connector;
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
-    private String operation = "";
-    private Optional<String> error = Optional.empty();
-    private Optional<Thread> worker = Optional.empty();
+    private final ScheduledExecutorService sweeper = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory());
+    private final Map<String, Live> sessions = new ConcurrentHashMap<>();
+    private final Map<String, Stored> accounts = new LinkedHashMap<>();
+    private final Map<String, Trouble> troubles = new HashMap<>();
+    private int installStep;
+    private Optional<String> installFailure = Optional.empty();
+    private Optional<SignIn> signIn = Optional.empty();
+    private Optional<Future<?>> signingIn = Optional.empty();
     private boolean cancelled;
+
+    /** The saved shape of an account, as released versions wrote it. */
+    record Stored(String profile, String accountId, String email, String name) {}
+
+    private record Trouble(GoogleAccount.State state, String words) {}
+
+    /** One account's connector process, kept between calls and closed when idle. Calls to it run one at a time. */
+    private static final class Live
+    {
+        private Optional<WorkspaceConnector.Session> session = Optional.empty();
+        private long used;
+    }
 
     public DefaultGoogleWorkspace(WorkspaceConnector connector, AppSettingsStore settings, ObjectMapper mapper)
     {
         this.connector = requireNonNull(connector, "connector is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
-    }
-
-    @Override
-    public synchronized GoogleSnapshot.Status status()
-    {
-        return new GoogleSnapshot.Status(connector.installed(), operation, error, snapshot(), ImmutableList.copyOf(accounts.values()), profile);
+        sweeper.scheduleWithFixedDelay(this::closeIdle, 30, 30, TimeUnit.SECONDS);
     }
 
     public synchronized void loadAccounts()
     {
+        // Releases before this one kept a mail and calendar snapshot here; nothing reads it now.
         settings.delete("google.workspace.snapshot");
         settings.get(KEY).ifPresent(raw -> {
             try {
-                for (GoogleSnapshot.Account account : mapper.readValue(raw, GoogleSnapshot.Account[].class)) {
+                for (Stored account : mapper.readValue(raw, Stored[].class)) {
                     accounts.put(account.profile(), account);
                 }
-                profile = accounts.keySet().stream().findFirst().orElse("");
             }
             catch (JsonProcessingException failure) {
                 throw new IllegalStateException("Google account settings could not be read.");
@@ -88,178 +109,201 @@ public class DefaultGoogleWorkspace
     }
 
     @Override
-    public synchronized Optional<GoogleSnapshot> snapshot()
+    public synchronized GoogleStatus status()
     {
-        return Optional.ofNullable(accounts.get(profile)).map(account -> cache.computeIfAbsent(profile,
-                ignored -> GoogleSnapshot.empty(account.accountId(), account.email(), account.name())));
+        ConnectorState state = installStep > 0 ? ConnectorState.INSTALLING
+                : installFailure.isPresent() ? ConnectorState.FAILED
+                : connector.installed() ? ConnectorState.READY : ConnectorState.MISSING;
+        List<GoogleAccount> views = accounts.values().stream().map(account -> {
+            Optional<Trouble> trouble = Optional.ofNullable(troubles.get(account.profile()));
+            return new GoogleAccount(account.profile(), account.accountId(), account.email(), account.name(),
+                    trouble.map(Trouble::state).orElse(GoogleAccount.State.READY), trouble.map(Trouble::words));
+        }).collect(ImmutableList.toImmutableList());
+        return new GoogleStatus(new Connector(state, installStep, installFailure), views, signIn);
     }
 
     @Override
-    public synchronized GoogleSnapshot.Status select(String selected)
+    public synchronized GoogleStatus install()
     {
-        checkState(operation.isEmpty(), "Wait for the current Google operation to finish.");
-        checkArgument(accounts.containsKey(selected), "Unknown Google account.");
-        cache.replaceAll((key, value) -> value.withAgentAccess(false));
-        profile = selected;
-        error = Optional.empty();
+        checkState(installStep == 0, "The Google connector is already installing.");
+        checkState(signingIn.isEmpty(), "Wait for the Google sign-in to finish.");
+        installStep = 1;
+        installFailure = Optional.empty();
+        sessions.keySet().forEach(this::closeSession);
+        executor.submit(() -> {
+            try {
+                connector.install(step -> {
+                    synchronized (this) {
+                        installStep = step;
+                    }
+                });
+            }
+            catch (RuntimeException failure) {
+                synchronized (this) {
+                    installFailure = Optional.of(Optional.ofNullable(failure.getMessage()).orElse("The Google connector could not be installed."));
+                }
+            }
+            finally {
+                synchronized (this) {
+                    installStep = 0;
+                }
+            }
+        });
         return status();
     }
 
     @Override
-    public synchronized List<String> chatCommand(String selected)
+    public synchronized GoogleStatus addAccount()
     {
-        checkArgument(accounts.containsKey(selected), "Unknown Google account.");
-        return connector.profileCommand(selected);
+        return signIn(Optional.empty());
     }
 
     @Override
-    public synchronized GoogleSnapshot.Status install()
+    public synchronized GoogleStatus reconnect(String profile)
     {
-        return start("Installing connector", connector::install);
+        require(profile);
+        return signIn(Optional.of(profile));
     }
 
-    @Override
-    public synchronized GoogleSnapshot.Status connect(boolean add)
+    private GoogleStatus signIn(Optional<String> existing)
     {
-        checkState(connector.installed(), "Install the Google connector first.");
-        String target = add || profile.isEmpty() ? UUID.randomUUID().toString() : profile;
-        return start("Checking Google connection", () -> {
-            try (var session = connector.open(target, true, () -> {
-                synchronized (this) {
-                    if (!cancelled) {
-                        operation = "Waiting for Google sign-in";
+        checkState(connector.installed() && installStep == 0, "Install the Google connector first.");
+        checkState(signingIn.isEmpty(), "Wait for the current Google sign-in to finish.");
+        String target = existing.orElseGet(() -> UUID.randomUUID().toString());
+        cancelled = false;
+        signIn = Optional.of(new SignIn(existing, SignInState.CHECKING, Optional.empty()));
+        signingIn = Optional.of(executor.submit(() -> {
+            try {
+                if (existing.isPresent()) {
+                    // A sign-in that Google ended cannot refresh, so the connector opens the browser only once it is cleared.
+                    closeSession(target);
+                    connector.forget(target);
+                    synchronized (this) {
+                        troubles.put(target, new Trouble(GoogleAccount.State.EXPIRED, "Signing in again."));
                     }
                 }
-            })) {
-                JsonNode person = session.call("people_getMe", ImmutableMap.of());
-                String id = required(person, "resourceName");
-                String email = person.path("emailAddresses").path(0).path("value").asText();
-                checkState(!email.isBlank(), "Google did not return an email address for this account.");
-                synchronized (this) {
-                    checkState(!cancelled, "Google operation cancelled.");
-                    checkState(!accounts.containsKey(target) || accounts.get(target).accountId().equals(id),
-                            "This profile belongs to another Google account. Use Add account to connect a different email.");
-                    checkState(accounts.values().stream().noneMatch(account -> !account.profile().equals(target) && account.accountId().equals(id)),
-                            "This Google account is already connected. Select its email address.");
-                    GoogleSnapshot.Account account = new GoogleSnapshot.Account(target, id, email, person.path("names").path(0).path("displayName").asText());
-                    cache.replaceAll((key, value) -> value.withAgentAccess(false));
-                    accounts.put(target, account);
-                    profile = target;
-                    save(GoogleSnapshot.empty(id, email, account.name()));
-                    saveAccounts();
+                try (WorkspaceConnector.Session session = connector.open(target, true, this::waitingForBrowser)) {
+                    JsonNode person = session.call("people_getMe", ImmutableMap.of());
+                    signedIn(existing, target, person);
                 }
             }
-        });
+            catch (GoogleCallException failure) {
+                ended(existing, target, REFUSED.matcher(failure.google()).find() ? SignInState.REFUSED : SignInState.FAILED, failure.google());
+            }
+            catch (RuntimeException failure) {
+                ended(existing, target, SignInState.FAILED, Optional.ofNullable(failure.getMessage()).orElse("Google sign-in failed."));
+            }
+            finally {
+                synchronized (this) {
+                    signingIn = Optional.empty();
+                }
+            }
+        }));
+        return status();
+    }
+
+    private synchronized void waitingForBrowser()
+    {
+        if (!cancelled && signIn.isPresent()) {
+            signIn = Optional.of(new SignIn(signIn.get().profile(), SignInState.WAITING, Optional.empty()));
+        }
+    }
+
+    private void signedIn(Optional<String> existing, String target, JsonNode person)
+    {
+        String id = required(person, "resourceName");
+        String email = person.path("emailAddresses").path(0).path("value").asText();
+        checkState(!email.isBlank(), "Google did not return an email address for this account.");
+        String name = person.path("names").path(0).path("displayName").asText(email);
+        synchronized (this) {
+            checkState(!cancelled, "Google sign-in cancelled.");
+            existing.ifPresent(profile -> checkState(accounts.get(profile).accountId().equals(id),
+                    "You signed in as %s, another Google account. Use Add account for it.", email));
+            checkState(existing.isPresent() || accounts.values().stream().noneMatch(account -> account.accountId().equals(id)),
+                    "%s is already signed in.", email);
+            accounts.put(target, new Stored(target, id, email, name));
+            troubles.remove(target);
+            saveAccounts();
+            signIn = Optional.empty();
+        }
+    }
+
+    private void ended(Optional<String> existing, String target, SignInState state, String words)
+    {
+        boolean quiet;
+        synchronized (this) {
+            quiet = cancelled;
+            signIn = quiet ? Optional.empty() : Optional.of(new SignIn(existing, state, Optional.of(words)));
+            existing.ifPresent(profile -> troubles.put(profile, new Trouble(GoogleAccount.State.EXPIRED, "Sign in again with Reconnect.")));
+        }
+        // A sign-in that did not finish leaves nothing behind: no new account, and no other account's sign-in under this one.
+        try {
+            connector.forget(target);
+        }
+        catch (RuntimeException ignored) {
+            // Nothing lists the profile's leftovers, and the next sign-in for it clears them first.
+        }
     }
 
     @Override
-    public synchronized GoogleSnapshot.Status refreshMail(String query, String pageToken)
+    public synchronized GoogleStatus cancel()
     {
-        checkArgument(query != null && query.length() <= 1000, "Gmail search must be at most 1000 characters.");
-        checkArgument(pageToken != null && pageToken.length() <= 4096, "Invalid Gmail page token.");
-        GoogleSnapshot before = connected();
-        checkArgument(pageToken.isEmpty() || before.query().equals(query) && before.nextPageToken().equals(pageToken), "Refresh this search before loading its next page.");
-        return start("Loading Gmail", () -> {
-            try (var session = connector.open(profile, false)) {
-                verifyAccount(session, before);
-                JsonNode results = session.call("gmail_search", ImmutableMap.of("query", query, "maxResults", 25, "pageToken", pageToken));
-                JsonNode messages = results.path("messages");
-                checkState(messages.isArray() && messages.size() <= 25, "Unexpected Gmail search result.");
-                ImmutableList.Builder<GoogleSnapshot.Mail> mail = ImmutableList.builder();
-                for (JsonNode message : messages) {
-                    String id = required(message, "id");
-                    JsonNode detail = session.call("gmail_get", ImmutableMap.of("messageId", id, "format", "full"));
-                    checkState(id.equals(required(detail, "id")), "Gmail returned a different message.");
-                    boolean unread = false;
-                    for (JsonNode label : detail.path("labelIds")) {
-                        unread |= label.asText().equals("UNREAD");
-                    }
-                    mail.add(new GoogleSnapshot.Mail(id, text(detail, "threadId"), text(detail, "subject"), text(detail, "from"), text(detail, "to"),
-                            text(detail, "date"), text(detail, "snippet"), text(detail, "body"), unread));
-                }
-                synchronized (this) {
-                    GoogleSnapshot current = connected();
-                    save(current.withMail(mail.build(), query, text(results, "nextPageToken"), Instant.now().toString()));
-                }
-            }
-        });
+        if (signingIn.isPresent()) {
+            cancelled = true;
+            signingIn.get().cancel(true);
+        }
+        return status();
     }
 
     @Override
-    public synchronized GoogleSnapshot.Status refreshCalendar(String calendarId, String timeMin, String timeMax)
+    public synchronized GoogleStatus dismiss()
     {
-        checkArgument(calendarId != null && !calendarId.isBlank() && calendarId.length() <= 1000, "Choose a calendar.");
-        checkArgument(timeMin != null && timeMax != null && timeMin.length() <= 50 && timeMax.length() <= 50, "Choose a valid calendar range.");
-        Instant start = OffsetDateTime.parse(timeMin).toInstant();
-        Instant end = OffsetDateTime.parse(timeMax).toInstant();
-        checkArgument(end.isAfter(start) && !end.isAfter(start.plus(31, ChronoUnit.DAYS)), "Choose a calendar range of up to 31 days.");
-        GoogleSnapshot before = connected();
-        return start("Loading Calendar", () -> {
-            try (var session = connector.open(profile, false)) {
-                verifyAccount(session, before);
-                JsonNode calendars = session.call("calendar_list", ImmutableMap.of());
-                checkState(calendars.isArray(), "Unexpected calendar list.");
-                ImmutableList.Builder<GoogleSnapshot.Calendar> choices = ImmutableList.builder();
-                for (JsonNode calendar : calendars) {
-                    choices.add(new GoogleSnapshot.Calendar(required(calendar, "id"), text(calendar, "summary")));
-                }
-                JsonNode result = session.call("calendar_listEvents", ImmutableMap.of("calendarId", calendarId, "timeMin", timeMin, "timeMax", timeMax));
-                checkState(result.isArray(), "Unexpected calendar response.");
-                ImmutableList.Builder<GoogleSnapshot.Event> events = ImmutableList.builder();
-                for (JsonNode event : result) {
-                    String id = required(event, "id");
-                    String summary = text(event, "summary");
-                    String description = text(event, "description");
-                    GoogleBusyTime time = time(event);
-                    events.add(new GoogleSnapshot.Event(id, summary, description, time.start(), time.end(), time.allDay(), text(event, "htmlLink")));
-                }
-                List<GoogleSnapshot.Event> sorted = events.build().stream().sorted(Comparator.comparing(event -> event.allDay()
-                        ? LocalDate.parse(event.start()).atStartOfDay(ZoneId.systemDefault()).toInstant()
-                        : OffsetDateTime.parse(event.start()).toInstant())).collect(ImmutableList.toImmutableList());
-                synchronized (this) {
-                    GoogleSnapshot current = connected();
-                    save(current.withCalendar(choices.build(), sorted, calendarId, timeMin, timeMax, Instant.now().toString()));
-                }
-            }
-        });
+        if (signingIn.isEmpty()) {
+            signIn = Optional.empty();
+        }
+        return status();
+    }
+
+    @Override
+    public GoogleStatus remove(String profile)
+    {
+        synchronized (this) {
+            checkState(signingIn.isEmpty(), "Wait for the Google sign-in to finish.");
+            require(profile);
+            accounts.remove(profile);
+            troubles.remove(profile);
+            saveAccounts();
+        }
+        closeSession(profile);
+        connector.forget(profile);
+        return status();
     }
 
     /**
-     * The busy times of the signed-in account's primary calendar between two moments, read without replacing the Calendar view's
-     * snapshot. Events marked free, cancelled or declined are left out, and only times are kept. It refuses, rather than waits, when
-     * another account is selected or a Google operation is running.
+     * The busy times of an account's primary calendar between two moments. Events marked free, cancelled or declined are left
+     * out, and only times are kept.
      */
     @Override
     public List<GoogleBusyTime> busyTimes(String accountId, Instant from, Instant to)
     {
         requireNonNull(accountId, "accountId is null");
         checkArgument(to.isAfter(from) && !to.isAfter(from.plus(31, ChronoUnit.DAYS)), "Choose a range of up to 31 days.");
-        String selected;
-        GoogleSnapshot expected;
+        String profile;
         synchronized (this) {
-            checkState(operation.isEmpty(), "A Google operation is already running.");
-            expected = connected();
-            checkState(expected.accountId().equals(accountId), "Another Google account is selected.");
-            selected = profile;
+            profile = accounts.values().stream().filter(account -> account.accountId().equals(accountId)).map(Stored::profile).findFirst()
+                    .orElseThrow(() -> new IllegalStateException("That Google account is no longer signed in."));
         }
-        try (var session = connector.open(selected, false)) {
-            verifyAccount(session, expected);
+        return withAccount(profile, session -> {
             JsonNode result = session.call("calendar_listEvents", ImmutableMap.of("calendarId", "primary", "timeMin", from.toString(), "timeMax", to.toString()));
             checkState(result.isArray(), "Unexpected calendar response.");
             ImmutableList.Builder<GoogleBusyTime> busy = ImmutableList.builder();
             for (JsonNode event : result) {
                 if (!free(event)) {
-                    busy.add(time(event));
+                    busy.add(GoogleData.time(event));
                 }
             }
             return busy.build();
-        }
-    }
-
-    private static GoogleBusyTime time(JsonNode event)
-    {
-        String field = event.path("start").has("date") ? "date" : "dateTime";
-        return new GoogleBusyTime(required(event.path("start"), field), required(event.path("end"), field), field.equals("date"));
+        });
     }
 
     /** An event marked free, cancelled, or declined by the user, which does not take their time. */
@@ -276,82 +320,97 @@ public class DefaultGoogleWorkspace
         return false;
     }
 
-    @Override
-    public synchronized GoogleSnapshot.Status agentAccess(boolean enabled)
+    /**
+     * Runs connector calls for one account on its kept process, one at a time. A call Google refuses because the sign-in ended or a
+     * policy blocks the account marks the account, so Settings can say so; the next call that works clears the mark.
+     */
+    <T> T withAccount(String profile, Function<WorkspaceConnector.Session, T> action)
     {
-        save(connected().withAgentAccess(enabled));
-        return status();
-    }
-
-    @Override
-    public synchronized GoogleSnapshot.Status disconnect()
-    {
-        checkState(operation.isEmpty(), "Wait for the current Google operation to finish.");
-        cache.remove(profile);
-        accounts.remove(profile);
-        profile = accounts.keySet().stream().findFirst().orElse("");
-        saveAccounts();
-        error = Optional.empty();
-        // Removing account metadata never revokes the Google credential or changes a terminal login.
-        return status();
-    }
-
-    @Override
-    public synchronized GoogleSnapshot.Status cancel()
-    {
-        if (!operation.isEmpty()) {
-            cancelled = true;
-            operation = "Cancelling Google operation";
-            worker.ifPresent(Thread::interrupt);
+        Stored account;
+        synchronized (this) {
+            account = require(profile);
+            checkState(installStep == 0, "The Google connector is installing. Try again when it finishes.");
         }
-        return status();
-    }
-
-    private void verifyAccount(WorkspaceConnector.Session session, GoogleSnapshot expected)
-    {
-        JsonNode person = session.call("people_getMe", ImmutableMap.of());
-        checkState(expected.accountId().equals(required(person, "resourceName")), "The connector is signed into another Google account. Reconnect before refreshing.");
-    }
-
-    private GoogleSnapshot connected()
-    {
-        return snapshot().orElseThrow(() -> new IllegalStateException("Connect Google in Settings first."));
-    }
-
-    private GoogleSnapshot.Status start(String label, Runnable action)
-    {
-        checkState(operation.isEmpty(), "A Google operation is already running.");
-        operation = label;
-        error = Optional.empty();
-        cancelled = false;
-        executor.submit(() -> {
+        Live live = sessions.computeIfAbsent(profile, ignored -> new Live());
+        synchronized (live) {
             try {
-                synchronized (this) {
-                    worker = Optional.of(Thread.currentThread());
-                    checkState(!cancelled, "Google operation cancelled.");
+                if (live.session.isEmpty() || !live.session.get().alive()) {
+                    live.session.ifPresent(WorkspaceConnector.Session::close);
+                    live.session = Optional.empty();
+                    WorkspaceConnector.Session opened = connector.open(profile, false, () -> {
+                        // Reads never open the browser; a missing sign-in is an ended one.
+                        throw new GoogleCallException("sign-in", "Waiting for authentication");
+                    });
+                    live.session = Optional.of(opened);
+                    JsonNode person = opened.call("people_getMe", ImmutableMap.of());
+                    checkState(account.accountId().equals(required(person, "resourceName")),
+                            "The sign-in for %s now belongs to another Google account. Reconnect it in Settings.", account.email());
                 }
-                action.run();
+                T result = action.apply(live.session.get());
+                live.used = System.nanoTime();
+                synchronized (this) {
+                    troubles.remove(profile);
+                }
+                return result;
+            }
+            catch (GoogleCallException failure) {
+                live.session.ifPresent(WorkspaceConnector.Session::close);
+                live.session = Optional.empty();
+                throw marked(account, failure);
             }
             catch (RuntimeException failure) {
-                synchronized (this) {
-                    error = Optional.of(Optional.ofNullable(failure.getMessage()).orElse("Google operation failed. Please retry."));
-                }
+                live.session.ifPresent(WorkspaceConnector.Session::close);
+                live.session = Optional.empty();
+                throw failure;
             }
-            finally {
-                synchronized (this) {
-                    worker = Optional.empty();
-                    operation = "";
-                    cancelled = false;
+        }
+    }
+
+    private RuntimeException marked(Stored account, GoogleCallException failure)
+    {
+        String words = failure.google();
+        if (EXPIRED.matcher(words).find()) {
+            synchronized (this) {
+                troubles.put(account.profile(), new Trouble(GoogleAccount.State.EXPIRED, words));
+            }
+            return new IllegalStateException("The Google sign-in for " + account.email() + " ended. Reconnect it in Settings.");
+        }
+        if (REFUSED.matcher(words).find()) {
+            synchronized (this) {
+                troubles.put(account.profile(), new Trouble(GoogleAccount.State.BLOCKED, words));
+            }
+        }
+        return new IllegalStateException("Google: " + words);
+    }
+
+    synchronized Stored require(String profile)
+    {
+        checkArgument(profile != null && accounts.containsKey(profile), "That Google account is no longer signed in.");
+        return accounts.get(profile);
+    }
+
+    private void closeSession(String profile)
+    {
+        Live live = sessions.remove(profile);
+        if (live != null) {
+            synchronized (live) {
+                live.session.ifPresent(WorkspaceConnector.Session::close);
+                live.session = Optional.empty();
+            }
+        }
+    }
+
+    private void closeIdle()
+    {
+        long now = System.nanoTime();
+        sessions.values().forEach(live -> {
+            synchronized (live) {
+                if (live.session.isPresent() && now - live.used > IDLE.toNanos()) {
+                    live.session.get().close();
+                    live.session = Optional.empty();
                 }
             }
         });
-        return status();
-    }
-
-    private void save(GoogleSnapshot snapshot)
-    {
-        checkState(!cancelled, "Google operation cancelled.");
-        cache.put(profile, snapshot);
     }
 
     private void saveAccounts()
@@ -364,111 +423,15 @@ public class DefaultGoogleWorkspace
         }
     }
 
-    @Override
-    public synchronized GoogleSnapshot.Status archive(String selected, String messageId)
-    {
-        checkArgument(profile.equals(selected), "Select the account again before archiving.");
-        GoogleSnapshot before = connected();
-        checkArgument(before.mail().stream().anyMatch(mail -> mail.id().equals(messageId)), "Refresh and select a message first.");
-        return start("Archiving message", () -> {
-            try (var session = connector.open(selected, false)) {
-                verifyAccount(session, before);
-                session.call("gmail_modify", ImmutableMap.of("messageId", messageId, "removeLabelIds", ImmutableList.of("INBOX")));
-                synchronized (this) {
-                    GoogleSnapshot current = connected();
-                    List<GoogleSnapshot.Mail> kept = current.mail().stream().filter(mail -> !mail.id().equals(messageId)).collect(ImmutableList.toImmutableList());
-                    save(current.withMail(kept, current.query(), current.nextPageToken(), current.mailSavedAt()));
-                }
-            }
-        });
-    }
-
-    @Override
-    public List<String> replyRecipients(String selected, String messageId)
-    {
-        GoogleSnapshot before;
-        synchronized (this) {
-            checkArgument(profile.equals(selected), "Select the account again before replying.");
-            before = connected();
-            checkArgument(before.mail().stream().anyMatch(mail -> mail.id().equals(messageId)), "Refresh and select a message to reply to.");
-        }
-        try (var session = connector.open(selected, false)) {
-            verifyAccount(session, before);
-            List<String> recipients = readReplyRecipients(session, messageId);
-            synchronized (this) {
-                checkArgument(profile.equals(selected), "Select the account again before replying.");
-            }
-            return recipients;
-        }
-    }
-
-    private static List<String> readReplyRecipients(WorkspaceConnector.Session session, String messageId)
-    {
-        // The connector's full/metadata response omits Reply-To. Read raw headers only when preparing or sending a reply.
-        JsonNode detail;
-        try {
-            detail = session.call("gmail_get", ImmutableMap.of("messageId", messageId, "format", "raw"));
-        }
-        catch (RuntimeException failure) {
-            throw new IllegalStateException("Could not read the reply address. Open Gmail to reply.");
-        }
-        checkState(messageId.equals(required(detail, "id")), "Gmail returned a different message.");
-        JsonNode raw = detail.path("raw");
-        checkState(raw.isTextual() && !raw.asText().isBlank(), "Could not read the reply address. Open Gmail to reply.");
-        return GoogleMailHeaders.replyRecipients(raw.asText());
-    }
-
-    @Override
-    public synchronized GoogleSnapshot.Status send(String selected, String to, String subject, String body, String replyId)
-    {
-        checkArgument(profile.equals(selected), "Select the account again before sending.");
-        checkArgument(to != null && !to.isBlank() && to.length() <= 2000 && !to.contains("\r") && !to.contains("\n"), "Enter valid recipients.");
-        List<String> recipients = Arrays.stream(to.split(",", -1)).map(String::trim).collect(ImmutableList.toImmutableList());
-        checkArgument(recipients.stream().allMatch(value -> value.matches("[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+")), "Enter comma-separated email addresses.");
-        checkArgument(subject != null && subject.length() <= 1000 && !subject.contains("\r") && !subject.contains("\n"), "Enter a valid subject.");
-        checkArgument(body != null && !body.isBlank() && body.length() <= 100000, "Enter a message of up to 100,000 characters.");
-        checkArgument(replyId != null, "Invalid reply.");
-        GoogleSnapshot before = connected();
-        Optional<GoogleSnapshot.Mail> reply = before.mail().stream().filter(mail -> mail.id().equals(replyId)).findFirst();
-        checkArgument(replyId.isEmpty() || reply.isPresent(), "Refresh and select the message to reply to.");
-        return start("Sending message", () -> {
-            try (var session = connector.open(selected, false)) {
-                verifyAccount(session, before);
-                var args = ImmutableMap.<String, Object>builder().put("to", recipients).put("subject", subject).put("body", body).put("isHtml", false);
-                if (reply.isPresent()) {
-                    checkState(recipients.equals(readReplyRecipients(session, replyId)), "The reply address changed. Open the reply again before sending.");
-                    args.put("threadId", reply.orElseThrow().threadId());
-                    JsonNode draft = session.call("gmail_createDraft", args.buildOrThrow());
-                    required(session.call("gmail_sendDraft", ImmutableMap.of("draftId", required(draft, "id"))), "id");
-                }
-                else {
-                    required(session.call("gmail_send", args.buildOrThrow()), "id");
-                }
-            }
-            catch (RuntimeException failure) {
-                throw new IllegalStateException("Sending could not be confirmed. Check Sent mail and Drafts before retrying.");
-            }
-        });
-    }
-
     private static String required(JsonNode node, String field)
     {
-        String value = text(node, field);
-        checkState(!value.isBlank(), "Google returned incomplete data (%s).", field);
-        return value;
-    }
-
-    private static String text(JsonNode node, String field)
-    {
-        JsonNode value = node.path(field);
-        checkState(value.isMissingNode() || value.isNull() || value.isTextual(), "Google returned an invalid %s value.", field);
-        String text = value.asText("");
-        checkState(text.length() <= 1024 * 1024, "Google returned too much %s data.", field);
-        return text;
+        return GoogleData.required(node, field);
     }
 
     public void close()
     {
         executor.shutdownNow();
+        sweeper.shutdownNow();
+        sessions.keySet().forEach(this::closeSession);
     }
 }

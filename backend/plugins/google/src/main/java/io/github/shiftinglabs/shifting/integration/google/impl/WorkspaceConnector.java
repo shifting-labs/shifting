@@ -23,13 +23,16 @@ import io.github.shiftinglabs.shifting.core.process.Utf8LineBuffer;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
 import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -44,6 +47,7 @@ public class WorkspaceConnector
     private static final String REVISION = "089927ead01433f38c65c12cdcd2ed9a18165277";
     private static final Set<String> TOOLS = ImmutableSet.of("people_getMe", "gmail_search", "gmail_get", "calendar_list", "calendar_listEvents",
             "gmail_modify", "gmail_send", "gmail_createDraft", "gmail_sendDraft");
+    private static final int OUTPUT_LIMIT = 16 * 1024;
     private final ObjectMapper mapper;
     private final Path directory;
     private final String node;
@@ -64,17 +68,70 @@ public class WorkspaceConnector
         return Files.isRegularFile(directory.resolve("workspace-server/dist/index.js"));
     }
 
-    public void install()
+    /**
+     * Gets the extension when it is missing, installs its packages, and checks the build: the three steps that {@code step} is told
+     * of as each starts. Running it on an installed connector repairs its packages in place; accounts stay signed in.
+     */
+    public void install(IntConsumer step)
     {
+        step.accept(1);
         // Reuse the user's extension without replacing an existing checkout or changing its auto-update policy.
         if (!Files.isRegularFile(directory.resolve("gemini-extension.json"))) {
             run(ImmutableList.of(gemini, "extensions", "install", SOURCE, "--ref", REVISION, "--consent", "--skip-settings"),
                     Path.of(System.getProperty("user.home")), "Install Gemini CLI first, then retry installing the Google connector.");
         }
         checkState(Files.isRegularFile(directory.resolve("gemini-extension.json")), "The Google Workspace extension was not found after installation.");
+        step.accept(2);
         run(ImmutableList.of(npm, Files.isRegularFile(directory.resolve("package-lock.json")) ? "ci" : "install", "--no-audit", "--no-fund"),
                 directory, "Connector setup failed. Check Node.js, npm and your network, then retry.");
+        step.accept(3);
         checkState(installed(), "The Google connector did not finish building. Retry installation.");
+    }
+
+    /** Clears one account's sign-in on this Mac: its Keychain items and its encrypted-file fallback. Google keeps the grant. */
+    public void forget(String profile)
+    {
+        checkArgument(profile != null && profile.matches("[a-f0-9-]{36}"), "Invalid Google profile.");
+        String service = "io.github.shifting-labs.shifting.google." + profile;
+        // keytar keeps one item per stored key under the service; the security tool deletes one match a call.
+        for (int attempt = 0; attempt < 8; attempt++) {
+            try {
+                Process process = new ProcessBuilder("/usr/bin/security", "delete-generic-password", "-s", service)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+                if (!process.waitFor(10, TimeUnit.SECONDS) || process.exitValue() != 0) {
+                    process.destroyForcibly();
+                    break;
+                }
+            }
+            catch (IOException failure) {
+                break;
+            }
+            catch (InterruptedException failure) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        deleteTree(accountRoot(profile));
+    }
+
+    private static Path accountRoot(String profile)
+    {
+        return Path.of(System.getProperty("user.home"), "Library", "Application Support", "Shifting", "google-accounts", profile);
+    }
+
+    private static void deleteTree(Path root)
+    {
+        if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        try (Stream<Path> paths = Files.walk(root)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).collect(ImmutableList.toImmutableList())) {
+                Files.deleteIfExists(path);
+            }
+        }
+        catch (IOException failure) {
+            throw new IllegalStateException("Could not clear this account's sign-in files. Remove them from " + root + " and retry.");
+        }
     }
 
     // The upstream extension hard-codes one credential namespace. Isolate both Keychain and its encrypted-file fallback without editing the installation.
@@ -104,7 +161,7 @@ public class WorkspaceConnector
     public List<String> profileCommand(String profile)
     {
         checkArgument(profile != null && profile.matches("[a-f0-9-]{36}"), "Invalid Google profile.");
-        Path root = Path.of(System.getProperty("user.home"), "Library", "Application Support", "Shifting", "google-accounts", profile);
+        Path root = accountRoot(profile);
         return command(ImmutableList.of(node, "-e", PROFILE_BOOTSTRAP, directory.resolve("workspace-server/dist/index.js").toString(), root.toString(), profile),
                 System.getenv()).command();
     }
@@ -135,10 +192,37 @@ public class WorkspaceConnector
     {
         Process process = null;
         try {
-            process = command(command, System.getenv()).directory(cwd.toFile())
-                    .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            process = command(command, System.getenv()).directory(cwd.toFile()).redirectErrorStream(true).start();
             process.getOutputStream().close();
-            checkState(process.waitFor(10, TimeUnit.MINUTES) && process.exitValue() == 0, error);
+            Process started = process;
+            // The tail of the output is the reason shown when setup fails; the rest is dropped as it arrives.
+            StringBuilder tail = new StringBuilder();
+            Thread reader = Thread.ofVirtual().start(() -> {
+                try (var input = started.getInputStream()) {
+                    byte[] bytes = new byte[8192];
+                    int length;
+                    while ((length = input.read(bytes)) != -1) {
+                        synchronized (tail) {
+                            tail.append(new String(bytes, 0, length, UTF_8));
+                            if (tail.length() > OUTPUT_LIMIT) {
+                                tail.delete(0, tail.length() - OUTPUT_LIMIT);
+                            }
+                        }
+                    }
+                }
+                catch (IOException ignored) {
+                    // The exit code decides; a closed stream only ends the tail early.
+                }
+            });
+            boolean finished = process.waitFor(10, TimeUnit.MINUTES);
+            reader.join(Duration.ofSeconds(2));
+            if (!finished || process.exitValue() != 0) {
+                String output;
+                synchronized (tail) {
+                    output = tail.toString().strip();
+                }
+                throw new IllegalStateException(output.isEmpty() ? error : error + "\n" + output);
+            }
         }
         catch (IOException failure) {
             throw new IllegalStateException(error);
@@ -215,25 +299,39 @@ public class WorkspaceConnector
             }
         }
 
+        public boolean alive()
+        {
+            return process.isAlive();
+        }
+
         public JsonNode call(String tool, Map<String, Object> arguments)
         {
             checkArgument(TOOLS.contains(tool), "This Google tool is not available in Shifting.");
             JsonNode result = request("tools/call", ImmutableMap.of("name", tool, "arguments", arguments));
-            checkState(!result.path("isError").asBoolean(), "Google could not complete %s. Reconnect in Settings and check account permissions.", tool);
-            try {
-                for (JsonNode content : result.path("content")) {
-                    if (content.path("type").asText().equals("text")) {
-                        JsonNode data = mapper.readTree(content.path("text").asText());
-                        // Some upstream tools return errors as ordinary JSON text instead of MCP isError.
-                        checkState(data != null && !data.has("error"), "Google could not complete %s. Reconnect in Settings and check account permissions.", tool);
-                        return data;
-                    }
+            String text = "";
+            for (JsonNode content : result.path("content")) {
+                if (content.path("type").asText().equals("text")) {
+                    text = content.path("text").asText();
+                    break;
                 }
+            }
+            if (result.path("isError").asBoolean()) {
+                throw new GoogleCallException(tool, text);
+            }
+            JsonNode data;
+            try {
+                data = text.isEmpty() ? null : mapper.readTree(text);
             }
             catch (IOException failure) {
                 throw new IllegalStateException("The Google connector returned an unreadable result.");
             }
-            throw new IllegalStateException("The Google connector returned no data.");
+            checkState(data != null, "The Google connector returned no data.");
+            // Some upstream tools return errors as ordinary JSON text instead of MCP isError.
+            if (data.has("error")) {
+                JsonNode error = data.path("error");
+                throw new GoogleCallException(tool, error.isTextual() ? error.asText() : error.toString());
+            }
+            return data;
         }
 
         private JsonNode request(String method, Map<String, Object> params)

@@ -12,50 +12,23 @@
  * limitations under the License.
  */
 import type { IpcMain } from 'electron';
-import { GeminiSetup } from './main/geminiSetup';
-import { GeminiChat } from './main/geminiChat';
-import type { GoogleStatus } from './contracts';
-
-export { GeminiSetup } from './main/geminiSetup';
 
 export type GoogleMainHost = {
   ipc: Pick<IpcMain, 'handle'>;
-  home: string;
-  userData: string;
   backend: <T>(path: string, init?: RequestInit) => Promise<T>;
 };
 
-const jsonInit = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const profilePath = (profile: unknown) => {
+  if (typeof profile !== 'string' || !/^[a-f0-9-]{36}$/.test(profile)) throw new Error('Unknown Google account.');
+  return encodeURIComponent(profile);
+};
 
-export function registerGoogleIpc({ ipc, home, userData, backend }: GoogleMainHost): () => void {
-  const geminiSetup = new GeminiSetup(home);
-  ipc.handle('gemini:status', () => geminiSetup.status());
-  ipc.handle('gemini:save', async (_event, key: unknown) => { const status = await geminiSetup.save(key); googleChat.dispose(); return status; });
-  ipc.handle('gemini:remove', () => { googleChat.dispose(); return geminiSetup.remove(); });
-  const googleChat = new GeminiChat(userData, geminiSetup, profile =>
-    backend<string[]>('/api/google/chat-command', jsonInit('POST', { profile })));
-  ipc.handle('google-chat:status', (_event, profile: string) => googleChat.status(profile));
-  ipc.handle('google-chat:prompt', (_event, profile: string, input: unknown) => googleChat.prompt(profile, input));
-  ipc.handle('google-chat:approve', (_event, profile: string, id: string, option: string) => googleChat.approve(profile, id, option));
-  ipc.handle('google-chat:stop', (_event, profile: string) => googleChat.stop(profile));
-  ipc.handle('google-chat:clear', (_event, profile: string) => googleChat.clear(profile));
-  ipc.handle('google:accounts:add', () => backend('/api/google/accounts', jsonInit('POST', {})));
-  ipc.handle('google:account:select', (_event, profile: string) => backend('/api/google/account', jsonInit('PUT', { profile })));
-  ipc.handle('google:archive', (_event, profile: string, messageId: string) => backend('/api/google/archive', jsonInit('POST', { profile, messageId })));
-  ipc.handle('google:reply-recipients', (_event, profile: string, messageId: string) => backend('/api/google/reply-recipients', jsonInit('POST', { profile, messageId })));
-  ipc.handle('google:send', (_event, request: unknown) => backend('/api/google/send', jsonInit('POST', request)));
+export function registerGoogleIpc({ ipc, backend }: GoogleMainHost): void {
   ipc.handle('google:status', () => backend('/api/google'));
   ipc.handle('google:install', () => backend('/api/google/install', { method: 'POST' }));
-  ipc.handle('google:connect', () => backend('/api/google/connect', { method: 'POST' }));
-  ipc.handle('google:disconnect', async () => {
-    const status = await backend<GoogleStatus>('/api/google');
-    googleChat.clear(status.profile);
-    return backend('/api/google', { method: 'DELETE' });
-  });
-  ipc.handle('google:cancel', () => backend('/api/google/cancel', { method: 'POST' }));
-  ipc.handle('google:agent-access', (_event, enabled: boolean) => backend('/api/google/agent-access', jsonInit('PUT', { enabled })));
-  ipc.handle('google:mail', (_event, query: string, pageToken: string) => backend('/api/google/mail', jsonInit('POST', { query, pageToken })));
-  ipc.handle('google:calendar', (_event, calendarId: string, timeMin: string, timeMax: string) =>
-    backend('/api/google/calendar', jsonInit('POST', { calendarId, timeMin, timeMax })));
-  return () => googleChat.dispose();
+  ipc.handle('google:accounts:add', () => backend('/api/google/accounts', { method: 'POST' }));
+  ipc.handle('google:accounts:reconnect', (_event, profile: unknown) => backend(`/api/google/accounts/${profilePath(profile)}/reconnect`, { method: 'POST' }));
+  ipc.handle('google:accounts:remove', (_event, profile: unknown) => backend(`/api/google/accounts/${profilePath(profile)}`, { method: 'DELETE' }));
+  ipc.handle('google:sign-in:cancel', () => backend('/api/google/cancel', { method: 'POST' }));
+  ipc.handle('google:sign-in:dismiss', () => backend('/api/google/dismiss', { method: 'POST' }));
 }

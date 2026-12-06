@@ -11,57 +11,30 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { clock } from '@shifting/ui/displayText';
+export type GoogleAccountState = 'READY' | 'EXPIRED' | 'BLOCKED';
+/** `profile` is Shifting's id for the account's sign-in on this Mac; `problem` is Google's words when it is expired or blocked. */
+export type GoogleAccount = { profile: string; accountId: string; email: string; name: string; state: GoogleAccountState; problem: string | null };
+export type GoogleConnectorState = 'MISSING' | 'INSTALLING' | 'READY' | 'FAILED';
+/** `step` runs 1 to 3 while installing; `failure` is why the last install or repair failed, with the tool's own output. */
+export type GoogleConnector = { state: GoogleConnectorState; step: number; failure: string | null };
+/** A sign-in in progress, or how the last one ended. `profile` is the account signing in again, null for a new one. */
+export type GoogleSignIn = { profile: string | null; state: 'CHECKING' | 'WAITING' | 'REFUSED' | 'FAILED'; message: string | null };
+export type GoogleStatus = { connector: GoogleConnector; accounts: GoogleAccount[]; signIn: GoogleSignIn | null };
 
-export type GoogleMail = {
-  id: string; threadId: string; subject: string; from: string; to: string;
-  date: string; snippet: string; body: string; unread: boolean;
-};
-export type GoogleEvent = {
-  id: string; summary: string; description: string; start: string; end: string; allDay: boolean; url: string;
-};
-export type GoogleSnapshot = {
-  accountId: string; email: string; name: string; agentAccess: boolean;
-  mail: GoogleMail[]; query: string; nextPageToken: string; mailSavedAt: string;
-  calendars: { id: string; summary: string }[]; events: GoogleEvent[];
-  calendarId: string; timeMin: string; timeMax: string; calendarSavedAt: string;
-};
-export type GoogleAccount = { profile: string; accountId: string; email: string; name: string };
-export type GoogleStatus = { accounts: GoogleAccount[]; profile: string; installed: boolean; operation: string; error: string | null; snapshot: GoogleSnapshot | null };
-export type GeminiSetupStatus = { configured: boolean; installed: boolean };
 export type GoogleBridge = {
-  getGeminiSetupStatus: () => Promise<GeminiSetupStatus>;
-  saveGeminiSetupKey: (key: string) => Promise<GeminiSetupStatus>;
-  removeGeminiSetupKey: () => Promise<GeminiSetupStatus>;
-  getGoogleChat: (profile: string) => Promise<GoogleChatState>;
-  promptGoogleChat: (profile: string, text: string) => Promise<GoogleChatState>;
-  approveGoogleChat: (profile: string, id: string, option: string) => Promise<GoogleChatState>;
-  stopGoogleChat: (profile: string) => Promise<GoogleChatState>;
-  clearGoogleChat: (profile: string) => Promise<GoogleChatState>;
-  addGoogleAccount: () => Promise<GoogleStatus>;
-  selectGoogleAccount: (profile: string) => Promise<GoogleStatus>;
-  archiveGoogleMail: (profile: string, messageId: string) => Promise<GoogleStatus>;
-  getGoogleReplyRecipients: (profile: string, messageId: string) => Promise<string[]>;
-  sendGoogleMail: (request: GoogleSendRequest) => Promise<GoogleStatus>;
   getGoogleStatus: () => Promise<GoogleStatus>;
   installGoogleConnector: () => Promise<GoogleStatus>;
-  connectGoogle: () => Promise<GoogleStatus>;
-  disconnectGoogle: () => Promise<GoogleStatus>;
-  cancelGoogleOperation: () => Promise<GoogleStatus>;
-  setGoogleAgentAccess: (enabled: boolean) => Promise<GoogleStatus>;
-  refreshGoogleMail: (query: string, pageToken: string) => Promise<GoogleStatus>;
-  refreshGoogleCalendar: (calendarId: string, timeMin: string, timeMax: string) => Promise<GoogleStatus>;
-};
-
-export type GoogleSendRequest = { profile: string; to: string; subject: string; body: string; replyId: string };
-export type GoogleChatState = {
-  /** A `tool` entry names one Gmail or Calendar call Gemini made, in the order it happened. */
-  messages: { role: 'user' | 'assistant' | 'tool'; text: string }[];
-  busy: boolean; activity: string; error: string | null;
-  approval: { id: string; title: string; detail: string; options: { id: string; label: string }[] } | null;
+  addGoogleAccount: () => Promise<GoogleStatus>;
+  reconnectGoogleAccount: (profile: string) => Promise<GoogleStatus>;
+  removeGoogleAccount: (profile: string) => Promise<GoogleStatus>;
+  cancelGoogleSignIn: () => Promise<GoogleStatus>;
+  dismissGoogleSignIn: () => Promise<GoogleStatus>;
 };
 
 export const GOOGLE_CHANGED = 'shifting:google-changed';
+
+/** The install step's words, as the connector card shows them. */
+export const CONNECTOR_STEPS = ['Getting the connector', 'Installing packages', 'Checking the connector'];
 
 function trustedLink(raw: string, hosts: string[]): string | null {
   try {
@@ -75,34 +48,13 @@ export const googleLink = (raw: string) => trustedLink(raw, ['calendar.google.co
 /** Mail bodies are untrusted, so a link taken from one opens only when it is GitHub's own. */
 export const githubLink = (raw: string) => trustedLink(raw.replace(/^http:/i, 'https:'), ['github.com']);
 
-export function gmailLink(mail: GoogleMail, email: string): string {
-  return `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#all/${encodeURIComponent(mail.threadId || mail.id)}`;
-}
-
-export function agendaRange(date: string, days = 7): { timeMin: string; timeMax: string } {
-  const start = new Date(`${date}T00:00:00`);
-  const end = new Date(start);
-  end.setDate(end.getDate() + days);
-  return { timeMin: start.toISOString(), timeMax: end.toISOString() };
-}
-
 export function localDate(): string {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-const day = (value: Date) => value.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-
-export function eventTime(event: GoogleEvent): string {
-  // An all-day date has no time zone; noon keeps it on its own calendar day everywhere.
-  if (event.allDay) return `${day(new Date(`${event.start}T12:00:00`))} · All day`;
-  const start = new Date(event.start);
-  const end = new Date(event.end);
-  return `${day(start)} · ${clock(start)} – ${day(start) === day(end) ? '' : `${day(end)} · `}${clock(end)}`;
-}
-
 /** Use the same local clock as the 24-hour grid, including days with a daylight-saving change. */
-export function eventHours(event: Pick<GoogleEvent, 'start' | 'end'>, day: string): { start: number; end: number } {
+export function eventHours(event: { start: string; end: string }, day: string): { start: number; end: number } {
   const dayStart = new Date(`${day}T00:00:00`);
   const dayEnd = new Date(dayStart); dayEnd.setDate(dayEnd.getDate() + 1);
   const startDate = new Date(event.start); const endDate = new Date(event.end);
