@@ -19,7 +19,7 @@ import BrowserRail from './BrowserRail';
 import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
 import JiraScreen, { JiraTicketLayer } from './jira/JiraScreen';
-import { GmailScreen } from './integrations/google';
+import { GmailScreen, GoogleCalendarScreen } from './integrations/google';
 import { useGoogle } from '@shifting/google/renderer';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
 import HomePage from './home/HomePage';
@@ -89,7 +89,7 @@ function layerKey(layer: ZoomedReference): string {
 function pageFromRoute(hash: string): AppPage {
   if (hash === '#/jira' || hash.startsWith('#/jira?')) return 'jira';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
-  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail)$/.exec(hash);
+  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail|gcal)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
 
@@ -838,6 +838,7 @@ function AppContent() {
           {page === 'calendar' && <CalendarPage />}
           {page === 'jira' && <JiraScreen />}
           {page === 'gmail' && <GmailScreen />}
+          {page === 'gcal' && <GoogleCalendarScreen />}
           {page === 'teams' && <TeamsPage />}
           {page === 'pulls' && (
             <PullsScreen

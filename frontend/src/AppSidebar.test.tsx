@@ -116,7 +116,7 @@ describe('app sidebar', () => {
   it('lists Google Workspace and its pages only while a Google account is signed in', () => {
     expect(navLabels(app, 'Application navigation')).not.toContain('Google Workspace');
     const signedIn = render('gmail', null, { googleConnected: true });
-    expect(navLabels(signedIn, 'Application navigation')).toEqual(['Pull requests', 'Google Workspace', 'Gmail']);
+    expect(navLabels(signedIn, 'Application navigation')).toEqual(['Pull requests', 'Google Workspace', 'Gmail', 'Google Calendar']);
     expect(signedIn).toContain('aria-label="Gmail" aria-current="page"');
     expect(signedIn).toMatch(/aria-label="Google Workspace"[^>]*aria-expanded="true"|aria-expanded="true"[^>]*aria-label="Google Workspace"/);
   });

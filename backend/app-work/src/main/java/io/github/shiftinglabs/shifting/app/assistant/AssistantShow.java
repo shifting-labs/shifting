@@ -101,6 +101,7 @@ class AssistantShow
             .put("pulls", "Pull requests")
             .put("jira", "Jira")
             .put("gmail", "Gmail")
+            .put("gcal", "Google Calendar")
             .put("settings", "Settings")
             .put("settings/general", "Settings · General")
             .put("settings/appearance", "Settings · Appearance")

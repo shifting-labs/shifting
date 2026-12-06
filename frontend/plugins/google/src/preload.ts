@@ -31,5 +31,12 @@ export function createGoogleBridge(ipcRenderer: Pick<IpcRenderer, 'invoke'>): Go
     markGoogleMailUnread: (profile, messageId) => ipcRenderer.invoke('google:mail:unread', profile, messageId),
     openGoogleAttachment: (profile, messageId, attachmentId) => ipcRenderer.invoke('google:mail:attachment:open', profile, messageId, attachmentId),
     saveGoogleAttachment: (profile, messageId, attachmentId) => ipcRenderer.invoke('google:mail:attachment:save', profile, messageId, attachmentId),
+    listGoogleCalendars: profile => ipcRenderer.invoke('google:calendar:list', profile),
+    listGoogleEvents: (profile, calendarId, from, to) => ipcRenderer.invoke('google:calendar:events', profile, calendarId, from, to),
+    readGoogleEvent: (profile, calendarId, eventId) => ipcRenderer.invoke('google:calendar:event', profile, calendarId, eventId),
+    createGoogleEvent: (profile, draft) => ipcRenderer.invoke('google:calendar:create', profile, draft),
+    updateGoogleEvent: (profile, eventId, draft) => ipcRenderer.invoke('google:calendar:update', profile, eventId, draft),
+    deleteGoogleEvent: (profile, calendarId, eventId) => ipcRenderer.invoke('google:calendar:delete', profile, calendarId, eventId),
+    answerGoogleInvite: (profile, calendarId, eventId, reply) => ipcRenderer.invoke('google:calendar:reply', profile, calendarId, eventId, reply),
   };
 }

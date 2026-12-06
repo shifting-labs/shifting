@@ -22,20 +22,32 @@ export type GoogleSignIn = { profile: string | null; state: 'CHECKING' | 'WAITIN
 export type GoogleStatus = { connector: GoogleConnector; accounts: GoogleAccount[]; signIn: GoogleSignIn | null };
 
 export type GoogleMailAddress = { name: string; email: string };
-/** \`date\` is an ISO instant, or null when the mail's Date header could not be read. */
+/** `date` is an ISO instant, or null when the mail's Date header could not be read. */
 export type GoogleMailSummary = {
   id: string; threadId: string; from: GoogleMailAddress; subject: string; snippet: string; date: string | null;
   unread: boolean; starred: boolean; attachments: boolean;
 };
 export type GoogleMailPage = { mail: GoogleMailSummary[]; nextPageToken: string | null };
 export type GoogleAttachment = { id: string; name: string; type: string; size: number };
-/** \`html\` is the sender's own HTML, rendered only in a sandbox; \`quoted\` is the history the plain text cites, folded on screen. */
+/** `html` is the sender's own HTML, rendered only in a sandbox; `quoted` is the history the plain text cites, folded on screen. */
 export type GoogleMessage = {
   id: string; threadId: string; from: GoogleMailAddress; to: GoogleMailAddress[]; cc: GoogleMailAddress[]; replyTo: GoogleMailAddress[];
   subject: string; date: string | null; html: string | null; text: string; quoted: string; attachments: GoogleAttachment[]; starred: boolean;
 };
-/** \`inReplyTo\` keeps a reply in its thread; \`forwarding\` carries that message's attachments along. */
+/** `inReplyTo` keeps a reply in its thread; `forwarding` carries that message's attachments along. */
 export type GoogleOutgoingMail = { to: string[]; cc: string[]; subject: string; body: string; inReplyTo: string | null; forwarding: string | null };
+
+export type GoogleReply = 'NEEDS_ACTION' | 'ACCEPTED' | 'TENTATIVE' | 'DECLINED';
+/** `primary` is the account's own calendar. Google's calendar list carries no colours, so the app gives each one a Slate label colour. */
+export type GoogleCalendar = { id: string; name: string; primary: boolean };
+/** `start` and `end` are RFC 3339 times, or ISO dates for all-day events (end exclusive); `myReply` is null when the user is not a guest. */
+export type GoogleEvent = { id: string; calendarId: string; title: string; start: string; end: string; allDay: boolean; myReply: GoogleReply | null; mine: boolean };
+export type GoogleAttendee = { name: string; email: string; reply: GoogleReply; organizer: boolean; optional: boolean; self: boolean };
+export type GoogleEventDetail = {
+  event: GoogleEvent; place: string; video: string | null; organizer: GoogleMailAddress; attendees: GoogleAttendee[]; description: string; editable: boolean;
+  link: string | null;
+};
+export type GoogleEventDraft = { calendarId: string; title: string; start: string; end: string; allDay: boolean; attendees: string[]; description: string };
 
 export type GoogleBridge = {
   getGoogleStatus: () => Promise<GoogleStatus>;
@@ -55,6 +67,16 @@ export type GoogleBridge = {
   openGoogleAttachment: (profile: string, messageId: string, attachmentId: string) => Promise<void>;
   /** False when the user closes the save panel without saving. */
   saveGoogleAttachment: (profile: string, messageId: string, attachmentId: string) => Promise<boolean>;
+  listGoogleCalendars: (profile: string) => Promise<GoogleCalendar[]>;
+  listGoogleEvents: (profile: string, calendarId: string, from: string, to: string) => Promise<GoogleEvent[]>;
+  readGoogleEvent: (profile: string, calendarId: string, eventId: string) => Promise<GoogleEventDetail>;
+  /** Google emails the guests an invitation. */
+  createGoogleEvent: (profile: string, draft: GoogleEventDraft) => Promise<void>;
+  /** Google does not email the guests about the change. */
+  updateGoogleEvent: (profile: string, eventId: string, draft: GoogleEventDraft) => Promise<void>;
+  /** Google does not email the guests. */
+  deleteGoogleEvent: (profile: string, calendarId: string, eventId: string) => Promise<void>;
+  answerGoogleInvite: (profile: string, calendarId: string, eventId: string, reply: Exclude<GoogleReply, 'NEEDS_ACTION'>) => Promise<void>;
 };
 
 /** Files a mail attachment may open in their own app straight away; anything else is saved first, where macOS checks it. */

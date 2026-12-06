@@ -19,8 +19,8 @@ import { display, draftTitle, fullTime, type Draft } from './mailFormat';
 const EMAIL = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
 export type SendState = { state: 'editing' | 'review' | 'sending' } | { state: 'failed'; reason: string };
 
-/** People typed into To or Cc: an address becomes a chip on Enter, comma or leaving the field. */
-function People({ label, people, onChange }: { label: string; people: string[]; onChange: (people: string[]) => void }) {
+/** People typed into To, Cc or an event's guests: an address becomes a chip on Enter, comma or leaving the field. */
+export function People({ label, people, onChange }: { label: string; people: string[]; onChange: (people: string[]) => void }) {
   const [typed, setTyped] = useState('');
   const commit = () => {
     const added = typed.split(/[,;\s]+/).map(value => value.trim()).filter(Boolean);
@@ -38,7 +38,7 @@ function People({ label, people, onChange }: { label: string; people: string[]; 
         <span className="gw-cut">{person}</span>
         <button type="button" aria-label={`Remove ${person}`} onClick={() => onChange(people.filter(value => value !== person))}><X aria-hidden="true" /></button>
       </span>)}
-      <input aria-label={label === 'To' ? 'Add a recipient' : 'Add a Cc recipient'} value={typed} onChange={event => setTyped(event.target.value)} onKeyDown={key} onBlur={commit} />
+      <input aria-label={label === 'To' ? 'Add a recipient' : label === 'Cc' ? 'Add a Cc recipient' : `Add ${label.toLowerCase()}`} value={typed} onChange={event => setTyped(event.target.value)} onKeyDown={key} onBlur={commit} />
     </div>
   </div>;
 }

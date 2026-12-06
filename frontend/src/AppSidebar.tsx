@@ -13,7 +13,7 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  BookMarked, Bot, Calendar, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, GitBranch, Globe, History, House, KeyRound,
+  BookMarked, Bot, Calendar, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, GitBranch, Globe, History, House, KeyRound,
   Keyboard, LayoutDashboard, LayoutGrid, ListChecks, Mail, PanelLeft, ScrollText, Search, Settings, SquareCheck,
   Pin, Plug, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, Users,
 } from 'lucide-react';
@@ -87,7 +87,7 @@ export function WindowControls() {
 }
 
 /** `work` is All my work, which opens from Home and keeps Home marked in the sidebar. */
-export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'settings';
+export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'gcal' | 'settings';
 
 type NavItem = { page: AppPage; label: string; icon: ReactNode };
 
@@ -111,6 +111,7 @@ const saveGoogleOpen = (open: boolean) => { try { localStorage.setItem(GOOGLE_OP
 /** Google Workspace's pages, under its own entry while a Google account is signed in. */
 const GOOGLE_NAV_ITEMS: NavItem[] = [
   { page: 'gmail', label: 'Gmail', icon: <Mail size={16} strokeWidth={1.7} aria-hidden="true" /> },
+  { page: 'gcal', label: 'Google Calendar', icon: <CalendarDays size={16} strokeWidth={1.7} aria-hidden="true" /> },
 ];
 
 const WORKSPACE_TABS: Array<{ tab: WorkspaceTab; label: string; icon: ReactNode }> = [

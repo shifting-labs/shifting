@@ -12,9 +12,11 @@
  * limitations under the License.
  */
 import { createRoot, type Root } from 'react-dom/client';
-import { GOOGLE_CHANGED, type GoogleAccount, type GoogleMailPage, type GoogleMailSummary, type GoogleMessage, type GoogleOutgoingMail, type GoogleStatus }
-  from '@shifting/google/contracts';
-import { GmailScreen, GoogleSettings } from '../google';
+import {
+  GOOGLE_CHANGED, type GoogleAccount, type GoogleAttendee, type GoogleCalendar, type GoogleEvent, type GoogleEventDetail, type GoogleEventDraft, type GoogleMailPage,
+  type GoogleMailSummary, type GoogleMessage, type GoogleOutgoingMail, type GoogleStatus,
+} from '@shifting/google/contracts';
+import { GmailScreen, GoogleCalendarScreen, GoogleSettings } from '../google';
 import type { Bridge } from '../../types';
 import { assert, changeInput, element, settle, runScenarios, until } from '../../fixtures/harness';
 import '../../css/base.css';
@@ -134,6 +136,75 @@ const rowButton = (label: string) => {
 const frameDoc = async () => {
   await until(() => document.querySelector<HTMLIFrameElement>('.gw-html')?.contentDocument?.body?.textContent?.includes('Notes from today.') === true, 'The HTML mail renders');
   return element<HTMLIFrameElement>('.gw-html');
+};
+
+// Google Calendar: this week, Monday first, with overlaps on Thursday, an all-day event across the week and an invite.
+const monday = (() => { const date = new Date(); date.setHours(0, 0, 0, 0); date.setDate(date.getDate() - ((date.getDay() + 6) % 7)); return date; })();
+const dayOf = (offset: number) => { const date = new Date(monday); date.setDate(date.getDate() + offset); return date; };
+const isoOf = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const at = (offset: number, hour: number, minute = 0) => { const date = dayOf(offset); date.setHours(hour, minute); return date.toISOString(); };
+const timed = (id: string, calendarId: string, title: string, offset: number, from: [number, number], to: [number, number], extra: Partial<GoogleEvent> = {}): GoogleEvent =>
+  ({ id, calendarId, title, start: at(offset, ...from), end: at(offset, ...to), allDay: false, myReply: null, mine: true, ...extra });
+const CALENDARS: Record<string, GoogleCalendar[]> = {
+  [ONE]: [{ id: 'jamie@example.com', name: 'Jamie Lee', primary: true }, { id: 'releases@group.calendar.google.com', name: 'Releases', primary: false },
+    { id: 'team@group.calendar.google.com', name: 'Team owner/repo', primary: false }, { id: 'holidays@group.v.calendar.google.com', name: 'Holidays', primary: false }],
+  [TWO]: [{ id: 'jamie.lee@example.org', name: 'Jamie Lee', primary: true }],
+};
+const EVENTS: Record<string, GoogleEvent[]> = {
+  'jamie@example.com': [timed('focus', 'jamie@example.com', 'Focus: upgrade test', 1, [13, 0], [16, 0])],
+  'releases@group.calendar.google.com': [
+    { id: 'week', calendarId: 'releases@group.calendar.google.com', title: 'Release week', start: isoOf(dayOf(0)), end: isoOf(dayOf(5)), allDay: true, myReply: null, mine: true },
+    timed('gonogo', 'releases@group.calendar.google.com', 'Release go/no-go', 3, [10, 0], [10, 30], { myReply: 'ACCEPTED' }),
+    timed('sync', 'releases@group.calendar.google.com', 'Release sync', 3, [10, 15], [10, 45])],
+  'team@group.calendar.google.com': [timed('review', 'team@group.calendar.google.com', 'Design review', 3, [14, 0], [14, 45], { myReply: 'NEEDS_ACTION', mine: false })],
+  'holidays@group.v.calendar.google.com': [{ id: 'holiday', calendarId: 'holidays@group.v.calendar.google.com', title: 'A holiday', start: isoOf(dayOf(2)),
+    end: isoOf(dayOf(3)), allDay: true, myReply: null, mine: true }],
+  'jamie.lee@example.org': [timed('call', 'jamie.lee@example.org', 'Customer call: Northwind migration plan and the data export timeline', 3, [10, 0], [11, 0])],
+};
+const guest = (name: string, email: string, reply: GoogleAttendee['reply'], extra: Partial<GoogleAttendee> = {}): GoogleAttendee =>
+  ({ name, email, reply, organizer: false, optional: false, self: false, ...extra });
+const DETAILS: Record<string, GoogleEventDetail> = {
+  review: { event: EVENTS['team@group.calendar.google.com'][0], place: 'Room 4B, second floor, North building, by the kitchen (capacity 8)',
+    video: 'https://meet.google.com/abc-defg-hij', organizer: { name: 'Casey Nguyen', email: 'casey@example.com' }, description: 'We go through the onboarding mockups.',
+    editable: false, link: 'https://www.google.com/calendar/event?eid=review',
+    attendees: [guest('Casey Nguyen', 'casey@example.com', 'ACCEPTED', { organizer: true }), guest('Sam Ortiz', 'sam@example.com', 'ACCEPTED'),
+      guest('Riley Park', 'riley@example.com', 'DECLINED'), guest('Jamie Lee', 'jamie@example.com', 'NEEDS_ACTION', { self: true }),
+      guest('Alex Morgan', 'alex@example.com', 'ACCEPTED'), guest('', 'morgan@example.com', 'NEEDS_ACTION')] },
+  gonogo: { event: EVENTS['releases@group.calendar.google.com'][1], place: '', video: null, organizer: { name: 'Jamie Lee', email: 'jamie@example.com' },
+    description: 'Decide whether Thursday’s release ships.', editable: true, link: null,
+    attendees: [guest('Jamie Lee', 'jamie@example.com', 'ACCEPTED', { self: true, organizer: true }), guest('Riley Park', 'riley@example.com', 'ACCEPTED'),
+      guest('Sam Ortiz', 'sam@example.com', 'ACCEPTED'), guest('Alex Morgan', 'alex@example.com', 'ACCEPTED', { optional: true })] },
+};
+let created: GoogleEventDraft[];
+
+async function mountCalendar() {
+  root?.unmount();
+  document.body.innerHTML = '<div id="root" style="height:100vh"></div>';
+  status = ready([account(ONE, 'jamie@example.com'), account(TWO, 'jamie.lee@example.org')]);
+  calls = []; created = [];
+  const bridge: Partial<Bridge> = {
+    getGoogleStatus: async () => structuredClone(status),
+    listGoogleCalendars: async profile => structuredClone(CALENDARS[profile] ?? []),
+    listGoogleEvents: async (_profile, calendarId) => structuredClone(EVENTS[calendarId] ?? []),
+    readGoogleEvent: async (_profile, _calendarId, eventId) => structuredClone(DETAILS[eventId]),
+    answerGoogleInvite: async (_profile, _calendarId, eventId, reply) => { calls.push(`answer ${eventId} ${reply}`); },
+    deleteGoogleEvent: async (_profile, _calendarId, eventId) => { calls.push(`delete ${eventId}`); },
+    createGoogleEvent: async (_profile, draft) => { created.push(draft); },
+    updateGoogleEvent: async (_profile, eventId) => { calls.push(`update ${eventId}`); },
+    openExternal: async url => { calls.push(`external ${url}`); },
+  };
+  window.bridge = bridge as Bridge;
+  const host = document.getElementById('root');
+  assert(host !== null, 'Fixture root exists');
+  root = createRoot(host);
+  root.render(<GoogleCalendarScreen />);
+  await settle(); await settle(); await settle(); await settle();
+}
+
+const eventButton = (title: string) => {
+  const found = [...document.querySelectorAll<HTMLButtonElement>('.gw-ev, .gw-allday')].find(item => item.textContent?.startsWith(title));
+  assert(found !== undefined, `Missing event ${title}`);
+  return found;
 };
 
 export async function run() {
@@ -258,6 +329,61 @@ export async function run() {
       other.click();
       await settle(); await settle();
       assert(searches.at(-1)?.startsWith('2 is:starred'), 'The other account reads its own mail');
+    },
+    async 'draws a busy week with overlaps, a week-long all-day event and an invite'() {
+      await mountCalendar();
+      assert(document.querySelectorAll('.gw-cal-day').length === 7 && document.querySelector('.gw-cal-day .gw-muted')?.textContent === 'Mon', 'The week runs Monday to Sunday');
+      const week = eventButton('Release week');
+      assert(week.style.gridColumn === '2 / 7', `An all-day event spans its days: ${week.style.gridColumn}`);
+      const overlap = ['Release go/no-go', 'Release sync', 'Customer call'].map(title => eventButton(title).style.width);
+      assert(overlap.every(width => width.includes('33.3')), `Three overlapping events sit side by side: ${overlap.join(', ')}`);
+      assert(eventButton('Design review').classList.contains('is-invite'), 'An invite waiting for my reply is drawn apart');
+      assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'A long title never scrolls sideways');
+      const holidays = [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(item => item.textContent === 'Holidays');
+      assert(holidays?.getAttribute('aria-checked') === 'true' && text().includes('A holiday'), 'Every calendar starts shown');
+      holidays.click(); await settle();
+      assert(holidays.getAttribute('aria-checked') === 'false' && !text().includes('A holiday'), 'Hiding a calendar hides its events');
+      button('Day').click(); await settle(); await settle();
+      button('Next day').click(); await settle(); await settle();
+      assert(document.querySelectorAll('.gw-cal-day').length === 1, 'Day shows one day');
+    },
+    async 'answers an invite only after reviewing the reply'() {
+      await mountCalendar();
+      eventButton('Design review').click(); await settle(); await settle();
+      assert(text().includes('6 guests') && text().includes('Room 4B') && text().includes('Join the video call'), 'An invite shows its guests, place and call');
+      assert(document.querySelector('[title="3 yes, 1 no, 2 waiting"]') !== null, 'Replies are counts with the sentence on hover');
+      assert(!text().includes('Edit event') && document.querySelector('[aria-label="Delete event"]') === null, 'Another person’s event cannot be changed');
+      button('2 more').click(); await settle();
+      assert(text().includes('morgan@example.com'), 'The rest of the guests open in place');
+      button('Yes').click(); await settle();
+      assert(text().includes('Reply Yes to Design review') && text().includes('Casey Nguyen sees your reply.'), 'The reply is reviewed first');
+      assert(calls.length === 0, 'Nothing is sent before Send reply');
+      button('Send reply').click(); await settle(); await settle();
+      assert(calls.includes('answer review ACCEPTED'), 'Send reply answers the invite');
+    },
+    async 'deletes my own event after review and tells whether guests hear of it'() {
+      await mountCalendar();
+      eventButton('Release go/no-go').click(); await settle(); await settle();
+      button('Delete event').click(); await settle();
+      assert(text().includes('Delete Release go/no-go?') && text().includes("Google doesn't email your 3 guests about it."), 'Delete is reviewed and says guests are not emailed');
+      assert(calls.length === 0, 'Nothing is deleted before the confirm');
+      button('Yes, delete event').click(); await settle(); await settle();
+      assert(calls.includes('delete gonogo'), 'Yes, delete event deletes it');
+    },
+    async 'creates an event after reviewing who gets invited'() {
+      await mountCalendar();
+      button('New event').click(); await settle();
+      assert(button('Review').disabled, 'An event needs a title');
+      changeInput(element<HTMLInputElement>('.gw-dialog input[aria-label="Title"]'), 'Design review: onboarding flow'); await settle();
+      const guests = element<HTMLInputElement>('input[aria-label="Add guests"]');
+      changeInput(guests, 'riley@example.com'); await settle();
+      guests.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
+      button('Review').click(); await settle();
+      assert(text().includes('Review the new event') && text().includes('riley@example.com gets an invitation email'), 'Review says who is invited');
+      assert(created.length === 0, 'Nothing is saved before Save');
+      button('Save and invite').click(); await settle(); await settle();
+      assert(created.at(0)?.title === 'Design review: onboarding flow' && created.at(0)?.attendees.join() === 'riley@example.com', 'Save creates the event');
+      assert(document.querySelector('.gw-dialog') === null, 'The dialog closes once saved');
     },
     async 'confirms before removing an account and removes only that one'() {
       await mount(ready([account(ONE, 'jamie@example.com'), account(TWO, 'jamie.lee@example.org')]));

@@ -65,3 +65,13 @@ it('opens only attachments the backend saved in its own folder', async () => {
   writeFileSync(outside, '%PDF');
   expect(() => attachmentFile(outside, temporary)).toThrow('Shifting refused a file outside its attachment folder.');
 });
+
+it('sends calendar ids as parameters and refuses ones with spaces', async () => {
+  const { handlers, backend } = desktop();
+  await handlers.get('google:calendar:events')?.({}, PROFILE, 'en.usa#holiday@group.v.calendar.google.com', '2026-12-07T00:00:00.000Z', '2026-12-14T00:00:00.000Z');
+  expect(backend).toHaveBeenLastCalledWith(`/api/google/accounts/${PROFILE}/events?calendarId=en.usa%23holiday%40group.v.calendar.google.com`
+    + '&from=2026-12-07T00%3A00%3A00.000Z&to=2026-12-14T00%3A00%3A00.000Z');
+  expect(() => handlers.get('google:calendar:delete')?.({}, PROFILE, 'a b', 'e1')).toThrow('Unknown calendar.');
+  await handlers.get('google:calendar:reply')?.({}, PROFILE, 'primary', 'e1', 'ACCEPTED');
+  expect(backend).toHaveBeenLastCalledWith(`/api/google/accounts/${PROFILE}/events/e1/reply?calendarId=primary`, expect.objectContaining({ method: 'POST', body: '{"reply":"ACCEPTED"}' }));
+});

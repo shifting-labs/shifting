@@ -199,3 +199,90 @@
 .gw-sendfail { display: flex; align-items: flex-start; gap: 12px; }
 .gw-stack-2 { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .gw-sub { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+
+/* Google Calendar: days across, hours down; a calendar's own colour on its events. */
+.gw-range { flex: 1 1 140px; margin-left: 4px; font-size: 14px; line-height: 20px; font-weight: 400; }
+.gw-cal-error { margin: 0 20px 8px; }
+.gw-cals { display: flex; flex: 0 0 208px; flex-direction: column; gap: 14px; padding: 14px 12px; overflow-y: auto; border-right: 1px solid var(--border); }
+.gw-cal-account { display: flex; flex-direction: column; gap: 2px; }
+.gw-cal-owner { padding: 0 6px 4px; }
+.gw-cal-toggle { min-height: 30px; padding: 0 6px; }
+.gw-sw { width: 12px; height: 12px; flex: none; border-radius: 4px; background: var(--c); }
+.gw-sw.is-off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+.gw-cal-body { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; }
+.gw-cal-row { display: grid; grid-template-columns: 52px repeat(var(--cols), minmax(0, 1fr)); }
+.gw-cal-days { border-bottom: 1px solid var(--border); }
+.gw-cal-day { display: flex; align-items: center; justify-content: center; gap: 6px; height: 44px; border-left: 1px solid var(--border); }
+.gw-cal-date { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 4px; border-radius: 9999px; }
+.gw-cal-date.is-today { background: var(--primary); color: var(--primary-foreground); }
+.gw-cal-allday { grid-auto-rows: 22px; gap: 2px 0; min-height: 28px; padding: 3px 0; border-bottom: 1px solid var(--border); }
+.gw-cal-allday-label { grid-row: 1; grid-column: 1; padding: 3px 6px 0 0; text-align: right; }
+.gw-allday { overflow: hidden; margin: 0 3px; padding: 2px 6px; border: 1px solid color-mix(in oklab, var(--c) 45%, transparent); border-radius: 6px;
+  background: color-mix(in oklab, var(--c) 18%, var(--background)); color: var(--foreground); font-size: 12px; line-height: 16px; text-align: left; white-space: nowrap;
+  text-overflow: ellipsis; cursor: pointer; }
+.gw-cal-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
+.gw-cal-hour { height: 48px; padding-right: 8px; text-align: right; transform: translateY(-8px); }
+.gw-cal-column { position: relative; border-left: 1px solid var(--border); }
+.gw-hourline { height: 48px; border-top: 1px solid var(--border); }
+.gw-hourline:first-child { border-top: 0; }
+.gw-now { position: absolute; right: 0; left: -4px; z-index: 1; height: 2px; background: var(--destructive); pointer-events: none; }
+.gw-now::before { content: ''; position: absolute; top: -3px; left: 0; width: 8px; height: 8px; border-radius: 9999px; background: var(--destructive); }
+.gw-ev { position: absolute; display: flex; flex-direction: column; overflow: hidden; padding: 3px 6px; border: 1px solid color-mix(in oklab, var(--c) 45%, transparent);
+  border-radius: 6px; background: color-mix(in oklab, var(--c) 18%, var(--background)); color: var(--foreground); font-size: 12px; line-height: 16px; text-align: left; cursor: pointer; }
+.gw-ev.is-invite { border-style: dashed; background: var(--background); }
+.gw-ev.is-declined { opacity: 0.55; text-decoration: line-through; }
+.gw-ev.is-on, .gw-allday.is-on { box-shadow: 0 0 0 2px var(--ring); }
+.gw-ev:focus-visible, .gw-allday:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.gw-cal-nothing { position: absolute; top: 96px; right: 0; left: 52px; text-align: center; }
+.gw-pop { position: absolute; z-index: 5; display: flex; flex-direction: column; width: 380px; max-width: calc(100% - 32px); max-height: calc(100% - 24px); overflow-y: auto;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-lg); }
+.gw-pop-head { display: flex; align-items: center; gap: 2px; padding: 8px 8px 0 16px; }
+.gw-pop-head .gw-sw { margin-right: 6px; }
+.gw-pop-body { display: flex; flex-direction: column; gap: 12px; padding: 4px 18px 16px; }
+.gw-pop-body h3 { font-size: 18px; line-height: 26px; font-weight: 500; overflow-wrap: anywhere; }
+.gw-prow { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 12px; }
+.gw-prow > svg { width: 16px; height: 16px; margin-top: 2px; color: var(--muted-foreground); }
+.gw-block { display: block; }
+.gw-guests { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.gw-tally { display: inline-flex; gap: 8px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.gw-tally > span { display: inline-flex; align-items: center; gap: 2px; }
+.gw-tally svg { width: 12px; height: 12px; }
+.gw-people-list { display: flex; flex-direction: column; gap: 6px; }
+.gw-people-list .gw-line { gap: 10px; }
+.gw-badged { position: relative; flex: none; }
+.gw-reply { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 14px; height: 14px; border: 2px solid var(--popover); border-radius: 9999px;
+  background: var(--draft); color: #fff; }
+.gw-reply svg { width: 8px; height: 8px; stroke-width: 3.5; }
+.gw-reply.is-accepted { background: var(--success-text); }
+.gw-reply.is-declined { background: var(--destructive); }
+.gw-desc { display: block; color: var(--muted-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
+.gw-desc.is-folded { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.gw-pop-error { margin: 0 18px 8px; }
+.gw-pop-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.gw-pop-foot.gw-end { justify-content: flex-end; }
+.gw-pop-review { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px 16px; }
+.gw-pop-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.gw-top { align-items: flex-start; gap: 12px; }
+.gw-picked { border-color: var(--foreground); background: var(--accent); }
+.gw-ask { padding: 0 8px; color: var(--foreground); }
+.gw-scrim { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 24px; background: var(--scrim, rgb(0 0 0 / 0.5)); }
+.gw-dialog { display: flex; flex-direction: column; width: 520px; max-width: 100%; max-height: 100%; overflow-y: auto; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--background); box-shadow: var(--shadow-lg); }
+.gw-dialog-head { display: flex; align-items: center; gap: 8px; padding: 16px 16px 4px 20px; }
+.gw-dialog-head h3 { flex: 1; font-size: 18px; line-height: 26px; font-weight: 600; }
+.gw-dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 12px 20px 20px; }
+.gw-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
+.gw-label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; line-height: 16px; }
+.gw-label > span { font-size: 14px; line-height: 20px; }
+.gw-input { height: 36px; min-width: 0; padding: 0 12px; border: 1px solid var(--input); border-radius: 8px;
+  background: light-dark(transparent, color-mix(in oklab, var(--input) 30%, transparent)); color: var(--foreground); box-shadow: var(--shadow-xs); font: inherit; font-size: 14px; }
+.gw-input:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+.gw-when { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.gw-time { width: 104px; }
+.gw-check { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 4px; }
+.gw-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.gw-dialog .gw-field { flex-direction: column; align-items: stretch; gap: 6px; padding: 0; border: 0; }
+.gw-dialog .gw-people { min-height: 36px; padding: 3px 8px 3px 4px; border: 1px solid var(--input); border-radius: 8px; box-shadow: var(--shadow-xs); }
+.gw-dialog .gw-people:focus-within { border-color: var(--ring); }
+.gw-dialog .gw-flabel { width: auto; color: var(--foreground); }
+.gw-strong { font-weight: 500; }

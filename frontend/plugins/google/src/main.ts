@@ -73,6 +73,23 @@ export function registerGoogleIpc({ ipc, backend, temporary, openPath, saveCopy 
     const failure = await openPath(file);
     if (failure) throw new Error(failure);
   });
+  const account = (profile: unknown, rest: string) => `/api/google/accounts/${profilePath(profile)}${rest}`;
+  const calendar = (calendarId: unknown) => {
+    if (typeof calendarId !== 'string' || !/^[^\s\p{Cc}]{1,1000}$/u.test(calendarId)) throw new Error('Unknown calendar.');
+    return encodeURIComponent(calendarId);
+  };
+  const time = (value: unknown) => { if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new Error('Invalid time.'); return encodeURIComponent(value); };
+  ipc.handle('google:calendar:list', (_event, profile: unknown) => backend(account(profile, '/calendars')));
+  ipc.handle('google:calendar:events', (_event, profile: unknown, calendarId: unknown, from: unknown, to: unknown) =>
+    backend(account(profile, `/events?calendarId=${calendar(calendarId)}&from=${time(from)}&to=${time(to)}`)));
+  ipc.handle('google:calendar:event', (_event, profile: unknown, calendarId: unknown, eventId: unknown) =>
+    backend(account(profile, `/events/${idPath(eventId)}?calendarId=${calendar(calendarId)}`)));
+  ipc.handle('google:calendar:create', (_event, profile: unknown, draft: unknown) => backend(account(profile, '/events'), json('POST', draft)));
+  ipc.handle('google:calendar:update', (_event, profile: unknown, eventId: unknown, draft: unknown) => backend(account(profile, `/events/${idPath(eventId)}`), json('PUT', draft)));
+  ipc.handle('google:calendar:delete', (_event, profile: unknown, calendarId: unknown, eventId: unknown) =>
+    backend(account(profile, `/events/${idPath(eventId)}?calendarId=${calendar(calendarId)}`), { method: 'DELETE' }));
+  ipc.handle('google:calendar:reply', (_event, profile: unknown, calendarId: unknown, eventId: unknown, reply: unknown) =>
+    backend(account(profile, `/events/${idPath(eventId)}/reply?calendarId=${calendar(calendarId)}`), json('POST', { reply })));
   ipc.handle('google:mail:attachment:save', async (_event, profile: unknown, messageId: unknown, attachmentId: unknown) =>
     saveCopy(await download(profile, messageId, attachmentId)));
 }
