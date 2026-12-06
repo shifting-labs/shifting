@@ -17,6 +17,7 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ListMultimap;
+import com.google.common.collect.Maps;
 import com.google.common.collect.Multimaps;
 import io.github.shiftinglabs.codej.Agent;
 import io.github.shiftinglabs.codej.Limits;
@@ -32,6 +33,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
@@ -46,6 +48,8 @@ public class ProviderUsageService
     private static final String API_KEY_PREFIX = "api-key-";
     // A weekly limit's whole span plus a day, so its chart can always start at the beginning.
     private static final Duration KEEP_READINGS = Duration.ofDays(8);
+    // Enough for a chart's line, and it keeps a phone's copy of every account's limits small.
+    private static final int MAX_READINGS = 96;
 
     private final LaneAgents lanes;
     private final ClaudeAccounts claudeAccounts;
@@ -132,7 +136,7 @@ public class ProviderUsageService
         ListMultimap<String, UsageReading> past = Multimaps.index(readings.forAccount(accountId, now.minus(KEEP_READINGS)), UsageReading::windowId);
         List<Window> windows = quota.windows().stream()
                 .map(window -> new Window(window.id(), window.label(), window.usedPercent(), window.startsAt(), window.resetsAt(), window.amount(),
-                        window.startsAt().map(start -> since(past.get(window.id()), start)).orElse(ImmutableList.of())))
+                        window.startsAt().map(start -> since(past.get(window.id()), start, window.resetsAt().orElse(now))).orElse(ImmutableList.of())))
                 .collect(toImmutableList());
         return new Usage(accountId, quota.plan(), windows, ImmutableList.of(), now, message);
     }
@@ -143,12 +147,16 @@ public class ProviderUsageService
         return new Usage(accountId, Optional.empty(), ImmutableList.of(), balance.amounts(), clock.instant(), balance.message());
     }
 
-    private static List<Reading> since(List<UsageReading> readings, Instant start)
+    /** The readings since the span began, at most one in each of {@link #MAX_READINGS} equal slots of it: the newest one. */
+    private static List<Reading> since(List<UsageReading> readings, Instant start, Instant end)
     {
-        return readings.stream()
+        long span = Math.max(1, Duration.between(start, end).toMillis());
+        Map<Long, Reading> slots = Maps.newLinkedHashMap();
+        readings.stream()
                 .filter(reading -> !reading.readAt().isBefore(start))
-                .map(reading -> new Reading(reading.readAt(), reading.usedPercent()))
-                .collect(toImmutableList());
+                .forEach(reading -> slots.put(Math.min(MAX_READINGS - 1, Duration.between(start, reading.readAt()).toMillis() * MAX_READINGS / span),
+                        new Reading(reading.readAt(), reading.usedPercent())));
+        return ImmutableList.copyOf(slots.values());
     }
 
     private Usage unavailable(String accountId)

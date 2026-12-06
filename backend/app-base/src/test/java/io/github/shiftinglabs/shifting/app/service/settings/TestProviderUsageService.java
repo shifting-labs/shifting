@@ -33,6 +33,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -194,6 +195,33 @@ class TestProviderUsageService
         // Without a start there is no span to place readings on, though they are still kept.
         assertThat(usage.windows().get(1).readings()).isEmpty();
         assertThat(readings.forAccount("codex", start.minusSeconds(86_400))).hasSize(5);
+    }
+
+    @Test
+    void thinsALimitsReadingsToOnePerSlotOfItsSpan()
+    {
+        Instant start = Instant.parse("2026-12-06T00:00:00Z");
+        Instant reset = start.plusSeconds(96 * 60);
+        MemoryReadings readings = new MemoryReadings();
+        // Two readings a minute for the first hour: 120 of them over 60 one-minute slots.
+        readings.save(IntStream.range(0, 120).mapToObj(index -> new UsageReading("codex", "five_hour", index / 4.0, start.plusSeconds(index * 30L)))
+                .collect(toImmutableList()), start.minusSeconds(86_400));
+        LaneAgents lanes = mock(LaneAgents.class);
+        ClaudeAccounts accounts = mock(ClaudeAccounts.class);
+        when(accounts.list()).thenReturn(ImmutableList.of());
+        Agent codex = mock(Agent.class);
+        when(lanes.require(AgentLaneId.CODEX_CLI)).thenReturn(codex);
+        when(codex.limits()).thenReturn(new Limits(Optional.empty(), ImmutableList.of(
+                new Limits.Window("five_hour", "5-hour", 30, Optional.of(start), Optional.of(reset), Optional.empty())), Optional.empty()));
+        Instant now = start.plusSeconds(3_600);
+
+        List<ProviderUsageService.Reading> kept = new ProviderUsageService(lanes, accounts, mock(CodexAccounts.class), mock(ModelApiKeyStore.class), readings,
+                Clock.fixed(now, ZoneOffset.UTC)).usage("codex").windows().get(0).readings();
+
+        // One per minute-long slot, the newest in each; the read just made fills the slot at the hour.
+        assertThat(kept).hasSize(61);
+        assertThat(kept.get(0)).isEqualTo(new ProviderUsageService.Reading(start.plusSeconds(30), 0.25));
+        assertThat(kept.get(60)).isEqualTo(new ProviderUsageService.Reading(now, 30));
     }
 
     @Test
