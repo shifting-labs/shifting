@@ -29,6 +29,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.OpenT
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.stereotype.Service;
 
@@ -57,7 +58,8 @@ import static java.util.stream.Collectors.groupingBy;
 
 /**
  * The open tasks a Mac's snapshot leaves out, idle since their last turn, a page at a time; search covers every one of them before paging.
- * Reads stored rows and each task's latest turn only, never a log or a provider.
+ * A review's task counts while its review is open, as the phone still writes to it. Reads stored rows and each task's latest turn only,
+ * never a log or a provider.
  */
 @Service
 public class CompanionOpenTaskReader
@@ -67,17 +69,19 @@ public class CompanionOpenTaskReader
     private final AgentTurnStore turns;
     private final RunningTaskReader snapshot;
     private final TaskPullRequestOwnership ownership;
+    private final AgentReviewStore reviews;
     private final ObjectMapper mapper;
     private final Clock clock;
 
     public CompanionOpenTaskReader(WorkspaceStore workspaces, AgentTaskStore tasks, AgentTurnStore turns, RunningTaskReader snapshot, TaskPullRequestOwnership ownership,
-            ObjectMapper mapper, Clock clock)
+            AgentReviewStore reviews, ObjectMapper mapper, Clock clock)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.snapshot = requireNonNull(snapshot, "snapshot is null");
         this.ownership = requireNonNull(ownership, "ownership is null");
+        this.reviews = requireNonNull(reviews, "reviews is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -94,8 +98,9 @@ public class CompanionOpenTaskReader
         // The snapshot carries running, waiting and recently finished tasks; the phone shows those from it.
         Set<String> shown = snapshot.current().stream().map(RunningTask::id).collect(toImmutableSet());
         List<AgentTask> open = tasks.listLive().stream()
-                .filter(task -> task.interactive() && task.archivedAt().isEmpty() && !shown.contains(task.id().toString()))
+                .filter(task -> task.archivedAt().isEmpty() && !shown.contains(task.id().toString()))
                 .filter(task -> task.workspaceId().filter(repositories::containsKey).isPresent())
+                .filter(task -> task.interactive() || CompanionTaskInput.openReview(reviews, task).isPresent())
                 .filter(task -> words.stream().allMatch((task.title() + " " + repositories.get(task.workspaceId().orElseThrow())).toLowerCase(Locale.ROOT)::contains))
                 .collect(toImmutableList());
         Map<TaskId, AgentTurn> latest = open.isEmpty() ? ImmutableMap.of() : turns.findLatest(open.stream().map(AgentTask::id).collect(toImmutableSet()));

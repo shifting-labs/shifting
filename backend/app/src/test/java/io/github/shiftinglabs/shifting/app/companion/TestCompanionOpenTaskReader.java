@@ -39,6 +39,8 @@ import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.review.AgentReview;
+import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.Test;
 
@@ -49,6 +51,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -73,7 +76,8 @@ class TestCompanionOpenTaskReader
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final RunningTaskReader snapshot = mock(RunningTaskReader.class);
     private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
-    private final CompanionOpenTaskReader reader = new CompanionOpenTaskReader(workspaces, tasks, turns, snapshot, ownership, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final AgentReviewStore reviews = mock(AgentReviewStore.class);
+    private final CompanionOpenTaskReader reader = new CompanionOpenTaskReader(workspaces, tasks, turns, snapshot, ownership, reviews, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void pagesOnlyTheOpenTasksTheSnapshotLeavesOutNewestFirst()
@@ -106,6 +110,23 @@ class TestCompanionOpenTaskReader
         var second = reader.openTasks(2, 20, Optional.empty());
         assertThat(second.hasNext()).isFalse();
         assertThat(second.tasks()).extracting(CompanionReadContract.OpenTask::title).containsExactly("Open 20", "Open 21", "Open 22", "Open 23", "Open 24");
+    }
+
+    @Test
+    void listsAReviewsTaskWhileItsReviewIsOpen()
+    {
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace("app", RepoRef.of("owner", "repo"))));
+        AgentTask open = task("app", false, "Review owner/repo#62", 1);
+        AgentTask closed = task("app", false, "Review owner/repo#63", 2);
+        AgentTask unreviewed = task("app", false, "A cherry-pick's task", 3);
+        when(tasks.listLive()).thenReturn(ImmutableList.of(open, closed, unreviewed));
+        when(reviews.findReviewByTask(open.id().toString())).thenReturn(Optional.of(review(open)));
+        when(reviews.findReviewByTask(closed.id().toString())).thenReturn(Optional.of(review(closed).closed(NOW)));
+        when(snapshot.current()).thenReturn(ImmutableList.of());
+        when(turns.findLatest(anySet())).thenReturn(ImmutableMap.of());
+        when(ownership.linkedPullRequests(anyString(), anyList())).thenReturn(ImmutableMap.of());
+
+        assertThat(reader.openTasks(1, 20, Optional.empty()).tasks()).extracting(CompanionReadContract.OpenTask::taskId).containsExactly(open.id().toString());
     }
 
     @Test
@@ -165,6 +186,12 @@ class TestCompanionOpenTaskReader
     {
         return created(TaskId.random(), Optional.of(workspace), interactive, title, AgentLaneId.CODEX_CLI, RepositoryIdentity.valueOf("owner/repo"), Path.of("/tmp/repo"),
                 AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW.minus(Duration.ofDays(daysAgo)));
+    }
+
+    private static AgentReview review(AgentTask task)
+    {
+        return new AgentReview("review-" + task.id(), "app", "owner/repo", OptionalInt.of(62), OptionalLong.empty(), task.id().toString(), Optional.empty(),
+                AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, NOW, NOW, Optional.empty(), Optional.empty());
     }
 
     private static Workspace workspace(String id, RepoRef repository)
