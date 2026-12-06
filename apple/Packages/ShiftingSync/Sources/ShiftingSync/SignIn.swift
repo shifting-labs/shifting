@@ -22,15 +22,11 @@ public struct SignIn: Codable, Equatable, Sendable {
   public let login: String
   public let token: String
 
-  /// Opens what the Mac sealed for `requestID`: its one-time key as 91-byte X.509 DER, the 12-byte nonce, then the
-  /// ciphertext and tag.
+  /// Opens what the Mac sealed for `requestID`, base64 of `Sealing`'s bytes.
   public static func open(_ sealed: String, key: P256.KeyAgreement.PrivateKey, requestID: UUID) throws -> [SignIn] {
-    guard let data = Data(base64Encoded: sealed), data.count > 91 + 12 + 16 else { throw PairingError.invalidData }
-    let macKey = Data(data.prefix(91))
-    let secret = try key.sharedSecretFromKeyAgreement(with: P256.KeyAgreement.PublicKey(derRepresentation: macKey))
-    let symmetric = secret.hkdfDerivedSymmetricKey(using: SHA256.self, salt: macKey,
-                                                   sharedInfo: Data("Shifting.signIn.v1\n\(requestID.uuidString.lowercased())".utf8), outputByteCount: 32)
-    let signIns = try JSONDecoder().decode([SignIn].self, from: AES.GCM.open(AES.GCM.SealedBox(combined: Data(data.dropFirst(91))), using: symmetric))
+    guard let data = Data(base64Encoded: sealed) else { throw PairingError.invalidData }
+    let opened = try Sealing.open(data, with: key, info: Data("Shifting.signIn.v1\n\(requestID.uuidString.lowercased())".utf8))
+    let signIns = try JSONDecoder().decode([SignIn].self, from: opened)
     guard (1 ... 16).contains(signIns.count), signIns.allSatisfy({ !$0.login.isEmpty && !$0.token.isEmpty }) else { throw PairingError.invalidData }
     return signIns
   }
