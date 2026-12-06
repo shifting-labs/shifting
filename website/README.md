@@ -124,13 +124,14 @@ request good, and the card offers three rules as items.
 
 `app-iphone.webp` and its still `app-iphone.jpg` show the iPhone app on its
 sample data, as the App Store screenshots in `apple/AppStore/` do. Build the
-Debug app for an iPhone 17 Pro simulator, set the status bar to 9:41 and the
-appearance to dark, and launch it with `--ui-sample`. Take
-`xcrun simctl io <id> screenshot` on Decide, after Allow once with its Undo,
-on the next card, then on Today, Work, a pull request, and its Checks; the
-last frame is a launch with `--ui-screen chat`. Encode the eight frames at
-half size, 603 × 1311, as an animated WebP like the Home loop. The still is the
-first frame.
+Debug app for an iPhone 17 Pro simulator with `CODE_SIGNING_ALLOWED=NO
+SHIFTING_CLOUDKIT_ENABLED=NO`, set the status bar to 9:41 and the appearance to
+dark, and launch it with `--ui-sample`. Take `xcrun simctl io <id> screenshot`
+on Decide, after Allow once with its Undo, on the next card, and on Today; the
+last four frames are launches with `--ui-screen work`, `pr-142`, `pr-checks`
+and `chat`. Encode the eight frames at half size, 603 × 1311, as an animated
+WebP like the Home loop, holding them 2.2, 1.3, 1.8, 2.2, 1.5, 1.8, 1.8 and
+2.6 seconds. The still is the first frame.
 
 Capture through an isolated browser fixture with sample bridge data, blocked
 external images and connections, and no live provider or backend. The Assistant
