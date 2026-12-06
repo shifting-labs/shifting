@@ -4213,7 +4213,8 @@ async function growsForAnOpenFold(): Promise<void> {
       `The buttons stay in sight above the composer: ${Math.round(actions().bottom)} ${Math.round(composer().top)} of ${innerHeight}`);
     page.scrollTop = page.scrollHeight;
     await settle();
-    assert(Math.round(frame().bottom - actions().bottom) <= 2 && composer().top >= frame().bottom,
+    // In place, the buttons keep the frame's 24px padding and 1px border under them.
+    assert(Math.abs(frame().bottom - actions().bottom - 25) <= 2 && composer().top >= frame().bottom,
       `At the card's end its buttons are back in place, and the composer follows the card: ${Math.round(actions().bottom)}/${Math.round(frame().bottom)} ${Math.round(composer().top)}`);
     page.scrollTop = 0;
     page.style.height = '';
