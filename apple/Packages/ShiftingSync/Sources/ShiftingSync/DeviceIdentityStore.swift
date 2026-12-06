@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import CryptoKit
 import Foundation
 import Security
 
@@ -101,6 +102,51 @@ public actor DeviceIdentityStore {
     let publicKey: Data
   }
 
+  /// This device's P-256 key-agreement keys for sealed envelopes, newest first: a new one each week, and the one before kept a week
+  /// longer, so envelopes still on their way open. Kept beside the pairing key, readable after first unlock.
+  public func sealingKeys(now: Date = .now) throws -> [SealingKeyPair] {
+    var query = sealingQuery
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    var value: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &value)
+    var keys: [SealingKeyPair] = []
+    if status == errSecSuccess, let data = value as? Data {
+      do {
+        keys = try PairingCodec.decode([StoredSealingKey].self, from: data, maximumBytes: 1024).map {
+          try SealingKeyPair(key: P256.KeyAgreement.PrivateKey(rawRepresentation: $0.privateKey), createdAt: Date(timeIntervalSince1970: Double($0.createdAt) / 1000))
+        }
+      } catch { throw PairingError.keychainUnavailable }
+    } else if status != errSecItemNotFound {
+      throw PairingError.keychainUnavailable
+    }
+    guard keys.first.map({ now.timeIntervalSince($0.createdAt) >= SealingKeyPair.rotation }) ?? true else { return keys }
+    let rotated = [SealingKeyPair(key: P256.KeyAgreement.PrivateKey(), createdAt: now)] + keys.prefix(1)
+    let data = try PairingCodec.encode(rotated.map { StoredSealingKey(createdAt: Int64($0.createdAt.timeIntervalSince1970 * 1000), privateKey: $0.key.rawRepresentation) })
+    if status == errSecSuccess {
+      guard SecItemUpdate(sealingQuery as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecSuccess else {
+        throw PairingError.keychainUnavailable
+      }
+    } else {
+      var addition = sealingQuery
+      addition[kSecValueData as String] = data
+      addition[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      guard SecItemAdd(addition as CFDictionary, nil) == errSecSuccess else { throw PairingError.keychainUnavailable }
+    }
+    return rotated
+  }
+
+  private struct StoredSealingKey: Codable {
+    let createdAt: Int64
+    let privateKey: Data
+  }
+
+  private var sealingQuery: [String: Any] {
+    var query = keychainQuery
+    query[kSecAttrService as String] = "io.github.shifting-labs.shifting.companion.sealing-keys.v1"
+    return query
+  }
+
   private var publicIdentityQuery: [String: Any] {
     var query = keychainQuery
     query[kSecAttrService as String] = "io.github.shifting-labs.shifting.companion.public-identity.v1"
@@ -130,5 +176,18 @@ public actor DeviceIdentityStore {
       kSecAttrSynchronizable as String: false,
       kSecUseDataProtectionKeychain as String: true,
     ]
+  }
+}
+
+/// One of this device's sealing keys and when it was made; others seal envelopes to its public key.
+public struct SealingKeyPair: Sendable {
+  /// A new key each week.
+  public static let rotation: TimeInterval = 7 * 86400
+  public let key: P256.KeyAgreement.PrivateKey
+  public let createdAt: Date
+
+  public init(key: P256.KeyAgreement.PrivateKey, createdAt: Date) {
+    self.key = key
+    self.createdAt = createdAt
   }
 }

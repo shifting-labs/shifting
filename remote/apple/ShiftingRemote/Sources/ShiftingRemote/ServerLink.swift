@@ -1,0 +1,337 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import CryptoKit
+import Foundation
+import ShiftingSync
+
+/// A device's way to its Shifting Remote server: one WebSocket, opened again with backoff when it drops, that proves the device with
+/// a signed hello and carries sealed link frames to and from the devices it trusts. Requests and reads that arrive wait in a
+/// `LinkInbox`, as the Wi-Fi link's do, until the Mac's turn takes them. All state lives on `queue`.
+public final class ServerLink: @unchecked Sendable {
+  public enum State: Equatable, Sendable {
+    case stopped, connecting, connected
+    /// The server closed with a code that means trying again won't help, as 4403 for a device it doesn't let in.
+    case refused(Int)
+  }
+
+  /// A device this one may exchange envelopes with: the other side of an active grant, with its pairing key.
+  public struct Peer: Equatable, Sendable {
+    public let id: UUID
+    public let publicKey: Data
+    public let grants: Set<UUID>
+    public let expiresAt: Int64
+
+    public init(id: UUID, publicKey: Data, grants: Set<UUID>, expiresAt: Int64) {
+      self.id = id
+      self.publicKey = publicKey
+      self.grants = grants
+      self.expiresAt = expiresAt
+    }
+  }
+
+  public static let pingInterval: TimeInterval = 25
+  /// Bad hello, not let in, connected elsewhere, update needed.
+  public static let finalCodes: Set<Int> = [4401, 4403, 4409, 4426]
+
+  public let host: String
+  private let identity: DeviceIdentity
+  /// A Mac lets its phones in with member notes; a phone only says hello.
+  private let isMac: Bool
+  private let socketFor: @Sendable (URL) -> any ServerSocket
+  private let onInput: @Sendable () -> Void
+  private let onState: @Sendable (State) -> Void
+  private let queue = DispatchQueue(label: "io.github.shifting-labs.shifting.remote.server")
+  private var invite: String?
+  private var sealing: [SealingKeyPair]
+  private var socket: (any ServerSocket)?
+  /// Callbacks from a socket that was replaced are ignored.
+  private var generation = 0
+  private var state = State.stopped
+  private var attempts = 0
+  private var ping: DispatchSourceTimer?
+  private var peers: [UUID: Peer] = [:]
+  private var notes: [UUID: SignedPayload] = [:]
+  private var peerKeys: [UUID: P256.KeyAgreement.PublicKey] = [:]
+  private var membersSentAt: [UUID: Date] = [:]
+  private var inbox = LinkInbox()
+
+  public init(host: String, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], invite: String? = nil,
+              socket: @escaping @Sendable (URL) -> any ServerSocket = { WebSocketTaskSocket(url: $0) },
+              onInput: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (State) -> Void = { _ in })
+  {
+    self.host = host
+    self.identity = identity
+    self.isMac = isMac
+    self.sealing = sealing
+    self.invite = invite
+    socketFor = socket
+    self.onInput = onInput
+    self.onState = onState
+  }
+
+  public func start() {
+    queue.async { [self] in
+      if case .refused = state {
+        return
+      }
+      connect()
+    }
+  }
+
+  public func stop() {
+    queue.async { [self] in
+      drop()
+      set(.stopped)
+    }
+  }
+
+  public var currentState: State {
+    queue.sync { state }
+  }
+
+  /// The devices this one may exchange envelopes with now. A Mac's member notes follow: new phones get one, and phones that left
+  /// are revoked.
+  public func trust(_ current: [Peer]) {
+    queue.async { [self] in
+      peers = Dictionary(current.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+      peerKeys = peerKeys.filter { peers[$0.key] != nil }
+      for id in notes.keys {
+        verifyNote(of: id)
+      }
+      if state == .connected {
+        sendMembers()
+      }
+    }
+  }
+
+  /// This device's sealing keys after a weekly renewal; peers get the new one's note.
+  public func update(sealing keys: [SealingKeyPair]) {
+    queue.async { [self] in
+      sealing = keys
+      if state == .connected {
+        sendKey()
+      }
+    }
+  }
+
+  /// Seals one link frame for a peer; false when there is no connection or no sealing key for it yet.
+  public func send(_ message: LinkMessage, to peer: UUID) -> Bool {
+    queue.sync {
+      guard state == .connected, let key = peerKeys[peer], let payload = try? message.encoded() else { return false }
+      let id = UUID()
+      guard let sealed = try? Sealing.seal(payload, to: key, info: Self.envelopeInfo(from: identity.id, to: peer, id: id)) else { return false }
+      write(.envelope(.init(id: id, from: identity.id, to: peer, expiresAt: Self.milliseconds() + 600_000, wake: .none, sealed: sealed)))
+      return true
+    }
+  }
+
+  /// Requests and reads that arrived, oldest first, as many as one Mac turn takes.
+  public func drain() -> (requests: [SignedPayload], interests: [SignedPayload], more: Bool) {
+    queue.sync { inbox.drain() }
+  }
+
+  /// What an envelope's sealing is bound to, so the server can't redirect one or pass it off as another.
+  public static func envelopeInfo(from: UUID, to: UUID, id: UUID) -> Data {
+    Data("Shifting.envelope.v1\n\(from.uuidString.lowercased())\n\(to.uuidString.lowercased())\n\(id.uuidString.lowercased())".utf8)
+  }
+
+  private func connect() {
+    guard socket == nil, let url = URL(string: (Self.isLoopback(host) ? "ws://" : "wss://") + host + "/v1/connect") else { return }
+    generation += 1
+    let current = generation
+    socket = socketFor(url)
+    set(.connecting)
+    receive(current)
+  }
+
+  private func receive(_ current: Int) {
+    socket?.receive { [weak self] result in
+      guard let self else { return }
+      queue.async { self.received(result, current) }
+    }
+  }
+
+  private func received(_ result: Result<String, any Error>, _ current: Int) {
+    guard current == generation, let socket else { return }
+    switch result {
+    case let .success(text):
+      if let frame = try? JSONDecoder().decode(ServerFrame.self, from: Data(text.utf8)) {
+        handle(frame)
+      }
+      receive(current)
+    case .failure:
+      let code = socket.closeCode
+      drop()
+      if let code, Self.finalCodes.contains(code) {
+        set(.refused(code))
+      } else {
+        retry()
+      }
+    }
+  }
+
+  private func handle(_ frame: ServerFrame) {
+    switch frame {
+    case let .challenge(nonce):
+      guard let hello = try? ServerHello(server: host, deviceID: identity.id, nonce: nonce).signed(by: identity),
+            let publicKey = try? identity.publicIdentity.publicKey else { return }
+      write(invite.map { .register(invite: $0, publicKey: publicKey, hello: hello) } ?? .hello(hello))
+    case let .welcome(_, _, _, keys):
+      invite = nil
+      attempts = 0
+      set(.connected)
+      keys.forEach(take(note:))
+      membersSentAt.removeAll()
+      sendKey()
+      sendMembers()
+      startPing()
+    case let .key(signed):
+      take(note: signed)
+    case let .envelope(envelope):
+      open(envelope)
+    default:
+      break
+    }
+  }
+
+  private func open(_ envelope: ServerFrame.Envelope) {
+    guard envelope.to == identity.id, let peer = peers[envelope.from] else { return }
+    let info = Self.envelopeInfo(from: envelope.from, to: envelope.to, id: envelope.id)
+    guard let payload = sealing.lazy.compactMap({ try? Sealing.open(envelope.sealed, with: $0.key, info: info) }).first,
+          let message = try? LinkMessage.decode(payload) else { return }
+    write(.received(id: envelope.id))
+    // Only a peer's own grant may queue work, as on the link; the Mac's turn then checks each one in full.
+    let grant: UUID? = switch message {
+    case let .request(signed): (try? RemoteRequestAuthorization.decode(signed.payload))?.grantID
+    case let .interest(signed): (try? ReadInterest.decode(signed.payload))?.grantID
+    default: nil
+    }
+    if let grant, peer.grants.contains(grant), inbox.add(message) {
+      onInput()
+    }
+  }
+
+  /// A trusted peer's note replaces its key only when it checks out, so a note the server made up changes nothing. Notes from
+  /// devices not trusted yet wait until they are.
+  private func take(note signed: SignedPayload) {
+    guard let claimed = try? PairingCodec.decode(SealingKey.self, from: signed.payload), claimed.deviceID != identity.id else { return }
+    if let peer = peers[claimed.deviceID], (try? SealingKey.open(signed, publicKey: peer.publicKey)) == nil {
+      return
+    }
+    notes[claimed.deviceID] = signed
+    verifyNote(of: claimed.deviceID)
+  }
+
+  /// A peer's sealing key counts only once its note checks out against the pairing key its grant names.
+  private func verifyNote(of id: UUID) {
+    guard let peer = peers[id], let signed = notes[id], let note = try? SealingKey.open(signed, publicKey: peer.publicKey),
+          note.expiresAt > Self.milliseconds(), let key = try? P256.KeyAgreement.PublicKey(derRepresentation: note.key)
+    else {
+      peerKeys[id] = nil
+      return
+    }
+    peerKeys[id] = key
+  }
+
+  private func sendKey() {
+    guard let newest = sealing.first else { return }
+    let issuedAt = Int64(newest.createdAt.timeIntervalSince1970 * 1000)
+    guard let note = try? SealingKey(deviceID: identity.id, key: newest.key.publicKey.derRepresentation, issuedAt: issuedAt,
+                                     expiresAt: issuedAt + SealingKey.maximumLifetime).signed(by: identity) else { return }
+    write(.key(note))
+  }
+
+  /// A note for each phone, renewed daily, and a revoke for each phone that left.
+  private func sendMembers() {
+    guard isMac else { return }
+    let now = Date.now
+    for (id, peer) in peers where membersSentAt[id].map({ now.timeIntervalSince($0) >= 86400 }) ?? true {
+      let issuedAt = Self.milliseconds()
+      guard let note = try? ServerMember(macID: identity.id, phoneID: id, phonePublicKey: peer.publicKey, issuedAt: issuedAt,
+                                         expiresAt: min(peer.expiresAt, issuedAt + ServerMember.maximumLifetime)).signed(by: identity) else { continue }
+      write(.member(note))
+      membersSentAt[id] = now
+    }
+    for id in membersSentAt.keys where peers[id] == nil {
+      write(.revoke(phoneID: id))
+      membersSentAt[id] = nil
+    }
+  }
+
+  private func write(_ frame: ServerFrame) {
+    guard let socket, let data = try? JSONEncoder().encode(frame), let text = String(data: data, encoding: .utf8) else { return }
+    let current = generation
+    socket.send(text) { [weak self] error in
+      guard error != nil, let self else { return }
+      queue.async { self.failed(current) }
+    }
+  }
+
+  private func startPing() {
+    ping?.cancel()
+    let timer = DispatchSource.makeTimerSource(queue: queue)
+    let current = generation
+    timer.schedule(deadline: .now() + Self.pingInterval, repeating: Self.pingInterval)
+    timer.setEventHandler { [weak self] in
+      guard let self else { return }
+      socket?.ping { error in
+        guard error != nil else { return }
+        self.queue.async { self.failed(current) }
+      }
+    }
+    timer.resume()
+    ping = timer
+  }
+
+  private func failed(_ current: Int) {
+    guard current == generation, socket != nil else { return }
+    drop()
+    retry()
+  }
+
+  private func drop() {
+    generation += 1
+    ping?.cancel()
+    ping = nil
+    socket?.close()
+    socket = nil
+  }
+
+  /// Again after 0.5, 1, 2, 4… seconds, at most 30, with jitter.
+  private func retry() {
+    set(.connecting)
+    let delay = min(30, 0.5 * pow(2, Double(attempts))) * Double.random(in: 0.8 ... 1.2)
+    attempts += 1
+    let current = generation
+    queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+      guard let self, current == generation, state == .connecting else { return }
+      connect()
+    }
+  }
+
+  private func set(_ new: State) {
+    guard state != new else { return }
+    state = new
+    onState(new)
+  }
+
+  private static func isLoopback(_ host: String) -> Bool {
+    let name = host.split(separator: ":").first.map(String.init) ?? host
+    return name == "localhost" || name == "127.0.0.1"
+  }
+
+  private static func milliseconds() -> Int64 {
+    Int64(Date.now.timeIntervalSince1970 * 1000)
+  }
+}
