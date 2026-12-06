@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { plural, shortSha } from '@shifting/ui/displayText';
+import { clock, plural, shortSha } from '@shifting/ui/displayText';
 import type { JiraIssue } from '../jira/contracts';
 import { pullRequestIsMine } from '../pulls/model';
 import { teamAttentionMatch, type TeamAttentionPreference } from '../teams/priority';
@@ -763,7 +763,7 @@ export function snoozeHint(id: SnoozeId, now: number): string {
   const date = new Date(until);
   return id === 'monday'
     ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    : date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    : clock(until);
 }
 
 /** "2 ack · 1 snoozed", or an empty string when nothing was handled. */

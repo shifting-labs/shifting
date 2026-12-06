@@ -41,11 +41,11 @@ import {
   reviewStatus,
   reviewWithDraft,
   shortPath,
-  shortSha,
   workingCopyBehindNotice,
 } from './model';
 import { reviewDraftFixture, candidateFixture, explanationRunFixture, reviewFixture, runningReviewFixture } from './fixtures/review';
 import { parseAgentReview } from './contracts';
+import { shortSha } from '@shifting/ui/displayText';
 import type { AgentReviewDto, ReviewDraftDto, ReviewFindingDto, ReviewInvestigationDto, ReviewMessageDto, ReviewStepDto } from './contracts';
 
 function withFindings(...findings: ReviewFindingDto[]): AgentReviewDto {

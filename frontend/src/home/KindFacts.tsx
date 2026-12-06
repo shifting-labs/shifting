@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react';
 import { Check, ListChecks, LoaderCircle, X } from 'lucide-react';
 import type { JiraIssueDetail } from '@shifting/jira/contracts';
+import { plural } from '@shifting/ui/displayText';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import type { AgendaTargetDto } from '../types';
@@ -21,7 +22,6 @@ import { Fold, FoldEnd, Folds } from './Folds';
 import { useStoredBrief } from './RefChips';
 import type { StoredThread } from './storedThreads';
 
-const counted = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
 const same = (one: string | null | undefined, other: string | undefined) => one != null && other !== undefined && one.toLowerCase() === other.toLowerCase();
 const startedBy = (thread: StoredThread) => thread.payload.comments[0]?.actor ?? thread.actor;
 /** The first line of someone's own words, past what they quote. */
@@ -38,7 +38,7 @@ export function ChangesAsked({ asked, viewer }: { asked: readonly StoredThread[]
   const people = [...new Set(asked.map(startedBy).filter((name): name is string => name !== null))];
   return (
     <div className="home-asked">
-      <p className="home-why">{people.length === 1 ? `${people[0]} asked for ${counted(asked.length, 'change')}:` : `${counted(asked.length, 'change')} asked for:`}</p>
+      <p className="home-why">{people.length === 1 ? `${people[0]} asked for ${plural(asked.length, 'change')}:` : `${plural(asked.length, 'change')} asked for:`}</p>
       <ol>
         {asked.map((thread, index) => {
           const { path } = thread.payload;
@@ -70,7 +70,7 @@ export function SinceReview({ commits, threads, viewer }: { commits: number; thr
     : mine.length === 1 ? 'Your comment' : `All ${mine.length} of your comments`;
   const first = resolved > 0 ? { count: resolved, words: 'resolved' } : { count: answered, words: 'answered' };
   const parts = [
-    commits > 0 ? `${counted(commits, 'commit')} ${was(commits)} pushed since your review.` : '',
+    commits > 0 ? `${plural(commits, 'commit')} ${was(commits)} pushed since your review.` : '',
     mine.length === 0 ? '' : first.count === 0 ? `Your ${mine.length === 1 ? 'comment waits for an answer' : `${mine.length} comments wait for answers`}.`
       : `${ofMine(first.count)} ${was(first.count)} ${first.words}${resolved > 0 && answered > 0 ? `, and ${answered} ${was(answered)} answered` : ''}.`,
   ].filter(Boolean);
@@ -99,7 +99,7 @@ export function DraftFacts({ target, now }: { target: AgendaTargetDto; now: numb
         title={checks.words}><CheckIcon size={16} aria-hidden="true" /><span className="home-facts__words">{checks.words}</span></span>}
       {tasks.length > 0 && <span role="listitem" title={`${tasks.filter(task => task.done).length} of ${tasks.length} checklist items done`}>
         <ListChecks size={16} aria-hidden="true" />Checklist {tasks.filter(task => task.done).length}/{tasks.length}</span>}
-      {days >= 1 && <span role="listitem" className="home-facts__words">{counted(days, 'day')} in draft</span>}
+      {days >= 1 && <span role="listitem" className="home-facts__words">{plural(days, 'day')} in draft</span>}
     </div>
     {left !== undefined && <p className="home-why">Left on your checklist: “{left.text}”.</p>}
   </>;

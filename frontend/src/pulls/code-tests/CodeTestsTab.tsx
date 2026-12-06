@@ -22,7 +22,8 @@ import IdeWorkingCopy from '../../ide/IdeWorkingCopy';
 import type { IdeUnsavedChanges } from '../../ide/contracts';
 import ArchivedCode from './ArchivedCode';
 import type { CodeCommentsOptions } from './useCodeComments';
-import { reviewForCodeHost, shortSha } from './codeModel';
+import { reviewForCodeHost } from './codeModel';
+import { shortSha } from '@shifting/ui/displayText';
 import '../../css/code-tests.css';
 
 export type CodeTestsBridge = Pick<Bridge,

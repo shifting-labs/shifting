@@ -112,5 +112,3 @@ export function githubCommentBlocker(facts: CommentAnchorFacts): string | null {
   if (!facts.atPrHead) return 'The displayed code is not at the latest pull request revision';
   return lineCommentBlocker(parseUnifiedDiff(facts.prPatch), 'RIGHT', facts.start, facts.end);
 }
-
-export { shortSha } from '@shifting/ui/displayText';

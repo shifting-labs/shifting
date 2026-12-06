@@ -15,7 +15,7 @@ import { ListChecks, type LucideIcon } from 'lucide-react';
 import type { ReviewRequest, ReviewRequestTarget } from '../../agents/InstructionCard';
 import type { AgentEventEnvelope } from '../../agents/events';
 import { formatDuration } from '../../agents/transcript';
-import { shortSha } from '@shifting/ui/displayText';
+import { clock, shortSha } from '@shifting/ui/displayText';
 import type {
   AgentReviewDto,
   ReviewDraftDto,
@@ -303,7 +303,7 @@ export function reviewElapsed(review: AgentReviewDto, now: number): string | nul
   if (run.endedAt !== null) {
     const ended = Date.parse(run.endedAt);
     const label = run.state === 'ACCEPTED' && completeCoverage(run) ? 'finished' : 'ended';
-    return Number.isNaN(ended) ? null : `${label} ${new Date(ended).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    return Number.isNaN(ended) ? null : `${label} ${clock(ended)}`;
   }
   const started = Date.parse(run.createdAt);
   if (Number.isNaN(started)) return null;
@@ -546,4 +546,3 @@ export function reviewRequests(review: AgentReviewDto): ReviewRequest[] {
   return [...questions, ...generated];
 }
 
-export { shortSha } from '@shifting/ui/displayText';

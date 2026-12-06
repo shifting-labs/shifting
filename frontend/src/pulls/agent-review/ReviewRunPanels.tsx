@@ -18,10 +18,10 @@ import type { AgentEventEnvelope } from '../../agents/events';
 import { readRecentAgentHistory } from '../../agents/model';
 import { formatDuration, projectTranscript, turnElapsedMs, type ActivityMember, type TranscriptTurn } from '../../agents/transcript';
 import { Chevron } from '../../Chevron';
-import { plural } from '@shifting/ui/displayText';
+import { plural, shortSha } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import type { AgentReviewDto, ReviewRunDto } from './contracts';
-import { completeCoverage, evidenceGroups, provenanceFacts, reviewPasses, reviewProgress, reviewRunning, reviewScope, shortPath, shortSha } from './model';
+import { completeCoverage, evidenceGroups, provenanceFacts, reviewPasses, reviewProgress, reviewRunning, reviewScope, shortPath } from './model';
 import { evidenceTarget } from './ReviewEvidenceLinks';
 
 export const PASSES = [

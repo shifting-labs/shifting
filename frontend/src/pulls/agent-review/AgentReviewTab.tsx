@@ -65,8 +65,8 @@ import ReviewThread from './ReviewThread';
 import { LocalNote, SEVERITIES, severityOf, Tile, type Severity, type TileTone } from './parts';
 import type { AgentReviewDto, ReviewFindingDto } from './contracts';
 import { findingLines } from './contracts';
-import { askQueues, completeCoverage, findingInResults, isExplanationRun, latestRun, messagesFor, newCommits, openFindings, provisional, reviewConversationEvents, reviewElapsed, reviewPasses, reviewProgress, reviewRecoveryRequired, reviewRequests, reviewRunning, reviewStatus, reviewWorktreeNotice, shortSha } from './model';
-import { plural } from '@shifting/ui/displayText';
+import { askQueues, completeCoverage, findingInResults, isExplanationRun, latestRun, messagesFor, newCommits, openFindings, provisional, reviewConversationEvents, reviewElapsed, reviewPasses, reviewProgress, reviewRecoveryRequired, reviewRequests, reviewRunning, reviewStatus, reviewWorktreeNotice } from './model';
+import { clock, plural, shortSha } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { recordReviewAttentionAction, useFindingActions } from './useFindingActions';
 
@@ -718,7 +718,7 @@ export default function AgentReviewTab({
   const passes = pass < 0 ? '' : `pass ${pass + 1} of ${PASSES.length}`;
   const behind = (headSha !== undefined && currentRun !== null && headSha !== currentRun.headSha) || newCommits(review);
   const blocked = busy || recovery || localRun;
-  const finishedAt = currentRun?.endedAt == null ? '' : new Date(currentRun.endedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const finishedAt = currentRun?.endedAt == null ? '' : clock(currentRun.endedAt);
   const tip = status === null ? '' : [`${status.label} · ${status.detail}`, ...progress === null ? [] : [progress.phase, ...progress.facts]].join('\n');
   const kind = status?.status ?? 'ended';
   const headState: ReviewHeadState = kind === 'running' || kind === 'queued'

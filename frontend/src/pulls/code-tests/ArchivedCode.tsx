@@ -20,7 +20,8 @@ import { useCodeComments, type CodeCommentsOptions, type CommentGesture, type Li
 import type { AgentReviewDto } from '../agent-review/contracts';
 import { buildFileTree } from '../fileTree';
 import { useResizablePane } from '../../useResizablePane';
-import { fileName, languageFor, shortSha, visibleFiles } from './codeModel';
+import { fileName, languageFor, visibleFiles } from './codeModel';
+import { shortSha } from '@shifting/ui/displayText';
 import TreeItems from './TreeItems';
 import RunPanel from './RunPanel';
 import { lineChangeMarkers } from './lineChangeMarkers';

@@ -16,6 +16,7 @@ import type { RunningTask } from '../agents/runningTaskModel';
 import { pullRequestFromRoute, type ZoomedReference } from '../githubReference';
 import { issueAttentionKey } from '../home/attention';
 import { dayText } from '../home/today';
+import { isoDay } from '../recent/model';
 import type { WorkLane } from '../home/work';
 import { isDecision, type AppNotice } from '../notices/contracts';
 import { SETTINGS_ENTRIES, isWorkspaceSection, settingsRoute } from '../settings/routes';
@@ -185,8 +186,7 @@ export function linkRefs(text: string, targets: Record<string, AgendaTargetDto>)
 
 /** The local day an instant falls on, as yyyy-mm-dd. */
 export function localDay(at: string | number): string {
-  const date = new Date(at);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return isoDay(new Date(at));
 }
 
 /** A timeline day's header: Today, Yesterday, or its date. */

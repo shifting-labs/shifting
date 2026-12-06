@@ -15,6 +15,7 @@ import { Button } from '@shifting/ui/slate';
 import { Check, ChevronDown, CircleAlert, CircleCheck, CircleDashed, CircleSlash, CircleX, Clock3, ExternalLink, FileText, GitMerge,
   ListOrdered, LoaderCircle, RotateCw, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { clock } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
@@ -228,7 +229,7 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
       <ListOrdered className="merge-box__mark is-pending" aria-hidden="true" />
       <div>
         <span>Removed from queue</span>
-        <span className="merge-box__quiet">{removalReason(lastRemoval)}{lastRemoval.timestamp === null ? '' : ` · ${clockTime(lastRemoval.timestamp)}`}</span>
+        <span className="merge-box__quiet">{removalReason(lastRemoval)}{lastRemoval.timestamp === null ? '' : ` · ${clock(lastRemoval.timestamp)}`}</span>
         <MergeQueueRemoval activity={lastRemoval} repo={detail.repo} number={detail.number} />
       </div>
     </div>}
@@ -238,8 +239,8 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
       {action.kind === 'merged' && <><GitMerge className="merge-box__mark is-merged" aria-hidden="true" /><span className="merge-box__grow">Merged into {base}</span></>}
       {action.kind === 'queued' && <>
         <ListOrdered className="merge-box__mark is-link" aria-hidden="true" />
-        <span className="merge-box__grow" title={action.at === null ? undefined : `Joined the merge queue at ${clockTime(action.at)}`}>
-          Queued{action.at === null ? '' : ` · ${clockTime(action.at)}`}</span>
+        <span className="merge-box__grow" title={action.at === null ? undefined : `Joined the merge queue at ${clock(action.at)}`}>
+          Queued{action.at === null ? '' : ` · ${clock(action.at)}`}</span>
         {detail.viewerCanWrite && <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy} title="Remove from the merge queue" onClick={() => { void remove(); }}>Remove</Button>}
       </>}
       {action.kind === 'auto' && <>
@@ -295,10 +296,6 @@ function checkTotals(checks: CheckRun[]) {
     else totals.skipped++;
     return totals;
   }, { passed: 0, failed: 0, pending: 0, skipped: 0 });
-}
-
-function clockTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 function removalReason(activity: Activity): string {

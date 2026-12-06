@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
+import { shortDate } from '@shifting/ui/displayText';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, GitMerge, GitPullRequest, Lightbulb, Mountain, Pencil, Sprout, TriangleAlert, UserRoundCheck, Wrench, X } from 'lucide-react';
 import { LevelRings } from '../assistant/Lately';
@@ -54,8 +55,6 @@ export function effortTip(finish: Pick<FinishDto, 'kind' | 'effort' | 'lines' | 
     ? `Effort ${finish.effort} of 14 · size ${size}, ${finish.lines} lines · ${finish.rounds} ${finish.rounds === 1 ? 'commit' : 'commits'} you reviewed`
     : `Effort ${finish.effort} of 14 · size ${size}, ${finish.lines} lines · ${finish.rounds} review ${finish.rounds === 1 ? 'round' : 'rounds'} after the first · ${finish.daysOpen} days open${repairs}`;
 }
-
-const day = (value: string) => new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 /** A finish of effort 4 or more from the last hour is a card; anything else done is a line. */
 export function showsAsCard(item: AgendaItemDto, now: number): boolean {
@@ -232,13 +231,13 @@ function Story({ story }: { story: FinishDto['story'] }) {
   const fixed = story.filter(step => step.kind === 'fixed').length;
   const checks = fixed === 0 ? '' : `, ${fixed} failed ${fixed === 1 ? 'check' : 'checks'} fixed`;
   return (
-    <div className="done-story" role="img" aria-label={`Opened ${day(first.at)}, ${rounds} review ${rounds === 1 ? 'round' : 'rounds'}${checks}, merged ${day(last.at)}`}>
-      <div className="done-story__dates"><span>{day(first.at)}</span><span className="done-story__span">{days} {days === 1 ? 'day' : 'days'}</span><span>{day(last.at)}</span></div>
+    <div className="done-story" role="img" aria-label={`Opened ${shortDate(first.at)}, ${rounds} review ${rounds === 1 ? 'round' : 'rounds'}${checks}, merged ${shortDate(last.at)}`}>
+      <div className="done-story__dates"><span>{shortDate(first.at)}</span><span className="done-story__span">{days} {days === 1 ? 'day' : 'days'}</span><span>{shortDate(last.at)}</span></div>
       <div className="done-story__line">
         {story.map((step, index) => (
           <span key={index} className={`done-story__node is-${step.kind}`}
-            title={step.kind === 'opened' ? `Opened ${day(step.at)}` : step.kind === 'merged' ? `Merged ${day(step.at)}`
-              : step.kind === 'fixed' ? `Failed checks fixed, ${day(step.at)}` : `Review round ${step.round}, ${day(step.at)}`}>
+            title={step.kind === 'opened' ? `Opened ${shortDate(step.at)}` : step.kind === 'merged' ? `Merged ${shortDate(step.at)}`
+              : step.kind === 'fixed' ? `Failed checks fixed, ${shortDate(step.at)}` : `Review round ${step.round}, ${shortDate(step.at)}`}>
             {step.kind === 'opened' ? <GitPullRequest size={12} aria-hidden="true" /> : step.kind === 'merged' ? <GitMerge size={12} aria-hidden="true" />
               : step.kind === 'fixed' ? <Wrench size={12} aria-hidden="true" /> : step.round}
           </span>

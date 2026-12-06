@@ -30,7 +30,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { useNow } from '../../useNow';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { useResizablePane } from '../../useResizablePane';
-import { shortSha } from './codeModel';
+import { shortSha } from '@shifting/ui/displayText';
 import type { CodeHostRef, LocalRunDto, LocalRunMethodDto, LocalRunOutputDto, ReviewCodeFilesDto } from './contracts';
 import {
   failedRows,

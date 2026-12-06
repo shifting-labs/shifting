@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { shortSha } from '@shifting/ui/displayText';
+import { clock, shortSha } from '@shifting/ui/displayText';
 import {
   Check, ChevronDown, CircleAlert, CircleCheck, CircleX, FileText, GitCommitHorizontal, List, ListChecks, Maximize2, MessageSquare, Minimize2, PanelBottom, PanelRight, Plus,
   RefreshCw, X,
@@ -201,7 +201,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
           <span className="bb__title" title={page.title}><span>{page.title}</span>{shown && reader.section !== '' && <span className="bb__section">{reader.section}</span>}</span>
           {shown && <>
             <button type="button" className="bb__ver" aria-expanded={versions} onClick={() => setVersions(value => !value)}
-              title={`Version ${page.version}, written from ${shortSha(page.commit)} at ${new Date(page.writtenAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Older versions stay.`}>
+              title={`Version ${page.version}, written from ${shortSha(page.commit)} at ${clock(page.writtenAt)}. Older versions stay.`}>
               v{page.version}{page === newest ? <span className="sm-mono sm-dim">{shortSha(page.commit)}</span> : ' · older'}<ChevronDown size={12} strokeWidth={1.5} aria-hidden="true" />
             </button>
             {writing ? <span className="sm-ib" role="status" aria-label={`Writing version ${next}`} title={`Writing v${next} · ${elapsed}`}><span className="agr-spinner" aria-hidden="true" /></span>

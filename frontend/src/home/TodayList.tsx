@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
+import { shortDate } from '@shifting/ui/displayText';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   AlarmClock, ArrowUpRight, Check, ChevronUp, CircleCheck, CircleHelp, Compass, CornerDownRight, Eye, GitMerge, GitPullRequestArrow, Info, Lightbulb,
@@ -218,8 +219,6 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
   );
 }
 
-const keptDay = (at: string) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
 /** The newest lesson the user kept in the pick's area. */
 export function keptIn(agenda: AgendaDto, item: AgendaItemDto): KeptLessonDto | undefined {
   return item.area === null ? undefined : agenda.lessons[item.area];
@@ -375,7 +374,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
           {read !== undefined && read.happening !== '' && <ContextDrawer label="What changed" text={read.happening} headline="" repository={repo ?? ''} />}
           {item.note != null && <PickNote note={item.note} />}
           {lesson !== undefined && (
-            <div className="pick-lesson" title={`${lesson.text}\nkept${lesson.from === null ? '' : ` from ${lesson.from}`} · ${keptDay(lesson.at)}`}>
+            <div className="pick-lesson" title={`${lesson.text}\nkept${lesson.from === null ? '' : ` from ${lesson.from}`} · ${shortDate(lesson.at)}`}>
               <Lightbulb size={12} className="pick-lesson__icon" aria-hidden="true" />
               <span className="pick-lesson__text">{lesson.text}</span>
             </div>

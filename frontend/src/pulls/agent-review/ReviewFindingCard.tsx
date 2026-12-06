@@ -25,7 +25,8 @@ import ReviewComposer from './ReviewComposer';
 import ReviewThread from './ReviewThread';
 import { findingLines } from './contracts';
 import type { AgentReviewDto, ReviewFindingDto } from './contracts';
-import { askLabel, draftItemFor, findingPublication, findingReviewText, messagesFor, queued, shortSha } from './model';
+import { askLabel, draftItemFor, findingPublication, findingReviewText, messagesFor, queued } from './model';
+import { shortSha } from '@shifting/ui/displayText';
 import { MenuButton, SeverityTile, severityOf } from './parts';
 
 export type FindingActions = {
