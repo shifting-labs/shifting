@@ -832,6 +832,15 @@ export type McpServerDto = McpServerConfig & {
   /** A bearer server has a saved token, whose value never comes back. */
   hasToken: boolean;
 };
+export type McpLaneState = 'CONNECTED' | 'SIGN_IN_NEEDED' | 'WAITING' | 'FAILED' | 'UNKNOWN';
+/** One agent account and what it found for each server; `unavailable` says why it checked none. */
+export type McpLaneDto = {
+  laneId: string;
+  label: string;
+  agent: 'CLAUDE' | 'CODEX' | 'DEEPSEEK' | 'ANTIGRAVITY';
+  unavailable: string | null;
+  servers: { serverId: string; state: McpLaneState; detail: string | null; tools: string[] }[];
+};
 
 export type AgentTaskDefaultsDto = {
   mcpServerIds?: string[];
@@ -2566,6 +2575,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
   getMcpServers: (workspaceId?: string) => Promise<McpServerDto[]>;
   saveMcpServer: (id: string | null, input: McpServerInput) => Promise<McpServerDto[]>;
   removeMcpServer: (id: string) => Promise<McpServerDto[]>;
+  getMcpLanes: (serverIds?: string[], laneId?: string) => Promise<McpLaneDto[]>;
+  /** Starts the agent's own browser sign-in and opens its page. */
+  signInMcpServer: (serverId: string, laneId: string) => Promise<void>;
+  cancelMcpSignIn: (serverId: string, laneId: string) => Promise<McpLaneDto[]>;
+  signOutMcpServer: (serverId: string, laneId: string) => Promise<McpLaneDto[]>;
   getAgentSkills: () => Promise<AgentSkillDto[]>;
   addAgentSkill: (skill: AgentSkillInput) => Promise<AgentSkillDto[]>;
   updateAgentSkill: (id: string, skill: AgentSkillInput) => Promise<AgentSkillDto[]>;

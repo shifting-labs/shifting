@@ -76,7 +76,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     slug: 'models',
     rows: ['Development', 'Review', 'Providers', 'API keys', 'Add API key'],
   },
-  { section: 'mcp', group: 'Agents', label: 'MCP servers', slug: 'mcp', rows: ['Add server', 'Authenticate', 'Connect', 'Repository access'] },
+  { section: 'mcp', group: 'Agents', label: 'MCP servers', slug: 'mcp', rows: ['Add server', 'Sign in', 'Sign out', 'Reconnect', 'Tools', 'Repositories'] },
   { section: 'rules', group: 'Agents', label: 'Rules', slug: 'rules', rows: ['What the Assistant does', 'What makes a pull request good', 'How you work', 'Add a rule',
     'Built in', 'Today’s picks', 'Read what people ask', 'Decide for me', 'Quiet finishes', 'Prepare reviews', 'Start on assigned issues', 'Merge when ready',
     'Hand off chores', 'Paste a rule file', 'Activate rule', 'Skills', 'Your instructions', 'Brief'] },

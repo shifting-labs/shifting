@@ -12,10 +12,15 @@
  * limitations under the License.
  */
 import { flag, list, object, oneOf, optionalCount, optionalText, text } from '../pulls/wireParse';
-import type { McpServerDto } from '../types';
+import type { McpLaneDto, McpServerDto } from '../types';
 
 export function mcpServerId(value: unknown): string {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(value)) throw new Error('Invalid MCP server ID');
+  return value;
+}
+
+export function mcpLaneId(value: unknown): string {
+  if (typeof value !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)) throw new Error('Invalid agent account');
   return value;
 }
 
@@ -59,6 +64,23 @@ export function parseMcpServers(value: unknown): McpServerDto[] {
       callbackPort: optionalCount(row.callbackPort, 'callback port'),
       hasEnvironment: flag(row.hasEnvironment, 'saved environment'), hasToken: flag(row.hasToken, 'saved token'),
       allRepositories: flag(row.allRepositories, 'all repositories'), workspaceIds: strings(row.workspaceIds, 'workspaces'),
+    };
+  });
+}
+
+export function parseMcpLanes(value: unknown): McpLaneDto[] {
+  return list(value, 'MCP accounts').map(entry => {
+    const row = object(entry, 'MCP account');
+    return {
+      laneId: mcpLaneId(row.laneId), label: text(row.label, 'account'), agent: oneOf(row.agent, ['CLAUDE', 'CODEX', 'DEEPSEEK', 'ANTIGRAVITY'] as const, 'agent'),
+      unavailable: optionalText(row.unavailable, 'unavailable'),
+      servers: list(row.servers, 'servers').map(item => {
+        const server = object(item, 'server');
+        return {
+          serverId: mcpServerId(server.serverId), state: oneOf(server.state, ['CONNECTED', 'SIGN_IN_NEEDED', 'WAITING', 'FAILED', 'UNKNOWN'] as const, 'state'),
+          detail: optionalText(server.detail, 'detail'), tools: strings(server.tools, 'tools'),
+        };
+      }),
     };
   });
 }

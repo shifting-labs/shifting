@@ -1010,7 +1010,7 @@ export function TaskComposer({
           providers={providers} laneId={laneId} onSelectProvider={onSelectProvider} onSelectModel={onSelectModel}
           onOpenSettings={onOpenSettings !== undefined || providers.some(provider => isDeepSeekKeyLane(provider.id)) ? openProviderSettings : undefined}
           disabled={busy} modelLabel="Model and effort for the new task" automation={automation}
-          mcp={workspaceId && onSelectMcpServers && question === null && <McpServerPicker workspaceId={workspaceId} selected={mcpServerIds} onChange={onSelectMcpServers} disabled={busy}
+          mcp={workspaceId && onSelectMcpServers && question === null && <McpServerPicker workspaceId={workspaceId} laneId={laneId} selected={mcpServerIds} onChange={onSelectMcpServers} disabled={busy}
             open={mcpOpen} onOpenChange={setMcpOpen} />}
           onAttach={onAttach} attachEnabled={imagesAccepted}
           attachTitle={imagesAccepted ? 'Attach images or paste with ⌘V' : 'This model does not accept images'} />

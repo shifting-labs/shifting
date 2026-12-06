@@ -1,0 +1,85 @@
+/* MCP servers: the settings list, a server's page, its dialog and the composer's picker. */
+
+.mcp-icon { flex: none; }
+.mcp-icon.is-ok { color: var(--success-text); }
+.mcp-icon.is-warn { color: var(--warning-text); }
+.mcp-icon.is-bad { color: var(--destructive); }
+.mcp-icon.is-idle { color: var(--muted-foreground); }
+.mcp-icon.is-spin { animation: mcp-spin 1s linear infinite; }
+@keyframes mcp-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mcp-icon.is-spin { animation: none; } }
+
+.mcp-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcp-fixed { flex: none; white-space: nowrap; }
+.mcp-page .is-muted { color: var(--muted-foreground); }
+:is(.mcp-page, .mcp-fields) .is-mono { font-family: var(--font-mono); font-size: 12px; }
+
+/* ── Page ── */
+.mcp-head { display: flex; align-items: center; gap: 12px; margin-bottom: 32px; }
+.setw-page .mcp-head h1 { flex: 1; min-width: 0; margin: 0; line-height: 32px; }
+.mcp-crumb { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px -4px; padding: 2px 4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); font: inherit; cursor: pointer; }
+.mcp-crumb:hover { color: var(--foreground); }
+.mcp-section { margin: 32px 0 16px; font-size: 20px; font-weight: 600; line-height: 28px; letter-spacing: -0.025em; }
+/* Scoped past the shared :root :is(.setw-btn, …) rule, which would otherwise win the tie. */
+:root .mcp-page .setw-btn.mcp-remove { color: var(--destructive); }
+:root .mcp-page .setw-btn.mcp-sm { height: 32px; padding: 0 12px; gap: 6px; }
+:root .mcp-page .setw-btn.mcp-quiet { border-color: transparent; background: none; box-shadow: none; }
+:root .mcp-page .setw-btn.mcp-quiet:hover { background: var(--accent); }
+
+/* ── Card and rows ── */
+.mcp-card { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-sm); }
+.mcp-card > * + * { border-top: 1px solid var(--border); }
+.mcp-card > :first-child { border-top-left-radius: 13px; border-top-right-radius: 13px; }
+.mcp-card > :last-child { border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
+.mcp-row { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 16px; }
+:where(button.mcp-row) { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mcp-row.is-link:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); }
+.mcp-tile { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: var(--radius-md); background: var(--fill); color: var(--muted-foreground); }
+.mcp-tile.is-bad { background: var(--destructive-subtle); color: var(--destructive); }
+.mcp-lane .mcp-tile > svg { color: var(--foreground); }
+.mcp-main { display: block; flex: 1; min-width: 0; }
+.mcp-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-weight: 500; }
+.mcp-title > .is-muted { font-weight: 400; }
+.mcp-sub, .mcp-state { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 4px; color: var(--muted-foreground); }
+
+/* The status is icon and count chips; the sentence is the title. */
+.mcp-chips { display: flex; flex: none; align-items: center; gap: 6px; }
+.mcp-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--border); border-radius: 9999px; font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap; }
+
+.mcp-kv { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; padding: 12px 16px; }
+.mcp-kv > :first-child { color: var(--muted-foreground); }
+
+.mcp-twist { display: inline-flex; flex: none; align-items: center; gap: 2px; padding: 0; border: 0; background: none; color: var(--muted-foreground); font: inherit; cursor: pointer; }
+.mcp-twist.is-strong { align-self: flex-start; color: var(--foreground); font-weight: 500; }
+.mcp-fold { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 16px 60px; }
+.mcp-tool { padding: 2px 6px; border-radius: var(--radius-sm); background: var(--fill); font-family: var(--font-mono); font-size: 12px; line-height: 16px; }
+.mcp-link { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--primary); font-weight: 500; text-decoration: none; text-underline-offset: 4px; white-space: nowrap; }
+.mcp-link:hover { text-decoration: underline; }
+
+/* ── Dialog ── */
+.mcp-fields { display: flex; min-width: 0; max-height: 60vh; flex-direction: column; gap: 24px; margin: 0; padding: 0; border: 0; overflow-y: auto; }
+.mcp-field { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+.mcp-field > .setw-seg { align-self: flex-start; }
+.mcp-label { font-weight: 500; line-height: 14px; }
+.mcp-hint { margin: 0; color: var(--muted-foreground); }
+.mcp-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mcp-repos { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.mcp-opt { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.setw-dialog-body .mcp-opt input { width: auto; height: auto; flex: none; }
+
+/* ── Composer picker ── */
+/* Opens rightward from its chip, as the provider picker beside it does. */
+:root .agt-picker__card.agt-mcp-picker { right: auto; left: 0; width: 380px; max-width: calc(100vw - 48px); max-height: 360px; padding: 4px; border-radius: var(--radius-md); box-shadow: var(--shadow-md); overflow: auto; }
+.agt-mcp-group { display: flex; align-items: center; gap: 8px; padding: 6px 8px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.agt-mcp-account { color: var(--foreground); }
+.agt-mcp-grow { flex: 1; min-width: 0; }
+.agt-mcp-pick { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; border-radius: var(--radius-sm); }
+.agt-mcp-pick:hover { background: var(--fill); }
+.agt-mcp-label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.agt-mcp-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agt-mcp-state { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 12px; }
+:root .agt-mcp-pick > .agt-action { flex: none; height: 28px; padding: 0 10px; font-size: 12px; }
+.agt-mcp-note, .agt-mcp-card > .agt-action { display: block; padding: 6px 8px; font-size: 12px; }
+.agt-mcp-foot { display: flex; align-items: center; gap: 8px; margin: 4px -4px -4px; padding: 8px 12px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; }
+.agt-mcp-link { color: var(--primary); font-weight: 500; text-decoration: none; }
+.agt-mcp-link:hover { text-decoration: underline; }

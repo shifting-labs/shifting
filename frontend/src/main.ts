@@ -32,7 +32,7 @@ import { parseArtifactPage, parseArtifactRows, parseArtifactView, parseBrief, pa
 import { repositoryAvatar } from './repositoryAvatars';
 import { ARTIFACT_NOTICE } from './notices/contracts';
 import { NoticeHost } from './notices/host';
-import { mcpServerId, parseMcpServers } from './settings/mcpContracts';
+import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
 import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
@@ -1579,6 +1579,21 @@ function registerIpc(): void {
     backendJson(mcpServersUrl(event) + (id === null ? '' : `/${mcpServerId(id)}`), jsonInit(id === null ? 'POST' : 'PUT', input)).then(parseMcpServers));
   ipcMain.handle('mcp:remove', (event, id: string) =>
     backendJson(`${mcpServersUrl(event)}/${mcpServerId(id)}`, { method: 'DELETE' }).then(parseMcpServers));
+  ipcMain.handle('mcp:lanes', (event, serverIds?: string[], laneId?: string) => {
+    const query = new URLSearchParams();
+    serverIds?.forEach(id => query.append('serverId', mcpServerId(id)));
+    if (laneId !== undefined) query.set('laneId', mcpLaneId(laneId));
+    return backendJson(`${mcpServersUrl(event)}/lanes?${query}`).then(parseMcpLanes);
+  });
+  const mcpLaneUrl = (event: Electron.IpcMainInvokeEvent, serverId: string, laneId: string, action: string) =>
+    `${mcpServersUrl(event)}/${mcpServerId(serverId)}/lanes/${mcpLaneId(laneId)}/${action}`;
+  ipcMain.handle('mcp:sign-in', async (event, serverId: string, laneId: string) => {
+    await shell.openExternal(mcpAuthorizationUrl(await backendJson(mcpLaneUrl(event, serverId, laneId, 'sign-in'), { method: 'POST' })));
+  });
+  ipcMain.handle('mcp:cancel-sign-in', (event, serverId: string, laneId: string) =>
+    backendJson(mcpLaneUrl(event, serverId, laneId, 'cancel-sign-in'), { method: 'POST' }).then(parseMcpLanes));
+  ipcMain.handle('mcp:sign-out', (event, serverId: string, laneId: string) =>
+    backendJson(mcpLaneUrl(event, serverId, laneId, 'sign-out'), { method: 'POST' }).then(parseMcpLanes));
   ipcMain.handle('settings:agent-skills', () =>
     backendJson(`${backendBase()}/api/settings/agent-skills`).then(parseAgentSkills));
   ipcMain.handle('settings:agent-skills:add', (_event, skill: unknown) =>

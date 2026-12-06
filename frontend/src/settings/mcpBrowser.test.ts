@@ -14,6 +14,6 @@
 import { expect, it } from 'vitest';
 import { deadline, runBrowserFixture } from '../fixtures/browserFixture';
 
-it('adds a scoped MCP server, picks it for a conversation, and opens the picker with /mcp', async () => {
-  expect(await runBrowserFixture({ prefix: 'shifting-mcp-', global: 'McpTests', entry: 'src/settings/fixtures/mcpBrowser.tsx' })).toBe(true);
+it('adds a server, signs each agent in and out, picks it for a task, and opens the picker with /mcp', async () => {
+  expect(await runBrowserFixture({ prefix: 'shifting-mcp-', global: 'McpTests', entry: 'src/settings/fixtures/mcpBrowser.tsx', styles: true, width: 720 })).toBe(true);
 }, deadline(30_000));

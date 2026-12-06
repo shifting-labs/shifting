@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { mcpArguments, mcpAuthorizationUrl, mcpEnvironment, parseMcpServers } from './mcpContracts';
+import { mcpArguments, mcpAuthorizationUrl, mcpEnvironment, mcpLaneId, parseMcpLanes, parseMcpServers } from './mcpContracts';
 
 describe('MCP bridge', () => {
   it('returns the public server configuration and omits credentials', () => {
@@ -20,6 +20,13 @@ describe('MCP bridge', () => {
       auth: 'BEARER', clientId: null, callbackPort: null, hasEnvironment: false, hasToken: true, allRepositories: false, workspaceIds: ['repo'] };
     expect(parseMcpServers([{ ...row, token: 'private', refreshToken: 'private', environment: { KEY: 'private' } }])).toEqual([row]);
     expect(() => parseMcpServers([{ ...row, allRepositories: 'true' }])).toThrow();
+  });
+  it('reads each account\'s answers and rejects a lane that could leave its path', () => {
+    const lane = { laneId: 'claude-account-work', label: 'Claude · Work', agent: 'CLAUDE', unavailable: null,
+      servers: [{ serverId: 'docs', state: 'FAILED', detail: 'Connection refused', tools: [] }] };
+    expect(parseMcpLanes([lane])).toEqual([lane]);
+    expect(() => parseMcpLanes([{ ...lane, servers: [{ ...lane.servers[0], state: 'MAYBE' }] }])).toThrow();
+    for (const laneId of ['../settings', 'Claude', 'claude/x', '']) expect(() => mcpLaneId(laneId)).toThrow();
   });
   it('reads one argument per line without blank lines', () => {
     expect(mcpArguments('--catalog\n hive \n\n')).toEqual(['--catalog', 'hive']);

@@ -12,22 +12,65 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
+import { ChevronDown, ChevronLeft, ChevronRight, Globe, Pencil, Plus, SquareTerminal, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { McpServerDto, McpServerInput, WorkspaceDto } from '../types';
+import type { McpLaneDto, McpServerDto, McpServerInput, WorkspaceDto } from '../types';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
-import { AddAction, Dialog, Segmented, SettingsCard, SettingsRow } from './primitives';
+import { Dialog, Segmented } from './primitives';
 import { mcpArguments, mcpEnvironment } from './mcpContracts';
+import { settingsRoute } from './routes';
+import { AgentMark, LaneIcon, type LaneKind, type LaneRow, laneName, laneRow, useMcpLanes } from './mcpLanes';
 
-export default function McpServersPage({ workspaces, currentWorkspaceId, onUse }: {
-  workspaces: WorkspaceDto[]; currentWorkspaceId?: string; onUse?: (workspaceId: string, serverId: string) => void;
-}) {
+function plural(count: number, one: string, many = `${one}s`) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function names(rows: { lane: McpLaneDto }[]) {
+  const all = rows.map(row => laneName(row.lane).name);
+  return all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`;
+}
+
+/** One chip per kind of answer, its sentence as the title, so a long list of accounts stays one line. */
+function chips(rows: { lane: McpLaneDto; row: LaneRow }[]) {
+  const order: LaneKind[] = ['connected', 'signin', 'waiting', 'failed', 'checking', 'unknown', 'unsupported', 'unavailable'];
+  return order.flatMap(kind => {
+    const matched = rows.filter(entry => entry.row.kind === kind);
+    if (matched.length === 0) return [];
+    const say = kind === 'connected' ? `${plural(matched.length, 'account')} connected`
+      : kind === 'signin' ? `${names(matched)} ${matched.length === 1 ? 'needs' : 'need'} a sign-in`
+      : kind === 'failed' || kind === 'unavailable' ? matched.map(({ lane, row }) => `${laneName(lane).name}: ${row.say || row.word}`).join('\n')
+      : `${names(matched)}: ${matched[0].row.word.toLowerCase()}`;
+    return [{ kind, count: matched.length, say }];
+  });
+}
+
+function repositories(server: McpServerDto, workspaces: WorkspaceDto[]) {
+  if (server.allRepositories) return { short: 'All repositories', full: '' };
+  const chosen = workspaces.filter(w => server.workspaceIds.includes(w.id)).map(w => `${w.selectedOwner}/${w.selectedRepo}`);
+  return { short: plural(server.workspaceIds.length, 'repository', 'repositories'), full: chosen.join(', ') };
+}
+
+function where(server: McpServerDto) {
+  if (server.transport === 'STDIO') return { short: [server.target, ...server.args].join(' '), full: [server.target, ...server.args].join(' ') };
+  try { return { short: new URL(server.target).host, full: server.target }; }
+  catch { return { short: server.target, full: server.target }; }
+}
+
+function signInWords(server: McpServerDto) {
+  if (server.transport === 'STDIO' || server.auth === 'NONE') return 'None';
+  return server.auth === 'OAUTH' ? 'Browser sign-in' : server.hasToken ? 'Header token, saved' : 'Header token, not set';
+}
+
+function ServerTile({ server }: { server: McpServerDto }) {
+  return <span className="mcp-tile">{server.transport === 'STDIO' ? <SquareTerminal size={16} aria-hidden="true" /> : <Globe size={16} aria-hidden="true" />}</span>;
+}
+
+export default function McpServersPage({ workspaces, currentWorkspaceId }: { workspaces: WorkspaceDto[]; currentWorkspaceId?: string }) {
   const [servers, setServers] = useState<McpServerDto[] | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<McpServerDto | 'new' | null>(null);
   const [removing, setRemoving] = useState<McpServerDto | null>(null);
-  const [using, setUsing] = useState<McpServerDto | null>(null);
-  const [repo, setRepo] = useState('');
-  const [details, setDetails] = useState<string | null>(null);
   const { busy, error, setError, run } = useAsyncAction();
   const version = useRef(0);
   const read = useCallback(async () => {
@@ -38,51 +81,114 @@ export default function McpServersPage({ workspaces, currentWorkspaceId, onUse }
     } catch (failure) { if (ticket === version.current) setError(errorMessage(failure)); }
   }, [setError]);
   useEffect(() => { void read(); }, [read]);
+  const lanes = useMcpLanes(servers?.map(server => server.id) ?? null);
   const apply = (rows: McpServerDto[]) => {
     ++version.current;
     setServers(rows);
   };
-  const eligible = (server: McpServerDto) => workspaces.filter(w => server.allRepositories || server.workspaceIds.includes(w.id));
-  return <div className="setw-page">
-    <h1>MCP servers</h1>
-    {error && <div className="setw-error" role="alert">{error} <Button variant="outline" type="button" className="setw-btn" onClick={() => void read()}>Refresh</Button></div>}
-    <SettingsCard footer={<AddAction label="Add server" onClick={() => setEditing('new')} />}>
-      {servers?.map(server => {
-        const repos = eligible(server);
-        return <div key={server.id} className="setw-mcp-server">
-          <SettingsRow title={server.name} subtitle={<>
-            <span className="setw-mcp-target">{server.target}</span>
-            {' · '}{server.allRepositories ? 'All repositories' : `${server.workspaceIds.length} selected ${server.workspaceIds.length === 1 ? 'repository' : 'repositories'}`}
-          </>}>
-            {onUse && <Button variant="outline" type="button" className="setw-btn" disabled={busy || repos.length === 0} onClick={() => {
-              if (repos.length === 1) { onUse(repos[0].id, server.id); return; }
-              setRepo(repos.find(w => w.id === currentWorkspaceId)?.id ?? repos[0]?.id ?? ''); setUsing(server);
-            }}>Use in composer</Button>}
-            {server.auth === 'BEARER' && !server.hasToken && <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => setEditing(server)}>Set token</Button>}
-            <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={`Details for ${server.name}`} aria-expanded={details === server.id} onClick={() => setDetails(details === server.id ? null : server.id)}>Details</Button>
-          </SettingsRow>
-          {details === server.id && <div className="setw-mcp-details">
-            <div>{server.transport === 'HTTP' ? 'Streamable HTTP' : 'Local command (stdio)'}{server.auth === 'OAUTH' ? ' · Browser sign-in' : server.auth === 'BEARER' ? ' · Bearer token' : ''}{server.hasEnvironment ? ' · Environment saved' : ''}</div>
-            <div className="setw-mcp-actions">
-              <Button variant="outline" type="button" className="setw-btn" disabled={busy} onClick={() => setEditing(server)}>Edit</Button>
-              <Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={() => setRemoving(server)}>Remove</Button>
-            </div>
-          </div>}
-        </div>;
-      })}
-      {(servers === null || servers.length === 0) && <div className="setw-row-empty">{servers === null ? 'Loading servers…' : 'No MCP servers added'}</div>}
-    </SettingsCard>
+  const open = servers?.find(server => server.id === openId) ?? null;
+  const rowsFor = (server: McpServerDto) => (lanes.lanes ?? []).map(lane => ({ lane, row: laneRow(server, lane, lanes.isChecking(server.id, lane.laneId)) }));
+  const shownError = error ?? lanes.error;
+
+  return <div className="setw-page mcp-page">
+    {open === null ? <>
+      <div className="mcp-head"><h1>MCP servers</h1>
+        <Button variant="outline" type="button" className="setw-btn" onClick={() => setEditing('new')}><Plus size={16} aria-hidden="true" />Add server</Button></div>
+      {shownError && <div className="setw-error" role="alert">{shownError} <Button variant="outline" type="button" className="setw-btn" onClick={() => void read()}>Refresh</Button></div>}
+      <section className="mcp-card">
+        {servers?.map(server => {
+          const target = where(server);
+          const repos = repositories(server, workspaces);
+          return <button key={server.id} type="button" className="mcp-row is-link" onClick={() => setOpenId(server.id)}>
+            <ServerTile server={server} />
+            <span className="mcp-main">
+              <span className="mcp-title"><span className="mcp-cut">{server.name}</span></span>
+              <span className="mcp-sub"><span className="mcp-cut" title={target.full}>{target.short}</span><span aria-hidden="true">·</span><span className="mcp-fixed" title={repos.full || undefined}>{repos.short}</span></span>
+            </span>
+            <span className="mcp-chips">{chips(rowsFor(server)).map(chip =>
+              <span key={chip.kind} className="mcp-chip" title={chip.say}><LaneIcon kind={chip.kind} size={14} /><span aria-hidden="true">{chip.count}</span><span className="sr-only">{chip.say}</span></span>)}</span>
+            <ChevronRight size={16} className="mcp-icon is-idle" aria-hidden="true" />
+          </button>;
+        })}
+        {servers === null && <div className="mcp-row"><span className="mcp-main is-muted">Loading servers…</span></div>}
+        {servers?.length === 0 && <div className="mcp-row"><span className="mcp-main is-muted">No servers yet. Add one and every agent gets its tools.</span></div>}
+      </section>
+    </> : <ServerPage server={open} workspaces={workspaces} rows={rowsFor(open)} error={shownError} lanes={lanes} onBack={() => setOpenId(null)}
+      onEdit={() => setEditing(open)} onRemove={() => setRemoving(open)} />}
     {editing && <ServerEditor server={editing === 'new' ? null : editing} workspaces={workspaces} currentWorkspaceId={currentWorkspaceId} onCancel={() => setEditing(null)}
-      onSave={async input => { apply(await window.bridge.saveMcpServer(editing === 'new' ? null : editing.id, input)); setEditing(null); }} />}
+      onSave={async input => {
+        const before = new Set(servers?.map(server => server.id));
+        const rows = await window.bridge.saveMcpServer(editing === 'new' ? null : editing.id, input);
+        apply(rows);
+        setEditing(null);
+        if (editing === 'new') setOpenId(rows.find(server => !before.has(server.id))?.id ?? null);
+        else void lanes.recheck([editing.id]);
+      }} />}
     {removing && <Dialog title={`Remove ${removing.name}?`} confirmLabel="Remove server" confirmDisabled={busy}
-      onCancel={() => setRemoving(null)} onConfirm={() => { const id = removing.id; setRemoving(null); void run(async () => apply(await window.bridge.removeMcpServer(id))); }}>
-      <p>This removes the server and its saved token or variables from Shifting.</p>
-    </Dialog>}
-    {using && <Dialog title={`Use ${using.name} in composer`} confirmLabel="Open composer" confirmDisabled={!repo} onCancel={() => setUsing(null)} onConfirm={() => { onUse?.(repo, using.id); setUsing(null); }}>
-      <label className="setw-field-label" htmlFor="mcp-use-repo">Repository</label>
-      <select className="setw-mcp-select" id="mcp-use-repo" value={repo} onChange={e => setRepo(e.target.value)}>{eligible(using).map(w => <option key={w.id} value={w.id}>{w.selectedOwner}/{w.selectedRepo}</option>)}</select>
+      onCancel={() => setRemoving(null)} onConfirm={() => {
+        const id = removing.id;
+        setRemoving(null);
+        void run(async () => { apply(await window.bridge.removeMcpServer(id)); setOpenId(null); });
+      }}>
+      <p className="mcp-hint">Every agent loses its tools and signs out of it. Tasks that use it keep running without it.</p>
     </Dialog>}
   </div>;
+}
+
+function ServerPage({ server, workspaces, rows, error, lanes, onBack, onEdit, onRemove }: {
+  server: McpServerDto; workspaces: WorkspaceDto[]; rows: { lane: McpLaneDto; row: LaneRow }[]; error: string | null;
+  lanes: ReturnType<typeof useMcpLanes>; onBack: () => void; onEdit: () => void; onRemove: () => void;
+}) {
+  const [folded, setFolded] = useState<string | null>(null);
+  const repos = repositories(server, workspaces);
+  const facts: [string, string, boolean][] = server.transport === 'STDIO'
+    ? [['Command', server.target, true], ...(server.args.length > 0 ? [['Arguments', server.args.join(' '), true] as [string, string, boolean]] : []),
+      ['Variables', server.hasEnvironment ? 'Saved' : 'None', false], ['Sign-in', 'None', false]]
+    : [['URL', server.target, true], ['Sign-in', signInWords(server), false],
+      ...(server.clientId ? [['Client ID', server.clientId, true] as [string, string, boolean]] : []),
+      ...(server.callbackPort !== null ? [['Callback port', String(server.callbackPort), false] as [string, string, boolean]] : [])];
+  facts.push(['Repositories', repos.full || repos.short, false]);
+  return <>
+    <button type="button" className="mcp-crumb" onClick={onBack}><ChevronLeft size={16} aria-hidden="true" />MCP servers</button>
+    <div className="mcp-head">
+      <ServerTile server={server} />
+      <h1 className="mcp-cut" title={server.name}>{server.name}</h1>
+      <Button variant="outline" type="button" className="setw-btn" onClick={onEdit}><Pencil size={16} aria-hidden="true" />Edit</Button>
+      <Button variant="outline" type="button" className="setw-btn mcp-remove" onClick={onRemove}><Trash2 size={16} aria-hidden="true" />Remove</Button>
+    </div>
+    {error && <div className="setw-error" role="alert">{error}</div>}
+    <section className="mcp-card">
+      {facts.map(([key, value, mono]) => <div key={key} className="mcp-kv"><span>{key}</span><span className={`mcp-cut${mono ? ' is-mono' : ''}`} title={value}>{value}</span></div>)}
+    </section>
+    <h2 className="mcp-section">Agents</h2>
+    <section className="mcp-card">
+      {lanes.lanes === null && <div className="mcp-row"><span className="mcp-main is-muted">Checking agents…</span></div>}
+      {lanes.lanes?.length === 0 && <div className="mcp-row"><span className="mcp-main is-muted">No agents are set up yet.</span></div>}
+      {rows.map(({ lane, row }) => {
+        const { name, via } = laneName(lane);
+        const open = row.kind === 'connected' && folded === lane.laneId;
+        const pending = lanes.isPending(server.id, lane.laneId);
+        const action = row.action;
+        return <div key={lane.laneId} className="mcp-lane">
+          <div className="mcp-row">
+            <span className={`mcp-tile${row.kind === 'failed' ? ' is-bad' : ''}`}><AgentMark lane={lane} /></span>
+            <span className="mcp-main">
+              <span className="mcp-title"><span className="mcp-cut">{name}</span>{via && <span className="mcp-cut is-muted">{via}</span>}</span>
+              <span className="mcp-state" title={row.say || undefined}><LaneIcon kind={row.kind} size={14} /><span className={row.kind === 'unavailable' ? 'mcp-cut' : 'mcp-fixed'}>{row.word}</span>
+                {row.kind === 'connected' && <><span aria-hidden="true">·</span><button type="button" className="mcp-twist" aria-expanded={open}
+                  onClick={() => setFolded(open ? null : lane.laneId)}>{plural(row.tools.length, 'tool')}{open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}</button></>}
+                {row.detail && <><span aria-hidden="true">·</span><span className="mcp-cut">{row.detail}</span></>}
+              </span>
+            </span>
+            {action && <Button variant="outline" size="sm" type="button"
+              className={`setw-btn mcp-sm${action === 'Cancel' || action === 'Sign out' ? ' mcp-quiet' : ''}`} disabled={pending} aria-label={`${action} ${name}`} onClick={() => void lanes.act(server.id, lane.laneId, action)}>{action}</Button>}
+            {row.kind === 'unavailable' && <a className="mcp-link" href={settingsRoute('models')}>Set up in Models<ChevronRight size={14} aria-hidden="true" /></a>}
+          </div>
+          {open && <div className="mcp-fold">{row.tools.map(tool => <span key={tool} className="mcp-tool">{tool}</span>)}</div>}
+        </div>;
+      })}
+    </section>
+  </>;
 }
 
 function ServerEditor({ server, workspaces, currentWorkspaceId, onSave, onCancel }: {
@@ -96,48 +202,66 @@ function ServerEditor({ server, workspaces, currentWorkspaceId, onSave, onCancel
   const [auth, setAuth] = useState<McpServerInput['auth']>(server?.auth ?? 'OAUTH');
   const [clientId, setClientId] = useState(server?.clientId ?? '');
   const [callbackPort, setCallbackPort] = useState(server?.callbackPort?.toString() ?? '');
+  const [advanced, setAdvanced] = useState(Boolean(server?.clientId) || server?.callbackPort != null);
   const [token, setToken] = useState('');
   const [environment, setEnvironment] = useState('');
-  const [all, setAll] = useState(server?.allRepositories ?? false);
+  const [all, setAll] = useState(server?.allRepositories ?? true);
   const [selected, setSelected] = useState(server?.workspaceIds ?? (currentWorkspaceId ? [currentWorkspaceId] : []));
   const { run, busy, error } = useAsyncAction();
   const http = transport === 'HTTP';
   const target = (http ? url : command).trim();
   const bearer = http && auth === 'BEARER';
-  const needsToken = bearer && (server?.auth !== 'BEARER' || target !== server?.target || !server?.hasToken);
-  return <Dialog title={server ? 'Edit MCP server' : 'Add MCP server'} confirmLabel={server ? 'Save changes' : 'Add server'}
-    confirmDisabled={busy || !name.trim() || !target || (needsToken && !token.trim())} onCancel={() => { if (!busy) onCancel(); }}
+  const tokenKept = bearer && server?.auth === 'BEARER' && target === server.target && server.hasToken;
+  const port = /^\d+$/.test(callbackPort.trim()) ? callbackPort.trim() : null;
+  return <Dialog title={server ? `Edit ${server.name}` : 'Add server'} confirmLabel={server ? 'Save' : 'Add server'}
+    confirmDisabled={busy || !name.trim() || !target || (bearer && !tokenKept && !token.trim()) || (!all && selected.length === 0)}
+    onCancel={() => { if (!busy) onCancel(); }}
     onConfirm={() => void run(() => onSave({ name: name.trim(), transport, target, args: http ? [] : mcpArguments(args),
       auth: http ? auth : 'NONE', clientId: http && auth === 'OAUTH' ? clientId.trim() || null : null,
-      callbackPort: http && auth === 'OAUTH' && callbackPort.trim() ? Number(callbackPort) : null,
+      callbackPort: http && auth === 'OAUTH' && port !== null ? Number(port) : null,
       ...(bearer && token.trim() ? { token: token.trim() } : {}), ...(!http && environment.trim() ? { environment: mcpEnvironment(environment) } : {}),
       allRepositories: all, workspaceIds: all ? [] : selected }))}>
     {error && <div className="setw-error" role="alert">{error}</div>}
-    <fieldset className="setw-mcp-fields" disabled={busy}>
-      <label><span className="setw-field-label">Name</span><input value={name} maxLength={100} onChange={e => setName(e.target.value)} autoFocus /></label>
-      <label><span className="setw-field-label">Transport</span><select value={transport} onChange={e => setTransport(e.target.value as McpServerInput['transport'])}>
-        <option value="HTTP">Remote (Streamable HTTP)</option><option value="STDIO">Local command (stdio)</option></select></label>
+    <fieldset className="mcp-fields" disabled={busy}>
+      <label className="mcp-field"><span className="mcp-label">Name</span><input value={name} maxLength={100} onChange={e => setName(e.target.value)} autoFocus /></label>
+      <div className="mcp-field"><span className="mcp-label">Kind</span><Segmented label="Kind" value={transport}
+        options={[{ value: 'HTTP', label: 'Remote URL' }, { value: 'STDIO', label: 'Local command' }]} onChange={setTransport} /></div>
       {http ? <>
-        <label><span className="setw-field-label">Server URL</span><input type="url" placeholder="https://example.com/mcp" value={url} onChange={e => setUrl(e.target.value)} /></label>
-        <label><span className="setw-field-label">Authentication</span><select value={auth} onChange={e => setAuth(e.target.value as McpServerInput['auth'])}>
-          <option value="OAUTH">Browser sign-in (OAuth)</option><option value="BEARER">Bearer token</option><option value="NONE">None</option></select></label>
-        {auth === 'OAUTH' && <label><span className="setw-field-label">OAuth client ID (optional)</span><input value={clientId} onChange={e => setClientId(e.target.value)} placeholder="For a pre-registered application" /></label>}
-        {auth === 'OAUTH' && <label><span className="setw-field-label">Callback port (optional)</span><input type="number" min={1} max={65535} value={callbackPort} onChange={e => setCallbackPort(e.target.value)} placeholder="Any free port" />
-          {/^\d+$/.test(callbackPort.trim()) && <span className="setw-dialog-hint">Each agent listens for the sign-in on port {callbackPort.trim()}.</span>}</label>}
-        {bearer && <label><span className="setw-field-label">Bearer token</span><input autoComplete="new-password" type="password" value={token} placeholder={needsToken ? '' : 'Leave blank to keep the saved token'} onChange={e => setToken(e.target.value)} /></label>}
+        <label className="mcp-field"><span className="mcp-label">URL</span><input type="url" placeholder="https://example.com/mcp" value={url} onChange={e => setUrl(e.target.value)} /></label>
+        <div className="mcp-field"><span className="mcp-label">Sign-in</span><Segmented label="Sign-in" value={auth}
+          options={[{ value: 'OAUTH', label: 'Browser' }, { value: 'BEARER', label: 'Header token' }, { value: 'NONE', label: 'None' }]} onChange={setAuth} /></div>
+        {bearer && <label className="mcp-field"><span className="mcp-label">Token</span>
+          <input autoComplete="new-password" type="password" value={token} placeholder={tokenKept ? '••••••••••••••••••••' : ''} onChange={e => setToken(e.target.value)} />
+          {tokenKept && <span className="mcp-hint">Saved. Enter a new one to replace it.</span>}</label>}
+        {auth === 'OAUTH' && <div className="mcp-field">
+          <button type="button" className="mcp-twist is-strong" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+            {advanced ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}Advanced</button>
+          {advanced && <>
+            <div className="mcp-pair">
+              <label className="mcp-field"><span className="mcp-label">Client ID</span><input className="is-mono" value={clientId} onChange={e => setClientId(e.target.value)} /></label>
+              <label className="mcp-field"><span className="mcp-label">Callback port</span><input type="number" min={1} max={65535} value={callbackPort} onChange={e => setCallbackPort(e.target.value)} /></label>
+            </div>
+            {port !== null && <span className="mcp-hint">Register <span className="is-mono">http://localhost:{port}/callback</span> for Claude.
+              Codex adds its own path after <span className="is-mono">http://127.0.0.1:{port}/callback/</span>.</span>}
+          </>}
+        </div>}
       </> : <>
-        <p className="setw-dialog-hint">Agents run this command on your Mac with your user’s access. Repository access controls which conversations can use its tools.</p>
-        <label><span className="setw-field-label">Command</span><input value={command} placeholder="/path/to/mcp-server" onChange={e => setCommand(e.target.value)} /></label>
-        <label><span className="setw-field-label">Arguments (one per line)</span><textarea rows={2} value={args} onChange={e => setArgs(e.target.value)} /></label>
-        <label><span className="setw-field-label">Environment variables (one NAME=value per line)</span><textarea rows={2} spellCheck={false} autoComplete="off" value={environment}
-          placeholder={server?.hasEnvironment ? 'Saved variables are kept; entering any replaces them all' : 'DB_PASSWORD=…'} onChange={e => setEnvironment(e.target.value)} /></label>
+        <label className="mcp-field"><span className="mcp-label">Command</span><input className="is-mono" value={command} placeholder="/path/to/mcp-server" onChange={e => setCommand(e.target.value)} />
+          <span className="mcp-hint">Runs on this Mac with your access.</span></label>
+        <label className="mcp-field"><span className="mcp-label">Arguments</span><textarea className="is-mono" rows={3} value={args} onChange={e => setArgs(e.target.value)} />
+          <span className="mcp-hint">One per line.</span></label>
+        <label className="mcp-field"><span className="mcp-label">Variables</span><textarea className="is-mono" rows={2} spellCheck={false} autoComplete="off" value={environment}
+          placeholder={server?.hasEnvironment ? 'Saved. Entering any replaces them all.' : ''} onChange={e => setEnvironment(e.target.value)} />
+          <span className="mcp-hint">One NAME=value per line.</span></label>
       </>}
-      <div><div className="setw-field-label">Repository access</div><Segmented label="Repository access" value={all ? 'all' : 'selected'}
-        options={[{ value: 'all', label: 'All repositories' }, { value: 'selected', label: 'Selected repositories' }]} onChange={v => setAll(v === 'all')} /></div>
-      {!all && <div className="setw-mcp-repos">
-        {workspaces.map(w => <label key={w.id}><input type="checkbox" checked={selected.includes(w.id)} onChange={e => setSelected(e.target.checked ? [...selected, w.id] : selected.filter(id => id !== w.id))} />{w.selectedOwner}/{w.selectedRepo}</label>)}
-        {selected.length === 0 && <span className="setw-dialog-hint">Choose a repository to make this server available in its composer.</span>}
-      </div>}
+      <div className="mcp-field"><span className="mcp-label">Repositories</span><Segmented label="Repositories" value={all ? 'all' : 'chosen'}
+        options={[{ value: 'all', label: 'All repositories' }, { value: 'chosen', label: 'Chosen' }]} onChange={v => setAll(v === 'all')} />
+        {!all && <div className="mcp-repos">
+          {workspaces.map(w => <label key={w.id} className="mcp-opt"><input type="checkbox" checked={selected.includes(w.id)}
+            onChange={e => setSelected(e.target.checked ? [...selected, w.id] : selected.filter(id => id !== w.id))} /><span className="mcp-cut">{w.selectedOwner}/{w.selectedRepo}</span></label>)}
+        </div>}
+      </div>
     </fieldset>
   </Dialog>;
 }
+

@@ -399,7 +399,7 @@ export function AgentTaskBody({
   const automationActive = state.task?.developmentContinuationUnfinished === true;
   const [mcpOpen, setMcpOpen] = useState(false);
   const mcpDisabled = state.sending || status !== 'idle' || automationActive;
-  const mcpPicker = state.task?.interactive && onSelectMcpServers && !routedToCi ? <McpServerPicker workspaceId={state.task.workspaceId}
+  const mcpPicker = state.task?.interactive && onSelectMcpServers && !routedToCi ? <McpServerPicker workspaceId={state.task.workspaceId} laneId={state.task.laneId}
     selected={state.task.defaults.mcpServerIds ?? []} onChange={onSelectMcpServers} disabled={mcpDisabled} open={mcpOpen} onOpenChange={setMcpOpen} /> : null;
   const currentCi = state.task?.developmentCi?.status === 'FINISHED' ? null : state.task?.developmentCi;
   // Shown only on the composer's automation chip: the stopped step turns red and its hover says why.

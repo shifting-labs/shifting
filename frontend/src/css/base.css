@@ -1132,7 +1132,7 @@ dialog:not([open]) { display: none; }
 :root .app-sidebar__picker { padding-bottom: 8px; }
 
 /* The app's shared fields, as Slate draws its Input, Textarea and Select. */
-:root :is(.sh-input, .setw-input, .jira-field, .sm-input, .modal__search, .onboarding__input, .mem-select, .mw-select, .setw-mcp-select) {
+:root :is(.sh-input, .setw-input, .jira-field, .sm-input, .modal__search, .onboarding__input, .mem-select, .mw-select) {
   border: 1px solid var(--input);
   border-radius: var(--radius-md);
   background-color: var(--control);

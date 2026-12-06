@@ -199,7 +199,7 @@ function AppContent() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   // A null workspace is every workspace's tasks, from a page outside one.
   const [taskSwitcher, setTaskSwitcher] = useState<{ workspaceId: string | null; activeTaskId: string | null } | null>(null);
-  // A task composer opened from elsewhere: Settings picks an MCP server; Google Workspace's "Ask about this" also names an email or event.
+  // A task composer opened from elsewhere: Google Workspace's "Ask about this" picks the account's MCP server and names an email or event.
   const [mcpLaunch, setMcpLaunch] = useState<{ workspaceId: string; serverId: string | null; draft?: string } | null>(null);
   const [googleWorkspaceIds, setGoogleWorkspaceIds] = useState<string[] | null>(null);
   const takeMcpLaunch = useCallback(() => setMcpLaunch(null), []);
@@ -909,12 +909,6 @@ function AppContent() {
           <SettingsWindow
             section={settingsPage}
             workspace={settingsWorkspace} workspaces={settingsWorkspaces}
-            onUseMcpServer={(workspaceId, serverId) => {
-              const route = workspaceRoute(workspaceId, 'tasks');
-              setMcpLaunch({ workspaceId, serverId });
-              navigateTo(route, 'push');
-              setComposerFocus({ route, workspaceId });
-            }}
             onWorkspacesChanged={() => { setSettingsWorkspaceId(null); loadSettingsWorkspaces(); }}
           />
         )}

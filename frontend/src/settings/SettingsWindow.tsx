@@ -53,12 +53,11 @@ import type { CliAccountLogin } from './model';
 import { errorMessage } from '../errorMessage';
 import '../css/settings-window.css';
 
-export default function SettingsWindow({ section, workspace, workspaces = [], onUseMcpServer, onWorkspacesChanged }: {
+export default function SettingsWindow({ section, workspace, workspaces = [], onWorkspacesChanged }: {
   section: SettingsSection;
   /** Resolved by the shell, because its sidebar owns the workspace picker. */
   workspace: WorkspaceDto | null;
   workspaces?: WorkspaceDto[];
-  onUseMcpServer?: (workspaceId: string, serverId: string) => void;
   /** Renaming, unwatching or deleting changes the list the picker shows. */
   onWorkspacesChanged: () => void;
 }) {
@@ -500,7 +499,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
                   catch { /* Keep the failed selection visible beside its error until the user retries. */ }
                 });
             }} />}
-          {section === 'mcp' && <McpServersPage workspaces={workspaces} currentWorkspaceId={workspace?.id} onUse={onUseMcpServer} />}
+          {section === 'mcp' && <McpServersPage workspaces={workspaces} currentWorkspaceId={workspace?.id} />}
           {section === 'rules' && (
             <RulesPage
               rules={rules ?? []}
