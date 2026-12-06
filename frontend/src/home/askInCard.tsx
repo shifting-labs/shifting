@@ -347,8 +347,12 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
 }) {
   const log = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const newest = log.current?.lastElementChild;
-    if (log.current !== null && newest instanceof HTMLElement) log.current.scrollTop = newest.offsetTop;
+    const box = log.current;
+    const newest = box?.lastElementChild;
+    if (box === null || !(newest instanceof HTMLElement)) return;
+    // One as tall as what it holds moves with its page instead, which brings the newest into view above what stays pinned under it.
+    if (box.scrollHeight > box.clientHeight) box.scrollTop = newest.offsetTop;
+    else newest.scrollIntoView({ block: 'nearest' });
   }, [messages.length, waiting]);
   return (
     <div ref={log} className="card-thread" role="log" aria-label={label} tabIndex={0}>

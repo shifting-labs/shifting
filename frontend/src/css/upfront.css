@@ -95,7 +95,7 @@
 .upfront__body.is-decide { height: auto; min-height: 416px; }
 .upfront__body.is-decide > .is-sheet { min-height: 0; flex: 1 1 auto; gap: 16px; }
 .upfront__body.is-decide > .is-sheet > * { flex: none; }
-/* The 3px on each side keep a focus ring in the middle from being cut off. Only while the user asks is the middle cut down to scroll. */
+/* The 3px on each side keep a focus ring in the middle from being cut off. */
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) {
   min-height: 0;
   flex: 1 1 auto;
@@ -144,10 +144,13 @@
 @container scroll-state(stuck: bottom) {
   .upfront__body > .home-today > footer:not(:last-child)::after { content: ''; }
 }
-/* Its conversation takes the middle's place. What its buttons send, post or allow stays above it, cut down to that. */
-.upfront__body.is-decide > .is-sheet > .card-thread { min-height: 0; flex: 1 1 0; }
+/*
+ * Its conversation takes the middle's place. What its buttons send, post or allow stays above it, cut down to that, and a fold the user
+ * opened stays open. Neither scrolls on its own: the card grows to hold both, and Home scrolls as one page.
+ */
+.upfront__body.is-decide > .is-sheet > .card-thread { flex: 1 0 auto; }
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main)[hidden] { display: none; }
-.upfront__body.is-decide > .is-sheet.is-asking > :is(.assistant-card__main, .upfront-pick__main) { max-height: 112px; flex: 0 1 auto; }
+.upfront__body.is-decide > .is-sheet.is-asking > :is(.assistant-card__main, .upfront-pick__main) { flex: none; }
 .is-sheet.is-asking :is(.home-ring, .home-answer:not(.is-picked)) { display: none; }
 .upfront-pick__main > .card-thread { max-height: 200px; }
 /* The newest action still waiting, with its Undo, or the one that just ran; it takes the place of where the open card stands. */

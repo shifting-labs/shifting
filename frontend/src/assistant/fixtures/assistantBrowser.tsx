@@ -2745,9 +2745,42 @@ async function keepsWhatTheButtonsSendInView(): Promise<void> {
     }
     const frame = element<HTMLElement>('.upfront__body', view.host, 'The window has its frame').getBoundingClientRect();
     const talk = element<HTMLElement>('.card-thread', view.host, 'The conversation shows');
-    assert(Math.round(frame.height) === 416 && talk.scrollHeight > talk.clientHeight && talk.clientHeight >= 60 && foot().bottom <= frame.bottom && visible(answers()[1]),
-      `The frame keeps its size, the conversation scrolls in it, and the picked answer stays: ${frame.height} ${talk.scrollHeight}/${talk.clientHeight} ${Math.round(foot().bottom)}/${Math.round(frame.bottom)}`);
+    assert(Math.round(frame.height) > 416 && talk.scrollHeight <= talk.clientHeight + 1 && foot().bottom <= frame.bottom && visible(answers()[1]),
+      `The card grows to hold the whole conversation, and the picked answer stays: ${frame.height} ${talk.scrollHeight}/${talk.clientHeight} ${Math.round(foot().bottom)}/${Math.round(frame.bottom)}`);
     keepDraft('question:keeps-answer', { text: '', line: '' });
+  }
+  finally { view.dispose(); }
+}
+
+/** A question's report, opened before asking about it, stays whole over the conversation: the card grows for it rather than scrolling its middle. */
+async function keepsAnOpenReportWholeWhileAsking(): Promise<void> {
+  const report = Array(6).fill('Two callers in other repositories still set max_retries, and removing it fails their startup.').join(' ');
+  const view = upFrontFixture({ id: 'question:open-report',
+    results: { 'question:open-report': digestOf('question:open-report', { options: ['Keep it for one more release', 'Remove it'], report }) } });
+  askBridge();
+  try {
+    await settle();
+    await settle();
+    view.host.querySelectorAll<HTMLElement>('.home-answer')[1].click();
+    element<HTMLButtonElement>('.assistant-drawer__head', view.host, 'The question folds its report').click();
+    await settle();
+    const before = element<HTMLElement>('.assistant-drawer__body', view.host, 'The report opens').getBoundingClientRect().top;
+    // Words as long as real ones, so the card runs past the window and Home has to scroll to the answer.
+    changeInput(askInput(view.host), `What does removing it break? ${Array(10).fill('It passed on the commit before this one.').join(' ')}`);
+    enter(askInput(view.host));
+    await until(() => view.host.querySelector('.card-thread__answer') !== null, 'The question is answered');
+    await settle();
+    const middle = element<HTMLElement>('.assistant-card__main', view.host, 'The card has its middle');
+    const bottom = middle.getBoundingClientRect().bottom;
+    const opened = element<HTMLElement>('.assistant-drawer__body', view.host, 'The report is open').getBoundingClientRect();
+    const picked = element<HTMLElement>('.home-answer.is-picked', view.host, 'The picked answer shows').getBoundingClientRect();
+    assert(middle.scrollHeight <= middle.clientHeight + 1 && opened.bottom <= bottom + 1 && picked.bottom <= bottom + 1,
+      `The report and the picked answer show whole: ${middle.scrollHeight}/${middle.clientHeight} ${Math.round(opened.bottom)} ${Math.round(picked.bottom)}/${Math.round(bottom)}`);
+    const talk = element<HTMLElement>('.card-thread', view.host, 'The conversation shows');
+    const answer = element<HTMLElement>('.card-thread__answer', talk, 'The answer shows').getBoundingClientRect();
+    const buttons = element<HTMLElement>('.assistant-actions', view.host, 'The card has its buttons').getBoundingClientRect();
+    assert(talk.scrollHeight <= talk.clientHeight + 1 && opened.top < before && answer.top >= 0 && answer.bottom <= buttons.top + 1,
+      `The whole conversation shows, and Home scrolled its answer into view above the buttons: ${talk.scrollHeight}/${talk.clientHeight} ${Math.round(before)}→${Math.round(opened.top)} ${Math.round(answer.top)}-${Math.round(answer.bottom)}/${Math.round(buttons.top)}`);
   }
   finally { view.dispose(); }
 }
@@ -5378,7 +5411,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
     ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
-    ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView],
+    ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView], ['keeps an open report whole while asking', keepsAnOpenReportWholeWhileAsking],
     ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode],
     ['keeps a private talk private', keepsAPrivateTalkPrivate], ['saves edits without replacing others', savesEditsWithoutReplacingOthers],
     ['posts one comment after its Undo', postsOneCommentAfterItsUndo], ['offers words without changing the box', offersWordsWithoutChangingTheBox],

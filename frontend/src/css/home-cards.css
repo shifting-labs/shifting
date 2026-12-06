@@ -239,7 +239,8 @@
 
 /* A card's conversation: the user's words across from the answers. */
 .card-thread { position: relative; display: flex; min-width: 0; flex-direction: column; gap: 12px; overflow-x: hidden; overflow-y: auto; }
-.card-thread > * { flex: none; }
+/* Brought into view on Home's page, the newest stops above the card's pinned buttons and the composer. */
+.card-thread > * { flex: none; scroll-margin-bottom: calc(var(--home-composer, 0px) + 80px); }
 .card-thread:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .card-thread__asked { display: flex; max-width: 80%; flex-direction: column; align-self: flex-end; align-items: flex-end; gap: 4px; }
 .card-thread__quoted { max-width: 100%; overflow: hidden; color: var(--muted-foreground); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
