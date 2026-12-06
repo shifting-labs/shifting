@@ -715,7 +715,8 @@
 .home-comment .pr-card__header time { white-space: nowrap; }
 .home-comment__where { min-width: 0; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
 .home-comment__where > span { font-family: var(--font-sans); }
-.home-comment__body { min-width: 0; font-weight: 400; overflow-wrap: anywhere; }
+/* Without the pull request page's padding round its words, the card's own gaps set the spacing. */
+.home-comment .home-comment__body { min-width: 0; padding: 0; font-weight: 400; overflow-wrap: anywhere; }
 .home-comment__tag { display: inline-flex; height: 20px; align-items: center; padding: 0 8px; border: 1px solid var(--border); border-radius: 9999px; color: var(--muted-foreground);
   font-size: 12px; line-height: 16px; }
 .home-comment__replies { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
