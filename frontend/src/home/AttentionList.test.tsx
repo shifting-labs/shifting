@@ -52,9 +52,9 @@ function issueItem(number: number): AttentionItem {
   };
 }
 
-function list(candidates: AttentionItem[], handled: Handled = {}, variant: 'home' | 'workspace' = 'home', jiraConnected = true): string {
+function list(candidates: AttentionItem[], handled: Handled = {}, jiraConnected = true): string {
   return renderToStaticMarkup(
-    <AttentionList variant={variant} candidates={candidates} handled={handled} viewerLogin="viewer" jiraConnected={jiraConnected}
+    <AttentionList candidates={candidates} handled={handled} viewerLogin="viewer" jiraConnected={jiraConnected}
       onHandledChange={() => {}} onOpen={() => {}} onStartIssue={() => {}} />);
 }
 
@@ -72,12 +72,12 @@ describe('AttentionList', () => {
     const open = by(prItem(12), 'viewer');
     const ended = { ...open, pr: { ...pullRequest(12), author: 'viewer', state } };
     const readOpen = { [open.key]: handledEntry(open, 'ack', null, 'Viewed') };
-    expect(list([open], {}, 'workspace')).not.toContain('Change 12');
-    expect(list([ended], readOpen, 'workspace')).toContain('Change 12');
+    expect(list([open])).not.toContain('Change 12');
+    expect(list([ended], readOpen)).toContain('Change 12');
     const readEnded = { [ended.key]: handledEntry(ended, 'ack', null, 'Viewed') };
-    expect(list([ended], readEnded, 'workspace')).not.toContain('Change 12');
+    expect(list([ended], readEnded)).not.toContain('Change 12');
     const commented = { ...ended, pr: { ...ended.pr, commentCount: 2, attentionActivityAt: '2026-08-28T01:00:00Z' } };
-    expect(list([commented], readEnded, 'workspace')).toContain('Change 12');
+    expect(list([commented], readEnded)).toContain('Change 12');
   });
 
   it('shows a private-circle reason and keeps the Circles filter independent from the source tabs', () => {
@@ -85,9 +85,8 @@ describe('AttentionList', () => {
     const items = [issueItem(7), prItem(1)];
     const html = list(items);
     expect(html).toContain('aria-pressed="false">Circles</button>');
-    // Home names the repository; a workspace's own list names the circle in its place.
-    expect(html).not.toContain('Your private circle');
-    expect(list(items, {}, 'workspace')).toContain('title="Your private circle: Maintainers">Maintainers</span>');
+    // A workspace's own list names the circle in place of the repository.
+    expect(html).toContain('title="Your private circle: Maintainers">Maintainers</span>');
     expect(html).toContain('>PRs</button>');
     expect(html).toContain('>Issues</button>');
   });
@@ -100,9 +99,9 @@ describe('AttentionList', () => {
     expect([...html.matchAll(/class="card-key">#(\d+)</g)].map(match => Number(match[1]))).toEqual([1, 3]);
   });
 
-  it('puts news since the last look first, above higher-ranked older asks, in one list on Home, and offers more', () => {
+  it('puts news since the last look first, above higher-ranked older asks, and offers more', () => {
     const looked = Date.parse('2026-08-27T12:00:00Z');
-    vi.stubGlobal('window', { localStorage: { getItem: (key: string) => key === 'shifting.attention.looked.home' ? String(looked) : null } });
+    vi.stubGlobal('window', { localStorage: { getItem: (key: string) => key === 'shifting.attention.looked.workspace' ? String(looked) : null } });
     const older = [1, 2, 3, 4, 5, 6].map(number => {
       const item = prItem(number);
       return { ...item, updatedAt: '2026-08-27T00:00:00Z', pr: item.pr === null ? null : { ...item.pr, updatedAt: '2026-08-27T00:00:00Z' } };
@@ -110,9 +109,9 @@ describe('AttentionList', () => {
     const reviewed = prItem(7, 'updated');
     const news = { ...reviewed, pr: reviewed.pr === null ? null : { ...reviewed.pr, reviewedAt: '2026-08-20T00:00:00Z', handledAction: 'COMMENTED' as const } };
     const html = list([...older, news]);
-    // Home's design is one list with no group names; people keep their own avatars.
-    expect(html).not.toContain('atn-group');
-    expect(html.match(/class="item-list"/g)).toHaveLength(1);
+    // News and older asks are grouped under their own names; people keep their own avatars.
+    expect(html).toContain('<div class="atn-group">New since you looked</div>');
+    expect(html).toContain('<div class="atn-group">Earlier</div>');
     expect(html).toContain('<img class="avatar"');
     expect([...html.matchAll(/class="card-key">#(\d+)</g)].map(match => Number(match[1]))).toEqual([7, 1, 2, 3, 4]);
     expect(html.match(/ is-new"/g)).toHaveLength(1);
@@ -127,15 +126,12 @@ describe('AttentionList', () => {
     const html = list([prItem(1, 'review', {
       event: 'commented', actor: 'bob', timestamp: '2026-08-28T00:00:00Z', state: null, label: null, requestedReviewer: null,
     })]);
-    expect(html).toMatch(/<span class="item-person">.*?<span>alice<\/span><\/span><span class="item-row__sep">·<\/span><span class="item-row__muted">owner\/repository<\/span>/);
+    expect(html).toMatch(/<span>alice<\/span><\/span><span class="pill is-blue" title="Your private circle: Maintainers">Maintainers<\/span>/);
     expect(html).toContain('>bob commented</span>');
     expect(html).not.toContain('Your team');
-    expect(list([prItem(1, 'review', {
-      event: 'commented', actor: 'bob', timestamp: '2026-08-28T00:00:00Z', state: null, label: null, requestedReviewer: null,
-    })], {}, 'workspace')).toMatch(/<span>alice<\/span><\/span><span class="pill is-blue" title="Your private circle: Maintainers">Maintainers<\/span>/);
 
     const unrelated = { ...prItem(2), author: 'outsider', pr: { ...pullRequest(2), author: 'outsider' } };
-    const plain = list([unrelated], {}, 'workspace');
+    const plain = list([unrelated]);
     expect(plain).toMatch(/<span>outsider<\/span><\/span>/);
     expect(plain).not.toContain('Your private circle');
   });
@@ -146,7 +142,7 @@ describe('AttentionList', () => {
       event: 'review_requested', actor: 'bob', timestamp: '2026-08-28T00:00:00Z', state: null, label: null, requestedReviewer: 'viewer',
     })]);
     // The requester leads the line, so the event leaves out who did it.
-    expect(html).toMatch(/<span>bob<\/span><\/span><span class="item-row__sep">·<\/span><span class="item-row__muted">owner\/repository<\/span><span class="item-row__sep">·<\/span><span class="item-row__event" title="requested your review">requested your review<\/span>/);
+    expect(html).toMatch(/<span>bob<\/span><\/span>.*?<span class="item-row__sep">·<\/span><span class="item-row__event" title="requested your review">requested your review<\/span>/);
     expect(html).not.toMatch(/<span>alice<\/span><\/span>/);
   });
 
@@ -163,7 +159,7 @@ describe('AttentionList', () => {
     expect(list([issueItem(99)])).toContain('aria-label="Start development for #99"');
   });
 
-  it('hides Jira Done categories in both Homes only while Open only is enabled', () => {
+  it('hides Jira Done categories only while Open only is enabled', () => {
     const tickets = jiraAttentionItems([
       { ...jiraIssue, id: '1', key: 'ENG-1', status: { id: 'done', name: 'Done', category: 'done' } },
       { ...jiraIssue, id: '2', key: 'ENG-2', status: { id: 'resolved', name: 'Resolved', category: 'done' } },
@@ -172,11 +168,9 @@ describe('AttentionList', () => {
     ]);
     for (const openOnly of [true, false]) {
       vi.stubGlobal('window', { localStorage: { getItem: (key: string) => key === 'shifting.attention.openOnly' ? String(openOnly) : null } });
-      for (const variant of ['home', 'workspace'] as const) {
-        const html = list(tickets, {}, variant);
-        expect([...html.matchAll(/class="card-key">(ENG-\d+)</g)].map(match => match[1]))
-          .toEqual(openOnly ? ['ENG-3', 'ENG-4'] : ['ENG-1', 'ENG-2', 'ENG-3', 'ENG-4']);
-      }
+      const html = list(tickets);
+      expect([...html.matchAll(/class="card-key">(ENG-\d+)</g)].map(match => match[1]))
+        .toEqual(openOnly ? ['ENG-3', 'ENG-4'] : ['ENG-1', 'ENG-2', 'ENG-3', 'ENG-4']);
     }
   });
 
@@ -193,8 +187,8 @@ describe('AttentionList', () => {
     // The row names no type, and where a pull request stands sits beside its title and key.
     expect(html).not.toContain('>Pull request<');
     expect(html).toContain('<span title="Change 30920">Change 30920</span><span class="card-key">#30920</span><span class="pill is-outline">Review requested</span>');
-    // Two lines: the second names the author, the repository on global Home, and the latest event; the age is the actual event's.
-    expect(html).toMatch(/<div class="item-row__meta item-row__line"><span class="item-person">.*?<span>alice<\/span><\/span><span class="item-row__sep">·<\/span><span class="item-row__muted">owner\/repository<\/span><span class="item-row__sep">·<\/span><span class="item-row__event" title="bob requested your review">bob requested your review<\/span><\/div>/);
+    // Two lines: the second names the author and the latest event; the age is the actual event's.
+    expect(html).toMatch(/<div class="item-row__meta item-row__line"><span class="item-person">.*?<span>alice<\/span><\/span><span class="item-row__sep">·<\/span><span class="item-row__event" title="bob requested your review">bob requested your review<\/span><\/div>/);
     expect(html).toContain('dateTime="2026-08-28T00:00:00Z"');
     expect(html).toContain('>2d</time>');
     expect(html).not.toContain('Latest:');
@@ -255,14 +249,14 @@ describe('AttentionList', () => {
 
   it('shows at most five rows, counts nothing, and filters by source', () => {
     const items = [30920, 30921, 30922, 30923, 30924].map(number => prItem(number)).concat(issueItem(7));
-    const html = list(items, {}, 'workspace');
+    const html = list(items);
 
     expect(html.match(/class="card-row item-row atn-row is-compact"/g)).toHaveLength(5);
     // Every watched update is eligible, so a total would count the repositories, not what needs the user.
     expect(html).toMatch(/Needs attention<\/span><button[^>]*aria-pressed="false"[^>]*>Open only<\/button><div class="atn-filters"/);
     expect(html).toMatch(/>PRs<\/button><button[^>]*>Issues<\/button><button[^>]*>Jira<\/button>/);
     // Without Jira connected there is no Jira tab.
-    expect(list(items, {}, 'workspace', false)).not.toContain('>Jira</button>');
+    expect(list(items, {}, false)).not.toContain('>Jira</button>');
     // A workspace's own rows do not repeat its repository.
     expect(html).not.toContain('item-row__muted');
 
@@ -286,15 +280,13 @@ describe('AttentionList', () => {
     expect(items[0]).toBe(approval);
   });
 
-  it("lists newer review requests above a circle member's older one in both Homes and leaves out an outsider's update", () => {
+  it("lists newer review requests above a circle member's older one and leaves out an outsider's update", () => {
     mockCircle();
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-08-30T00:00:00Z'));
     const items = [1, 2, 3, 4].map(number => by(prItem(number), 'bob'));
     items.push({ ...prItem(5), updatedAt: '2026-08-24T00:00:00Z' }, { ...by(prItem(6, 'updated'), 'outsider'), updatedAt: '2026-08-29T13:00:00Z' });
-    for (const variant of ['home', 'workspace'] as const) {
-      const html = list(items, {}, variant);
-      expect([...html.matchAll(/class="card-key">#(\d+)</g)].map(match => Number(match[1]))).toEqual([1, 2, 3, 4, 5]);
-    }
+    const html = list(items);
+    expect([...html.matchAll(/class="card-key">#(\d+)</g)].map(match => Number(match[1]))).toEqual([1, 2, 3, 4, 5]);
   });
 
   it('sorts an expired retained snooze with the other cards before applying the cap', () => {
@@ -326,24 +318,15 @@ describe('AttentionList', () => {
       event: 'commented', actor: 'bob', timestamp: '2026-08-28T00:00:00Z', state: null, label: null, requestedReviewer: null,
     }), origin: 'OTHER', requestedReviewers: [], handledAction: 'APPROVED', reviewedAt: '2026-08-27T00:00:00Z', viewedAt: '2026-08-28T01:00:00Z' } };
     for (const handled of [{}, { [item.key]: handledEntry(item, 'ack', null, 'acknowledged') }]) {
-      // Home folds Approved by me to one line under Needs attention, with its count and whose changes they are.
-      const home = list([item], handled, 'home');
-      expect(home).not.toContain('Change 42');
-      expect(home).toContain('<span class="atn-approved-line__count">1</span>');
-      expect(home).toContain('<span class="atn-approved-line__note">waiting to merge</span>');
-    }
-    for (const variant of ['workspace'] as const) {
-      for (const handled of [{}, { [item.key]: handledEntry(item, 'ack', null, 'acknowledged') }]) {
-        const html = list([item], handled, variant);
-        const [attention, approved] = html.split('aria-label="Approved by me"');
-        expect(attention).not.toContain('Change 42');
-        expect(approved).toContain('Change 42');
-        expect(approved).toContain('>bob commented</span>');
-        expect(approved).toContain('aria-label="Open #42"');
-        expect(approved).toContain('aria-label="Pin');
-        expect(approved).not.toContain('aria-label="Acknowledge');
-        expect(approved).not.toContain('aria-label="Snooze');
-      }
+      const html = list([item], handled);
+      const [attention, approved] = html.split('aria-label="Approved by me"');
+      expect(attention).not.toContain('Change 42');
+      expect(approved).toContain('Change 42');
+      expect(approved).toContain('>bob commented</span>');
+      expect(approved).toContain('aria-label="Open #42"');
+      expect(approved).toContain('aria-label="Pin');
+      expect(approved).not.toContain('aria-label="Acknowledge');
+      expect(approved).not.toContain('aria-label="Snooze');
     }
     const myPrs = renderToStaticMarkup(<AttentionList section="my-prs" candidates={[item]} handled={{}} viewerLogin="viewer"
       onHandledChange={() => {}} onOpen={() => {}} />);
@@ -351,36 +334,32 @@ describe('AttentionList', () => {
     expect(list([])).not.toContain('Approved by me');
     const now = Date.now();
     vi.spyOn(Date, 'now').mockReturnValue(now);
-    expect(list([], { [item.key]: handledEntry(item, 'snooze', now + 1, 'soon') }, 'workspace')).not.toContain('Approved by me');
-    const returned = list([], { [item.key]: handledEntry(item, 'snooze', now, 'soon') }, 'workspace');
+    expect(list([], { [item.key]: handledEntry(item, 'snooze', now + 1, 'soon') })).not.toContain('Approved by me');
+    const returned = list([], { [item.key]: handledEntry(item, 'snooze', now, 'soon') });
     expect(returned.split('aria-label="Approved by me"')[1]).toContain('Change 42');
   });
 
-  it('shows five approved PRs by default and offers the rest in either Home', () => {
+  it('shows five approved PRs by default and offers the rest', () => {
     const items = [1, 2, 3, 4, 5, 6].map<AttentionItem>(number => ({ ...prItem(number, 'updated'), pr: {
       ...pullRequest(number), origin: 'OTHER', requestedReviewers: [], handledAction: 'APPROVED', reviewedAt: '2026-08-27T00:00:00Z',
     } }));
-    // Home shows them folded to one line until opened.
-    expect(list(items, {}, 'home')).toContain('<span class="atn-approved-line__count">6</span>');
-    for (const variant of ['workspace'] as const) {
-      const html = list(items, {}, variant);
-      expect(html.match(/class="card-row item-row atn-row is-compact"/g)).toHaveLength(5);
-      expect(html).toContain('aria-expanded="false">Show all (6)</button>');
-      expect(list(items.slice(0, 5), {}, variant)).not.toContain('Show all');
-    }
+    const html = list(items);
+    expect(html.match(/class="card-row item-row atn-row is-compact"/g)).toHaveLength(5);
+    expect(html).toContain('aria-expanded="false">Show all (6)</button>');
+    expect(list(items.slice(0, 5))).not.toContain('Show all');
   });
 
   it('offers development for an issue, leaves its labels to the hover card, and says so when nothing needs you', () => {
     const html = list([issueItem(7)]);
     expect(html).toContain('<span class="card-src is-issue">');
     expect(html).toContain('class="pill is-outline">Assigned to you<');
-    // An issue names who opened it and where, with no event to add.
-    expect(html).toMatch(/<span>finn-ep<\/span><\/span><span class="item-row__sep">·<\/span><span class="item-row__muted">owner\/repository<\/span><\/div>/);
+    // An issue names who opened it, with no event to add.
+    expect(html).toMatch(/<span>finn-ep<\/span><\/span><\/div>/);
     expect(html).not.toContain('item-row__event');
     expect(html).toContain('aria-label="Start development for #7"');
     expect(html).not.toContain('>bug</span>');
 
-    expect(list([], {}, 'workspace')).toContain('Nothing needs you right now.');
+    expect(list([])).toContain('Nothing needs you right now.');
   });
 
   it('names linked items by their keys, with titles and statuses on hover', () => {

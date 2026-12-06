@@ -2305,9 +2305,7 @@
 .assistant-home,
 .run-log,
 .home-growth,
-.medal-moment,
-.atn-section.is-home,
-.atn-approved { line-height: normal; }
+.medal-moment { line-height: normal; }
 
 .assistant-talk { line-height: 20px; }
 

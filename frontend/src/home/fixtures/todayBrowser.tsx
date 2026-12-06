@@ -102,7 +102,7 @@ function mount(scope: TodayScope, agenda: AgendaDto = AGENDA, start: (ref: strin
     };
     flushSync(() => root.render(<>
       <TodayList today={today} scope={scope} />
-      <AttentionList candidates={ATTENTION} handled={{}} onHandledChange={() => {}} onOpen={() => {}} todayKeys={todayKeys(today.agenda)} />
+      <AttentionList candidates={ATTENTION} handled={{}} viewerLogin="viewer" onHandledChange={() => {}} onOpen={() => {}} todayKeys={todayKeys(today.agenda)} />
     </>));
   };
   render(agenda);

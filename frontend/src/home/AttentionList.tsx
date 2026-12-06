@@ -53,8 +53,6 @@ const MENU_WIDTH = 210;
 const MENU_HEAD = 28;
 const MENU_ROW = 34;
 const FILTERS: AttentionFilter[] = ['all', 'pr', 'issue', 'jira', 'task'];
-/** Home lists only what others ask of you; tickets and tasks, being your own work, are in My work. */
-const HOME_FILTERS: AttentionFilter[] = ['all', 'pr', 'issue'];
 const OPEN_ONLY_KEY = 'shifting.attention.openOnly';
 const MY_PR_PREVIEW_LIMIT = 2;
 const MORE_STEP = 10;
@@ -74,23 +72,19 @@ type Props = {
   onStartIssue?: (item: AttentionItem) => void;
   /** The signed-in login, so a review request can say it was yours. */
   viewerLogin?: string | null;
-  /** Home spans every watched repository and names each card's; a workspace shows only its own. */
-  variant?: 'home' | 'workspace';
   section?: 'attention' | 'my-prs';
   scope?: { workspaceId: string; repository: string };
   /** Whether Jira is connected; without it there is no Jira tab unless a Jira card is listed anyway. */
   jiraConnected?: boolean;
   /** The lower-case keys of today's open agenda items, which a row marks with a Today tag. */
   todayKeys?: ReadonlySet<string>;
-  /** Items another section lists, which this one leaves out, snoozed reminders included. */
-  skip?: (item: AttentionItem) => boolean;
 };
 
 type Anchored = { item: AttentionItem; anchor: DOMRect };
 type ToastState = { id: number; text: string; key: string };
 
 export default function AttentionList({
-  candidates, handled, onHandledChange, onOpen, onStartIssue, viewerLogin = null, variant = 'home', section = 'attention', scope, jiraConnected = false, todayKeys, skip,
+  candidates, handled, onHandledChange, onOpen, onStartIssue, viewerLogin = null, section = 'attention', scope, jiraConnected = false, todayKeys,
 }: Props) {
   const myPrs = section === 'my-prs';
   const title = myPrs ? 'My PRs' : 'Needs attention';
@@ -99,11 +93,9 @@ export default function AttentionList({
   const [openOnly, setOpenOnly] = useState(loadOpenOnly);
   const [showAllMyPrs, setShowAllMyPrs] = useState(false);
   const [showAllApproved, setShowAllApproved] = useState(false);
-  // On Home, Approved by me folds to one line under Needs attention until opened.
-  const [approvedOpen, setApprovedOpen] = useState(false);
   const [showHandled, setShowHandled] = useState(false);
   const [shown, setShown] = useState(ATTENTION_CARD_LIMIT);
-  const since = useLookedSince(myPrs ? null : scope?.workspaceId ?? variant);
+  const since = useLookedSince(myPrs ? null : scope?.workspaceId ?? 'workspace');
   const loaded = useTeams().directories;
   const directories = useMemo(() => loaded ?? [], [loaded]);
   const [snooze, setSnooze] = useState<Anchored | null>(null);
@@ -118,15 +110,14 @@ export default function AttentionList({
   const { filters, cards, approved } = useMemo(() => {
     const at = Math.max(now, Date.now());
     const live = visibleAttention(reminders, handled, at)
-      .filter(item => !(variant === 'workspace' && item.pr?.state === 'open' && pullRequestIsMine(item.pr, viewerLogin))
-        && (!openOnly || attentionEnded(item) === null) && skip?.(item) !== true);
-    const filters = (variant === 'home' ? HOME_FILTERS : FILTERS).filter(id => id !== 'jira' || jiraConnected || live.some(item => attentionSource(item) === 'jira'));
+      .filter(item => !(item.pr?.state === 'open' && pullRequestIsMine(item.pr, viewerLogin)) && (!openOnly || attentionEnded(item) === null));
+    const filters = FILTERS.filter(id => id !== 'jira' || jiraConnected || live.some(item => attentionSource(item) === 'jira'));
     // One extra card determines whether more are available.
     const cards = myPrs ? myPullRequestCards(reminders, handled, viewerLogin, at)
       : attentionCards(live, filters.includes(filter) ? filter : 'all', shown + 1, { directories, viewerLogin, onlyTeam }, at, since);
     const approved = myPrs ? [] : approvedPullRequestCards(reminders, handled, viewerLogin, at);
     return { filters, cards, approved };
-  }, [reminders, handled, now, variant, viewerLogin, openOnly, skip, jiraConnected, myPrs, filter, directories, onlyTeam, shown, since]);
+  }, [reminders, handled, now, viewerLogin, openOnly, jiraConnected, myPrs, filter, directories, onlyTeam, shown, since]);
   const listed = myPrs ? showAllMyPrs ? cards : cards.slice(0, MY_PR_PREVIEW_LIMIT) : cards.slice(0, shown);
   const fresh = listed.filter(item => attentionIsNew(item, since));
   const earlier = listed.filter(item => !attentionIsNew(item, since));
@@ -188,7 +179,7 @@ export default function AttentionList({
         item={item}
         circle={circleOf(item)}
         viewerLogin={viewerLogin}
-        showRepo={variant === 'home'}
+        showRepo={false}
         compact
         isNew={isNew}
         onToday={todayKeys?.has(item.key.toLowerCase()) ?? false}
@@ -200,12 +191,8 @@ export default function AttentionList({
     );
   };
 
-  // Needs attention takes the full width; on Home, Approved by me folds to one line under it.
-  // Who asked for each approval, once each, with their own avatar.
-  const approvedAuthors = [...new Map(approved.flatMap(item => item.author === null || item.author === '' ? []
-    : [[item.author, { login: item.author, avatarUrl: item.authorAvatarUrl }] as const])).values()];
-  return <div className={`atn-pair is-${variant}${approved.length > 0 ? ' has-approved' : ''}`}>
-    <section className={`atn-section is-${variant}`} aria-label={title}>
+  return <div className="atn-pair">
+    <section className="atn-section is-workspace" aria-label={title}>
       <div className="atn-head">
         <span className="atn-head__label">{title}</span>
         {myPrs && cards.length > MY_PR_PREVIEW_LIMIT && (
@@ -281,19 +268,14 @@ export default function AttentionList({
       )}
 
       {cards.length > 0 ? <>
-        {variant === 'home'
-          // Home's design is one list, newest news first.
-          ? <div className="item-list" role="list">{fresh.map(item => row(item, true))}{earlier.map(item => row(item))}</div>
-          : <>
-            {fresh.length > 0 && <>
-              <div className="atn-group">New since you looked</div>
-              <div className="item-list" role="list" aria-label="New since you looked">{fresh.map(item => row(item, true))}</div>
-            </>}
-            {earlier.length > 0 && <>
-              {fresh.length > 0 && <div className="atn-group">Earlier</div>}
-              <div className="item-list" role="list" aria-label={fresh.length > 0 ? 'Earlier' : undefined}>{earlier.map(item => row(item))}</div>
-            </>}
-          </>}
+        {fresh.length > 0 && <>
+          <div className="atn-group">New since you looked</div>
+          <div className="item-list" role="list" aria-label="New since you looked">{fresh.map(item => row(item, true))}</div>
+        </>}
+        {earlier.length > 0 && <>
+          {fresh.length > 0 && <div className="atn-group">Earlier</div>}
+          <div className="item-list" role="list" aria-label={fresh.length > 0 ? 'Earlier' : undefined}>{earlier.map(item => row(item))}</div>
+        </>}
       </> : !myPrs && summary !== '' ? (
         <div className="atn-clear is-hidden"><EyeOff size={14} aria-hidden="true" />All acknowledged or snoozed for now.</div>
       ) : (
@@ -305,36 +287,15 @@ export default function AttentionList({
       {toast && (
         <Toast
           key={toast.id}
-          className={variant === 'workspace' ? 'is-raised' : ''}
+          className="is-raised"
           text={toast.text}
           onUndo={() => restore([toast.key])}
           onDismiss={() => setToast(null)}
         />
       )}
     </section>
-    {approved.length > 0 && variant === 'home' && (
-      <section className="atn-approved" aria-label="Approved by me">
-        <button type="button" className="atn-approved-line" aria-expanded={approvedOpen} onClick={() => setApprovedOpen(open => !open)}
-          title={approvedOpen ? 'Fold the approved pull requests' : `Show the ${plural(approved.length, 'pull request')} you approved that ${approved.length === 1 ? 'is' : 'are'} waiting to merge`}>
-          <span className="atn-head__label">Approved by me</span>
-          <span className="atn-approved-line__count">{approved.length}</span>
-          <span className="atn-approved-line__who" aria-hidden="true" title={approvedAuthors.map(author => author.login).join(', ')}>
-            {approvedAuthors.slice(0, 4).map(author => <Avatar key={author.login} login={author.login} avatarUrl={author.avatarUrl} size={18} />)}
-          </span>
-          <span className="atn-approved-line__note">waiting to merge</span>
-          <span className="atn-approved-line__all">
-            {approvedOpen ? 'Show less' : 'Show all'}{approvedOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
-          </span>
-        </button>
-        {approvedOpen && (
-          <div className="item-list" role="list" aria-label="Approved by me, waiting to merge">
-            {approved.map(item => <ApprovedRow key={item.key} item={item} onOpen={() => onOpen(item)} />)}
-          </div>
-        )}
-      </section>
-    )}
-    {approved.length > 0 && variant !== 'home' && (
-      <section className={`atn-section is-${variant}`} aria-label="Approved by me">
+    {approved.length > 0 && (
+      <section className="atn-section is-workspace" aria-label="Approved by me">
         <div className="atn-head">
           <span className="atn-head__label">Approved by me</span>
           {approved.length > ATTENTION_CARD_LIMIT && (

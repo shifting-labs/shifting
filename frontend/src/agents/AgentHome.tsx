@@ -256,7 +256,6 @@ export function AgentHomeView({
         {!wide && todayCard}
         {attentionError && <div className="ws-error" role="alert">{attentionError}</div>}
         <AttentionList
-          variant="workspace"
           scope={attentionScope}
           todayKeys={onToday}
           candidates={attention}
@@ -268,7 +267,6 @@ export function AgentHomeView({
           onStartIssue={onStartIssue}
         />
         <AttentionList
-          variant="workspace"
           section="my-prs"
           scope={attentionScope}
           todayKeys={onToday}

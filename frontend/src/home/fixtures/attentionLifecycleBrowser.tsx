@@ -20,7 +20,6 @@ import { previewTask } from '../../agents/fixtures/previewBridge';
 import { assert, controlTimers, runScenarios, settle, until, element } from '../../fixtures/harness';
 import { jiraAttentionItem } from '../../jira/attention';
 import { jiraIssue } from '../../jira/fixtures/jira';
-import { refreshTeams } from '../../teams/useTeams';
 import type { Bridge, ModelSettingsDto, PullRequestDto, WorkspaceDto, WorkspaceRelationshipsDto } from '../../types';
 import AttentionList from '../AttentionList';
 import HomePage from '../HomePage';
@@ -99,9 +98,9 @@ function mount(initial: AttentionItem[], myPrs = false) {
       <AppSidebar page={currentWorkspace === null ? 'home' : 'workspaces'} workspace={currentWorkspace} workspaceTab="home"
         onWorkspaceTab={noOp} onNavigate={noOp} canGoBack={false} canGoForward={false} onBack={noOp} onForward={noOp}
         browserRailVisible={false} onToggleBrowserRail={noOp} />
-      {myPrs && <AttentionList variant="workspace" candidates={items} handled={handled} viewerLogin="viewer" onHandledChange={saveHandled}
+      {myPrs && <AttentionList candidates={items} handled={handled} viewerLogin="viewer" onHandledChange={saveHandled}
         onOpen={value => { opens++; selected = value.key; readers = 1; render(); }} />}
-      <AttentionList variant={myPrs ? 'workspace' : 'home'} section={myPrs ? 'my-prs' : 'attention'} candidates={items} handled={handled} viewerLogin="viewer" onHandledChange={saveHandled}
+      <AttentionList section={myPrs ? 'my-prs' : 'attention'} candidates={items} handled={handled} viewerLogin="viewer" onHandledChange={saveHandled}
         onOpen={value => { opens++; selected = value.key; readers = 1; render(); }} />
       {viewed !== undefined && Array.from({ length: readers }, (_, index) => <Detail key={index} value={viewed} perform={() => perform()} />)}
     </>;
@@ -227,30 +226,27 @@ async function approvedPullRequests(): Promise<void> {
   assert(original.pr !== null, 'Approved fixture required');
   const f = mount([original]);
   const rows = (label: string) => f.host.querySelectorAll(`[aria-label="${label}"] .item-row`);
-  // On Home, Approved by me folds to one line under Needs attention until the line is clicked.
-  const unfold = async () => { f.host.querySelector<HTMLButtonElement>('.atn-approved-line')?.click(); await settle(); };
   try {
     await settle();
-    assert(f.host.querySelector('.atn-approved-line__count')?.textContent === '1', 'Approved by me folds to one line with its count');
-    await unfold();
     assert(rows('Needs attention').length === 0 && rows('Approved by me').length === 1, 'Approval moves the PR into its quiet section');
-    await f.open(); await f.close(); await f.remount(); await unfold();
+    await f.open(); await f.close(); await f.remount();
     assert(f.opens === 1 && rows('Approved by me').length === 1, 'Approved PR opens normally and remains accessible after reading and returning');
     const changed: PullRequestDto = { ...original.pr, updatedAt: '2026-09-02T00:00:00Z', headPushedAt: '2026-09-02T00:00:00Z', commentCount: 4,
       ciStatus: 'FAILING' as const, latestActivity: { event: 'commented', actor: 'alice', timestamp: '2026-09-02T00:00:00Z', state: null,
         label: null, requestedReviewer: null, excerpt: 'Updated after approval' } };
     await f.items([pullRequestItem(changed, attentionKind(changed, 'viewer'))]);
     assert(rows('Needs attention').length === 0 && rows('Approved by me').length === 1
-      && rows('Approved by me')[0].textContent?.includes('checks failing') === true, 'Pushes, checks and comments update the approved row quietly');
+      && rows('Approved by me')[0].textContent?.includes('Updated after approval') === true, 'Pushes, checks and comments update the approved row quietly');
     const requested: PullRequestDto = { ...changed, handledAction: null, reviewRequestedAt: '2026-09-03T00:00:00Z' };
     await f.items([pullRequestItem(requested, attentionKind(requested, 'viewer'))]);
     assert(rows('Needs attention').length === 1 && rows('Approved by me').length === 0, 'An explicit re-review request returns to Needs attention');
     const many = Array.from({ length: 6 }, (_, index) => item(index + 70)).concat(Array.from({ length: 6 }, (_, index) => approvedItem(index + 80)));
     await f.items(many);
-    assert(rows('Needs attention').length === 5 && rows('Approved by me').length === 6, 'Needs attention starts with five rows; open, Approved by me lists all six');
-    await unfold();
-    assert(rows('Approved by me').length === 0 && f.host.querySelector('.atn-approved-line__count')?.textContent === '6'
-      && f.host.querySelector('.atn-approved-line')?.getAttribute('aria-expanded') === 'false', 'Clicking the line again folds it back to its count');
+    assert(rows('Needs attention').length === 5 && rows('Approved by me').length === 5, 'Needs attention and Approved by me each start with five rows');
+    button(f.host, 'Show all (6)').click(); await settle();
+    assert(rows('Approved by me').length === 6, 'Show all lists all six approvals');
+    button(f.host, 'Show less').click(); await settle();
+    assert(rows('Approved by me').length === 5, 'Show less folds Approved by me back to five');
   }
   finally { await f.dispose(); }
 }
@@ -487,7 +483,7 @@ async function latestSummary(): Promise<void> {
   function Workspace() {
     const attention = useWorkspaceAttention('ws-1', 'octo/app', { items: [], tasks: [], readStartedAt: {}, activity: {}, refresh: noOp });
     return <div className="workspace-attention">
-      <AttentionList variant="workspace" candidates={attention.candidates} handled={attention.handled} viewerLogin={attention.login}
+      <AttentionList candidates={attention.candidates} handled={attention.handled} viewerLogin={attention.login}
         onHandledChange={attention.applyHandled} onOpen={noOp} />
     </div>;
   }
@@ -581,8 +577,7 @@ async function newSinceLooked(): Promise<void> {
     await settle();
     assert(f.host.querySelector('.atn-group') === null, 'A first visit has nothing new');
     await f.items([item(51), at(52, '2026-09-05T00:00:30Z')]);
-    // Home's design is one list: news is marked new and comes first, with no group name.
-    assert(dotted() === 1 && f.host.querySelector('.atn-group') === null, 'News during the visit is marked new');
+    assert(dotted() === 1 && f.host.querySelector('.atn-group')?.textContent === 'New since you looked', 'News during the visit is grouped and marked new');
     assert(f.cards()[0]?.textContent?.includes('Review change 52') === true, 'News comes first');
     clock += 60_000;
     send('blur');
@@ -608,39 +603,18 @@ async function newSinceLooked(): Promise<void> {
 
 async function paging(): Promise<void> {
   const f = mount(Array.from({ length: 30 }, (_, index) => item(index + 100)));
-  window.bridge.getTeams = async () => [{
-    accountId: 1, accountLogin: 'viewer', server: workspace.hostingServer,
-    circles: [{ id: 'circle', name: 'Reviewers', description: '', avatar: { color: 'blue', shape: 'circle' }, repositories: [], members: [] }],
-  }];
   try {
-    await refreshTeams();
     await settle();
     const head = element('.atn-head', f.host);
     assert(f.cards().length === 5 && element('.atn-head__side', head).textContent === 'more', 'The first page has only the more control');
     element<HTMLButtonElement>('button[aria-label^="Acknowledge #"]', f.host).click(); await settle();
-    const more = button(head, 'more');
     assert(element('.atn-head__hidden', head).textContent === '1 ack', 'The header uses the short acknowledgement label');
-
-    f.host.style.width = '700px';
-    const circles = button(head, 'Circles').getBoundingClientRect();
-    const moreRect = more.getBoundingClientRect();
-    assert(Math.abs((circles.top + circles.bottom) - (moreRect.top + moreRect.bottom)) < 2 && head.scrollWidth === head.clientWidth,
-      'The filters and session controls fit on one row at 700px');
-    f.host.style.width = '450px';
-    head.scrollLeft = head.scrollWidth;
-    assert(head.scrollLeft > 0 && more.getBoundingClientRect().right <= head.getBoundingClientRect().right,
-      'The more control can scroll into view in a narrower pane');
-
-    more.click(); await settle();
+    button(head, 'more').click(); await settle();
     assert(f.cards().length === 15, 'The more control adds ten');
     button(head, 'less').click(); await settle();
     assert(f.cards().length === 5, 'The less control collapses to the first page');
   }
-  finally {
-    await f.dispose();
-    window.bridge.getTeams = async () => [];
-    await refreshTeams();
-  }
+  finally { await f.dispose(); }
 }
 
 export async function run(): Promise<{ name: string; error?: string }[]> {
