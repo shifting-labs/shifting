@@ -18,11 +18,15 @@ import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.joining;
 
 /** The user's own rules for what makes a pull request not good: one list for every repository, and one for each repository alone. */
 @Service
@@ -65,6 +69,24 @@ public class BriefRules
         keep(EVERYWHERE, rules.everywhere());
         keep(REPOSITORY + workspaceId, rules.repository());
         return read(workspaceId);
+    }
+
+    /**
+     * Adds rules after those the list for every repository, or one repository's, already holds; one it holds already is left out.
+     *
+     * @return the rules that were new to the list
+     * @throws IllegalArgumentException when the list would grow past {@link #MAXIMUM} characters
+     */
+    public synchronized List<String> add(Optional<String> workspaceId, List<String> rules)
+    {
+        String key = workspaceId.map(id -> REPOSITORY + id).orElse(EVERYWHERE);
+        String kept = store.get(key).orElse("").strip();
+        Set<String> held = kept.lines().map(String::strip).collect(toImmutableSet());
+        List<String> added = rules.stream().map(String::strip).filter(line -> !line.isEmpty() && !held.contains(line)).distinct().collect(toImmutableList());
+        String text = Stream.concat(Stream.of(kept).filter(line -> !line.isEmpty()), added.stream()).collect(joining("\n"));
+        checkArgument(text.length() <= MAXIMUM, "Keep each rule list under %s characters", MAXIMUM);
+        keep(key, text);
+        return added;
     }
 
     /** Each rule in the user's words, those for every repository first. */

@@ -1926,6 +1926,8 @@
   padding: 12px;
 }
 
+.assistant-standards { gap: 6px; }
+
 /* A field locks once its work is made; the lock sits at its top right. */
 .assistant-draft__field {
   position: relative;

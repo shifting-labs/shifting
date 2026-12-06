@@ -105,7 +105,10 @@ class AssistantRules
 
     /** What an {@code @rules} message asks of the assistant, with each event's choices read from the parser's own so they cannot drift. */
     static final String BRIEF = """
-            The user typed @rules. Help them write rules from their own recent work with assistant_rules, following any words after @rules.
+            The user typed @rules. Help them write rules with assistant_rules, following any words after @rules.
+            When those words describe a rule, offer that rule as they describe it, and in "why" say they asked for it, with any of their recent
+            work that backs it. When they say what makes a pull request good, offer those rules with assistant_show standards instead.
+            Otherwise find rules in their own recent work:
             1. Read assistant_rules op history: their last 30 days of reviews, tasks they started, merged pull requests with their backports,
                and the rules they saved.
             2. Find work they repeat that a rule could take over and no saved rule covers.

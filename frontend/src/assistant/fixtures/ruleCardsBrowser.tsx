@@ -21,6 +21,7 @@ import { DurableReportCard, ResultCard } from '../ResultCards';
 import { laneOf } from '../results';
 import PreferenceOfferCard from '../PreferenceOfferCard';
 import RuleOfferCard from '../RuleOfferCard';
+import StandardsOfferCard from '../StandardsOfferCard';
 import type { TaskDiscussionDto } from '../../agents/discussions/contracts';
 import '../../index.css';
 import '../../css/assistant.css';
@@ -41,6 +42,9 @@ const OFFER: AssistantItemDto = { id: 'offer-1', conversationId: 'c1', at: '2026
   text: 'You reviewed 9 of the 11 pull requests that touched src/storage', receipt: null, list: null, draft: null, report: null, key: null, rule: STORAGE };
 
 const PREFERENCE: AssistantItemDto = { ...OFFER, id: 'preference-1', kind: 'PREFERENCE', text: 'Rebase onto main instead of merging it.', rule: null };
+
+const STANDARDS: AssistantItemDto = { ...OFFER, id: 'standards-1', kind: 'STANDARDS', rule: null,
+  text: 'All CI checks pass\nAt least one approval\nNo review thread left open', standards: { workspaceId: 'ws1', repository: 'acme/warehouse' } };
 
 const MOVE_UP: AppNotice = { delivery: 'INTERRUPT', deliveryReason: 'A decision needs your attention.', report: null,
   id: `rule:${RULE}:1793001600000`, kind: 'QUESTION', taskId: `rule:${RULE}`, workspaceId: 'rules', turnId: null, reviewId: null,
@@ -179,6 +183,46 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         button('Not now', fixture.host).click(); await settle();
         assert(JSON.stringify(answers[2]) === JSON.stringify(['c1', 'preference-1', null]) && answeredCount() === 2, 'Not now saves nothing');
         show(true);
+        assert(fixture.host.querySelector('form') === null, 'An answered offer leaves only its receipt');
+      }
+      finally { fixture.dispose(); window.bridge = previous; }
+    }],
+    ['saves the offered pull request rules the user kept, says why a save was refused, or leaves them unsaved', async () => {
+      const fixture = createFixtureRoot();
+      const answers: unknown[][] = [];
+      let refuse = true;
+      let answered = 0;
+      const answeredCount = () => answered;
+      const previous = window.bridge;
+      window.bridge = { ...previous,
+        answerAssistantStandards: async (...args: unknown[]) => {
+          answers.push(args);
+          if (refuse) {
+            refuse = false;
+            throw new Error('acme/warehouse is not watched any more');
+          }
+        },
+      } as Bridge;
+      const show = (item: AssistantItemDto, done: boolean) => flushSync(() => fixture.root.render(
+        <StandardsOfferCard key={item.id} item={item} answered={done} onAnswered={() => { answered++; }} />));
+      const items = () => [...fixture.host.querySelectorAll('[aria-label="Rules to add"] [role="listitem"]')].map(item => item.textContent);
+      try {
+        show(STANDARDS, false);
+        assert(JSON.stringify(items()) === JSON.stringify(['All CI checks pass', 'At least one approval', 'No review thread left open'])
+          && (fixture.host.textContent ?? '').includes('For acme/warehouse only'), `Each offered rule is its own item, for the repository named: ${fixture.host.textContent}`);
+        button('Remove No review thread left open', fixture.host).click(); await settle();
+        button('Save 2 rules', fixture.host).click(); await settle();
+        const alert = fixture.host.querySelector('[role="alert"]')?.textContent ?? '';
+        assert(alert.includes('not watched any more') && answeredCount() === 0, `A refused save says why and keeps the card: ${alert}`);
+        button('Save 2 rules', fixture.host).click(); await settle();
+        assert(JSON.stringify(answers[1]) === JSON.stringify(['c1', 'standards-1', ['All CI checks pass', 'At least one approval']]) && answeredCount() === 1,
+          `Save sends the rules the user kept: ${JSON.stringify(answers)}`);
+        button('Not now', fixture.host).click(); await settle();
+        assert(JSON.stringify(answers[2]) === JSON.stringify(['c1', 'standards-1', null]) && answeredCount() === 2, 'Not now saves nothing');
+        show({ ...STANDARDS, id: 'standards-2', text: 'Under 500 changed lines', standards: { workspaceId: null, repository: null } }, false);
+        assert((fixture.host.textContent ?? '').includes('For every repository') && button('Save rule', fixture.host) !== null,
+          `An offer naming no repository is for every one: ${fixture.host.textContent}`);
+        show(STANDARDS, true);
         assert(fixture.host.querySelector('form') === null, 'An answered offer leaves only its receipt');
       }
       finally { fixture.dispose(); window.bridge = previous; }

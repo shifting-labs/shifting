@@ -13,8 +13,11 @@
  */
 package io.github.shiftinglabs.shifting.app.brief;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import org.junit.jupiter.api.Test;
+
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -39,6 +42,22 @@ class TestBriefRules
         assertThat(rules.read("ws1").repository()).isEmpty();
         rules.save("ws2", new BriefRules.Rules(" ", ""));
         assertThat(rules.lines("ws1")).isEmpty();
+    }
+
+    @Test
+    void addsEachNewRuleAfterTheListsOwnWords()
+    {
+        rules.save("ws1", new BriefRules.Rules("  No copied code\n\nAll CI checks pass", ""));
+
+        assertThat(rules.add(Optional.empty(), ImmutableList.of(" All CI checks pass ", "At least one approval", "At least one approval", " ")))
+                .containsExactly("At least one approval");
+        assertThat(rules.add(Optional.of("ws1"), ImmutableList.of("Changes under storage/ need a maintainer"))).containsExactly("Changes under storage/ need a maintainer");
+        assertThat(rules.read("ws1")).isEqualTo(new BriefRules.Rules("No copied code\n\nAll CI checks pass\nAt least one approval", "Changes under storage/ need a maintainer"));
+        assertThat(rules.read("ws2").repository()).isEmpty();
+
+        assertThatThrownBy(() -> rules.add(Optional.empty(), ImmutableList.of("x".repeat(BriefRules.MAXIMUM)))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Keep each rule list under 4000 characters");
+        assertThat(rules.read("ws1").everywhere()).isEqualTo("No copied code\n\nAll CI checks pass\nAt least one approval");
     }
 
     @Test

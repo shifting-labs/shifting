@@ -27,11 +27,11 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
- * One entry in an assistant conversation: the user's message, the assistant's reply, what an action left, a list, a draft, a rule or a
- * preference the assistant showed, why a reply failed, or what a task the conversation asked for reported back.
+ * One entry in an assistant conversation: the user's message, the assistant's reply, what an action left, a list, a draft, a rule, a
+ * preference or pull request rules the assistant showed, why a reply failed, or what a task the conversation asked for reported back.
  *
  * @param text the user's words, the reply's Markdown, a receipt's or a report's line, a list's or a draft's title, the data behind an
- *         offered rule, an offered preference's sentence, or the failure's reason
+ *         offered rule, an offered preference's sentence, offered pull request rules one a line, or the failure's reason
  * @param visible a message's cards on screen when it was sent
  * @param onScreen a message's ref of the page the user was looking at
  * @param key a message's sender key, retained by its OPEN receipt for device ownership, or a reply's key to a task for deduplication
@@ -42,6 +42,7 @@ import static java.util.Objects.requireNonNull;
  * @param draft a draft's repository and description
  * @param report which of a task's notices a report tells, and the task
  * @param rule an offered rule's file, which only the user's click saves
+ * @param standards where offered pull request rules apply
  */
 public record AssistantItem(
         String id,
@@ -58,11 +59,12 @@ public record AssistantItem(
         Optional<AssistantList> list,
         Optional<AssistantDraft> draft,
         Optional<AssistantReport> report,
-        Optional<String> rule)
+        Optional<String> rule,
+        Optional<AssistantStandards> standards)
 {
     public enum Kind
     {
-        USER, REPLY, RECEIPT, FAILURE, LIST, DRAFT, REPORT, RULE, PREFERENCE
+        USER, REPLY, RECEIPT, FAILURE, LIST, DRAFT, REPORT, RULE, PREFERENCE, STANDARDS
     }
 
     public AssistantItem
@@ -82,62 +84,71 @@ public record AssistantItem(
         checkArgument(draft.isPresent() == (kind == Kind.DRAFT), "only a draft carries its description");
         checkArgument(report.isPresent() == (kind == Kind.REPORT), "only a report carries its notice");
         checkArgument(rule.isPresent() == (kind == Kind.RULE), "only an offered rule carries its file");
+        checkArgument(standards.isPresent() == (kind == Kind.STANDARDS), "only offered pull request rules carry where they apply");
     }
 
     public static AssistantItem user(String conversationId, Instant at, String text, List<String> visible, Optional<String> onScreen, String key)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.USER, text, visible, onScreen, Optional.of(key), ImmutableMap.of(), false, Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public static AssistantItem reply(String conversationId, Instant at, String text, Map<String, AgendaTarget> targets)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.REPLY, text, ImmutableList.of(), Optional.empty(), Optional.empty(), targets, false,
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public static AssistantItem receipt(String conversationId, Instant at, String text, AssistantReceipt receipt)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.RECEIPT, text, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
-                false, Optional.of(receipt), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                false, Optional.of(receipt), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /** A reply-to-task receipt or an OPEN receipt under the original sender's key. */
     public static AssistantItem receipt(String conversationId, Instant at, String text, AssistantReceipt receipt, String key)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.RECEIPT, text, ImmutableList.of(), Optional.empty(), Optional.of(key),
-                ImmutableMap.of(), false, Optional.of(receipt), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                ImmutableMap.of(), false, Optional.of(receipt), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public static AssistantItem list(String conversationId, Instant at, String title, AssistantList list)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.LIST, title, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
-                false, Optional.empty(), Optional.of(list), Optional.empty(), Optional.empty(), Optional.empty());
+                false, Optional.empty(), Optional.of(list), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public static AssistantItem draft(String conversationId, Instant at, String title, AssistantDraft draft)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.DRAFT, title, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
-                false, Optional.empty(), Optional.empty(), Optional.of(draft), Optional.empty(), Optional.empty());
+                false, Optional.empty(), Optional.empty(), Optional.of(draft), Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /** A rule the assistant offers with the data behind it; saving it is the user's click. */
     public static AssistantItem rule(String conversationId, Instant at, String why, String rule)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.RULE, why, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
-                false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(rule));
+                false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(rule), Optional.empty());
     }
 
     /** A standing choice the user stated, which the assistant offers to keep as a Global skill; saving it is the user's click. */
     public static AssistantItem preference(String conversationId, Instant at, String sentence)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.PREFERENCE, sentence, ImmutableList.of(), Optional.empty(), Optional.empty(),
-                ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
+    /** Pull request rules the user described, which the assistant offers to keep for briefs to check; saving them is the user's click. */
+    public static AssistantItem standards(String conversationId, Instant at, List<String> rules, AssistantStandards where)
+    {
+        checkArgument(!rules.isEmpty(), "pull request rules are empty");
+        return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.STANDARDS, String.join("\n", rules), ImmutableList.of(), Optional.empty(),
+                Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(where));
     }
 
     public static AssistantItem failure(String conversationId, Instant at, String reason, boolean notReady)
     {
         return new AssistantItem(UUID.randomUUID().toString(), conversationId, at, Kind.FAILURE, reason, ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(),
-                notReady, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                notReady, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
     }
 }

@@ -34,6 +34,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantDraft;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
 import io.github.shiftinglabs.shifting.core.domain.AssistantList;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
+import io.github.shiftinglabs.shifting.core.domain.AssistantStandards;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.ServedRef;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
@@ -156,7 +157,7 @@ class TestAssistantShow
     void rejectsAMalformedCall()
             throws Exception
     {
-        assertThat(error(show(message(), "{\"op\":\"merge\"}"))).isEqualTo("op must be one of list, open, draft_epic, preference");
+        assertThat(error(show(message(), "{\"op\":\"merge\"}"))).isEqualTo("op must be one of list, open, draft_epic, preference, standards");
         assertThat(error(show(message(), "{\"op\":\"list\",\"title\":\"Mine\",\"refs\":[\"work:w22\"],\"words\":\"show them\"}"))).isEqualTo("list takes no words");
         assertThat(error(show(message(), "{\"op\":\"list\",\"refs\":[\"work:w22\"]}"))).isEqualTo("list needs a title");
         assertThat(error(show(message(), "{\"op\":\"list\",\"title\":\"Mine\",\"refs\":\"work:w22\"}"))).isEqualTo("list needs refs");
@@ -305,6 +306,35 @@ class TestAssistantShow
                 .isEqualTo("a preference is one sentence of up to 500 characters");
         assertThat(error(show(message(), "{\"op\":\"preference\",\"body\":\"Always rebase\",\"title\":\"Rebasing\"}"))).isEqualTo("preference takes no title");
         assertThat(shown).hasSize(1);
+    }
+
+    @Test
+    void offersTheRulesTheUserSaidMakeAPullRequestGoodForEveryRepositoryOrOne()
+            throws Exception
+    {
+        JsonNode answer = show(message(), "{\"op\":\"standards\",\"rules\":[\" All CI checks pass \",\"At least one approval\\nNo review thread left open\","
+                + "\"All CI checks pass\"]}");
+
+        assertThat(answer.path("outcome").asText()).isEqualTo("done");
+        AssistantItem offer = shown.getLast();
+        assertThat(offer.kind()).isEqualTo(AssistantItem.Kind.STANDARDS);
+        assertThat(offer.text()).isEqualTo("All CI checks pass\nAt least one approval\nNo review thread left open");
+        assertThat(offer.standards()).contains(new AssistantStandards(Optional.empty(), Optional.empty()));
+
+        show(message(), "{\"op\":\"standards\",\"rules\":[\"Changes under storage/ need a maintainer\"],\"workspace\":\"ws:ws1\"}");
+        assertThat(shown.getLast().standards()).contains(new AssistantStandards(Optional.of("ws1"), Optional.of("owner/repository")));
+
+        JsonNode unseen = show(message(), "{\"op\":\"standards\",\"rules\":[\"All CI checks pass\"],\"workspace\":\"ws:ws9\"}");
+        assertThat(unseen.path("outcome").asText()).isEqualTo("refused");
+        assertThat(unseen.path("message").asText()).isEqualTo("That repository isn't on screen or handed out in this conversation; read start_options first");
+        assertThat(error(show(message(), "{\"op\":\"standards\",\"rules\":[]}"))).isEqualTo("standards needs rules");
+        assertThat(error(show(message(), "{\"op\":\"standards\",\"rules\":[\" \"]}"))).isEqualTo("standards holds 1 to 10 rules");
+        assertThat(error(show(message(), "{\"op\":\"standards\",\"rules\":[\"" + "x".repeat(AssistantShow.STANDARD_TEXT + 1) + "\"]}")))
+                .isEqualTo("a rule is up to 1000 characters");
+        assertThat(error(show(message(), "{\"op\":\"standards\",\"rules\":[\"All CI checks pass\"],\"workspace\":\"repository\"}")))
+                .isEqualTo("standards takes a ws: ref, or none for every repository");
+        assertThat(error(show(message(), "{\"op\":\"standards\",\"rules\":[\"All CI checks pass\"],\"body\":\"x\"}"))).isEqualTo("standards takes no body");
+        assertThat(shown).hasSize(2);
     }
 
     private void assertRefused(JsonNode answer, String reason, String words)

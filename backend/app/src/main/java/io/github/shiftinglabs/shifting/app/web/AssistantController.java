@@ -251,6 +251,16 @@ public class AssistantController
         assistant.preferred(request.conversationId(), request.itemId(), request.text());
     }
 
+    /** What the user answered on pull request rules the assistant offered: Save, with the rules they kept, or Not now. */
+    @PostMapping("/assistant/standards")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void standardsAnswered(@RequestBody StandardsRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.itemId(), "itemId", REF);
+        assistant.standardsAnswered(request.conversationId(), request.itemId(), request.rules());
+    }
+
     @GetMapping("/settings/assistant")
     public AssistantPermissions permissions()
     {
@@ -316,6 +326,11 @@ public class AssistantController
      * @param text the rule or the preference to save, as offered or as the user edited it; absent for Not now
      */
     public record RuledRequest(String conversationId, String itemId, Optional<String> text) {}
+
+    /**
+     * @param rules the offered pull request rules the user kept; absent for Not now
+     */
+    public record StandardsRequest(String conversationId, String itemId, Optional<List<String>> rules) {}
 
     /**
      * @param itemId the report replied on

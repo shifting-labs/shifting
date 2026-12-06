@@ -37,6 +37,7 @@ import io.github.shiftinglabs.shifting.app.agenda.AgendaFixtures;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneFixtures;
+import io.github.shiftinglabs.shifting.app.brief.BriefRules;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.rules.AgentRuleService;
@@ -59,6 +60,9 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
 import io.github.shiftinglabs.shifting.core.domain.AssistantList;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
+import io.github.shiftinglabs.shifting.core.domain.AssistantStandards;
+import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -142,6 +146,8 @@ class TestAssistantConversation
     private final AgentRuleService rules = mock(AgentRuleService.class);
     private final AssistantRules ruleOffers = mock(AssistantRules.class);
     private final AgentSkillService skills = mock(AgentSkillService.class);
+    private final BriefRules standards = new BriefRules(new InMemoryAppSettingsStore());
+    private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final FakeAgent agent = new FakeAgent("claude");
     private final AgentResourceService resources = mock(AgentResourceService.class);
@@ -216,7 +222,7 @@ class TestAssistantConversation
                 temporaryDirectory.resolve("claude-home"));
         LaneAgents agents = LaneFixtures.lanes(properties, resources, LaneFixtures.lane(LANE, agent));
         setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, mock(ModelCatalogs.class), agents, AgendaFixtures.mapper());
-        assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, skills, setup, agents,
+        assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, skills, standards, workspaces, setup, agents,
                 properties, AgendaFixtures.mapper(), clock, executor);
     }
 
@@ -644,6 +650,61 @@ class TestAssistantConversation
     }
 
     @Test
+    void savesThePullRequestRulesTheUserKeptOnceForEachBriefToCheck()
+            throws Exception
+    {
+        AssistantStandards everywhere = new AssistantStandards(Optional.empty(), Optional.empty());
+        AssistantItem kept = AssistantItem.standards(C1, now.get(), ImmutableList.of("All CI checks pass", "At least one approval", "No review thread left open"),
+                everywhere);
+        AssistantItem declined = AssistantItem.standards(C1, now.get(), ImmutableList.of("Under 500 changed lines", "New behavior has a test"), everywhere);
+        AssistantItem alone = AssistantItem.standards(C1, now.get(), ImmutableList.of("Changes under storage/ need a maintainer"),
+                new AssistantStandards(Optional.of("ws1"), Optional.of("acme/warehouse")));
+        store.add(kept);
+        store.add(declined);
+        store.add(alone);
+        standards.save("ws1", new BriefRules.Rules("All CI checks pass", ""));
+        Workspace watched = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(workspaces.findById("ws1")).thenReturn(Optional.of(watched));
+
+        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class), mock(GrowthView.class),
+                        mock(AssistantDecisions.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        // The user took one rule out on the card before saving.
+        http.perform(post("/api/assistant/standards").contentType(MediaType.APPLICATION_JSON)
+                        .content(AgendaFixtures.mapper().writeValueAsString(ImmutableMap.of("conversationId", C1, "itemId", kept.id(), "rules",
+                                ImmutableList.of("All CI checks pass", "At least one approval")))))
+                .andExpect(status().isNoContent());
+        // A click recorded twice, such as after a lost reply, still saves them once.
+        assistant.standardsAnswered(C1, kept.id(), Optional.of(ImmutableList.of("Under 400 changed lines")));
+        http.perform(post("/api/assistant/standards").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"conversationId\": \"" + C1 + "\", \"itemId\": \"" + declined.id() + "\"}"))
+                .andExpect(status().isNoContent());
+        assistant.standardsAnswered(C1, alone.id(), Optional.of(ImmutableList.of("Changes under storage/ need a maintainer")));
+
+        assertThat(standards.read("ws1")).isEqualTo(new BriefRules.Rules("All CI checks pass\nAt least one approval", "Changes under storage/ need a maintainer"));
+        List<AssistantItem> receipts = store.items(C1).subList(3, 6);
+        assertThat(receipts).extracting(AssistantItem::text).containsExactly("Saved pull request rules “All CI checks pass” and 1 more",
+                "Not saved · “Under 500 changed lines” and 1 more", "Saved pull request rule “Changes under storage/ need a maintainer”");
+        assertThat(receipts.getFirst().key()).contains("standard-offer:" + kept.id());
+        assertThat(receipts.getFirst().receipt()).contains(new AssistantReceipt(AssistantReceipt.Operation.SAVE_RULE, AssistantReceipt.Outcome.DONE,
+                Optional.of("For every repository · 1 already saved"), Optional.empty(), Optional.of("settings/rules"), Optional.empty(), Optional.empty(), Optional.empty()));
+        assertThat(receipts.get(1).receipt().orElseThrow().outcome()).isEqualTo(AssistantReceipt.Outcome.REFUSED);
+        assertThat(receipts.get(2).receipt().orElseThrow().detail()).contains("For acme/warehouse only");
+
+        AssistantItem asked = AssistantItem.user(C1, now.get(), "a pull request is good only if its checks pass", ImmutableList.of(), Optional.empty(), "key-1");
+        AssistantItem gone = AssistantItem.standards(C1, now.get(), ImmutableList.of("All CI checks pass"), new AssistantStandards(Optional.of("ws2"), Optional.of("acme/old")));
+        store.add(asked);
+        store.add(gone);
+        assertThatThrownBy(() -> assistant.standardsAnswered(C1, asked.id(), Optional.empty())).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("That is not one of this conversation's offered pull request rules");
+        assertThatThrownBy(() -> assistant.standardsAnswered(C1, gone.id(), Optional.of(ImmutableList.of(" ")))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Keep 1 to 10 rules, or choose Not now");
+        assertThatThrownBy(() -> assistant.standardsAnswered(C1, gone.id(), Optional.of(ImmutableList.of("All CI checks pass")))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("acme/old is not watched any more");
+        assertThat(store.items(C1)).hasSize(8);
+    }
+
+    @Test
     void keepsOneAnswerForEachRuleTheAssistantOffered()
             throws Exception
     {
@@ -849,7 +910,7 @@ class TestAssistantConversation
         store.add(new AssistantItem(UUID.randomUUID().toString(), C1, now.get(), AssistantItem.Kind.REPORT, "New result during inference", ImmutableList.of(), Optional.empty(),
                 Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
-                        ImmutableList.of(), Optional.empty())), Optional.empty()));
+                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty()));
         slow.complete(completed("First reply"));
         waitForReply();
 
@@ -879,7 +940,7 @@ class TestAssistantConversation
         AssistantItem ready = new AssistantItem(UUID.randomUUID().toString(), C1, asked.plusSeconds(300), AssistantItem.Kind.REPORT, "“Fix the flaky test” is ready",
                 ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
-                        ImmutableList.of(), Optional.empty())), Optional.empty());
+                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty());
         store.add(ready);
         now.set(asked.plusSeconds(400));
         when(actions.reply(C1, new TaskId(UUID.fromString(STARTED_ID)), "also update the README", "reply-1")).thenAnswer(call -> AssistantItem.receipt(C1, now.get(),
@@ -988,7 +1049,7 @@ class TestAssistantConversation
         AssistantItem result = new AssistantItem(UUID.randomUUID().toString(), C1, now.get(), AssistantItem.Kind.REPORT, "The task result is ready", ImmutableList.of(),
                 Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
-                        ImmutableList.of(), Optional.empty())), Optional.empty());
+                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty());
         doAnswer(call -> {
             call.<Consumer<AssistantItem>>getArgument(0).accept(result);
             return null;

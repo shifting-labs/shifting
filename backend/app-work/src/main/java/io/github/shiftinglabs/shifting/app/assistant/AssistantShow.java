@@ -29,6 +29,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantList;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Operation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt.Outcome;
+import io.github.shiftinglabs.shifting.core.domain.AssistantStandards;
 import io.github.shiftinglabs.shifting.core.domain.UserWords;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
@@ -54,7 +55,8 @@ import static java.util.Objects.requireNonNull;
  * The {@code assistant_show} tool: what the assistant shows the user. A list names refs the user could see, on screen or handed out in the
  * conversation, and the panel draws each from Shifting's own data, so the assistant never writes a row. An open goes to a page, a
  * repository or such an item only on the user's own words, and leaves a receipt either way. A draft is a new issue the user
- * edits and creates as an Epic with a click.
+ * edits and creates as an Epic with a click. A preference, and the rules the user said make a pull request good, are offers only their
+ * click saves.
  */
 @Component
 class AssistantShow
@@ -66,6 +68,9 @@ class AssistantShow
     private static final int DRAFT_BODY = 8000;
     /** The longest preference an offer or its answer keeps: one sentence. */
     static final int PREFERENCE_TEXT = 500;
+    /** How many pull request rules one offer holds, and the longest each may be, as Add a rule takes them. */
+    static final int STANDARDS = 10;
+    static final int STANDARD_TEXT = 1000;
     /** What a list can draw: the items Shifting keeps, not the cards and repositories a message may also name. */
     private static final Set<Kind> LISTED = ImmutableSet.of(Kind.PR, Kind.ISSUE, Kind.JIRA, Kind.TASK, Kind.REVIEW, Kind.WORK, Kind.EPIC);
     private static final Map<String, AssistantList.Style> STYLES = ImmutableMap.of(
@@ -76,7 +81,8 @@ class AssistantShow
             "list", ImmutableSet.of("op", "style", "title", "refs"),
             "open", ImmutableSet.of("op", "ref", "page", "tab", "words"),
             "draft_epic", ImmutableSet.of("op", "workspace", "title", "body"),
-            "preference", ImmutableSet.of("op", "body"));
+            "preference", ImmutableSet.of("op", "body"),
+            "standards", ImmutableSet.of("op", "rules", "workspace"));
     // Twins of WORKSPACE_TABS in AppSidebar.tsx, by the names the app shows.
     private static final Map<String, String> TABS = ImmutableMap.of(
             "home", "Home",
@@ -130,26 +136,30 @@ class AssistantShow
     Tool tool(AssistantItem message, AssistantContext context, Consumer<AssistantItem> items)
     {
         checkArgument(message.kind() == AssistantItem.Kind.USER, "only a user's message can show");
-        Map<String, Object> schema = object(ImmutableMap.of(
-                "op", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(FIELDS.keySet())),
-                "style", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(STYLES.keySet()),
-                        "description", "rows by default; cards for a few items that need the user; timeline for history"),
-                "title", ImmutableMap.of("type", "string", "description", "list: a few words that name the list; draft_epic: the issue's title"),
-                "refs", ImmutableMap.of("type", "array", "items", ImmutableMap.of("type", "string"), "maxItems", AssistantList.MAXIMUM_REFS,
-                        "description", "list: refs that assistant_context returned or that are on screen, in the order to show them"),
-                "ref", ImmutableMap.of("type", "string", "description", "open: an item's ref that assistant_context returned or that is on screen, or a "
-                        + "repository's ws: ref from start_options"),
-                "page", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(PAGES.keySet()), "description", "open: a page of the app or a Settings section"),
-                "tab", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(TABS.keySet()), "description", "open with a ws: ref: the repository's tab, home "
-                        + "by default; prs is Pull requests, issues is Work items, context is Memory"),
-                "words", ImmutableMap.of("type", "string", "description", "open: the user's exact words in their latest message that ask for it"),
-                "workspace", ImmutableMap.of("type", "string", "description", "draft_epic: the ws: ref from start_options of the repository the issue goes to"),
-                "body", ImmutableMap.of("type", "string", "description", "draft_epic: the issue's description for the user to edit; preference: the standing "
-                        + "choice in one sentence, in the user's words")), "op");
+        Map<String, Object> schema = object(ImmutableMap.<String, Object>builder()
+                .put("op", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(FIELDS.keySet())))
+                .put("style", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(STYLES.keySet()),
+                        "description", "rows by default; cards for a few items that need the user; timeline for history"))
+                .put("title", ImmutableMap.of("type", "string", "description", "list: a few words that name the list; draft_epic: the issue's title"))
+                .put("refs", ImmutableMap.of("type", "array", "items", ImmutableMap.of("type", "string"), "maxItems", AssistantList.MAXIMUM_REFS,
+                        "description", "list: refs that assistant_context returned or that are on screen, in the order to show them"))
+                .put("ref", ImmutableMap.of("type", "string", "description", "open: an item's ref that assistant_context returned or that is on screen, or a "
+                        + "repository's ws: ref from start_options"))
+                .put("page", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(PAGES.keySet()), "description", "open: a page of the app or a Settings section"))
+                .put("tab", ImmutableMap.of("type", "string", "enum", ImmutableList.copyOf(TABS.keySet()), "description", "open with a ws: ref: the repository's tab, home "
+                        + "by default; prs is Pull requests, issues is Work items, context is Memory"))
+                .put("words", ImmutableMap.of("type", "string", "description", "open: the user's exact words in their latest message that ask for it"))
+                .put("workspace", ImmutableMap.of("type", "string", "description", "draft_epic: the ws: ref from start_options of the repository the issue goes to; "
+                        + "standards: that ref only when the user named one repository, left out for every repository"))
+                .put("body", ImmutableMap.of("type", "string", "description", "draft_epic: the issue's description for the user to edit; preference: the standing "
+                        + "choice in one sentence, in the user's words"))
+                .put("rules", ImmutableMap.of("type", "array", "items", ImmutableMap.of("type", "string"), "maxItems", STANDARDS,
+                        "description", "standards: each check a pull request must pass to be good, one check a rule, in the user's words"))
+                .buildOrThrow(), "op");
         return ReviewTool.of(NAME, "Show the user several items as a list in the panel, which the app draws from its own data; open a page, a repository or an "
                 + "item when the user's latest message asks, with a receipt; draft a new issue that the user edits and creates as an Epic with a click; "
-                + "offer to keep a standing choice the user stated, which they save with a click; or make today's agenda when the user's latest message "
-                + "asks.", schema,
+                + "offer to keep a standing choice the user stated, or the rules they said make a pull request good, which they save with a click; or "
+                + "make today's agenda when the user's latest message asks.", schema,
                 arguments -> call(message, context, items, arguments));
     }
 
@@ -162,6 +172,7 @@ class AssistantShow
                 case "list" -> list(message, context, items, body);
                 case "open" -> open(message, context, items, body);
                 case "preference" -> preference(message, items, body);
+                case "standards" -> standards(message, context, items, body);
                 default -> draft(message, context, items, body);
             };
         }
@@ -270,6 +281,36 @@ class AssistantShow
         checkArgument(sentence.length() <= PREFERENCE_TEXT, "a preference is one sentence of up to %s characters", PREFERENCE_TEXT);
         items.accept(AssistantItem.preference(message.conversationId(), clock.instant(), sentence));
         return reply("done", "Showed the preference; once the user saves it, every task and you follow it", ImmutableList.of());
+    }
+
+    /** Puts the rules the user said make a pull request good in front of them to save for briefs to check; the assistant itself saves nothing. */
+    private String standards(AssistantItem message, AssistantContext context, Consumer<AssistantItem> items, JsonNode body)
+    {
+        JsonNode named = body.path("rules");
+        checkArgument(named.isArray() && !named.isEmpty(), "standards needs rules");
+        Set<String> rules = new LinkedHashSet<>();
+        for (JsonNode rule : named) {
+            checkArgument(rule.isTextual(), "rules are strings");
+            // A rule is one line, as the brief's lists keep them.
+            rule.asText().lines().map(String::strip).filter(line -> !line.isEmpty()).forEach(rules::add);
+        }
+        checkArgument(!rules.isEmpty() && rules.size() <= STANDARDS, "standards holds 1 to %s rules", STANDARDS);
+        checkArgument(rules.stream().allMatch(rule -> rule.length() <= STANDARD_TEXT), "a rule is up to %s characters", STANDARD_TEXT);
+        String repository = body.path("workspace").asText("").strip();
+        AssistantStandards where = new AssistantStandards(Optional.empty(), Optional.empty());
+        if (!repository.isEmpty()) {
+            checkArgument(repository.startsWith("ws:"), "standards takes a ws: ref, or none for every repository");
+            if (!actions.shown(message, context).contains(repository)) {
+                return reply("refused", "That repository isn't on screen or handed out in this conversation; read start_options first", ImmutableList.of());
+            }
+            Optional<Workspace> watched = workspaces.findById(repository.substring("ws:".length()));
+            if (watched.isEmpty()) {
+                return reply("refused", "That repository is not watched any more", ImmutableList.of());
+            }
+            where = new AssistantStandards(Optional.of(watched.orElseThrow().id()), Optional.of(watched.orElseThrow().monitoredRepository().fullName()));
+        }
+        items.accept(AssistantItem.standards(message.conversationId(), clock.instant(), ImmutableList.copyOf(rules), where));
+        return reply("done", "Showed the rules; once the user saves them, every brief checks each one", ImmutableList.of());
     }
 
     private static AssistantReceipt opened(String page)

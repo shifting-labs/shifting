@@ -564,6 +564,11 @@ You can also ask it to:
   Reword it if you like, then click **Save preference**. It joins **How you
   work** in **Settings → Agents → Rules**: every task starts with it, and the
   Assistant follows it when it answers you and when it decides a card for you.
+- Say what makes a pull request good, such as "a pull request is good only if
+  all checks pass and someone approved it", for every repository or one you
+  name. Each rule shows as its own item on a card; take out any you don't
+  want, and one save adds the rest. They join **What makes a pull request
+  good**, and each brief checks them from its next write.
 
 Each card leads with a badge for what it needs: **Question** or **Approval** to
 answer, a step such as **Merge**, **Review**, or **Fix CI**, **Looks stuck** or
@@ -905,7 +910,8 @@ Watch the repository and pick a ready Development model first.
    as its own rule, and one save adds them all. With rules, the brief opens
    with **Good** or **Not good** and shows how each rule scored and why.
    Rules count from the next write, and **Settings → Agents → Rules** lists
-   them under **What makes a pull request good**.
+   them under **What makes a pull request good**. You can also tell the
+   Assistant what makes a pull request good, and save the rules it offers.
 5. The chat icon, **Ask about it**, opens the brief's conversation in
    Artifacts.
 
@@ -1371,12 +1377,14 @@ and what you do when you agree (`agrees-when`), with the instructions below
 them. **Check rule** shows what it reads.
 
 To have the Assistant write rules for you, type **@rules** in the Assistant,
-alone or with what to look at, such as `@rules my reviews`. It reads the last
-30 days of your work that Shifting keeps on this Mac: reviews, tasks you
-started, and merged pull requests with their backports. It offers up to three
-rules, each on a card with the data behind it. Change the rule on its card if
-you want, then choose **Save rule** or **Not now**. A saved rule starts at
-**Watch**.
+alone, with what to look at, such as `@rules my reviews`, or with the rule you
+want, such as `@rules review pull requests that touch src/storage`. It writes
+the rule you describe, or reads the last 30 days of your work that Shifting
+keeps on this Mac: reviews, tasks you started, and merged pull requests with
+their backports. It offers up to three rules, each on a card with the reason
+behind it. Change the rule on its card if you want, then choose **Save rule**
+or **Not now**. A saved rule starts at **Watch**. Say what makes a pull request
+good and it offers those rules instead, as items on one card.
 
 A rule’s row shows its record, such as **12 runs · 83% agree**, and **Edit**
 lists each run. A run agrees when you review the pull request, start a task,

@@ -34,6 +34,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.agent.runtime.StoppableTurn;
+import io.github.shiftinglabs.shifting.app.brief.BriefRules;
 import io.github.shiftinglabs.shifting.app.composer.ComposerItems;
 import io.github.shiftinglabs.shifting.app.service.rules.AgentRule;
 import io.github.shiftinglabs.shifting.app.service.rules.AgentRuleService;
@@ -48,8 +49,10 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantDraft;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
+import io.github.shiftinglabs.shifting.core.domain.AssistantStandards;
 import io.github.shiftinglabs.shifting.core.domain.ServedRef;
 import io.github.shiftinglabs.shifting.core.store.AssistantStore;
+import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -104,6 +107,8 @@ public class AssistantService
     private static final int SKILL_NAME = 100;
     /** The key of the receipt that answers an offered preference, followed by the offer's item id, so it is answered once. */
     static final String PREFERENCE_ANSWER = "preference-offer:";
+    /** The key of the receipt that answers offered pull request rules, followed by the offer's item id, so they are answered once. */
+    static final String STANDARDS_ANSWER = "standard-offer:";
     private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("EEEE yyyy-MM-dd HH:mm", Locale.ENGLISH);
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH);
     // Fixed, so the session's setup is the same for every message.
@@ -140,6 +145,9 @@ public class AssistantService
             When the user's latest message states a standing choice for their work, such as "always…", "never…", "from now on…" or
             "remember to…", offer it with assistant_show preference: the choice in one sentence, in their words. Only their click saves it,
             as a Global skill that every task and you follow.
+            When it says what makes a pull request good, such as "a pull request is good only if all checks pass", offer it with
+            assistant_show standards: one check a rule, in their words, each something the pull request's checks, review threads, comments or
+            changed lines can show, and a repository's ws: ref only when they name one. Only their click saves them, for each brief to check.
             Completing a task is the user's click: show the task with assistant_show list in the cards style, whose card has Complete task.
             A new issue as an Epic is the user's click too: draft it with assistant_show draft_epic for them to edit and create.
             Act on a pull request with assistant_act only when the user's latest message asks, on a pr: ref they could see: close it, mark it
@@ -168,6 +176,8 @@ public class AssistantService
     private final AgentRuleService rules;
     private final AssistantRules ruleOffers;
     private final AgentSkillService skills;
+    private final BriefRules standards;
+    private final WorkspaceStore workspaces;
     private final LaneAgents agents;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -178,8 +188,8 @@ public class AssistantService
     private final Map<String, Run> running = new ConcurrentHashMap<>();
 
     AssistantService(AssistantStore store, AssistantReader reader, AssistantActions actions, AssistantShow show, AssistantRows rows, AssistantWork work,
-            AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, AgentSkillService skills, SetupSettingsService setup,
-            LaneAgents agents, AgentProperties properties, ObjectMapper mapper,
+            AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, AgentSkillService skills, BriefRules standards,
+            WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents, AgentProperties properties, ObjectMapper mapper,
             Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
@@ -192,6 +202,8 @@ public class AssistantService
         this.rules = requireNonNull(rules, "rules is null");
         this.ruleOffers = requireNonNull(ruleOffers, "ruleOffers is null");
         this.skills = requireNonNull(skills, "skills is null");
+        this.standards = requireNonNull(standards, "standards is null");
+        this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.setup = requireNonNull(setup, "setup is null");
         this.agents = requireNonNull(agents, "agents is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
@@ -487,6 +499,49 @@ public class AssistantService
         append(AssistantItem.receipt(conversationId, clock.instant(), "Saved preference “" + clip(sentence, TITLE) + "”", new AssistantReceipt(
                 AssistantReceipt.Operation.SAVE_PREFERENCE, AssistantReceipt.Outcome.DONE, Optional.of("Every task and the Assistant follow it"), Optional.empty(),
                 Optional.of("settings/rules"), Optional.empty(), Optional.empty(), Optional.empty()), key));
+    }
+
+    /**
+     * Keeps the user's answer on pull request rules the assistant offered, once: the rules they kept, saved for each brief to check, for
+     * every repository or the one offered, or none saved.
+     *
+     * @param kept the rules to save, or empty for Not now
+     * @throws IllegalArgumentException when the item is not one of the conversation's offered pull request rules, no rule is kept, its
+     *         repository is no longer watched, or the list would grow too long
+     */
+    // Under append's lock, so two clicks recorded at once still save the rules once.
+    public synchronized void standardsAnswered(String conversationId, String itemId, Optional<List<String>> kept)
+    {
+        List<AssistantItem> items = store.items(conversationId);
+        AssistantItem offered = items.stream().filter(item -> item.id().equals(itemId) && item.kind() == AssistantItem.Kind.STANDARDS).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("That is not one of this conversation's offered pull request rules"));
+        String key = STANDARDS_ANSWER + itemId;
+        if (items.stream().anyMatch(item -> item.key().filter(key::equals).isPresent())) {
+            return;
+        }
+        if (kept.isEmpty()) {
+            append(AssistantItem.receipt(conversationId, clock.instant(), "Not saved · " + named(offered.text().lines().toList()),
+                    AssistantReceipt.refused(AssistantReceipt.Operation.SAVE_RULE, Optional.empty()), key));
+            return;
+        }
+        List<String> rules = kept.orElseThrow().stream().map(String::strip).filter(rule -> !rule.isEmpty()).distinct().collect(toImmutableList());
+        checkArgument(!rules.isEmpty() && rules.size() <= AssistantShow.STANDARDS, "Keep 1 to %s rules, or choose Not now", AssistantShow.STANDARDS);
+        checkArgument(rules.stream().allMatch(rule -> rule.length() <= AssistantShow.STANDARD_TEXT && rule.lines().count() == 1), "A rule is one line of up to %s characters",
+                AssistantShow.STANDARD_TEXT);
+        AssistantStandards where = offered.standards().orElseThrow();
+        checkArgument(where.workspaceId().map(id -> workspaces.findById(id).isPresent()).orElse(true), "%s is not watched any more", where.repository().orElse(""));
+        int added = standards.add(where.workspaceId(), rules).size();
+        String scope = where.repository().map(name -> "For " + name + " only").orElse("For every repository");
+        append(AssistantItem.receipt(conversationId, clock.instant(), (rules.size() == 1 ? "Saved pull request rule " : "Saved pull request rules ") + named(rules),
+                new AssistantReceipt(AssistantReceipt.Operation.SAVE_RULE, AssistantReceipt.Outcome.DONE,
+                        Optional.of(added == rules.size() ? scope : scope + " · " + (rules.size() - added) + " already saved"), Optional.empty(),
+                        Optional.of("settings/rules"), Optional.empty(), Optional.empty(), Optional.empty()), key));
+    }
+
+    // The first rule in quotes, and how many more.
+    private static String named(List<String> rules)
+    {
+        return "“" + clip(rules.getFirst(), TITLE) + "”" + (rules.size() > 1 ? " and " + (rules.size() - 1) + " more" : "");
     }
 
     /**
@@ -860,9 +915,12 @@ public class AssistantService
             case REPORT -> "task";
             case RULE -> "you offered a rule";
             case PREFERENCE -> "you offered a preference";
+            case STANDARDS -> "you offered pull request rules";
         };
         String text = item.list().map(list -> item.text() + ": " + String.join(", ", list.refs()))
-                .or(() -> item.rule().map(rule -> AssistantRules.name(rule) + ": " + item.text())).orElse(item.text());
+                .or(() -> item.rule().map(rule -> AssistantRules.name(rule) + ": " + item.text()))
+                .or(() -> item.standards().map(where -> String.join("; ", item.text().lines().toList()) + where.repository().map(name -> " (" + name + " only)").orElse("")))
+                .orElse(item.text());
         text += item.report().flatMap(report -> report.assessment()).map(assessment -> " · " + assessment).orElse("");
         return "[" + who + " " + CLOCK.format(item.at().atZone(ZoneId.systemDefault())) + "] " + clip(text, SEED_TEXT);
     }
