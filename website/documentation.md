@@ -1635,9 +1635,9 @@ and keeps the full break time.
 
 ## Use Shifting on iPhone
 
-The iPhone app is coming soon to the App Store. Until then, these steps assume
-you have a development build on your iPhone. Sign in to the same iCloud account
-on every device. To look around first, open **Settings → Explore with sample
+Install Shifting on your iPhone from the
+[App Store](https://apps.apple.com/app/id6834653549). Sign in to the same iCloud
+account on every device. To look around first, open **Settings → Explore with sample
 data**.
 
 ### Pair each Mac

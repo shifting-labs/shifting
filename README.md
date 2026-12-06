@@ -41,11 +41,11 @@ what finished work gained.
 
 [![Home's Up front window sends a reply, answers an agent's question, and merges a pull request one card at a time, then starts Today's next pick](website/dist/assets/app-home.webp)](https://shifting-labs.github.io/shifting/guide-assistant.html)
 
-## Shifting for iPhone is on the way.
+## Shifting for iPhone.
 
 Decide, follow your agents, and check pull requests away from your desk. The
-iPhone app pairs with your Mac over Wi-Fi and iCloud, and is coming soon to
-the App Store.
+iPhone app pairs with your Mac over Wi-Fi and iCloud.
+[Download it on the App Store](https://apps.apple.com/app/id6834653549).
 
 <p align="center">
   <img src="website/dist/assets/app-iphone.webp" width="300" alt="Shifting on iPhone: a decision with Undo, Today, a pull request and its checks, and an Assistant chat">
