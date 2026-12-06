@@ -18,9 +18,7 @@ import Testing
 
 @Test func pairingClaimProvesInvitationAndDeviceWithoutUploadingSecret() throws {
   let fixture = try PairingFixture()
-  let text = try fixture.invitation.encodedInvite()
-  let invitation = try PairingInvitation.decodeInvite(text, accountScope: fixture.scope, now: fixture.now)
-  #expect(invitation.invitationID == fixture.invitation.invitationID)
+  let invitation = fixture.invitation
   let encoded = try fixture.claim.encoded()
   let decoded = try PairingClaim.decode(encoded)
   #expect(try decoded.verify(invitation: invitation, now: fixture.now) == fixture.payload)
@@ -45,11 +43,8 @@ import Testing
   #expect(throws: PairingError.invalidSignature) { try signed.verify(publicKey: fixture.payload.phonePublicKey, purpose: .remoteRequest) }
 }
 
-@Test func pairingBindsAccountMacInvitationAndExpiry() throws {
+@Test func pairingBindsMacInvitationAndExpiry() throws {
   let fixture = try PairingFixture()
-  #expect(throws: PairingError.wrongAccount) {
-    try PairingInvitation.decodeInvite(fixture.invitation.encodedInvite(), accountScope: String(repeating: "b", count: 64), now: fixture.now)
-  }
   let other = try PairingInvitation.create(mac: fixture.mac.publicIdentity, name: "Other invitation", accountScope: fixture.scope, now: fixture.now)
   #expect(throws: PairingError.wrongDevice) { try fixture.claim.verify(invitation: other, now: fixture.now) }
   #expect(throws: PairingError.expired) { try fixture.claim.verify(invitation: fixture.invitation, now: fixture.invitation.expiresAt) }

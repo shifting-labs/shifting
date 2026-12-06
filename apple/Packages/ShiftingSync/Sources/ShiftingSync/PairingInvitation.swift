@@ -65,27 +65,6 @@ public struct PairingInvitation: Codable, Sendable, CustomDebugStringConvertible
                     macPublicKey: mac.publicKey, secret: PairingValidation.randomSecret(), issuedAt: now, expiresAt: expiry)
   }
 
-  /// Only display/copy on the Mac after a direct user action. Never upload this value.
-  public func encodedInvite() throws -> String {
-    let data = try PairingCodec.encode(self)
-    return "shifting-pair:v1:" + data.base64EncodedString()
-      .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-  }
-
-  public static func decodeInvite(_ text: String, accountScope: String, now: Int64) throws -> Self {
-    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    let prefix = "shifting-pair:v1:"
-    guard text.utf8.count <= 4096, text.hasPrefix(prefix) else { throw PairingError.invalidData }
-    var base64 = String(text.dropFirst(prefix.count)).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-    base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
-    guard let data = Data(base64Encoded: base64) else { throw PairingError.invalidData }
-    let value = try PairingCodec.decode(Self.self, from: data, maximumBytes: 3072)
-    guard try value.encodedInvite() == text else { throw PairingError.invalidData }
-    guard value.accountScope == accountScope else { throw PairingError.wrongAccount }
-    try PairingValidation.current(issuedAt: value.issuedAt, expiresAt: value.expiresAt, now: now)
-    return value
-  }
-
   public var debugDescription: String {
     "PairingInvitation(\(invitationID), secret: redacted)"
   }
