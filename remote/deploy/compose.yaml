@@ -1,0 +1,29 @@
+# One server for one person: the server and Caddy in front for HTTPS on your domain.
+#   SHIFTING_SERVER_HOST=shifting.example.com docker compose up -d --build
+#   docker compose exec server shifting-server invite
+services:
+  server:
+    build:
+      context: ../..
+      dockerfile: remote/deploy/Dockerfile
+    environment:
+      SHIFTING_SERVER_HOST: ${SHIFTING_SERVER_HOST:?Set SHIFTING_SERVER_HOST to this server's domain}
+    volumes:
+      - server-data:/data
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SHIFTING_SERVER_HOST: ${SHIFTING_SERVER_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - server
+    restart: unless-stopped
+volumes:
+  server-data:
+  caddy-data:

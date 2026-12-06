@@ -1,0 +1,3 @@
+#!/bin/sh
+# Serves with no arguments; `shifting-server invite`, `devices` or `remove <id>` manage the running server's devices.
+exec java --enable-native-access=ALL-UNNAMED -jar /app/shifting-server.jar "$@"
