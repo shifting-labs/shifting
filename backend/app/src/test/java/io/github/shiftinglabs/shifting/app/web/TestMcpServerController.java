@@ -15,6 +15,9 @@ package io.github.shiftinglabs.shifting.app.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.app.mcp.McpLaneView;
+import io.github.shiftinglabs.shifting.app.mcp.McpLanes;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.core.domain.McpServerConfig;
 import io.github.shiftinglabs.shifting.core.store.McpServerStore;
@@ -24,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +35,9 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -41,7 +48,8 @@ class TestMcpServerController
 {
     private final MemoryStore store = new MemoryStore();
     private final McpServerRegistry servers = new McpServerRegistry(store, mock(WorkspaceStore.class));
-    private final MockMvc mvc = standaloneSetup(new McpServerController(servers))
+    private final McpLanes lanes = mock(McpLanes.class);
+    private final MockMvc mvc = standaloneSetup(new McpServerController(servers, lanes))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper().findAndRegisterModules()))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
@@ -81,6 +89,30 @@ class TestMcpServerController
                         "allRepositories":false,"workspaceIds":[],"environment":{"DB PASSWORD":"secret-value"}}
                         """))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void signsInPerAccountAndSignsEveryAccountOutBeforeRemovingAServer()
+            throws Exception
+    {
+        servers.save(Optional.empty(), new McpServerConfig("Docs", McpServerConfig.Transport.HTTP, "https://docs.example.test/mcp", ImmutableList.of(),
+                McpServerConfig.Auth.OAUTH, Optional.empty(), Optional.empty(), true, ImmutableList.of()), Optional.empty(), Optional.empty());
+        String id = store.rows.keySet().iterator().next();
+        AgentLaneId work = new AgentLaneId("claude-account-work");
+        when(lanes.signIn(id, work)).thenReturn(URI.create("https://docs.example.test/authorize?state=1"));
+        when(lanes.status(ImmutableList.of(id), Optional.empty())).thenReturn(ImmutableList.of(new McpLaneView(work.value(), "Claude · Work", McpLaneView.Agent.CLAUDE,
+                Optional.empty(), ImmutableList.of(new McpLaneView.Server(id, McpLaneView.State.WAITING, Optional.empty(), ImmutableList.of())))));
+
+        mvc.perform(post("/api/settings/mcp-servers/" + id + "/lanes/claude-account-work/sign-in"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authorizationUrl").value("https://docs.example.test/authorize?state=1"));
+        mvc.perform(get("/api/settings/mcp-servers/lanes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].label").value("Claude · Work"))
+                .andExpect(jsonPath("$[0].servers[0].state").value("WAITING"));
+        mvc.perform(post("/api/settings/mcp-servers/" + id + "/lanes/Not A Lane/sign-in")).andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/settings/mcp-servers/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        verify(lanes).signOutEverywhere(id);
     }
 
     @Test

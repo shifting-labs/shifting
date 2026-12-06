@@ -14,7 +14,11 @@
 package io.github.shiftinglabs.shifting.app.web;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.app.mcp.McpLaneView;
+import io.github.shiftinglabs.shifting.app.mcp.McpLanes;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerView;
 import io.github.shiftinglabs.shifting.core.domain.McpServerConfig;
@@ -30,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,6 +42,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 @RestController
@@ -44,10 +50,12 @@ import static java.util.Objects.requireNonNull;
 public class McpServerController
 {
     private final McpServerRegistry servers;
+    private final McpLanes lanes;
 
-    public McpServerController(McpServerRegistry servers)
+    public McpServerController(McpServerRegistry servers, McpLanes lanes)
     {
         this.servers = requireNonNull(servers, "servers is null");
+        this.lanes = requireNonNull(lanes, "lanes is null");
     }
 
     @GetMapping
@@ -68,11 +76,46 @@ public class McpServerController
         return servers.save(Optional.of(id), request.config(), request.token(), request.environment());
     }
 
+    /** Each agent account's own view of the servers, all of them unless named; one account when {@code laneId} is given. */
+    @GetMapping("/lanes")
+    public List<McpLaneView> lanes(@RequestParam Optional<List<String>> serverId, @RequestParam Optional<String> laneId)
+    {
+        List<String> ids = serverId.orElseGet(() -> servers.list(Optional.empty()).stream().map(McpServerView::id).collect(toImmutableList()));
+        return lanes.status(ids, laneId.map(AgentLaneId::new));
+    }
+
+    /** Starts the account's own browser sign-in; the desktop app opens the page it returns. */
+    @PostMapping("/{id}/lanes/{laneId}/sign-in")
+    public SignIn signIn(@PathVariable String id, @PathVariable String laneId)
+    {
+        return new SignIn(lanes.signIn(id, new AgentLaneId(laneId)));
+    }
+
+    @PostMapping("/{id}/lanes/{laneId}/cancel-sign-in")
+    public List<McpLaneView> cancelSignIn(@PathVariable String id, @PathVariable String laneId)
+    {
+        AgentLaneId lane = new AgentLaneId(laneId);
+        lanes.cancel(id, lane);
+        return lanes.status(ImmutableList.of(id), Optional.of(lane));
+    }
+
+    @PostMapping("/{id}/lanes/{laneId}/sign-out")
+    public List<McpLaneView> signOut(@PathVariable String id, @PathVariable String laneId)
+    {
+        AgentLaneId lane = new AgentLaneId(laneId);
+        lanes.signOut(id, lane);
+        return lanes.status(ImmutableList.of(id), Optional.of(lane));
+    }
+
+    /** Every agent that can drops its sign-in first, since a removed server can no longer be signed out from here. */
     @DeleteMapping("/{id}")
     public List<McpServerView> remove(@PathVariable String id)
     {
+        lanes.signOutEverywhere(id);
         return servers.remove(id);
     }
+
+    public record SignIn(URI authorizationUrl) {}
 
     public record ServerRequest(String name, Transport transport, String target, List<String> args, Auth auth, Optional<String> clientId, Optional<Integer> callbackPort,
             boolean allRepositories, List<String> workspaceIds, @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) Optional<String> token,

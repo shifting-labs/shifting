@@ -74,6 +74,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -291,21 +292,37 @@ public class LaneAgents
     /** Every configured lane's status, in display order; a lane that could not be checked says so instead of hiding the others. */
     public List<AgentProviderStatus> statuses()
     {
-        ImmutableList.Builder<AgentProviderStatus> statuses = ImmutableList.builder();
-        cliLanes.forEach(cli -> statuses.add(checked(cli.lane(), "Provider probe failed. Try again.")));
+        return lanes().stream().map(lane -> checked(lane, failedCheck(lane))).collect(toImmutableList());
+    }
+
+    /** Every configured lane, in display order, without checking any. */
+    public List<AgentLaneId> lanes()
+    {
+        ImmutableList.Builder<AgentLaneId> lanes = ImmutableList.builder();
+        cliLanes.forEach(cli -> lanes.add(cli.lane()));
         if (claudeEnabled) {
-            claudeAccounts.list().forEach(account -> statuses.add(checked(account.laneId(), "Claude account could not be checked. Try again.")));
+            claudeAccounts.list().forEach(account -> lanes.add(account.laneId()));
         }
         if (codexEnabled) {
-            codexAccounts.list().forEach(account -> statuses.add(checked(account.laneId(), "Codex account could not be checked. Try again.")));
+            codexAccounts.list().forEach(account -> lanes.add(account.laneId()));
             keys.findAll().stream().filter(key -> key.provider().equals("DeepSeek"))
-                    .map(key -> new AgentLaneId(AgentLaneId.DEEPSEEK_KEY_PREFIX + key.id()))
-                    .forEach(lane -> statuses.add(checked(lane, "DeepSeek key lane could not be checked. Try again.")));
+                    .forEach(key -> lanes.add(new AgentLaneId(AgentLaneId.DEEPSEEK_KEY_PREFIX + key.id())));
         }
         if (antigravityEnabled) {
-            antigravityAccounts.list().forEach(account -> statuses.add(checked(account.laneId(), "Antigravity account could not be checked. Try again.")));
+            antigravityAccounts.list().forEach(account -> lanes.add(account.laneId()));
         }
-        return statuses.build();
+        return lanes.build();
+    }
+
+    private String failedCheck(AgentLaneId lane)
+    {
+        if (cliLanes.stream().anyMatch(cli -> cli.lane().equals(lane))) {
+            return "Provider probe failed. Try again.";
+        }
+        return lane.usesClaude() ? "Claude account could not be checked. Try again."
+                : lane.usesDeepSeekKey() ? "DeepSeek key lane could not be checked. Try again."
+                : lane.usesAntigravity() ? "Antigravity account could not be checked. Try again."
+                : "Codex account could not be checked. Try again.";
     }
 
     private AgentProviderStatus checked(AgentLaneId lane, String failed)
