@@ -51,7 +51,7 @@
 .gw-bar > span { display: block; height: 100%; background: var(--foreground); transition: width 0.3s; }
 .gw-failure { display: flex; flex-direction: column; gap: 6px; padding: 0 16px 14px 58px; }
 .gw-failure pre { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--muted); font: 12px/16px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.gw-failure pre.is-folded { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.gw-failure pre.is-folded { display: -webkit-box; padding-bottom: 0; border-bottom: 10px solid var(--muted); -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .gw-fold { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: var(--muted-foreground); font: inherit; font-size: 12px; cursor: pointer; }
 .gw-fold:hover { background: color-mix(in oklab, var(--muted) 60%, transparent); }
 .gw-fold svg { width: 16px; height: 16px; transition: transform 0.15s; }
@@ -193,7 +193,9 @@
 .gw-chip button:hover { background: var(--accent); }
 .gw-chip button svg { width: 12px; height: 12px; }
 .gw-cc { align-self: flex-start; font-size: 12px; }
-.gw-message { min-height: 160px; resize: vertical; }
+.gw-message { min-height: 160px; padding: 6px 0; border: 0; border-radius: 0; outline: 0; background: transparent; color: var(--foreground); box-shadow: none; font: inherit;
+  line-height: 22px; resize: vertical; }
+.gw-page .gw-message:focus-visible { border: 0; outline: 0; box-shadow: none; }
 .gw-review { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
 .gw-quote-line { margin-top: 4px; padding-left: 12px; border-left: 2px solid var(--border); color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .gw-sendfail { display: flex; align-items: flex-start; gap: 12px; }
@@ -201,7 +203,9 @@
 .gw-sub { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 
 /* Google Calendar: days across, hours down; a calendar's own colour on its events. */
-.gw-range { flex: 1 1 140px; margin-left: 4px; font-size: 14px; line-height: 20px; font-weight: 400; }
+.gw-cal-head { gap: 8px; }
+.gw-cal-head h1 { margin-right: 4px; }
+.gw-range { flex: 1 1 0; min-width: 64px; margin-left: 4px; font-size: 14px; line-height: 20px; font-weight: 400; }
 .gw-cal-error { margin: 0 20px 8px; }
 .gw-cals { display: flex; flex: 0 0 208px; flex-direction: column; gap: 14px; padding: 14px 12px; overflow-y: auto; border-right: 1px solid var(--border); }
 .gw-cal-account { display: flex; flex-direction: column; gap: 2px; }
@@ -288,3 +292,9 @@
 .gw-strong { font-weight: 500; }
 .gw-agents { margin-top: -20px; }
 .gw-blocked { opacity: 0.5; cursor: default; }
+
+/* Slate's utilities are compiled important; these few places differ from its defaults as the design draws them. */
+.gw-quiet[data-slot] { font-weight: 400 !important; }
+.gw-switch-btn[data-slot] { gap: 8px !important; padding-right: 8px !important; padding-left: 4px !important; color: var(--foreground) !important; }
+.gw-ask[data-slot] { padding: 0 8px !important; color: var(--foreground) !important; }
+.gw-picked[data-slot] { border-color: var(--foreground) !important; background: var(--accent) !important; }

@@ -31,6 +31,18 @@ export function cleanMail(html: string): { body: string; remoteImages: boolean; 
   return { body: styles + doc.body.innerHTML, remoteImages, quotes: doc.querySelector(QUOTES) !== null };
 }
 
+const HIDDEN_IMAGE = '<span style="display:inline-flex;align-items:center;justify-content:center;min-width:120px;height:40px;padding:0 12px;'
+  + 'border:1px dashed #d0d7de;border-radius:6px;color:#59636e;font-size:12px">Image hidden</span>';
+
+/** The mail with each remote picture swapped for a placeholder, until the user shows images. */
+function hideRemoteImages(body: string): string {
+  const doc = new DOMParser().parseFromString(`<body>${body}</body>`, 'text/html');
+  doc.querySelectorAll('img').forEach(image => {
+    if (/^\s*https?:/i.test(image.getAttribute('src') ?? '')) image.outerHTML = HIDDEN_IMAGE;
+  });
+  return doc.body.innerHTML;
+}
+
 /**
  * HTML mail in a frame that runs no script and loads nothing but inline images until the user shows images. The parent reads its
  * height, which the sandbox allows only because no script runs inside. Links open through the app's browser.
@@ -38,11 +50,12 @@ export function cleanMail(html: string): { body: string; remoteImages: boolean; 
 export default function MailHtml({ body, images, quoted }: { body: string; images: boolean; quoted: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(160);
+  const shown = useMemo(() => images ? body : hideRemoteImages(body), [body, images]);
   const page = useMemo(() => '<!doctype html><html><head><meta charset="utf-8">'
     + `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:${images ? ' https: http:' : ''}">`
     + '<base target="_blank"><style>html,body{margin:0;background:#fff}body{padding:20px 24px;color:#1f2328;font:14px/1.5 -apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;overflow-wrap:anywhere}'
     + `img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}${quoted ? '' : `${QUOTES}{display:none!important}`}</style></head>`
-    + `<body>${body}</body></html>`, [body, images, quoted]);
+    + `<body>${shown}</body></html>`, [shown, images, quoted]);
   useEffect(() => {
     const element = frame.current;
     if (!element) return;

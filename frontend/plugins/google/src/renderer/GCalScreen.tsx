@@ -32,7 +32,7 @@ const eventCache = new Map<string, GoogleEvent[]>();
 const hiddenCalendars = new Set<string>();
 
 type Placed = { profile: string; event: GoogleEvent; color: string; calendar: string };
-type Open = { profile: string; event: GoogleEvent; left: number; top: number };
+type Open = { profile: string; event: GoogleEvent; left: number; top: number; maxHeight: number };
 type Form = { profile: string; calendarId: string; title: string; day: string; startTime: string; endTime: string; allDay: boolean; guests: string[]; description: string };
 type Dialog = { form: Form; editing: GoogleEvent | null; review: boolean; saving: boolean; error: string | null };
 
@@ -127,7 +127,9 @@ export default function GCalScreen() {
     if (!host) return;
     const width = Math.min(380, host.width - 32);
     const left = rect.left - host.left - width - 12 >= 8 ? rect.left - host.left - width - 12 : Math.min(rect.right - host.left + 12, host.width - width - 8);
-    setOpen({ profile: item.profile, event: item.event, left: Math.max(8, left), top: Math.max(12, Math.min(rect.top - host.top - 40, host.height - 560)) });
+    // Beside the event, and high enough that a long invite fits; it scrolls only when the window is shorter than the invite.
+    const top = Math.max(12, Math.min(rect.top - host.top - 40, host.height - 640));
+    setOpen({ profile: item.profile, event: item.event, left: Math.max(8, left), top, maxHeight: host.height - top - 12 });
     setDetail(null); setDetailError(null); setReview(null); setWriteError(null);
     bridge.readGoogleEvent(item.profile, item.event.calendarId, item.event.id)
       .then(read => setDetail(read)).catch(cause => setDetailError(errorText(cause, 'The event could not be read.')));
@@ -180,7 +182,7 @@ export default function GCalScreen() {
   const style = (value: Record<string, string | number>) => value as CSSProperties;
 
   return <main className="gw-page" aria-label="Google Calendar">
-    <header className="gw-head">
+    <header className="gw-head gw-cal-head">
       <h1>Google Calendar</h1>
       <div className="gw-seg" role="group" aria-label="View">
         <button type="button" aria-pressed={view === 'day'} onClick={() => setView('day')}>Day</button>
@@ -296,7 +298,7 @@ function EventPopover({ open, detail, error, review, writing, writeError, color,
   const ask = host.askAbout && <Button variant="ghost" size="sm" type="button" className={`gw-ask${host.askBlocked ? ' gw-blocked' : ''}`}
     aria-disabled={host.askBlocked !== undefined} title={host.askBlocked ?? 'Start a task with your default agent, with Google Workspace picked and this event named'}
     onClick={() => !host.askBlocked && host.askAbout?.({ kind: 'event', profile: open.profile, id: event.id, title: event.title, detail: when(event) })}><Sparkles aria-hidden="true" className="gw-ai" />Ask about this</Button>;
-  return <div className="gw-pop" role="dialog" aria-label={event.title || 'Event'} style={{ left: open.left, top: open.top }}>
+  return <div className="gw-pop" role="dialog" aria-label={event.title || 'Event'} style={{ left: open.left, top: open.top, maxHeight: open.maxHeight }}>
     <div className="gw-pop-head">
       <span className="gw-sw" style={{ '--c': color } as CSSProperties} aria-hidden="true" />
       <span className="gw-cap gw-cut gw-grow">{calendar}</span>

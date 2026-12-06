@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button, Textarea } from '@shifting/ui/slate';
+import { Button } from '@shifting/ui/slate';
 import { ArrowLeft, Ellipsis, LoaderCircle, Send, X, XCircle } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 import { display, draftTitle, fullTime, type Draft } from './mailFormat';
@@ -67,7 +67,7 @@ export default function MailComposer({ draft, from, send, onChange, onReview, on
           : <button type="button" className="gw-link gw-cc" onClick={() => setCc(true)}>Cc</button>}
         <label className="gw-field"><span className="gw-flabel">Subject</span>
           <input className="gw-bare" aria-label="Subject" value={draft.subject} onChange={event => onChange({ ...draft, subject: event.target.value })} /></label>
-        <Textarea className="gw-message" aria-label="Message" rows={8} value={draft.body} onChange={event => onChange({ ...draft, body: event.target.value })} />
+        <textarea className="gw-message" aria-label="Message" rows={8} value={draft.body} onChange={event => onChange({ ...draft, body: event.target.value })} />
         {quotedLine && <span className="gw-dots" title={quotedLine} aria-label={quotedLine} role="note"><Ellipsis aria-hidden="true" /></span>}
       </div>
       <div className="gw-pane-foot">
