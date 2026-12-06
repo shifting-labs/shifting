@@ -412,20 +412,25 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(view.rows().length === 1 && view.level('Prepare backports of merged fixes level') === 'Watch', `The rule is listed at Watch: ${view.rows().join(' | ')}`);
   });
 
-  await check('adds a pull request rule for one repository, and edits and removes rules on the page', async view => {
+  await check('adds pull request rules for one repository, and edits and removes rules on the page', async view => {
     await settle();
     assert(JSON.stringify(view.standards()) === JSON.stringify(['All CI checks passEvery repositoryEdit', 'Under 500 changed linesacme/api onlyEdit']),
       `Rules for every repository come first, then each repository's: ${JSON.stringify(view.standards())}`);
     await view.clickIn('What makes a pull request good', 'Add a rule');
     assert(view.dialog()?.querySelector('[role="radio"][aria-checked="true"]')?.textContent === 'A pull request is good if…', 'The section adds its own kind');
-    const ci = () => [...view.dialog()?.querySelectorAll<HTMLButtonElement>('.setw-chip') ?? []].find(chip => chip.textContent === 'All CI checks pass');
-    assert(ci()?.disabled === true, 'A suggestion already counted for every repository shows as added');
+    const chip = (label: string) => [...view.dialog()?.querySelectorAll<HTMLButtonElement>('.setw-chip') ?? []].find(each => each.textContent === label);
+    assert(chip('All CI checks pass')?.disabled === true, 'A suggestion already counted for every repository shows as added');
     await view.choose('Applies to', 'ws-1');
-    assert(ci()?.disabled === false, 'For one repository alone it can be added');
-    await view.fill('Rule', 'Changes under storage/ need a maintainer');
-    await view.click('Save rule');
-    assert(view.dialog() === null && backend.repository['ws-1'] === 'Changes under storage/ need a maintainer' && backend.everywhere === 'All CI checks pass',
-      'The rule joins that repository’s list only');
+    assert(chip('All CI checks pass')?.disabled === false, 'For one repository alone it can be added');
+    await view.click('All CI checks pass');
+    await view.click('At least one approval');
+    await view.click('All CI checks pass');
+    assert(view.field('Rules').value === 'At least one approval' && chip('At least one approval')?.getAttribute('aria-pressed') === 'true'
+      && chip('All CI checks pass')?.getAttribute('aria-pressed') === 'false', `Suggestions are picked and dropped as lines of the box: ${view.field('Rules').value}`);
+    await view.fill('Rules', 'At least one approval\nChanges under storage/ need a maintainer');
+    await view.click('Save 2 rules');
+    assert(view.dialog() === null && backend.repository['ws-1'] === 'At least one approval\nChanges under storage/ need a maintainer'
+      && backend.everywhere === 'All CI checks pass', 'One save adds every rule in the box, to that repository’s list only');
     assert(view.standards().some(row => row.startsWith('Changes under storage/ need a maintaineracme/warehouse only')), `The page lists it: ${view.standards().join(' | ')}`);
     await view.click('Edit Under 500 changed lines');
     await view.fill('Rule', 'Under 400 changed lines');

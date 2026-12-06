@@ -163,6 +163,7 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
     return () => { current = false; };
   }, [kind, target, saved]);
   const counted = target === undefined || saved[target] === undefined ? [] : ruleLines(scope === '' ? saved[target].everywhere : saved[target].repository);
+  const entered = ruleLines(standard);
   const repo = workspaces.find(each => each.id === scope)?.repo;
 
   const event = EVENTS.find(each => each.event === act.event) ?? EVENTS[0];
@@ -185,13 +186,14 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
       return fits.includes(merged.job) ? merged : { ...merged, job: fits[0] };
     });
   };
-  const chip = (label: string, added: boolean, pick: () => void) => <button key={label} type="button" className={`setw-chip${added ? ' is-added' : ''}`}
-    disabled={busy || added} title={added ? 'Already counted' : undefined} onClick={pick}>
+  const chip = (label: string, added: boolean, pick: () => void, picked?: boolean) => <button key={label} type="button"
+    className={`setw-chip${added ? ' is-added' : ''}${picked === true ? ' is-picked' : ''}`} aria-pressed={picked} disabled={busy || added}
+    title={added ? 'Already counted' : undefined} onClick={pick}>
     {added && <Check size={12} strokeWidth={2} aria-hidden="true" />}{label}</button>;
 
   return (
-    <Dialog wide title="Add a rule" confirmLabel="Save rule" confirmDisabled={!ready} onConfirm={save} onCancel={() => { if (!busy) onClose(); }}
-      destructive={kind === 'act' && onPaste !== undefined
+    <Dialog wide title="Add a rule" confirmLabel={kind === 'good' && entered.length > 1 ? `Save ${entered.length} rules` : 'Save rule'} confirmDisabled={!ready}
+      onConfirm={save} onCancel={() => { if (!busy) onClose(); }} destructive={kind === 'act' && onPaste !== undefined
         ? <button type="button" className="setw-link" disabled={busy} onClick={onPaste}>Paste a rule file</button> : undefined}>
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
       <div className="setw-field-label">What should it do?</div>
@@ -240,10 +242,13 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
           <span><CircleHelp size={12} strokeWidth={2} aria-hidden="true" />New behavior has a test <span className="setw-dim">· can’t tell, doesn’t count</span></span>
         </div>
         <div className="setw-field-label">Suggestions</div>
-        <div className="setw-chips">{GOOD_SUGGESTIONS.map(suggestion => chip(suggestion, counted.includes(suggestion), () => { setStandard(suggestion); setError(null); }))}</div>
-        <div className="setw-field-label">Rule</div>
-        <input aria-label="Rule" value={standard} disabled={busy} placeholder="All CI checks pass" maxLength={1000}
-          onChange={next => { setStandard(next.target.value); setError(null); }} onKeyDown={next => { if (next.key === 'Enter') { next.preventDefault(); save(); } }} />
+        <div className="setw-chips">{GOOD_SUGGESTIONS.map(suggestion => chip(suggestion, counted.includes(suggestion), () => {
+          setStandard((entered.includes(suggestion) ? entered.filter(line => line !== suggestion) : [...entered, suggestion]).join('\n'));
+          setError(null);
+        }, entered.includes(suggestion)))}</div>
+        <div className="setw-field-label">Rules <span className="setw-field-optional">one a line</span></div>
+        <textarea aria-label="Rules" rows={Math.min(6, Math.max(2, standard.split('\n').length))} value={standard} disabled={busy} placeholder="All CI checks pass"
+          maxLength={4000} onChange={next => { setStandard(next.target.value); setError(null); }} />
         <div className="setw-field-label">Applies to</div>
         <select aria-label="Applies to" value={scope} disabled={busy} onChange={next => setScope(next.target.value)}>
           <option value="">Every repository</option>

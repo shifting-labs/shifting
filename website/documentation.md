@@ -900,11 +900,11 @@ Watch the repository and pick a ready Development model first.
    not committed do not mark it.
 4. Choose **Rules** to add what a good pull request does, such as "All CI
    checks pass". **Add a rule** shows what a rule does to the brief and offers
-   suggestions; pick one or write your own, for every repository or for this
-   one alone. With rules, the brief opens with **Good** or **Not good** and
-   shows how each rule scored and why. Rules count from the next write, and
-   **Settings → Agents → Rules** lists them under **What makes a pull request
-   good**.
+   suggestions; pick as many as you like, or write your own, one a line, for
+   every repository or for this one alone. With rules, the brief opens with
+   **Good** or **Not good** and shows how each rule scored and why. Rules
+   count from the next write, and **Settings → Agents → Rules** lists them
+   under **What makes a pull request good**.
 5. The chat icon, **Ask about it**, opens the brief's conversation in
    Artifacts.
 
