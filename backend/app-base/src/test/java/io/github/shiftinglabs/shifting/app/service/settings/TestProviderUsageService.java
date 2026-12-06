@@ -18,6 +18,8 @@ import com.google.common.collect.Lists;
 import io.github.shiftinglabs.codej.Agent;
 import io.github.shiftinglabs.codej.Limits;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.app.agent.runtime.DeepSeekAgent;
+import io.github.shiftinglabs.shifting.app.agent.runtime.DeepSeekAgents;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.core.domain.ModelApiKey;
 import io.github.shiftinglabs.shifting.core.domain.UsageReading;
@@ -25,6 +27,7 @@ import io.github.shiftinglabs.shifting.core.store.ModelApiKeyStore;
 import io.github.shiftinglabs.shifting.core.store.UsageReadingStore;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -106,6 +109,28 @@ class TestProviderUsageService
         verify(lanes, never()).require(AgentLaneId.CODEX_CLI);
         when(keys.findAll()).thenReturn(ImmutableList.of());
         assertThatThrownBy(() -> service.usage(accountId)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void returnsADeepSeekKeysBalanceAsAmounts()
+    {
+        LaneAgents lanes = mock(LaneAgents.class);
+        ModelApiKeyStore keys = mock(ModelApiKeyStore.class);
+        ModelApiKey key = new ModelApiKey("11111111-1111-4111-8111-111111111111", "ds-001", "DeepSeek", "masked", Instant.now());
+        when(keys.findAll()).thenReturn(ImmutableList.of(key));
+        when(keys.findById(key.id())).thenReturn(Optional.of(key));
+        AgentLaneId lane = new AgentLaneId("deepseek-key-" + key.id());
+        DeepSeekAgent deepSeek = DeepSeekAgents.answering(lane, """
+                {"is_available":true,"balance_infos":[{"currency":"USD","total_balance":"12.3456"}]}
+                """);
+        when(lanes.require(lane)).thenReturn(deepSeek);
+
+        ProviderUsageService.Usage usage = new ProviderUsageService(lanes, mock(ClaudeAccounts.class), mock(CodexAccounts.class), keys, NO_READINGS, Clock.systemUTC())
+                .usage("api-key-" + key.id());
+
+        assertThat(usage.balances()).containsExactly(new DeepSeekAgent.Money(new BigDecimal("12.3456"), "USD"));
+        assertThat(usage.message()).isEmpty();
+        assertThat(usage.windows()).isEmpty();
     }
 
     @Test

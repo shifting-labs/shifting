@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -182,6 +183,18 @@ class TestDeepSeekAgent
         assertThat(request.getValue().timeout()).contains(Duration.ofSeconds(6));
         assertThat(request.getValue().headers().firstValue("Authorization")).contains("Bearer " + SECRET);
         verifyNoInteractions(harness.codex());
+    }
+
+    @Test
+    void returnsTheBalanceAsAmountsAndNotesRefusedCalls()
+    {
+        DeepSeekAgent.Balance balance = harness(200, """
+                {"is_available":false,"balance_infos":[{"currency":"USD","total_balance":"-0.01"},{"currency":"CNY","total_balance":"3.50"}]}
+                """, () -> Optional.of(SECRET)).agent().balance();
+        assertThat(balance.amounts()).containsExactly(new DeepSeekAgent.Money(new BigDecimal("-0.01"), "USD"), new DeepSeekAgent.Money(new BigDecimal("3.50"), "CNY"));
+        assertThat(balance.message().orElseThrow()).contains("Insufficient balance");
+        assertThat(harness(401, SECRET, () -> Optional.of(SECRET)).agent().balance())
+                .isEqualTo(new DeepSeekAgent.Balance(ImmutableList.of(), Optional.of("DeepSeek rejected this API key. Replace it in Models settings.")));
     }
 
     @Test

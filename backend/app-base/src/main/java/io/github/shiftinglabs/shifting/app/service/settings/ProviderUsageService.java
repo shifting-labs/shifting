@@ -21,6 +21,7 @@ import com.google.common.collect.Multimaps;
 import io.github.shiftinglabs.codej.Agent;
 import io.github.shiftinglabs.codej.Limits;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.app.agent.runtime.DeepSeekAgent;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.core.domain.UsageReading;
 import io.github.shiftinglabs.shifting.core.store.ModelApiKeyStore;
@@ -89,7 +90,7 @@ public class ProviderUsageService
         if (accountId.startsWith(API_KEY_PREFIX)) {
             String keyId = accountId.substring(API_KEY_PREFIX.length());
             if (apiKeys.findById(keyId).filter(key -> key.provider().equals("DeepSeek")).isEmpty()) {
-                return new Usage(accountId, Optional.empty(), ImmutableList.of(), clock.instant(),
+                return new Usage(accountId, Optional.empty(), ImmutableList.of(), ImmutableList.of(), clock.instant(),
                         Optional.of("Usage limits aren’t available for this API-key account. Check your provider’s billing dashboard."));
             }
             laneId = DEEPSEEK_KEY_PREFIX + keyId;
@@ -98,7 +99,7 @@ public class ProviderUsageService
         try {
             // Resolve before consulting the cache so a removed/disabled profile cannot keep serving a previous account's data.
             Agent agent = lanes.require(lane);
-            return cache.get(lane, () -> load(accountId, agent));
+            return cache.get(lane, () -> agent instanceof DeepSeekAgent deepSeek ? balance(accountId, deepSeek) : load(accountId, agent));
         }
         catch (ExecutionException | RuntimeException failure) {
             return unavailable(accountId);
@@ -133,7 +134,13 @@ public class ProviderUsageService
                 .map(window -> new Window(window.id(), window.label(), window.usedPercent(), window.startsAt(), window.resetsAt(), window.amount(),
                         window.startsAt().map(start -> since(past.get(window.id()), start)).orElse(ImmutableList.of())))
                 .collect(toImmutableList());
-        return new Usage(accountId, quota.plan(), windows, now, message);
+        return new Usage(accountId, quota.plan(), windows, ImmutableList.of(), now, message);
+    }
+
+    private Usage balance(String accountId, DeepSeekAgent agent)
+    {
+        DeepSeekAgent.Balance balance = agent.balance();
+        return new Usage(accountId, Optional.empty(), ImmutableList.of(), balance.amounts(), clock.instant(), balance.message());
     }
 
     private static List<Reading> since(List<UsageReading> readings, Instant start)
@@ -146,16 +153,25 @@ public class ProviderUsageService
 
     private Usage unavailable(String accountId)
     {
-        return new Usage(accountId, Optional.empty(), ImmutableList.of(), clock.instant(), Optional.of("Usage unavailable. Check this account in Settings and try again."));
+        Optional<String> message = Optional.of("Usage unavailable. Check this account in Settings and try again.");
+        return new Usage(accountId, Optional.empty(), ImmutableList.of(), ImmutableList.of(), clock.instant(), message);
     }
 
     public record Account(String id, String label) {}
 
-    public record Usage(String accountId, Optional<String> plan, List<Window> windows, Instant checkedAt, Optional<String> message)
+    /** An account's usage: a subscription's limits, or what an API key has left to spend. */
+    public record Usage(
+            String accountId,
+            Optional<String> plan,
+            List<Window> windows,
+            List<DeepSeekAgent.Money> balances,
+            Instant checkedAt,
+            Optional<String> message)
     {
         public Usage
         {
             windows = ImmutableList.copyOf(windows);
+            balances = ImmutableList.copyOf(balances);
         }
     }
 

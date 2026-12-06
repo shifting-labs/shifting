@@ -49,7 +49,7 @@ import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /** A DeepSeek key's lane: Codex over the key, with the key's own check that it works and lists the model, its two models, and its balance. */
-final class DeepSeekAgent
+public final class DeepSeekAgent
         implements Agent
 {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(6);
@@ -167,10 +167,22 @@ final class DeepSeekAgent
     @Override
     public Limits limits()
     {
+        Balance balance = balance();
+        if (balance.amounts().isEmpty()) {
+            return unavailable(balance.message().orElseThrow());
+        }
+        StringJoiner amounts = new StringJoiner(", ");
+        balance.amounts().forEach(amount -> amounts.add(amount.currency() + " " + amount.amount().toPlainString()));
+        return unavailable("Available balance: " + amounts + "." + balance.message().map(message -> " " + message).orElse(""));
+    }
+
+    /** What the key has left to spend: its amounts when DeepSeek answered, with a note when calls are refused, else what went wrong. */
+    public Balance balance()
+    {
         try {
             Optional<String> currentSecret = secret.get().filter(value -> !value.isBlank());
             if (currentSecret.isEmpty()) {
-                return unavailable("DeepSeek key removed or unavailable. Check Models settings.");
+                return Balance.failed("DeepSeek key removed or unavailable. Check Models settings.");
             }
             HttpRequest request = HttpRequest.newBuilder(modelsEndpoint.resolve("/user/balance"))
                     .timeout(REQUEST_TIMEOUT)
@@ -180,28 +192,26 @@ final class DeepSeekAgent
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 401 || response.statusCode() == 403) {
-                return unavailable("DeepSeek rejected this API key. Replace it in Models settings.");
+                return Balance.failed("DeepSeek rejected this API key. Replace it in Models settings.");
             }
             checkArgument(response.statusCode() == 200, "Balance request failed");
             Balances body = mapper.readValue(response.body(), Balances.class);
             checkArgument(body != null && body.available() != null && body.balances() != null && !body.balances().isEmpty(), "Invalid balance response");
-            StringJoiner amounts = new StringJoiner(", ");
-            for (Balance balance : body.balances()) {
+            ImmutableList.Builder<Money> amounts = ImmutableList.builder();
+            for (Balance.Reported balance : body.balances()) {
                 checkArgument(balance != null && ("USD".equals(balance.currency()) || "CNY".equals(balance.currency())), "Invalid balance currency");
                 String total = balance.total();
                 checkArgument(total != null && total.matches("-?\\d{1,16}(\\.\\d{1,16})?"), "Invalid balance amount");
-                amounts.add(balance.currency() + " " + new BigDecimal(total).toPlainString());
+                amounts.add(new Money(new BigDecimal(total), balance.currency()));
             }
-            String message = "Available balance: " + amounts + "."
-                    + (body.available() ? "" : " Insufficient balance for API calls. Top up your DeepSeek account.");
-            return unavailable(message);
+            return new Balance(amounts.build(), body.available() ? Optional.empty() : Optional.of("Insufficient balance for API calls. Top up your DeepSeek account."));
         }
         catch (IOException | RuntimeException failure) {
-            return unavailable("DeepSeek balance unavailable. Check this account in Settings and try again.");
+            return Balance.failed("DeepSeek balance unavailable. Check this account in Settings and try again.");
         }
         catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
-            return unavailable("DeepSeek balance check interrupted. Try again.");
+            return Balance.failed("DeepSeek balance check interrupted. Try again.");
         }
     }
 
@@ -247,8 +257,38 @@ final class DeepSeekAgent
     private record ListedModel(String id) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record Balances(@JsonProperty("is_available") Boolean available, @JsonProperty("balance_infos") List<Balance> balances) {}
+    private record Balances(@JsonProperty("is_available") Boolean available, @JsonProperty("balance_infos") List<Balance.Reported> balances) {}
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private record Balance(String currency, @JsonProperty("total_balance") String total) {}
+    /**
+     * A key's balance.
+     *
+     * @param amounts what is left in each currency; empty when it couldn't be read
+     * @param message why it couldn't be read, or that calls are refused for a balance too low
+     */
+    public record Balance(List<Money> amounts, Optional<String> message)
+    {
+        public Balance
+        {
+            amounts = ImmutableList.copyOf(amounts);
+            requireNonNull(message, "message is null");
+            checkArgument(!amounts.isEmpty() || message.isPresent(), "a balance without amounts needs a message");
+        }
+
+        static Balance failed(String message)
+        {
+            return new Balance(ImmutableList.of(), Optional.of(message));
+        }
+
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        private record Reported(String currency, @JsonProperty("total_balance") String total) {}
+    }
+
+    public record Money(BigDecimal amount, String currency)
+    {
+        public Money
+        {
+            requireNonNull(amount, "amount is null");
+            requireNonNull(currency, "currency is null");
+        }
+    }
 }
