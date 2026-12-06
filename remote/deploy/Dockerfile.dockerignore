@@ -1,0 +1,4 @@
+# The build context is the repository root; the image needs only these two files.
+*
+!remote/server/target/shifting-server.jar
+!remote/deploy/shifting-server
