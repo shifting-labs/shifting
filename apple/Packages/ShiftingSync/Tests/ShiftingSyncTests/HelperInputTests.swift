@@ -55,3 +55,25 @@ private actor Answers {
     ids.append(id)
   }
 }
+
+/// Electron sets the Remote server with a host as the invite line names it and, once, the code; anything else is refused.
+@Test func serverOperationsTakeOnlyAHostAndItsCode() throws {
+  func decode(_ json: String) throws -> HelperRequest.Operation {
+    try JSONDecoder().decode(HelperRequest.self, from: Data(json.utf8)).operation
+  }
+  let id = UUID().uuidString
+  guard case let .configureServer(host, invite) = try decode(#"{"id":"\#(id)","operation":"configureServer","payload":{"host":"shifting.example.com","invite":"ABCD-EFGH-JKLM-NPQR"}}"#)
+  else { throw HelperError.invalidRequest }
+  #expect(host == "shifting.example.com" && invite == "ABCD-EFGH-JKLM-NPQR")
+  guard case .configureServer("localhost:8443", nil) = try decode(#"{"id":"\#(id)","operation":"configureServer","payload":{"host":"localhost:8443"}}"#),
+        case .configureServer(nil, nil) = try decode(#"{"id":"\#(id)","operation":"configureServer","payload":{}}"#),
+        case .serverStatus = try decode(#"{"id":"\#(id)","operation":"serverStatus"}"#)
+  else { throw HelperError.invalidRequest }
+  #expect(try decode(#"{"id":"\#(id)","operation":"serverStatus"}"#).isLink)
+  for payload in [#"{"host":"Shifting.Example.com"}"#, #"{"invite":"ABCD-EFGH-JKLM-NPQR"}"#, #"{"host":"a.example","invite":"ABCD-EFGH-JKLM-NPQ1"}"#,
+                  #"{"host":"a.example","more":1}"#]
+  {
+    #expect(throws: (any Error).self) { try decode(#"{"id":"\#(id)","operation":"configureServer","payload":\#(payload)}"#) }
+  }
+  #expect(throws: (any Error).self) { try decode(#"{"id":"\#(id)","operation":"serverStatus","payload":{}}"#) }
+}

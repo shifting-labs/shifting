@@ -13,6 +13,7 @@
  */
 import Foundation
 import OSLog
+import ShiftingRemote
 import ShiftingSync
 
 actor CompanionTransport {
@@ -59,12 +60,20 @@ actor CompanionTransport {
   }
 
   private let link: LinkServer
+  private let onInput: @Sendable () -> Void
+  /// The Remote server path, while iPhone access is on and a server is set; its host is kept in this helper's defaults, and an
+  /// invite code only until the server takes it.
+  private var server: ServerLink?
+  private var serverPeers: [ServerLink.Peer] = []
+  private var serverSealingCreatedAt: Date?
+  private static let serverHostKey = "remoteServerHost"
   /// The checks and memory every direct path to a phone shares.
   private var core = LinkCore()
   private let timing = Logger(subsystem: "io.github.shifting-labs.shifting.companion", category: "Timing")
 
   init(onLinkInput: @escaping @Sendable () -> Void = {}) {
     link = LinkServer(onInput: onLinkInput)
+    onInput = onLinkInput
   }
 
   func perform(_ request: HelperRequest) async -> HelperResponse {
@@ -143,6 +152,7 @@ actor CompanionTransport {
           response.sessions = sessions.count
           timing.notice("Quick check, \(response.changed == true ? "new phone work" : "nothing new", privacy: .public)")
           serveLink(state, identity: identity)
+          await serveServer(state, identity: identity)
           var note: String?
           try await deferrable("Task status could not be published. It will retry.", to: &note) {
             try await markPresenceIfDue(identity: identity, scope: scope, cloud: cloud)
@@ -150,7 +160,7 @@ actor CompanionTransport {
           response.message = note
           presence(&response, authorized: true)
         }
-      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus:
+      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .configureServer, .serverStatus:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
@@ -180,7 +190,11 @@ actor CompanionTransport {
       switch request.operation {
       case let .linkInbox(state):
         let (identity, scope) = try await validateLink(state)
-        let checked = core.inbox(link.drain(), state: state, identity: identity, scope: scope)
+        // The server's arrivals wait beside the link's, and pass the same checks.
+        let byLink = link.drain()
+        let byServer = server?.drain() ?? (requests: [], interests: [], more: false)
+        let checked = core.inbox((byLink.requests + byServer.requests, byLink.interests + byServer.interests, byLink.more || byServer.more),
+                                 state: state, identity: identity, scope: scope)
         // Electron takes as many as one iCloud turn returns, and asks again at once while more wait.
         response.moreChanges = checked.more
         response.requests = checked.requests
@@ -188,7 +202,7 @@ actor CompanionTransport {
         presence(&response, authorized: true)
       case let .linkReceipts(state, receipts):
         let (identity, scope) = try await validateLink(state)
-        try core.sendReceipts(receipts, state: state, identity: identity, scope: scope, send: { link.send($0, to: $1) },
+        try core.sendReceipts(receipts, state: state, identity: identity, scope: scope, send: { direct($0, to: $1) },
                               answeredAfter: { logAnswer($0, by: "link") })
       case let .linkStatus(state, snapshot, source):
         let (identity, scope) = try await validateLink(state)
@@ -199,10 +213,15 @@ actor CompanionTransport {
       case let .linkReadResult(state, result):
         let (identity, scope) = try await validateLink(state)
         if let interest = try core.sendReadResult(result, state: state, identity: identity, scope: scope, publishedSource: publishedSource,
-                                                  send: { link.send($0, to: $1) })
+                                                  send: { direct($0, to: $1) })
         {
           logRead(interest, by: "link")
         }
+      case let .configureServer(host, invite):
+        try await configureServer(host: host, invite: invite)
+        response.server = serverStatus()
+      case .serverStatus:
+        response.server = serverStatus()
       default:
         throw HelperError.invalidRequest
       }
@@ -285,6 +304,11 @@ actor CompanionTransport {
     } else {
       // Off means off: nothing listens or advertises, and turning access off also drops the link's key.
       link.stop(removeIdentity: !state.enabled)
+    }
+    if state.enabled {
+      await serveServer(state, identity: identity)
+    } else {
+      stopServer()
     }
     if authorized {
       if let snapshot, let source {
@@ -389,6 +413,64 @@ actor CompanionTransport {
   private func serveLink(_ state: HelperState, identity: DeviceIdentity) {
     let now = milliseconds()
     link.serve(LinkAuthority(mac: identity, grants: state.grants.filter { $0.status == .active && $0.expiresAt > now }))
+  }
+
+  /// A frame for a phone goes by the link when the phone is on it, else by the server.
+  private func direct(_ message: LinkMessage, to phone: UUID) -> Bool {
+    link.send(message, to: phone) || server?.send(message, to: phone) == true
+  }
+
+  /// Keeps the server path running while iPhone access is on, trusting the phones the active grants name; a weekly new sealing
+  /// key goes to the server too.
+  private func serveServer(_ state: HelperState, identity: DeviceIdentity) async {
+    let now = milliseconds()
+    serverPeers = Dictionary(grouping: state.grants.filter { $0.status == .active && $0.expiresAt > now }, by: \.phoneID).compactMap { phone, grants in
+      grants.first.map { ServerLink.Peer(id: phone, publicKey: $0.phonePublicKey, grants: Set(grants.map(\.grantID)), expiresAt: grants.map(\.expiresAt).max() ?? $0.expiresAt) }
+    }
+    guard let host = UserDefaults.standard.string(forKey: Self.serverHostKey), let keys = try? await identities.sealingKeys() else { return }
+    if let server {
+      if keys.first?.createdAt != serverSealingCreatedAt {
+        server.update(sealing: keys)
+      }
+    } else {
+      let started = ServerLink(host: host, identity: identity, isMac: true, sealing: keys, onInput: onInput)
+      started.start()
+      server = started
+    }
+    serverSealingCreatedAt = keys.first?.createdAt
+    server?.trust(serverPeers)
+  }
+
+  /// A new server, registered with its one-time code, or none: the old connection closes either way.
+  private func configureServer(host: String?, invite: String?) async throws {
+    stopServer()
+    guard let host else {
+      UserDefaults.standard.removeObject(forKey: Self.serverHostKey)
+      return
+    }
+    UserDefaults.standard.set(host, forKey: Self.serverHostKey)
+    let identity = try await identities.loadOrCreate()
+    let keys = try await identities.sealingKeys()
+    let started = ServerLink(host: host, identity: identity, isMac: true, sealing: keys, invite: invite, onInput: onInput)
+    started.trust(serverPeers)
+    started.start()
+    server = started
+    serverSealingCreatedAt = keys.first?.createdAt
+  }
+
+  private func stopServer() {
+    server?.stop()
+    server = nil
+  }
+
+  private func serverStatus() -> HelperServerStatus? {
+    guard let host = UserDefaults.standard.string(forKey: Self.serverHostKey) else { return nil }
+    return switch server?.currentState ?? .stopped {
+    case .stopped: HelperServerStatus(host: host, state: "stopped")
+    case .connecting: HelperServerStatus(host: host, state: "connecting")
+    case .connected: HelperServerStatus(host: host, state: "connected")
+    case let .refused(code): HelperServerStatus(host: host, state: "refused", code: code)
+    }
   }
 
   /// About once a minute, from the inbox checks Electron runs every 5 to 20 seconds.

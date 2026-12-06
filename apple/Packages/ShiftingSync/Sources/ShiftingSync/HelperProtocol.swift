@@ -43,6 +43,9 @@ public struct HelperRequest: Decodable, Sendable {
     case linkReadResult(HelperState, HelperReadResult)
     /// Status for a linked phone only, between the iCloud saves Electron spaces out.
     case linkStatus(HelperState, SnapshotProjection, SourceRevision)
+    /// The Remote server this Mac uses, with the one-time code it registers with; no host turns the server path off.
+    case configureServer(host: String?, invite: String?)
+    case serverStatus
 
     public var isControl: Bool {
       switch self {
@@ -52,10 +55,10 @@ public struct HelperRequest: Decodable, Sendable {
       }
     }
 
-    /// Link operations never wait behind an iCloud turn.
+    /// Link and server operations never wait behind an iCloud turn.
     public var isLink: Bool {
       switch self {
-      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus: true
+      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .configureServer, .serverStatus: true
       default: false
       }
     }
@@ -71,9 +74,9 @@ public struct HelperRequest: Decodable, Sendable {
     guard Set(root.allKeys.map(\.stringValue)).isSubset(of: ["id", "operation", "payload"]) else { throw HelperError.invalidRequest }
     id = try root.decode(UUID.self, forKey: Field("id"))
     let name = try root.decode(String.self, forKey: Field("operation"))
-    if name == "checkConnection" {
+    if name == "checkConnection" || name == "serverStatus" {
       guard !root.contains(Field("payload")) else { throw HelperError.invalidRequest }
-      operation = .checkConnection
+      operation = name == "checkConnection" ? .checkConnection : .serverStatus
       return
     }
     let payload = try root.nestedContainer(keyedBy: Field.self, forKey: Field("payload"))
@@ -125,6 +128,15 @@ public struct HelperRequest: Decodable, Sendable {
     case "linkInbox":
       guard keys == ["state"] else { throw HelperError.invalidRequest }
       operation = try .linkInbox(payload.decode(HelperState.self, forKey: Field("state")))
+    case "configureServer":
+      guard keys.isSubset(of: ["host", "invite"]) else { throw HelperError.invalidRequest }
+      let host = try payload.decodeIfPresent(String.self, forKey: Field("host"))
+      let invite = try payload.decodeIfPresent(String.self, forKey: Field("invite"))
+      // A host as the invite line names it, as shifting.example.com or localhost:8080; a code only with a host.
+      guard host.map({ $0.utf8.count <= 253 && $0.range(of: #"^[a-z0-9.-]+(:[0-9]{1,5})?$"#, options: .regularExpression) != nil }) ?? (invite == nil),
+            invite.map({ $0.range(of: #"^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$"#, options: .regularExpression) != nil }) ?? true
+      else { throw HelperError.invalidRequest }
+      operation = .configureServer(host: host, invite: invite)
     default: throw HelperError.invalidRequest
     }
   }
@@ -289,6 +301,8 @@ public struct HelperResponse: Encodable, Sendable {
   public var changed: Bool?
   /// Phones whose app is open now, by their session marks in this Mac's inbox.
   public var sessions: Int?
+  /// The Remote server this Mac uses and whether it is connected.
+  public var server: HelperServerStatus?
 
   public enum Status: String, Encodable, Sendable { case ok, error, unavailable, invalidRequest, requestTooLarge }
 
@@ -311,7 +325,8 @@ public struct HelperResponse: Encodable, Sendable {
               reachedPhones: [UUID]? = nil,
               localNetworkDenied: Bool? = nil,
               changed: Bool? = nil,
-              sessions: Int? = nil)
+              sessions: Int? = nil,
+              server: HelperServerStatus? = nil)
   {
     self.id = id
     self.status = status
@@ -333,5 +348,19 @@ public struct HelperResponse: Encodable, Sendable {
     self.localNetworkDenied = localNetworkDenied
     self.changed = changed
     self.sessions = sessions
+    self.server = server
+  }
+}
+
+/// The Remote server a Mac uses: its host, and `connecting`, `connected`, `refused` with the server's close code, or `stopped`.
+public struct HelperServerStatus: Encodable, Equatable, Sendable {
+  public let host: String
+  public let state: String
+  public let code: Int?
+
+  public init(host: String, state: String, code: Int? = nil) {
+    self.host = host
+    self.state = state
+    self.code = code
   }
 }

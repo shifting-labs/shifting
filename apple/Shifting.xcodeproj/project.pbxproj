@@ -8,6 +8,7 @@
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* ShiftingSync in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000002 /* ShiftingSync */; };
 		B10000000000000000000001 /* ShiftingSync in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000002 /* ShiftingSync */; };
+		B10000000000000000000031 /* ShiftingRemote in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000032 /* ShiftingRemote */; };
 		C10000000000000000000001 /* ShiftingSync in Frameworks */ = {isa = PBXBuildFile; productRef = C10000000000000000000002 /* ShiftingSync */; };
 		C10000000000000000000011 /* ShiftingSync in Frameworks */ = {isa = PBXBuildFile; productRef = C10000000000000000000012 /* ShiftingSync */; };
 		C10000000000000000000021 /* ShiftingNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C10000000000000000000003 /* ShiftingNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -122,7 +123,7 @@
 		B10000000000000000000007 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
-			files = (B10000000000000000000001 /* ShiftingSync in Frameworks */,);
+			files = (B10000000000000000000001 /* ShiftingSync in Frameworks */, B10000000000000000000031 /* ShiftingRemote in Frameworks */,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C10000000000000000000005 /* Frameworks */ = {
@@ -240,7 +241,7 @@
 			dependencies = ();
 			fileSystemSynchronizedGroups = (B10000000000000000000006 /* ShiftingMacHelper */,);
 			name = ShiftingMacHelper;
-			packageProductDependencies = (B10000000000000000000002 /* ShiftingSync */,);
+			packageProductDependencies = (B10000000000000000000002 /* ShiftingSync */, B10000000000000000000032 /* ShiftingRemote */,);
 			productName = ShiftingMacHelper;
 			productReference = B10000000000000000000003 /* ShiftingMacHelper.app */;
 			productType = "com.apple.product-type.application";
@@ -330,7 +331,7 @@
 			knownRegions = (en, Base,);
 			mainGroup = A1000000000000000000000D;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = (A10000000000000000000019 /* XCLocalSwiftPackageReference "Packages/ShiftingSync" */,);
+			packageReferences = (A10000000000000000000019 /* XCLocalSwiftPackageReference "Packages/ShiftingSync" */, A10000000000000000000051 /* XCLocalSwiftPackageReference "../remote/apple/ShiftingRemote" */,);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A1000000000000000000000F /* Products */;
 			projectDirPath = "";
@@ -753,6 +754,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/ShiftingSync;
 		};
+		A10000000000000000000051 /* XCLocalSwiftPackageReference "../remote/apple/ShiftingRemote" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../remote/apple/ShiftingRemote;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -775,6 +780,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A10000000000000000000019 /* XCLocalSwiftPackageReference "Packages/ShiftingSync" */;
 			productName = ShiftingSync;
+		};
+		B10000000000000000000032 /* ShiftingRemote */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000051 /* XCLocalSwiftPackageReference "../remote/apple/ShiftingRemote" */;
+			productName = ShiftingRemote;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
