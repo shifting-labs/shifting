@@ -141,7 +141,7 @@ public class ReviewChecker
     /** Stops the review's running batch, when there is one; the verdicts it recorded stay with the run. */
     public synchronized void cancel(String reviewId)
     {
-        Optional.ofNullable(batches.remove(reviewId)).ifPresent(Batch::cancel);
+        Optional.ofNullable(batches.remove(reviewId)).ifPresent(batch -> batch.turn.stop());
         offered.remove(reviewId);
     }
 
@@ -150,7 +150,7 @@ public class ReviewChecker
     {
         synchronized (this) {
             closing = true;
-            batches.values().forEach(Batch::cancel);
+            batches.values().forEach(batch -> batch.turn.stop());
             batches.clear();
         }
         if (checks instanceof ExecutorService executor) {
@@ -173,7 +173,7 @@ public class ReviewChecker
             boolean next;
             synchronized (this) {
                 batch.ended = true;
-                next = !batch.cancelled() && !closing;
+                next = !batch.turn.stopped() && !closing;
             }
             if (next) {
                 store.findRun(batch.runId).ifPresent(run -> nudge(review, run, task));
@@ -183,7 +183,7 @@ public class ReviewChecker
 
     private synchronized boolean active(String reviewId, Batch batch)
     {
-        return !closing && !batch.cancelled() && !batch.ended && batches.get(reviewId) == batch;
+        return !closing && !batch.turn.stopped() && !batch.ended && batches.get(reviewId) == batch;
     }
 
     /** The oldest unchecked candidates, up to a batch: the investigation's own first, then the second reader's leads once its read has ended. */
@@ -240,16 +240,6 @@ public class ReviewChecker
         {
             this.runId = requireNonNull(runId, "runId is null");
             this.candidates = new LinkedHashMap<>(candidates);
-        }
-
-        private boolean cancelled()
-        {
-            return turn.stopped();
-        }
-
-        private void cancel()
-        {
-            turn.stop();
         }
     }
 

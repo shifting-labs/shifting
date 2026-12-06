@@ -900,7 +900,7 @@ class TestAssistantActions
         when(pullRequests.findById(5)).thenReturn(Optional.of(pullRequest("viewer")));
         when(hosting.viewerLogin("ws1")).thenReturn(Optional.of("viewer"));
         when(pullRequestTasks.find("ws1", "owner/repository", 31402)).thenReturn(Optional.of(task));
-        when(pullRequestTasks.assign("ws1", "owner/repository", 31402, false)).thenReturn(task);
+        when(pullRequestTasks.assign("ws1", "owner/repository", 31402)).thenReturn(task);
         doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
 
         AssistantItem receipt = actions.sendToAgent("c1", "@dev rebase onto main", Optional.of(pr), "k1", ImmutableList.of());
@@ -922,7 +922,7 @@ class TestAssistantActions
         assertThatThrownBy(() -> actions.sendToAgent("c1", "@dev  ", Optional.of(pr), "k3", ImmutableList.of())).hasMessage("Say what to send after @dev");
         assertThatThrownBy(() -> actions.sendToAgent("c1", "@dev rebase it", Optional.empty(), "k4", ImmutableList.of()))
                 .hasMessage("@dev and @reviewer work from a pull request's or a task's card or page");
-        verify(pullRequestTasks, times(1)).assign("ws1", "owner/repository", 31402, false);
+        verify(pullRequestTasks, times(1)).assign("ws1", "owner/repository", 31402);
     }
 
     @Test
@@ -1003,11 +1003,11 @@ class TestAssistantActions
         // What is not for the agent stops the send before any task is made.
         assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@dev fix it", Optional.of(pr), "k2", ImmutableList.of(asked.id()))).isInstanceOf(AgentConflictException.class);
         assertThatThrownBy(() -> actions.sendToAgent(CONVERSATION, "@reviewer again", Optional.of(pr), "k3", shared)).isInstanceOf(AgentConflictException.class);
-        verify(pullRequestTasks, never()).assign(any(), any(), anyInt(), anyBoolean());
+        verify(pullRequestTasks, never()).assign(any(), any(), anyInt());
         verify(turns, never()).start(any());
 
         // A pull request without a task gets one, with the copy made for it.
-        when(pullRequestTasks.assign("ws1", "owner/repository", 31402, false)).thenReturn(task);
+        when(pullRequestTasks.assign("ws1", "owner/repository", 31402)).thenReturn(task);
         actions.sendToAgent(CONVERSATION, "@dev fix it", Optional.of(pr), "k2", shared);
         ArgumentCaptor<StartAgentTurnCommand> turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turns).start(turn.capture());
@@ -1075,7 +1075,7 @@ class TestAssistantActions
         String pr = "pr:owner/repository#31402";
         AgentTask assigned = task("Retry snapshot commits on conflict");
         when(tasks.find(assigned.id())).thenReturn(Optional.of(assigned));
-        when(pullRequestTasks.assign("ws1", "owner/repository", 31402, false)).thenReturn(assigned);
+        when(pullRequestTasks.assign("ws1", "owner/repository", 31402)).thenReturn(assigned);
         doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
         String start = "{\"op\":\"start_task\",\"from\":\"" + pr + "\",\"words\":\"read it and tell me how to proceed\"}";
 
@@ -1104,7 +1104,7 @@ class TestAssistantActions
     void anAskInsideACardGivesThePullRequestsTaskTheCardBesideTheWords()
     {
         String pr = "pr:owner/repository#31402";
-        when(pullRequestTasks.assign("ws1", "owner/repository", 31402, false)).thenReturn(task);
+        when(pullRequestTasks.assign("ws1", "owner/repository", 31402)).thenReturn(task);
         doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
         AssistantReader reader = mock(AssistantReader.class);
         when(reader.card("pick:" + pr)).thenReturn(Optional.of("Retries failed commits; approved, merge conflict to resolve. riley asked you to resolve the conflict."));
@@ -1121,7 +1121,7 @@ class TestAssistantActions
     {
         String pr = "pr:owner/repository#31402";
         when(pullRequestTasks.find("ws1", "owner/repository", 31402)).thenReturn(Optional.of(task));
-        when(pullRequestTasks.assign("ws1", "owner/repository", 31402, false)).thenReturn(task);
+        when(pullRequestTasks.assign("ws1", "owner/repository", 31402)).thenReturn(task);
         doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
         AssistantItem message = message("on #31402, rebase it with codex", ImmutableList.of(), Optional.of(pr));
 

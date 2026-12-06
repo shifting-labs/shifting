@@ -484,7 +484,7 @@ class AssistantActions
         if (open.flatMap(known -> TaskInput.accepted(turns, known.id(), input)).isEmpty()) {
             talks.check(conversationId, input, TalkAgent.DEVELOPER, open, shared);
         }
-        AgentTask task = pullRequestTasks.assign(workspace.id(), pr.repo(), pr.number(), false);
+        AgentTask task = pullRequestTasks.assign(workspace.id(), pr.repo(), pr.number());
         TaskInput.Accepted accepted = TaskInput.accepted(turns, task.id(), input)
                 .orElseGet(() -> TaskInput.send(turns, task.id(), task.version(), talks.words(conversationId, input, TalkAgent.DEVELOPER, task, words, shared), input,
                         task.worktreeMutationClaim().isPresent(), Optional.empty()));
@@ -1046,7 +1046,7 @@ class AssistantActions
             AgendaRefs.Numbered pr = AgendaRefs.numbered(request.text("from")).orElseThrow(() -> new IllegalArgumentException("That pull request ref is not valid"));
             Workspace workspace = watchedWorkspace(pr);
             boolean had = pullRequestTasks.find(workspace.id(), pr.repo(), pr.number()).filter(found -> found.state() != TaskState.COMPLETED).isPresent();
-            AgentTask task = pullRequestTasks.assign(workspace.id(), pr.repo(), pr.number(), false);
+            AgentTask task = pullRequestTasks.assign(workspace.id(), pr.repo(), pr.number());
             String key = key(request);
             // A task at work takes the words after its current turn, as a reply to it does.
             boolean working = task.worktreeMutationClaim().isPresent();

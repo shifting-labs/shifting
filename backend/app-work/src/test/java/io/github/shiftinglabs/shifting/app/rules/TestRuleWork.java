@@ -497,7 +497,7 @@ class TestRuleWork
         TaskId taskId = new TaskId(UUID.randomUUID());
         when(task.id()).thenReturn(taskId);
         when(task.worktreeMutationClaim()).thenReturn(Optional.empty());
-        when(pullRequestTasks.assign("ws1", "acme/warehouse", 21, false)).thenReturn(task);
+        when(pullRequestTasks.assign("ws1", "acme/warehouse", 21)).thenReturn(task);
         AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
         when(turn.id()).thenReturn(new TurnId(UUID.randomUUID()));
         when(turnService.start(any(StartAgentTurnCommand.class))).thenReturn(turn);

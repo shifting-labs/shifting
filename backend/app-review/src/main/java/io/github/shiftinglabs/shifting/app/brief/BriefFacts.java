@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.brief;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.app.agent.runtime.TaskRequests;
+import io.github.shiftinglabs.shifting.core.domain.Checks;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
@@ -294,7 +295,7 @@ final class BriefFacts
 
     private static String shortSha(String sha)
     {
-        return sha == null ? "an unknown commit" : sha.substring(0, Math.min(7, sha.length()));
+        return sha == null ? "an unknown commit" : Checks.abbreviate(sha);
     }
 
     private static String day(Instant at, ZoneId zone)

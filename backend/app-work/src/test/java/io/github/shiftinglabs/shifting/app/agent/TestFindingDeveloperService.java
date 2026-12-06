@@ -69,7 +69,7 @@ class TestFindingDeveloperService
         when(pullRequests.findById(5)).thenReturn(Optional.of(row));
         when(row.mine(Optional.of("viewer"))).thenReturn(true);
         AgentTask task = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
-        when(tasks.assign("w1", "owner/repo", 7, false)).thenReturn(task);
+        when(tasks.assign("w1", "owner/repo", 7)).thenReturn(task);
         service.ask("review-1", "finding-1", 1, "Is it real?", "k1");
         verify(findings).askDeveloper("review-1", "finding-1", 1, "Is it real?", "k1", task);
     }

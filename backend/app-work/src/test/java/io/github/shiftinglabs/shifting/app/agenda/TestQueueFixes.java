@@ -60,7 +60,7 @@ class TestQueueFixes
         when(task.id()).thenReturn(taskId);
         when(task.version()).thenReturn(3L);
         when(task.worktreeMutationClaim()).thenReturn(Optional.empty());
-        when(tasks.assign("ws2", "owner/gateway", 612, false)).thenReturn(task);
+        when(tasks.assign("ws2", "owner/gateway", 612)).thenReturn(task);
         AgentTurnService turns = mock(AgentTurnService.class);
         AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
         when(turn.id()).thenReturn(new TurnId(UUID.randomUUID()));
@@ -82,7 +82,7 @@ class TestQueueFixes
 
         // Someone else's change in the queue is not the user's to fix.
         assertThatThrownBy(() -> fixes.fix("pr:owner/repo#34")).isInstanceOf(IllegalArgumentException.class);
-        verify(tasks, never()).assign("ws1", "owner/repo", 34, false);
+        verify(tasks, never()).assign("ws1", "owner/repo", 34);
     }
 
     @Test

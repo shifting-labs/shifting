@@ -110,7 +110,6 @@ public class AppNoticeService
     private static final String DECIDE_NOTICE = "decide:";
     // Replies Auto-Review fix holds for the user to check; the app reads the same prefix and answers the card in place.
     private static final String REPLIES_NOTICE = "replies:";
-    /** The review tools' severities, most severe first. */
     /** How much of an agent's own outcome report a finished card carries; the task holds all of it. */
     private static final int REPORTED = 400;
     /** What a review's verdict is read from; its runs carry their whole evidence, so parsing them was most of a rebuild. */

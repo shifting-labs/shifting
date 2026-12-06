@@ -15,11 +15,11 @@ package io.github.shiftinglabs.shifting.app.activity;
 
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Multisets;
 
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,9 +30,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMultiset.toImmutableMultiset;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
-import static java.util.stream.Collectors.counting;
-import static java.util.stream.Collectors.groupingBy;
 
 /**
  * The areas of one repository, found from the changed paths Shifting has seen rather than from configuration: a top folder whose changes
@@ -74,12 +73,7 @@ final class AreaKeys
     /** The areas the paths fall in, the most-changed first; a file at the repository's root belongs to none. */
     List<String> areas(Collection<String> paths)
     {
-        return paths.stream().map(this::area).flatMap(Optional::stream)
-                .collect(groupingBy(area -> area, LinkedHashMap::new, counting()))
-                .entrySet().stream()
-                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
-                .map(Map.Entry::getKey)
-                .collect(toImmutableList());
+        return Multisets.copyHighestCountFirst(paths.stream().map(this::area).flatMap(Optional::stream).collect(toImmutableMultiset())).elementSet().asList();
     }
 
     private Optional<String> area(String path)

@@ -57,7 +57,7 @@ public class FindingDeveloperService
         checkArgument(pullRequests.findIdByRepoAndNumber(review.repo(), number).flatMap(pullRequests::findById)
                 .filter(row -> row.mine(hosting.viewerLogin(review.workspaceId()))).isPresent(),
                 "The dev agent works on your own pull requests; on someone else's, ask the reviewer");
-        AgentTask task = tasks.assign(review.workspaceId(), review.repo(), number, false);
+        AgentTask task = tasks.assign(review.workspaceId(), review.repo(), number);
         findings.askDeveloper(reviewId, findingId, targetRevision, message, idempotencyKey, task);
     }
 }

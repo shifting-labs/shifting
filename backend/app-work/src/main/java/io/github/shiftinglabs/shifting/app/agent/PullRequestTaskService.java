@@ -133,9 +133,9 @@ public class PullRequestTaskService
         }
     }
 
-    public AgentTask assign(String workspaceId, String repo, int number, boolean confirmedOtherAuthor)
+    public AgentTask assign(String workspaceId, String repo, int number)
     {
-        return assign(workspaceId, repo, number, confirmedOtherAuthor, Optional.empty());
+        return assign(workspaceId, repo, number, false, Optional.empty());
     }
 
     /** An existing open task is returned as it is; {@code launch} only chooses how a new one starts. */

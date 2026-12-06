@@ -107,7 +107,7 @@ public class WorkflowMonitorJob
             return;
         }
         cherryPicksRetriedAt = now;
-        retryFinished("cherry-pick execution", AgentPermissionPolicy.CHERRY_PICK, BATCH_SIZE,
+        retryFinished("cherry-pick execution", AgentPermissionPolicy.CHERRY_PICK,
                 taskId -> cherryPicks.findByAgentTaskId(taskId).filter(run -> run.status() == CherryPickExecution.Status.FINISHED).map(CherryPickExecution::id),
                 cherryPickService::advance);
     }
@@ -124,7 +124,7 @@ public class WorkflowMonitorJob
         }
         lastCiRunPolled = ids.size() == BATCH_SIZE ? Optional.of(ids.getLast()) : Optional.empty();
         advanceEach("CI Autofix run", ids, ciService::advance);
-        retryFinished("CI Autofix run", AgentPermissionPolicy.CI_AUTOFIX, BATCH_SIZE,
+        retryFinished("CI Autofix run", AgentPermissionPolicy.CI_AUTOFIX,
                 taskId -> ciRuns.findByAgentTaskId(taskId).filter(run -> run.status() == CiAutofixRun.Status.FINISHED).map(CiAutofixRun::id), ciService::advance);
     }
 
@@ -147,20 +147,20 @@ public class WorkflowMonitorJob
         }
     }
 
-    private <I> void retryFinished(String what, AgentPermissionPolicy policy, int batchSize, Function<String, Optional<I>> findFinished, Consumer<I> advance)
+    private <I> void retryFinished(String what, AgentPermissionPolicy policy, Function<String, Optional<I>> findFinished, Consumer<I> advance)
     {
         List<AgentTask> live = tasks.listLive().stream()
                 .filter(task -> task.permissionPolicy() == policy)
                 .filter(task -> !task.updatedAt().isAfter(retryBefore()))
                 .collect(toImmutableList());
-        advanceEach(what, finishedIds(live, batchSize, findFinished), advance);
+        advanceEach(what, finishedIds(live, findFinished), advance);
         // Advancing a live task may make it eligible for cleanup, so read the next batch afterwards.
-        advanceEach(what, finishedIds(tasks.listPendingWorktreeCleanup(policy, retryBefore()), batchSize, findFinished), advance);
+        advanceEach(what, finishedIds(tasks.listPendingWorktreeCleanup(policy, retryBefore()), findFinished), advance);
     }
 
-    private static <I> List<I> finishedIds(List<AgentTask> tasks, int batchSize, Function<String, Optional<I>> findFinished)
+    private static <I> List<I> finishedIds(List<AgentTask> tasks, Function<String, Optional<I>> findFinished)
     {
-        return tasks.stream().map(task -> findFinished.apply(task.id().toString())).flatMap(Optional::stream).limit(batchSize).collect(toImmutableList());
+        return tasks.stream().map(task -> findFinished.apply(task.id().toString())).flatMap(Optional::stream).limit(BATCH_SIZE).collect(toImmutableList());
     }
 
     private Instant retryBefore()

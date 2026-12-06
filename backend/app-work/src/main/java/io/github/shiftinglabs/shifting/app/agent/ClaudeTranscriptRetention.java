@@ -29,7 +29,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -47,14 +46,12 @@ final class ClaudeTranscriptRetention
 
     private final Path home;
     private final ClaudeAccounts accounts;
-    private final Duration retention;
     private final Clock clock;
 
     ClaudeTranscriptRetention(AgentProperties properties, ClaudeAccounts accounts, Clock clock)
     {
         this.home = properties.claudeHome();
         this.accounts = requireNonNull(accounts, "accounts is null");
-        this.retention = LaneAgents.KEEP_SESSIONS;
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -64,7 +61,7 @@ final class ClaudeTranscriptRetention
         if (!Files.isDirectory(home, NOFOLLOW_LINKS)) {
             return;
         }
-        Instant cutoff = clock.instant().minus(retention);
+        Instant cutoff = clock.instant().minus(LaneAgents.KEEP_SESSIONS);
         pruneHome(home, cutoff);
         Path named = home.resolve("accounts");
         if (Files.isDirectory(named, NOFOLLOW_LINKS)) {

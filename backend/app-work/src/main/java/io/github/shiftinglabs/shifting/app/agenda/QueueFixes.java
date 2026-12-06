@@ -67,7 +67,7 @@ public class QueueFixes
     /** Sends {@code words} to the pull request's development task, opening or making it, once for {@code key}. */
     public static AgentTask send(PullRequestTaskService pullRequestTasks, AgentTurnService turns, String workspaceId, String repo, int number, String words, String key)
     {
-        AgentTask task = pullRequestTasks.assign(workspaceId, repo, number, false);
+        AgentTask task = pullRequestTasks.assign(workspaceId, repo, number);
         // A task at work takes the words after its current turn, as a reply to it does.
         TaskInput.accepted(turns, task.id(), key)
                 .orElseGet(() -> TaskInput.send(turns, task.id(), task.version(), words, key, task.worktreeMutationClaim().isPresent(), Optional.empty()));

@@ -113,7 +113,7 @@ public class ReviewSweep
     {
         requireNonNull(settled, "settled is null");
         Flight flight = new Flight(run.id());
-        Optional.ofNullable(flights.put(review.id(), flight)).ifPresent(Flight::cancel);
+        Optional.ofNullable(flights.put(review.id(), flight)).ifPresent(previous -> previous.turn.stop());
         try {
             if (closing) {
                 throw new RejectedExecutionException("Review readers are closing");
@@ -130,9 +130,9 @@ public class ReviewSweep
     private void read(AgentReview review, ReviewRun run, AgentTask task, Flight flight, Runnable settled)
     {
         try {
-            if (!flight.cancelled() && !closing) {
+            if (!flight.turn.stopped() && !closing) {
                 List<ReviewLead> leads = read(review, run, task, flight);
-                if (!flight.cancelled() && !closing) {
+                if (!flight.turn.stopped() && !closing) {
                     flight.leads.complete(leads);
                 }
             }
@@ -167,7 +167,7 @@ public class ReviewSweep
         if (reads instanceof ExecutorService executor) {
             executor.shutdownNow();
         }
-        flights.values().forEach(Flight::cancel);
+        flights.values().forEach(flight -> flight.turn.stop());
     }
 
     /** Whether the run's second reader is still reading. */
@@ -197,7 +197,7 @@ public class ReviewSweep
     /** Stops the review's reader when one is reading; its run then goes on without leads. */
     public void cancel(String reviewId)
     {
-        Optional.ofNullable(flights.get(reviewId)).ifPresent(Flight::cancel);
+        Optional.ofNullable(flights.get(reviewId)).ifPresent(flight -> flight.turn.stop());
     }
 
     /** The candidate a lead becomes: an unverified hypothesis with no evidence of its own, attributed to the second reader. */
@@ -238,8 +238,8 @@ public class ReviewSweep
                         + "{\"leads\":[]} is valid."
                         + "\nUse head-side line numbers. For commits or descriptions, leave path empty and omit line.",
                 "scope", scope, "pr", description, "facts", String.join("\n", facts), "rules", rules),
-                () -> flights.get(review.id()) == flight && !flight.cancelled() && !flight.leads.isDone());
-        if (flight.cancelled() || closing) {
+                () -> flights.get(review.id()) == flight && !flight.turn.stopped() && !flight.leads.isDone());
+        if (flight.turn.stopped() || closing) {
             return ImmutableList.of();
         }
         return reader.read(task, ReviewPrompts.sweepRequest(review, run), context, flight.turn::started).map(ReviewLead::parse).orElse(ImmutableList.of());
@@ -332,16 +332,6 @@ public class ReviewSweep
         private Flight(String runId)
         {
             this.runId = requireNonNull(runId, "runId is null");
-        }
-
-        private boolean cancelled()
-        {
-            return turn.stopped();
-        }
-
-        private void cancel()
-        {
-            turn.stop();
         }
     }
 }
