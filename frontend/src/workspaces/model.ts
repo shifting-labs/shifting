@@ -47,11 +47,6 @@ export function workspaceMetadataState(workspace: WorkspaceDto, now = Date.now()
   return now - Date.parse(workspace.lastMetadataSyncAt) > METADATA_STALE_MS ? 'stale' : 'ready';
 }
 
-export function workspaceSyncState(workspace: WorkspaceDto, now = Date.now()): SyncState {
-  const code = workspaceCodeState(workspace);
-  return code === 'ready' ? workspaceMetadataState(workspace, now) : code;
-}
-
 export function syncStateColor(state: SyncState): string {
   return {
     queued: 'var(--muted-foreground)',

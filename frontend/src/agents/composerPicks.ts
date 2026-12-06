@@ -42,11 +42,6 @@ export function shownPicks(draft: string): { text: string; picks: ShownPick[] } 
   return { text: text + draft.slice(at), picks };
 }
 
-/** A message as it reads: each pick's label in place of its ref link. */
-export function pickedText(draft: string): string {
-  return shownPicks(draft).text;
-}
-
 /** The draft behind an edit of the shown text. A pick the edit left whole keeps its ref; one it changed becomes the plain text it now shows. */
 export function editPicks(draft: string, next: string): string {
   const { text, picks } = shownPicks(draft);

@@ -19,12 +19,12 @@ import MermaidDiagram from '../pulls/MermaidDiagram';
 /** A discussion attaches its footer to the block containing the quoted passage. */
 export type MarkdownBlock = { node: React.ReactNode; text: string };
 
-export function renderMarkdownBlocks(text: string, repository?: string | null, preserveLineBreaks = false): MarkdownBlock[] {
+export function renderMarkdownBlocks(text: string, repository?: string | null): MarkdownBlock[] {
   return markdownBlocks(text.replace(/\r\n?/g, '\n'), repository ?? undefined).map((block, key) => {
     const marks = (source: string) => inline(source, String(key), undefined, repository ?? undefined, true);
     switch (block.kind) {
       case 'paragraph': {
-        const source = preserveLineBreaks ? block.text : block.text.replaceAll('\n', ' ');
+        const source = block.text.replaceAll('\n', ' ');
         return { node: <p key={key}>{marks(source)}</p>, text: source };
       }
       case 'heading': return { node: <p key={key}><strong>{marks(block.text)}</strong></p>, text: block.text };
@@ -55,18 +55,17 @@ export function renderMarkdownBlocks(text: string, repository?: string | null, p
 }
 
 // Discussion highlighting walks the rendered children, including nested details and alerts.
-function markdownContent(text: string, repository?: string | null, preserveLineBreaks = false): React.JSX.Element {
-  return <div className="agt-md">{renderMarkdownBlocks(text, repository, preserveLineBreaks).map(block => block.node)}</div>;
+function markdownContent(text: string, repository?: string | null): React.JSX.Element {
+  return <div className="agt-md">{renderMarkdownBlocks(text, repository).map(block => block.node)}</div>;
 }
 
-const AgentMarkdown = memo(function AgentMarkdown({ text, repository, preserveLineBreaks }: {
+const AgentMarkdown = memo(function AgentMarkdown({ text, repository }: {
   text: string;
   repository?: string | null;
-  preserveLineBreaks: boolean;
 }): React.JSX.Element {
-  return markdownContent(text, repository, preserveLineBreaks);
+  return markdownContent(text, repository);
 });
 
-export function renderMarkdown(text: string, repository?: string | null, preserveLineBreaks = false): React.ReactNode {
-  return <AgentMarkdown text={text} repository={repository} preserveLineBreaks={preserveLineBreaks} />;
+export function renderMarkdown(text: string, repository?: string | null): React.ReactNode {
+  return <AgentMarkdown text={text} repository={repository} />;
 }

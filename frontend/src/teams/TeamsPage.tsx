@@ -90,13 +90,6 @@ function saveAccount(accountId: number): void {
   catch { /* The page opens on the first account instead. */ }
 }
 
-/** Opens the Circles page on one account's circle, keeping that account's last tab. */
-export function openCircle(accountId: number, circleId: string): void {
-  saveView(accountId, { ...loadView(accountId), circleId });
-  saveAccount(accountId);
-  window.location.hash = '#/teams';
-}
-
 /** Moves focus through a list of buttons with the arrow keys, as the circle menu and the views do. */
 function arrowFocus(event: ReactKeyboardEvent<HTMLElement>, keys: [string, string], select?: (button: HTMLButtonElement) => void): void {
   if (event.key !== keys[0] && event.key !== keys[1]) return;

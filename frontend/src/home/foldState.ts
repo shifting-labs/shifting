@@ -62,11 +62,6 @@ export function setFold(item: string, name: string, open: boolean): void {
   for (const listener of [...listeners]) listener();
 }
 
-/** Closes every fold of an item. */
-export function foldAll(item: string): void {
-  for (const name of openFolds(item)) setFold(item, name, false);
-}
-
 /** Whether one fold of an item is open, kept across cards, tabs and restarts, and a way to open or close it. */
 export function useFold(item: string, name: string): [boolean, (open: boolean) => void] {
   const open = useSyncExternalStore(subscribe, () => openFolds(item).includes(name), () => false);

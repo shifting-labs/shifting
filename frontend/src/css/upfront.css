@@ -400,8 +400,8 @@
 .upfront-ref__open { flex: none; color: var(--muted-foreground); }
 .upfront-ref__hover { display: inline-flex; max-width: 100%; min-width: 0; }
 .upfront-ref__size { display: inline-flex; flex: none; gap: 6px; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-:is(.upfront-ref__size, .upfront-pick__size) .is-add { color: var(--success-text); }
-:is(.upfront-ref__size, .upfront-pick__size) .is-del { color: var(--destructive); }
+.upfront-ref__size .is-add { color: var(--success-text); }
+.upfront-ref__size .is-del { color: var(--destructive); }
 
 /* Today's head pick: why it is here, what it is, and its step. */
 .upfront-pick {
@@ -419,9 +419,6 @@
 /* A chore says so quietly beside the step's tag; why is on hover. */
 .upfront-chore { flex: none; font-size: 12px; color: var(--muted-foreground); background: var(--fill); border-radius: var(--radius-sm); padding: 1px 6px;
   white-space: nowrap; cursor: default; }
-/* A pull request's size sits close under its title. */
-.upfront-pick__size { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: -6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px;
-  font-variant-numeric: tabular-nums; }
 .upfront-pick__refusal { color: var(--destructive); font-size: 12px; }
 .upfront-pick__foot { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px 14px; }
 

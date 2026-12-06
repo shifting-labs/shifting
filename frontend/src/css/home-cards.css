@@ -26,13 +26,6 @@
 .home-summary__label { display: inline-flex; align-items: center; gap: 6px; color: var(--brand-text); font-size: 12px; line-height: 16px; }
 .home-summary > p { margin: 0; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
 
-.home-numbers { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.home-numbers > div { display: flex; min-width: 0; flex-direction: column; }
-.home-numbers__value { overflow: hidden; font-size: 24px; font-variant-numeric: tabular-nums; line-height: 32px; text-overflow: ellipsis; white-space: nowrap; }
-.home-numbers__value.is-add { color: var(--success-text); }
-.home-numbers__value.is-del { color: var(--destructive); }
-.home-numbers__name { overflow: hidden; color: var(--muted-foreground); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-
 /* Why the card waits on the user. */
 .home-why { margin: 0; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
 .home-why.is-dim { color: var(--muted-foreground); }
@@ -506,7 +499,6 @@
   .home-approval, .home-ci { flex-direction: column; align-items: stretch; gap: 12px; }
   .home-ring { align-self: center; }
   .home-ci__then { align-self: center; transform: rotate(90deg); }
-  .home-numbers { gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-levels__steps { grid-template-columns: minmax(0, 1fr); }
   .home-delivered__row { flex-direction: column; gap: 4px; }
   .home-quote, .home-reply { width: auto; max-width: none; align-self: stretch; }

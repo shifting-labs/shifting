@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MAX_ITEMS, foldAll, openFolds, parseFolds, resetFolds, setFold } from './foldState';
+import { MAX_ITEMS, openFolds, parseFolds, resetFolds, setFold } from './foldState';
 
 const stored = new Map<string, string>();
 
@@ -37,14 +37,10 @@ describe('Which folds a card keeps open', () => {
     expect(openFolds('pr:owner/repo#8')).toEqual(['files']);
   });
 
-  it('forgets an item once its last fold closes, and Fold all closes them all', () => {
+  it('forgets an item once its last fold closes', () => {
     setFold('pr:owner/repo#7', 'description', true);
     setFold('pr:owner/repo#7', 'description', false);
     expect(parseFolds(stored.get('shifting.home-folds') ?? null).has('pr:owner/repo#7')).toBe(false);
-    setFold('pr:owner/repo#8', 'description', true);
-    setFold('pr:owner/repo#8', 'comments', true);
-    foldAll('pr:owner/repo#8');
-    expect(openFolds('pr:owner/repo#8')).toEqual([]);
   });
 
   it('keeps only the items changed last', () => {

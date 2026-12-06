@@ -16,7 +16,7 @@ import { previewTask } from '../agents/fixtures/previewBridge';
 import { pr } from '../pulls/fixtures/pullRequest';
 import type { DoneItemDto, PullRequestDto } from '../types';
 import { pullRequestItem } from './attention';
-import { doneSummary, standupText } from './done';
+import { standupText } from './done';
 import { myWorkItems, type WorkItem } from './work';
 
 const TODAY = '2026-11-02';
@@ -93,34 +93,5 @@ Reviewed:
 
     expect(standupText('2026-11-01', TODAY, items, inProgress)).toBe('Yesterday:\nMerged:\n\n* Fix the parser trino#1234');
     expect(standupText('2026-10-30', TODAY, [], inProgress)).toBe('Fri 30 Oct:\nNothing finished');
-  });
-});
-
-describe('a span of finished work', () => {
-  it('sums up what merged, what was reviewed, what closed and what was done, each pull request or issue a link', () => {
-    const items: DoneItemDto[] = [
-      { ...done('MERGED', 'Expose snapshot id in table metadata', 12), repo: 'owner/repo' },
-      { ...done('APPROVED', 'Evict stale snapshot entries', 34), repo: 'owner/repo', author: 'riley' },
-      { ...done('CHANGES_REQUESTED', 'Cache tag lookups per connection', 618), repo: 'owner/gateway', author: 'sam' },
-      { ...done('ISSUE_CLOSED', 'Snapshot ids missing from the table metadata', 81), repo: 'owner/repo' },
-      done('TASK_DONE', 'Write the storage plugin migration notes', null),
-    ];
-    expect(doneSummary('This week:', items)).toBe(`This week:
-Merged:
-
-* Expose snapshot id in table metadata [repo#12](https://github.com/owner/repo/pull/12)
-
-Reviewed:
-
-* Approved Evict stale snapshot entries [repo#34](https://github.com/owner/repo/pull/34)
-* Requested changes on Cache tag lookups per connection [gateway#618](https://github.com/owner/gateway/pull/618)
-
-Issues closed:
-
-* Snapshot ids missing from the table metadata [repo#81](https://github.com/owner/repo/issues/81)
-
-Done:
-
-* Write the storage plugin migration notes`);
   });
 });

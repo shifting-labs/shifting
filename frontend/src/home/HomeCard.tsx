@@ -55,20 +55,6 @@ export function AiSummary({ children }: { children: ReactNode }) {
   return <div className="home-summary"><span className="home-summary__label"><Sparkles size={14} aria-hidden="true" />AI summary</span><p>{children}</p></div>;
 }
 
-/** A few numbers side by side, each over its name. */
-export function Numbers({ label, items }: { label: string; items: { value: string; name: string; tone?: 'add' | 'del' }[] }) {
-  return (
-    <div className="home-numbers" role="list" aria-label={label}>
-      {items.map(item => (
-        <div key={item.name} role="listitem">
-          <span className={`home-numbers__value${item.tone === undefined ? '' : ` is-${item.tone}`}`}>{item.value}</span>
-          <span className="home-numbers__name">{item.name}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** Asks about one line of a card: the composer shows the line over the words. */
 export function AskLine({ label, onAsk }: { label: string; onAsk: () => void }) {
   return (

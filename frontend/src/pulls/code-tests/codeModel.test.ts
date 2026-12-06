@@ -17,7 +17,6 @@ import {
   githubCommentBlocker,
   inTestRoot,
   isTestFile,
-  isTestSource,
   languageFor,
   visibleFiles,
 } from './codeModel';
@@ -43,14 +42,6 @@ describe('file scope', () => {
       'core/src/test/java/TestRepro.java',
     ]);
   });
-
-  it('narrows either scope to test sources', () => {
-    expect(visibleFiles(files, 'all', '', true).map(file => file.path)).toEqual([
-      'core/src/test/java/TestAccess.java',
-      'core/src/test/java/TestRepro.java',
-    ]);
-    expect(visibleFiles(files, 'changed', '', true).map(file => file.path)).toEqual(['core/src/test/java/TestRepro.java']);
-  });
 });
 
 describe('file kinds', () => {
@@ -61,16 +52,6 @@ describe('file kinds', () => {
     for (const path of ['src/main/java/TestClient.java', 'pkg/client.go', 'src/lib.rs', 'src/testing.ts']) {
       expect(isTestFile(path), path).toBe(false);
     }
-  });
-
-  it('recognizes only Surefire-named sources under src/test as tests', () => {
-    expect(isTestSource('core/src/test/java/io/TestAccess.java')).toBe(true);
-    expect(isTestSource('src/test/java/AccessTest.java')).toBe(true);
-    expect(isTestSource('core/src/test/java/io/AccessTests.java')).toBe(true);
-    expect(isTestSource('core/src/test/java/io/TestingHelper.java')).toBe(true);
-    expect(isTestSource('core/src/test/java/io/Helper.java')).toBe(false);
-    expect(isTestSource('core/src/main/java/io/TestAccess.java')).toBe(false);
-    expect(isTestSource('core/src/test/resources/TestData.json')).toBe(false);
   });
 
   it('puts a test source root and everything inside it in the test scope', () => {

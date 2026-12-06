@@ -28,7 +28,6 @@ import {
   workspaceReviewTaskRoute,
   workspaceRoute,
   relatedWorkspaceRoute,
-  workspaceSyncState,
 } from './model';
 
 describe('workspace model', () => {
@@ -70,7 +69,6 @@ describe('workspace model', () => {
     expect(workspaceMetadataState(queued, now)).toBe('queued');
     expect(workspaceCodeState(cloning)).toBe('syncing');
     expect(workspaceCodeState(ready)).toBe('ready');
-    expect(workspaceSyncState(ready, now)).toBe('ready');
   });
 
   it('calls labels and people stale once the cached copy passes a week', () => {
@@ -82,7 +80,6 @@ describe('workspace model', () => {
     const now = Date.parse('2026-08-21T00:00:00Z');
 
     expect(workspaceMetadataState(workspace, now)).toBe('stale');
-    expect(workspaceSyncState(workspace, now)).toBe('stale');
     expect(metadataAgeDays(workspace, now)).toBe(9);
   });
 

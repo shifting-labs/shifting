@@ -26,37 +26,6 @@ function doneLine(item: DoneItemDto, verb = ''): string {
   return `* ${[verb, item.title, ref].filter(Boolean).join(' ')}`;
 }
 
-/** The groups a span of finished work sums up in, in order. */
-export type DoneGroup = 'Merged' | 'Reviewed' | 'Issues closed' | 'Done';
-
-const GROUP: Record<DoneItemDto['kind'], [DoneGroup, string]> = {
-  MERGED: ['Merged', ''],
-  MERGED_BY_YOU: ['Reviewed', 'Merged'],
-  APPROVED: ['Reviewed', 'Approved'],
-  CHANGES_REQUESTED: ['Reviewed', 'Requested changes on'],
-  REVIEWED: ['Reviewed', 'Reviewed'],
-  ISSUE_CLOSED: ['Issues closed', ''],
-  TASK_DONE: ['Done', ''],
-  WORK_DONE: ['Done', ''],
-};
-
-/**
- * A span of finished work as stand-up notes to paste, each pull request or issue a link: "This week:", then Merged, Reviewed (each
- * line led by what you did), Issues closed and Done, leaving out empty groups.
- */
-export function doneSummary(header: string, items: DoneItemDto[]): string {
-  const groups = (['Merged', 'Reviewed', 'Issues closed', 'Done'] as const).flatMap(group => {
-    const lines = items.filter(item => GROUP[item.kind][0] === group).map(item => {
-      // ponytail: Done reads GitHub.com accounts only, so the link is GitHub.com's; a host field comes with another provider.
-      const link = item.repo === null || item.number === null ? null
-        : `[${reference(item.repo, item.number)}](https://github.com/${item.repo}/${item.kind === 'ISSUE_CLOSED' ? 'issues' : 'pull'}/${item.number})`;
-      return `* ${[GROUP[item.kind][1], item.title, link].filter(Boolean).join(' ')}`;
-    });
-    return lines.length === 0 ? [] : [`${group}:\n\n${lines.join('\n')}`];
-  });
-  return `${header}\n${groups.join('\n\n')}`;
-}
-
 /** What a live pull request is busy with, as the line under it; nothing while it simply waits on review. */
 function progressNote(row: PullRequestDto | null): string | null {
   if (row === null) return null;

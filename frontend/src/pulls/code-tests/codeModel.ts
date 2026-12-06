@@ -26,22 +26,14 @@ export function reviewForCodeHost(host: CodeHostRef, review: AgentReviewDto | nu
 
 export type FileScope = 'all' | 'changed';
 
-export function visibleFiles(files: readonly ReviewCodeFileEntryDto[], scope: FileScope, query: string, testsOnly = false): ReviewCodeFileEntryDto[] {
+export function visibleFiles(files: readonly ReviewCodeFileEntryDto[], scope: FileScope, query: string): ReviewCodeFileEntryDto[] {
   const needle = query.trim().toLowerCase();
   return files.filter(file => (scope === 'all' || file.changedInPr || file.onlyInWorkingCopy)
-    && (!testsOnly || isTestSource(file.path))
     && (needle === '' || file.path.toLowerCase().includes(needle)));
 }
 
 export function fileName(path: string) {
   return path.slice(path.lastIndexOf('/') + 1);
-}
-
-const SUREFIRE_TEST_NAME = /^(Test.*|.*Test|.*Tests|.*TestCase)\.java$/;
-
-/** A Java source Maven Surefire runs by default: under `src/test/` and named like a test class. */
-export function isTestSource(path: string) {
-  return (path.startsWith('src/test/') || path.includes('/src/test/')) && SUREFIRE_TEST_NAME.test(fileName(path));
 }
 
 const IN_TEST_ROOT = /(^|\/)src\/test\/[^/]+/;

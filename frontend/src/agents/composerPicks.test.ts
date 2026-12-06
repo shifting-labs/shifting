@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest';
-import { editPicks, insertPick, pickLabel, pickedText, removePickEndingAt, shownPicks } from './composerPicks';
+import { editPicks, insertPick, pickLabel, removePickEndingAt, shownPicks } from './composerPicks';
 
 const PR = { ref: 'pr:owner/project#12', title: 'Retry the commit on conflict', number: '#12' };
 const TICKET = { ref: 'jira:cloud:10042', title: 'Expire [old] snapshots by branch, keeping the newest ones safe', number: 'ICE-7' };
@@ -33,7 +33,6 @@ it('shows each pick as its label and keeps its ref link in the draft', () => {
   const shown = shownPicks(draft);
   expect(shown.text).toBe('Compare Retry the commit on conflict #12 with Add a snapshot id column and more');
   expect(shown.picks.map(pick => shown.text.slice(pick.start, pick.end))).toEqual(['Retry the commit on conflict #12', 'Add a snapshot id column']);
-  expect(pickedText(draft)).toBe(shown.text);
   // A pick put before another keeps the later one's ref.
   expect(insertPick(draft, 0, 0, TICKET).draft).toBe(`[Expire old snapshots by branch, keeping… ICE-7](jira:cloud:10042) ${draft}`);
 });

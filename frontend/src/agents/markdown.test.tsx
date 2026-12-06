@@ -79,13 +79,12 @@ describe('agent markdown', () => {
     expect(html('2 * 3 = 6 and a_b_c stays')).toBe('<div class="agt-md"><p>2 * 3 = 6 and a_b_c stays</p></div>');
   });
 
-  it('preserves saved instruction line breaks when requested without changing ordinary answers', () => {
+  it('joins a paragraph\'s lines and keeps lists and code blocks as written', () => {
     const text = 'Read the diff.\nKeep the existing question.\n\n## Report\n\n- Use `report_development_result`.\n- Keep it private.\n\n```\nfirst line\nsecond line\n```';
-    const out = renderToStaticMarkup(<>{renderMarkdown(text, null, true)}</>);
-    expect(out).toContain('<p>Read the diff.\nKeep the existing question.</p>');
+    const out = html(text);
+    expect(out).toContain('<p>Read the diff. Keep the existing question.</p>');
     expect(out).toContain('<ul><li>Use <code>report_development_result</code>.</li><li>Keep it private.</li></ul>');
     expect(out).toContain('<pre class="agt-code">first line\nsecond line</pre>');
-    expect(html(text)).toContain('<p>Read the diff. Keep the existing question.</p>');
   });
 
   it('renders a table as a table rather than one run-on paragraph', () => {
