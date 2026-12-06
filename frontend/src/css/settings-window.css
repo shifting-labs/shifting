@@ -1101,7 +1101,8 @@
   font-size: 14px;
 }
 
-:root :is(textarea.setw-input, .setw-dialog-body textarea) {
+/* The rule above is as specific as its most specific choice, an input:not(…); :root twice ties it, so a text box keeps its rows. */
+:root:root :is(textarea.setw-input, .setw-dialog-body textarea) {
   height: auto;
   min-height: 64px;
   padding: 8px 12px;
