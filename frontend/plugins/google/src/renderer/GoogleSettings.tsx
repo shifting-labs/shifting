@@ -24,7 +24,7 @@ const ADMIN = /admin_policy|administrator/i;
 
 /** Settings → Integrations → Google Workspace: the connector and the accounts signed in through it. */
 export default function GoogleSettings() {
-  const { bridge, ConfirmDialog } = useGoogleHost();
+  const { bridge, ConfirmDialog, mcpSettingsUrl } = useGoogleHost();
   const { status, error, loadError, busy, act, reload } = useGoogle(bridge);
   const [removing, setRemoving] = useState<GoogleAccount | null>(null);
   const [allLines, setAllLines] = useState(false);
@@ -123,6 +123,11 @@ export default function GoogleSettings() {
         <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={() => { void act(bridge.addGoogleAccount); }}><Plus aria-hidden="true" />Add account</Button>
       </div>}
     </section>
+
+    {ready && accounts.length > 0 && <p className="setw-footnote gw-agents">
+      Agents can use Gmail, Calendar, Docs, Drive, Sheets, Slides and Chat through these accounts when you pick Google Workspace for a task.{' '}
+      <a className="gw-link" href={mcpSettingsUrl}>MCP servers</a>
+    </p>}
 
     {removing && <ConfirmDialog title={`Remove ${removing.email}?`} confirmLabel="Yes, remove account" destructive busy={busy}
       onCancel={() => setRemoving(null)} onConfirm={() => { const profile = removing.profile; setRemoving(null); void act(() => bridge.removeGoogleAccount(profile)); }}>

@@ -20,6 +20,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import io.github.shiftinglabs.shifting.integration.google.GoogleAccount;
+import io.github.shiftinglabs.shifting.integration.google.GoogleAccountsListener;
 import io.github.shiftinglabs.shifting.integration.google.GoogleBusyTime;
 import io.github.shiftinglabs.shifting.integration.google.GoogleStatus;
 import io.github.shiftinglabs.shifting.integration.google.GoogleStatus.Connector;
@@ -61,6 +62,7 @@ public class DefaultGoogleWorkspace
     private final WorkspaceConnector connector;
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;
+    private final GoogleAccountsListener listener;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final ScheduledExecutorService sweeper = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory());
     private final Map<String, Live> sessions = new ConcurrentHashMap<>();
@@ -84,15 +86,22 @@ public class DefaultGoogleWorkspace
         private long used;
     }
 
-    public DefaultGoogleWorkspace(WorkspaceConnector connector, AppSettingsStore settings, ObjectMapper mapper)
+    public DefaultGoogleWorkspace(WorkspaceConnector connector, AppSettingsStore settings, ObjectMapper mapper, GoogleAccountsListener listener)
     {
         this.connector = requireNonNull(connector, "connector is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
+        this.listener = requireNonNull(listener, "listener is null");
         sweeper.scheduleWithFixedDelay(this::closeIdle, 30, 30, TimeUnit.SECONDS);
     }
 
-    public synchronized void loadAccounts()
+    public void loadAccounts()
+    {
+        read();
+        listener.accountsChanged(status().accounts());
+    }
+
+    private synchronized void read()
     {
         // Releases before this one kept a mail and calendar snapshot here; nothing reads it now.
         settings.delete("google.workspace.snapshot");
@@ -226,6 +235,7 @@ public class DefaultGoogleWorkspace
             saveAccounts();
             signIn = Optional.empty();
         }
+        listener.accountsChanged(status().accounts());
     }
 
     private void ended(Optional<String> existing, String target, SignInState state, String words)
@@ -276,7 +286,9 @@ public class DefaultGoogleWorkspace
         }
         closeSession(profile);
         connector.forget(profile);
-        return status();
+        GoogleStatus status = status();
+        listener.accountsChanged(status.accounts());
+        return status;
     }
 
     /**

@@ -11,25 +11,31 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { GmailScreen as Gmail, GoogleCalendarScreen as Calendar, GoogleSettings as Settings, type GoogleHost } from '@shifting/google/renderer';
+import { GmailScreen as Gmail, GoogleCalendarScreen as Calendar, GoogleSettings as Settings, type GoogleHost, type GoogleSubject } from '@shifting/google/renderer';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { settingsRoute } from '../settings/routes';
 
-const host = (): GoogleHost => ({
+/** Opens the task composer about an email or event; absent while no repository workspace exists to run a task in. */
+export type AskAboutGoogle = ((subject: GoogleSubject) => void) | undefined;
+
+const host = (askAbout?: AskAboutGoogle, askBlocked?: string): GoogleHost => ({
   bridge: window.bridge,
   ConfirmDialog,
   settingsUrl: settingsRoute('google'),
+  mcpSettingsUrl: settingsRoute('mcp'),
   openExternal: url => window.bridge.openExternal(url),
+  askAbout,
+  askBlocked,
 });
 
 export function GoogleSettings() {
   return <Settings host={host()} />;
 }
 
-export function GmailScreen() {
-  return <Gmail host={host()} />;
+export function GmailScreen({ askAbout, askBlocked }: { askAbout?: AskAboutGoogle; askBlocked?: string }) {
+  return <Gmail host={host(askAbout, askBlocked)} />;
 }
 
-export function GoogleCalendarScreen() {
-  return <Calendar host={host()} />;
+export function GoogleCalendarScreen({ askAbout, askBlocked }: { askAbout?: AskAboutGoogle; askBlocked?: string }) {
+  return <Calendar host={host(askAbout, askBlocked)} />;
 }

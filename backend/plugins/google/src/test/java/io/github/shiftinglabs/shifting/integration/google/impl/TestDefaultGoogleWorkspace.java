@@ -15,8 +15,10 @@ package io.github.shiftinglabs.shifting.integration.google.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import io.github.shiftinglabs.shifting.integration.google.GoogleAccount;
+import io.github.shiftinglabs.shifting.integration.google.GoogleAccountsListener;
 import io.github.shiftinglabs.shifting.integration.google.GoogleStatus;
 import io.github.shiftinglabs.shifting.integration.google.GoogleStatus.ConnectorState;
 import io.github.shiftinglabs.shifting.integration.google.GoogleStatus.SignInState;
@@ -26,9 +28,11 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -58,7 +62,7 @@ class TestDefaultGoogleWorkspace
     private final WorkspaceConnector.Session signInSession = mock(WorkspaceConnector.Session.class);
     private final AppSettingsStore settings = mock(AppSettingsStore.class);
     private final Map<String, String> saved = new ConcurrentHashMap<>();
-    private final DefaultGoogleWorkspace google = new DefaultGoogleWorkspace(connector, settings, mapper);
+    private final DefaultGoogleWorkspace google = new DefaultGoogleWorkspace(connector, settings, mapper, GoogleAccountsListener.NONE);
 
     @BeforeEach
     void setup()
@@ -105,7 +109,7 @@ class TestDefaultGoogleWorkspace
         saved.put("google.workspace.accounts",
                 "[{\"profile\":\"0d6c6a54-5d2b-4b8e-9a51-1d7f5e0e2c11\",\"accountId\":\"people/one\",\"email\":\"one@example.com\",\"name\":\"One\"}]");
         saved.put("google.workspace.snapshot", "{}");
-        DefaultGoogleWorkspace restarted = new DefaultGoogleWorkspace(connector, settings, mapper);
+        DefaultGoogleWorkspace restarted = new DefaultGoogleWorkspace(connector, settings, mapper, GoogleAccountsListener.NONE);
         try {
             restarted.loadAccounts();
             assertThat(restarted.status().accounts()).extracting(GoogleAccount::email).containsExactly("one@example.com");
@@ -290,6 +294,28 @@ class TestDefaultGoogleWorkspace
         verify(connector).forget(profile);
         assertThat(mapper.readTree(saved.get("google.workspace.accounts"))).isEmpty();
         assertThatThrownBy(() -> google.busyTimes("people/one", from, from.plus(1, ChronoUnit.DAYS))).hasMessage("That Google account is no longer signed in.");
+    }
+
+    @Test
+    void tellsItsListenerWhenAnAccountArrivesOrLeaves()
+            throws Exception
+    {
+        List<List<String>> told = new CopyOnWriteArrayList<>();
+        DefaultGoogleWorkspace watched = new DefaultGoogleWorkspace(connector, settings, mapper,
+                accounts -> told.add(accounts.stream().map(GoogleAccount::email).collect(ImmutableList.toImmutableList())));
+        try {
+            watched.loadAccounts();
+            watched.addAccount();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (watched.status().accounts().isEmpty() && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            watched.remove(watched.status().accounts().getFirst().profile());
+            assertThat(told).containsExactly(List.of(), List.of("one@example.com"), List.of());
+        }
+        finally {
+            watched.close();
+        }
     }
 
     @Test

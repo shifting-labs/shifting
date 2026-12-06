@@ -264,8 +264,9 @@ export default function GmailScreen() {
               <Button variant="ghost" size="icon-sm" type="button" className="gw-quiet" aria-label="Open in Gmail" title="Open in Gmail"
                 onClick={() => { if (account) void host.openExternal(gmailLink(account.email, message.threadId || message.id)); }}><SquareArrowOutUpRight aria-hidden="true" /></Button>
               <span className="gw-grow" />
-              {host.askAbout && <Button variant="outline" size="sm" type="button" title="Start a task with your default agent, with Google Workspace picked and this email named"
-                onClick={() => host.askAbout?.({ kind: 'mail', profile: account?.profile ?? '', id: message.id, title: message.subject, detail: `from ${display(message.from)}, ${fullTime(message.date)}` })}>
+              {host.askAbout && <Button variant="outline" size="sm" type="button" aria-disabled={host.askBlocked !== undefined}
+                className={host.askBlocked ? 'gw-blocked' : ''} title={host.askBlocked ?? 'Start a task with your default agent, with Google Workspace picked and this email named'}
+                onClick={() => !host.askBlocked && host.askAbout?.({ kind: 'mail', profile: account?.profile ?? '', id: message.id, title: message.subject, detail: `from ${display(message.from)}, ${fullTime(message.date)}` })}>
                 <Sparkles aria-hidden="true" className="gw-ai" />Ask about this</Button>}
             </div>
             <div className="gw-read">

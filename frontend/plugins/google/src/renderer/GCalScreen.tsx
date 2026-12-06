@@ -293,8 +293,9 @@ function EventPopover({ open, detail, error, review, writing, writeError, color,
   const tally = (reply: GoogleReply) => guests.filter(person => person.reply === reply).length;
   const yes = tally('ACCEPTED'); const no = tally('DECLINED'); const waiting = tally('NEEDS_ACTION') + tally('TENTATIVE');
   const others = guests.filter(person => !person.self).length;
-  const ask = host.askAbout && <Button variant="ghost" size="sm" type="button" className="gw-ask" title="Start a task with your default agent, with Google Workspace picked and this event named"
-    onClick={() => host.askAbout?.({ kind: 'event', profile: open.profile, id: event.id, title: event.title, detail: when(event) })}><Sparkles aria-hidden="true" className="gw-ai" />Ask about this</Button>;
+  const ask = host.askAbout && <Button variant="ghost" size="sm" type="button" className={`gw-ask${host.askBlocked ? ' gw-blocked' : ''}`}
+    aria-disabled={host.askBlocked !== undefined} title={host.askBlocked ?? 'Start a task with your default agent, with Google Workspace picked and this event named'}
+    onClick={() => !host.askBlocked && host.askAbout?.({ kind: 'event', profile: open.profile, id: event.id, title: event.title, detail: when(event) })}><Sparkles aria-hidden="true" className="gw-ai" />Ask about this</Button>;
   return <div className="gw-pop" role="dialog" aria-label={event.title || 'Event'} style={{ left: open.left, top: open.top }}>
     <div className="gw-pop-head">
       <span className="gw-sw" style={{ '--c': color } as CSSProperties} aria-hidden="true" />

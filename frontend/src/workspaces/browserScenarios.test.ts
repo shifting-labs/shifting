@@ -16,7 +16,7 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 testBrowserScenarios([
   {
     name: 'starts issue development through the existing composer and retains source navigation in Chromium',
-    expected: 9, timeout: 30_000,
+    expected: 10, timeout: 30_000,
     fixture: {
       prefix: 'shifting-issue-development-',
       entry: 'src/workspaces/fixtures/issueDevelopmentBrowser.tsx',

@@ -101,6 +101,8 @@ interface AgentTasksViewProps {
   /** A launch chosen before the composer opened; the person may change it until the first message creates a task. */
   launch?: TaskLaunch;
   mcpServerId?: string;
+  /** Words the composer opens with, from Google Workspace's "Ask about this". */
+  mcpDraft?: string;
   onMcpLaunchTaken?: () => void;
   /** An instruction prepared for the source issue, which the person reviews before sending. */
   initialDraft?: string;
@@ -737,7 +739,7 @@ export default function AgentTasksView({
   taskAttention = NO_TASK_ATTENTION,
   onOpenSettings,
   launch,
-  mcpServerId, onMcpLaunchTaken,
+  mcpServerId, mcpDraft, onMcpLaunchTaken,
   initialDraft,
   replaces,
   workItemId,
@@ -749,12 +751,13 @@ export default function AgentTasksView({
   const live = useCallback((): AgentBridgePort => explicitBridge ?? window.bridge, [explicitBridge]);
   const creation = useAgentTaskCreation({ workspaceId, initialLaunch: launch, bridge: live, onOpenTask, sourceIssueNumber, onOpenCreatedTask, initialDraft, replaces,
     workItemId, autoStart, onAutoStart, taskAttention, active });
-  const { onSelectMcpServers } = creation.composer;
+  const { onSelectMcpServers, onDraftChange } = creation.composer;
   useEffect(() => {
-    if (active === false || !mcpServerId || autoStart || sourceIssueNumber != null) return;
-    onSelectMcpServers(ids => ids.includes(mcpServerId) ? ids : [...ids, mcpServerId]);
+    if (active === false || (!mcpServerId && !mcpDraft) || autoStart || sourceIssueNumber != null) return;
+    if (mcpServerId) onSelectMcpServers(ids => ids.includes(mcpServerId) ? ids : [...ids, mcpServerId]);
+    if (mcpDraft) onDraftChange(mcpDraft);
     onMcpLaunchTaken?.();
-  }, [active, autoStart, sourceIssueNumber, mcpServerId, onMcpLaunchTaken, onSelectMcpServers]);
+  }, [active, autoStart, sourceIssueNumber, mcpServerId, mcpDraft, onMcpLaunchTaken, onSelectMcpServers, onDraftChange]);
   const { tasks, setTasks } = creation;
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;

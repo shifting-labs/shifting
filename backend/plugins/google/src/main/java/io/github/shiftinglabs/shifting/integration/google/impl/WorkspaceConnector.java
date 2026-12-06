@@ -25,6 +25,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
@@ -139,7 +140,7 @@ public class WorkspaceConnector
     // Its import() of keytar would resolve from the profile path and miss, dropping to the fallback, whose key includes the hostname, which changes with the network.
     static final String PROFILE_BOOTSTRAP = """
             const fs = require('node:fs'), path = require('node:path'), Module = require('node:module');
-            const [entry, root, profile] = process.argv.slice(1);
+            const [entry, root, profile] = process.argv.slice(-3);
             const allowed = new Set(['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'BROWSER', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY']);
             for (const key of Object.keys(process.env)) if (!allowed.has(key)) delete process.env[key];
             if (!/^[a-f0-9-]{36}$/.test(profile)) throw new Error('Invalid Google profile');
@@ -158,6 +159,34 @@ public class WorkspaceConnector
             mod.paths = Module._nodeModulePaths(path.dirname(entry));
             mod._compile(source, filename);
             """;
+
+    /** Shifting's connector script on disk, which agent tasks run with an account's profile. */
+    public Path bootstrap()
+    {
+        return Path.of(System.getProperty("user.home"), "Library", "Application Support", "Shifting", "google-accounts", "connector.cjs");
+    }
+
+    /**
+     * The command that runs the connector as one account, for an MCP server an agent task uses. The script is written beside the profiles
+     * so the server's arguments stay short; it is the same one Shifting runs inline.
+     */
+    public List<String> agentCommand(String profile)
+    {
+        checkArgument(profile != null && profile.matches("[a-f0-9-]{36}"), "Invalid Google profile.");
+        Path script = bootstrap();
+        try {
+            Files.createDirectories(script.getParent(), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+            if (!Files.isRegularFile(script, LinkOption.NOFOLLOW_LINKS) || !Files.readString(script).equals(PROFILE_BOOTSTRAP)) {
+                Files.writeString(script, PROFILE_BOOTSTRAP);
+                Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rw-------"));
+            }
+        }
+        catch (IOException failure) {
+            throw new IllegalStateException("Could not write the Google connector script for agents.");
+        }
+        return ImmutableList.<String>builder().add(command(ImmutableList.of(node), System.getenv()).command().getFirst())
+                .add(script.toString(), directory.resolve("workspace-server/dist/index.js").toString(), accountRoot(profile).toString(), profile).build();
+    }
 
     public List<String> profileCommand(String profile)
     {

@@ -74,7 +74,7 @@ testBrowserScenarios([
   },
   {
     name: 'sets up Google Workspace and reads, writes and reviews Gmail and Calendar in Chromium',
-    expected: 12, timeout: 60_000,
+    expected: 13, timeout: 60_000,
     fixture: { prefix: 'shifting-google-', entry: 'src/integrations/fixtures/googleBrowser.tsx', global: 'GoogleTests', styles: true, width: 1120, height: 820 },
   },
   {

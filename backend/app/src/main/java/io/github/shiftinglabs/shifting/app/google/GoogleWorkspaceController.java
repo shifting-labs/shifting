@@ -15,12 +15,14 @@ package io.github.shiftinglabs.shifting.app.google;
 
 import io.github.shiftinglabs.shifting.integration.google.GoogleStatus;
 import io.github.shiftinglabs.shifting.integration.google.GoogleWorkspace;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import static java.util.Objects.requireNonNull;
 
@@ -29,10 +31,12 @@ import static java.util.Objects.requireNonNull;
 public class GoogleWorkspaceController
 {
     private final GoogleWorkspace google;
+    private final GoogleAgentServers agents;
 
-    public GoogleWorkspaceController(GoogleWorkspace google)
+    public GoogleWorkspaceController(GoogleWorkspace google, GoogleAgentServers agents)
     {
         this.google = requireNonNull(google, "google is null");
+        this.agents = requireNonNull(agents, "agents is null");
     }
 
     @GetMapping
@@ -65,6 +69,14 @@ public class GoogleWorkspaceController
         return google.remove(profile);
     }
 
+    /** The MCP server that runs as this account, which "Ask about this" picks for the task it opens. */
+    @GetMapping("/accounts/{profile}/agent-server")
+    public AgentServer agentServer(@PathVariable String profile)
+    {
+        return new AgentServer(agents.serverId(profile)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This account has no agent server yet. Check Settings → MCP servers.")));
+    }
+
     @PostMapping("/cancel")
     public GoogleStatus cancel()
     {
@@ -76,4 +88,6 @@ public class GoogleWorkspaceController
     {
         return google.dismiss();
     }
+
+    public record AgentServer(String id) {}
 }

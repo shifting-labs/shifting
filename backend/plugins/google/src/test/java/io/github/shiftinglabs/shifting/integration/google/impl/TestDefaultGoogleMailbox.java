@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
+import io.github.shiftinglabs.shifting.integration.google.GoogleAccountsListener;
 import io.github.shiftinglabs.shifting.integration.google.GoogleMailPage;
 import io.github.shiftinglabs.shifting.integration.google.GoogleMessage;
 import io.github.shiftinglabs.shifting.integration.google.GoogleOutgoingMail;
@@ -51,7 +52,7 @@ class TestDefaultGoogleMailbox
     private final WorkspaceConnector connector = mock(WorkspaceConnector.class);
     private final WorkspaceConnector.Session session = mock(WorkspaceConnector.Session.class);
     private final AppSettingsStore settings = mock(AppSettingsStore.class);
-    private final DefaultGoogleWorkspace accounts = new DefaultGoogleWorkspace(connector, settings, mapper);
+    private final DefaultGoogleWorkspace accounts = new DefaultGoogleWorkspace(connector, settings, mapper, GoogleAccountsListener.NONE);
     @TempDir
     private Path temporary;
     private DefaultGoogleMailbox mailbox;

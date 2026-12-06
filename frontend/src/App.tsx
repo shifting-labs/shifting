@@ -20,7 +20,7 @@ import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
 import JiraScreen, { JiraTicketLayer } from './jira/JiraScreen';
 import { GmailScreen, GoogleCalendarScreen } from './integrations/google';
-import { useGoogle } from '@shifting/google/renderer';
+import { useGoogle, type GoogleSubject } from '@shifting/google/renderer';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
 import HomePage from './home/HomePage';
 import { openTarget } from './home/TodayList';
@@ -92,6 +92,10 @@ function pageFromRoute(hash: string): AppPage {
   const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail|gcal)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
+
+const LAST_WORKSPACE = 'shifting.last-workspace';
+const rememberWorkspace = (id: string) => { try { localStorage.setItem(LAST_WORKSPACE, id); } catch { /* remembering is a convenience */ } };
+const lastWorkspace = () => { try { return localStorage.getItem(LAST_WORKSPACE); } catch { return null; } };
 
 /** Whether the user left Home's Assistant dock open; it opens by default. */
 const DOCK_OPEN_KEY = 'shifting.home.panel-open';
@@ -195,7 +199,9 @@ function AppContent() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   // A null workspace is every workspace's tasks, from a page outside one.
   const [taskSwitcher, setTaskSwitcher] = useState<{ workspaceId: string | null; activeTaskId: string | null } | null>(null);
-  const [mcpLaunch, setMcpLaunch] = useState<{ workspaceId: string; serverId: string } | null>(null);
+  // A task composer opened from elsewhere: Settings picks an MCP server; Google Workspace's "Ask about this" also names an email or event.
+  const [mcpLaunch, setMcpLaunch] = useState<{ workspaceId: string; serverId: string | null; draft?: string } | null>(null);
+  const [googleWorkspaceIds, setGoogleWorkspaceIds] = useState<string[] | null>(null);
   const takeMcpLaunch = useCallback(() => setMcpLaunch(null), []);
   const [composerFocus, setComposerFocus] = useState<{ route: string; workspaceId?: string } | null>(null);
   const [pageComposerFocus, setPageComposerFocus] = useState(false);
@@ -206,6 +212,7 @@ function AppContent() {
   const updateWorkspace = useCallback((next: WorkspaceDto | null) => {
     workspaceRef.current = next;
     setWorkspace(next);
+    if (next !== null) rememberWorkspace(next.id);
   }, []);
 
   const replaceCurrentRoute = useCallback((hash: string) => {
@@ -621,6 +628,27 @@ function AppContent() {
     }
   }, [githubConnected, page, replaceCurrentRoute, status]);
 
+  // "Ask about this" runs in a repository workspace: the one used last, else the first. Read when a Google page opens.
+  useEffect(() => {
+    if (page !== 'gmail' && page !== 'gcal') return;
+    let current = true;
+    void window.bridge.listWorkspaces().then(list => { if (current) setGoogleWorkspaceIds(list.map(item => item.id)); }).catch(() => {});
+    return () => { current = false; };
+  }, [page]);
+  const askAboutGoogle = useCallback(async (subject: GoogleSubject) => {
+    const ids = await window.bridge.listWorkspaces().then(list => list.map(item => item.id)).catch((): string[] => []);
+    const workspaceId = ids.find(id => id === lastWorkspace()) ?? ids[0];
+    if (workspaceId === undefined) return;
+    // Without its server the composer still opens with the question; Settings → MCP servers says why the server is missing.
+    const server = await window.bridge.getGoogleAgentServer(subject.profile).catch(() => null);
+    const what = subject.kind === 'mail' ? `the email "${subject.title || '(no subject)'}" ${subject.detail} (Gmail message ${subject.id})`
+      : `the event "${subject.title || '(no title)'}", ${subject.detail} (Google Calendar event ${subject.id})`;
+    const route = workspaceRoute(workspaceId, 'tasks');
+    setMcpLaunch({ workspaceId, serverId: server?.id ?? null, draft: `About ${what}: ` });
+    navigateTo(route, 'push');
+    setComposerFocus({ route, workspaceId });
+  }, [navigateTo]);
+
   const openTaskComposer = useCallback((workspaceId: string | null) => {
     const activeTasks = [...document.querySelectorAll<HTMLButtonElement>('[data-task-list="active"]')]
       .find(button => button.checkVisibility() && !button.closest('[inert]:not(.app-surfaces)'));
@@ -837,8 +865,8 @@ function AppContent() {
           <RecentPage active={page === 'recent'} onOpenRow={openRecentRow} />
           {page === 'calendar' && <CalendarPage />}
           {page === 'jira' && <JiraScreen />}
-          {page === 'gmail' && <GmailScreen />}
-          {page === 'gcal' && <GoogleCalendarScreen />}
+          {page === 'gmail' && <GmailScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
+          {page === 'gcal' && <GoogleCalendarScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
           {page === 'teams' && <TeamsPage />}
           {page === 'pulls' && (
             <PullsScreen
@@ -868,7 +896,8 @@ function AppContent() {
               initialAgentTaskId={initialAgentTaskId}
               initialAgentReviewId={initialAgentReviewId}
               initialCherryPickId={initialCherryPickId}
-              mcpServerId={mcpLaunch?.workspaceId === workspace.id ? mcpLaunch.serverId : undefined}
+              mcpServerId={mcpLaunch?.workspaceId === workspace.id ? mcpLaunch.serverId ?? undefined : undefined}
+              mcpDraft={mcpLaunch?.workspaceId === workspace.id ? mcpLaunch.draft : undefined}
               onMcpLaunchTaken={takeMcpLaunch}
               browserOpen={browserOpen}
               onSelectPullRequest={selectWorkspacePullRequest}

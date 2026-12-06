@@ -21,9 +21,13 @@ export type GoogleHost = {
   bridge: GoogleBridge;
   /** Settings → Integrations → Google Workspace. */
   settingsUrl: string;
+  /** Settings → Agents → MCP servers, where each account's server is listed. */
+  mcpSettingsUrl: string;
   openExternal: (url: string) => Promise<void>;
   /** Opens the task composer with the email or event named and Google Workspace picked; absent where no task can start. */
   askAbout?: (subject: GoogleSubject) => void;
+  /** Why "Ask about this" cannot start a task now, such as no workspace to run it in; the button stays, disabled, with this on hover. */
+  askBlocked?: string;
   /** The app's confirm dialog, so a destructive step looks like every other one in Shifting. */
   ConfirmDialog: ComponentType<{
     title: string; children: ReactNode; confirmLabel: string; destructive?: boolean; busy?: boolean; onConfirm: () => void; onCancel: () => void;

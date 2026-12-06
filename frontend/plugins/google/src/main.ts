@@ -59,6 +59,7 @@ export function registerGoogleIpc({ ipc, backend, temporary, openPath, saveCopy 
   ipc.handle('google:accounts:remove', (_event, profile: unknown) => backend(`/api/google/accounts/${profilePath(profile)}`, { method: 'DELETE' }));
   ipc.handle('google:sign-in:cancel', () => backend('/api/google/cancel', { method: 'POST' }));
   ipc.handle('google:sign-in:dismiss', () => backend('/api/google/dismiss', { method: 'POST' }));
+  ipc.handle('google:agent-server', (_event, profile: unknown) => backend(`/api/google/accounts/${profilePath(profile)}/agent-server`));
   ipc.handle('google:mail:search', (_event, profile: unknown, query: unknown, pageToken: unknown) =>
     backend(mail(profile, `?${new URLSearchParams({ query: String(query ?? ''), pageToken: String(pageToken ?? '') })}`)));
   ipc.handle('google:mail:open', (_event, profile: unknown, messageId: unknown) => backend(mail(profile, `/${idPath(messageId)}/open`), { method: 'POST' }));

@@ -286,3 +286,5 @@
 .gw-dialog .gw-people:focus-within { border-color: var(--ring); }
 .gw-dialog .gw-flabel { width: auto; color: var(--foreground); }
 .gw-strong { font-weight: 500; }
+.gw-agents { margin-top: -20px; }
+.gw-blocked { opacity: 0.5; cursor: default; }

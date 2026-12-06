@@ -70,6 +70,8 @@ type Props = {
   /** Route-owned: which agent task is open, so a reload reopens the same one. */
   initialAgentTaskId: string | null;
   mcpServerId?: string;
+  /** What the composer opens with, from Google Workspace's "Ask about this". */
+  mcpDraft?: string;
   onMcpLaunchTaken?: () => void;
   initialAgentReviewId?: string | null;
   initialCherryPickId?: string | null;
@@ -89,7 +91,7 @@ export default function WorkspaceShell(props: Props) {
   return <WorkspaceContent {...props} />;
 }
 
-function WorkspaceContent({ mcpServerId, onMcpLaunchTaken, workspace, taskAttention, tab, relatedWorkspaceId = null, onSelectTab, onWorkspaceChanged, initialIssueNumber, sourceIssueNumber = null, initialAgentTaskId, initialAgentReviewId = null, initialCherryPickId = null, browserOpen = false, onSelectAgentTask, onSelectIssue }: Props) {
+function WorkspaceContent({ mcpServerId, mcpDraft, onMcpLaunchTaken, workspace, taskAttention, tab, relatedWorkspaceId = null, onSelectTab, onWorkspaceChanged, initialIssueNumber, sourceIssueNumber = null, initialAgentTaskId, initialAgentReviewId = null, initialCherryPickId = null, browserOpen = false, onSelectAgentTask, onSelectIssue }: Props) {
   const [openCherryPick, setOpenCherryPick] = useState<string | null>(null);
   // The Epic whose view is open over Home, by the identity its work names it with.
   const [openEpic, setOpenEpic] = useState<string | null>(null);
@@ -311,7 +313,7 @@ function WorkspaceContent({ mcpServerId, onMcpLaunchTaken, workspace, taskAttent
             initialDraft={sourceIssueNumber === null ? startWork?.draft : startDraft}
             replaces={sourceIssueNumber === null ? undefined : startReplaces}
             workItemId={sourceIssueNumber === null ? startWork?.itemId : undefined}
-            mcpServerId={mcpServerId} onMcpLaunchTaken={onMcpLaunchTaken}
+            mcpServerId={mcpServerId} mcpDraft={mcpDraft} onMcpLaunchTaken={onMcpLaunchTaken}
             autoStart={startNow !== undefined && startNow === (sourceIssueNumber ?? startWork?.itemId)}
             onAutoStart={startTaken}
             onOpenCreatedTask={task => {

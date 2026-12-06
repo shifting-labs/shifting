@@ -334,6 +334,30 @@ export function unmountIssueConversation(): void {
   conversationHost = null;
 }
 
+async function askedFromGoogle(): Promise<void> {
+  const f = fixture();
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  window.location.hash = '';
+  const bridge = window.bridge as Partial<Bridge> | undefined;
+  window.bridge = { ...bridge, getMcpServers: async () => [] } as Bridge;
+  let taken = 0;
+  const draft = 'About the email "Release sync" from Riley Park, Sun, Dec 6 (Gmail message m1): ';
+  try {
+    flushSync(() => root.render(<AgentTasksView workspaceId={f.workspaceId} bridge={f.bridge} mcpServerId="google-one" mcpDraft={draft}
+      onMcpLaunchTaken={() => { taken += 1; }} onOpenTask={() => {}} onOpenReview={() => {}} />));
+    await settle(); await settle();
+    assert(element<HTMLTextAreaElement>('textarea', host).value === draft, 'Ask about this opens the composer with the email named');
+    assert(taken === 1, 'The composer takes the launch once');
+    changeInput(element<HTMLTextAreaElement>('textarea', host), `${draft}what do they need from me?`); await settle();
+    findButton('Send — creates the task', host).click(); await settle();
+    assert(f.created.at(-1)?.defaults?.mcpServerIds?.includes('google-one') === true, 'The task picks the account’s Google Workspace server');
+  } finally {
+    root.unmount(); host.remove();
+    window.bridge = bridge as Bridge;
+  }
+}
+
 async function anotherAttempt(): Promise<void> {
   const f = fixture();
   f.issue = { ...f.issue, developmentTask: { taskId: 'ended-task', workspaceId: f.workspaceId } };
@@ -535,6 +559,7 @@ async function localDevelopmentThroughWorkspace(): Promise<void> {
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([
     ['Another attempt opens the composer over an ended task and names it', anotherAttempt],
+    ['Ask about this opens the composer with the email named and its Google server picked', askedFromGoogle],
     ['Work without a source opens the composer with its title and names the work', workAttempt],
     ['A decided start sends itself once, with its source, and is left to the user when blocked', decidedStart],
     ['Local Start development opens its task directly with work-item and parent context', localDevelopmentThroughWorkspace],

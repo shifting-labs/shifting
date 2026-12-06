@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.google;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import io.github.shiftinglabs.shifting.integration.google.impl.DefaultGoogleCalendars;
 import io.github.shiftinglabs.shifting.integration.google.impl.DefaultGoogleMailbox;
@@ -38,10 +39,16 @@ public class GoogleIntegrationConfiguration
         return new WorkspaceConnector(mapper, directory, node, gemini, npm);
     }
 
-    @Bean(initMethod = "loadAccounts", destroyMethod = "close")
-    public DefaultGoogleWorkspace googleWorkspace(WorkspaceConnector connector, AppSettingsStore settings, ObjectMapper mapper)
+    @Bean
+    public GoogleAgentServers googleAgentServers(McpServerRegistry registry, WorkspaceConnector connector)
     {
-        return new DefaultGoogleWorkspace(connector, settings, mapper);
+        return new GoogleAgentServers(registry, connector);
+    }
+
+    @Bean(initMethod = "loadAccounts", destroyMethod = "close")
+    public DefaultGoogleWorkspace googleWorkspace(WorkspaceConnector connector, AppSettingsStore settings, ObjectMapper mapper, GoogleAgentServers agents)
+    {
+        return new DefaultGoogleWorkspace(connector, settings, mapper, agents);
     }
 
     @Bean

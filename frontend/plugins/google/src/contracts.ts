@@ -77,6 +77,8 @@ export type GoogleBridge = {
   /** Google does not email the guests. */
   deleteGoogleEvent: (profile: string, calendarId: string, eventId: string) => Promise<void>;
   answerGoogleInvite: (profile: string, calendarId: string, eventId: string, reply: Exclude<GoogleReply, 'NEEDS_ACTION'>) => Promise<void>;
+  /** The MCP server that runs as this account, which a task picks to use Google Workspace. */
+  getGoogleAgentServer: (profile: string) => Promise<{ id: string }>;
 };
 
 /** Files a mail attachment may open in their own app straight away; anything else is saved first, where macOS checks it. */

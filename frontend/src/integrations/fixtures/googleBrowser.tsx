@@ -16,7 +16,8 @@ import {
   GOOGLE_CHANGED, type GoogleAccount, type GoogleAttendee, type GoogleCalendar, type GoogleEvent, type GoogleEventDetail, type GoogleEventDraft, type GoogleMailPage,
   type GoogleMailSummary, type GoogleMessage, type GoogleOutgoingMail, type GoogleStatus,
 } from '@shifting/google/contracts';
-import { GmailScreen, GoogleCalendarScreen, GoogleSettings } from '../google';
+import type { GoogleSubject } from '@shifting/google/renderer';
+import { GmailScreen, GoogleCalendarScreen, GoogleSettings, type AskAboutGoogle } from '../google';
 import type { Bridge } from '../../types';
 import { assert, changeInput, element, settle, runScenarios, until } from '../../fixtures/harness';
 import '../../css/base.css';
@@ -99,7 +100,7 @@ let searches: string[];
 let sent: GoogleOutgoingMail[];
 let sendFailure: string | null;
 
-async function mountGmail(page: GoogleMailPage | null = { mail: ROWS, nextPageToken: 'next' }) {
+async function mountGmail(page: GoogleMailPage | null = { mail: ROWS, nextPageToken: 'next' }, ask: { askAbout?: AskAboutGoogle; askBlocked?: string } = {}) {
   root?.unmount();
   document.body.innerHTML = '<div id="root" style="height:100vh"></div>';
   status = ready([account(ONE, 'jamie@example.com'), account(TWO, 'jamie.lee@example.org')]);
@@ -124,7 +125,7 @@ async function mountGmail(page: GoogleMailPage | null = { mail: ROWS, nextPageTo
   const host = document.getElementById('root');
   assert(host !== null, 'Fixture root exists');
   root = createRoot(host);
-  root.render(<GmailScreen />);
+  root.render(<GmailScreen {...ask} />);
   await settle(); await settle(); await settle();
 }
 
@@ -177,7 +178,7 @@ const DETAILS: Record<string, GoogleEventDetail> = {
 };
 let created: GoogleEventDraft[];
 
-async function mountCalendar() {
+async function mountCalendar(ask: { askAbout?: AskAboutGoogle; askBlocked?: string } = {}) {
   root?.unmount();
   document.body.innerHTML = '<div id="root" style="height:100vh"></div>';
   status = ready([account(ONE, 'jamie@example.com'), account(TWO, 'jamie.lee@example.org')]);
@@ -197,7 +198,7 @@ async function mountCalendar() {
   const host = document.getElementById('root');
   assert(host !== null, 'Fixture root exists');
   root = createRoot(host);
-  root.render(<GoogleCalendarScreen />);
+  root.render(<GoogleCalendarScreen {...ask} />);
   await settle(); await settle(); await settle(); await settle();
 }
 
@@ -252,6 +253,8 @@ export async function run() {
       assert(rows.length === 2 && rows[1].textContent?.includes('Expired'), 'The expired account is marked');
       assert(!rows[0].textContent?.includes('Expired'), 'Only that account is marked');
       assert(document.querySelectorAll('img').length === 0, 'No letter or stand-in picture is drawn for a person');
+      assert(text().includes('Agents can use Gmail, Calendar, Docs, Drive, Sheets, Slides and Chat through these accounts')
+        && [...document.querySelectorAll('a')].some(link => link.textContent === 'MCP servers' && link.getAttribute('href')?.endsWith('/mcp')), 'Settings says what agents can use');
       button('Reconnect', rows[1]).click(); await settle(); await settle();
       assert(calls.includes(`reconnect ${TWO}`), 'Reconnect names its account');
       const waiting = document.querySelectorAll<HTMLElement>('.gw-account')[1];
@@ -384,6 +387,23 @@ export async function run() {
       button('Save and invite').click(); await settle(); await settle();
       assert(created.at(0)?.title === 'Design review: onboarding flow' && created.at(0)?.attendees.join() === 'riley@example.com', 'Save creates the event');
       assert(document.querySelector('.gw-dialog') === null, 'The dialog closes once saved');
+    },
+    async 'asks about an email or an event in a task, or says why it cannot'() {
+      const asked: GoogleSubject[] = [];
+      await mountGmail(undefined, { askAbout: subject => { asked.push(subject); } });
+      rowButton('Release sync').click(); await settle(); await settle();
+      button('Ask about this').click(); await settle();
+      assert(asked.at(0)?.kind === 'mail' && asked.at(0)?.id === 'm1' && asked.at(0)?.title === ROWS[0].subject && [ONE, TWO].includes(asked.at(0)?.profile ?? ''), 'Ask names the email');
+      await mountGmail(undefined, { askAbout: subject => { asked.push(subject); }, askBlocked: 'Add a workspace first' });
+      rowButton('Release sync').click(); await settle(); await settle();
+      const blocked = button('Ask about this');
+      assert(blocked.getAttribute('aria-disabled') === 'true' && blocked.title === 'Add a workspace first', 'Without a workspace it says why on hover');
+      blocked.click(); await settle();
+      assert(asked.length === 1, 'A blocked Ask starts nothing');
+      await mountCalendar({ askAbout: subject => { asked.push(subject); } });
+      eventButton('Design review').click(); await settle(); await settle();
+      button('Ask about this').click(); await settle();
+      assert(asked.at(1)?.kind === 'event' && asked.at(1)?.id === 'review', 'Ask names the event');
     },
     async 'confirms before removing an account and removes only that one'() {
       await mount(ready([account(ONE, 'jamie@example.com'), account(TWO, 'jamie.lee@example.org')]));
