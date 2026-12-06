@@ -50,6 +50,14 @@ flowchart LR
     SERVER --> APNS["Apple push"] --> PHONE
 ```
 
+- **Only Macs the server's admin approves get in.** The admin's own Mac sets
+  up with a one-time line the server prints. Every other Mac asks with its
+  owner's email, then waits with a 6-digit code that the admin sees beside the
+  request. Knowing the address lets nobody in, and phones join through their
+  Mac.
+- **A private network needs no domain.** On an IP address, the server uses a
+  key of its own, and its address carries that key's fingerprint, as in
+  `10.0.4.20 · 7F3A-91C2`. Each Mac checks it before sending anything.
 - **Your Mac and the task host stay connected.** The phone connects while the
   app is open.
 - **A closed phone still hears about what matters:** a notification through
@@ -72,7 +80,7 @@ it moves before it moves anything, and turning it off deletes what moved.
 | What you turn on | Where tasks run | What leaves your Mac | Who can read it |
 | --- | --- | --- | --- |
 | Nothing | your Mac | calls to GitHub and your model providers, and your private iCloud | you, and those services |
-| Messages through a server | your Mac | sealed messages, with device IDs, times and sizes | the server can't read messages; it sees who talks to whom |
+| Messages through a server | your Mac | sealed messages, with device IDs, times and sizes; your email and the Mac's name | the server can't read messages; it sees who talks to whom |
 | Tasks on a server | the server, for the repositories you pick | those repositories' code; the tasks' prompts, steps and results; agent sign-ins; a GitHub token | whoever runs the server |
 | Shifting Client | the server, for everything | everything the app works on; the computer keeps only the client's keys and settings | whoever runs the server |
 
@@ -89,7 +97,7 @@ it moves before it moves anything, and turning it off deletes what moved.
 | | Personal | Company |
 | --- | --- | --- |
 | Who runs it | you, on one small server with your own domain | the company, in its own cloud or data center |
-| How you join | an invite code pasted on your Mac; your phone follows | the company's sign-in (SSO) |
+| How you join | your Mac asks, and the server's admin approves it; your phone follows | the company's sign-in (SSO) |
 | Where tasks run | your Mac, or your own Cloud host | each person's own task host, or a shared cluster as the company grows |
 | Who may do what | you | roles the company sets: which repositories, agents and models each team may use, who approves and merges, and spending limits |
 | Audit log | none | every start, approval, merge and data move, kept as long as the company needs |

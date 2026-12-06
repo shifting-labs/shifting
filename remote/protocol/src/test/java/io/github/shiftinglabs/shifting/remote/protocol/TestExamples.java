@@ -15,11 +15,13 @@ package io.github.shiftinglabs.shifting.remote.protocol;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
-import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Register;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
 import io.github.shiftinglabs.shifting.support.JsonContracts;
 import org.junit.jupiter.api.Test;
@@ -52,7 +54,7 @@ class TestExamples
         try (Stream<Path> listed = Files.list(EXAMPLES)) {
             files = listed.filter(path -> !path.getFileName().toString().equals("devices.json")).collect(toImmutableList());
         }
-        assertThat(files).hasSize(12);
+        assertThat(files).hasSize(17);
         for (Path file : files) {
             ServerFrame frame = frame(file);
             JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
@@ -81,8 +83,10 @@ class TestExamples
         assertThatThrownBy(() -> ServerHello.open(((Hello) frame(EXAMPLES.resolve("hello.json"))).signed(), macKey))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        Register register = (Register) frame(EXAMPLES.resolve("register.json"));
-        assertThat(ServerHello.open(register.hello(), pairingKey(register.publicKey())).deviceId()).isEqualTo(macId);
+        Setup setup = (Setup) frame(EXAMPLES.resolve("setup.json"));
+        assertThat(ServerHello.open(setup.hello(), pairingKey(setup.publicKey())).deviceId()).isEqualTo(macId);
+        Ask ask = (Ask) frame(EXAMPLES.resolve("ask.json"));
+        assertThat(ServerHello.open(ask.hello(), pairingKey(ask.publicKey())).deviceId()).isEqualTo(macId);
 
         SignedPayload member = ((Member) frame(EXAMPLES.resolve("member.json"))).signed();
         ServerMember note = ServerMember.open(member, macKey);
@@ -104,9 +108,18 @@ class TestExamples
         String envelope = Files.readString(EXAMPLES.resolve("envelope.json"));
         assertThatThrownBy(() -> MAPPER.readValue(envelope.replace("\"wake\"", "\"more\" : 1,\n  \"wake\""), ServerFrame.class)).isInstanceOf(IOException.class);
         assertThatThrownBy(() -> MAPPER.readValue("{\"type\":\"later\"}", ServerFrame.class)).isInstanceOf(IOException.class);
-        String register = Files.readString(EXAMPLES.resolve("register.json"));
-        assertThatThrownBy(() -> MAPPER.readValue(register.replace("ABCD-EFGH-JKLM-NPQR", "ABCD-EFGH-JKLM-NPQ1"), ServerFrame.class))
+        String setup = Files.readString(EXAMPLES.resolve("setup.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(setup.replace("ABCD-EFGH-JKLM-NPQR", "ABCD-EFGH-JKLM-NPQ1"), ServerFrame.class))
                 .isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(setup.replace("admin@example.com", "admin.example.com"), ServerFrame.class))
+                .isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(setup.replace("Studio Mac", "Studio\\nMac"), ServerFrame.class))
+                .isInstanceOf(IOException.class);
+        // Only a waiting request carries a code, and an answered one none.
+        String request = Files.readString(EXAMPLES.resolve("request.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(request.replace("\"waiting\"", "\"declined\""), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(request.replace("482913", "48291"), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThat(MAPPER.readValue("{\"type\":\"request\",\"state\":\"removed\"}", ServerFrame.class)).isEqualTo(Request.answered(Request.State.REMOVED));
     }
 
     private static ServerFrame frame(Path file)

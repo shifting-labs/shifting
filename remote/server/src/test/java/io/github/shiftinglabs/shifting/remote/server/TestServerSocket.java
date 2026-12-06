@@ -15,22 +15,36 @@ package io.github.shiftinglabs.shifting.remote.server;
 
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Away;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Delivered;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Received;
-import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Register;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Revoke;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Taken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
+import io.github.shiftinglabs.shifting.remote.server.repository.JoinRequestRepository;
+import io.github.shiftinglabs.shifting.remote.server.repository.MacRepository;
+import io.github.shiftinglabs.shifting.remote.server.repository.MemberRepository;
+import io.github.shiftinglabs.shifting.remote.server.repository.SealingKeyRepository;
+import io.github.shiftinglabs.shifting.remote.server.repository.SetupCodeRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -40,8 +54,16 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
 import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
@@ -51,12 +73,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "shifting.server.host=" + TestServerSocket.HOST,
+        "shifting.server.admin=" + TestServerSocket.ADMIN,
+        "shifting.server.behind-proxy=true",
         "shifting.server.hello-timeout=2s",
         "shifting.server.tick=100"})
 @ExtendWith(OutputCaptureExtension.class)
 class TestServerSocket
 {
     static final String HOST = "test.example";
+    static final String ADMIN = "admin@example.com";
+    private static final String JANE = "jane@example.com";
+    private static final String SAM = "sam@example.com";
     private static final Path DATA = temporaryFolder();
 
     @LocalServerPort
@@ -66,6 +93,18 @@ class TestServerSocket
     @Autowired
     private Commands commands;
     @Autowired
+    private TestClock clock;
+    @Autowired
+    private MacRepository macs;
+    @Autowired
+    private SetupCodeRepository setupCodes;
+    @Autowired
+    private JoinRequestRepository joins;
+    @Autowired
+    private MemberRepository members;
+    @Autowired
+    private SealingKeyRepository sealingKeys;
+    @Autowired
     private JdbcTemplate jdbc;
 
     @DynamicPropertySource
@@ -74,30 +113,92 @@ class TestServerSocket
         registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + DATA.resolve("server.db") + "?journal_mode=WAL&busy_timeout=30000");
     }
 
+    /** The system clock, moved on by tests that need a day to pass. */
+    static final class TestClock
+            extends Clock
+    {
+        private final AtomicLong ahead = new AtomicLong();
+
+        void advance(Duration duration)
+        {
+            ahead.addAndGet(duration.toMillis());
+        }
+
+        @Override
+        public long millis()
+        {
+            return System.currentTimeMillis() + ahead.get();
+        }
+
+        @Override
+        public Instant instant()
+        {
+            return Instant.ofEpochMilli(millis());
+        }
+
+        @Override
+        public ZoneId getZone()
+        {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone)
+        {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    @TestConfiguration
+    static class Clocks
+    {
+        @Bean
+        @Primary
+        TestClock testClock()
+        {
+            return new TestClock();
+        }
+    }
+
+    @BeforeEach
+    void empty()
+    {
+        macs.deleteAllInBatch();
+        setupCodes.deleteAllInBatch();
+        joins.deleteAllInBatch();
+        members.deleteAllInBatch();
+        sealingKeys.deleteAllInBatch();
+    }
+
+    @AfterEach
+    void now()
+    {
+        clock.ahead.set(0);
+    }
+
     @Test
     void aPhoneAndAMacPassSealedEnvelopesThatTheServerNeverKeeps(CapturedOutput output)
             throws Exception
     {
         long now = System.currentTimeMillis();
-        String invite = devices.invite();
-        TestDevice mac = new TestDevice().connect(port);
-        assertThat(mac.register(invite, HOST).keys()).isEmpty();
+        TestDevice mac = admin();
         mac.send(mac.sealingKey(now));
         TestDevice phone = new TestDevice();
         mac.send(mac.member(phone, now));
         await(() -> devices.admitted(phone.id).isPresent());
 
         Welcome welcome = phone.connect(port).greet(HOST);
+        assertThat(welcome.admin()).isFalse();
         assertThat(welcome.keys()).hasSize(1);
         assertThat(SealingKey.open(welcome.keys().getFirst(), pairingKey(mac.keys.getPublic().getEncoded())).deviceId()).isEqualTo(mac.id);
         phone.send(phone.sealingKey(now));
-        assertThat(mac.next()).isInstanceOf(Key.class);
+        assertThat(mac.nextBesidesRoster()).isInstanceOf(Key.class);
 
         byte[] sealed = "words the server must never keep".getBytes(UTF_8);
         UUID id = UUID.randomUUID();
         phone.send(phone.envelope(id, mac, sealed));
         assertThat(phone.next()).isEqualTo(new Taken(id));
-        Envelope arrived = (Envelope) mac.next();
+        Envelope arrived = (Envelope) mac.nextBesidesRoster();
         assertThat(arrived.sealed()).isEqualTo(sealed);
         assertThat(arrived.from()).isEqualTo(phone.id);
         mac.send(new Received(id));
@@ -113,8 +214,8 @@ class TestServerSocket
         mac.send(mac.member(away, now));
         await(() -> devices.admitted(away.id).isPresent());
         UUID lost = UUID.randomUUID();
-        phone.send(phone.envelope(lost, away, sealed));
-        assertThat(phone.next()).isEqualTo(new Away(lost));
+        mac.send(mac.envelope(lost, away, sealed));
+        assertThat(mac.nextBesidesRoster()).isEqualTo(new Away(lost));
 
         // Neither its database nor its log holds any of what was sealed.
         String encoded = Base64.getEncoder().encodeToString(sealed);
@@ -123,24 +224,227 @@ class TestServerSocket
     }
 
     @Test
-    void hellosThatDontCheckOutCloseTheConnection()
+    void theAdminsMacSetsUpOnceWithTheSetupLinesCodeAndTheAdminsEmail()
             throws Exception
     {
-        String unused = devices.invite();
+        String code = devices.setupCode();
         TestDevice elsewhere = new TestDevice().connect(port);
-        elsewhere.send(new Register(unused, elsewhere.keys.getPublic().getEncoded(), elsewhere.hello("elsewhere.example")));
+        elsewhere.send(new Setup(code, ADMIN, "Studio Mac", elsewhere.keys.getPublic().getEncoded(), elsewhere.hello("elsewhere.example")));
         assertThat(elsewhere.closeCode()).isEqualTo(4401);
+        TestDevice someoneElse = new TestDevice().connect(port);
+        someoneElse.send(new Setup(code, JANE, "Studio Mac", someoneElse.keys.getPublic().getEncoded(), someoneElse.hello(HOST)));
+        assertThat(someoneElse.closeCode()).isEqualTo(4403);
+        TestDevice guessing = new TestDevice().connect(port);
+        guessing.send(new Setup("ABCD-EFGH-JKLM-NPQR", ADMIN, "Studio Mac", guessing.keys.getPublic().getEncoded(), guessing.hello(HOST)));
+        assertThat(guessing.closeCode()).isEqualTo(4403);
+        assertThat(devices.hasAdmin()).isFalse();
 
+        TestDevice admin = new TestDevice().connect(port);
+        assertThat(admin.setUp(code, "Admin@Example.com", HOST).admin()).isTrue();
+        Roster roster = admin.roster();
+        assertThat(roster.requests()).isEmpty();
+        assertThat(roster.members()).singleElement().satisfies(mac -> {
+            assertThat(mac.macId()).isEqualTo(admin.id);
+            assertThat(mac.email()).isEqualTo(ADMIN);
+            assertThat(mac.name()).isEqualTo("Studio Mac");
+            assertThat(mac.admin()).isTrue();
+        });
+
+        // The code works once, and a new line cancels the one before.
+        TestDevice second = new TestDevice().connect(port);
+        second.send(new Setup(code, ADMIN, "Studio Mac", second.keys.getPublic().getEncoded(), second.hello(HOST)));
+        assertThat(second.closeCode()).isEqualTo(4403);
+        String replaced = devices.setupCode();
+        devices.setupCode();
+        TestDevice stale = new TestDevice().connect(port);
+        stale.send(new Setup(replaced, ADMIN, "Studio Mac", stale.keys.getPublic().getEncoded(), stale.hello(HOST)));
+        assertThat(stale.closeCode()).isEqualTo(4403);
+
+        // The admin's Mac comes back with a plain hello.
+        TestDevice back = admin.twin().connect(port);
+        assertThat(back.greet(HOST).admin()).isTrue();
+        assertThat(admin.closeCode()).isEqualTo(4409);
+        assertThat(run("setup")).matches(HOST + "/[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}\\s*");
+    }
+
+    @Test
+    void aMacAsksAndTheAdminApprovesItOnTheConnectionItWaitsOn(CapturedOutput output)
+            throws Exception
+    {
+        TestDevice admin = admin();
+        TestDevice jane = new TestDevice().connect(port, "203.0.113.7");
+        Request waiting = (Request) jane.ask(JANE, true, HOST);
+        assertThat(waiting.state()).isEqualTo(Request.State.WAITING);
+        assertThat(waiting.expiresAt().orElseThrow()).isGreaterThan(clock.millis() + Devices.REQUEST_LIFETIME - 60_000);
+        assertThat(joins.findById(jane.id.toString()).orElseThrow().getAddress()).contains("203.0.113.7");
+
+        Roster asked = admin.roster();
+        assertThat(asked.requests()).singleElement().satisfies(request -> {
+            assertThat(request.macId()).isEqualTo(jane.id);
+            assertThat(request.code()).isEqualTo(waiting.code().orElseThrow());
+            assertThat(request.email()).isEqualTo(JANE);
+            assertThat(request.name()).isEqualTo("jane’s Mac");
+        });
+        admin.send(new Decide(jane.id, Decide.Choice.APPROVE));
+        assertThat(((Welcome) jane.next()).admin()).isFalse();
+        Roster approved = admin.roster();
+        assertThat(approved.requests()).isEmpty();
+        assertThat(approved.members()).extracting(Roster.Joined::email).containsExactly(ADMIN, JANE);
+
+        // Emails and names are kept for the admin, never logged.
+        assertThat(output.getAll()).doesNotContain(JANE).doesNotContain("jane’s Mac").doesNotContain(ADMIN);
+    }
+
+    @Test
+    void anAnswerFromTheCommandLineReachesAMacThatWaitsOrComesBack()
+            throws Exception
+    {
+        TestDevice jane = new TestDevice().connect(port);
+        String code = ((Request) jane.ask(JANE, true, HOST)).code().orElseThrow();
+        assertThat(run("requests")).contains(code).contains(JANE);
+        assertThat(run("approve", code.substring(0, 3) + " " + code.substring(3))).startsWith("Approved jane’s Mac (jane@example.com)");
+        assertThat(jane.next()).isInstanceOf(Welcome.class);
+
+        // A Mac approved while it was away gets in when it comes back.
+        TestDevice sam = new TestDevice().connect(port);
+        Request asked = (Request) sam.ask(SAM, true, HOST);
+        sam.close();
+        assertThat(run("approve", asked.code().orElseThrow())).startsWith("Approved");
+        assertThat(sam.twin().connect(port).ask(SAM, false, HOST)).isInstanceOf(Welcome.class);
+
+        TestDevice lee = new TestDevice().connect(port);
+        assertThat(run("decline", ((Request) lee.ask("lee@example.com", true, HOST)).code().orElseThrow())).startsWith("Declined");
+        assertThat(lee.next()).isEqualTo(Request.answered(Request.State.DECLINED));
+        assertThat(lee.closeCode()).isEqualTo(4403);
+        assertThat(commands.run(new String[] {"approve", "12345"}, quiet())).isEqualTo(1);
+        assertThat(commands.run(new String[] {"invite"}, quiet())).isEqualTo(2);
+    }
+
+    @Test
+    void declinedRemovedAndExpiredMacsHearHowTheirRequestsEnded()
+            throws Exception
+    {
+        TestDevice admin = admin();
+        TestDevice jane = new TestDevice().connect(port);
+        jane.ask(JANE, true, HOST);
+        admin.roster();
+        admin.send(new Decide(jane.id, Decide.Choice.DECLINE));
+        assertThat(jane.next()).isEqualTo(Request.answered(Request.State.DECLINED));
+        assertThat(jane.closeCode()).isEqualTo(4403);
+        admin.roster();
+
+        // Coming back, it hears the answer again; asking again starts a new request.
+        TestDevice back = jane.twin().connect(port);
+        assertThat(back.ask(JANE, false, HOST)).isEqualTo(Request.answered(Request.State.DECLINED));
+        assertThat(back.closeCode()).isEqualTo(4403);
+        TestDevice again = jane.twin().connect(port);
+        assertThat(((Request) again.ask(JANE, true, HOST)).state()).isEqualTo(Request.State.WAITING);
+        admin.roster();
+
+        // A removed Mac and its phones are cut off at once, and the Mac hears why when it comes back.
+        TestDevice sam = member(admin, SAM);
+        TestDevice phone = new TestDevice();
+        sam.send(sam.member(phone, System.currentTimeMillis()));
+        await(() -> devices.admitted(phone.id).isPresent());
+        phone.connect(port).greet(HOST);
+        admin.send(new Decide(sam.id, Decide.Choice.REMOVE));
+        assertThat(sam.next()).isEqualTo(Request.answered(Request.State.REMOVED));
+        assertThat(sam.closeCode()).isEqualTo(4403);
+        assertThat(phone.closeCode()).isEqualTo(4403);
+        TestDevice returning = sam.twin().connect(port);
+        returning.send(new Hello(returning.hello(HOST)));
+        assertThat(returning.next()).isEqualTo(Request.answered(Request.State.REMOVED));
+        assertThat(returning.closeCode()).isEqualTo(4403);
+
+        // The admin's own Mac can't remove itself.
+        admin.send(new Decide(admin.id, Decide.Choice.REMOVE));
+        assertThat(admin.closeCode()).isEqualTo(4400);
+
+        // Unanswered for 24 hours, a request expires.
+        clock.advance(Duration.ofHours(25));
+        TestDevice late = jane.twin().connect(port);
+        assertThat(late.ask(JANE, false, HOST)).isEqualTo(Request.answered(Request.State.EXPIRED));
+        assertThat(late.closeCode()).isEqualTo(4403);
+    }
+
+    @Test
+    void askingIsLimitedAndAWaitingMacMayOnlyLeave()
+            throws Exception
+    {
+        List<TestDevice> waiting = new ArrayList<>();
+        for (int index = 0; index < Devices.ASKS_PER_ADDRESS_HOUR; index++) {
+            TestDevice mac = new TestDevice().connect(port, "198.51.100.9");
+            assertThat(((Request) mac.ask("mac" + index + "@example.com", true, HOST)).state()).isEqualTo(Request.State.WAITING);
+            waiting.add(mac);
+        }
+        TestDevice sixth = new TestDevice().connect(port, "198.51.100.9");
+        sixth.asks("sixth@example.com", true, HOST);
+        assertThat(sixth.closeCode()).isEqualTo(4429);
+
+        // Other addresses ask until 20 wait in all.
+        for (int index = waiting.size(); index < Devices.MOST_WAITING; index++) {
+            TestDevice mac = new TestDevice().connect(port, "198.51.100." + (100 + index));
+            assertThat(((Request) mac.ask("mac" + index + "@example.com", true, HOST)).state()).isEqualTo(Request.State.WAITING);
+            waiting.add(mac);
+        }
+        TestDevice tooMany = new TestDevice().connect(port, "192.0.2.1");
+        tooMany.asks("late@example.com", true, HOST);
+        assertThat(tooMany.closeCode()).isEqualTo(4429);
+
+        // Another key can't take over a Mac's request.
+        TestDevice impostor = waiting.getFirst().impostor().connect(port, "192.0.2.2");
+        impostor.asks("mac0@example.com", false, HOST);
+        assertThat(impostor.closeCode()).isEqualTo(4403);
+
+        // A waiting Mac may only leave, which ends its request.
+        TestDevice leaving = waiting.get(1);
+        leaving.send(new Leave());
+        assertThat(leaving.closeCode()).isEqualTo(1000);
+        await(() -> devices.joining(leaving.id).isEmpty());
+        TestDevice chatty = waiting.get(2);
+        chatty.send(new Received(UUID.randomUUID()));
+        assertThat(chatty.closeCode()).isEqualTo(4400);
+    }
+
+    @Test
+    void notesAndEnvelopesStayWithinOnePersonsDevices()
+            throws Exception
+    {
+        long now = System.currentTimeMillis();
+        TestDevice admin = admin();
+        TestDevice jane = member(admin, JANE);
+        TestDevice adminPhone = new TestDevice();
+        TestDevice janePhone = new TestDevice();
+        admin.send(admin.sealingKey(now));
+        admin.send(admin.member(adminPhone, now));
+        jane.send(jane.sealingKey(now));
+        jane.send(jane.member(janePhone, now));
+        await(() -> devices.admitted(adminPhone.id).isPresent() && devices.admitted(janePhone.id).isPresent());
+
+        Welcome welcome = janePhone.connect(port).greet(HOST);
+        assertThat(welcome.keys()).singleElement()
+                .satisfies(note -> assertThat(SealingKey.open(note, pairingKey(jane.keys.getPublic().getEncoded())).deviceId()).isEqualTo(jane.id));
+        adminPhone.connect(port).greet(HOST);
+        janePhone.send(janePhone.sealingKey(now));
+        assertThat(jane.next()).isInstanceOf(Key.class);
+        assertThat(admin.poll(300)).isNull();
+
+        UUID toAdmin = UUID.randomUUID();
+        janePhone.send(janePhone.envelope(toAdmin, admin, "sealed".getBytes(UTF_8)));
+        assertThat(janePhone.next()).isEqualTo(new Away(toAdmin));
+        UUID toAdminPhone = UUID.randomUUID();
+        jane.send(jane.envelope(toAdminPhone, adminPhone, "sealed".getBytes(UTF_8)));
+        assertThat(jane.next()).isEqualTo(new Away(toAdminPhone));
+        assertThat(adminPhone.poll(300)).isNull();
+    }
+
+    @Test
+    void hellosAndFramesThatDontCheckOutCloseTheConnection()
+            throws Exception
+    {
         TestDevice stranger = new TestDevice().connect(port);
         stranger.send(new Hello(stranger.hello(HOST)));
         assertThat(stranger.closeCode()).isEqualTo(4403);
-
-        String invite = devices.invite();
-        TestDevice first = new TestDevice().connect(port);
-        first.register(invite, HOST);
-        TestDevice second = new TestDevice().connect(port);
-        second.send(new Register(invite, second.keys.getPublic().getEncoded(), second.hello(HOST)));
-        assertThat(second.closeCode()).isEqualTo(4403);
 
         TestDevice silent = new TestDevice().connect(port);
         assertThat(silent.closeCode()).isEqualTo(4401);
@@ -149,8 +453,14 @@ class TestServerSocket
         early.send(new Received(UUID.randomUUID()));
         assertThat(early.closeCode()).isEqualTo(4401);
 
-        first.sendText("not a frame");
-        assertThat(first.closeCode()).isEqualTo(4400);
+        // Only the admin's Mac decides.
+        TestDevice admin = admin();
+        TestDevice jane = member(admin, JANE);
+        jane.send(new Decide(admin.id, Decide.Choice.REMOVE));
+        assertThat(jane.closeCode()).isEqualTo(4400);
+
+        admin.sendText("not a frame");
+        assertThat(admin.closeCode()).isEqualTo(4400);
     }
 
     @Test
@@ -158,9 +468,7 @@ class TestServerSocket
             throws Exception
     {
         long now = System.currentTimeMillis();
-        String invite = devices.invite();
-        TestDevice mac = new TestDevice().connect(port);
-        mac.register(invite, HOST);
+        TestDevice mac = admin();
         TestDevice phone = new TestDevice();
         mac.send(mac.member(phone, now));
         await(() -> devices.admitted(phone.id).isPresent());
@@ -173,17 +481,47 @@ class TestServerSocket
         mac.send(new Revoke(phone.id));
         assertThat(again.closeCode()).isEqualTo(4403);
 
-        ByteArrayOutputStream printed = new ByteArrayOutputStream();
-        PrintStream out = new PrintStream(printed, true, UTF_8);
-        assertThat(commands.run(new String[] {"invite"}, out)).isZero();
-        assertThat(printed.toString(UTF_8)).matches(HOST + "/[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}\\s*");
-        printed.reset();
-        assertThat(commands.run(new String[] {"devices"}, out)).isZero();
-        assertThat(printed.toString(UTF_8)).contains(mac.id.toString());
-        assertThat(commands.run(new String[] {"remove", mac.id.toString()}, out)).isZero();
+        assertThat(run("devices")).contains(mac.id.toString()).contains(ADMIN).contains("admin");
+        assertThat(run("remove", mac.id.toString())).startsWith("Removed");
         mac.send(mac.sealingKey(now));
+        assertThat(mac.nextBesidesRoster()).isEqualTo(Request.answered(Request.State.REMOVED));
         assertThat(mac.closeCode()).isEqualTo(4403);
-        assertThat(commands.run(new String[] {"remove", "not-an-id"}, out)).isEqualTo(2);
+        assertThat(commands.run(new String[] {"remove", "not-an-id"}, quiet())).isEqualTo(2);
+    }
+
+    /** The admin's Mac, set up with a new setup line, with the roster it hears first taken. */
+    private TestDevice admin()
+            throws Exception
+    {
+        TestDevice mac = new TestDevice().connect(port);
+        assertThat(mac.setUp(devices.setupCode(), ADMIN, HOST).admin()).isTrue();
+        mac.roster();
+        return mac;
+    }
+
+    /** A Mac the admin approved, with the rosters that brought the admin taken. */
+    private TestDevice member(TestDevice admin, String email)
+            throws Exception
+    {
+        TestDevice mac = new TestDevice().connect(port);
+        assertThat(((Request) mac.ask(email, true, HOST)).state()).isEqualTo(Request.State.WAITING);
+        admin.roster();
+        admin.send(new Decide(mac.id, Decide.Choice.APPROVE));
+        assertThat(((Welcome) mac.next()).admin()).isFalse();
+        admin.roster();
+        return mac;
+    }
+
+    private String run(String... arguments)
+    {
+        ByteArrayOutputStream printed = new ByteArrayOutputStream();
+        assertThat(commands.run(arguments, new PrintStream(printed, true, UTF_8))).isZero();
+        return printed.toString(UTF_8);
+    }
+
+    private static PrintStream quiet()
+    {
+        return new PrintStream(new ByteArrayOutputStream(), true, UTF_8);
     }
 
     /** Every value in every table, blobs both as text and as base64. */

@@ -13,22 +13,31 @@
  */
 package io.github.shiftinglabs.shifting.remote.server;
 
+import com.google.common.collect.ImmutableList;
 import jakarta.servlet.ServletContext;
 import jakarta.websocket.DeploymentException;
+import jakarta.websocket.HandshakeResponse;
+import jakarta.websocket.server.HandshakeRequest;
 import jakarta.websocket.server.ServerContainer;
 import jakarta.websocket.server.ServerEndpointConfig;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.context.ServletContextAware;
+
+import java.util.List;
 
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
 
 /**
  * Devices connect at {@code /v1/connect}, a standard Jakarta WebSocket endpoint on the embedded Tomcat, added once the server is up.
- * The commands run without it.
+ * The commands run without it. While the server has no admin, each start logs a new setup line for the admin's Mac.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication
@@ -36,12 +45,28 @@ import static java.util.Objects.requireNonNull;
 public class SocketConfiguration
         implements ServletContextAware, SmartInitializingSingleton
 {
+    private static final Logger log = LoggerFactory.getLogger(SocketConfiguration.class);
+
     private final ServerSocket socket;
+    private final RemoteServerProperties properties;
+    private final Devices devices;
+    private final SetupLine setupLine;
     private ServletContext servletContext;
 
-    public SocketConfiguration(ServerSocket socket)
+    public SocketConfiguration(ServerSocket socket, RemoteServerProperties properties, Devices devices, SetupLine setupLine)
     {
         this.socket = requireNonNull(socket, "socket is null");
+        this.properties = requireNonNull(properties, "properties is null");
+        this.devices = requireNonNull(devices, "devices is null");
+        this.setupLine = requireNonNull(setupLine, "setupLine is null");
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void ready()
+    {
+        if (!devices.hasAdmin()) {
+            log.info("Set up this server: on the admin's Mac, in Settings → Remote server, paste {}", setupLine.line(devices.setupCode()));
+        }
     }
 
     @Override
@@ -63,6 +88,17 @@ public class SocketConfiguration
                         public <T> T getEndpointInstance(Class<T> type)
                         {
                             return type.cast(socket);
+                        }
+
+                        @Override
+                        public void modifyHandshake(ServerEndpointConfig config, HandshakeRequest request, HandshakeResponse response)
+                        {
+                            // Behind Caddy, the address asking to join is the last one it forwarded.
+                            List<String> forwarded = request.getHeaders().getOrDefault("X-Forwarded-For", ImmutableList.of());
+                            if (properties.behindProxy() && !forwarded.isEmpty()) {
+                                List<String> hops = ImmutableList.copyOf(forwarded.getLast().split(","));
+                                config.getUserProperties().put(ServerSocket.ADDRESS, hops.getLast().strip());
+                            }
                         }
                     })
                     .build());

@@ -1,0 +1,20 @@
+# One server on a private address, with no domain: it serves TLS itself with a key it makes on first start, and its setup line
+# carries the key's fingerprint, as in 10.0.4.20 · 7F3A-91C2/ABCD-EFGH-JKLM-NPQR.
+#   SHIFTING_SERVER_HOST=10.0.4.20 SHIFTING_SERVER_ADMIN=admin@example.com docker compose -f compose.private.yaml up -d --build
+#   docker compose -f compose.private.yaml logs server
+services:
+  server:
+    build:
+      context: ../..
+      dockerfile: remote/deploy/Dockerfile
+    environment:
+      SHIFTING_SERVER_HOST: ${SHIFTING_SERVER_HOST:?Set SHIFTING_SERVER_HOST to this server's IP address}
+      SHIFTING_SERVER_ADMIN: ${SHIFTING_SERVER_ADMIN:?Set SHIFTING_SERVER_ADMIN to the admin's email}
+      SHIFTING_SERVER_TLS: self
+    ports:
+      - "443:8080"
+    volumes:
+      - server-data:/data
+    restart: unless-stopped
+volumes:
+  server-data:

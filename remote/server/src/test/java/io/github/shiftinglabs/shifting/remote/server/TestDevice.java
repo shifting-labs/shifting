@@ -17,12 +17,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
-import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Register;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerHello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerMember;
@@ -65,22 +67,27 @@ final class TestDevice
     TestDevice()
             throws Exception
     {
-        id = UUID.randomUUID();
-        keys = keyPair();
-        sealing = keyPair();
+        this(UUID.randomUUID(), keyPair(), keyPair());
     }
 
-    private TestDevice(TestDevice same)
+    private TestDevice(UUID id, KeyPair keys, KeyPair sealing)
     {
-        id = same.id;
-        keys = same.keys;
-        sealing = same.sealing;
+        this.id = id;
+        this.keys = keys;
+        this.sealing = sealing;
     }
 
     /** The same device, for a second connection. */
     TestDevice twin()
     {
-        return new TestDevice(this);
+        return new TestDevice(id, keys, sealing);
+    }
+
+    /** Another device claiming this one's ID. */
+    TestDevice impostor()
+            throws Exception
+    {
+        return new TestDevice(id, keyPair(), keyPair());
     }
 
     /** Opens a connection and takes the server's challenge. */
@@ -92,17 +99,49 @@ final class TestDevice
         return this;
     }
 
+    /** As if through the proxy, which forwards the address the connection comes from. */
+    TestDevice connect(int port, String address)
+            throws Exception
+    {
+        socket = HttpClient.newHttpClient().newWebSocketBuilder()
+                .header("X-Forwarded-For", address)
+                .buildAsync(URI.create("ws://localhost:" + port + "/v1/connect"), this)
+                .get(5, TimeUnit.SECONDS);
+        nonce = ((Challenge) next()).nonce();
+        return this;
+    }
+
+    void close()
+            throws Exception
+    {
+        socket.sendClose(WebSocket.NORMAL_CLOSURE, "").get(5, TimeUnit.SECONDS);
+    }
+
     SignedPayload hello(String server)
             throws Exception
     {
         return sign(ServerHello.PURPOSE, MAPPER.writeValueAsBytes(new ServerHello(1, server, id, nonce, 1, ImmutableList.of())));
     }
 
-    Welcome register(String invite, String server)
+    Welcome setUp(String setupCode, String email, String server)
             throws Exception
     {
-        send(new Register(invite, keys.getPublic().getEncoded(), hello(server)));
+        send(new Setup(setupCode, email, "Studio Mac", keys.getPublic().getEncoded(), hello(server)));
         return (Welcome) next();
+    }
+
+    /** The request while it waits or once answered, or a {@link Welcome} once approved. */
+    ServerFrame ask(String email, boolean again, String server)
+            throws Exception
+    {
+        asks(email, again, server);
+        return next();
+    }
+
+    void asks(String email, boolean again, String server)
+            throws Exception
+    {
+        send(new Ask(email, email.replaceFirst("@.*", "") + "’s Mac", keys.getPublic().getEncoded(), hello(server), again));
     }
 
     Welcome greet(String server)
@@ -147,6 +186,28 @@ final class TestDevice
             throws InterruptedException
     {
         return requireNonNull(frames.poll(5, TimeUnit.SECONDS), "no frame within 5 seconds");
+    }
+
+    /** The next frame on an admin's Mac that isn't a roster. */
+    ServerFrame nextBesidesRoster()
+            throws InterruptedException
+    {
+        ServerFrame frame = next();
+        while (frame instanceof Roster) {
+            frame = next();
+        }
+        return frame;
+    }
+
+    /** The next roster on an admin's Mac. */
+    Roster roster()
+            throws InterruptedException
+    {
+        ServerFrame frame = next();
+        while (!(frame instanceof Roster roster)) {
+            frame = next();
+        }
+        return roster;
     }
 
     /** Null when nothing arrives within the wait. */

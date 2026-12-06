@@ -13,15 +13,10 @@
  */
 package io.github.shiftinglabs.shifting.remote.server.repository;
 
-import io.github.shiftinglabs.shifting.remote.server.entity.InviteEntity;
+import io.github.shiftinglabs.shifting.remote.server.entity.SetupCodeEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
 
-public interface InviteRepository
-        extends JpaRepository<InviteEntity, String>
+public interface SetupCodeRepository
+        extends JpaRepository<SetupCodeEntity, String>
 {
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("DELETE FROM InviteEntity i WHERE i.expiresAt <= :now")
-    int deleteExpired(long now);
 }

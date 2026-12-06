@@ -43,8 +43,9 @@ public struct HelperRequest: Decodable, Sendable {
     case linkReadResult(HelperState, HelperReadResult)
     /// Status for a linked phone only, between the iCloud saves Electron spaces out.
     case linkStatus(HelperState, SnapshotProjection, SourceRevision)
-    /// The Remote server this Mac uses, with the one-time code it registers with; no host turns the server path off.
-    case configureServer(host: String?, invite: String?)
+    /// The Remote server this Mac joins, as whose email and with which name: the admin's own Mac with the setup line's code, any
+    /// other Mac by asking. No host turns the server path off.
+    case configureServer(host: String?, setupCode: String?, email: String?, name: String?)
     case serverStatus
 
     public var isControl: Bool {
@@ -129,14 +130,22 @@ public struct HelperRequest: Decodable, Sendable {
       guard keys == ["state"] else { throw HelperError.invalidRequest }
       operation = try .linkInbox(payload.decode(HelperState.self, forKey: Field("state")))
     case "configureServer":
-      guard keys.isSubset(of: ["host", "invite"]) else { throw HelperError.invalidRequest }
+      guard keys.isSubset(of: ["host", "setupCode", "email", "name"]) else { throw HelperError.invalidRequest }
       let host = try payload.decodeIfPresent(String.self, forKey: Field("host"))
-      let invite = try payload.decodeIfPresent(String.self, forKey: Field("invite"))
-      // A host as the invite line names it, as shifting.example.com or localhost:8080; a code only with a host.
-      guard host.map({ $0.utf8.count <= 253 && $0.range(of: #"^[a-z0-9.-]+(:[0-9]{1,5})?$"#, options: .regularExpression) != nil }) ?? (invite == nil),
-            invite.map({ $0.range(of: #"^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$"#, options: .regularExpression) != nil }) ?? true
-      else { throw HelperError.invalidRequest }
-      operation = .configureServer(host: host, invite: invite)
+      let setupCode = try payload.decodeIfPresent(String.self, forKey: Field("setupCode"))
+      let email = try payload.decodeIfPresent(String.self, forKey: Field("email"))
+      let name = try payload.decodeIfPresent(String.self, forKey: Field("name"))
+      // A host as shifting.example.com or localhost:8080, with the email and Mac name the server checks; nothing without a host.
+      if host == nil {
+        guard keys.isEmpty else { throw HelperError.invalidRequest }
+      } else {
+        guard let host, host.utf8.count <= 253, host.range(of: #"^[a-z0-9.-]+(:[0-9]{1,5})?$"#, options: .regularExpression) != nil,
+              let email, email.count <= 254, email.range(of: #"^[^@\s]+@[^@\s]+$"#, options: .regularExpression) != nil,
+              let name, name.range(of: #"^[^\p{Cc}]{1,64}$"#, options: .regularExpression) != nil, !name.allSatisfy(\.isWhitespace),
+              setupCode.map({ $0.range(of: #"^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$"#, options: .regularExpression) != nil }) ?? true
+        else { throw HelperError.invalidRequest }
+      }
+      operation = .configureServer(host: host, setupCode: setupCode, email: email, name: name)
     default: throw HelperError.invalidRequest
     }
   }

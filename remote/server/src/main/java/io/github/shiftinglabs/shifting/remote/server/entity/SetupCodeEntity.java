@@ -13,7 +13,6 @@
  */
 package io.github.shiftinglabs.shifting.remote.server.entity;
 
-import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -21,22 +20,19 @@ import lombok.Getter;
 
 import static java.util.Objects.requireNonNull;
 
-/** A one-time invite code, by its SHA-256 only. */
+/** The code of the server's setup line, by its SHA-256 only; a new line replaces it, and the admin's Mac uses it up. */
 @Entity
-@Table(name = "invite")
+@Table(name = "setup_code")
 @Getter
-public class InviteEntity
+public class SetupCodeEntity
 {
     @Id
     private String hash;
-    @Column(name = "expires_at", nullable = false)
-    private long expiresAt;
 
-    protected InviteEntity() {}
+    protected SetupCodeEntity() {}
 
-    public InviteEntity(String hash, long expiresAt)
+    public SetupCodeEntity(String hash)
     {
         this.hash = requireNonNull(hash, "hash is null");
-        this.expiresAt = expiresAt;
     }
 }

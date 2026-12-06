@@ -124,7 +124,7 @@ private struct Connected {
     try socket.deliver(.challenge(nonce: nonce))
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
     let note = try SealingKey(deviceID: phone.id, key: phoneSealing.publicKey.derRepresentation, issuedAt: now, expiresAt: now + 86_400_000).signed(by: phone)
-    try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note]))
+    try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note], admin: false))
     try await eventually { link.currentState == .connected }
   }
 
@@ -145,27 +145,28 @@ private struct Connected {
   }
 }
 
-@Test func aMacRegistersWithItsInviteOnceThenSaysHello() async throws {
+@Test func theAdminsMacSetsUpOnceThenSaysHello() async throws {
   let mac = DeviceIdentity()
   let sockets = Sockets()
   let link = ServerLink(host: host, identity: mac, isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
-                        invite: "ABCD-EFGH-JKLM-NPQR", socket: { sockets.make($0) })
+                        join: .setup(code: "ABCD-EFGH-JKLM-NPQR", email: "admin@example.com", name: "Studio Mac"),
+                        socket: { sockets.make($0) })
   link.start()
   try await eventually { sockets.all.count == 1 }
   try sockets.all[0].deliver(.challenge(nonce: nonce))
   try await eventually { !sockets.all[0].sent.isEmpty }
-  guard case let .register(invite, publicKey, signed) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
+  guard case let .setup(code, email, name, publicKey, signed) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
   let hello = try ServerHello.open(signed, publicKey: publicKey)
   let macKey = try mac.publicIdentity.publicKey
-  #expect(invite == "ABCD-EFGH-JKLM-NPQR" && publicKey == macKey)
+  #expect(code == "ABCD-EFGH-JKLM-NPQR" && email == "admin@example.com" && name == "Studio Mac" && publicKey == macKey)
   #expect(hello.server == host && hello.deviceID == mac.id && hello.nonce == nonce)
 
-  try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: []))
+  try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], admin: false))
   try await eventually { link.currentState == .connected && sockets.all[0].sent.count == 2 }
   guard case let .key(note) = sockets.all[0].sent[1] else { throw PairingError.invalidData }
   #expect(try SealingKey.open(note, publicKey: mac.publicIdentity.publicKey).deviceID == mac.id)
 
-  // Dropped, it connects again and says hello: the code was used.
+  // Dropped, it connects again and says hello: the setup is done.
   sockets.all[0].end(code: 1006)
   try await eventually { sockets.all.count == 2 }
   try sockets.all[1].deliver(.challenge(nonce: nonce))
@@ -268,4 +269,22 @@ private struct Connected {
   try await eventually { connected.link.currentState == .refused(4403) }
   try await Task.sleep(for: .milliseconds(800))
   #expect(connected.sockets.all.count == 1)
+}
+
+@Test func anAskStartsANewRequestOnlyTheFirstTime() async throws {
+  let sockets = Sockets()
+  let link = ServerLink(host: host, identity: DeviceIdentity(), isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                        join: .ask(email: "jane@example.com", name: "Studio Mac", again: true), socket: { sockets.make($0) })
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  try sockets.all[0].deliver(.challenge(nonce: nonce))
+  try await eventually { !sockets.all[0].sent.isEmpty }
+  guard case .ask("jane@example.com", "Studio Mac", _, _, true) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
+
+  // After a drop it waits on the same request.
+  sockets.all[0].end(code: 1006)
+  try await eventually { sockets.all.count == 2 }
+  try sockets.all[1].deliver(.challenge(nonce: nonce))
+  try await eventually { !sockets.all[1].sent.isEmpty }
+  guard case .ask(_, _, _, _, false) = sockets.all[1].sent[0] else { throw PairingError.invalidData }
 }

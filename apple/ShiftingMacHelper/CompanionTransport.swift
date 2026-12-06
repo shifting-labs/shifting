@@ -61,8 +61,7 @@ actor CompanionTransport {
 
   private let link: LinkServer
   private let onInput: @Sendable () -> Void
-  /// The Remote server path, while iPhone access is on and a server is set; its host is kept in this helper's defaults, and an
-  /// invite code only until the server takes it.
+  /// The Remote server path, while iPhone access is on and a server is set; its host is kept in this helper's defaults.
   private var server: ServerLink?
   private var serverPeers: [ServerLink.Peer] = []
   private var serverSealingCreatedAt: Date?
@@ -217,8 +216,8 @@ actor CompanionTransport {
         {
           logRead(interest, by: "link")
         }
-      case let .configureServer(host, invite):
-        try await configureServer(host: host, invite: invite)
+      case let .configureServer(host, setupCode, email, name):
+        try await configureServer(host: host, setupCode: setupCode, email: email, name: name)
         response.server = serverStatus()
       case .serverStatus:
         response.server = serverStatus()
@@ -441,17 +440,18 @@ actor CompanionTransport {
     server?.trust(serverPeers)
   }
 
-  /// A new server, registered with its one-time code, or none: the old connection closes either way.
-  private func configureServer(host: String?, invite: String?) async throws {
+  /// A new server, joined by setting up as its admin or by asking, or none: the old connection closes either way.
+  private func configureServer(host: String?, setupCode: String?, email: String?, name: String?) async throws {
     stopServer()
-    guard let host else {
+    guard let host, let email, let name else {
       UserDefaults.standard.removeObject(forKey: Self.serverHostKey)
       return
     }
     UserDefaults.standard.set(host, forKey: Self.serverHostKey)
     let identity = try await identities.loadOrCreate()
     let keys = try await identities.sealingKeys()
-    let started = ServerLink(host: host, identity: identity, isMac: true, sealing: keys, invite: invite, onInput: onInput)
+    let join: ServerLink.Join = setupCode.map { .setup(code: $0, email: email, name: name) } ?? .ask(email: email, name: name, again: true)
+    let started = ServerLink(host: host, identity: identity, isMac: true, sealing: keys, join: join, onInput: onInput)
     started.trust(serverPeers)
     started.start()
     server = started

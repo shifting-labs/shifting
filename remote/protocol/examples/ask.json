@@ -1,9 +1,11 @@
 {
+  "again" : false,
+  "email" : "jane@example.com",
   "hello" : {
     "payload" : "eyJkZXZpY2VJRCI6IjREQTQ1QzBFLTUyMjYtNDY3Ny1CRTM4LUE4RjI3MDYzRDYwMCIsImZlYXR1cmVzIjpbXSwibm9uY2UiOiJBQUVDQXdRRkJnY0lDUW9MREEwT0R4QVJFaE1VRlJZWEdCa2FHeHdkSGg4PSIsInByb3RvY29sIjoxLCJzZXJ2ZXIiOiJzaGlmdGluZy5leGFtcGxlLmNvbSIsInZlcnNpb24iOjF9",
     "signature" : "MEQCIDxDf03Upsi0eehWxsBB7VVLt0a1HgdyubkY/kQuXjamAiBSSnDwmlBsYGV2DvkDco/EWAz/LUvNnaeilTTRNh3bmg=="
   },
-  "invite" : "ABCD-EFGH-JKLM-NPQR",
+  "name" : "Studio Mac",
   "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFwVUpvMtuJCuEEonMAyriEBnc9drsPPzlARqevhyeW5NMJGNhEGjbjeTGWzRUtnp238+fvho993R9JLlROQ3ZA==",
-  "type" : "register"
+  "type" : "ask"
 }

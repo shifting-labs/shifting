@@ -14,37 +14,66 @@
 package io.github.shiftinglabs.shifting.remote.server;
 
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
 import org.springframework.stereotype.Component;
 
 import java.io.PrintStream;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.REQUEST_CODE;
 import static java.util.Objects.requireNonNull;
 
-/** {@code shifting-server invite}, {@code devices} and {@code remove <id>}, run beside the server against the same database. */
+/**
+ * {@code shifting-server setup}, {@code requests}, {@code approve <code>}, {@code decline <code>}, {@code devices} and
+ * {@code remove <id>}, run beside the server against the same database. The admin's Mac does the same in its settings.
+ */
 @Component
 public class Commands
 {
-    public static final Set<String> NAMES = ImmutableSet.of("invite", "devices", "remove");
+    public static final Set<String> NAMES = ImmutableSet.of("setup", "requests", "approve", "decline", "devices", "remove");
+    private static final String USAGE = "Usage: shifting-server [setup | requests | approve <code> | decline <code> | devices | remove <id>]";
 
     private final Devices devices;
-    private final RemoteServerProperties properties;
+    private final SetupLine setupLine;
 
-    public Commands(Devices devices, RemoteServerProperties properties)
+    public Commands(Devices devices, SetupLine setupLine)
     {
         this.devices = requireNonNull(devices, "devices is null");
-        this.properties = requireNonNull(properties, "properties is null");
+        this.setupLine = requireNonNull(setupLine, "setupLine is null");
     }
 
     /** Runs one command and returns its exit status. */
     public int run(String[] arguments, PrintStream out)
     {
         switch (arguments[0]) {
-            case "invite" -> {
-                // The line a Mac's Settings → Remote takes: this server and a one-time code, good for 15 minutes.
-                out.println(properties.host() + "/" + devices.invite());
+            case "setup" -> {
+                // A new line for the admin's Mac; the one before stops working.
+                out.println(setupLine.line(devices.setupCode()));
                 return 0;
+            }
+            case "requests" -> {
+                for (Roster.Pending request : devices.roster().requests()) {
+                    out.println(request.code() + "  " + request.email() + "  " + request.name() + "  asked " + Instant.ofEpochMilli(request.askedAt()));
+                }
+                return 0;
+            }
+            case "approve", "decline" -> {
+                String code = arguments.length == 2 ? arguments[1].replace(" ", "") : "";
+                Optional<Roster.Pending> request = REQUEST_CODE.matcher(code).matches() ? devices.waitingWithCode(code) : Optional.empty();
+                if (request.isEmpty()) {
+                    out.println("No waiting request with code " + code + "; shifting-server requests lists them");
+                    return 1;
+                }
+                boolean approve = arguments[0].equals("approve");
+                if (approve ? devices.approve(request.get().macId()) : devices.decline(request.get().macId())) {
+                    out.println((approve ? "Approved " : "Declined ") + request.get().name() + " (" + request.get().email() + ")");
+                    return 0;
+                }
+                out.println("That request was answered meanwhile");
+                return 1;
             }
             case "devices" -> {
                 devices.describe().forEach(out::println);
@@ -64,7 +93,7 @@ public class Commands
                 return removed ? 0 : 1;
             }
             default -> {
-                out.println("Usage: shifting-server [invite | devices | remove <id>]");
+                out.println(USAGE);
                 return 2;
             }
         }

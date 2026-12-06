@@ -19,4 +19,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface MacRepository
         extends JpaRepository<MacEntity, String>
 {
+    boolean existsByAdminTrue();
 }

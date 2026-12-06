@@ -15,16 +15,30 @@ import Foundation
 import ShiftingSync
 
 /// One message between a device and its Shifting Remote server: a JSON text frame named by `type`. A device proves itself with a
-/// signed hello before anything else. Envelopes carry what devices seal for each other, which the server passes on without opening.
+/// signed hello before anything else; a Mac the server doesn't know yet sets up as its admin or asks to join, and waits for the
+/// admin's answer. Envelopes carry what devices seal for each other, which the server passes on without opening.
 public enum ServerFrame: Equatable, Sendable {
   /// Server to device, first: sign this 32-byte nonce in a hello within 5 seconds.
   case challenge(nonce: Data)
   /// Device to server: a `ServerHello` signed with the device's pairing key.
   case hello(SignedPayload)
-  /// A Mac's first hello: the invite code and the pairing key that signed the hello.
-  case register(invite: String, publicKey: Data, hello: SignedPayload)
-  /// Server to device once its hello checks out: the server's run, and the sealing-key notes of the account's other devices.
-  case welcome(protocolVersion: Int, features: [String], run: UUID, keys: [SignedPayload])
+  /// The admin's own Mac, once: the code from the server's setup line, the admin's email, this Mac's name and the key that signed
+  /// the hello.
+  case setup(setupCode: String, email: String, name: String, publicKey: Data, hello: SignedPayload)
+  /// Any other Mac the server doesn't know: who asks, this Mac's name and the key that signed the hello. It waits on the same
+  /// connection for the admin's answer; `again` starts a new request where the last one was answered.
+  case ask(email: String, name: String, publicKey: Data, hello: SignedPayload, again: Bool)
+  /// Server to an asking Mac: its request waits, with the code both sides show and its expiry, or how it was answered.
+  case request(Request)
+  /// Mac to server: stop asking, or leave the server.
+  case leave
+  /// Server to the admin's Mac, on connecting and whenever it changes: the waiting requests and the Macs in.
+  case roster(Roster)
+  /// Admin's Mac to server: approve or decline a Mac's request, or remove a Mac.
+  case decide(macID: UUID, choice: Choice)
+  /// Server to device once its hello checks out: the server's run, the sealing-key notes of its own devices, and whether it's the
+  /// admin's Mac.
+  case welcome(protocolVersion: Int, features: [String], run: UUID, keys: [SignedPayload], admin: Bool)
   /// Mac to server: a `ServerMember` note that lets one phone use the server.
   case member(SignedPayload)
   /// Mac to server: a phone it no longer lets in.
@@ -65,20 +79,64 @@ public enum ServerFrame: Equatable, Sendable {
     }
   }
 
+  public struct Request: Codable, Equatable, Sendable {
+    public enum State: String, Codable, Sendable {
+      case waiting, declined, expired, removed
+    }
+
+    public let state: State
+    /// Six digits, only while waiting.
+    public let code: String?
+    public let expiresAt: Int64?
+
+    public init(state: State, code: String? = nil, expiresAt: Int64? = nil) {
+      self.state = state
+      self.code = code
+      self.expiresAt = expiresAt
+    }
+  }
+
+  public struct Roster: Codable, Equatable, Sendable {
+    public struct Pending: Codable, Equatable, Sendable {
+      public let macID: UUID
+      public let name: String
+      public let email: String
+      public let code: String
+      public let askedAt: Int64
+      public let expiresAt: Int64
+    }
+
+    public struct Joined: Codable, Equatable, Sendable {
+      public let macID: UUID
+      public let name: String
+      public let email: String
+      public let joinedAt: Int64
+      public let admin: Bool
+    }
+
+    public let requests: [Pending]
+    public let members: [Joined]
+  }
+
+  public enum Choice: String, Codable, Sendable {
+    case approve, decline, remove
+  }
+
   /// Whether the server should wake a closed phone for an envelope it can't deliver.
   public enum Wake: String, Codable, Sendable {
     case none, silent, alert
   }
 
-  /// Why the server closed a connection; a device does not reconnect after `connectedElsewhere` or `updateNeeded`.
+  /// Why the server closed a connection; after any but `badFrame`, a device doesn't reconnect by itself.
   public enum CloseCode: Int, Sendable {
-    case badFrame = 4400, badHello = 4401, notAdmitted = 4403, connectedElsewhere = 4409, updateNeeded = 4426
+    case badFrame = 4400, badHello = 4401, notAdmitted = 4403, connectedElsewhere = 4409, updateNeeded = 4426, tooManyRequests = 4429
   }
 }
 
 extension ServerFrame: Codable {
   private enum Field: String, CodingKey {
-    case type, nonce, signed, invite, publicKey, hello, features, run, keys, phoneID, id, from, to, expiresAt, wake, sealed
+    case type, nonce, signed, setupCode, email, name, publicKey, hello, again, features, run, keys, admin, macID, choice, phoneID, id, from, to,
+         expiresAt, wake, sealed
     case protocolVersion = "protocol"
   }
 
@@ -88,12 +146,22 @@ extension ServerFrame: Codable {
     switch type {
     case "challenge": self = try .challenge(nonce: values.decode(Data.self, forKey: .nonce))
     case "hello": self = try .hello(values.decode(SignedPayload.self, forKey: .signed))
-    case "register":
-      self = try .register(invite: values.decode(String.self, forKey: .invite), publicKey: values.decode(Data.self, forKey: .publicKey),
-                           hello: values.decode(SignedPayload.self, forKey: .hello))
+    case "setup":
+      self = try .setup(setupCode: values.decode(String.self, forKey: .setupCode), email: values.decode(String.self, forKey: .email),
+                        name: values.decode(String.self, forKey: .name), publicKey: values.decode(Data.self, forKey: .publicKey),
+                        hello: values.decode(SignedPayload.self, forKey: .hello))
+    case "ask":
+      self = try .ask(email: values.decode(String.self, forKey: .email), name: values.decode(String.self, forKey: .name),
+                      publicKey: values.decode(Data.self, forKey: .publicKey), hello: values.decode(SignedPayload.self, forKey: .hello),
+                      again: values.decode(Bool.self, forKey: .again))
+    case "request": self = try .request(Request(from: decoder))
+    case "leave": self = .leave
+    case "roster": self = try .roster(Roster(from: decoder))
+    case "decide": self = try .decide(macID: values.decode(UUID.self, forKey: .macID), choice: values.decode(Choice.self, forKey: .choice))
     case "welcome":
       self = try .welcome(protocolVersion: values.decode(Int.self, forKey: .protocolVersion), features: values.decode([String].self, forKey: .features),
-                          run: values.decode(UUID.self, forKey: .run), keys: values.decode([SignedPayload].self, forKey: .keys))
+                          run: values.decode(UUID.self, forKey: .run), keys: values.decode([SignedPayload].self, forKey: .keys),
+                          admin: values.decode(Bool.self, forKey: .admin))
     case "member": self = try .member(values.decode(SignedPayload.self, forKey: .signed))
     case "revoke": self = try .revoke(phoneID: values.decode(UUID.self, forKey: .phoneID))
     case "key": self = try .key(values.decode(SignedPayload.self, forKey: .signed))
@@ -115,17 +183,39 @@ extension ServerFrame: Codable {
     case let .hello(signed):
       try values.encode("hello", forKey: .type)
       try values.encode(signed, forKey: .signed)
-    case let .register(invite, publicKey, hello):
-      try values.encode("register", forKey: .type)
-      try values.encode(invite, forKey: .invite)
+    case let .setup(setupCode, email, name, publicKey, hello):
+      try values.encode("setup", forKey: .type)
+      try values.encode(setupCode, forKey: .setupCode)
+      try values.encode(email, forKey: .email)
+      try values.encode(name, forKey: .name)
       try values.encode(publicKey, forKey: .publicKey)
       try values.encode(hello, forKey: .hello)
-    case let .welcome(protocolVersion, features, run, keys):
+    case let .ask(email, name, publicKey, hello, again):
+      try values.encode("ask", forKey: .type)
+      try values.encode(email, forKey: .email)
+      try values.encode(name, forKey: .name)
+      try values.encode(publicKey, forKey: .publicKey)
+      try values.encode(hello, forKey: .hello)
+      try values.encode(again, forKey: .again)
+    case let .request(request):
+      try values.encode("request", forKey: .type)
+      try request.encode(to: encoder)
+    case .leave:
+      try values.encode("leave", forKey: .type)
+    case let .roster(roster):
+      try values.encode("roster", forKey: .type)
+      try roster.encode(to: encoder)
+    case let .decide(macID, choice):
+      try values.encode("decide", forKey: .type)
+      try values.encode(macID, forKey: .macID)
+      try values.encode(choice, forKey: .choice)
+    case let .welcome(protocolVersion, features, run, keys, admin):
       try values.encode("welcome", forKey: .type)
       try values.encode(protocolVersion, forKey: .protocolVersion)
       try values.encode(features, forKey: .features)
       try values.encode(run, forKey: .run)
       try values.encode(keys, forKey: .keys)
+      try values.encode(admin, forKey: .admin)
     case let .member(signed):
       try values.encode("member", forKey: .type)
       try values.encode(signed, forKey: .signed)

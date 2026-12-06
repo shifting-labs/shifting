@@ -23,7 +23,7 @@ import java.util.UUID;
 
 import static java.util.Objects.requireNonNull;
 
-/** A Mac that registered with an invite code, by its pairing key. */
+/** A Mac on this server, by its pairing key: the admin's own, set up with the setup line, or one the admin approved. */
 @Entity
 @Table(name = "mac")
 @Getter
@@ -31,17 +31,31 @@ public class MacEntity
 {
     @Id
     private String id;
+
     @Column(name = "public_key", nullable = false)
     private byte[] publicKey;
-    @Column(name = "registered_at", nullable = false)
-    private long registeredAt;
+
+    @Column(nullable = false)
+    private String email;
+
+    @Column(nullable = false)
+    private String name;
+
+    @Column(nullable = false)
+    private boolean admin;
+
+    @Column(name = "joined_at", nullable = false)
+    private long joinedAt;
 
     protected MacEntity() {}
 
-    public MacEntity(UUID id, byte[] publicKey, long registeredAt)
+    public MacEntity(UUID id, byte[] publicKey, String email, String name, boolean admin, long joinedAt)
     {
         this.id = id.toString();
         this.publicKey = requireNonNull(publicKey, "publicKey is null").clone();
-        this.registeredAt = registeredAt;
+        this.email = requireNonNull(email, "email is null");
+        this.name = requireNonNull(name, "name is null");
+        this.admin = admin;
+        this.joinedAt = joinedAt;
     }
 }

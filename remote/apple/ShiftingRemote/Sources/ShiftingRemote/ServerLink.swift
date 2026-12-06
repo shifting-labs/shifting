@@ -40,9 +40,15 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
+  /// How a Mac the server doesn't know yet gets in: the admin's own Mac sets up with the setup line's code; any other Mac asks.
+  public enum Join: Equatable, Sendable {
+    case setup(code: String, email: String, name: String)
+    case ask(email: String, name: String, again: Bool)
+  }
+
   public static let pingInterval: TimeInterval = 25
-  /// Bad hello, not let in, connected elsewhere, update needed.
-  public static let finalCodes: Set<Int> = [4401, 4403, 4409, 4426]
+  /// Bad hello, not let in, connected elsewhere, update needed, asked too often.
+  public static let finalCodes: Set<Int> = [4401, 4403, 4409, 4426, 4429]
 
   public let host: String
   private let identity: DeviceIdentity
@@ -52,7 +58,7 @@ public final class ServerLink: @unchecked Sendable {
   private let onInput: @Sendable () -> Void
   private let onState: @Sendable (State) -> Void
   private let queue = DispatchQueue(label: "io.github.shifting-labs.shifting.remote.server")
-  private var invite: String?
+  private var join: Join?
   private var sealing: [SealingKeyPair]
   private var socket: (any ServerSocket)?
   /// Callbacks from a socket that was replaced are ignored.
@@ -66,7 +72,7 @@ public final class ServerLink: @unchecked Sendable {
   private var membersSentAt: [UUID: Date] = [:]
   private var inbox = LinkInbox()
 
-  public init(host: String, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], invite: String? = nil,
+  public init(host: String, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil,
               socket: @escaping @Sendable (URL) -> any ServerSocket = { WebSocketTaskSocket(url: $0) },
               onInput: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (State) -> Void = { _ in })
   {
@@ -74,7 +80,7 @@ public final class ServerLink: @unchecked Sendable {
     self.identity = identity
     self.isMac = isMac
     self.sealing = sealing
-    self.invite = invite
+    self.join = join
     socketFor = socket
     self.onInput = onInput
     self.onState = onState
@@ -186,9 +192,16 @@ public final class ServerLink: @unchecked Sendable {
     case let .challenge(nonce):
       guard let hello = try? ServerHello(server: host, deviceID: identity.id, nonce: nonce).signed(by: identity),
             let publicKey = try? identity.publicIdentity.publicKey else { return }
-      write(invite.map { .register(invite: $0, publicKey: publicKey, hello: hello) } ?? .hello(hello))
-    case let .welcome(_, _, _, keys):
-      invite = nil
+      switch join {
+      case let .setup(code, email, name): write(.setup(setupCode: code, email: email, name: name, publicKey: publicKey, hello: hello))
+      case let .ask(email, name, again):
+        write(.ask(email: email, name: name, publicKey: publicKey, hello: hello, again: again))
+        // Only the first ask may start a new request; asking again after a drop waits on the same one.
+        join = .ask(email: email, name: name, again: false)
+      case nil: write(.hello(hello))
+      }
+    case let .welcome(_, _, _, keys, _):
+      join = nil
       attempts = 0
       set(.connected)
       keys.forEach(take(note:))

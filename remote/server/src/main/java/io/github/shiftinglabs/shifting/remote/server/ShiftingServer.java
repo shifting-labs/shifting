@@ -26,7 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 
-/** The Shifting Remote server: with no arguments it serves; {@code invite}, {@code devices} or {@code remove <id>} manage it. */
+/** The Shifting Remote server: with no arguments it serves; {@link Commands} manage it. */
 @SpringBootApplication
 @ConfigurationPropertiesScan
 public class ShiftingServer

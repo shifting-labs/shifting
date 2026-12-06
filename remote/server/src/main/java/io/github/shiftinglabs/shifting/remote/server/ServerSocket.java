@@ -19,23 +19,29 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Maps;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Away;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CloseCode;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Delivered;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Received;
-import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Register;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Revoke;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Taken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerHello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerMember;
 import io.github.shiftinglabs.shifting.remote.protocol.SignedPayload;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Admitted;
+import io.github.shiftinglabs.shifting.remote.server.Devices.Joining;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Role;
 import io.github.shiftinglabs.shifting.support.JsonContracts;
 import jakarta.websocket.CloseReason;
@@ -52,28 +58,34 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.security.SecureRandom;
+import java.security.interfaces.ECPublicKey;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PROTOCOL;
 import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Each device's one connection. A new connection gets a challenge and has a few seconds to answer with one signed hello; after
- * that it sends notes and envelopes. The server passes envelopes on to the recipient's connection and never opens or stores them:
- * a recipient that isn't connected gets nothing, and the sender hears {@code away}.
+ * Each device's one connection. A new connection gets a challenge and has a few seconds to answer with one signed hello, or,
+ * for a Mac the server doesn't know yet, with a setup or an ask; an asking Mac waits on its connection for the admin's answer.
+ * Once in, a device sends notes and envelopes. The server passes envelopes only between a Mac and the phones its notes let in,
+ * and never opens or stores them: a recipient that isn't connected gets nothing, and the sender hears {@code away}.
  */
 @Component
 public class ServerSocket
         extends Endpoint
 {
     public static final int MAX_FRAME_BYTES = 6 * 1024 * 1024;
+    /** Where the handshake leaves the address a connection comes from, when the server sits behind its proxy. */
+    static final String ADDRESS = "shifting.address";
     private static final int MAX_HELLO_BYTES = 16 * 1024;
     private static final int DELIVERIES = 10_000;
     private static final Logger log = LoggerFactory.getLogger(ServerSocket.class);
@@ -87,6 +99,8 @@ public class ServerSocket
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Connection> connections = Maps.newConcurrentMap();
     private final Map<UUID, Connection> admitted = Maps.newConcurrentMap();
+    /** Macs waiting on their requests to join, by Mac ID. */
+    private final Map<UUID, Connection> asking = Maps.newConcurrentMap();
     /** Envelopes passed on, by ID, so a resent one goes once and its recipient's {@code received} reaches its sender. */
     private final Map<UUID, Delivery> deliveries = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, false)
     {
@@ -96,6 +110,8 @@ public class ServerSocket
             return size() > DELIVERIES;
         }
     });
+    /** The roster the admin's Macs have, so they hear only changes. */
+    private Roster roster;
 
     public ServerSocket(RemoteServerProperties properties, Devices devices, Clock clock)
     {
@@ -124,15 +140,20 @@ public class ServerSocket
         private final Session session;
         private final byte[] nonce;
         private final long openedAt;
+        private final Optional<String> address;
+        /** Held while the connection says who it is or waits to join, so the tick and its own frames don't cross; never while sending to others. */
+        private final Object joining = new Object();
         private volatile long seenAt;
         private volatile long pingedAt;
         private volatile Admitted device;
+        private volatile UUID askingFor;
 
-        Connection(Session session, byte[] nonce, long now)
+        Connection(Session session, byte[] nonce, long now, Optional<String> address)
         {
             this.session = session;
             this.nonce = nonce;
             this.openedAt = now;
+            this.address = address;
             this.seenAt = now;
             this.pingedAt = now;
         }
@@ -144,7 +165,7 @@ public class ServerSocket
         session.setMaxTextMessageBufferSize(MAX_FRAME_BYTES);
         byte[] nonce = new byte[32];
         random.nextBytes(nonce);
-        Connection connection = new Connection(session, nonce, clock.millis());
+        Connection connection = new Connection(session, nonce, clock.millis(), Optional.ofNullable((String) session.getUserProperties().get(ADDRESS)));
         connections.put(session.getId(), connection);
         session.addMessageHandler(String.class, (MessageHandler.Whole<String>) text -> receive(connection, text));
         session.addMessageHandler(PongMessage.class, (MessageHandler.Whole<PongMessage>) pong -> connection.seenAt = clock.millis());
@@ -155,8 +176,14 @@ public class ServerSocket
     public void onClose(Session session, CloseReason reason)
     {
         Connection connection = connections.remove(session.getId());
-        if (connection != null && connection.device != null) {
+        if (connection == null) {
+            return;
+        }
+        if (connection.device != null) {
             admitted.remove(connection.device.id(), connection);
+        }
+        if (connection.askingFor != null) {
+            asking.remove(connection.askingFor, connection);
         }
     }
 
@@ -165,24 +192,35 @@ public class ServerSocket
         connection.seenAt = clock.millis();
         try {
             if (connection.device == null) {
-                hello(connection, text);
+                synchronized (connection.joining) {
+                    if (connection.device == null) {
+                        if (connection.askingFor == null) {
+                            hello(connection, text);
+                        }
+                        else {
+                            waiting(connection, text);
+                        }
+                        return;
+                    }
+                }
             }
-            else {
-                frame(connection, text);
-            }
+            frame(connection, text);
         }
         catch (Refused refused) {
             close(connection, refused.code);
         }
     }
 
-    /** Closes connections that never said hello in time or went silent, and pings the rest. */
+    /**
+     * Closes connections that never said hello in time or went silent, and pings the rest; moves waiting Macs on once their
+     * requests are answered, from the command line too; and tells the admin's Macs when the roster changes.
+     */
     @Scheduled(fixedDelayString = "${shifting.server.tick:1000}")
     public void tick()
     {
         long now = clock.millis();
         for (Connection connection : connections.values()) {
-            if (connection.device == null) {
+            if (connection.device == null && connection.askingFor == null) {
                 if (now - connection.openedAt > properties.helloTimeout().toMillis()) {
                     close(connection, CloseCode.BAD_HELLO);
                 }
@@ -202,6 +240,10 @@ public class ServerSocket
                 }
             }
         }
+        // ponytail: reads each waiting Mac's request and the roster every tick; fine for a personal or team server.
+        asking.values().forEach(this::settle);
+        shareRoster(Optional.empty());
+        devices.tidy();
     }
 
     private void hello(Connection connection, String text)
@@ -209,17 +251,29 @@ public class ServerSocket
         if (text.length() > MAX_HELLO_BYTES) {
             throw new Refused(CloseCode.BAD_HELLO);
         }
-        Admitted device = switch (read(text, CloseCode.BAD_HELLO)) {
-            case Hello hello -> greet(connection, hello.signed());
-            case Register register -> register(connection, register);
+        switch (read(text, CloseCode.BAD_HELLO)) {
+            case Hello hello -> admit(connection, greet(connection, hello.signed()));
+            case Setup setup -> admit(connection, setUp(connection, setup));
+            case Ask ask -> ask(connection, ask);
             default -> throw new Refused(CloseCode.BAD_HELLO);
-        };
+        }
+    }
+
+    private void admit(Connection connection, Admitted device)
+    {
+        if (connection.askingFor != null) {
+            asking.remove(connection.askingFor, connection);
+            connection.askingFor = null;
+        }
         connection.device = device;
         Connection previous = admitted.put(device.id(), connection);
         if (previous != null && previous != connection) {
             close(previous, CloseCode.CONNECTED_ELSEWHERE);
         }
-        send(connection, new Welcome(PROTOCOL, ImmutableList.of(), run, devices.sealingKeys(device.id())));
+        send(connection, new Welcome(PROTOCOL, ImmutableList.of(), run, devices.sealingKeys(devices.peers(device.id())), device.admin()));
+        if (device.admin()) {
+            shareRoster(Optional.of(connection));
+        }
         log.info("{} {} connected", device.role(), device.id());
     }
 
@@ -227,34 +281,89 @@ public class ServerSocket
     {
         // Which device it claims to be decides the key its signature must check against.
         UUID claimed = parse(signed.payload()).deviceId();
-        Admitted device = devices.admitted(claimed).orElseThrow(() -> new Refused(CloseCode.NOT_ADMITTED));
-        check(connection, open(signed, device));
-        return device;
-    }
-
-    private Admitted register(Connection connection, Register register)
-    {
-        ServerHello hello;
-        try {
-            hello = ServerHello.open(register.hello(), pairingKey(register.publicKey()));
-        }
-        catch (IllegalArgumentException invalid) {
-            throw new Refused(CloseCode.BAD_HELLO);
-        }
-        check(connection, hello);
-        Optional<Admitted> known = devices.admitted(hello.deviceId());
-        if (known.isPresent()) {
-            // A registered Mac connecting again with its own key needs no new code.
-            if (known.get().role() == Role.MAC && Arrays.equals(known.get().key().getEncoded(), register.publicKey())) {
-                return known.get();
+        Optional<Admitted> device = devices.admitted(claimed);
+        if (device.isEmpty()) {
+            // A Mac the admin removed hears so, once its hello checks out against the key it had.
+            Optional<Joining> joining = devices.joining(claimed);
+            if (joining.isPresent()) {
+                check(connection, open(signed, joining.get().key()));
+                send(connection, joining.get().request());
             }
             throw new Refused(CloseCode.NOT_ADMITTED);
         }
-        if (!devices.takeInvite(register.invite())) {
+        check(connection, open(signed, device.get().key()));
+        return device.get();
+    }
+
+    private Admitted setUp(Connection connection, Setup setup)
+    {
+        ServerHello hello = open(setup.hello(), pairingKey(setup.publicKey()));
+        check(connection, hello);
+        return devices.setUp(hello.deviceId(), setup.publicKey(), setup.setupCode(), setup.email(), setup.name())
+                .orElseThrow(() -> new Refused(CloseCode.NOT_ADMITTED));
+    }
+
+    private void ask(Connection connection, Ask ask)
+    {
+        ServerHello hello = open(ask.hello(), pairingKey(ask.publicKey()));
+        check(connection, hello);
+        Optional<Admitted> known = devices.admitted(hello.deviceId());
+        if (known.isPresent()) {
+            // An approved Mac that wasn't connected when it was let in.
+            if (known.get().role() == Role.MAC && Arrays.equals(known.get().key().getEncoded(), ask.publicKey())) {
+                admit(connection, known.get());
+                return;
+            }
             throw new Refused(CloseCode.NOT_ADMITTED);
         }
-        devices.register(hello.deviceId(), register.publicKey());
-        return devices.admitted(hello.deviceId()).orElseThrow();
+        // Another key can't take over a Mac's request.
+        if (devices.joining(hello.deviceId()).filter(joining -> !Arrays.equals(joining.key().getEncoded(), ask.publicKey())).isPresent()) {
+            throw new Refused(CloseCode.NOT_ADMITTED);
+        }
+        Request request = devices.ask(hello.deviceId(), ask.publicKey(), ask.email(), ask.name(), ask.again(), connection.address)
+                .orElseThrow(() -> new Refused(CloseCode.TOO_MANY_REQUESTS));
+        send(connection, request);
+        if (request.state() != Request.State.WAITING) {
+            throw new Refused(CloseCode.NOT_ADMITTED);
+        }
+        connection.askingFor = hello.deviceId();
+        Connection previous = asking.put(hello.deviceId(), connection);
+        if (previous != null && previous != connection) {
+            close(previous, CloseCode.CONNECTED_ELSEWHERE);
+        }
+        shareRoster(Optional.empty());
+    }
+
+    /** A waiting Mac may only stop asking. */
+    private void waiting(Connection connection, String text)
+    {
+        if (text.length() > MAX_HELLO_BYTES || !(read(text, CloseCode.BAD_FRAME) instanceof Leave)) {
+            throw new Refused(CloseCode.BAD_FRAME);
+        }
+        devices.leave(connection.askingFor);
+        close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
+        shareRoster(Optional.empty());
+    }
+
+    /** Moves a waiting Mac on once its request is answered: in when approved, told and closed otherwise. */
+    private void settle(Connection connection)
+    {
+        synchronized (connection.joining) {
+            UUID macId = connection.askingFor;
+            if (macId == null || connection.device != null) {
+                return;
+            }
+            Optional<Admitted> approved = devices.admitted(macId);
+            if (approved.isPresent()) {
+                admit(connection, approved.get());
+                return;
+            }
+            Optional<Request> request = devices.joining(macId).map(Joining::request);
+            if (request.isEmpty() || request.get().state() != Request.State.WAITING) {
+                request.ifPresent(answered -> send(connection, answered));
+                close(connection, CloseCode.NOT_ADMITTED);
+            }
+        }
     }
 
     private void check(Connection connection, ServerHello hello)
@@ -272,11 +381,14 @@ public class ServerSocket
         Admitted sender = connection.device;
         // A Mac removed or a phone revoked meanwhile is cut off at its next frame.
         if (devices.admitted(sender.id()).isEmpty()) {
-            throw new Refused(CloseCode.NOT_ADMITTED);
+            cutOff(connection);
+            return;
         }
         switch (read(text, CloseCode.BAD_FRAME)) {
             case Member member when sender.role() == Role.MAC -> member(sender, member);
             case Revoke revoke when sender.role() == Role.MAC -> revoke(sender, revoke);
+            case Decide decide when sender.admin() -> decide(sender, decide);
+            case Leave ignored when sender.role() == Role.MAC -> leave(connection, sender);
             case Key key -> key(sender, key);
             case Envelope envelope -> envelope(connection, sender, envelope);
             case Received received -> received(sender, received);
@@ -302,10 +414,33 @@ public class ServerSocket
     private void revoke(Admitted mac, Revoke revoke)
     {
         devices.revoke(mac.id(), revoke.phoneId());
-        Connection phone = admitted.get(revoke.phoneId());
-        if (phone != null && devices.admitted(revoke.phoneId()).isEmpty()) {
-            close(phone, CloseCode.NOT_ADMITTED);
+        sweep();
+    }
+
+    private void decide(Admitted admin, Decide decide)
+    {
+        switch (decide.choice()) {
+            case APPROVE -> devices.approve(decide.macId());
+            case DECLINE -> devices.decline(decide.macId());
+            case REMOVE -> {
+                // The admin's own Mac leaves with leave, never by removing itself.
+                if (decide.macId().equals(admin.id())) {
+                    throw new Refused(CloseCode.BAD_FRAME);
+                }
+                devices.remove(decide.macId());
+                sweep();
+            }
         }
+        Optional.ofNullable(asking.get(decide.macId())).ifPresent(this::settle);
+        shareRoster(Optional.empty());
+    }
+
+    private void leave(Connection connection, Admitted mac)
+    {
+        devices.leave(mac.id());
+        close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
+        sweep();
+        shareRoster(Optional.empty());
     }
 
     private void key(Admitted sender, Key key)
@@ -321,11 +456,9 @@ public class ServerSocket
             throw new Refused(CloseCode.BAD_FRAME);
         }
         devices.saveSealingKey(note, key.signed());
-        admitted.forEach((id, peer) -> {
-            if (!id.equals(sender.id())) {
-                send(peer, key);
-            }
-        });
+        for (UUID peer : devices.peers(sender.id())) {
+            Optional.ofNullable(admitted.get(peer)).ifPresent(connection -> send(connection, key));
+        }
     }
 
     private void envelope(Connection connection, Admitted sender, Envelope envelope)
@@ -341,8 +474,9 @@ public class ServerSocket
             }
             return;
         }
+        // Only to the sender's own devices: a Mac's phones, or the Macs that let a phone in.
         Connection recipient = admitted.get(envelope.to());
-        if (recipient == null || devices.admitted(envelope.to()).isEmpty()) {
+        if (recipient == null || !devices.peers(sender.id()).contains(envelope.to())) {
             send(connection, new Away(envelope.id()));
             return;
         }
@@ -360,6 +494,40 @@ public class ServerSocket
         Connection sender = admitted.get(delivery.from());
         if (sender != null) {
             send(sender, new Delivered(received.id()));
+        }
+    }
+
+    /** Cuts off every connection whose device the server no longer lets in. */
+    private void sweep()
+    {
+        for (Connection connection : admitted.values()) {
+            if (devices.admitted(connection.device.id()).isEmpty()) {
+                cutOff(connection);
+            }
+        }
+    }
+
+    /** A Mac the admin removed hears so before its connection closes. */
+    private void cutOff(Connection connection)
+    {
+        devices.joining(connection.device.id()).map(Joining::request).ifPresent(request -> send(connection, request));
+        close(connection, CloseCode.NOT_ADMITTED);
+    }
+
+    /** The admin's Macs hear the roster when it changes, and one that just connected hears it as it is. */
+    private synchronized void shareRoster(Optional<Connection> connected)
+    {
+        List<Connection> admins = admitted.values().stream().filter(connection -> connection.device.admin()).collect(toImmutableList());
+        if (admins.isEmpty()) {
+            return;
+        }
+        Roster current = devices.roster();
+        if (!current.equals(roster)) {
+            roster = current;
+            admins.forEach(admin -> send(admin, current));
+        }
+        else {
+            connected.ifPresent(admin -> send(admin, current));
         }
     }
 
@@ -383,10 +551,10 @@ public class ServerSocket
         }
     }
 
-    private static ServerHello open(SignedPayload signed, Admitted device)
+    private static ServerHello open(SignedPayload signed, ECPublicKey key)
     {
         try {
-            return ServerHello.open(signed, device.key());
+            return ServerHello.open(signed, key);
         }
         catch (IllegalArgumentException invalid) {
             throw new Refused(CloseCode.BAD_HELLO);

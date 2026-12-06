@@ -1,6 +1,7 @@
-# One server for one person: the server and Caddy in front for HTTPS on your domain.
-#   SHIFTING_SERVER_HOST=shifting.example.com docker compose up -d --build
-#   docker compose exec server shifting-server invite
+# One server on a domain: the server, and Caddy in front for HTTPS.
+#   SHIFTING_SERVER_HOST=shifting.example.com SHIFTING_SERVER_ADMIN=admin@example.com docker compose up -d --build
+#   docker compose logs server    # the setup line for the admin's Mac
+#   docker compose exec server shifting-server requests
 services:
   server:
     build:
@@ -8,6 +9,8 @@ services:
       dockerfile: remote/deploy/Dockerfile
     environment:
       SHIFTING_SERVER_HOST: ${SHIFTING_SERVER_HOST:?Set SHIFTING_SERVER_HOST to this server's domain}
+      SHIFTING_SERVER_ADMIN: ${SHIFTING_SERVER_ADMIN:?Set SHIFTING_SERVER_ADMIN to the admin's email}
+      SHIFTING_SERVER_BEHIND_PROXY: "true"
     volumes:
       - server-data:/data
     restart: unless-stopped

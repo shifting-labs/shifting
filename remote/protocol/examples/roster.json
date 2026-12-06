@@ -1,0 +1,22 @@
+{
+  "members" : [
+    {
+      "admin" : true,
+      "email" : "admin@example.com",
+      "joinedAt" : 1999990000000,
+      "macID" : "4DA45C0E-5226-4677-BE38-A8F27063D600",
+      "name" : "Studio Mac"
+    }
+  ],
+  "requests" : [
+    {
+      "askedAt" : 2000000000000,
+      "code" : "482913",
+      "email" : "jane@example.com",
+      "expiresAt" : 2000086400000,
+      "macID" : "8C1F6A52-3B7E-4D19-9A0C-5E2F7B4D1C88",
+      "name" : "Jane’s MacBook Pro"
+    }
+  ],
+  "type" : "roster"
+}

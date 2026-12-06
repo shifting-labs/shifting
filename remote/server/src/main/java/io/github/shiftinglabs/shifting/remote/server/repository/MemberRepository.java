@@ -25,6 +25,8 @@ public interface MemberRepository
 {
     List<MemberEntity> findByPhoneIdAndExpiresAtGreaterThan(String phoneId, long now);
 
+    List<MemberEntity> findByMacIdAndExpiresAtGreaterThan(String macId, long now);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM MemberEntity m WHERE m.macId = :deviceId OR m.phoneId = :deviceId")
     int deleteNaming(String deviceId);
