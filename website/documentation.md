@@ -1578,13 +1578,19 @@ PRs no longer post to this ticket. Then choose **Start development** again.
 
 ## Connect Gmail and Calendar
 
-1. In **Settings → Integrations → Google Apps**, install the connector and
-   **Sign in with Google**.
-2. Choose **Compose** or **Reply**, then check **Review email** before **Send
-   email**.
-3. Save a Gemini API key to use **Ask Gemini**; it uses your key’s quota.
+1. In **Settings → Integrations → Google Workspace**, choose **Install**, then
+   **Add account** and finish signing in to Google in your browser.
+2. Open **Gmail** or **Google Calendar** under **Google Workspace** in the
+   sidebar.
+3. Sending mail, answering an invite, and creating, changing or deleting an
+   event each show what will happen first; nothing reaches Google before you
+   confirm.
+4. **Ask about this** on an email or event starts a task about it, with that
+   account's **Google Workspace** MCP server picked.
 
-Mail and conversations stay in memory until you quit.
+Mail and events stay in memory until you quit. Google's connector gives no
+profile photos or calendar colours, and doesn't email guests when you change or
+delete an event.
 
 ## Take a companion break
 

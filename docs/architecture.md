@@ -530,7 +530,7 @@ ownership boundaries; they are not independently deployed services.
 | `agent-spi` | Shifting's agent contract: lane ids, saved conversation references, permission scopes, approval requests, turn results, and the task-tool bridges. |
 | `agent-core` | Task and turn coordination, approvals, queues, lifecycle rules, and agent storage contracts. |
 | `persistence-sqlite` | Hibernate entities, repositories, credential persistence, and implementations of storage contracts. |
-| `plugins/google` | Google connector processes, accounts, and bounded in-memory mail/calendar caches. |
+| `plugins/google` | Google connector processes, accounts, and Gmail and Calendar reads and reviewed writes. |
 | `plugins/jira` | Jira authentication, remote API operations, mapping, and cached provider data. |
 | `plugins/github`, `plugins/gitlab` | Hosting account verification, repository resolution and normalized request metadata reads. |
 | `app-base` | Agent workflow helpers, model settings, text helpers, the Git command runner, the supervisor for processes Shifting starts itself (the IDE), configuration, and shared utilities. |
@@ -589,8 +589,8 @@ preload bridge and preserves the existing IPC authorization checks.
 
 These are bundled, first-party modules with one Shifting release version. Build
 independence does not change activation or consent: connected Jira scopes keep
-their background refresh, and Google agenda/task access still requires its
-existing consent.
+their background refresh, Google agenda access still requires its existing
+consent, and a task reaches Google only through an account's MCP server it picks.
 
 ## Git hosting boundary
 
@@ -995,35 +995,40 @@ draft pull request, and each requires a one-time approval. Before dispatch the
 backend checks the current task selection, repository grant, and connection
 revision.
 
-Google Apps uses the installed Workspace extension's local MCP server. The
-backend owns bounded read and explicit mail-write processes. Account metadata
-is durable, but each account's mail page and calendar selection live only in
-memory. Manual refresh verifies identity before replacing a cache; failures
-preserve existing data. Task tools, when explicitly enabled, can read only the
-selected account's cache and bind consent to that account. Their ordinary task
-conversation retention still applies to shared content. The daily agenda, when the
-user turns its calendar on, reads that account's busy times for today directly in
-a background job, never while Today is read, without replacing the cached view,
-and keeps start and end times only. The Calendar page reads the busy times of
-today and the coming days it shows in one read when it asks, kept in memory for
-ten minutes, again as times only. Its consent
-is saved apart from task access because it runs while nobody is there to approve.
+Google Workspace uses the installed Workspace extension's local MCP server.
+The backend keeps one connector process per signed-in account while it is in
+use and checks, each time it starts one, that the sign-in still belongs to that
+account. Mail and calendars are read on request and never stored; the app keeps
+what it shows in memory until quit. Writes run only on the user's click after
+the app shows what will happen: sending, archiving, starring, marking unread,
+answering invites, and creating, changing or deleting events. A refusal keeps
+Google's own words, and an ended or blocked sign-in marks its account in
+Settings. HTML mail is parsed from the raw message and rendered in a frame that
+runs no script and loads no remote image until the user asks. Attachments land
+in a private temporary folder; the desktop opens only document and image types
+and saves anything else with the quarantine mark macOS checks.
+
+Each signed-in account is also an MCP server, **Google Workspace · email**, kept
+in step with the accounts, that runs the connector as that account and never
+opens a sign-in window. A task uses it only when the user picks it, like any MCP
+server, with a one-time approval per call. **Ask about this** opens the task
+composer of the workspace used last with the email or event named and that
+server picked.
+
+The daily agenda, when the user turns its calendar on, reads that account's busy
+times directly in a background job, never while Today is read, and keeps start
+and end times only. The Calendar page reads the busy times of the days it shows
+in one read when it asks, kept in memory for ten minutes, again as times only.
+Its consent is saved apart from task access because it runs while nobody is
+there to approve.
 
 The extension owns OAuth and token refresh. Shifting isolates its credential
 namespace and encrypted-file fallback per account without changing the shared
-terminal installation. The bootstrap verifies the expected upstream credential
-and email-scope layout and rejects unsupported bundles. Connector processes do not inherit
-model credentials or the desktop session token.
-
-Electron owns the Google Apps Gemini conversation through CLI ACP. It reads the
-model key from macOS Keychain and supplies it over the provider protocol. Each
-account has its own process and conversation, only the admitted Google tools,
-and one-time approvals for writes. Stop kills that process group; restarting a
-stopped session requires clearing it, so cancelled sends are never replayed.
-Conversation state is in memory. Gemini's temporary on-disk runtime is isolated
-and removed on quit or the next startup after a crash. The normal Gemini CLI
-configuration is unchanged. External account sign-in, Google project creation,
-and billing remain with Google.
+terminal installation, and removing an account deletes both. The bootstrap
+verifies the expected upstream credential and email-scope layout and rejects
+unsupported bundles. Connector processes do not inherit model credentials or the
+desktop session token. External account sign-in and administrator policy remain
+with Google.
 
 ## Agent execution
 

@@ -323,46 +323,44 @@ configuration so newly opened or resumed provider sessions load the change.
 Docker access includes control of the daemon's containers and host bind mounts;
 it is not confined to the task worktree.
 
-## Google apps
+## Google Workspace
 
-The optional Gmail and Calendar integration uses the Google Workspace extension
-for Gemini CLI. Install Gemini CLI and Node.js, then choose **Settings →
-Integrations → Google Apps → Install connector** and **Sign in with Google**.
-Shifting does not require a Gemini model subscription and does not register its
-own OAuth client. The extension's existing hosted authentication infrastructure
-and the Google account's permissions still determine whether sign-in succeeds.
+Gmail, Google Calendar and agent access use the Google Workspace extension for
+Gemini CLI as a local connector. Install Gemini CLI and Node.js, then choose
+**Settings → Integrations → Google Workspace → Install** and **Add account**.
+Shifting needs no Gemini model subscription and registers no OAuth client of
+its own; the extension's hosted sign-in and the Google account's policies
+decide whether sign-in succeeds. **Repair** reinstalls the connector's packages
+in place.
 
-New connector installations pin the upstream revision in `WorkspaceConnector`.
-An existing `google-workspace` installation is reused. Setup installs its npm
-dependencies; subsequent reads launch its built MCP server directly without
-Gemini inference or debug logging. The default directory is
+New installations pin the upstream revision in `WorkspaceConnector`; an
+existing `google-workspace` installation is reused. The default directory is
 `~/.gemini/extensions/google-workspace`. `shifting.google.extension-directory`,
-`shifting.google.node`, `shifting.google.gemini`, and `shifting.google.npm` can
+`shifting.google.node`, `shifting.google.gemini`, and `shifting.google.npm`
 select non-default development installations.
 
-Google Apps keeps mail pages and calendar selections in backend memory, per
-account. Startup removes the former database snapshot. Only account IDs and
-email labels are stored in SQLite; each restart begins with empty caches and
-agent consent off. Refresh and mail writes verify the account identity first.
+Each account signs in under its own credential namespace and fallback folder in
+`google-accounts` in Shifting's application data directory. A small Node
+bootstrap loads the installed bundle with that namespace without editing the
+installation, and fails closed when the bundle's layout is unsupported.
+**Remove** deletes the account's Keychain items and fallback folder; Google
+keeps the grant. Only account ids and emails are stored in SQLite.
 
-Each account uses a separate connector credential namespace and fallback root
-under `google-accounts` in Shifting's application data directory. A small Node
-bootstrap loads the installed bundle with that namespace; it does not edit the
-installation or the terminal's shared login. It checks the upstream credential
-and email-scope markers and fails closed if the installed bundle has an unsupported layout.
-The isolated sign-in also requests the primary email scope for account labels.
-The extension still owns OAuth sign-in, token refresh, and credential storage.
+The backend keeps one connector process per account while it is used, checks
+which account it is signed in as, and reads mail and calendars on request.
+Nothing it reads is stored. Sending, archiving, starring, answering invites and
+changing events run only after the user confirms them in the app. HTML mail is
+parsed from the raw message with Angus Mail and shown in a sandbox with remote
+images off; attachments wait in a private temporary folder.
 
-The Google settings page saves a user-supplied Gemini API key in the
-`io.github.shifting-labs.shifting.gemini` macOS Keychain service. Validation lists models without
-inference. Electron runs Gemini CLI in ACP mode with Gemini 3.8 Flash for the
-Google Apps composer, with a separate session per account, an allowlist of Gmail/Calendar MCP tools,
-and one-time approval for writes. There are no coding or shell tools in this
-surface. Prompts and approval responses travel over stdin, never shell arguments.
-Gemini's own session files stay under `google-chat-runtime`, which is removed
-on stop, quit, and the next startup after a crash. The app conversation is held
-in memory and is never stored in SQLite. Sign-ins and the API key survive quit.
-Key creation and billing remain in Google AI Studio.
+Each signed-in account is also listed in **Settings → MCP servers** as
+**Google Workspace · email**, running the same connector as that account, so a
+task can use Gmail, Calendar, Docs, Drive, Sheets, Slides and Chat when the user
+picks it. **Ask about this** opens the task composer with that server picked.
+
+The connector at the pinned revision returns no profile photos or calendar
+colours, sends no notice to guests when an event is changed or deleted, and
+leaves an administrator's block on Google's own sign-in page.
 
 ## Project layout
 
