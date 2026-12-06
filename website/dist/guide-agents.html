@@ -341,6 +341,54 @@
               </li>
             </ul>
             <p>
+              There are two ways to add one. In <strong>Add a rule</strong>,
+              start from a suggestion or write your own. For what makes a pull
+              request good, pick as many suggestions as you like, or type a rule
+              and press <strong>Enter</strong>: each becomes its own item,
+              <strong>×</strong> takes one out, and one save adds them all.
+            </p>
+            <figure class="app-stage">
+              <a
+                href="assets/app-rules.webp"
+                target="_blank"
+                rel="noopener"
+                aria-label="Open full-size Add a rule animation"
+              >
+                <picture>
+                  <source srcset="assets/app-rules.jpg" media="(prefers-reduced-motion: reduce)" />
+                  <img
+                    src="assets/app-rules.webp"
+                    width="2200"
+                    height="1920"
+                    loading="lazy"
+                    alt="Add a rule on A pull request is good if…. Two suggestions and a typed rule each become their own item, one is taken out, and one save lists both new rules on the Rules page."
+                  />
+                </picture>
+              </a>
+            </figure>
+            <p>
+              Or tell the Assistant in your own words, such as “a pull request is
+              good only if all checks pass and someone approved it”, or type
+              <strong>@rules</strong> and the rule you want. It offers the rules
+              on a card for you to save.
+            </p>
+            <figure class="app-stage">
+              <a
+                href="assets/app-rules-assistant.jpg"
+                target="_blank"
+                rel="noopener"
+                aria-label="Open full-size preview of rules offered by the Assistant"
+              >
+                <img
+                  src="assets/app-rules-assistant.jpg"
+                  width="1680"
+                  height="1428"
+                  loading="lazy"
+                  alt="The Assistant answering a message about what makes a pull request good with one card: three rules, each its own item, for every repository, with Not now and Save 3 rules."
+                />
+              </a>
+            </figure>
+            <p>
               A rule for the Assistant only watches at first: it records what it
               would have done, and whether you then did that work yourself.
             </p>
@@ -442,14 +490,17 @@
             </p>
             <p>
               To have the Assistant write rules for you, type
-              <strong>@rules</strong> in the Assistant, alone or with what to look
-              at, such as <code>@rules my reviews</code>. It reads the last 30 days
-              of your work that Shifting keeps on this Mac: reviews, tasks you
-              started, and merged pull requests with their backports. It offers up
-              to three rules, each on a card with the data behind it. Change the
-              rule on its card if you want, then choose <strong>Save rule</strong>
-              or <strong>Not now</strong>. A saved rule starts at
-              <strong>Watch</strong>.
+              <strong>@rules</strong> in the Assistant, alone, with what to look
+              at, such as <code>@rules my reviews</code>, or with the rule you
+              want, such as <code>@rules review pull requests that touch
+              src/storage</code>. It writes the rule you describe, or reads the
+              last 30 days of your work that Shifting keeps on this Mac: reviews,
+              tasks you started, and merged pull requests with their backports.
+              It offers up to three rules, each on a card with the reason behind
+              it. Change the rule on its card if you want, then choose
+              <strong>Save rule</strong> or <strong>Not now</strong>. A saved rule
+              starts at <strong>Watch</strong>. Say what makes a pull request good
+              and it offers those rules instead, as items on one card.
             </p>
             <p>
               A rule’s row shows its record, such as <strong>12 runs · 83%

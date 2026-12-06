@@ -1319,6 +1319,16 @@ each section says what that kind does and offers suggestions to start from:
   tests before you commit", for every agent and the Assistant, for
   development tasks, or for reviews. They apply from the next turn.
 
+There are two ways to add one:
+
+- In **Add a rule**, start from a suggestion or write your own. For what makes
+  a pull request good, pick as many suggestions as you like, or type a rule and
+  press **Enter**: each becomes its own item, **×** takes one out, and one save
+  adds them all.
+- Or tell the Assistant in your own words, such as "a pull request is good only
+  if all checks pass and someone approved it", or type `@rules` and the rule you
+  want. It offers the rules on a card for you to save.
+
 A rule for the Assistant only watches at first: it records what it would have
 done, and whether you then did that work yourself.
 

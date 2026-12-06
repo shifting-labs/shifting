@@ -49,6 +49,8 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
             await window.webContents.executeJavaScript('AssistantTests.showListPreview(' + JSON.stringify(style) + ')');
             await writeFile(join(screenshots, 'assistant-list-' + style.toLowerCase() + '-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
           }
+          await window.webContents.executeJavaScript('AssistantTests.showRulesPreview()');
+          await writeFile(join(screenshots, 'assistant-rules-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
         }
       }
     `,

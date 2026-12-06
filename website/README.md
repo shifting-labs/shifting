@@ -71,9 +71,10 @@ claims.
 The `dist/assets/app-*` images show the app's actual React components in its
 dark palette, captured at 2× scale. The landing page shows the Assistant on
 Home and the iPhone app; the Assistant guide shows the floating panel and
-dictation. `app-development.jpg` and `app-ask-agent.jpg` are the app's own
-onboarding previews (`frontend/src/onboarding/FeaturePreview.tsx` imports them);
-the website does not show them.
+dictation; the Agents guide shows the two ways to add a rule.
+`app-development.jpg` and `app-ask-agent.jpg` are the app's own onboarding
+previews (`frontend/src/onboarding/FeaturePreview.tsx` imports them); the
+website does not show them.
 
 `app-assistant.jpg` comes from the Assistant browser test's screenshot mode,
 cropped from the dark capture: from `frontend/`, run
@@ -107,6 +108,19 @@ under the message box. Encode the frames in order as an animated WebP at their
 full 2200 × 1400 size, with each frame's hold and quality 70, for example
 Pillow's `save_all` with `duration` and `method=6`. The still is the first
 frame as a JPEG.
+
+`app-rules.webp` and its reduced-motion still `app-rules.jpg` show Add a rule
+over Settings → Rules. They come from `src/rules/rulesMovieBrowser.test.ts`:
+from `frontend/`, run it with `SHIFTING_RULES_MOVIE_FRAMES=<folder>` through
+`npx vitest run`. Two suggestions and a rule typed with Enter each become their
+own item, one is taken out, and one save lists the new rules on the page.
+Encode the frames like the Home loop, at their full 2200 × 1920 size. The still
+is `frame-06.png`, with three items listed.
+
+`app-rules-assistant.jpg` comes from the Assistant browser test's screenshot
+mode, like `app-assistant.jpg`: the floating panel in `assistant-rules-dark.png`,
+with 40 pixels of the page around it. The conversation asks what makes a pull
+request good, and the card offers three rules as items.
 
 `app-iphone.webp` and its still `app-iphone.jpg` show the iPhone app on its
 sample data, as the App Store screenshots in `apple/AppStore/` do. Build the
