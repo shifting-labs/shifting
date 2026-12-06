@@ -35,7 +35,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
@@ -121,26 +120,34 @@ class TestDefaultGoogleWorkspace
     }
 
     @Test
-    void saysWaitingOnlyWhenTheConnectorOpensTheBrowser()
+    void saysWaitingOnceTheBrowserStepStarts()
             throws Exception
     {
+        CountDownLatch opening = new CountDownLatch(1);
         CountDownLatch opened = new CountDownLatch(1);
+        CountDownLatch asked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        AtomicReference<Runnable> browser = new AtomicReference<>();
         when(connector.open(anyString(), eq(true), any(Runnable.class))).thenAnswer(call -> {
-            browser.set(call.getArgument(2));
-            opened.countDown();
-            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            opening.countDown();
+            assertThat(opened.await(5, TimeUnit.SECONDS)).isTrue();
             return signInSession;
         });
+        when(signInSession.call(eq("people_getMe"), anyMap())).thenAnswer(call -> {
+            asked.countDown();
+            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            return json(ME);
+        });
         google.addAccount();
-        assertThat(opened.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(opening.await(5, TimeUnit.SECONDS)).isTrue();
         try {
             assertThat(google.status().signIn()).map(GoogleStatus.SignIn::state).contains(SignInState.CHECKING);
-            browser.get().run();
+            opened.countDown();
+            assertThat(asked.await(5, TimeUnit.SECONDS)).isTrue();
+            // The pinned connector never sends its waiting message, so the browser step is known from the call it waits on.
             assertThat(google.status().signIn()).map(GoogleStatus.SignIn::state).contains(SignInState.WAITING);
         }
         finally {
+            opened.countDown();
             release.countDown();
         }
         assertThat(await(done()).accounts()).hasSize(1);
@@ -241,6 +248,19 @@ class TestDefaultGoogleWorkspace
 
         assertThat(google.busyTimes("people/one", from, from.plus(1, ChronoUnit.DAYS))).isEmpty();
         assertThat(google.status().accounts().getFirst().state()).isEqualTo(GoogleAccount.State.READY);
+    }
+
+    @Test
+    void treatsTheConnectorsHeadlessRefusalAsAnEndedSignIn()
+            throws Exception
+    {
+        signIn();
+        when(session.call(eq("calendar_listEvents"), anyMap())).thenThrow(new GoogleCallException("calendar_listEvents",
+                "No browser available for authentication. Please run: node dist/headless-login.js (from the workspace-server directory)"));
+        Instant from = Instant.parse("2026-12-07T00:00:00Z");
+        assertThatThrownBy(() -> google.busyTimes("people/one", from, from.plus(1, ChronoUnit.DAYS)))
+                .hasMessage("The Google sign-in for one@example.com ended. Reconnect it in Settings.");
+        assertThat(google.status().accounts().getFirst().state()).isEqualTo(GoogleAccount.State.EXPIRED);
     }
 
     @Test

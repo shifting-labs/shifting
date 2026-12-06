@@ -224,8 +224,11 @@
 .gw-allday { overflow: hidden; margin: 0 3px; padding: 2px 6px; border: 1px solid color-mix(in oklab, var(--c) 45%, transparent); border-radius: 6px;
   background: color-mix(in oklab, var(--c) 18%, var(--background)); color: var(--foreground); font-size: 12px; line-height: 16px; text-align: left; white-space: nowrap;
   text-overflow: ellipsis; cursor: pointer; }
-.gw-cal-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
-.gw-cal-hour { height: 48px; padding-right: 8px; text-align: right; transform: translateY(-8px); }
+.gw-cal-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+/* Always-shown scroll bars take width from the hours grid; the rows above keep the same gutter so day columns stay in line. */
+.gw-cal-days, .gw-cal-allday { overflow-y: hidden; scrollbar-gutter: stable; }
+/* A block, not the caption's inline box: an empty first label would otherwise set a shorter line and lift every label after it. */
+.gw-cal-hour { display: block; height: 48px; padding-right: 8px; text-align: right; transform: translateY(-8px); }
 .gw-cal-column { position: relative; border-left: 1px solid var(--border); }
 .gw-hourline { height: 48px; border-top: 1px solid var(--border); }
 .gw-hourline:first-child { border-top: 0; }

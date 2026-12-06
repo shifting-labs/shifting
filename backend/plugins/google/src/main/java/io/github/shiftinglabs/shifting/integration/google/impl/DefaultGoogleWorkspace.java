@@ -56,7 +56,8 @@ public class DefaultGoogleWorkspace
 {
     private static final String KEY = "google.workspace.accounts";
     private static final Duration IDLE = Duration.ofMinutes(2);
-    private static final Pattern EXPIRED = Pattern.compile("(?i)invalid_grant|no refresh token|token has been expired or revoked|token refresh failed|waiting for authentication");
+    private static final Pattern EXPIRED = Pattern.compile(
+            "(?i)invalid_grant|no refresh token|token has been expired or revoked|token refresh failed|waiting for authentication|no browser available for authentication");
     private static final Pattern REFUSED = Pattern.compile(
             "(?i)admin_policy_enforced|access_denied|org_internal|blocked by your administrator|not allowed by your administrator|google oauth error");
     private final WorkspaceConnector connector;
@@ -192,6 +193,8 @@ public class DefaultGoogleWorkspace
                     }
                 }
                 try (WorkspaceConnector.Session session = connector.open(target, true, this::waitingForBrowser)) {
+                    // This profile holds no sign-in, so the first call opens Google's page; the connector does not say so itself.
+                    waitingForBrowser();
                     JsonNode person = session.call("people_getMe", ImmutableMap.of());
                     signedIn(existing, target, person);
                 }
