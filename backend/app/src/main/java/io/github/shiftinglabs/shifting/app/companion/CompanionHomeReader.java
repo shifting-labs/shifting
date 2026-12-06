@@ -1596,11 +1596,6 @@ public class CompanionHomeReader
         return value.isEmpty() ? value : value.substring(0, 1).toLowerCase(Locale.ROOT) + value.substring(1);
     }
 
-    private static String capital(String value)
-    {
-        return value.substring(0, 1).toUpperCase(Locale.ROOT) + value.substring(1);
-    }
-
     private static String plural(long count, String noun)
     {
         return count + " " + noun + (count == 1 ? "" : "s");

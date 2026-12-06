@@ -93,7 +93,7 @@ public class CompanionRequestReconciler
         }
     }
 
-    public CompanionRequest check(String requestId)
+    CompanionRequest check(String requestId)
     {
         CompanionRequest source = requests.find(CompanionRequestContract.uuid(requestId)).orElseThrow(() -> new IllegalArgumentException("Request was not found"));
         if (source.state() != CompanionRequest.State.UNCERTAIN && !(source.state() == CompanionRequest.State.COMPLETED && source.protectedOutcome())) {
@@ -102,11 +102,11 @@ public class CompanionRequestReconciler
         CompanionRequestContract.Request request = ledger.request(source);
         String key = MESSAGE_PREFIX + source.id();
         if (request.operation() instanceof StartTask start) {
-            task(key, key).filter(task -> task.workspaceId().filter(start.workspaceId()::equals).isPresent()).ifPresent(task ->
+            task(key).filter(task -> task.workspaceId().filter(start.workspaceId()::equals).isPresent()).ifPresent(task ->
                     ledger.settle(source.id(), CompanionRequest.State.COMPLETED, "The original task acceptance is confirmed", Optional.of(result(task))));
         }
         if (request.operation() instanceof StartWorkItem start) {
-            task(key, key).filter(task -> task.workspaceId().filter(start.workspaceId()::equals).isPresent())
+            task(key).filter(task -> task.workspaceId().filter(start.workspaceId()::equals).isPresent())
                     .filter(task -> workItems.find(start.workItemId()).filter(item -> item.workspaceId().equals(start.workspaceId()))
                             .filter(item -> item.links().stream().anyMatch(link -> link.reference().kind() == GoalItemKind.TASK
                                     && link.reference().key().equals(task.id().toString()) && link.identity().equals(WorkItemLink.taskIdentity(task.id().toString()))))
@@ -147,7 +147,7 @@ public class CompanionRequestReconciler
             else {
                 // Direct task commands use this durable key before the conversation's message and receipt are committed together.
                 String command = "assistant-command:" + conversation + ":" + key;
-                task(command, command).ifPresent(task -> ledger.change(source.id(), old -> {
+                task(command).ifPresent(task -> ledger.change(source.id(), old -> {
                     Map<String, String> actions = new LinkedHashMap<>(old.actions());
                     actions.put("assistant-reply", "completed");
                     actions.computeIfPresent(CompanionRequestLedger.actionHash("command"), (ignored, previous) -> "completed");
@@ -159,9 +159,9 @@ public class CompanionRequestReconciler
         return requests.find(source.id()).orElseThrow();
     }
 
-    private Optional<AgentTask> task(String identity, String key)
+    private Optional<AgentTask> task(String key)
     {
-        TaskId id = new TaskId(UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)));
+        TaskId id = new TaskId(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
         return turns.findByIdempotencyKey(id, key).filter(turn -> turn.taskId().equals(id)).flatMap(ignored -> tasks.find(id));
     }
 
