@@ -13,29 +13,12 @@
  */
 
 // The Slate design system: shadcn/ui's components (license in frontend/licenses) and Slate's own state-badge, label-chip and prose.
-export * from './alert';
-export * from './avatar';
 export * from './badge';
-export * from './breadcrumb';
 export * from './button';
-export * from './card';
-export * from './checkbox';
-export * from './dropdown-menu';
-export * from './empty';
-export * from './input';
 export * from './item';
-export * from './kbd';
 export * from './label-chip';
-export * from './label';
-export * from './pagination';
-export * from './progress';
 export * from './prose';
-export * from './select';
 export * from './separator';
 export * from './skeleton';
 export * from './state-badge';
-export * from './switch';
-export * from './table';
 export * from './textarea';
-export * from './tooltip';
-export { cn } from 'cn';
