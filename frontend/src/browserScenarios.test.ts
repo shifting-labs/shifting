@@ -73,8 +73,8 @@ testBrowserScenarios([
     },
   },
   {
-    name: 'sets up the Google Workspace connector and accounts in Chromium',
-    expected: 5, timeout: 30_000,
+    name: 'sets up Google Workspace and reads, writes and reviews Gmail in Chromium',
+    expected: 8, timeout: 45_000,
     fixture: { prefix: 'shifting-google-', entry: 'src/integrations/fixtures/googleBrowser.tsx', global: 'GoogleTests', styles: true, width: 1120, height: 820 },
   },
   {

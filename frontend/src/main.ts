@@ -2161,7 +2161,20 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/workspaces/watch-preview`, jsonInit('POST', { selectedRepositoryId, topology })));
   ipcMain.handle('workspaces:watch', (_event, command: WatchRepositoryCommand) =>
     backendJson(`${backendBase()}/api/workspaces`, jsonInit('POST', command)));
-  registerGoogleIpc({ ipc: ipcMain, backend: (path, init) => backendJson(backendBase() + path, init) });
+  registerGoogleIpc({
+    ipc: ipcMain,
+    backend: (endpoint, init) => backendJson(backendBase() + endpoint, init),
+    temporary: os.tmpdir(),
+    openPath: async file => { await quarantine(file); return shell.openPath(file); },
+    saveCopy: async file => {
+      const options = { defaultPath: path.join(app.getPath('downloads'), path.basename(file)) };
+      const choice = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options);
+      if (choice.canceled || !choice.filePath) return false;
+      await fs.promises.copyFile(file, choice.filePath);
+      await quarantine(choice.filePath);
+      return true;
+    },
+  });
   registerJiraIpc({ ipc: ipcMain, backend: (path, init) => backendJson(`${backendBase()}${path}`, init) });
   ipcMain.handle('jira:issue:local-child', (_event, location: JiraLocation, id: string, title: string, description: string) => {
     const path = `/api/jira/connections/${encodeURIComponent(location.connectionId)}/sites/${encodeURIComponent(location.cloudId)}/issues/${encodeURIComponent(location.issueId)}/local-children`;
@@ -2491,6 +2504,12 @@ app.on('web-contents-created', (_event, contents) => {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
+/** Marks a file from mail as downloaded, so macOS checks it before it opens, as it does a browser download. */
+function quarantine(file: string): Promise<void> {
+  const stamp = Math.floor(Date.now() / 1000).toString(16);
+  return new Promise(resolve => execFile('/usr/bin/xattr', ['-w', 'com.apple.quarantine', `0081;${stamp};Shifting;`, file], () => resolve()));
+}
+
 function stopDesktopServices(): void {
   if (quitting) return;
   quitting = true;

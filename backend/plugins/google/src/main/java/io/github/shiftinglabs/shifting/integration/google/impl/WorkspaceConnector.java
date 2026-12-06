@@ -46,7 +46,7 @@ public class WorkspaceConnector
     private static final String SOURCE = "https://github.com/gemini-cli-extensions/workspace";
     private static final String REVISION = "089927ead01433f38c65c12cdcd2ed9a18165277";
     private static final Set<String> TOOLS = ImmutableSet.of("people_getMe", "gmail_search", "gmail_get", "calendar_list", "calendar_listEvents",
-            "gmail_modify", "gmail_send", "gmail_createDraft", "gmail_sendDraft");
+            "gmail_modify", "gmail_send", "gmail_createDraft", "gmail_sendDraft", "gmail_downloadAttachment");
     private static final int OUTPUT_LIMIT = 16 * 1024;
     private final ObjectMapper mapper;
     private final Path directory;

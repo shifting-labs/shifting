@@ -11,13 +11,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import GmailScreenView from './renderer/GmailScreen';
 import GoogleSettingsView from './renderer/GoogleSettings';
 import { GoogleHostProvider, type GoogleHost } from './renderer/host';
 import './renderer/google.css';
 
-export type { GoogleHost } from './renderer/host';
+export type { GoogleHost, GoogleSubject } from './renderer/host';
 export { default as GoogleMark } from './renderer/GoogleMark';
 export { googleWorking, useGoogle } from './renderer/useGoogle';
+
+export function GmailScreen({ host }: { host: GoogleHost }) {
+  return <GoogleHostProvider host={host}><GmailScreenView /></GoogleHostProvider>;
+}
 
 export function GoogleSettings({ host }: { host: GoogleHost }) {
   return <GoogleHostProvider host={host}><GoogleSettingsView /></GoogleHostProvider>;

@@ -21,6 +21,22 @@ export type GoogleConnector = { state: GoogleConnectorState; step: number; failu
 export type GoogleSignIn = { profile: string | null; state: 'CHECKING' | 'WAITING' | 'REFUSED' | 'FAILED'; message: string | null };
 export type GoogleStatus = { connector: GoogleConnector; accounts: GoogleAccount[]; signIn: GoogleSignIn | null };
 
+export type GoogleMailAddress = { name: string; email: string };
+/** \`date\` is an ISO instant, or null when the mail's Date header could not be read. */
+export type GoogleMailSummary = {
+  id: string; threadId: string; from: GoogleMailAddress; subject: string; snippet: string; date: string | null;
+  unread: boolean; starred: boolean; attachments: boolean;
+};
+export type GoogleMailPage = { mail: GoogleMailSummary[]; nextPageToken: string | null };
+export type GoogleAttachment = { id: string; name: string; type: string; size: number };
+/** \`html\` is the sender's own HTML, rendered only in a sandbox; \`quoted\` is the history the plain text cites, folded on screen. */
+export type GoogleMessage = {
+  id: string; threadId: string; from: GoogleMailAddress; to: GoogleMailAddress[]; cc: GoogleMailAddress[]; replyTo: GoogleMailAddress[];
+  subject: string; date: string | null; html: string | null; text: string; quoted: string; attachments: GoogleAttachment[]; starred: boolean;
+};
+/** \`inReplyTo\` keeps a reply in its thread; \`forwarding\` carries that message's attachments along. */
+export type GoogleOutgoingMail = { to: string[]; cc: string[]; subject: string; body: string; inReplyTo: string | null; forwarding: string | null };
+
 export type GoogleBridge = {
   getGoogleStatus: () => Promise<GoogleStatus>;
   installGoogleConnector: () => Promise<GoogleStatus>;
@@ -29,7 +45,20 @@ export type GoogleBridge = {
   removeGoogleAccount: (profile: string) => Promise<GoogleStatus>;
   cancelGoogleSignIn: () => Promise<GoogleStatus>;
   dismissGoogleSignIn: () => Promise<GoogleStatus>;
+  searchGoogleMail: (profile: string, query: string, pageToken: string) => Promise<GoogleMailPage>;
+  /** Reads a message and marks it read, as opening it in Gmail does. */
+  openGoogleMail: (profile: string, messageId: string) => Promise<GoogleMessage>;
+  sendGoogleMail: (profile: string, mail: GoogleOutgoingMail) => Promise<void>;
+  archiveGoogleMail: (profile: string, messageId: string) => Promise<void>;
+  starGoogleMail: (profile: string, messageId: string, starred: boolean) => Promise<void>;
+  markGoogleMailUnread: (profile: string, messageId: string) => Promise<void>;
+  openGoogleAttachment: (profile: string, messageId: string, attachmentId: string) => Promise<void>;
+  /** False when the user closes the save panel without saving. */
+  saveGoogleAttachment: (profile: string, messageId: string, attachmentId: string) => Promise<boolean>;
 };
+
+/** Files a mail attachment may open in their own app straight away; anything else is saved first, where macOS checks it. */
+export const OPENABLE_ATTACHMENT = /\.(pdf|png|jpe?g|gif|webp|heic|txt|csv|md|rtf|docx?|xlsx?|pptx?|key|pages|numbers|ics)$/i;
 
 export const GOOGLE_CHANGED = 'shifting:google-changed';
 

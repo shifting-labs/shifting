@@ -14,7 +14,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BookMarked, Bot, Calendar, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, GitBranch, Globe, History, House, KeyRound,
-  Keyboard, LayoutDashboard, LayoutGrid, ListChecks, PanelLeft, ScrollText, Search, Settings, SquareCheck,
+  Keyboard, LayoutDashboard, LayoutGrid, ListChecks, Mail, PanelLeft, ScrollText, Search, Settings, SquareCheck,
   Pin, Plug, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, Users,
 } from 'lucide-react';
 import UsageMeter from './usage/UsageMeter';
@@ -87,7 +87,7 @@ export function WindowControls() {
 }
 
 /** `work` is All my work, which opens from Home and keeps Home marked in the sidebar. */
-export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'settings';
+export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'settings';
 
 type NavItem = { page: AppPage; label: string; icon: ReactNode };
 
@@ -102,6 +102,15 @@ const GLOBAL_NAV_ITEMS: NavItem[] = [
 const APP_NAV_ITEMS: NavItem[] = [
   { page: 'pulls', label: 'Pull requests', icon: <PullsIcon /> },
   { page: 'jira', label: 'Jira', icon: <JiraIcon size={16} /> },
+];
+
+const GOOGLE_OPEN_KEY = 'shifting.sidebar.google-open';
+const readGoogleOpen = () => { try { return localStorage.getItem(GOOGLE_OPEN_KEY) !== 'false'; } catch { return true; } };
+const saveGoogleOpen = (open: boolean) => { try { localStorage.setItem(GOOGLE_OPEN_KEY, String(open)); } catch { /* the fold is a preference */ } };
+
+/** Google Workspace's pages, under its own entry while a Google account is signed in. */
+const GOOGLE_NAV_ITEMS: NavItem[] = [
+  { page: 'gmail', label: 'Gmail', icon: <Mail size={16} strokeWidth={1.7} aria-hidden="true" /> },
 ];
 
 const WORKSPACE_TABS: Array<{ tab: WorkspaceTab; label: string; icon: ReactNode }> = [
@@ -128,6 +137,7 @@ export default function AppSidebar({
   onWorkspaceTab,
   githubConnected = true,
   jiraConnected = false,
+  googleConnected = false,
   browserRailVisible,
   onToggleBrowserRail,
   settings,
@@ -146,6 +156,8 @@ export default function AppSidebar({
   /** Home shows the desktop GitHub sign-in's work, so a GitLab-only setup has no Home. */
   githubConnected?: boolean;
   jiraConnected?: boolean;
+  /** A Google account is signed in, so Google Workspace's pages are listed. */
+  googleConnected?: boolean;
   browserRailVisible: boolean;
   onToggleBrowserRail: () => void;
   /** Present only while settings is open, when the sidebar becomes its category nav. */
@@ -155,6 +167,7 @@ export default function AppSidebar({
   const [query, setQuery] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pinsExpanded, setPinsExpanded] = useState(true);
+  const [googleOpen, setGoogleOpen] = useState(readGoogleOpen);
   const pinnedItems = usePinnedItems();
   const runningTasks = useRunningTasks();
   const pickerMenu = useRef<HTMLDivElement>(null);
@@ -172,7 +185,7 @@ export default function AppSidebar({
   );
 
   /** Every sidebar row, whichever shape renders it. */
-  const row = ({ key, label, icon, active, disabled, working, title, badge, onClick }: {
+  const row = ({ key, label, icon, active, disabled, working, title, badge, sub, expanded, onClick }: {
     key: string;
     label: string;
     icon: ReactNode;
@@ -182,12 +195,17 @@ export default function AppSidebar({
     working?: boolean;
     title?: string;
     badge?: { count: number; label: string };
+    /** A page inside a group, set in under the group's entry. */
+    sub?: boolean;
+    /** A group's own entry, which folds its pages. */
+    expanded?: boolean;
     onClick: () => void;
   }) => (
     <button
       key={key}
       type="button"
-      className={`app-sidebar__item${active ? ' is-active' : ''}`}
+      className={`app-sidebar__item${active ? ' is-active' : ''}${sub ? ' is-sub' : ''}`}
+      aria-expanded={expanded}
       aria-label={badge !== undefined ? `${label}, ${badge.label}` : working ? `${label}, working` : label}
       aria-current={active ? 'page' : undefined}
       title={title ?? label}
@@ -197,12 +215,13 @@ export default function AppSidebar({
       <span aria-hidden="true">{icon}</span>
       {working ? <WorkingLabel text={label} /> : <span className="app-sidebar__label">{label}</span>}
       {badge !== undefined && <span className="app-sidebar__badge" aria-hidden="true">{badge.count}</span>}
+      {expanded !== undefined && <span className="app-sidebar__fold" aria-hidden="true">{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>}
     </button>
   );
 
-  const navItem = ({ page: destination, label, icon }: NavItem) => {
+  const navItem = ({ page: destination, label, icon }: NavItem, sub = false) => {
     const shortcut = APP_NAVIGATION_SHORTCUTS.find(item => item.page === destination);
-    return row({ key: destination, label, icon, title: shortcut ? `${label} (${shortcut.hint})` : label,
+    return row({ key: destination, label, icon, sub, title: shortcut ? `${label} (${shortcut.hint})` : label,
       active: (page === 'work' ? 'home' : page) === destination && workspace === null, onClick: () => onNavigate(destination) });
   };
 
@@ -338,12 +357,17 @@ export default function AppSidebar({
       {collapsed && historyControls}
       {settingsBody !== null ? settingsBody : <>
       <nav className="app-sidebar__nav" aria-label="Global navigation">
-        {GLOBAL_NAV_ITEMS.filter(item => item.page !== 'home' || githubConnected).map(navItem)}
+        {GLOBAL_NAV_ITEMS.filter(item => item.page !== 'home' || githubConnected).map(item => navItem(item))}
         <div className="app-sidebar__rule" />
       </nav>
       {workspace === null ? (
         <nav className="app-sidebar__nav" aria-label="Application navigation">
-          {APP_NAV_ITEMS.filter(item => item.page !== 'jira' || jiraConnected).map(navItem)}
+          {APP_NAV_ITEMS.filter(item => item.page !== 'jira' || jiraConnected).map(item => navItem(item))}
+          {googleConnected && <>
+            {row({ key: 'google', label: 'Google Workspace', icon: <GoogleMark size={16} />, active: false, expanded: googleOpen,
+              onClick: () => { saveGoogleOpen(!googleOpen); setGoogleOpen(!googleOpen); } })}
+            {googleOpen && GOOGLE_NAV_ITEMS.map(item => navItem(item, true))}
+          </>}
         </nav>
       ) : (
         <>

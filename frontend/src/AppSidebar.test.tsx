@@ -34,8 +34,9 @@ function render(page: AppPage, workspace: WorkspaceDto | null, {
   settings = false,
   githubConnected = true,
   jiraConnected = false,
+  googleConnected = false,
   workspaceTab = 'home',
-}: { settings?: boolean; githubConnected?: boolean; jiraConnected?: boolean; workspaceTab?: WorkspaceTab } = {}) {
+}: { settings?: boolean; githubConnected?: boolean; jiraConnected?: boolean; googleConnected?: boolean; workspaceTab?: WorkspaceTab } = {}) {
   return renderToStaticMarkup(
     <AppSidebar
       page={page}
@@ -51,6 +52,7 @@ function render(page: AppPage, workspace: WorkspaceDto | null, {
       onWorkspaceTab={vi.fn()}
       githubConnected={githubConnected}
       jiraConnected={jiraConnected}
+      googleConnected={googleConnected}
       settings={settings ? {
         section: 'models',
         workspaces: [WORKSPACE],
@@ -109,6 +111,14 @@ describe('app sidebar', () => {
     expect(render('workspaces', WORKSPACE, { workspaceTab: 'jira' })).toContain('aria-label="Work items" aria-current="page"');
     expect(app).not.toContain('aria-label="Jira"');
     expect(workspace).not.toContain('aria-label="Jira"');
+  });
+
+  it('lists Google Workspace and its pages only while a Google account is signed in', () => {
+    expect(navLabels(app, 'Application navigation')).not.toContain('Google Workspace');
+    const signedIn = render('gmail', null, { googleConnected: true });
+    expect(navLabels(signedIn, 'Application navigation')).toEqual(['Pull requests', 'Google Workspace', 'Gmail']);
+    expect(signedIn).toContain('aria-label="Gmail" aria-current="page"');
+    expect(signedIn).toMatch(/aria-label="Google Workspace"[^>]*aria-expanded="true"|aria-expanded="true"[^>]*aria-label="Google Workspace"/);
   });
 
   it('offers Settings from inside a workspace, not only outside one', () => {

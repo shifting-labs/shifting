@@ -23,5 +23,13 @@ export function createGoogleBridge(ipcRenderer: Pick<IpcRenderer, 'invoke'>): Go
     removeGoogleAccount: profile => ipcRenderer.invoke('google:accounts:remove', profile),
     cancelGoogleSignIn: () => ipcRenderer.invoke('google:sign-in:cancel'),
     dismissGoogleSignIn: () => ipcRenderer.invoke('google:sign-in:dismiss'),
+    searchGoogleMail: (profile, query, pageToken) => ipcRenderer.invoke('google:mail:search', profile, query, pageToken),
+    openGoogleMail: (profile, messageId) => ipcRenderer.invoke('google:mail:open', profile, messageId),
+    sendGoogleMail: (profile, mail) => ipcRenderer.invoke('google:mail:send', profile, mail),
+    archiveGoogleMail: (profile, messageId) => ipcRenderer.invoke('google:mail:archive', profile, messageId),
+    starGoogleMail: (profile, messageId, starred) => ipcRenderer.invoke('google:mail:star', profile, messageId, starred),
+    markGoogleMailUnread: (profile, messageId) => ipcRenderer.invoke('google:mail:unread', profile, messageId),
+    openGoogleAttachment: (profile, messageId, attachmentId) => ipcRenderer.invoke('google:mail:attachment:open', profile, messageId, attachmentId),
+    saveGoogleAttachment: (profile, messageId, attachmentId) => ipcRenderer.invoke('google:mail:attachment:save', profile, messageId, attachmentId),
   };
 }

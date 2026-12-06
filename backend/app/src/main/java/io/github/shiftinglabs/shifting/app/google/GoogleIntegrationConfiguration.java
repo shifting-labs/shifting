@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.google;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
+import io.github.shiftinglabs.shifting.integration.google.impl.DefaultGoogleMailbox;
 import io.github.shiftinglabs.shifting.integration.google.impl.DefaultGoogleWorkspace;
 import io.github.shiftinglabs.shifting.integration.google.impl.WorkspaceConnector;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,5 +41,12 @@ public class GoogleIntegrationConfiguration
     public DefaultGoogleWorkspace googleWorkspace(WorkspaceConnector connector, AppSettingsStore settings, ObjectMapper mapper)
     {
         return new DefaultGoogleWorkspace(connector, settings, mapper);
+    }
+
+    @Bean(destroyMethod = "close")
+    public DefaultGoogleMailbox googleMailbox(DefaultGoogleWorkspace accounts)
+    {
+        // The user's own temporary folder; attachments wait there only until they are opened, saved or forwarded.
+        return new DefaultGoogleMailbox(accounts, Path.of(System.getProperty("java.io.tmpdir"), "shifting-google-attachments"));
     }
 }

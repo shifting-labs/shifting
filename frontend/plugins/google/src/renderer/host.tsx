@@ -14,8 +14,16 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import type { GoogleBridge } from '../contracts';
 
+/** What "Ask about this" names when it opens the task composer. */
+export type GoogleSubject = { kind: 'mail' | 'event'; profile: string; id: string; title: string; detail: string };
+
 export type GoogleHost = {
   bridge: GoogleBridge;
+  /** Settings → Integrations → Google Workspace. */
+  settingsUrl: string;
+  openExternal: (url: string) => Promise<void>;
+  /** Opens the task composer with the email or event named and Google Workspace picked; absent where no task can start. */
+  askAbout?: (subject: GoogleSubject) => void;
   /** The app's confirm dialog, so a destructive step looks like every other one in Shifting. */
   ConfirmDialog: ComponentType<{
     title: string; children: ReactNode; confirmLabel: string; destructive?: boolean; busy?: boolean; onConfirm: () => void; onCancel: () => void;

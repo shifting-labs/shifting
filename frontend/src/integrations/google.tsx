@@ -11,11 +11,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { GoogleSettings as Settings, type GoogleHost } from '@shifting/google/renderer';
+import { GmailScreen as Gmail, GoogleSettings as Settings, type GoogleHost } from '@shifting/google/renderer';
 import { ConfirmDialog } from '../ConfirmDialog';
+import { settingsRoute } from '../settings/routes';
 
-const host = (): GoogleHost => ({ bridge: window.bridge, ConfirmDialog });
+const host = (): GoogleHost => ({
+  bridge: window.bridge,
+  ConfirmDialog,
+  settingsUrl: settingsRoute('google'),
+  openExternal: url => window.bridge.openExternal(url),
+});
 
 export function GoogleSettings() {
   return <Settings host={host()} />;
+}
+
+export function GmailScreen() {
+  return <Gmail host={host()} />;
 }

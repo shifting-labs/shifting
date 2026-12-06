@@ -19,6 +19,8 @@ import BrowserRail from './BrowserRail';
 import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
 import JiraScreen, { JiraTicketLayer } from './jira/JiraScreen';
+import { GmailScreen } from './integrations/google';
+import { useGoogle } from '@shifting/google/renderer';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
 import HomePage from './home/HomePage';
 import { openTarget } from './home/TodayList';
@@ -87,7 +89,7 @@ function layerKey(layer: ZoomedReference): string {
 function pageFromRoute(hash: string): AppPage {
   if (hash === '#/jira' || hash.startsWith('#/jira?')) return 'jira';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
-  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams)$/.exec(hash);
+  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
 
@@ -122,6 +124,7 @@ function AppContent() {
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('home');
   const [relatedWorkspaceId, setRelatedWorkspaceId] = useState<string | null>(null);
   const [jiraConnected, setJiraConnected] = useState(false);
+  const { status: googleStatus } = useGoogle(window.bridge);
   const [initialPr, setInitialPr] = useState<{ repo: string; number: number } | undefined>();
   const [initialWorkspacePrNumber, setInitialWorkspacePrNumber] = useState<number | null>(null);
   const [initialIssueNumber, setInitialIssueNumber] = useState<number | null>(null);
@@ -794,6 +797,7 @@ function AppContent() {
           page={page}
           githubConnected={githubConnected}
           jiraConnected={jiraConnected}
+          googleConnected={(googleStatus?.accounts.length ?? 0) > 0}
           browserRailVisible={railVisible}
           onToggleBrowserRail={() => setRailVisible(value => {
             try { localStorage.setItem('shifting.browser-rail-visible', String(!value)); } catch { /* preference is optional */ }
@@ -833,6 +837,7 @@ function AppContent() {
           <RecentPage active={page === 'recent'} onOpenRow={openRecentRow} />
           {page === 'calendar' && <CalendarPage />}
           {page === 'jira' && <JiraScreen />}
+          {page === 'gmail' && <GmailScreen />}
           {page === 'teams' && <TeamsPage />}
           {page === 'pulls' && (
             <PullsScreen
