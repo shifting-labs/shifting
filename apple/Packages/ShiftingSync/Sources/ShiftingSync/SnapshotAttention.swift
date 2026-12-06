@@ -86,10 +86,12 @@ public extension SnapshotProjection {
     public let approval: Approval?
     /// What happened and what is needed, in one sentence: the unlocked notification's text, never the locked one's.
     public let verdict: String?
+    /// When Home cleared this result, on its Mac or a phone; its notification then leaves the phone.
+    public let clearedAt: Int64?
 
     public init(id: String, kind: Kind, workspaceID: String, taskID: String, turnID: String? = nil, decisionID: String? = nil,
                 title: String, occurredAt: Int64, revision: Int64, status: Status, expiresAt: Int64, deadline: Int64? = nil, ask: Ask? = nil,
-                question: Question? = nil, approval: Approval? = nil, verdict: String? = nil) throws
+                question: Question? = nil, approval: Approval? = nil, verdict: String? = nil, clearedAt: Int64? = nil) throws
     {
       guard !workspaceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, workspaceID.utf8.count <= 256,
             !workspaceID.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains), title.utf8.count <= 256,
@@ -112,6 +114,8 @@ public extension SnapshotProjection {
       self.approval = approval
       guard verdict.map({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.utf8.count <= 400 }) ?? true else { throw PairingError.invalidData }
       self.verdict = verdict
+      guard clearedAt.map({ kind == .result && $0 >= occurredAt }) ?? true else { throw PairingError.invalidData }
+      self.clearedAt = clearedAt
       guard (kind == .decision && status == .pending) == (ask != nil), question == nil || ask == .question,
             approval == nil || ask == .approval else { throw PairingError.invalidData }
       switch kind {
@@ -133,7 +137,7 @@ public extension SnapshotProjection {
     }
 
     private enum CodingKeys: String, CodingKey {
-      case id, kind, workspaceID, taskID, turnID, decisionID, title, occurredAt, revision, status, expiresAt, deadline, ask, question, approval, verdict
+      case id, kind, workspaceID, taskID, turnID, decisionID, title, occurredAt, revision, status, expiresAt, deadline, ask, question, approval, verdict, clearedAt
     }
 
     public init(from decoder: any Decoder) throws {
@@ -145,7 +149,8 @@ public extension SnapshotProjection {
                     revision: v.decode(Int64.self, forKey: .revision), status: v.decode(Status.self, forKey: .status),
                     expiresAt: v.decode(Int64.self, forKey: .expiresAt), deadline: v.decodeIfPresent(Int64.self, forKey: .deadline),
                     ask: v.decodeIfPresent(Ask.self, forKey: .ask), question: v.decodeIfPresent(Question.self, forKey: .question),
-                    approval: v.decodeIfPresent(Approval.self, forKey: .approval), verdict: v.decodeIfPresent(String.self, forKey: .verdict))
+                    approval: v.decodeIfPresent(Approval.self, forKey: .approval), verdict: v.decodeIfPresent(String.self, forKey: .verdict),
+                    clearedAt: v.decodeIfPresent(Int64.self, forKey: .clearedAt))
     }
   }
 }

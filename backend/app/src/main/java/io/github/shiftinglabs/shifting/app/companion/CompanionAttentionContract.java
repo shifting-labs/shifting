@@ -33,12 +33,13 @@ public final class CompanionAttentionContract
      * absent
      * @param verdict the sentence the Home card shows, for the unlocked notification; a pending decision's or a result's only, left out
      * when absent
+     * @param clearedAt when Home cleared a result, on the Mac or a phone, so the phone takes its notification away; left out until then
      */
     public record Entry(String id, String kind, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,
             @JsonProperty("turnID") Optional<String> turnId, @JsonProperty("decisionID") Optional<String> decisionId, String title,
             long occurredAt, long revision, String status, long expiresAt, Optional<Long> deadline, Optional<String> ask,
             @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Question> question, @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Approval> approval,
-            @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<String> verdict) {}
+            @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<String> verdict, @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Long> clearedAt) {}
 
     /**
      * An approval as the phone's decision card shows it, with the task read's command and scope.

@@ -87,3 +87,19 @@ private func attention(kind: SnapshotProjection.Attention.Kind = .result, id: St
   #expect(throws: PairingError.invalidData) { try SnapshotProjection.Attention.Question(id: "not an id", text: "Which?", options: []) }
   #expect(throws: PairingError.invalidData) { try SnapshotProjection.Attention.Question(id: question.id, text: String(repeating: "a", count: 2049), options: []) }
 }
+
+@Test func onlyAResultCarriesWhenHomeClearedItAndItRoundTrips() throws {
+  func result(clearedAt: Int64?) throws -> SnapshotProjection.Attention {
+    try .init(id: sourceID, kind: .result, workspaceID: "workspace", taskID: taskID, turnID: sourceID, title: "Task result", occurredAt: now, revision: 0,
+              status: .available, expiresAt: now + 86_400_000, clearedAt: clearedAt)
+  }
+  let cleared = try result(clearedAt: now + 60000)
+  #expect(try JSONDecoder().decode(SnapshotProjection.Attention.self, from: JSONEncoder().encode(cleared)) == cleared)
+  #expect(try JSONDecoder().decode(SnapshotProjection.Attention.self, from: JSONEncoder().encode(attention())).clearedAt == nil)
+  #expect(throws: PairingError.invalidData) { try result(clearedAt: now - 1) }
+  #expect(throws: PairingError.invalidData) {
+    try SnapshotProjection.Attention(id: sourceID, kind: .decision, workspaceID: "workspace", taskID: taskID, turnID: sourceID, decisionID: sourceID,
+                                     title: "Task", occurredAt: now, revision: 0, status: .pending, expiresAt: now + 300_000 + 7 * 86_400_000,
+                                     deadline: now + 300_000, ask: .approval, clearedAt: now + 60000)
+  }
+}

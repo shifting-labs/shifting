@@ -1642,8 +1642,10 @@ Home at its card. **Settings → Notifications** chooses **Decisions**,
 you on the Mac: delivered work, or a finish the Assistant found needs you. An
 approval or question that was answered elsewhere, or that ran out of time,
 leaves the phone's notifications when you next open the app, or when another
-alert arrives on an unlocked phone. If notifications are off, **Assistant**
-and **Settings** show **Turn on**.
+alert arrives on an unlocked phone. So does a result you opened or cleared on
+the Mac, or dismissed on the phone's Home, and a stopped task that started
+again. Results and stopped tasks also leave after a day. If notifications are
+off, **Assistant** and **Settings** show **Turn on**.
 
 ### Sign in to GitHub or GitLab
 

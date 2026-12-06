@@ -29,6 +29,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionAttentionContract.
 import io.github.shiftinglabs.shifting.app.companion.CompanionTaskContract.Scope;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
+import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.stereotype.Service;
@@ -65,17 +66,19 @@ public class CompanionAttentionReader
     private final AgentApprovalStore approvals;
     private final WorkspaceStore workspaces;
     private final AppNoticeService notices;
+    private final HomeNotices homeNotices;
     private final CompanionHomeReader home;
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public CompanionAttentionReader(AgentAttentionStore source, AgentApprovalStore approvals, WorkspaceStore workspaces, AppNoticeService notices, CompanionHomeReader home,
-            ObjectMapper mapper, Clock clock)
+    public CompanionAttentionReader(AgentAttentionStore source, AgentApprovalStore approvals, WorkspaceStore workspaces, AppNoticeService notices, HomeNotices homeNotices,
+            CompanionHomeReader home, ObjectMapper mapper, Clock clock)
     {
         this.source = requireNonNull(source, "source is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.notices = requireNonNull(notices, "notices is null");
+        this.homeNotices = requireNonNull(homeNotices, "homeNotices is null");
         this.home = requireNonNull(home, "home is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -91,11 +94,13 @@ public class CompanionAttentionReader
         // ponytail: reads these tasks' notices on every snapshot; key the set by WriteVersion if snapshots are read often.
         Map<String, AppNotice> reaching = results.isEmpty() ? ImmutableMap.of() : notices.taskAlerts(results.stream().map(AgentAttention::taskId).distinct().toList())
                 .stream().filter(AppNoticeService::reaches).collect(toImmutableMap(AppNotice::taskId, notice -> notice, (first, second) -> first));
+        Map<String, Instant> cleared = homeNotices.clearedAt(reaching.values());
         Map<String, ProviderApprovalRequest> cards = decisions.isEmpty() ? ImmutableMap.of() : approvals.listPending().stream()
                 .collect(toImmutableMap(approval -> approval.request().id().toString(), approval -> approval.request().providerRequest()));
         List<Entry> ordered = Stream.concat(decisions.stream(), results.stream().filter(row -> reaching.containsKey(row.taskId().toString())))
                 .filter(row -> scope.contains(row.workspaceId()) && CompanionSnapshotService.identity(row.workspaceId()))
-                .map(row -> entry(row, now, Optional.ofNullable(cards.get(row.id())), verdict(row, now, reaching))).filter(row -> row.expiresAt() > now.toEpochMilli())
+                .map(row -> entry(row, now, Optional.ofNullable(cards.get(row.id())), verdict(row, now, reaching), cleared(row, reaching, cleared)))
+                .filter(row -> row.expiresAt() > now.toEpochMilli())
                 .sorted(comparingInt((Entry row) -> row.status().equals("pending") ? 0 : 1)
                         .thenComparing(comparing(Entry::occurredAt, reverseOrder())).thenComparing(Entry::kind).thenComparing(Entry::id)).toList();
         List<Entry> selected = new ArrayList<>();
@@ -168,7 +173,14 @@ public class CompanionAttentionReader
         }
     }
 
-    private static Entry entry(AgentAttention row, Instant now, Optional<ProviderApprovalRequest> source, Optional<String> verdict)
+    /** When Home cleared a result's task, on the Mac or a phone; a result that came after the clear was not seen by it. */
+    private static Optional<Instant> cleared(AgentAttention row, Map<String, AppNotice> reaching, Map<String, Instant> cleared)
+    {
+        return Optional.ofNullable(reaching.get(row.taskId().toString())).filter(notice -> row.kind() == AgentAttention.Kind.RESULT).map(notice -> cleared.get(notice.id()))
+                .filter(at -> !row.occurredAt().isAfter(at));
+    }
+
+    private static Entry entry(AgentAttention row, Instant now, Optional<ProviderApprovalRequest> source, Optional<String> verdict, Optional<Instant> cleared)
     {
         String title = CompanionReadBounds.text(row.title(), 256);
         if (row.kind() == AgentAttention.Kind.RESULT) {
@@ -177,7 +189,7 @@ public class CompanionAttentionReader
             long revision = row.turnId().isPresent() ? 0 : row.terminalAt().orElseThrow().toEpochMilli();
             return new Entry(row.id(), "result", row.workspaceId(), row.taskId().toString(), row.turnId().map(Object::toString), Optional.empty(),
                     title, row.occurredAt().toEpochMilli(), revision, "available", expires.toEpochMilli(), Optional.empty(), Optional.empty(), Optional.empty(),
-                    Optional.empty(), verdict);
+                    Optional.empty(), verdict, cleared.map(Instant::toEpochMilli));
         }
         Instant deadline = row.occurredAt().plus(AgentApprovalHandler.WAIT);
         String status = row.outcome().map(value -> switch (value) {
@@ -194,6 +206,6 @@ public class CompanionAttentionReader
         return new Entry(row.id(), "decision", row.workspaceId(), row.taskId().toString(), row.turnId().map(Object::toString), Optional.of(row.id()),
                 title, row.occurredAt().toEpochMilli(), revision, status, expires, Optional.of(deadline.toEpochMilli()),
                 Optional.of(asks ? "question" : "approval").filter(ignored -> pending), card.filter(ignored -> asks).flatMap(value -> question(value.detail())),
-                card.filter(ignored -> !asks).flatMap(CompanionAttentionReader::approval), verdict.filter(ignored -> pending));
+                card.filter(ignored -> !asks).flatMap(CompanionAttentionReader::approval), verdict.filter(ignored -> pending), Optional.empty());
     }
 }

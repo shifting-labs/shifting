@@ -16,7 +16,7 @@ import UserNotifications
 
 /// Turns "Mac · kind" into "Mac · kind" over the verdict, when the phone is unlocked: the verdict comes from the Mac's signed
 /// status in the private iCloud zone, checked against the Mac's key. A locked phone can't open the keys, so its notification
-/// stays as the push sent it. Either way, before handing it over, it clears the decisions already handled.
+/// stays as the push sent it. Either way, before handing it over, it clears the alerts already handled.
 final class NotificationService: UNNotificationServiceExtension {
   private var content: UNMutableNotificationContent?
   private var deliver: ((UNNotificationContent) -> Void)?

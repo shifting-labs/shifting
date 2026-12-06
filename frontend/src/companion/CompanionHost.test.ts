@@ -720,6 +720,19 @@ it('attention snapshot carries the Home verdict only on a pending decision or a 
   }
 });
 
+it('attention snapshot carries when Home cleared a result, and only on a result', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const result = { id, kind: 'result', workspaceID: 'workspace', taskID: '22222222-2222-4222-8222-222222222222', turnID: id, decisionID: null,
+    title: 'Result ready', occurredAt: 1000, revision: 0, status: 'available', expiresAt: 900000000, deadline: null, ask: null, clearedAt: 5000 };
+  const snapshot = { version: 1, tasks: [], truncated: false, attention: [result], attentionTruncated: false };
+  expect((taskSnapshot(snapshot) as { attention: object[] }).attention[0]).toHaveProperty('clearedAt', 5000);
+  expect((taskSnapshot({ ...snapshot, attention: [{ ...result, clearedAt: undefined }] }) as { attention: object[] }).attention[0]).not.toHaveProperty('clearedAt');
+  const decision = { ...result, kind: 'decision', decisionID: id, status: 'pending', deadline: 301000, expiresAt: 301000 + 7 * 86400000, ask: 'approval' };
+  for (const invalid of [{ ...result, clearedAt: 999 }, { ...result, clearedAt: '5000' }, decision]) {
+    expect(() => taskSnapshot({ ...snapshot, attention: [invalid] })).toThrow();
+  }
+});
+
 it('attention snapshot carries a lone pending question only on a question decision', () => {
   const id = '11111111-1111-4111-8111-111111111111';
   const taskID = '22222222-2222-4222-8222-222222222222';

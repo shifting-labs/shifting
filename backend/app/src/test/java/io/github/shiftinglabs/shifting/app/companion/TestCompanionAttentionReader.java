@@ -34,6 +34,8 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionAttentionContract.
 import io.github.shiftinglabs.shifting.app.companion.CompanionAttentionContract.Index;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
+import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
+import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.Test;
@@ -72,6 +74,7 @@ class TestCompanionAttentionReader
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
     private final AppNoticeService notices = mock(AppNoticeService.class);
     private final CompanionHomeReader home = mock(CompanionHomeReader.class);
+    private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
 
     @Test
     void usesOnlyWatchedSourceScopeAndAuthoritativeDecisionTimes()
@@ -101,6 +104,22 @@ class TestCompanionAttentionReader
         assertThat(row.revision()).isZero();
         assertThat(row.expiresAt()).isEqualTo(Instant.parse("2026-10-01T00:00:00Z").toEpochMilli());
         assertThat(reader().current().entries()).hasSize(1);
+    }
+
+    @Test
+    void marksAResultClearedFromHomeWithTheClearsTime()
+    {
+        AgentAttention seen = result("Seen", Optional.empty());
+        AgentAttention open = result("Open", Optional.empty());
+        AgentAttention later = new AgentAttention(seen.taskId().toString(), AgentAttention.Kind.RESULT, "watched", seen.taskId(), Optional.empty(), "Later",
+                NOW.minusSeconds(30), Optional.of(NOW.minusSeconds(30)), Optional.empty(), Optional.empty());
+        when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of());
+        when(source.results(any(), any(), eq(201))).thenReturn(ImmutableList.of(seen, open, later));
+        CompanionAttentionReader reader = reader();
+        // Cleared a minute ago, on the Mac or a phone: the results it saw carry that time, and one that came after it stays open.
+        new HomeNotices(notices, settings, Clock.fixed(NOW.minusSeconds(60), ZoneOffset.UTC)).clear("finished:" + seen.taskId(), Optional.empty());
+        assertThat(reader.current().entries()).extracting(Entry::title, Entry::clearedAt)
+                .containsExactlyInAnyOrder(tuple("Seen", Optional.of(NOW.minusSeconds(60).toEpochMilli())), tuple("Open", Optional.empty()), tuple("Later", Optional.empty()));
     }
 
     @Test
@@ -260,7 +279,8 @@ class TestCompanionAttentionReader
                 Optional.empty(), "Done", "owner/repo", "claude", Optional.empty(), NOW, Optional.empty())
                 .delivered(deliveries.getOrDefault(task, AssistantReport.Delivery.ANNOUNCE), "The turn delivered its work.")).collect(toImmutableList()))
                 .when(notices).taskAlerts(any());
-        return new CompanionAttentionReader(source, approvals, workspaces, notices, home, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new CompanionAttentionReader(source, approvals, workspaces, notices, new HomeNotices(notices, settings, Clock.fixed(NOW, ZoneOffset.UTC)), home, MAPPER,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static AgentAttention decision(Optional<Instant> resolvedAt, Optional<ApprovalOutcome> outcome, Instant requestedAt)

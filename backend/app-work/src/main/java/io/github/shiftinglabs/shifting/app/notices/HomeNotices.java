@@ -21,11 +21,15 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -78,6 +82,18 @@ public class HomeNotices
     public Set<String> cleared()
     {
         return settings.keys(CLEARED).stream().map(key -> key.substring(CLEARED.length())).collect(toImmutableSet());
+    }
+
+    /** When Home cleared each of these notices, on the Mac or a phone, by notice id, as `listed` reads the marks; one not cleared is left out. */
+    public Map<String, Instant> clearedAt(Collection<AppNotice> shown)
+    {
+        Set<String> marks = cleared();
+        Map<String, Instant> times = new HashMap<>();
+        for (AppNotice notice : shown) {
+            Stream.of(notice.id(), PASSIVE + notice.id()).filter(mark -> marks.contains(mark) && (!mark.startsWith(PASSIVE) || !interrupts(notice))).findFirst()
+                    .ifPresent(mark -> times.put(notice.id(), Instant.ofEpochMilli(at(CLEARED + mark))));
+        }
+        return times;
     }
 
     /** Clears a notice, or a card no notice carries, from Home; `card` names the phone's card for it, so its Undo finds it. */

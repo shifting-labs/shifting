@@ -142,20 +142,39 @@ public enum PhoneAlerts {
     }
   }
 
-  /// The shown decisions that are handled, by identifier: their own Mac's status lists them as no longer pending, or they were shown
-  /// longer ago than any decision waits, plus a minute for the trip and the two clocks. Missing from a status proves nothing, since a
-  /// status can be old or cut short, so only this phone's clock times an alert out. Results and stops stay.
+  /// The shown alerts that are handled, by identifier:
+  /// - a decision once its own Mac's status lists it as no longer pending, or once it was shown longer ago than any decision waits,
+  ///   plus a minute for the trip and the two clocks;
+  /// - a result once its own Mac's status lists it cleared from Home, there or on a phone;
+  /// - a stop once its own Mac's status lists that task started again;
+  /// - a result or a stop once it was shown a day ago.
+  /// Missing from a status proves nothing, since a status can be old or cut short, so only this phone's clock times an alert out.
   public static func handled(_ shown: [Shown], statuses: [MacSnapshot], now: Int64) -> [String] {
     let settled = Set(statuses.flatMap { status in
-      status.snapshot.attention.filter { $0.kind == .decision && $0.status != .pending }.map { "\(status.macID)/\($0.id)" }
+      status.snapshot.attention.compactMap { item -> String? in
+        switch item.kind {
+        case .decision: item.status == .pending ? nil : "\(status.macID)/\(item.id)"
+        case .result: item.clearedAt == nil ? nil : "\(status.macID)/result-\(item.id)"
+        }
+      }
     })
+    let started = Dictionary(statuses.flatMap { status in status.snapshot.tasks.map { ("\(status.macID)/\($0.id.lowercased())", $0.startedAt) } },
+                             uniquingKeysWith: max)
+    let day: Int64 = 86_400_000
     return shown.filter { alert in
-      !alert.alertID.hasPrefix("result-") && !alert.alertID.hasPrefix("stopped-")
-        && (settled.contains("\(alert.macID)/\(alert.alertID.lowercased())") || now - alert.shownAt > SnapshotProjection.Attention.decisionWait + 60000)
+      let id = alert.alertID.lowercased()
+      let age = now - alert.shownAt
+      if id.hasPrefix("stopped-") {
+        // Named for the task and its run's start, so a later start is a new run.
+        let run = id.dropFirst("stopped-".count)
+        guard let dash = run.lastIndex(of: "-"), let start = Int64(run[run.index(after: dash)...]) else { return age > day }
+        return age > day || started["\(alert.macID)/\(run[..<dash])"].map { $0 > start } ?? false
+      }
+      return settled.contains("\(alert.macID)/\(id)") || age > (id.hasPrefix("result-") ? day : SnapshotProjection.Attention.decisionWait + 60000)
     }.map(\.identifier)
   }
 
-  /// Takes the handled decisions off this phone. Only this app may remove what iOS already shows, so the app and its notification
+  /// Takes the handled alerts off this phone. Only this app may remove what iOS already shows, so the app and its notification
   /// extension call this whenever they hold their Macs' status.
   public static func clearHandled(statuses: [MacSnapshot], now: Date = .now) async {
     let center = UNUserNotificationCenter.current()

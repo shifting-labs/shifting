@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.notices;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
@@ -47,8 +48,11 @@ class TestHomeNotices
 
         home.clear(quiet.id(), Optional.empty());
         assertThat(home.listed()).isEmpty();
-        when(notices.alerts()).thenReturn(ImmutableList.of(quiet.delivered(AssistantReport.Delivery.INTERRUPT, "It asks you.")));
+        assertThat(home.clearedAt(ImmutableList.of(quiet))).isEqualTo(ImmutableMap.of("question:1", NOW));
+        AppNotice interrupting = quiet.delivered(AssistantReport.Delivery.INTERRUPT, "It asks you.");
+        when(notices.alerts()).thenReturn(ImmutableList.of(interrupting));
         assertThat(home.listed()).extracting(AppNotice::id).containsExactly("question:1");
+        assertThat(home.clearedAt(ImmutableList.of(interrupting))).isEmpty();
 
         // A mark outlives its week only while its notice is listed.
         settings.put(HomeNotices.CLEARED + "finished:gone", Long.toString(NOW.minus(Duration.ofDays(9)).toEpochMilli()));

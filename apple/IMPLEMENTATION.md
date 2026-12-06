@@ -607,8 +607,11 @@ maximum cannot be guaranteed. The 750 MB admission cap supplies headroom.
   The app does this with each status it shows. The notification extension does
   it when a new alert arrives, by age alone while the phone is locked. A missing
   or cut-short status removes nothing.
+- [x] Remove a result's notification once its own Mac's status shows it cleared
+  from Home, on that Mac or a phone (`clearedAt`), and a stop's once that task
+  started again; both after a day.
 - [ ] Verify on a signed iPhone that the extension may remove notifications, and
-  how soon an answered decision leaves a closed phone.
+  how soon an answered decision or a cleared result leaves a closed phone.
 - [ ] Verify signed APNs delivery, cold/locked iPhone refresh, and actual Mac
   sleep/wake behavior; local subscription and lifecycle checks are insufficient.
 - [ ] Test foreground/background transitions, Mac sleep/wake, network loss,

@@ -29,9 +29,9 @@ private func decision(_ id: String = UUID().uuidString.lowercased(), at occurred
                                           ask: status == .pending ? ask : nil)
 }
 
-private func result(_ id: String = UUID().uuidString.lowercased()) throws -> SnapshotProjection.Attention {
+private func result(_ id: String = UUID().uuidString.lowercased(), clearedAt: Int64? = nil) throws -> SnapshotProjection.Attention {
   try SnapshotProjection.Attention(id: id, kind: .result, workspaceID: "workspace", taskID: id, title: "Done", occurredAt: now - 5000,
-                                   revision: now - 5000, status: .available, expiresAt: now + 86_400_000)
+                                   revision: now - 5000, status: .available, expiresAt: now + 86_400_000, clearedAt: clearedAt)
 }
 
 private func run(_ status: SnapshotProjection.Task.Status, startedAt: Int64 = now - 60000) throws -> SnapshotProjection.Task {
@@ -115,6 +115,30 @@ private func run(_ status: SnapshotProjection.Task.Status, startedAt: Int64 = no
   #expect(PhoneAlerts.handled(alerts, statuses: [status], now: now)
     == settled.map { shown($0.id).identifier } + [shown(settled[0].id.uppercased()).identifier, shown(unlisted, at: timedOut).identifier])
   #expect(PhoneAlerts.handled(alerts, statuses: [], now: now) == [shown(unlisted, at: timedOut).identifier])
+}
+
+@Test func clearedResultsAndRerunStopsLeaveThePhoneByTheirOwnMacsStatusOrAfterADay() throws {
+  let studio = UUID()
+  let travel = UUID()
+  let seen = try result(clearedAt: now - 1000)
+  let open = try result()
+  let status = try MacSnapshot(source: SourceRevision(epoch: UUID(), revision: 0), macID: studio, accountScope: String(repeating: "a", count: 64),
+                               macName: "Studio Mac", publishedAt: now - 500, expiresAt: now - 500 + 30 * 86_400_000,
+                               snapshot: SnapshotProjection(tasks: [run(.running, startedAt: now - 1000)], truncated: false, attention: [seen, open]))
+  let dayOld = now - 86_400_001
+  func shown(_ id: String, mac: UUID = studio, at time: Int64 = now - 1000) -> PhoneAlerts.Shown {
+    PhoneAlerts.Shown(identifier: "\(mac)/\(id)/\(time)", macID: mac, alertID: id, shownAt: time)
+  }
+  let earlierRun = "stopped-\(task)-\(now - 60000)"
+  let unlisted = "stopped-\(UUID().uuidString.lowercased())-\(now - 60000)"
+  let alerts = [
+    shown("result-\(seen.id)"), shown("result-\(open.id)"), shown("result-\(seen.id)", mac: travel), shown("result-\(open.id)", at: dayOld),
+    shown(earlierRun), shown("stopped-\(task)-\(now - 1000)"), shown(unlisted), shown(unlisted, at: dayOld), shown("stopped-unnamed", at: dayOld),
+  ]
+  let aged = [shown("result-\(open.id)", at: dayOld), shown(unlisted, at: dayOld), shown("stopped-unnamed", at: dayOld)].map(\.identifier)
+  // A result its own Mac lists as cleared leaves, and a stop whose task started again; the rest only after a day.
+  #expect(Set(PhoneAlerts.handled(alerts, statuses: [status], now: now)) == Set([shown("result-\(seen.id)").identifier, shown(earlierRun).identifier] + aged))
+  #expect(PhoneAlerts.handled(alerts, statuses: [], now: now) == aged)
 }
 
 @Test func enabledKindsStartWithDecisionsAndResults() throws {
