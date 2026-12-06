@@ -13,7 +13,6 @@
  */
 package io.github.shiftinglabs.shifting.app.process.impl;
 
-import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.process.ManagedProcess;
 import io.github.shiftinglabs.shifting.app.process.ProcessExit;
 import io.github.shiftinglabs.shifting.app.process.ProcessIdentity;
@@ -23,17 +22,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -44,7 +38,6 @@ import static io.github.shiftinglabs.shifting.app.process.impl.DefaultProcessSup
 import static io.github.shiftinglabs.shifting.app.process.impl.DefaultProcessSupervisor.sleep;
 import static io.github.shiftinglabs.shifting.app.process.impl.DefaultProcessSupervisor.terminateIdentities;
 import static io.github.shiftinglabs.shifting.app.process.impl.DefaultProcessSupervisor.terminateSession;
-import static java.util.Objects.requireNonNull;
 
 /** A payload started through {@link DefaultProcessSupervisor}'s gated launcher, owned until its session is verified stopped. */
 final class DefaultManagedProcess
@@ -65,12 +58,9 @@ final class DefaultManagedProcess
     private final ProcessOutputPump outputPump;
     // Monotonic: a wall-clock step back would make the duration negative, and the exit could never be recorded.
     private final long startedNanos = System.nanoTime();
-    private final Object inputLock = new Object();
     private final Object terminationLock = new Object();
     private final Object markerLock = new Object();
-    private final ExecutorService inputExecutor;
     private final CompletableFuture<ProcessExit> exit = new CompletableFuture<>();
-    private final AtomicBoolean inputClosed = new AtomicBoolean();
     private final AtomicBoolean terminating = new AtomicBoolean();
     private final AtomicBoolean verifiedStopped = new AtomicBoolean();
     private final AtomicBoolean observingDescendants = new AtomicBoolean(true);
@@ -94,7 +84,6 @@ final class DefaultManagedProcess
         this.payloadPid = payloadPid;
         this.processSession = processSession;
         this.spec = spec;
-        this.inputExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("shifting-process-stdin-" + payloadPid).factory());
         this.outputPump = new ProcessOutputPump(marker.launchId(), launcher, payloadPid, spec, output, this::cancel);
         this.descendantObserver = Thread.ofVirtual()
                 .name("shifting-process-descendants-" + payloadPid)
@@ -140,45 +129,6 @@ final class DefaultManagedProcess
     }
 
     @Override
-    public CompletionStage<Void> write(ByteBuffer bytes)
-    {
-        requireNonNull(bytes, "bytes is null");
-        byte[] copy = new byte[bytes.remaining()];
-        bytes.duplicate().get(copy);
-        return CompletableFuture.runAsync(() -> {
-            synchronized (inputLock) {
-                if (inputClosed.get() || terminating.get() || marker.workFinished() || !launcher.isAlive()) {
-                    throw new AgentUnavailableException("Process input is closed");
-                }
-                try {
-                    OutputStream input = launcher.getOutputStream();
-                    input.write(copy);
-                    input.flush();
-                }
-                catch (IOException e) {
-                    throw new CompletionException(new AgentUnavailableException("Unable to write process input", e));
-                }
-            }
-        }, inputExecutor);
-    }
-
-    @Override
-    public void closeInput()
-    {
-        if (!inputClosed.compareAndSet(false, true)) {
-            return;
-        }
-        synchronized (inputLock) {
-            try {
-                launcher.getOutputStream().close();
-            }
-            catch (IOException ignored) {
-                // Closing an already-exited process is complete for the caller.
-            }
-        }
-    }
-
-    @Override
     public CompletionStage<ProcessExit> exit()
     {
         return exit;
@@ -214,30 +164,6 @@ final class DefaultManagedProcess
             }
         });
         return verification;
-    }
-
-    @Override
-    public CompletionStage<ProcessExit.TreeTermination> stopAfterWorkFinished()
-    {
-        // Serializing with input prevents a queued provider request from following the proof.
-        // Publish it in memory only after fsync; a failed receipt must leave the strict path.
-        synchronized (inputLock) {
-            synchronized (markerLock) {
-                if (!marker.workFinished()) {
-                    LaunchMarker finished = marker.toBuilder().workFinished(true).build();
-                    store.write(finished);
-                    marker = finished;
-                }
-            }
-        }
-        return stopAndVerify();
-    }
-
-    @Override
-    public void close()
-    {
-        cancel();
-        closeInput();
     }
 
     private void observeDescendants()
@@ -353,8 +279,6 @@ final class DefaultManagedProcess
         outputPump.drained().whenComplete((ignored, failure) -> {
             outputPump.awaitDispatch();
             closeInput();
-            // Queued writes must run their closed-input guard so their completion stages settle.
-            inputExecutor.shutdown();
             exit.complete(record(new ProcessExit(
                     launcher.exitValue(),
                     reason.get(),
@@ -394,13 +318,24 @@ final class DefaultManagedProcess
             return ProcessExit.TreeTermination.UNVERIFIABLE;
         }
         Optional<List<ProcessIdentity>> descendants = marker.descendants();
-        if ((!marker.workFinished() && marker.descendantTrackingIncomplete())
+        if (marker.descendantTrackingIncomplete()
                 || descendants.isEmpty()
                 || !await(() -> descendants.orElseThrow().stream().allMatch(identity -> identity.liveness() == ProcessIdentity.Liveness.GONE), TREE_VERIFICATION_TIMEOUT, 50)) {
             return ProcessExit.TreeTermination.UNVERIFIABLE;
         }
         verifiedStopped.set(true);
         return ProcessExit.TreeTermination.VERIFIED_STOPPED;
+    }
+
+    /** Closes the stdin pipe that carried the gate's release line. */
+    private void closeInput()
+    {
+        try {
+            launcher.getOutputStream().close();
+        }
+        catch (IOException ignored) {
+            // Closing an already-exited process is complete for the caller.
+        }
     }
 
     private boolean sessionEmpty()
@@ -423,7 +358,6 @@ final class DefaultManagedProcess
             if (verifiedStopped.get()) {
                 return ProcessExit.TreeTermination.VERIFIED_STOPPED;
             }
-            // A blocked stdin write owns inputLock; stop the readers before closing their pipe.
             sampleSession();
             terminateSession(sessionMembers, processSession, spec.cancellationGrace());
             launcher.descendants().forEach(ProcessHandle::destroyForcibly);

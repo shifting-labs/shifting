@@ -55,6 +55,7 @@ record LaunchMarker(
         Optional<Long> processSession,
         Map<Long, String> descendantStartTokens,
         boolean descendantTrackingIncomplete,
+        // No launch sets this; recovery still honors receipts that released versions wrote.
         boolean workFinished,
         Optional<Integer> exitCode,
         Optional<ProcessExit.Reason> exitReason,

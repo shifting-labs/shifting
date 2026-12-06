@@ -13,14 +13,12 @@
  */
 package io.github.shiftinglabs.shifting.app.process;
 
-import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 /** Controls one supervised child process without exposing raw process streams. */
 public interface ManagedProcess
-        extends AutoCloseable
 {
     /**
      * Returns the opaque launch identifier used for durable acknowledgement.
@@ -50,17 +48,6 @@ public interface ManagedProcess
     Optional<List<ProcessIdentity>> observedDescendants();
 
     /**
-     * Writes bytes to standard input in call order.
-     *
-     * @param bytes bytes to copy and write
-     * @return stage completed when the bytes are flushed or the write fails
-     */
-    CompletionStage<Void> write(ByteBuffer bytes);
-
-    /** Closes standard input without terminating the child. */
-    void closeInput();
-
-    /**
      * Returns the terminal process result after output has been drained and runtime cleanup
      * has been checked.
      *
@@ -84,20 +71,4 @@ public interface ManagedProcess
      * @return completion with current runtime-stop verification
      */
     CompletionStage<ProcessExit.TreeTermination> stopAndVerify();
-
-    /**
-     * Records provider-confirmed completion of this launch's work, then stops its runtime.
-     *
-     * <p>The caller must have reconciled the current turn, its recursive children, and its tools
-     * under the provider's lifecycle contract, and must deliver no further input. Implementations
-     * may use that durable fact to resolve gaps in process observation; they must still stop the
-     * runtime and every process identity they recorded. This is not operating-system containment.
-     *
-     * @return completion with current runtime-stop verification
-     */
-    CompletionStage<ProcessExit.TreeTermination> stopAfterWorkFinished();
-
-    /** Releases streams and cancels the process when it is still running. */
-    @Override
-    void close();
 }

@@ -37,6 +37,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
@@ -83,19 +84,16 @@ class TestDefaultProcessSupervisor
     }
 
     @Test
-    void writesStdinAndKeepsStdoutAndStderrSeparate()
+    void keepsStdoutAndStderrSeparate()
             throws Exception
     {
         Map<ProcessStream, StringBuilder> output = new EnumMap<>(ProcessStream.class);
         output.put(ProcessStream.STDOUT, new StringBuilder());
         output.put(ProcessStream.STDERR, new StringBuilder());
         ManagedProcess process = supervisor
-                .prepare(spec("read value; printf 'out:%s' \"$value\"; printf 'err:%s' \"$value\" >&2"))
+                .prepare(spec("printf 'out:%s' hello; printf 'err:%s' hello >&2"))
                 .start((stream, bytes) -> output.get(stream).append(StandardCharsets.UTF_8.decode(bytes)));
 
-        process.write(ByteBuffer.wrap("hello\n".getBytes(StandardCharsets.UTF_8)))
-                .toCompletableFuture()
-                .get(5, TimeUnit.SECONDS);
         ProcessExit exit = process.exit().toCompletableFuture().get(10, TimeUnit.SECONDS);
 
         assertThat(exit.exitCode()).isZero();
@@ -269,7 +267,7 @@ class TestDefaultProcessSupervisor
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void cancelsAProtocolProducerWhileStdinAndStdoutAreBlocked(boolean verifyStop)
+    void cancelsAProtocolProducerWhileStdoutIsBlocked(boolean verifyStop)
             throws Exception
     {
         CountDownLatch enteredSink = new CountDownLatch(1);
@@ -295,9 +293,6 @@ class TestDefaultProcessSupervisor
         });
         try {
             assertThat(enteredSink.await(5, TimeUnit.SECONDS)).isTrue();
-            CompletableFuture<Void> blockedInput = process.write(ByteBuffer.wrap(new byte[1024 * 1024])).toCompletableFuture();
-            CompletableFuture<Void> queuedInput = process.write(ByteBuffer.wrap(new byte[] {1})).toCompletableFuture();
-            assertThatThrownBy(() -> blockedInput.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             if (verifyStop) {
                 assertThat(process.stopAndVerify().toCompletableFuture().get(5, TimeUnit.SECONDS)).isEqualTo(ProcessExit.TreeTermination.VERIFIED_STOPPED);
             }
@@ -305,11 +300,9 @@ class TestDefaultProcessSupervisor
                 CompletableFuture.runAsync(process::cancel, Thread::startVirtualThread).get(2, TimeUnit.SECONDS);
                 assertThat(awaitDead(process.pid(), Duration.ofSeconds(5))).isTrue();
             }
-            assertThatThrownBy(() -> blockedInput.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(AgentUnavailableException.class);
-            assertThatThrownBy(() -> queuedInput.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(AgentUnavailableException.class);
         }
         finally {
-            // Keep the regression bounded even if cancellation waits on the blocked stdin writer.
+            // Keep the regression bounded even if cancellation waits on the blocked consumer.
             ProcessHandle.of(process.pid()).ifPresent(handle -> {
                 handle.descendants().forEach(ProcessHandle::destroyForcibly);
                 handle.destroyForcibly();
@@ -317,41 +310,6 @@ class TestDefaultProcessSupervisor
             releaseSink.countDown();
         }
         assertThat(process.exit().toCompletableFuture().get(10, TimeUnit.SECONDS).reason()).isEqualTo(ProcessExit.Reason.CANCELLED);
-    }
-
-    @Test
-    void completesQueuedWritesWhenTheProcessExitsDuringAnInputCallback()
-            throws Exception
-    {
-        CountDownLatch completingInput = new CountDownLatch(1);
-        CountDownLatch releaseInput = new CountDownLatch(1);
-        ManagedProcess process = supervisor.prepare(spec("exec sleep 20")).start((stream, bytes) -> {});
-        try {
-            CompletableFuture<Void> blockedInput = process.write(ByteBuffer.wrap(new byte[1024 * 1024])).toCompletableFuture();
-            blockedInput.whenComplete((ignored, failure) -> {
-                completingInput.countDown();
-                try {
-                    releaseInput.await();
-                }
-                catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            });
-            CompletableFuture<Void> queuedInput = process.write(ByteBuffer.wrap(new byte[] {1})).toCompletableFuture();
-            assertThatThrownBy(() -> blockedInput.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-
-            process.cancel();
-            assertThat(completingInput.await(5, TimeUnit.SECONDS)).isTrue();
-            assertThat(process.exit().toCompletableFuture().get(10, TimeUnit.SECONDS).reason()).isEqualTo(ProcessExit.Reason.CANCELLED);
-            releaseInput.countDown();
-
-            assertThatThrownBy(() -> blockedInput.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(AgentUnavailableException.class);
-            assertThatThrownBy(() -> queuedInput.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(AgentUnavailableException.class);
-        }
-        finally {
-            releaseInput.countDown();
-            process.close();
-        }
     }
 
     @Test
@@ -396,16 +354,13 @@ class TestDefaultProcessSupervisor
             throws Exception
     {
         ProcessSpec spec = new ProcessSpec(
-                PROBE, ImmutableList.of("/bin/sh", "-c", "read input"), worktree, ImmutableMap.of(), OptionalInt.empty(), 64,
+                PROBE, ImmutableList.of("/bin/sh", "-c", "sleep 1"), worktree, ImmutableMap.of(), OptionalInt.empty(), 64,
                 Duration.ZERO, Duration.ofMillis(100));
         ManagedProcess process = supervisor.prepare(spec).start((stream, bytes) -> {});
         try {
             assertThatThrownBy(() -> process.exit().toCompletableFuture().get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             if (cancel) {
                 process.cancel();
-            }
-            else {
-                process.write(StandardCharsets.UTF_8.encode("done\n")).toCompletableFuture().get(5, TimeUnit.SECONDS);
             }
             ProcessExit exit = process.exit().toCompletableFuture().get(15, TimeUnit.SECONDS);
             assertThat(exit.reason()).isEqualTo(cancel ? ProcessExit.Reason.CANCELLED : ProcessExit.Reason.EXITED);
@@ -469,13 +424,14 @@ class TestDefaultProcessSupervisor
     {
         StringBuilder stdout = new StringBuilder();
         CountDownLatch reported = new CountDownLatch(1);
+        Path release = fifo("release");
         ManagedProcess process = supervisor
-                .prepare(spec("/bin/bash -c 'set -m; sleep 45 >/dev/null 2>&1 & printf \"%s\\n\" \"$!\"; read value'"))
+                .prepare(spec("/bin/bash -c 'set -m; sleep 45 >/dev/null 2>&1 & printf \"%s\\n\" \"$!\"; read value < release'"))
                 .start(firstStdoutLine(stdout, reported));
         assertThat(reported.await(5, TimeUnit.SECONDS)).isTrue();
         long descendantPid = Long.parseLong(stdout.toString().trim());
         awaitRecordedDescendant(process, descendantPid);
-        process.write(ByteBuffer.wrap("exit\n".getBytes(StandardCharsets.UTF_8))).toCompletableFuture().get(5, TimeUnit.SECONDS);
+        signal(release);
 
         ProcessExit exit = process.exit().toCompletableFuture().get(15, TimeUnit.SECONDS);
 
@@ -528,14 +484,14 @@ class TestDefaultProcessSupervisor
     }
 
     @Test
-    void failedSessionInspectionNeverVerifiesCleanupEvenAfterWorkFinished()
+    void failedSessionInspectionNeverVerifiesCleanup()
             throws Exception
     {
         DefaultProcessSupervisor unavailable = new DefaultProcessSupervisor(launches, intents, Optional.empty(), ignored -> Optional.empty());
         ManagedProcess process = unavailable.prepare(spec("exit 0")).start((stream, bytes) -> {});
         assertThat(process.exit().toCompletableFuture().get(15, TimeUnit.SECONDS).treeTermination())
                 .isEqualTo(ProcessExit.TreeTermination.UNVERIFIABLE);
-        assertThat(process.stopAfterWorkFinished().toCompletableFuture().get(15, TimeUnit.SECONDS))
+        assertThat(process.stopAndVerify().toCompletableFuture().get(15, TimeUnit.SECONDS))
                 .isEqualTo(ProcessExit.TreeTermination.UNVERIFIABLE);
         assertThat(new DefaultProcessSupervisor(launches, intents, Optional.empty(), ignored -> Optional.empty())
                 .recoverOwnedProcess(process.launchId()).outcome())
@@ -638,8 +594,10 @@ class TestDefaultProcessSupervisor
         AtomicLong service = new AtomicLong();
         AtomicLong run = new AtomicLong();
         StringBuilder output = new StringBuilder();
+        Path begin = fifo("begin");
+        Path finish = fifo("finish");
         ManagedProcess process = supervisor.prepare(spec(new ProcessOwner(LaunchOwnerKind.IDE, "test-task"),
-                "sleep 30 & printf 'service:%s\\n' \"$!\"; read begin; sleep 30 & job=$!; printf 'run:%s\\n' \"$job\"; read finish; kill \"$job\"; wait \"$job\"; read close"))
+                "sleep 30 & printf 'service:%s\\n' \"$!\"; read value < begin; sleep 30 & job=$!; printf 'run:%s\\n' \"$job\"; read value < finish; kill \"$job\"; wait \"$job\"; read close"))
                 .start((stream, bytes) -> {
                     output.append(StandardCharsets.UTF_8.decode(bytes));
                     for (String line : output.toString().split("\\n")) {
@@ -657,12 +615,12 @@ class TestDefaultProcessSupervisor
             assertThat(serviceReady.await(5, TimeUnit.SECONDS)).isTrue();
             List<ProcessIdentity> baseline = process.observedDescendants().orElseThrow();
             assertThat(baseline).extracting(ProcessIdentity::pid).contains(service.get());
-            process.write(ByteBuffer.wrap("begin\n".getBytes(StandardCharsets.UTF_8))).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            signal(begin);
             assertThat(runReady.await(5, TimeUnit.SECONDS)).isTrue();
             List<ProcessIdentity> added = process.observedDescendants().orElseThrow().stream().filter(identity -> !baseline.contains(identity)).toList();
             assertThat(added).extracting(ProcessIdentity::pid).contains(run.get());
             assertThat(added.stream().anyMatch(identity -> identity.liveness() != ProcessIdentity.Liveness.GONE)).isTrue();
-            process.write(ByteBuffer.wrap("finish\n".getBytes(StandardCharsets.UTF_8))).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            signal(finish);
             assertThat(awaitDead(run.get(), Duration.ofSeconds(5))).isTrue();
             assertThat(process.observedDescendants().orElseThrow()).containsAll(added);
             assertThat(added).allMatch(identity -> identity.liveness() == ProcessIdentity.Liveness.GONE);
@@ -682,9 +640,8 @@ class TestDefaultProcessSupervisor
     {
         for (int index = 0; index < 10; index++) {
             ManagedProcess process = supervisor
-                    .prepare(spec(new ProcessOwner(LaunchOwnerKind.APP_SERVER, "test-task"), "read value; printf '%s' \"$value\""))
+                    .prepare(spec(new ProcessOwner(LaunchOwnerKind.APP_SERVER, "test-task"), "printf '%s' hello"))
                     .start((stream, bytes) -> {});
-            process.write(ByteBuffer.wrap("hello\n".getBytes(StandardCharsets.UTF_8))).toCompletableFuture().get(5, TimeUnit.SECONDS);
             ProcessExit exit = process.exit().toCompletableFuture().get(15, TimeUnit.SECONDS);
             assertThat(exit.treeTermination()).as("task launch %s", index).isEqualTo(ProcessExit.TreeTermination.VERIFIED_STOPPED);
         }
@@ -704,7 +661,7 @@ class TestDefaultProcessSupervisor
             assertThat(marker.workFinished()).isFalse();
         }
         finally {
-            process.close();
+            process.cancel();
             // The terminal receipt is written into the launch directory after the stop completes.
             process.exit().toCompletableFuture().get(15, TimeUnit.SECONDS);
         }
@@ -728,7 +685,7 @@ class TestDefaultProcessSupervisor
             assertThat(process.stopAndVerify().toCompletableFuture().get(15, TimeUnit.SECONDS)).isEqualTo(ProcessExit.TreeTermination.UNVERIFIABLE);
         }
         finally {
-            process.close();
+            process.cancel();
             process.exit().toCompletableFuture().get(15, TimeUnit.SECONDS);
         }
     }
@@ -775,80 +732,6 @@ class TestDefaultProcessSupervisor
         Method observe = process.getClass().getDeclaredMethod("rememberDescendant", ProcessHandle.class);
         observe.setAccessible(true);
         observe.invoke(process, descendant);
-    }
-
-    @Test
-    void finishedTaskWorkResolvesStartupChurnWithoutForgettingItsReceipt()
-            throws Exception
-    {
-        CountDownLatch ready = new CountDownLatch(1);
-        ManagedProcess process = supervisor.prepare(spec(
-                        new ProcessOwner(LaunchOwnerKind.APP_SERVER, "test-task"),
-                        "i=0; while [ $i -lt 256 ]; do /usr/bin/true & i=$((i + 1)); done; wait; printf ready; read value"))
-                .start((stream, bytes) -> ready.countDown());
-        try {
-            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
-
-            assertThat(process.stopAfterWorkFinished().toCompletableFuture().get(15, TimeUnit.SECONDS))
-                    .isEqualTo(ProcessExit.TreeTermination.VERIFIED_STOPPED);
-            process.exit().toCompletableFuture().get(15, TimeUnit.SECONDS);
-            assertThat(process.stopAndVerify().toCompletableFuture().get(5, TimeUnit.SECONDS))
-                    .isEqualTo(ProcessExit.TreeTermination.VERIFIED_STOPPED);
-            assertThat(new LaunchMarkerStore(launches).read(process.launchId()).orElseThrow().workFinished()).isTrue();
-            assertThatThrownBy(() -> process.write(ByteBuffer.wrap("new work\n".getBytes(StandardCharsets.UTF_8))).toCompletableFuture().join())
-                    .isInstanceOf(RuntimeException.class);
-            assertThat(new DefaultProcessSupervisor(launches, intents).recoverOwnedProcesses())
-                    .singleElement()
-                    .satisfies(recovery -> assertThat(recovery.outcome()).isEqualTo(OwnedProcessRecovery.Outcome.VERIFIED_STOPPED));
-        }
-        finally {
-            process.close();
-        }
-    }
-
-    @Test
-    void finishedWorkStillStopsAKnownChildOutsideTheProcessGroup()
-            throws Exception
-    {
-        StringBuilder output = new StringBuilder();
-        CountDownLatch reported = new CountDownLatch(1);
-        ManagedProcess process = supervisor.prepare(spec(
-                        new ProcessOwner(LaunchOwnerKind.APP_SERVER, "test-task"),
-                        "/bin/bash -c 'set -m; sleep 45 >/dev/null 2>&1 & printf \"%s\\n\" \"$!\"; read value'"))
-                .start(firstStdoutLine(output, reported));
-        try {
-            assertThat(reported.await(5, TimeUnit.SECONDS)).isTrue();
-            long childPid = Long.parseLong(output.toString().trim());
-            awaitRecordedDescendant(process, childPid);
-
-            assertThat(process.stopAfterWorkFinished().toCompletableFuture().get(15, TimeUnit.SECONDS))
-                    .isEqualTo(ProcessExit.TreeTermination.VERIFIED_STOPPED);
-            process.exit().toCompletableFuture().get(15, TimeUnit.SECONDS);
-            assertThat(awaitDead(childPid, Duration.ofSeconds(5))).isTrue();
-        }
-        finally {
-            process.close();
-        }
-    }
-
-    @Test
-    void refusesFinishedWorkAuthorityWhenItsReceiptCannotBeWritten()
-            throws Exception
-    {
-        ManagedProcess process = supervisor.prepare(spec(new ProcessOwner(LaunchOwnerKind.APP_SERVER, "test-task"), "read value"))
-                .start((stream, bytes) -> {});
-        Path blockedWrite = launches.resolve(process.launchId() + ".json.part");
-        Files.createDirectory(blockedWrite);
-        try {
-            assertThatThrownBy(process::stopAfterWorkFinished).isInstanceOf(AgentUnavailableException.class);
-            assertThat(new LaunchMarkerStore(launches).read(process.launchId()).orElseThrow().workFinished()).isFalse();
-            assertThat(ProcessHandle.of(process.pid()).orElseThrow().isAlive()).isTrue();
-        }
-        finally {
-            Files.delete(blockedWrite);
-            process.stopAndVerify().toCompletableFuture().get(15, TimeUnit.SECONDS);
-            process.exit().toCompletableFuture().get(15, TimeUnit.SECONDS);
-        }
     }
 
     @Test
@@ -1067,6 +950,27 @@ class TestDefaultProcessSupervisor
                 }
             }
         };
+    }
+
+    private Path fifo(String name)
+    {
+        Path fifo = worktree.resolve(name);
+        assertThat(ShortCommand.run(ImmutableList.of("/usr/bin/mkfifo", fifo.toString()), Duration.ofSeconds(5))).isPresent();
+        return fifo;
+    }
+
+    /** Opening a FIFO for writing waits until the script reads it, so the write runs off the test thread. */
+    private static void signal(Path fifo)
+            throws Exception
+    {
+        CompletableFuture.runAsync(() -> {
+            try {
+                Files.writeString(fifo, "\n");
+            }
+            catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }).get(5, TimeUnit.SECONDS);
     }
 
     private void awaitRecordedDescendant(ManagedProcess process, long childPid)
