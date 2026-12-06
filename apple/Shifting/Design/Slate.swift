@@ -19,9 +19,7 @@ enum Slate {
   static let background = color(oklch(1, 0, 0), oklch(0.141, 0.005, 285.823))
   static let foreground = color(oklch(0.141, 0.005, 285.823), oklch(0.985, 0, 0))
   static let card = color(oklch(1, 0, 0), oklch(0.21, 0.006, 285.885))
-  static let cardForeground = color(oklch(0.141, 0.005, 285.823), oklch(0.985, 0, 0))
   static let popover = color(oklch(1, 0, 0), oklch(0.21, 0.006, 285.885))
-  static let popoverForeground = color(oklch(0.141, 0.005, 285.823), oklch(0.985, 0, 0))
   static let primary = color(oklch(0.21, 0.006, 285.885), oklch(0.92, 0.004, 286.32))
   static let primaryForeground = color(oklch(0.985, 0, 0), oklch(0.21, 0.006, 285.885))
   static let secondary = color(oklch(0.967, 0.001, 286.375), oklch(0.274, 0.006, 286.033))
@@ -29,67 +27,29 @@ enum Slate {
   static let muted = color(oklch(0.967, 0.001, 286.375), oklch(0.274, 0.006, 286.033))
   static let mutedForeground = color(oklch(0.552, 0.016, 285.938), oklch(0.705, 0.015, 286.067))
   static let accent = color(oklch(0.967, 0.001, 286.375), oklch(0.274, 0.006, 286.033))
-  static let accentForeground = color(oklch(0.21, 0.006, 285.885), oklch(0.985, 0, 0))
   static let destructive = color(oklch(0.577, 0.245, 27.325), oklch(0.704, 0.191, 22.216))
   static let border = color(oklch(0.92, 0.004, 286.32), oklch(1, 0, 0, 0.1))
   static let input = color(oklch(0.92, 0.004, 286.32), oklch(1, 0, 0, 0.15))
   static let ring = brand
   static let brand = color(oklch(0.51, 0.2, 277), oklch(0.56, 0.21, 277))
-  static let brandForeground = color(oklch(0.99, 0, 0))
   static let brandText = color(oklch(0.51, 0.2, 277), oklch(0.78, 0.12, 277))
-  static let brandSubtle = color(oklch(0.97, 0.02, 277), oklch(0.56, 0.21, 277, 0.14))
-  static let brandBorder = color(oklch(0.86, 0.06, 277), oklch(0.7, 0.16, 277, 0.4))
-  static let stage = color(oklch(0.155, 0.03, 277))
-  static let stageRaised = color(oklch(0.2, 0.04, 277))
-  static let stageForeground = color(oklch(0.97, 0, 0))
-  static let stageMuted = color(oklch(0.72, 0.02, 277))
-  static let stageBorder = color(oklch(1, 0, 0, 0.12))
-  static let stageBrand = color(oklch(0.56, 0.21, 277))
-  static let stageBrandForeground = color(oklch(0.99, 0, 0))
-  static let stageBrandText = color(oklch(0.78, 0.12, 277))
-  static let glow = color(oklch(0.6, 0.21, 277, 0.28))
   static let success = color(rgb(0x1F883D), rgb(0x238636))
-  static let successForeground = color(oklch(0.99, 0, 0))
   static let successText = color(rgb(0x1A7F37), oklch(0.78, 0.14, 145))
   static let warning = color(oklch(0.8, 0.16, 75))
-  static let warningForeground = color(oklch(0.25, 0.06, 60))
   static let warningText = color(oklch(0.5, 0.12, 60), oklch(0.83, 0.14, 80))
   static let warningSubtle = color(oklch(0.97, 0.04, 85), oklch(0.8, 0.16, 75, 0.1))
   static let info = color(oklch(0.55, 0.19, 258))
-  static let infoForeground = color(oklch(0.99, 0, 0))
   static let infoText = color(oklch(0.55, 0.19, 258), oklch(0.75, 0.13, 255))
   static let merged = color(rgb(0x8250DF), rgb(0x8957E5))
-  static let mergedForeground = color(oklch(0.99, 0, 0))
   static let mergedText = color(oklch(0.55, 0.2, 300), oklch(0.75, 0.15, 300))
   static let draft = color(rgb(0x6E7781), rgb(0x6E7681))
-  static let draftForeground = color(rgb(0xFFFFFF))
   static let closed = color(rgb(0xCF222E), rgb(0xDA3633))
-  static let closedForeground = color(rgb(0xFFFFFF))
   static let labelGray = color(oklch(0.6, 0.01, 286))
-  static let labelBlue = color(oklch(0.62, 0.17, 255))
-  static let labelGreen = color(oklch(0.65, 0.15, 150))
-  static let labelAmber = color(oklch(0.75, 0.15, 75))
-  static let labelRed = color(oklch(0.62, 0.2, 25))
-  static let labelPurple = color(oklch(0.6, 0.2, 300))
-  static let labelPink = color(oklch(0.66, 0.19, 350))
-  static let labelTeal = color(oklch(0.68, 0.12, 190))
-  static let chart1 = color(oklch(0.871, 0.006, 286.286))
   static let chart2 = color(oklch(0.552, 0.016, 285.938))
-  static let chart3 = color(oklch(0.442, 0.017, 285.786))
-  static let chart4 = color(oklch(0.37, 0.013, 285.805))
-  static let chart5 = color(oklch(0.274, 0.006, 286.033))
   /// Series told apart by color, used in this order, as tokens.css has them; others take `chart2`.
   static let series1 = color(rgb(0x257DE0), rgb(0x338CED))
   static let series2 = color(rgb(0xF47230), rgb(0xE76624))
   static let series3 = color(rgb(0x00B894), rgb(0x00A888))
-  static let sidebar = color(oklch(0.985, 0, 0), oklch(0.21, 0.006, 285.885))
-  static let sidebarForeground = color(oklch(0.141, 0.005, 285.823), oklch(0.985, 0, 0))
-  static let sidebarPrimary = color(oklch(0.21, 0.006, 285.885), oklch(0.488, 0.243, 264.376))
-  static let sidebarPrimaryForeground = color(oklch(0.985, 0, 0))
-  static let sidebarAccent = color(oklch(0.967, 0.001, 286.375), oklch(0.274, 0.006, 286.033))
-  static let sidebarAccentForeground = color(oklch(0.21, 0.006, 285.885), oklch(0.985, 0, 0))
-  static let sidebarBorder = color(oklch(0.92, 0.004, 286.32), oklch(1, 0, 0, 0.1))
-  static let sidebarRing = color(oklch(0.705, 0.015, 286.067), oklch(0.552, 0.016, 285.938))
 
   /// The components' own mixes of those tokens: an outline control's fill, and a destructive button's.
   static let outlineFill = color(oklch(1, 0, 0), oklch(1, 0, 0, 0.045))
@@ -141,7 +101,7 @@ enum Slate {
 /// grows with Dynamic Type like its matching iOS text style.
 struct SlateText {
   enum Weight: String {
-    case light = "Light", regular = "Regular", medium = "Medium", semibold = "SemiBold", extraBold = "ExtraBold"
+    case light = "Light", regular = "Regular", medium = "Medium", semibold = "SemiBold"
   }
 
   let size: CGFloat
@@ -152,7 +112,6 @@ struct SlateText {
   var mono = false
   let relativeTo: Font.TextStyle
 
-  static let h1 = SlateText(size: 36, line: 40, weight: .extraBold, tracking: -25, relativeTo: .largeTitle)
   static let h2 = SlateText(size: 30, line: 36, weight: .semibold, tracking: -25, relativeTo: .title)
   /// A pull request's title, between `h2` and `h3`.
   static let title = SlateText(size: 28, line: 36, weight: .semibold, tracking: -25, relativeTo: .title)
@@ -160,11 +119,8 @@ struct SlateText {
   static let h4 = SlateText(size: 20, line: 28, weight: .semibold, tracking: -25, relativeTo: .title3)
   static let p = SlateText(size: 16, line: 28, relativeTo: .body)
   static let ui = SlateText(size: 14, line: 20, weight: .medium, relativeTo: .subheadline)
-  static let small = SlateText(size: 14, line: 14, weight: .medium, relativeTo: .subheadline)
   static let muted = SlateText(size: 14, line: 20, relativeTo: .subheadline)
   static let caption = SlateText(size: 12, line: 16, weight: .medium, relativeTo: .caption)
-  static let code = SlateText(size: 14, line: 20, weight: .semibold, mono: true, relativeTo: .subheadline)
-  static let eyebrow = SlateText(size: 12, line: 16, weight: .medium, tracking: 140, mono: true, relativeTo: .caption)
   /// A line of a diff.
   static let diff = SlateText(size: 12, line: 20, mono: true, relativeTo: .caption)
 
