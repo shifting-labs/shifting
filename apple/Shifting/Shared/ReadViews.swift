@@ -241,7 +241,7 @@ enum SyncNotice: Equatable {
 
   init(_ message: String) {
     let pairing: [PairingError] = [.expired, .revoked, .wrongAccount, .wrongDevice, .invalidSignature, .invalidInvitationProof, .codeRejected]
-    let notSent: [OutboxError] = [.storageUnavailable, .full, .unavailable, .expired, .invalidReceipt, .requestChanged]
+    let notSent: [OutboxError] = [.storageUnavailable, .full, .unavailable, .expired, .invalidReceipt]
     self = switch message {
     case _ where CloudKitConnectionError.isFixedInSettings(message): .signIn
     case CloudKitConnectionError.temporarilyUnavailable.localizedDescription, CloudKitConnectionError.busy.localizedDescription: .wait

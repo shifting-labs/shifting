@@ -1170,7 +1170,7 @@ final class CompanionSyncService {
   /// Success means the exact request was saved locally; its receipt supplies execution status.
   /// `quiet` keeps a failure out of the shared message, for requests the app sends on its own. `choice` names what the user
   /// chose, for the notice when it can't go out.
-  func send(_ operation: RemoteOperation, macID: UUID, store: AppStore, inspectionOrigin: RequestInspectionOrigin? = nil, quiet: Bool = false,
+  func send(_ operation: RemoteOperation, macID: UUID, store: AppStore, quiet: Bool = false,
             choice: String? = nil) async -> UUID?
   {
     guard isEnabled, !store.isPreview, let grant = activeGrant(macID) else { return nil }
@@ -1187,7 +1187,7 @@ final class CompanionSyncService {
       let phone = try await identity()
       try checkGeneration(current)
       try await checkSources(grant, store: store, generation: current)
-      let id = try outbox.enqueue(operation, grant: grant, phone: phone, inspectionOrigin: inspectionOrigin)
+      let id = try outbox.enqueue(operation, grant: grant, phone: phone)
       Task {
         await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(macID))
         lookForReceipts()

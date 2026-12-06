@@ -1015,8 +1015,7 @@ struct PullRequestScreen: View {
     case .approve: "APPROVE"
     case .requestChanges: "REQUEST_CHANGES"
     }
-    guard await sync.send(.submitReview(target: target, reviewID: reviewID, event: event, body: body.isEmpty ? nil : body), macID: request.macID, store: store,
-                          inspectionOrigin: origin(detail)) != nil
+    guard await sync.send(.submitReview(target: target, reviewID: reviewID, event: event, body: body.isEmpty ? nil : body), macID: request.macID, store: store) != nil
     else {
       overlays.show(toast: String(localized: "Couldn’t save the review on this iPhone"))
       return false
@@ -1040,7 +1039,7 @@ struct PullRequestScreen: View {
       Task {
         let sent = await sync.send(.findingAction(target: target, reviewID: reviewID, findingID: finding.id, action: action, revision: finding.revision ?? 0,
                                                   version: finding.version ?? 0, text: text),
-                                   macID: request.macID, store: store, inspectionOrigin: origin(detail))
+                                   macID: request.macID, store: store)
         if sent == nil {
           overlays.show(toast: String(localized: "Couldn’t save the request on this iPhone"))
         } else if action == "dismiss" {
@@ -1052,10 +1051,6 @@ struct PullRequestScreen: View {
 
   private func target(_ detail: ReadPullRequestDetail) -> PullRequestTarget? {
     detail.expectedHead.map { PullRequestTarget(workspaceID: detail.workspaceID, hostingAccountID: String(detail.hostingAccountID), number: Int64(detail.number), expectedHead: $0) }
-  }
-
-  private func origin(_ detail: ReadPullRequestDetail) -> RequestInspectionOrigin? {
-    detail.id.map { .pullRequest(hostingRepositoryID: detail.hostingRepositoryID, pullRequestID: $0) }
   }
 
   /// Reads the pull request again so the sheet shows the version it will act on.
@@ -1142,7 +1137,7 @@ struct PullRequestScreen: View {
       }
       switch act {
       case .privateReview:
-        if await sync.send(.startReview(target: context.target, commits: range), macID: context.macID, store: store, inspectionOrigin: context.inspectionOrigin) == nil {
+        if await sync.send(.startReview(target: context.target, commits: range), macID: context.macID, store: store) == nil {
           overlays.show(toast: String(localized: "Couldn’t save the review request on this iPhone"))
         }
       case .merge, .close, .deleteBranch, .updateBranch:

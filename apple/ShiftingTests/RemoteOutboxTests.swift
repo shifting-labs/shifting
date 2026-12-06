@@ -18,23 +18,29 @@ import Testing
 
 @MainActor
 struct RemoteOutboxTests {
-  @Test func inspectionOriginIsSavedBeforeFirstCloudAttemptWithoutChangingTheWire() async throws {
+  @Test func requestIsSavedBeforeFirstCloudAttemptWithoutChangingTheWire() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
     let outbox = f.outbox()
     let operation = RemoteOperation.startReview(target: PullRequestTarget(workspaceID: "workspace", hostingAccountID: "7", number: 12,
                                                                           expectedHead: String(repeating: "a", count: 40)), commits: [])
-    let origin = RequestInspectionOrigin.pullRequest(hostingRepositoryID: 9, pullRequestID: 21)
-    let id = try outbox.enqueue(operation, grant: f.grant, phone: f.phone, now: f.now, inspectionOrigin: origin)
+    let id = try outbox.enqueue(operation, grant: f.grant, phone: f.phone, now: f.now)
     let saved = try #require(f.outbox().visibleEntries.first)
-    #expect(saved.inspection?.origin == origin)
     #expect(saved.request.operation == operation)
+    // A request an earlier app saved with its page and a local review note still reads.
+    var file = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: f.file)) as? [String: Any])
+    var entries = try #require(file["entries"] as? [[String: Any]])
+    entries[0]["inspection"] = ["wireHash": "earlier", "origin": ["pullRequest": ["hostingRepositoryID": 9, "pullRequestID": 21]]]
+    entries[0]["review"] = ["wireHash": "earlier", "reviewedAt": 1]
+    file["entries"] = entries
+    try JSONSerialization.data(withJSONObject: file).write(to: f.file)
+    #expect(f.outbox().visibleEntries.map(\.signedRequest) == [saved.signedRequest])
     #expect(await f.cloud.writes.isEmpty)
     await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
     #expect(try await f.cloud.writes.first?.payload == saved.signedRequest.encoded())
   }
 
-  @Test func reviewingUnknownOutcomePersistsWithoutSettlingResendingOrDiscarding() async throws {
+  @Test func unknownOutcomeIsNeitherSettledResentNorDiscarded() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
     let outbox = f.outbox()
@@ -43,9 +49,7 @@ struct RemoteOutboxTests {
     try await f.publish(#require(outbox.visibleEntries.first), status: .uncertain)
     await outbox.refresh(via: f.cloud, now: f.now)
     let before = try #require(outbox.visibleEntries.first)
-    try outbox.markReviewed(before, now: f.now.addingTimeInterval(1))
     let restored = try #require(f.outbox().visibleEntries.first)
-    #expect(restored.reviewedAt(now: f.now) != nil)
     #expect(restored.state(now: f.now) == .uncertain && restored.receipt?.protectedOutcome == true)
     #expect(restored.signedRequest == before.signedRequest && restored.signedReceipt == before.signedReceipt && restored.delivery == before.delivery)
     #expect(throws: (any Error).self) { try outbox.discardUnsent(id) }
@@ -53,68 +57,7 @@ struct RemoteOutboxTests {
     #expect(await f.cloud.writes.count == 1)
   }
 
-  @Test func receiptProgressInvalidatesReviewButLeaseRenewalDoesNot() async throws {
-    let f = try OutboxFixture()
-    defer { f.clean() }
-    let outbox = f.outbox()
-    let id = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: f.grant, phone: f.phone, now: f.now)
-    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
-    try await f.publish(#require(outbox.visibleEntries.first), status: .uncertain)
-    await outbox.refresh(via: f.cloud, now: f.now)
-    let observed = try #require(outbox.visibleEntries.first)
-    try outbox.markReviewed(observed, now: f.now.addingTimeInterval(1))
-    try await f.publish(observed, status: .uncertain, leaseExtension: 60000)
-    await outbox.refresh(via: f.cloud, now: f.now)
-    #expect(outbox.visibleEntries.first?.reviewedAt(now: f.now) != nil)
-    try await f.publish(observed, status: .uncertain, revision: 2, message: "New information needs checking")
-    await outbox.refresh(via: f.cloud, now: f.now)
-    #expect(outbox.visibleEntries.first?.reviewedAt(now: f.now) == nil)
-    #expect(throws: (any Error).self) { try outbox.markReviewed(observed, now: f.now) }
-    try outbox.markReviewed(#require(outbox.visibleEntries.first), now: f.now.addingTimeInterval(1))
-    try await f.publish(observed, status: .completed, revision: 3)
-    await outbox.refresh(via: f.cloud, now: f.now)
-    #expect(outbox.visibleEntries.first?.review == nil)
-    #expect(outbox.visibleEntries.first?.canReview(now: f.now) == false)
-  }
-
-  @Test func expiredAttemptCanBeReviewedButNeverSubmittedOrUnsentRequestCannot() async throws {
-    let f = try OutboxFixture()
-    defer { f.clean() }
-    let outbox = f.outbox()
-    let id = try outbox.enqueue(.continueTask(workspaceID: "workspace", taskID: UUID().uuidString, expectedTaskVersion: 1, text: "Continue"),
-                                grant: f.grant, phone: f.phone, now: f.now)
-    let unsent = try #require(outbox.visibleEntries.first)
-    #expect(throws: (any Error).self) { try outbox.markReviewed(unsent, now: f.now.addingTimeInterval(301)) }
-    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
-    let sent = try #require(outbox.visibleEntries.first)
-    #expect(throws: (any Error).self) { try outbox.markReviewed(sent, now: f.now) }
-    try outbox.markReviewed(sent, now: f.now.addingTimeInterval(301))
-    #expect(f.outbox().visibleEntries.first?.reviewedAt(now: f.now.addingTimeInterval(301)) != nil)
-    #expect(await f.cloud.writes.count == 1)
-  }
-
-  @Test func reviewStorageFailureAndAccountSwitchCannotChangeTheEntry() async throws {
-    let f = try OutboxFixture()
-    defer { f.clean() }
-    let outbox = f.outbox()
-    let id = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Inspect tests"), grant: f.grant, phone: f.phone, now: f.now)
-    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
-    try await f.publish(#require(outbox.visibleEntries.first), status: .uncertain)
-    await outbox.refresh(via: f.cloud, now: f.now)
-    let observed = try #require(outbox.visibleEntries.first)
-    let bytes = try Data(contentsOf: f.file)
-    try FileManager.default.removeItem(at: f.file)
-    try FileManager.default.createDirectory(at: f.file, withIntermediateDirectories: false)
-    #expect(throws: (any Error).self) { try outbox.markReviewed(observed, now: f.now) }
-    #expect(outbox.visibleEntries.first?.review == nil)
-    try FileManager.default.removeItem(at: f.file)
-    try bytes.write(to: f.file)
-    outbox.activate(accountScope: String(repeating: "b", count: 64))
-    #expect(throws: (any Error).self) { try outbox.markReviewed(observed, now: f.now) }
-    #expect(f.outbox().visibleEntries.first?.review == nil)
-  }
-
-  @Test func reviewedUncertainRequestStillConsumesProtectedCapacity() async throws {
+  @Test func uncertainRequestStillConsumesProtectedCapacity() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
     let outbox = f.outbox()
@@ -122,12 +65,11 @@ struct RemoteOutboxTests {
     await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now)
     try await f.publish(#require(outbox.visibleEntries.first), status: .uncertain)
     await outbox.refresh(via: f.cloud, now: f.now)
-    try outbox.markReviewed(#require(outbox.visibleEntries.first), now: f.now)
     for _ in 1 ..< RemoteOutbox.maximumCount {
       try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Pending task"), grant: f.grant, phone: f.phone, now: f.now)
     }
     #expect(throws: (any Error).self) { try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "No safe eviction"), grant: f.grant, phone: f.phone, now: f.now) }
-    #expect(outbox.visibleEntries.contains { $0.id == id && $0.review != nil && $0.receipt?.protectedOutcome == true })
+    #expect(outbox.visibleEntries.contains { $0.id == id && $0.receipt?.protectedOutcome == true })
     #expect(outbox.visibleEntries.count == RemoteOutbox.maximumCount)
   }
 
