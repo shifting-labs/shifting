@@ -2047,7 +2047,7 @@
 .assistant-rule-receipt summary svg { display: inline; vertical-align: -2px; margin-right: 4px; }
 .assistant-rule-receipt summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: 4px; }
 .assistant-rule-receipt ul { margin: 6px 0 0; padding-left: 20px; }
-.assistant-draft > .assistant-card__state { padding: 10px 12px 0; margin-bottom: -4px; }
+.assistant-draft > .assistant-card__state { padding: 10px 12px 6px; margin-bottom: 0; }
 
 .assistant-ask .agt-disc { margin-top: 2px; }
 
