@@ -55,26 +55,6 @@ struct RequestPresentation {
 }
 
 extension OutboxEntry {
-  var originalInput: String? {
-    switch request.operation {
-    case let .assistantMessage(_, text, _), let .startTask(_, text), let .continueTask(_, _, _, text), let .steer(_, text): text
-    default: nil
-    }
-  }
-
-  var originalPullRequestNumber: Int64? {
-    switch request.operation {
-    case let .startReview(target, _): target.number
-    default: nil
-    }
-  }
-
-  var statusTitle: String {
-    RequestPresentation(entry: self).title
-  }
-}
-
-extension OutboxEntry {
   var title: String {
     switch request.operation {
     case .assistantMessage: "Assistant message"

@@ -318,13 +318,4 @@ extension PullRequestSummary {
     default: nil
     }
   }
-
-  /// "✓ 12/12", "● 11/12", "✕ 1 failing", as My work lists it.
-  var checkLine: String? {
-    guard let checks, checks.total > 0 else { return nil }
-    if checks.failed > 0 {
-      return String(localized: "✕ \(checks.failed) failing")
-    }
-    return checks.pending > 0 ? "● \(checks.passed)/\(checks.total)" : "✓ \(checks.passed)/\(checks.total)"
-  }
 }

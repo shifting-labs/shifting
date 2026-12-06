@@ -82,15 +82,6 @@ struct ReadWorkItemDetail: Decodable, Equatable, Sendable {
       guard source != nil, !isEpic, ["PLANNED", "WORKING"].contains(state), !taskLinks.contains(where: { $0.state == "OPEN" }) else { throw PairingError.invalidData }
     }
   }
-
-  var startTitle: String {
-    source == .local && !taskLinks.isEmpty ? "Start new task" : "Start task"
-  }
-
-  var localEpicID: String? {
-    guard let epicID, epicID.hasPrefix("LOCAL:"), epicID.count > 6 else { return nil }
-    return String(epicID.dropFirst(6))
-  }
 }
 
 enum WorkItemStartAvailability: String, Decodable, Sendable {

@@ -107,10 +107,6 @@ struct PairedMac: Codable, Identifiable {
   var id: UUID {
     grant.macID
   }
-
-  var statusText: String {
-    grant.status == .revoked ? "Revoked by Mac" : unconfirmedSince == nil ? "Approved by Mac" : "Not confirmed by Mac"
-  }
 }
 
 @MainActor

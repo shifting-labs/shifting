@@ -913,7 +913,6 @@ struct CompanionSyncServiceTests {
     #expect(store.tasks.count == 1 && store.tasks[0].macID == fixture.mac.id)
     #expect(store.tasks[0].id == "task-1")
     store.selectedMacID = UUID()
-    #expect(store.visibleTasks.isEmpty)
     #expect(store.tasks[0].macID == fixture.mac.id)
   }
 

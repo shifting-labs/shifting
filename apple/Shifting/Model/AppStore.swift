@@ -158,10 +158,6 @@ final class AppStore {
     }
   }
 
-  var visibleTasks: [TaskSummary] {
-    tasks.filter { selectedMacID == nil || $0.macID == selectedMacID }
-  }
-
   var visibleWorkItems: [WorkItemSummary] {
     workItems.filter { selectedMacID == nil || $0.macID == selectedMacID }
   }

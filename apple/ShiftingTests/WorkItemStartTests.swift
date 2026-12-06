@@ -92,8 +92,7 @@ struct WorkItemStartTests {
   @Test func onlyAttemptableLocalItemsStartAgainWithoutReopeningPriorTasks() throws {
     let links: [[String: Any]] = [["taskID": taskID, "title": "Previous task", "state": "COMPLETED"]]
     let local = try read(["source": ["kind": "local"], "taskLinks": links])
-    guard case let .workItem(detail) = local.data else { Issue.record("Expected work item"); return }
-    #expect(detail.startTitle == "Start new task")
+    guard case .workItem = local.data else { Issue.record("Expected work item"); return }
     let captured = try WorkItemStart(read: local, address: address(), grant: grant(), now: now)
     #expect(captured.operation == .startWorkItem(workspaceID: "workspace", workItemID: "item", expectedRevision: 7, source: .local))
     for availability in ["terminal", "epic", "existingTask", "sourceAttemptEnded", "sourceUnavailable", "sourceAmbiguous"] {
@@ -102,15 +101,6 @@ struct WorkItemStartTests {
     #expect(throws: (any Error).self) { try read(["taskLinks": [["taskID": taskID, "title": "Running task", "state": "OPEN"]]]) }
     #expect(throws: (any Error).self) { try read(["state": "DONE"]) }
     #expect(throws: (any Error).self) { try read(["isEpic": true]) }
-  }
-
-  @Test func externalEpicIdentityNeverBecomesALocalWorkItemRoute() throws {
-    for id in ["ISSUE:host:123", "JIRA:cloud:123", "unscoped", "LOCAL:"] {
-      guard case let .workItem(detail) = try read(["epicID": id]).data else { Issue.record("Expected work item"); return }
-      #expect(detail.localEpicID == nil)
-    }
-    guard case let .workItem(detail) = try read(["epicID": "LOCAL:parent"]).data else { Issue.record("Expected work item"); return }
-    #expect(detail.localEpicID == "parent")
   }
 
   @Test func detailRejectsWrongBindingMalformedLinksAndOversizedText() throws {

@@ -38,12 +38,11 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let sync = CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: nil, outboxFile: nil,
                                     makeCloud: { cloud }, identity: { fixture.phone }, publicIdentity: { try fixture.phone.publicIdentity })
     _ = await sync.refresh(store: store)
-    XCTAssertEqual(sync.paired.first?.statusText, "Approved by Mac")
+    XCTAssertEqual(sync.paired.first.map { $0.unconfirmedSince == nil }, true)
     // As after the Mac dropped this iPhone or its iCloud data was reset.
     await cloud.removeDocument(CloudDocument.key(.pairingGrant, id: grant.grantID), macID: grant.macID, accountScope: fixture.scope,
                                matchingPayload: nil)
     _ = await sync.refresh(store: store)
-    XCTAssertEqual(sync.paired.first?.statusText, "Not confirmed by Mac")
     XCTAssertNotNil(sync.paired.first?.unconfirmedSince)
     XCTAssertTrue(sync.message?.contains("forget that Mac here and pair again") == true)
     XCTAssertNil(sync.snapshots[fixture.mac.id])
@@ -370,7 +369,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     let received = try XCTUnwrap(sync.outbox.visibleEntries.first)
     XCTAssertNotNil(received.signedReceipt)
     let expected = uncertain ? "Outcome unknown" : "Dispatched by Mac"
-    XCTAssertEqual(received.statusTitle, expected)
+    XCTAssertEqual(RequestPresentation(entry: received).title, expected)
 
     let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)

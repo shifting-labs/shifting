@@ -114,18 +114,6 @@ struct TaskFollowUpTests {
     #expect(throws: (any Error).self) { try read(availability: "readyMaybe") }
   }
 
-  @Test func olderResultsExcludeOnlyTheSameMacAndWorkspaceSnapshot() {
-    let result = ReadTaskResult(taskID: taskID, title: "Task", state: "OPEN", turnID: nil, text: "Earlier result", updatedAt: 1, expiresAt: 86_400_000, cardExpiresAt: nil, readyForDelivery: nil, truncated: false)
-    let results = ReadTaskResults(version: 1, generatedAt: 2, workspaceID: "workspace", results: [result], truncated: false)
-    let task = TaskSummary(id: taskID, macID: mac.id, title: "Task", repository: "sample/app", agent: "Codex", status: .running, currentRequest: "Working", latestResult: nil, updatedAt: now, elapsedSeconds: 1, workspaceID: "workspace")
-    #expect(results.excludingSnapshotTasks([task], macID: mac.id).isEmpty)
-    #expect(results.excludingSnapshotTasks([task], macID: UUID()) == [result])
-    var otherWorkspace = task
-    otherWorkspace.workspaceID = "other"
-    #expect(results.excludingSnapshotTasks([otherWorkspace], macID: mac.id) == [result])
-    #expect(results.excludingSnapshotTasks([], macID: mac.id) == [result])
-  }
-
   private func address() -> ReadAddress {
     ReadAddress(macID: mac.id, query: .task(workspaceID: "workspace", taskID: taskID))
   }

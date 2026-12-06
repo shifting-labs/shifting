@@ -44,7 +44,7 @@ struct HostedPullRequestsTests {
     #expect(list.pullRequests.map(\.origin) == ["REVIEW_REQUESTED", "AUTHORED", "OTHER", "OTHER"])
     #expect(list.pullRequests[0].ciStatus == "Checks failing")
     let row = list.summaries(macID: UUID())[0]
-    #expect(row.checks == CheckCounts(passed: 11, failed: 0, pending: 1) && row.comments == 4 && row.checkLine == "● 11/12")
+    #expect(row.checks == CheckCounts(passed: 11, failed: 0, pending: 1) && row.comments == 4)
     #expect(list.pullRequests[1].checks == nil && list.pullRequests[1].comments == nil)
     #expect(list.pullRequests[3].expiresAt != nil && list.pullRequests[0].expiresAt == nil)
     #expect(list.hasNext && list.workspaceID == "workspace" && list.hostingRepositoryID == 9)
