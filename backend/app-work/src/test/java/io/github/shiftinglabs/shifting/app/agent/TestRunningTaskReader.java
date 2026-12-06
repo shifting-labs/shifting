@@ -243,6 +243,30 @@ class TestRunningTaskReader
     }
 
     @Test
+    void countsARunningReviewFromItsRunRatherThanTheLastReviewsTurn()
+    {
+        AgentTask task = task(false);
+        Instant lastWeek = NOW.minus(Duration.ofDays(6));
+        AgentTurn earlier = turn(task, lastWeek).finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), lastWeek.plusSeconds(180));
+        AgentReview review = pullRequestReview("review", "workspace", "owner/repo", 42, task.id().toString(), lastWeek);
+        when(reviews.findReviewByTask(task.id().toString())).thenReturn(Optional.of(review));
+        // The re-review's run is saved a few seconds before its first turn.
+        ReviewRun run = new ReviewRun("run", review.id(), 2, ReviewRun.Scope.INCREMENTAL, "main", "base", "base", "head", Optional.empty(), Optional.empty(),
+                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ReviewRun.State.RUNNING,
+                Optional.empty(), Optional.empty(), ImmutableList.of(ReviewStep.initial()), false,
+                ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW.minusSeconds(4), NOW.minusSeconds(4), Optional.empty());
+        showRun(run);
+        show(task, earlier);
+        assertThat(reader.current()).singleElement().satisfies(item -> {
+            assertThat(item.status()).isEqualTo(Status.RUNNING);
+            assertThat(item.startedAt()).isEqualTo(NOW.minusSeconds(4));
+        });
+        // Its follow-up turns keep the run's start.
+        show(task, turn(task, NOW));
+        assertThat(reader.current()).singleElement().extracting(RunningTask::startedAt).isEqualTo(NOW.minusSeconds(4));
+    }
+
+    @Test
     void waitsForQueuedHandoffsButDoesNotKeepIdlePausedQueuesForever()
     {
         AgentTask task = task(true);
@@ -326,7 +350,7 @@ class TestRunningTaskReader
     private void showRun(ReviewRun run)
     {
         when(reviews.summarizeRuns(ImmutableSet.of("review"))).thenReturn(ImmutableMap.of("review",
-                new ReviewRunOverview(run.active(), run.scope(), 0, 0, 0, 0, run.state(), run.endedAt())));
+                new ReviewRunOverview(run.active(), run.scope(), 0, 0, 0, 0, run.state(), run.createdAt(), run.endedAt())));
     }
 
     private static AgentTask task(boolean interactive)

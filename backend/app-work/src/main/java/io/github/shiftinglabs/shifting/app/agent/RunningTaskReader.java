@@ -188,7 +188,9 @@ public class RunningTaskReader
         if (latest.isEmpty() && status == Status.COMPLETED) {
             return Optional.empty();
         }
-        return Optional.of(item(task, repository, kind, targetId, title, status, startedAt, endedAt, number, branch));
+        // A review's run spans several turns and starts a few seconds before its first one, so a running review counts from its run.
+        Instant shownStart = run.filter(newest -> !newest.state().terminal()).map(ReviewRunOverview::createdAt).orElse(startedAt);
+        return Optional.of(item(task, repository, kind, targetId, title, status, shownStart, endedAt, number, branch));
     }
 
     private static RunningTask cherryPick(AgentTask task, String repository, CherryPickExecution execution)

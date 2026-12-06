@@ -217,7 +217,7 @@ public class SqliteAgentReviewStore
         return runs.summarizeRuns(reviewIds).stream().collect(toImmutableMap(AgentReviewRunJpaRepository.RunOverview::getReviewId,
                 run -> new ReviewRunOverview(run.getActive() != 0, ReviewRun.Scope.valueOf(run.getScope()),
                         run.getCommits(), run.getFiles(), run.getAdditions(), run.getDeletions(), ReviewRun.State.valueOf(run.getState()),
-                        Optional.ofNullable(run.getEndedAt()).map(Instant::parse))));
+                        Instant.parse(run.getCreatedAt()), Optional.ofNullable(run.getEndedAt()).map(Instant::parse))));
     }
 
     @Override

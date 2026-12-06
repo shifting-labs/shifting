@@ -1320,7 +1320,8 @@ class TestAppNoticeService
         when(reviews.listRuns(review.id())).thenReturn(ImmutableList.sortedCopyOf(comparing(ReviewRun::ordinal), runs));
         when(reviews.summarizeRuns(anySet())).thenReturn(ImmutableMap.of(review.id(), new ReviewRunOverview(
                 runs.stream().anyMatch(ReviewRun::active), latest.scope(), latest.commits().size(), latest.diff().size(),
-                latest.diff().stream().mapToLong(DiffFile::additions).sum(), latest.diff().stream().mapToLong(DiffFile::deletions).sum(), latest.state(), latest.endedAt())));
+                latest.diff().stream().mapToLong(DiffFile::additions).sum(), latest.diff().stream().mapToLong(DiffFile::deletions).sum(), latest.state(), latest.createdAt(),
+                latest.endedAt())));
     }
 
     private AgentReview automaticReview()
