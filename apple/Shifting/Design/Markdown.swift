@@ -16,8 +16,8 @@ import SwiftUI
 /// A pull request description or comment as GitHub shows it: headings, paragraphs with links and inline styles, bullet,
 /// numbered and task lists, quotes, code blocks, tables, rules and folded `<details>` sections. Foundation parses it; HTML
 /// comments are dropped and other HTML keeps its text and simple looks. Lines wrap rather than scroll sideways. Inline code
-/// sits on a tinted background, and a pasted GitHub link to a commit, pull request or issue reads as GitHub shows it, such
-/// as `f91e967` or `#12`.
+/// sits on a tinted background, a code block sits on the page or card itself in the desktop's code colors, and a pasted
+/// GitHub link to a commit, pull request or issue reads as GitHub shows it, such as `f91e967` or `#12`.
 struct MarkdownView: View {
   let text: String
   var size: CGFloat = 17
@@ -167,12 +167,9 @@ struct MarkdownView: View {
             }
           }
       case .code where style == .conversation:
-        CodeBlock(code: String(block.text.characters), language: block.language)
+        CodeBlock(code: block.text, language: block.language)
       case .code:
-        let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
-        Text(block.text).slateText(SlateText(size: 14, line: 22, mono: true, relativeTo: .subheadline))
-          .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-          .background(Slate.muted, in: shape).overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
+        Text(block.text).slateText(SlateText(size: 14, line: 22, mono: true, relativeTo: .subheadline)).frame(maxWidth: .infinity, alignment: .leading)
       case .rule:
         Rectangle().fill(Slate.border).frame(height: 1).padding(.vertical, 4)
       case let .item(marker, depth, task):
@@ -453,6 +450,57 @@ struct MarkdownView: View {
       && url.fragment?.wholeMatch(of: /L\d+(-L\d+)?/) != nil
   }
 
+  /// Comments, strings, numbers, then words, with a call's opening parenthesis after its name.
+  private static let token = try! NSRegularExpression(pattern: [
+    #"(//.*|/\*[\s\S]*?(?:\*/|\z)|(?<!\S)(?:#|--)(?:[\s!].*|$))"#,
+    #"("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"#,
+    #"(\b(?:0[xX][\dA-Fa-f_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)[lLfFdDuU]?\b)"#,
+    #"([A-Za-z_$][\w$]*)(\s*\()?"#,
+  ].joined(separator: "|"), options: .anchorsMatchLines)
+
+  /// The keywords of the languages pull requests mostly show, and SQL's as written in capitals.
+  private static let keywords: Set<String> = [
+    "abstract", "as", "assert", "async", "await", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "def",
+    "default", "defer", "del", "do", "done", "double", "elif", "else", "enum", "esac", "except", "export", "extends", "extension", "fi",
+    "final", "finally", "float", "fn", "for", "from", "fun", "func", "function", "guard", "if", "impl", "implements", "import", "in",
+    "instanceof", "int", "interface", "is", "lambda", "let", "long", "mut", "new", "not", "override", "package", "pass", "private",
+    "protected", "pub", "public", "raise", "return", "sealed", "self", "Self", "short", "static", "struct", "super", "switch",
+    "synchronized", "then", "this", "throw", "throws", "trait", "try", "typeof", "use", "val", "var", "void", "when", "where", "while",
+    "with", "yield",
+    "ALL", "ALTER", "AND", "AS", "BETWEEN", "BY", "CASE", "CAST", "CREATE", "DELETE", "DISTINCT", "DROP", "ELSE", "END", "EXISTS", "FROM",
+    "GROUP", "HAVING", "IN", "INNER", "INSERT", "INTO", "IS", "JOIN", "LEFT", "LIKE", "LIMIT", "NOT", "ON", "OR", "ORDER", "OUTER",
+    "RIGHT", "SELECT", "SET", "TABLE", "THEN", "UNION", "UPDATE", "VALUES", "WHEN", "WHERE", "WITH",
+  ]
+
+  private static let literals: Set<String> = ["true", "false", "null", "nil", "None", "True", "False", "undefined", "NULL", "TRUE", "FALSE"]
+
+  /// Code colored as the desktop colors it with highlight.js, whatever its language: comments, strings, numbers, keywords,
+  /// constants and calls. Other words keep the text's color.
+  // ponytail: one word list for every language, so a word that is a keyword elsewhere colors as one; key the lists by the
+  // fence's language if that misleads.
+  static func colored(_ code: String) -> AttributedString {
+    var colored = AttributedString(code)
+    for match in token.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
+      let group = (1 ... 4).first { match.range(at: $0).location != NSNotFound } ?? 4
+      guard let range = Range(match.range(at: group), in: colored) else { continue }
+      let word = String(colored[range].characters)
+      colored[range].swiftUI.foregroundColor = switch group {
+      case 1: Slate.codeComment
+      case 2: Slate.codeString
+      case 3: Slate.codeConstant
+      default:
+        if keywords.contains(word) {
+          Slate.codeKeyword
+        } else if literals.contains(word) || word.wholeMatch(of: /[A-Z][A-Z\d_]+/) != nil {
+          Slate.codeConstant
+        } else {
+          match.range(at: 5).location == NSNotFound ? nil : Slate.codeFunction
+        }
+      }
+    }
+    return colored
+  }
+
   private final class Parsed {
     let blocks: [Block]
 
@@ -715,6 +763,7 @@ struct MarkdownView: View {
         while block.text.characters.last == "\n" {
           block.text.characters.removeLast()
         }
+        block.text = colored(String(block.text.characters))
       }
       if case let .item(marker, depth, _) = block.kind, !marker.isEmpty {
         let line = String(block.text.characters)
@@ -757,7 +806,7 @@ private struct Disclosure: View {
 
 /// A conversation's code block: its language and a copy button on top, the code below, scrolling sideways inside itself.
 private struct CodeBlock: View {
-  let code: String
+  let code: AttributedString
   let language: String?
   @Environment(Overlays.self) private var overlays
 
@@ -766,7 +815,7 @@ private struct CodeBlock: View {
       HStack(spacing: 0) {
         Text(language ?? "code").slateText(.caption).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
         Button {
-          UIPasteboard.general.string = code
+          UIPasteboard.general.string = String(code.characters)
           overlays.show(toast: String(localized: "Copied"))
         } label: {
           DesignIcon("copy", size: 15).foregroundStyle(Slate.foreground).frame(width: 44, height: 44).contentShape(Rectangle())
@@ -775,7 +824,7 @@ private struct CodeBlock: View {
       }
       .padding(.leading, 12).frame(minHeight: 36)
       ScrollView(.horizontal, showsIndicators: false) {
-        Text(verbatim: code).slateText(.diff).fixedSize().padding(.horizontal, 12).padding(.bottom, 10)
+        Text(code).slateText(.diff).fixedSize().padding(.horizontal, 12).padding(.bottom, 10)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

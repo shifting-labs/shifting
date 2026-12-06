@@ -60,6 +60,12 @@ enum Slate {
   /// read the changes on.
   static let addedLine = color(rgb(0x1F883D).withAlphaComponent(0.15), oklch(0.78, 0.14, 145, 0.2))
   static let removedLine = color(oklch(0.577, 0.245, 27.325, 0.15), oklch(0.704, 0.191, 22.216, 0.15))
+  /// Code's colors, as the desktop's highlight.js theme sets them.
+  static let codeKeyword = color(rgb(0xCF222E), rgb(0xFF8589))
+  static let codeFunction = color(rgb(0x6F42C1), rgb(0xC3A1F7))
+  static let codeConstant = color(rgb(0x005CC5), rgb(0x80B6FF))
+  static let codeString = color(rgb(0x032F62), rgb(0x76C9C2))
+  static let codeComment = color(rgb(0x6A737D), rgb(0x97A2B1))
 
   /// Under sheets, menus and confirms.
   static let scrim = Color.black.opacity(0.4)

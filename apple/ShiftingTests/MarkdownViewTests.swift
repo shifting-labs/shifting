@@ -53,6 +53,15 @@ struct MarkdownViewTests {
     #expect(blocks[1].text.runs.contains { $0.link == URL(string: "https://example.com/a") })
     #expect(String(blocks[5].text.characters) == "done")
     #expect(String(blocks[7].text.characters) == "long id = 1;")
+    // A code block, with or without a language, colors keywords, calls, numbers, strings and comments, and leaves other words.
+    let code = MarkdownView.blocks("```\nfor (int i : List.of(512)) { run(\"a b\"); } // done\n```")[0].text
+    let color = { (word: String) in code.runs.first { String(code[$0.range].characters) == word }?.swiftUI.foregroundColor }
+    #expect(color("for") == Slate.codeKeyword)
+    #expect(color("of") == Slate.codeFunction)
+    #expect(color("512") == Slate.codeConstant)
+    #expect(color("\"a b\"") == Slate.codeString)
+    #expect(color("// done") == Slate.codeComment)
+    #expect(code.runs.contains { String(code[$0.range].characters).contains("List") && $0.swiftUI.foregroundColor == nil })
     #expect(blocks[8].quoted)
     #expect(blocks[9].rows.map { $0.map { String($0.characters) } } == [["A", "B"], ["1", "2"]])
     #expect(String(blocks[10].text.characters) == "More")
