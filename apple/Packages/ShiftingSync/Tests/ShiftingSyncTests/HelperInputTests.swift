@@ -48,6 +48,39 @@ import Testing
   #expect(await answered.ids == [link, iCloud])
 }
 
+/// An answer to a line that is not a request carries no id, so it is paired by order and waits for read results still publishing.
+@Test func anAnswerToABadLineWaitsForReadResultsStillPublishing() async throws {
+  let state = #"{"version":1,"enabled":false,"macID":null,"accountScope":null,"macName":null,"macPublicKey":null,"revision":0,"# +
+    #""invitation":null,"pendingClaim":null,"grants":[]}"#
+  let phone = DeviceIdentity()
+  let interest = try ReadInterest(grantID: UUID(), phoneID: phone.id, destinationMacID: UUID(), accountScope: String(repeating: "a", count: 64),
+                                  createdAt: 1_800_000_000_000, expiresAt: 1_800_000_300_000, query: .catalog)
+  let signed = try String(decoding: JSONEncoder().encode(phone.sign(interest: interest)), as: UTF8.self)
+  let publish = UUID()
+  let lines = #"{"id":"\#(publish)","operation":"publishReadResult","payload":{"state":\#(state),"# +
+    #""source":{"epoch":"\#(UUID())","revision":1},"request":\#(signed),"status":"failed"}}"# + "\n{}\n"
+  let (bytes, input) = AsyncStream.makeStream(of: UInt8.self)
+  let (published, finishPublishing) = AsyncStream.makeStream(of: Void.self)
+  let answered = Answers()
+  let serving = Task {
+    try await HelperInput.serve(bytes, perform: { request in
+      for await _ in published {
+        break
+      }
+      return HelperResponse(id: request.id, status: .ok)
+    }, reply: { await answered.add($0.id) })
+  }
+  lines.utf8.forEach { input.yield($0) }
+  input.finish()
+  let deadline = ContinuousClock.now + .milliseconds(300)
+  while await answered.ids.isEmpty, ContinuousClock.now < deadline {
+    try await Task.sleep(for: .milliseconds(10))
+  }
+  finishPublishing.yield()
+  try await serving.value
+  #expect(await answered.ids == [publish, nil])
+}
+
 private actor Answers {
   private(set) var ids: [UUID?] = []
 

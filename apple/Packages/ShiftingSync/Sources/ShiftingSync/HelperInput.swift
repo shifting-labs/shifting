@@ -30,25 +30,25 @@ public enum HelperInput {
   {
     let (steps, queue) = AsyncStream.makeStream(of: Step.self)
     let inOrder = Task {
-      // One sync's read results publish side by side; any other request waits until they finish, so it still sees them in order.
+      // One sync's read results publish side by side; any other request or answer waits until they finish, so it still comes in order.
       var publishing: [Task<Void, any Error>] = []
       for await step in steps {
+        if case let .perform(request) = step, case .publishReadResult = request.operation {
+          if publishing.count == 4 {
+            try await publishing.removeFirst().value
+          }
+          publishing.append(Task { try await reply(perform(request)) })
+          continue
+        }
+        for task in publishing {
+          try await task.value
+        }
+        publishing.removeAll()
         switch step {
         case let .answer(response):
           try await reply(response)
         case let .perform(request):
-          if case .publishReadResult = request.operation {
-            if publishing.count == 4 {
-              try await publishing.removeFirst().value
-            }
-            publishing.append(Task { try await reply(perform(request)) })
-          } else {
-            for task in publishing {
-              try await task.value
-            }
-            publishing.removeAll()
-            try await reply(perform(request))
-          }
+          try await reply(perform(request))
         }
       }
       for task in publishing {
