@@ -4405,10 +4405,8 @@ class TestPullRequestService
 
     private PullRequestService newService(Clock clock)
     {
-        return new PullRequestService(gitHub, integrations, repositories, store, snapshots, detailStore, new PullRequestDetailFetcher(
-                integrations,
-                Runnable::run), viewStateStore, recent, credentialService, connections, requests, workspaceHosting, metadata, workspaces, applicationContext,
-                syncSettings, issues, writeVersion, mock(EventReadStore.class), repositoryIssues, clock);
+        return new PullRequestService(gitHub, integrations, repositories, store, snapshots, detailStore, viewStateStore, recent, credentialService, connections, requests,
+                workspaceHosting, metadata, workspaces, applicationContext, syncSettings, issues, writeVersion, mock(EventReadStore.class), repositoryIssues, clock);
     }
 
     private PullRequestService serviceAt(AtomicReference<Instant> now)

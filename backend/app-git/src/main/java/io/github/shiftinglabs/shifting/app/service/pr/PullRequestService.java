@@ -63,6 +63,7 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingPullRequest;
 import io.github.shiftinglabs.shifting.core.hosting.HostingPullRequestSnapshot;
 import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
 import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
+import io.github.shiftinglabs.shifting.core.hosting.PullRequestContentReader;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestDiscovery;
 import io.github.shiftinglabs.shifting.core.hosting.WriteAuthorization;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
@@ -136,7 +137,6 @@ public class PullRequestService
     private final PullRequestRows rows;
     private final PullRequestSnapshotService snapshots;
     private final PrDetailStore details;
-    private final PullRequestDetailFetcher detailFetcher;
     private final PrViewStateStore viewStateStore;
     private final HostingIntegrations integrations;
     private final WorkspaceStore workspaces;
@@ -158,7 +158,6 @@ public class PullRequestService
             PullRequestStore store,
             PullRequestSnapshotService snapshots,
             PrDetailStore details,
-            PullRequestDetailFetcher detailFetcher,
             PrViewStateStore viewStateStore,
             RecentTouchRecorder recent,
             CredentialService credentialService,
@@ -181,7 +180,6 @@ public class PullRequestService
         this.rows = new PullRequestRows(store, workspaces);
         this.snapshots = requireNonNull(snapshots, "snapshots is null");
         this.details = requireNonNull(details, "details is null");
-        this.detailFetcher = requireNonNull(detailFetcher, "detailFetcher is null");
         this.viewStateStore = requireNonNull(viewStateStore, "viewStateStore is null");
         this.credentialService = requireNonNull(credentialService, "credentialService is null");
         this.connections = requireNonNull(connections, "connections is null");
@@ -535,7 +533,7 @@ public class PullRequestService
         Workspace workspace = workspaces.findById(workspaceId).orElseThrow();
         RepoRef source = RepoRef.of(headOwner, workspace.selectedRepository().repo());
         PullRequestRead selected = new PullRequestRead(route.session(), route.repository(), 1, route.login());
-        for (var identity : detailFetcher.identitiesByHead(selected, source, branch)) {
+        for (var identity : contents(selected).identitiesByHead(selected.target(), source, branch)) {
             observeWorkspacePullRequest(workspaceId, identity.pullRequest().number());
         }
     }
@@ -775,7 +773,7 @@ public class PullRequestService
 
     public String requestHeadRef(PullRequestRead route)
     {
-        return detailFetcher.headRef(route);
+        return contents(route).headRef(route.number());
     }
 
     /** Reads the stored row without contacting the provider or marking the pull request viewed. */
@@ -958,10 +956,10 @@ public class PullRequestService
         boolean full = missing;
         if (metadataDue) {
             HostingPullRequestSnapshot fetched = refreshMetadata(route, policy.force() || missingCoordinates || missingHead);
-            row = rows.observe(route, fetched.pullRequest().withViewerOrigin(login).withInboxReviewRequest(detailFetcher.reviewRequested(route, login)));
+            row = rows.observe(route, fetched.pullRequest().withViewerOrigin(login).withInboxReviewRequest(contents(route).reviewRequested(route.target(), route.number(), login)));
             PrRawDetail raw = fetched.detail();
             full |= previous.filter(value -> !value.raw().equals(raw)).isPresent();
-            boolean viewerCanWrite = detailFetcher.viewerCanWrite(route);
+            boolean viewerCanWrite = contents(route).viewerCanWrite(route.target());
             detail = snapshots.saveMetadata(row.id(), raw, viewerCanWrite, route);
         }
         PullRequest current = requireNonNull(row, "pull request is missing");
@@ -975,12 +973,12 @@ public class PullRequestService
             // A quiet warm reconcile rarely finds anything new, so it asks with ETags first and skips every GraphQL read on 304s.
             // Refreshes someone waits for, opening included, still read everything: thread resolutions change no REST response.
             Optional<DiscussionProbe> probe = policy.warm() && quiet
-                    ? detailFetcher.probeDiscussion(route, details.findDiscussionEtags(current.id())) : Optional.empty();
+                    ? contents(route).probeDiscussion(route.target(), route.number(), details.findDiscussionEtags(current.id())) : Optional.empty();
             if (probe.filter(DiscussionProbe::unchanged).isPresent()) {
                 detail = snapshots.saveDiscussion(current.id(), detail, sourceAt, route);
             }
             else {
-                StoredPrDetail fetched = PullRequestDetailFetcher.await(detailFetcher.fetchDiscussion(route, detail));
+                StoredPrDetail fetched = contents(route).discussion(route.target(), route.number(), detail);
                 detail = snapshots.saveDiscussion(current.id(), fetched, sourceAt, route);
                 // Taken before the refetch, these ETags can only be older than what was saved; a partial save keeps none.
                 boolean complete = fetched.reviewsComplete() && fetched.timelineComplete();
@@ -1090,6 +1088,11 @@ public class PullRequestService
     public HostingCapabilities capabilities(PullRequestRead route)
     {
         return integrations.of(route.target()).capabilities();
+    }
+
+    private PullRequestContentReader contents(PullRequestRead route)
+    {
+        return integrations.of(route.target()).contents();
     }
 
     public Posted createReviewComment(PullRequestRead route, InlineReviewComment comment)
