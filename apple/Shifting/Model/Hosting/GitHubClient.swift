@@ -209,7 +209,7 @@ struct GitHubClient: HostingClient {
     query($owner: String!, $name: String!, $number: Int!, $after: String) {
       repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
-          reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine diffSide viewerCanResolve viewerCanUnresolve
+          reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine originalStartLine diffSide viewerCanResolve viewerCanUnresolve
             opening: comments(first: 1) { nodes { diffHunk } }
             comments(first: 50) { nodes { id body createdAt author { __typename login } } } } }
           timelineItems(first: 30, after: $after, itemTypes: [ISSUE_COMMENT, PULL_REQUEST_REVIEW, REVIEW_REQUESTED_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT]) {
@@ -871,6 +871,7 @@ struct GitHubClient: HostingClient {
       let path: String?
       let line: Int?
       let originalLine: Int?
+      let originalStartLine: Int?
       let diffSide: String?
       /// The first comment's diff hunk: the diff from its hunk's header down to the line the thread is on.
       let opening: Connection<Opening>?
@@ -892,7 +893,8 @@ struct GitHubClient: HostingClient {
                              comments: comments.nodes.compactMap(\.self).map {
                                HostingComment(actor: $0.author?.login ?? "ghost", body: $0.body ?? "", at: $0.createdAt, bot: $0.author?.__typename == "Bot")
                              },
-                             side: diffSide, hunk: hunk, id: id, canResolve: canResolve, originalLine: originalLine)
+                             side: diffSide, hunk: hunk, id: id, canResolve: canResolve, originalLine: originalLine,
+                             originalStartLine: originalStartLine)
       }
     }
 

@@ -16,8 +16,9 @@ import SwiftUI
 /// A pull request description or comment as GitHub shows it: headings, paragraphs with links and inline styles, bullet,
 /// numbered and task lists, quotes, code blocks, tables, rules and folded `<details>` sections. Foundation parses it; HTML
 /// comments are dropped and other HTML keeps its text and simple looks. Lines wrap rather than scroll sideways. Inline code
-/// sits on a tinted background, a code block sits on the page or card itself in the desktop's code colors, and a pasted
-/// GitHub link to a commit, pull request or issue reads as GitHub shows it, such as `f91e967` or `#12`.
+/// sits on a tinted background, a code block on a muted one in the desktop's code colors, a `diff` block and a review thread's
+/// `suggestion` as removed lines in red and added ones in green, and a pasted GitHub link to a commit, pull request or issue
+/// reads as GitHub shows it, such as `f91e967` or `#12`.
 struct MarkdownView: View {
   let text: String
   var size: CGFloat = 17
@@ -26,6 +27,8 @@ struct MarkdownView: View {
   /// A folded section's blocks, shown instead of `text`'s.
   var folded: [Block]?
   var style = Style.github
+  /// The lines a `suggestion` block replaces, which it then shows as a change; without them it stays plain code.
+  var replaced: [PatchView.Line]?
 
   /// GitHub's look for pull requests and comments; a conversation's reply sets blocks closer, inline code smaller, and code
   /// blocks under their language with a copy button, scrolling sideways inside themselves.
@@ -168,8 +171,14 @@ struct MarkdownView: View {
           }
       case .code where style == .conversation:
         CodeBlock(code: block.text, language: block.language)
+      case .code where block.language?.lowercased() == "suggestion" && replaced != nil:
+        changes((replaced ?? []) + Self.suggested(String(block.text.characters), from: replaced?.first?.number))
+      case .code where block.language?.lowercased() == "diff":
+        changes(Self.diffLines(String(block.text.characters)))
       case .code:
-        Text(block.text).slateText(SlateText(size: 14, line: 22, mono: true, relativeTo: .subheadline)).frame(maxWidth: .infinity, alignment: .leading)
+        Text(block.text).slateText(SlateText(size: 14, line: 22, mono: true, relativeTo: .subheadline))
+          .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+          .background(Slate.muted, in: RoundedRectangle(cornerRadius: Slate.insetRadius))
       case .rule:
         Rectangle().fill(Slate.border).frame(height: 1).padding(.vertical, 4)
       case let .item(marker, depth, task):
@@ -448,6 +457,35 @@ struct MarkdownView: View {
     let parts = url.pathComponents.filter { $0 != "/" }
     return url.host() == "github.com" && parts.count >= 5 && parts[2] == "blob" && parts[3].wholeMatch(of: /[0-9a-f]{7,40}/) != nil
       && url.fragment?.wholeMatch(of: /L\d+(-L\d+)?/) != nil
+  }
+
+  /// Changed lines as a diff shows them, on a code block's background.
+  private func changes(_ lines: [PatchView.Line]) -> some View {
+    let numbered = lines.contains { $0.number != nil }
+    return VStack(alignment: .leading, spacing: 0) {
+      ForEach(lines.indices, id: \.self) { SlateDiffLine(line: lines[$0], numbered: numbered) }
+    }
+    .padding(.vertical, 4)
+    .background(Slate.muted)
+    .clipShape(RoundedRectangle(cornerRadius: Slate.insetRadius))
+    .accessibilityElement(children: .combine)
+  }
+
+  /// A suggestion's lines, added from the first line it replaces, as the desktop numbers them; none when it deletes.
+  // ponytail: a suggestion of exactly one blank line reads as a deletion too, as on the desktop.
+  static func suggested(_ code: String, from start: Int?) -> [PatchView.Line] {
+    guard !code.isEmpty else { return [] }
+    return code.split(separator: "\n", omittingEmptySubsequences: false).enumerated().map { offset, line in
+      PatchView.Line(kind: .added, number: start.map { $0 + offset }, text: String(line))
+    }
+  }
+
+  /// A `diff` block's lines: green after a "+", red after a "-", without the sign; others keep their words.
+  static func diffLines(_ code: String) -> [PatchView.Line] {
+    code.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+      let kind: PatchView.Line.Kind = line.hasPrefix("+") ? .added : line.hasPrefix("-") ? .removed : .context
+      return PatchView.Line(kind: kind, number: nil, text: String(kind == .context && !line.hasPrefix(" ") ? line : line.dropFirst()))
+    }
   }
 
   /// Comments, strings, numbers, then words, with a call's opening parenthesis after its name.

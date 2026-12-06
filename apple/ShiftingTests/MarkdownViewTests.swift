@@ -66,6 +66,22 @@ struct MarkdownViewTests {
     #expect(blocks[9].rows.map { $0.map { String($0.characters) } } == [["A", "B"], ["1", "2"]])
     #expect(String(blocks[10].text.characters) == "More")
     #expect(blocks[10].children.map(\.kind) == [.rule])
+
+    typealias Line = PatchView.Line
+    let hunk = "@@ -12,3 +12,3 @@\n export function f() {\n-  old()\n+  a()\n+  b()"
+    let thread = ReadPRThread(path: "a.ts", line: 14, side: "RIGHT", resolved: false, outdated: false, comments: [], truncated: false,
+                              hunk: hunk, originalLine: 14, originalStartLine: 13)
+    // A suggestion replaces the thread's new-file lines, which end its hunk; its own lines count on from the first of them.
+    #expect(thread.replaced == [Line(kind: .removed, number: 13, text: "  a()"), Line(kind: .removed, number: 14, text: "  b()")])
+    #expect(MarkdownView.suggested("  c()\n  d()", from: 13) == [Line(kind: .added, number: 13, text: "  c()"), Line(kind: .added, number: 14, text: "  d()")])
+    #expect(MarkdownView.suggested("", from: 13).isEmpty)
+    // Lines the hunk doesn't reach, or the old file's side, leave a suggestion plain code.
+    #expect(ReadPRThread(path: "a.ts", line: 14, side: "RIGHT", resolved: false, outdated: false, comments: [], truncated: false,
+                         hunk: hunk, originalLine: 14, originalStartLine: 2).replaced == nil)
+    #expect(ReadPRThread(path: "a.ts", line: 14, side: "LEFT", resolved: false, outdated: false, comments: [], truncated: false, hunk: hunk).replaced == nil)
+    // A diff block drops its signs; a line without one keeps all its words.
+    #expect(MarkdownView.diffLines("-a\n+b\n c\nd") == [Line(kind: .removed, number: nil, text: "a"), Line(kind: .added, number: nil, text: "b"),
+                                                        Line(kind: .context, number: nil, text: "c"), Line(kind: .context, number: nil, text: "d")])
   }
 
   /// A bot's summary as GitHub shows it: each `<details>` folds behind its summary, nested ones inside, while a tag in a code

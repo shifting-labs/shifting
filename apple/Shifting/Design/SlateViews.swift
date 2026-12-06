@@ -409,9 +409,11 @@ struct SlateSendButton: View {
 struct Prose: View {
   let text: String
   let repository: String
+  /// The lines a suggestion in it replaces, on a review thread.
+  var replaced: [PatchView.Line]?
 
   var body: some View {
-    MarkdownView(text: text, size: 16, repository: repository).foregroundStyle(Slate.foreground).textSelection(.enabled)
+    MarkdownView(text: text, size: 16, repository: repository, replaced: replaced).foregroundStyle(Slate.foreground).textSelection(.enabled)
   }
 }
 

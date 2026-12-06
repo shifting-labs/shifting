@@ -217,10 +217,12 @@ struct ReadPRThread: Decodable, Equatable, Sendable {
   var canResolve: Bool?
   /// The line it was written on, which names an outdated one's place once `line` is gone.
   var originalLine: Int?
+  /// The first of its lines when it covers several, as written.
+  var originalStartLine: Int?
 
   fileprivate func validate() throws {
     try validatePath(path)
-    for line in [line, originalLine].compactMap(\.self) {
+    for line in [line, originalLine, originalStartLine].compactMap(\.self) {
       try ReadBounds.prNumber(line)
     }
     if let hunk {

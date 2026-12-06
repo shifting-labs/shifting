@@ -233,6 +233,8 @@ struct HostingThread: Equatable, Sendable {
   var canResolve = false
   /// The line it was written on, which an outdated one still names; GitHub only.
   var originalLine: Int?
+  /// The first of its lines when it covers several, as written; GitHub only.
+  var originalStartLine: Int?
 }
 
 struct HostingEvent: Equatable, Sendable {

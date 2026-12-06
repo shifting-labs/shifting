@@ -339,7 +339,7 @@ struct ReviewThreadCard: View {
                   + Text(verbatim: comment.at.map { " · \(Feed.age(Date(milliseconds: $0)))" } ?? ""))
                   .slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
               }
-              Prose(text: comment.body, repository: repository)
+              Prose(text: comment.body, repository: repository, replaced: thread.replaced)
             }
           }
         }

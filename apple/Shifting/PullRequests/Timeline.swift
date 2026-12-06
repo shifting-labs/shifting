@@ -334,15 +334,20 @@ struct SlateDiffLine: View {
   let line: PatchView.Line
   var threads = 0
   var open = false
+  /// Off for a comment's `diff` block, which has no line numbers.
+  var numbered = true
   /// Four digits at any text size.
   @ScaledMetric(relativeTo: .caption) private var gutter: CGFloat = 32
 
   var body: some View {
     let changed = line.kind == .added || line.kind == .removed
     HStack(alignment: .top, spacing: 0) {
-      Text(line.number.map(String.init) ?? "").foregroundStyle(changed ? Slate.foreground : Slate.mutedForeground)
-        .lineLimit(1).frame(width: gutter, alignment: .trailing).padding(.trailing, 12)
-      Text(verbatim: line.text).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 12)
+      if numbered {
+        Text(line.number.map(String.init) ?? "").foregroundStyle(changed ? Slate.foreground : Slate.mutedForeground)
+          .lineLimit(1).frame(width: gutter, alignment: .trailing).padding(.trailing, 12)
+      }
+      Text(verbatim: line.text).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, numbered ? 0 : 12).padding(.trailing, 12)
       if threads > 0 {
         HStack(spacing: 3) {
           DesignIcon("message-square", size: 12)
@@ -462,7 +467,8 @@ struct ThreadCard: View {
             }
             .buttonStyle(SlateButtonStyle(kind: .ghost)).padding(.leading, -16)
           }
-          ThreadComment(comment: comment, repository: request.repository, time: comment.at.map { Feed.age(Date(milliseconds: $0)) } ?? (index == 0 ? time : ""))
+          ThreadComment(comment: comment, repository: request.repository, time: comment.at.map { Feed.age(Date(milliseconds: $0)) } ?? (index == 0 ? time : ""),
+                        replaced: thread?.replaced)
         }
         if allReplies, comments.count > 3 {
           Button { allReplies = false } label: {
@@ -545,6 +551,8 @@ struct ThreadComment: View {
   let comment: ReadPRComment
   let repository: String
   let time: String
+  /// The lines a suggestion in it replaces.
+  var replaced: [PatchView.Line]?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -554,7 +562,7 @@ struct ThreadComment: View {
           .slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
       }
       BotFold(bot: comment.bot == true) {
-        Prose(text: comment.body, repository: repository)
+        Prose(text: comment.body, repository: repository, replaced: replaced)
       }
     }
   }
@@ -664,5 +672,18 @@ struct ReactionRow: View {
         overlays.show(toast: failure)
       }
     }
+  }
+}
+
+extension ReadPRThread {
+  /// The new file's lines a suggestion in it replaces, from its hunk, which ends on the last of them; nil when the hunk doesn't
+  /// hold them all, or on the old file's side.
+  var replaced: [PatchView.Line]? {
+    guard side == "RIGHT", let hunk, let end = originalLine ?? line else { return nil }
+    let start = originalStartLine ?? end
+    guard start <= end else { return nil }
+    let lines = PatchView.lines(hunk).filter { $0.kind != .removed && $0.kind != .hunk && (start ... end).contains($0.number ?? 0) }
+    guard lines.count == end - start + 1 else { return nil }
+    return lines.map { PatchView.Line(kind: .removed, number: $0.number, text: $0.text) }
   }
 }

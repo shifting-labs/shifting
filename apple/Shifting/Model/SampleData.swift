@@ -809,9 +809,9 @@ extension SampleData {
         review.review = "sample-review-142"
         let nit = ReadPREvent(id: 6, event: "review_comment", actor: "jules", at: generated - 39 * 60000, body: "",
                               thread: ReadPRThread(path: "src/tax/rates.ts", line: 14, side: "RIGHT", resolved: true, outdated: false,
-                                                   comments: [ReadPRComment(id: nil, actor: "jules", at: nil, body: "Nit: this early return could share a line with the lookup.", truncated: false),
+                                                   comments: [ReadPRComment(id: nil, actor: "jules", at: nil, body: "Nit: `hit` reads shorter here.\n\n```suggestion\n  const hit = taxRateCache.get(region.code)\n  if (hit) return hit\n```", truncated: false),
                                                               ReadPRComment(id: nil, actor: "riley", at: nil, body: "Done.", truncated: false)],
-                                                   truncated: false, hunk: hunk(6), id: "sample-thread-6", canResolve: true),
+                                                   truncated: false, hunk: hunk(6), id: "sample-thread-6", canResolve: true, originalStartLine: 13),
                               truncated: false, subject: "sample-142-6", reactions: [], review: "sample-review-142")
         var bot = event(7, "commented", "review-bot", 44, botSummary, nil)
         bot.association = "NONE"
