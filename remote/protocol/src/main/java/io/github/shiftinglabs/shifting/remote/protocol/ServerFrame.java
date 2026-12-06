@@ -1,0 +1,218 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.remote.protocol;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSubTypes;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.google.common.collect.ImmutableList;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+import static com.google.common.base.Preconditions.checkArgument;
+import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
+import static java.util.Objects.requireNonNull;
+
+/**
+ * One message between a device and a Shifting Remote server: a JSON text frame named by {@code type}. A device proves itself
+ * with a signed hello before anything else. Envelopes carry what devices seal for each other, which the server passes on
+ * without opening. {@code remote/protocol/examples} holds one of each, which the Swift side reads too.
+ */
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
+@JsonSubTypes({
+        @JsonSubTypes.Type(value = ServerFrame.Challenge.class, name = "challenge"),
+        @JsonSubTypes.Type(value = ServerFrame.Hello.class, name = "hello"),
+        @JsonSubTypes.Type(value = ServerFrame.Register.class, name = "register"),
+        @JsonSubTypes.Type(value = ServerFrame.Welcome.class, name = "welcome"),
+        @JsonSubTypes.Type(value = ServerFrame.Member.class, name = "member"),
+        @JsonSubTypes.Type(value = ServerFrame.Revoke.class, name = "revoke"),
+        @JsonSubTypes.Type(value = ServerFrame.Key.class, name = "key"),
+        @JsonSubTypes.Type(value = ServerFrame.Envelope.class, name = "envelope"),
+        @JsonSubTypes.Type(value = ServerFrame.Received.class, name = "received"),
+        @JsonSubTypes.Type(value = ServerFrame.Taken.class, name = "taken"),
+        @JsonSubTypes.Type(value = ServerFrame.Delivered.class, name = "delivered"),
+        @JsonSubTypes.Type(value = ServerFrame.Away.class, name = "away")})
+public sealed interface ServerFrame
+{
+    int PROTOCOL = 1;
+    int MAX_ENVELOPE_BYTES = 4 * 1024 * 1024;
+    Pattern INVITE = Pattern.compile("[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}");
+    Pattern FEATURE = Pattern.compile("[a-z0-9-]{1,40}");
+
+    /** Server to device, first: sign this 32-byte nonce in a hello within 5 seconds. */
+    record Challenge(byte[] nonce)
+            implements ServerFrame
+    {
+        public Challenge
+        {
+            checkArgument(nonce != null && nonce.length == 32, "A challenge nonce is 32 bytes");
+        }
+    }
+
+    /** Device to server: a {@link ServerHello} signed with the device's pairing key. */
+    record Hello(SignedPayload signed)
+            implements ServerFrame
+    {
+        public Hello
+        {
+            requireNonNull(signed, "signed is null");
+        }
+    }
+
+    /** A Mac's first hello: the invite code and the pairing key that signed the hello. */
+    record Register(String invite, byte[] publicKey, SignedPayload hello)
+            implements ServerFrame
+    {
+        public Register
+        {
+            checkArgument(invite != null && INVITE.matcher(invite).matches(), "Invalid invite code");
+            pairingKey(requireNonNull(publicKey, "publicKey is null"));
+            requireNonNull(hello, "hello is null");
+        }
+    }
+
+    /** Server to device once its hello checks out: the server's run, and the sealing-key notes of the account's other devices. */
+    record Welcome(int protocol, List<String> features, UUID run, List<SignedPayload> keys)
+            implements ServerFrame
+    {
+        public Welcome
+        {
+            checkArgument(protocol >= 1, "Invalid protocol version");
+            features = checkFeatures(features);
+            requireNonNull(run, "run is null");
+            keys = ImmutableList.copyOf(requireNonNull(keys, "keys is null"));
+            checkArgument(keys.size() <= 64, "Too many sealing keys");
+        }
+    }
+
+    /** Mac to server: a {@link ServerMember} note that lets one phone use the server. */
+    record Member(SignedPayload signed)
+            implements ServerFrame
+    {
+        public Member
+        {
+            requireNonNull(signed, "signed is null");
+        }
+    }
+
+    /** Mac to server: a phone it no longer lets in. */
+    record Revoke(@JsonProperty("phoneID") UUID phoneId)
+            implements ServerFrame
+    {
+        public Revoke
+        {
+            requireNonNull(phoneId, "phoneId is null");
+        }
+    }
+
+    /** Device to server, and server to the device's peers: a {@link SealingKey} note. */
+    record Key(SignedPayload signed)
+            implements ServerFrame
+    {
+        public Key
+        {
+            requireNonNull(signed, "signed is null");
+        }
+    }
+
+    /** What one device sealed for another; the server reads only this header. */
+    record Envelope(UUID id, UUID from, UUID to, long expiresAt, Wake wake, byte[] sealed)
+            implements ServerFrame
+    {
+        public Envelope
+        {
+            requireNonNull(id, "id is null");
+            requireNonNull(from, "from is null");
+            requireNonNull(to, "to is null");
+            checkArgument(expiresAt > 0, "Invalid envelope expiry");
+            requireNonNull(wake, "wake is null");
+            checkArgument(sealed != null && sealed.length > 0 && sealed.length <= MAX_ENVELOPE_BYTES, "Invalid sealed envelope");
+        }
+    }
+
+    /** Recipient to server: the envelope arrived. */
+    record Received(UUID id)
+            implements ServerFrame
+    {
+        public Received
+        {
+            requireNonNull(id, "id is null");
+        }
+    }
+
+    /** Server to sender: it has the envelope. */
+    record Taken(UUID id)
+            implements ServerFrame
+    {
+        public Taken
+        {
+            requireNonNull(id, "id is null");
+        }
+    }
+
+    /** Server to sender: the recipient confirmed the envelope. */
+    record Delivered(UUID id)
+            implements ServerFrame
+    {
+        public Delivered
+        {
+            requireNonNull(id, "id is null");
+        }
+    }
+
+    /** Server to sender: the recipient isn't connected, so the sender uses iCloud. */
+    record Away(UUID id)
+            implements ServerFrame
+    {
+        public Away
+        {
+            requireNonNull(id, "id is null");
+        }
+    }
+
+    /** Whether the server should wake a closed phone for an envelope it can't deliver. */
+    enum Wake
+    {
+        @JsonProperty("none") NONE,
+        @JsonProperty("silent") SILENT,
+        @JsonProperty("alert") ALERT
+    }
+
+    /** Why the server closed a connection; a device does not reconnect after {@code CONNECTED_ELSEWHERE} or {@code UPDATE_NEEDED}. */
+    enum CloseCode
+    {
+        BAD_FRAME(4400), BAD_HELLO(4401), NOT_ADMITTED(4403), CONNECTED_ELSEWHERE(4409), UPDATE_NEEDED(4426);
+
+        private final int code;
+
+        CloseCode(int code)
+        {
+            this.code = code;
+        }
+
+        public int code()
+        {
+            return code;
+        }
+    }
+
+    static List<String> checkFeatures(List<String> features)
+    {
+        List<String> checked = ImmutableList.copyOf(requireNonNull(features, "features is null"));
+        checkArgument(checked.size() <= 16 && checked.stream().allMatch(feature -> FEATURE.matcher(feature).matches()), "Invalid features");
+        return checked;
+    }
+}

@@ -1,0 +1,7 @@
+{
+  "signed" : {
+    "payload" : "eyJkZXZpY2VJRCI6IkU1RDg0NjUzLUMzRTEtNDhFNi1BRTlGLURGMTMwRjQ3NUNGMyIsImZlYXR1cmVzIjpbXSwibm9uY2UiOiJBQUVDQXdRRkJnY0lDUW9MREEwT0R4QVJFaE1VRlJZWEdCa2FHeHdkSGg4PSIsInByb3RvY29sIjoxLCJzZXJ2ZXIiOiJzaGlmdGluZy5leGFtcGxlLmNvbSIsInZlcnNpb24iOjF9",
+    "signature" : "MEYCIQCDfBjN5gLOYcmfugwldGcJ4Rnzw4+FSeQMyq15uBNp3QIhAKLFnfLPEaHt4tt20rxApR7+OBLrM3txzrAkbpqA2ck2"
+  },
+  "type" : "hello"
+}

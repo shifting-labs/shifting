@@ -36,9 +36,29 @@ public enum PairingError: Error, LocalizedError, Equatable, Sendable {
   }
 }
 
-public enum SignaturePurpose: String, Sendable {
-  case pairingOffer, pairingExchange, pairingResponse, pairingClaim, pairingGrant, macSnapshot, remoteRequest, remoteReceipt, readInterest, readProjection, sourceDeletion, sourceCheckpoint
-  case linkHello, linkWelcome
+/// What a signature is for, signed into it as a domain line so one purpose's signature never passes as another's. Other
+/// packages add their own as static members; a name means one purpose across every package.
+public struct SignaturePurpose: Hashable, Sendable {
+  public let rawValue: String
+
+  public init(_ rawValue: String) {
+    self.rawValue = rawValue
+  }
+
+  public static let pairingOffer = SignaturePurpose("pairingOffer")
+  public static let pairingExchange = SignaturePurpose("pairingExchange")
+  public static let pairingResponse = SignaturePurpose("pairingResponse")
+  public static let pairingClaim = SignaturePurpose("pairingClaim")
+  public static let pairingGrant = SignaturePurpose("pairingGrant")
+  public static let macSnapshot = SignaturePurpose("macSnapshot")
+  public static let remoteRequest = SignaturePurpose("remoteRequest")
+  public static let remoteReceipt = SignaturePurpose("remoteReceipt")
+  public static let readInterest = SignaturePurpose("readInterest")
+  public static let readProjection = SignaturePurpose("readProjection")
+  public static let sourceDeletion = SignaturePurpose("sourceDeletion")
+  public static let sourceCheckpoint = SignaturePurpose("sourceCheckpoint")
+  public static let linkHello = SignaturePurpose("linkHello")
+  public static let linkWelcome = SignaturePurpose("linkWelcome")
 
   public var prefix: Data {
     Data("Shifting.\(rawValue).v1\n".utf8)
@@ -140,14 +160,14 @@ public struct SignedPayload: Codable, Equatable, Sendable {
   }
 }
 
-enum PairingCodec {
-  static func encode(_ value: some Encodable) throws -> Data {
+public enum PairingCodec {
+  public static func encode(_ value: some Encodable) throws -> Data {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     return try encoder.encode(value)
   }
 
-  static func decode<T: Codable>(_ type: T.Type, from data: Data, maximumBytes: Int = 8192) throws -> T {
+  public static func decode<T: Codable>(_ type: T.Type, from data: Data, maximumBytes: Int = 8192) throws -> T {
     guard data.count <= maximumBytes else { throw PairingError.invalidData }
     do {
       let value = try JSONDecoder().decode(type, from: data)

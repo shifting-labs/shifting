@@ -1,0 +1,117 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.remote.protocol;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Register;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
+import io.github.shiftinglabs.shifting.support.JsonContracts;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.interfaces.ECPublicKey;
+import java.util.Base64;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** The frames as {@code remote/protocol/examples} holds them; the Swift side's tests read the same files. */
+class TestExamples
+{
+    private static final ObjectMapper MAPPER = JsonContracts.mapper();
+    private static final Path EXAMPLES = Path.of("examples");
+
+    @Test
+    void everyExampleReadsStrictlyAndWritesBack()
+            throws IOException
+    {
+        List<Path> files;
+        try (Stream<Path> listed = Files.list(EXAMPLES)) {
+            files = listed.filter(path -> !path.getFileName().toString().equals("devices.json")).collect(toImmutableList());
+        }
+        assertThat(files).hasSize(12);
+        for (Path file : files) {
+            ServerFrame frame = frame(file);
+            JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
+            assertThat(written.get("type").asText()).isEqualTo(file.getFileName().toString().replace(".json", ""));
+            assertThat(MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(MAPPER.readValue(written.toString(), ServerFrame.class))))
+                    .isEqualTo(written);
+        }
+    }
+
+    @Test
+    void signedExamplesOpenOnlyWithTheirSignersKeys()
+            throws IOException
+    {
+        JsonNode devices = MAPPER.readTree(EXAMPLES.resolve("devices.json").toFile());
+        UUID macId = UUID.fromString(devices.at("/mac/id").asText());
+        UUID phoneId = UUID.fromString(devices.at("/phone/id").asText());
+        byte[] phoneKeyBytes = Base64.getDecoder().decode(devices.at("/phone/publicKey").asText());
+        ECPublicKey macKey = pairingKey(Base64.getDecoder().decode(devices.at("/mac/publicKey").asText()));
+        ECPublicKey phoneKey = pairingKey(phoneKeyBytes);
+
+        Challenge challenge = (Challenge) frame(EXAMPLES.resolve("challenge.json"));
+        ServerHello hello = ServerHello.open(((Hello) frame(EXAMPLES.resolve("hello.json"))).signed(), phoneKey);
+        assertThat(hello.deviceId()).isEqualTo(phoneId);
+        assertThat(hello.nonce()).isEqualTo(challenge.nonce());
+        assertThat(hello.server()).isEqualTo("shifting.example.com");
+        assertThatThrownBy(() -> ServerHello.open(((Hello) frame(EXAMPLES.resolve("hello.json"))).signed(), macKey))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        Register register = (Register) frame(EXAMPLES.resolve("register.json"));
+        assertThat(ServerHello.open(register.hello(), pairingKey(register.publicKey())).deviceId()).isEqualTo(macId);
+
+        SignedPayload member = ((Member) frame(EXAMPLES.resolve("member.json"))).signed();
+        ServerMember note = ServerMember.open(member, macKey);
+        assertThat(note.phoneId()).isEqualTo(phoneId);
+        assertThat(note.phonePublicKey()).isEqualTo(phoneKeyBytes);
+        // A signature for one purpose never passes for another.
+        assertThatThrownBy(() -> ServerHello.open(member, macKey)).isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(SealingKey.open(((Key) frame(EXAMPLES.resolve("key.json"))).signed(), phoneKey).deviceId()).isEqualTo(phoneId);
+        Welcome welcome = (Welcome) frame(EXAMPLES.resolve("welcome.json"));
+        assertThat(welcome.keys()).hasSize(1);
+        assertThat(SealingKey.open(welcome.keys().getFirst(), macKey).deviceId()).isEqualTo(macId);
+    }
+
+    @Test
+    void framesOutsideTheContractAreRefused()
+            throws IOException
+    {
+        String envelope = Files.readString(EXAMPLES.resolve("envelope.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(envelope.replace("\"wake\"", "\"more\" : 1,\n  \"wake\""), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue("{\"type\":\"later\"}", ServerFrame.class)).isInstanceOf(IOException.class);
+        String register = Files.readString(EXAMPLES.resolve("register.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(register.replace("ABCD-EFGH-JKLM-NPQR", "ABCD-EFGH-JKLM-NPQ1"), ServerFrame.class))
+                .isInstanceOf(IOException.class);
+    }
+
+    private static ServerFrame frame(Path file)
+            throws IOException
+    {
+        return MAPPER.readValue(file.toFile(), ServerFrame.class);
+    }
+}

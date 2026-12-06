@@ -1,0 +1,14 @@
+{
+  "features" : [
+
+  ],
+  "keys" : [
+    {
+      "payload" : "eyJkZXZpY2VJRCI6IjREQTQ1QzBFLTUyMjYtNDY3Ny1CRTM4LUE4RjI3MDYzRDYwMCIsImV4cGlyZXNBdCI6MjAwMTIwOTYwMDAwMCwiaXNzdWVkQXQiOjIwMDAwMDAwMDAwMDAsImtleSI6Ik1Ga3dFd1lIS29aSXpqMENBUVlJS29aSXpqMERBUWNEUWdBRWhEZVVpc1BHbUFyS1c2enFia0lnWmd5T2xSOWtPK2dsUVpjZlJ4ak1HdXdHWFg4RHBMeW1nTGgvdzkvT0lVdCt3UjFUODlVRHpmOWt0V0xJMU1CU0hnPT0iLCJ2ZXJzaW9uIjoxfQ==",
+      "signature" : "MEQCIETuUpKu3MrZxholuC9yTv+UyqzgdX56mbTl/sshURx2AiAwYN97qw7GY1ZyetSO3SXlvHcY2T5q+Rz/ro/DUv9f0g=="
+    }
+  ],
+  "protocol" : 1,
+  "run" : "6F0C43C4-8D0F-4A51-9D64-0B6F3A2F1C11",
+  "type" : "welcome"
+}

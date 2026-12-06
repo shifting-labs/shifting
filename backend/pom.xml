@@ -35,6 +35,7 @@
         <module>app-delivery</module>
         <module>app-work</module>
         <module>app</module>
+        <module>../remote/protocol</module>
     </modules>
 
     <properties>

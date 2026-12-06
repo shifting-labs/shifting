@@ -5,11 +5,15 @@ on:
     branches: [main]
     paths:
       - 'apple/**'
+      - 'remote/apple/**'
+      - 'remote/protocol/examples/**'
       - '.github/workflows/apple.yml'
   pull_request:
     branches: [main]
     paths:
       - 'apple/**'
+      - 'remote/apple/**'
+      - 'remote/protocol/examples/**'
       - '.github/workflows/apple.yml'
   workflow_dispatch:
 
@@ -41,9 +45,11 @@ jobs:
       - name: Build formatter
         run: swift build --package-path .tools/swiftformat -c release --product swiftformat
       - name: Check formatting
-        run: .tools/swiftformat/.build/release/swiftformat apple --config apple/.swiftformat --lint
+        run: .tools/swiftformat/.build/release/swiftformat apple remote/apple --config apple/.swiftformat --lint
       - name: Test shared contracts
         run: swift test --package-path apple/Packages/ShiftingSync
+      - name: Test Remote's contracts against the shared examples
+        run: swift test --package-path remote/apple/ShiftingRemote
   iphone:
     name: iPhone app · ${{ matrix.name }}
     runs-on: macos-26
