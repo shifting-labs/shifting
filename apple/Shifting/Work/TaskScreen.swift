@@ -471,7 +471,7 @@ struct TaskPage {
   /// The running turn's plan, which the dock shows over the composer.
   var plan: [ReadTaskPlanStep]? {
     guard running, offline == nil, let plan = detail?.currentTurn?.plan, !plan.isEmpty else { return nil }
-    return plan
+    return plan.withCurrentStep
   }
 
   /// The running turn's newest step, which the dock times while its row is out of sight.

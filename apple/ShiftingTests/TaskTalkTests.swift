@@ -32,6 +32,17 @@ struct TaskTalkTests {
     #expect(ReadTaskActivityStep(kind: .tool, target: "Saved finding · Cache leak", state: .done, at: 0).title == "Saved finding · Cache leak")
   }
 
+  /// A plan the agent left with no step in progress is on its first step not done; one it marked keeps its own.
+  @Test func aRunningPlanIsAlwaysOnAStep() {
+    func plan(_ states: [ReadTaskPlanStep.State]) -> [ReadTaskPlanStep] {
+      states.enumerated().map { ReadTaskPlanStep(text: "\($0.offset)", state: $0.element) }
+    }
+    #expect(plan([.pending, .pending, .pending]).withCurrentStep.map(\.state) == [.inProgress, .pending, .pending])
+    #expect(plan([.completed, .pending, .pending]).withCurrentStep.map(\.state) == [.completed, .inProgress, .pending])
+    #expect(plan([.completed, .pending, .inProgress]).withCurrentStep.map(\.state) == [.completed, .pending, .inProgress])
+    #expect(plan([.completed, .completed]).withCurrentStep.map(\.state) == [.completed, .completed])
+  }
+
   @Test func aFinishedTurnShowsItsSummaryThenItsMessageMetaAndFiles() throws {
     let turns = try decode([turn(first, state: "completed", steps: [step(1, "read"), step(2, "edit", added: 7, removed: 3), step(3, "run")], seconds: 252,
                                  files: [["path": "src/CatalogCache.java", "added": 7, "removed": 3], ["path": "src/ManifestReader.java", "added": 12, "removed": 0]])])

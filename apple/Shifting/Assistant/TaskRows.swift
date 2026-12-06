@@ -323,7 +323,7 @@ struct RunningCard: View {
 
   var body: some View {
     let task = task
-    let plan = task?.currentTurn?.plan ?? []
+    let plan = (task?.currentTurn?.plan ?? []).withCurrentStep
     let now = plan.firstIndex { $0.state == .inProgress }
     let stuck = row.row.stuck != nil && !failed
     let subject = HomeSubject(kind: .task, state: failed ? .failed : .running, ref: row.row.title, title: nil, author: nil, workspaceID: row.row.workspaceID, number: nil,

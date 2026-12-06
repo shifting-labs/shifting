@@ -269,6 +269,17 @@ struct ReadTaskPlanStep: Decodable, Equatable, Sendable {
   }
 }
 
+extension [ReadTaskPlanStep] {
+  /// A running turn's plan with the step it is on marked. An agent often writes its plan all pending and starts on the first step
+  /// without marking it, so with none in progress the first one not done is current, as the Mac's "Step 1 of 3" counts it.
+  var withCurrentStep: [ReadTaskPlanStep] {
+    guard !contains(where: { $0.state == .inProgress }), let next = firstIndex(where: { $0.state != .completed }) else { return self }
+    var plan = self
+    plan[next] = ReadTaskPlanStep(text: plan[next].text, state: .inProgress)
+    return plan
+  }
+}
+
 struct ReadTaskLatestResult: Decodable, Equatable, Sendable {
   let turnID: String?
   let text: String
