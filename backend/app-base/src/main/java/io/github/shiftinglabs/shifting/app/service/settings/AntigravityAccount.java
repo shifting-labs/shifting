@@ -50,12 +50,6 @@ public record AntigravityAccount(String id, String label, Optional<String> works
     }
 
     @Override
-    public boolean availableIn(Optional<String> workspace)
-    {
-        return workspaceId.isEmpty() || workspaceId.equals(workspace);
-    }
-
-    @Override
     public AgentLaneId laneId()
     {
         return new AgentLaneId(AgentLaneId.ANTIGRAVITY_ACCOUNT_PREFIX + id);

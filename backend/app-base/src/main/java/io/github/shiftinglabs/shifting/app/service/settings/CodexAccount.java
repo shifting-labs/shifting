@@ -42,11 +42,6 @@ public record CodexAccount(String id, String label, Optional<String> email, Opti
         requireNonNull(workspaceId, "workspaceId is null").ifPresent(value -> checkArgument(!value.isBlank(), "workspaceId is blank"));
     }
 
-    public boolean availableIn(Optional<String> workspace)
-    {
-        return workspaceId.isEmpty() || workspaceId.equals(workspace);
-    }
-
     public AgentLaneId laneId()
     {
         return new AgentLaneId(AgentLaneId.CODEX_ACCOUNT_PREFIX + id);

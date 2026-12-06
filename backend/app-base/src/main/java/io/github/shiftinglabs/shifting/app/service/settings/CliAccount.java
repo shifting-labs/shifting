@@ -31,7 +31,10 @@ public sealed interface CliAccount
 
     Optional<String> workspaceId();
 
-    boolean availableIn(Optional<String> workspace);
+    default boolean availableIn(Optional<String> workspace)
+    {
+        return workspaceId().isEmpty() || workspaceId().equals(workspace);
+    }
 
     AgentLaneId laneId();
 }

@@ -45,11 +45,6 @@ public record ClaudeAccount(String id, String label, Optional<String> email, Opt
         requireNonNull(workspaceId, "workspaceId is null").ifPresent(value -> checkArgument(!value.isBlank(), "workspaceId is blank"));
     }
 
-    public boolean availableIn(Optional<String> workspace)
-    {
-        return workspaceId.isEmpty() || workspaceId.equals(workspace);
-    }
-
     public AgentLaneId laneId()
     {
         return new AgentLaneId(AgentLaneId.CLAUDE_ACCOUNT_PREFIX + id);
