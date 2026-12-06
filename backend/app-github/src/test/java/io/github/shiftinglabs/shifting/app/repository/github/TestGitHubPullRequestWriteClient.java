@@ -17,7 +17,6 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.core.domain.CreatedPullRequest;
 import io.github.shiftinglabs.shifting.core.domain.InlineReviewComment;
-import io.github.shiftinglabs.shifting.core.domain.MergePullRequestCommand;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
@@ -59,8 +58,7 @@ class TestGitHubPullRequestWriteClient
                 .andExpect(content().json("{\"merge_method\":\"rebase\",\"sha\":\"displayed-head\"}", true))
                 .andRespond(withStatus(HttpStatus.CONFLICT).body("{\"message\":\"Head changed\"}").contentType(MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> client.mergePullRequest("pat", PullRequestRef.of("owner", "repo", 7),
-                new MergePullRequestCommand("rebase", Optional.empty(), Optional.empty(), Optional.of("displayed-head"))))
+        assertThatThrownBy(() -> client.mergePullRequest("pat", PullRequestRef.of("owner", "repo", 7), "rebase", "displayed-head"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("409");
     }

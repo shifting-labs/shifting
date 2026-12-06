@@ -28,7 +28,6 @@ import io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.Gr
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.GraphQlResponse;
 import io.github.shiftinglabs.shifting.core.domain.CreatedPullRequest;
 import io.github.shiftinglabs.shifting.core.domain.InlineReviewComment;
-import io.github.shiftinglabs.shifting.core.domain.MergePullRequestCommand;
 import io.github.shiftinglabs.shifting.core.domain.MergeResult;
 import io.github.shiftinglabs.shifting.core.domain.PrReviewState;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
@@ -47,7 +46,6 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -481,23 +479,20 @@ public class GitHubPullRequestWriteClient
         return read(data, MergeQueueData.class, "GitHub merge queue lookup returned incomplete GraphQL data").repository().mergeQueue().isPresent();
     }
 
-    public MergeResult mergePullRequest(String pat, PullRequestRef pr, MergePullRequestCommand command)
+    /** Merges by {@code mergeMethod}; GitHub rejects the merge when the head is no longer {@code sha}. */
+    public MergeResult mergePullRequest(String pat, PullRequestRef pr, String mergeMethod, String sha)
     {
-        return mergePullRequest(pat, pr, command, Optional.empty());
+        return mergePullRequest(pat, pr, mergeMethod, sha, Optional.empty());
     }
 
-    public MergeResult mergePullRequest(String pat, PullRequestRef pr, MergePullRequestCommand command, WriteAuthorization authorization)
+    public MergeResult mergePullRequest(String pat, PullRequestRef pr, String mergeMethod, String sha, WriteAuthorization authorization)
     {
-        return mergePullRequest(pat, pr, command, Optional.of(authorization));
+        return mergePullRequest(pat, pr, mergeMethod, sha, Optional.of(authorization));
     }
 
-    private MergeResult mergePullRequest(String pat, PullRequestRef pr, MergePullRequestCommand command, Optional<WriteAuthorization> authorization)
+    private MergeResult mergePullRequest(String pat, PullRequestRef pr, String mergeMethod, String sha, Optional<WriteAuthorization> authorization)
     {
-        Map<String, Object> body = new HashMap<>();
-        body.put("merge_method", command.mergeMethod());
-        command.commitTitle().ifPresent(value -> body.put("commit_title", value));
-        command.commitMessage().ifPresent(value -> body.put("commit_message", value));
-        command.sha().ifPresent(value -> body.put("sha", value));
+        Map<String, String> body = ImmutableMap.of("merge_method", mergeMethod, "sha", sha);
         return translating(() -> {
             RestClient.ResponseSpec request = authorization.map(value -> send(gitHubRestClient, HttpMethod.PUT, pat, body, value,
                     "/repos/{owner}/{repo}/pulls/{number}/merge", pr.owner(), pr.repo(), pr.number()))

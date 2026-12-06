@@ -21,7 +21,6 @@ import io.github.shiftinglabs.shifting.core.ci.CiRun;
 import io.github.shiftinglabs.shifting.core.ci.RerunFailedJobsCommand;
 import io.github.shiftinglabs.shifting.core.domain.CreatedPullRequest;
 import io.github.shiftinglabs.shifting.core.domain.InlineReviewComment;
-import io.github.shiftinglabs.shifting.core.domain.MergePullRequestCommand;
 import io.github.shiftinglabs.shifting.core.domain.MergeResult;
 import io.github.shiftinglabs.shifting.core.domain.PrReviewState;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
@@ -302,8 +301,7 @@ public class GitHubPullRequestWriter
             default -> defaultMergeStrategy(target, number);
         };
         try {
-            MergePullRequestCommand command = new MergePullRequestCommand(method, Optional.empty(), Optional.empty(), Optional.of(headSha));
-            return authorization.map(value -> writes.mergePullRequest(token, ref, command, value)).orElseGet(() -> writes.mergePullRequest(token, ref, command));
+            return authorization.map(value -> writes.mergePullRequest(token, ref, method, headSha, value)).orElseGet(() -> writes.mergePullRequest(token, ref, method, headSha));
         }
         catch (ResponseStatusException failure) {
             if (failure.getStatusCode().value() == 405 && failure.getReason() != null && failure.getReason().toLowerCase(Locale.ROOT).contains("merge queue")) {

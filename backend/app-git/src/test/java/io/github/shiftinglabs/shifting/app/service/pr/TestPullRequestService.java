@@ -53,7 +53,6 @@ import io.github.shiftinglabs.shifting.core.domain.DiffFileContent;
 import io.github.shiftinglabs.shifting.core.domain.FetchedPullRequest;
 import io.github.shiftinglabs.shifting.core.domain.HandledAction;
 import io.github.shiftinglabs.shifting.core.domain.InlineReviewComment;
-import io.github.shiftinglabs.shifting.core.domain.MergePullRequestCommand;
 import io.github.shiftinglabs.shifting.core.domain.MergeResult;
 import io.github.shiftinglabs.shifting.core.domain.PrActivitySummary;
 import io.github.shiftinglabs.shifting.core.domain.PrCheckRunState;
@@ -3689,13 +3688,13 @@ class TestPullRequestService
         if (strategy.equals("default")) {
             when(writes.mergeMethod("pat", ref)).thenReturn(method);
         }
-        when(writes.mergePullRequest(eq("pat"), eq(ref), any(MergePullRequestCommand.class)))
+        when(writes.mergePullRequest(eq("pat"), eq(ref), anyString(), anyString()))
                 .thenReturn(new MergeResult("sha", true, "merged"));
 
         MergeResult result = service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, strategy, "displayed-head");
 
         assertThat(result.merged()).isTrue();
-        verify(writes).mergePullRequest("pat", ref, new MergePullRequestCommand(method, Optional.empty(), Optional.empty(), Optional.of("displayed-head")));
+        verify(writes).mergePullRequest("pat", ref, method, "displayed-head");
         verify(store).setMonitored(12L, false);
         verify(viewStateStore).markReviewed(eq(12L), eq(HandledAction.MERGED), eq("displayed-head"), any(Instant.class));
         verify(detailStore).updateEtag(12L, Optional.empty());
@@ -3707,14 +3706,14 @@ class TestPullRequestService
     {
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
-        when(writes.mergePullRequest(eq("pat"), eq(ref), any(MergePullRequestCommand.class)))
+        when(writes.mergePullRequest(eq("pat"), eq(ref), anyString(), anyString()))
                 .thenReturn(new MergeResult("sha", true, "merged"));
         doThrow(new IllegalStateException("database is locked")).when(viewStateStore).markReviewed(anyLong(), any(), any(), any());
 
         MergeResult result = service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "rebase", "displayed-head");
 
         assertThat(result.merged()).isTrue();
-        verify(writes).mergePullRequest(eq("pat"), eq(ref), any(MergePullRequestCommand.class));
+        verify(writes).mergePullRequest(eq("pat"), eq(ref), anyString(), anyString());
     }
 
     @ParameterizedTest
@@ -3746,13 +3745,13 @@ class TestPullRequestService
     {
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
-        when(writes.mergePullRequest(eq("pat"), eq(ref), any(MergePullRequestCommand.class)))
+        when(writes.mergePullRequest(eq("pat"), eq(ref), anyString(), anyString()))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Head changed"));
 
         assertThatThrownBy(() -> service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "rebase", "displayed-head"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Head changed");
-        verify(writes).mergePullRequest("pat", ref, new MergePullRequestCommand("rebase", Optional.empty(), Optional.empty(), Optional.of("displayed-head")));
+        verify(writes).mergePullRequest("pat", ref, "rebase", "displayed-head");
         verifyNoMoreInteractions(writes);
         verifyNoInteractions(viewStateStore, recent);
     }
@@ -3762,7 +3761,7 @@ class TestPullRequestService
     {
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
-        when(writes.mergePullRequest(eq("pat"), eq(ref), any(MergePullRequestCommand.class)))
+        when(writes.mergePullRequest(eq("pat"), eq(ref), anyString(), anyString()))
                 .thenThrow(new ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED, "Merge queue is required"));
         when(writes.pullRequestNodeId("pat", ref)).thenReturn(Optional.of("PR_1"));
         when(writes.enqueuePullRequest("pat", "PR_1", "displayed-head")).thenReturn(MergeResult.enqueued("queued"));
@@ -3788,7 +3787,7 @@ class TestPullRequestService
         MergeResult result = service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "queue", "displayed-head");
 
         assertThat(result.queued()).isTrue();
-        verify(writes, never()).mergePullRequest(anyString(), any(), any());
+        verify(writes, never()).mergePullRequest(anyString(), any(), anyString(), anyString());
         verify(viewStateStore, never()).markReviewed(anyLong(), any(HandledAction.class), any(), any(Instant.class));
         verify(detailStore).updateEtag(12L, Optional.empty());
         verifyNoMoreInteractions(detailStore);
@@ -3819,7 +3818,7 @@ class TestPullRequestService
 
         assertThat(result).isEqualTo(accepted);
         verify(writes).enablePullRequestAutoMerge("pat", "PR_1", "displayed-head");
-        verify(writes, never()).mergePullRequest(anyString(), any(), any());
+        verify(writes, never()).mergePullRequest(anyString(), any(), anyString(), anyString());
         verify(writes, never()).enqueuePullRequest(anyString(), anyString(), anyString());
         verify(detailStore).updateEtag(12L, Optional.empty());
         verifyNoMoreInteractions(detailStore);
@@ -3838,7 +3837,7 @@ class TestPullRequestService
         assertThatThrownBy(() -> service.mergePullRequest(service.prepareRead("owner/repo", 7), 12L, "when-ready", "displayed-head"))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining(reason);
 
-        verify(writes, never()).mergePullRequest(anyString(), any(), any());
+        verify(writes, never()).mergePullRequest(anyString(), any(), anyString(), anyString());
         verify(writes, never()).enqueuePullRequest(anyString(), anyString(), anyString());
         verify(detailStore).updateEtag(12L, Optional.empty());
         verifyNoInteractions(diffStore, viewStateStore, recent);
@@ -3861,7 +3860,7 @@ class TestPullRequestService
             verify(writes).dequeuePullRequest("pat", "PR_1");
             verify(writes, never()).disablePullRequestAutoMerge(anyString(), anyString());
         }
-        verify(writes, never()).mergePullRequest(anyString(), any(), any());
+        verify(writes, never()).mergePullRequest(anyString(), any(), anyString(), anyString());
         verify(detailStore).updateEtag(12L, Optional.empty());
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(diffStore, viewStateStore);
