@@ -334,6 +334,7 @@ const bridge: Bridge = {
 
   getUsageAccounts: invoke('usage:accounts'),
   getProviderUsage: invoke('usage:read'),
+  getTokenUsage: invoke('usage:tokens'),
   getModelSettings: invoke('settings:models'),
   addClaudeAccount: invoke('settings:claude-accounts:add'),
   addClaudeGateway: invoke('settings:claude-accounts:add-gateway'),

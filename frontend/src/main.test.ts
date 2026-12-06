@@ -927,7 +927,7 @@ it('reads API-key usage by stable ID while retaining the alias and desktop authe
   await startMain();
   const accountId = 'api-key-11111111-1111-4111-8111-111111111111';
   const account = { id: accountId, label: 'DeepSeek · ds-001' };
-  const usage: ProviderUsageDto = { accountId, plan: null, checkedAt: '2026-01-01T00:00:00Z', windows: [], message: 'Usage limits aren’t available for this API-key account.' };
+  const usage: ProviderUsageDto = { accountId, plan: null, checkedAt: '2026-01-01T00:00:00Z', windows: [], balances: [], message: 'Usage limits aren’t available for this API-key account.' };
   const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify([account]))).mockResolvedValueOnce(new Response(JSON.stringify(usage)));
   vi.stubGlobal('fetch', fetch);
   await expect(desktop.handlers.get('usage:accounts')?.({})).resolves.toEqual([account]);
@@ -935,6 +935,20 @@ it('reads API-key usage by stable ID while retaining the alias and desktop authe
   expect(fetch).toHaveBeenLastCalledWith(`http://127.0.0.1:9527/agent/usage/${accountId}`,
     expect.objectContaining({ headers: withHeaders({ 'X-Shifting-Session': 'test-session' }) }));
   expect(() => desktop.handlers.get('usage:read')?.({}, 'api-key-../codex')).toThrow('Invalid usage account');
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('reads a named Codex account and tokens in the Mac’s own time zone', async () => {
+  await startMain();
+  const accountId = 'codex-account-33333333-3333-4333-8333-333333333333';
+  const usage: ProviderUsageDto = { accountId, plan: 'pro', checkedAt: '2026-01-01T00:00:00Z', windows: [], balances: [], message: null };
+  const tokens = { models: ['opus'], days: [{ date: '2026-01-01', tokens: [5, 1] }], hours: [{ date: '2026-01-01', tokens: new Array(24).fill(0) }] };
+  const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(usage))).mockResolvedValueOnce(new Response(JSON.stringify(tokens)));
+  vi.stubGlobal('fetch', fetch);
+  await expect(desktop.handlers.get('usage:read')?.({}, accountId)).resolves.toMatchObject(usage);
+  await expect(desktop.handlers.get('usage:tokens')?.({}, 'America/Argentina/Buenos_Aires')).resolves.toEqual(tokens);
+  expect(fetch).toHaveBeenLastCalledWith('http://127.0.0.1:9527/agent/usage/tokens?zone=America%2FArgentina%2FBuenos_Aires', expect.anything());
+  expect(() => desktop.handlers.get('usage:tokens')?.({}, 'UTC&x=1')).toThrow('Invalid time zone');
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 

@@ -1446,6 +1446,18 @@ export type ProviderUsageWindowDto = {
   startsAt: string | null;
   resetsAt: string | null;
   amount: { used: number; total: number; currency: string } | null;
+  /** Past reads of this limit since its span began, oldest first. */
+  readings: { at: string; usedPercent: number }[];
+};
+
+/** Tokens Shifting's own agent turns used, by the Mac's local days and hours. */
+export type TokenUsageDto = {
+  /** The three models that used the most, most first; every row's last number is all other models. */
+  models: string[];
+  /** 30 days, oldest first: tokens for each model, then the rest. */
+  days: { date: string; tokens: number[] }[];
+  /** The last 7 days, oldest first: tokens for each hour from midnight. */
+  hours: { date: string; tokens: number[] }[];
 };
 
 export type ProviderUsageDto = ReturnType<typeof agentContracts.parseProviderUsage>;
@@ -2528,6 +2540,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
 
   getUsageAccounts: () => Promise<UsageAccountDto[]>;
   getProviderUsage: (accountId: string) => Promise<ProviderUsageDto>;
+  getTokenUsage: (zone: string) => Promise<TokenUsageDto>;
   getModelSettings: (workspaceId?: string) => Promise<ModelSettingsDto>;
   refreshModelSettings: (force?: boolean, workspaceId?: string) => Promise<ModelSettingsDto>;
   setAgentModel: (

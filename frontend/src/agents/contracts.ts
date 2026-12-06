@@ -53,6 +53,7 @@ import type {
   PullRequestTaskLink,
   ReviewFixSummaryDto,
   RuleAuthorization,
+  TokenUsageDto,
   UsageAccountDto,
 } from '../types';
 
@@ -857,6 +858,12 @@ export function parseProviderUsage(value: unknown) {
     plan: optionalText(source.plan, 'providerUsage.plan'),
     checkedAt,
     message: optionalText(source.message, 'providerUsage.message'),
+    balances: list(source.balances, 'providerUsage.balances').map(entry => {
+      const balance = object(entry, 'usageBalance');
+      const currency = text(balance.currency, 'usageBalance.currency');
+      if (!/^[A-Z]{3}$/.test(currency) || typeof balance.amount !== 'number' || !Number.isFinite(balance.amount)) throw new Error('Invalid balance');
+      return { amount: balance.amount, currency };
+    }),
     windows: list(source.windows, 'providerUsage.windows').map(entry => {
       const window = object(entry, 'usageWindow');
       const amount = window.amount == null ? null : object(window.amount, 'usageWindow.amount');
@@ -871,7 +878,28 @@ export function parseProviderUsage(value: unknown) {
         usedPercent: nonnegative(window.usedPercent, 'usageWindow.usedPercent'),
         startsAt: timestamp(window.startsAt, 'usageWindow.startsAt'),
         resetsAt: timestamp(window.resetsAt, 'usageWindow.resetsAt'), amount: money,
+        readings: list(window.readings, 'usageWindow.readings').map(value => {
+          const reading = object(value, 'usageReading');
+          const at = timestamp(reading.at, 'usageReading.at');
+          if (at === null) throw new Error('Missing reading time');
+          return { at, usedPercent: nonnegative(reading.usedPercent, 'usageReading.usedPercent') };
+        }),
       };
     }),
   };
+}
+
+export function parseTokenUsage(value: unknown): TokenUsageDto {
+  const source = object(value, 'tokenUsage');
+  const models = list(source.models, 'tokenUsage.models').map(model => text(model, 'tokenUsage.model'));
+  const rows = (entries: unknown, path: string, width: number) => list(entries, path).map(entry => {
+    const row = object(entry, path);
+    const tokens = list(row.tokens, `${path}.tokens`).map(count => {
+      if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) throw new Error(`${path}.tokens is invalid`);
+      return count;
+    });
+    if (tokens.length !== width) throw new Error(`${path}.tokens has ${tokens.length} values`);
+    return { date: text(row.date, `${path}.date`), tokens };
+  });
+  return { models, days: rows(source.days, 'tokenUsage.days', models.length + 1), hours: rows(source.hours, 'tokenUsage.hours', 24) };
 }

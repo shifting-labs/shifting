@@ -14,7 +14,7 @@
 import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
-it('opens usage on demand, switches accounts, handles missing limits and supports Escape in both themes', async () => {
+it('opens usage on demand, shows every account, handles missing limits and supports Escape in both themes', async () => {
   const results = await runBrowserFixture<{ abovePace: boolean; belowPace: boolean; unavailable: boolean; apiAlias: boolean; closed: boolean }>({
     prefix: 'shifting-usage-', entry: 'src/usage/usageBrowser.tsx', global: 'UsageTests', styles: true, width: 700, height: 600,
     setup: "require('electron').nativeTheme.themeSource = 'light';",

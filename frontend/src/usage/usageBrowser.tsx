@@ -14,27 +14,44 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import UsageMeter from './UsageMeter';
-import type { ProviderUsageDto } from '../types';
+import type { ProviderUsageDto, ProviderUsageWindowDto, TokenUsageDto } from '../types';
 import { assert, settle, element } from '../fixtures/harness';
 import '../css/base.css';
 
 let calls = 0;
+const reads = () => calls;
 const now = Date.now();
-const usage = (accountId: string, usedPercent: number): ProviderUsageDto => ({ accountId, plan: accountId === 'codex' ? 'pro' : 'max',
-  checkedAt: new Date().toISOString(), message: null, windows: [{ id: 'five_hour', label: '5-hour', usedPercent,
-    startsAt: new Date(now - 2 * 3600_000).toISOString(), resetsAt: new Date(now + 3 * 3600_000).toISOString(), amount: null }] });
+const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
+const limit = (id: string, label: string, usedPercent: number, sinceHours: number, untilHours: number): ProviderUsageWindowDto => ({
+  id, label, usedPercent, startsAt: at(-sinceHours), resetsAt: at(untilHours), amount: null,
+  readings: [{ at: at(-sinceHours / 2), usedPercent: usedPercent / 3 }],
+});
+const usage = (accountId: string, plan: string | null, windows: ProviderUsageWindowDto[], message: string | null = null): ProviderUsageDto => ({
+  accountId, plan, checkedAt: new Date().toISOString(), message, balances: [], windows,
+});
 const work = 'claude-account-11111111-1111-4111-8111-111111111111';
 const apiKey = 'api-key-22222222-2222-4222-8222-222222222222';
+const tokens: TokenUsageDto = {
+  models: ['opus-id', 'codex-id', 'sonnet-id'],
+  days: Array.from({ length: 30 }, (_, day) => ({ date: `2026-11-${String(day + 1).padStart(2, '0')}`, tokens: [day * 300_000, day * 200_000, day * 100_000, 50_000] })),
+  hours: Array.from({ length: 7 }, (_, day) => ({ date: `2026-11-${24 + day}`, tokens: Array.from({ length: 24 }, (_, hour) => hour >= 9 && hour <= 18 ? (hour + day) * 40_000 : 0) })),
+};
 
 export async function run() {
   window.bridge = {
     getUsageAccounts: async () => [{ id: 'codex', label: 'Codex' }, { id: 'claude', label: 'Claude' }, { id: work, label: 'Claude · Work' }, { id: apiKey, label: 'DeepSeek · ds-001' }],
-    getProviderUsage: async accountId => {
+    getProviderUsage: async (accountId: string) => {
       calls++;
-      if (accountId === apiKey) return { ...usage(accountId, 0), plan: null, windows: [], message: 'Available balance: USD 12.3456.' };
-      return accountId === work ? { ...usage(accountId, 0), windows: [], message: 'This account does not expose usage limits.' } : usage(accountId, accountId === 'codex' ? 18 : 62);
+      if (accountId === apiKey) return { ...usage(accountId, null, []), balances: [{ amount: 12.3456, currency: 'USD' }] };
+      if (accountId === work) return usage(accountId, null, [], 'This account does not expose usage limits.');
+      return accountId === 'codex'
+        ? usage(accountId, 'pro', [limit('five_hour', '5-hour', 22, 2, 3), limit('weekly', 'Weekly', 15, 50, 118)])
+        : usage(accountId, 'max', [limit('five_hour', '5-hour', 34, 2.6, 2.4), limit('seven_day', 'Weekly · all models', 89, 122, 46), limit('opus', 'Weekly · Opus', 60, 122, 46)]);
     },
-  } as typeof window.bridge;
+    getTokenUsage: async () => tokens,
+    getModelSettings: async () => ({ agents: [], apiKeys: [], keyProviders: [],
+      providers: [{ models: [{ id: 'opus-id', name: 'Opus 5.5' }, { id: 'codex-id', name: 'GPT-5.6-Codex' }, { id: 'sonnet-id', name: 'Sonnet 5.5' }] }] }),
+  } as unknown as typeof window.bridge;
   const host = document.createElement('aside');
   host.className = 'app-sidebar';
   host.style.height = 'calc(100vh - 24px)';
@@ -49,26 +66,21 @@ export async function run() {
   trigger.click();
   await settle();
   await settle();
-  assert(document.querySelector('.usage-popover:popover-open') !== null, 'Usage popover did not open');
-  const segment = (name: string) => parseFloat(document.querySelector<HTMLElement>('.usage-track .' + name)?.style.width ?? '-1');
-  assert(Math.abs(segment('usage-used') - 18) < .1 && Math.abs(segment('usage-room') - 22) < .1, 'Below-pace segments are incorrect');
-  const select = element<HTMLSelectElement>('.usage-account', document, 'Account selector is missing');
-  select.value = 'claude'; select.dispatchEvent(new Event('change', { bubbles: true }));
-  await settle(); await settle();
-  assert(Math.abs(segment('usage-used') - 40) < .1 && Math.abs(segment('usage-over') - 22) < .1, 'Above-pace segments are incorrect');
-  select.value = work; select.dispatchEvent(new Event('change', { bubbles: true }));
-  await settle(); await settle();
-  assert(document.querySelector('.usage-track') === null, 'Unavailable account must not display zero usage');
-  assert(document.querySelector('.usage-empty')?.textContent?.includes('does not expose'), 'Unavailable message is missing');
-  select.value = apiKey; select.dispatchEvent(new Event('change', { bubbles: true }));
-  await settle(); await settle();
-  assert(select.selectedOptions[0]?.textContent === 'DeepSeek · ds-001', 'Saved API alias is missing');
-  assert(document.querySelector('.usage-empty')?.textContent?.includes('Available balance: USD 12.3456.'), 'DeepSeek balance is missing');
-  assert(document.querySelector('.usage-track') === null, 'API-key account must not inherit a subscription bar');
-  select.value = 'claude'; select.dispatchEvent(new Event('change', { bubbles: true }));
-  await settle(); await settle();
+  const popover = element<HTMLElement>('.usage-popover:popover-open', document, 'Usage popover did not open');
+  const text = popover.textContent ?? '';
+  // The earlier assert narrowed calls to 0; read it afresh.
+  assert(reads() === 4, 'Every account must be read at once');
+  assert(popover.querySelectorAll('.usage-bu').length === 5, 'Each limit needs its own chart');
+  assert(popover.querySelectorAll('.usage-bu-used').length === 5, 'Each chart must draw the use so far');
+  assert(text.includes('Out in 15h'), 'A limit over its pace must say when it runs out');
+  assert(text.includes('≈55% at reset'), 'A limit that lasts must say where it ends');
+  assert(text.includes('This account does not expose usage limits.'), 'Unavailable message is missing');
+  assert(text.includes('DeepSeek') && text.includes('ds-001') && text.includes('$12.35'), 'API-key balance is missing');
+  assert(popover.querySelectorAll('.usage-pc').length === 7 * 24, 'Punchcard needs a cell per hour');
+  assert(popover.querySelectorAll('.usage-squares > span').length === 100, 'Model squares must add up to 100');
+  assert(text.includes('Opus 5.5'), 'Models must be named from the catalog');
   checkLayout();
-  return { calls, abovePace: true, belowPace: true, unavailable: true, apiAlias: true };
+  return { abovePace: true, belowPace: true, unavailable: true, apiAlias: true };
 }
 
 export function checkLayout() {

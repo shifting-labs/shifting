@@ -70,6 +70,7 @@ import {
   parseDevelopmentAutomation,
   parseModelSettings,
   parseProviderUsage,
+  parseTokenUsage,
   parseUsageAccounts,
 } from './agents/contracts';
 import { parseDiscussionReplyDraft, parseTalkOffer, parseTaskDiscussion, parseTaskDiscussions, type AskCommentDiscussionRequest, type AskDiscussionRequest, type CommentTalkQuery, type DiscussionQuery, type DraftDiscussionReplyRequest, type OpenDiscussionRequest, type ResolveDiscussionRequest, type RetryDiscussionRequest } from './agents/discussions/contracts';
@@ -1464,8 +1465,12 @@ function registerIpc(): void {
   ipcMain.handle('usage:accounts', () =>
     backendJson(`${backendBase()}/agent/usage`).then(parseUsageAccounts));
   ipcMain.handle('usage:read', (_event, accountId: string) => {
-    if (typeof accountId !== 'string' || !/^(codex|claude|(?:claude-account|api-key)-[a-z0-9-]+)$/.test(accountId)) throw new Error('Invalid usage account');
+    if (typeof accountId !== 'string' || !/^(codex|claude|(?:claude-account|codex-account|api-key)-[a-z0-9-]+)$/.test(accountId)) throw new Error('Invalid usage account');
     return backendJson(`${backendBase()}/agent/usage/${encodeURIComponent(accountId)}`).then(parseProviderUsage);
+  });
+  ipcMain.handle('usage:tokens', (_event, zone: string) => {
+    if (typeof zone !== 'string' || !/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone)) throw new Error('Invalid time zone');
+    return backendJson(`${backendBase()}/agent/usage/tokens?zone=${encodeURIComponent(zone)}`).then(parseTokenUsage);
   });
 
   // Home and the Assistant read these together on every open; identical reads on their way share one request (sharedRead).
