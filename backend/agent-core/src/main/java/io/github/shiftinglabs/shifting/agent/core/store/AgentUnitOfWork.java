@@ -13,13 +13,9 @@
  */
 package io.github.shiftinglabs.shifting.agent.core.store;
 
+import java.util.function.Supplier;
+
 public interface AgentUnitOfWork
 {
-    <T> T execute(Work<T> work);
-
-    @FunctionalInterface
-    interface Work<T>
-    {
-        T run();
-    }
+    <T> T execute(Supplier<T> work);
 }

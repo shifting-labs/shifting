@@ -26,16 +26,14 @@ import static java.util.Objects.requireNonNull;
 public final class Utf8LineBuffer
 {
     private final int maximumBytes;
-    private final boolean rejectOverflow;
     private final Consumer<String> lines;
     private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
     private boolean overflow;
 
-    public Utf8LineBuffer(int maximumBytes, boolean rejectOverflow, Consumer<String> lines)
+    public Utf8LineBuffer(int maximumBytes, Consumer<String> lines)
     {
         checkArgument(maximumBytes > 0, "maximumBytes is not positive");
         this.maximumBytes = maximumBytes;
-        this.rejectOverflow = rejectOverflow;
         this.lines = requireNonNull(lines, "lines is null");
     }
 
@@ -67,13 +65,9 @@ public final class Utf8LineBuffer
 
     private void emit()
     {
-        checkState(!overflow || !rejectOverflow, "Process output line exceeds %s bytes", maximumBytes);
+        checkState(!overflow, "Process output line exceeds %s bytes", maximumBytes);
         String line = buffer.toString(StandardCharsets.UTF_8);
         buffer.reset();
-        if (overflow) {
-            line += " [truncated]";
-            overflow = false;
-        }
         if (!line.isEmpty()) {
             lines.accept(line);
         }

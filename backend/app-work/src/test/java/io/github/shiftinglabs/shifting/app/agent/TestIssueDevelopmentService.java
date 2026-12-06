@@ -51,6 +51,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -114,7 +115,7 @@ class TestIssueDevelopmentService
             linked.set(invocation.getArgument(0));
             return null;
         }).when(sources).insertTask(any());
-        when(unitOfWork.execute(any())).thenAnswer(invocation -> invocation.<AgentUnitOfWork.Work<?>>getArgument(0).run());
+        when(unitOfWork.execute(any())).thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get());
         when(remote.source("workspace", 7, true)).thenReturn(SOURCE);
         when(task.id()).thenReturn(taskId);
         when(task.workspaceId()).thenReturn(Optional.of("workspace"));

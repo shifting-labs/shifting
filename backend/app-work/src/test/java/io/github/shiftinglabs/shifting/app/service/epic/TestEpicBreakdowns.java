@@ -42,6 +42,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -72,9 +73,9 @@ class TestEpicBreakdowns
     private final AgentUnitOfWork transactions = new AgentUnitOfWork()
     {
         @Override
-        public <T> T execute(Work<T> work)
+        public <T> T execute(Supplier<T> work)
         {
-            return work.run();
+            return work.get();
         }
     };
     private final List<Runnable> queued = new ArrayList<>();

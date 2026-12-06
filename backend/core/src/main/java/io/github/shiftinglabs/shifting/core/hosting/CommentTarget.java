@@ -19,20 +19,13 @@ import java.util.stream.Stream;
 /** The written text an edit or reaction applies to: the request itself, a conversation comment, a line comment or a review body. */
 public enum CommentTarget
 {
-    PULL_REQUEST("pull_request"),
-    ISSUE_COMMENT("issue_comment"),
-    REVIEW_COMMENT("review_comment"),
-    REVIEW("review");
-
-    private final String value;
-
-    CommentTarget(String value)
-    {
-        this.value = value;
-    }
+    PULL_REQUEST,
+    ISSUE_COMMENT,
+    REVIEW_COMMENT,
+    REVIEW;
 
     public static Optional<CommentTarget> parse(String value)
     {
-        return Stream.of(values()).filter(target -> target.value.equalsIgnoreCase(value.trim())).findFirst();
+        return Stream.of(values()).filter(target -> target.name().equalsIgnoreCase(value.trim())).findFirst();
     }
 }

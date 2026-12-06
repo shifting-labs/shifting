@@ -45,6 +45,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.IntFunction;
+import java.util.function.Supplier;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -79,7 +80,7 @@ class TestContextSpecCheckTools
                 .claimWorktreeMutation(WorktreeMutationClaim.turn(TURN, Instant.EPOCH), Instant.EPOCH);
         when(tasks.find(TASK)).thenReturn(Optional.of(task));
         when(service.authorize(TASK.toString(), Optional.of(TURN))).thenAnswer(call -> current());
-        when(unitOfWork.execute(any())).thenAnswer(call -> ((AgentUnitOfWork.Work<?>) call.getArgument(0)).run());
+        when(unitOfWork.execute(any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(0)).get());
     }
 
     @Test

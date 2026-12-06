@@ -442,7 +442,7 @@ public class WorkspaceConnector
 
         private void read()
         {
-            Utf8LineBuffer lines = new Utf8LineBuffer(8 * 1024 * 1024, true, line -> {
+            Utf8LineBuffer lines = new Utf8LineBuffer(8 * 1024 * 1024, line -> {
                 try {
                     JsonNode value = mapper.readTree(line);
                     if (value != null && (value.has("id") || value.path("method").asText().equals("notifications/message")

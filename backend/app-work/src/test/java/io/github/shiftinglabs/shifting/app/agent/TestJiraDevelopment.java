@@ -50,6 +50,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -93,7 +94,7 @@ class TestJiraDevelopment
             linked.set(invocation.getArgument(0));
             return null;
         }).when(sources).insert(any());
-        when(unitOfWork.execute(any())).thenAnswer(invocation -> invocation.<AgentUnitOfWork.Work<?>>getArgument(0).run());
+        when(unitOfWork.execute(any())).thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(0).get());
         when(task.id()).thenReturn(taskId);
         when(task.workspaceId()).thenReturn(Optional.of("workspace"));
         when(tasks.getInteractive("workspace", taskId)).thenReturn(task);

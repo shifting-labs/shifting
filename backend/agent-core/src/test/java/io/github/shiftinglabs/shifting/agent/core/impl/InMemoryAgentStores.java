@@ -55,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
@@ -85,7 +86,7 @@ final class InMemoryAgentStores
     private RuntimeException taskPendingListFailure;
 
     @Override
-    public synchronized <T> T execute(Work<T> work)
+    public synchronized <T> T execute(Supplier<T> work)
     {
         requireNonNull(work, "work is null");
         // Mirror SqliteAgentUnitOfWork rollback for this test double.
@@ -96,7 +97,7 @@ final class InMemoryAgentStores
         Map<QueuedInputId, QueuedAgentInput> queueSnapshot = new LinkedHashMap<>(queue);
         Map<InputDeliveryId, AgentInputDelivery> steerSnapshot = new LinkedHashMap<>(steers);
         try {
-            return work.run();
+            return work.get();
         }
         catch (RuntimeException | Error failure) {
             tasks.clear();

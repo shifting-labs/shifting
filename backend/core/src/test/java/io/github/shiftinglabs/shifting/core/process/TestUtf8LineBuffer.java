@@ -29,7 +29,7 @@ class TestUtf8LineBuffer
     void decodesSplitUtf8AndFlushesTheLastLine()
     {
         List<String> received = new ArrayList<>();
-        Utf8LineBuffer lines = new Utf8LineBuffer(32, true, received::add);
+        Utf8LineBuffer lines = new Utf8LineBuffer(32, received::add);
         byte[] bytes = "你好\r\nlast".getBytes(UTF_8);
         lines.accept(ByteBuffer.wrap(bytes, 0, 2));
         assertThat(received).isEmpty();
@@ -43,19 +43,9 @@ class TestUtf8LineBuffer
     void rejectsOversizedProtocolLinesBeforeDelivery()
     {
         List<String> received = new ArrayList<>();
-        Utf8LineBuffer lines = new Utf8LineBuffer(4, true, received::add);
+        Utf8LineBuffer lines = new Utf8LineBuffer(4, received::add);
         assertThatThrownBy(() -> lines.accept(ByteBuffer.wrap("12345\n".getBytes(UTF_8))))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Process output line exceeds 4 bytes");
         assertThat(received).isEmpty();
-    }
-
-    @Test
-    void truncatesDiagnosticsWithoutAffectingTheNextLine()
-    {
-        List<String> received = new ArrayList<>();
-        Utf8LineBuffer lines = new Utf8LineBuffer(4, false, received::add);
-        lines.accept(ByteBuffer.wrap("12345\nok\n".getBytes(UTF_8)));
-        lines.finish();
-        assertThat(received).containsExactly("1234 [truncated]", "ok");
     }
 }

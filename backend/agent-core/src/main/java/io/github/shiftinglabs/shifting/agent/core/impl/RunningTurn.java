@@ -53,10 +53,7 @@ public interface RunningTurn
      * @throws AgentUnavailableException when the provider refused the input or cannot steer
      * @throws AgentDeliveryUncertainException when the provider may or may not have received it
      */
-    default void steer(AgentTurnInput input)
-    {
-        throw new AgentUnavailableException("This provider does not support steering a running turn");
-    }
+    void steer(AgentTurnInput input);
 
     /**
      * Requests provider cancellation without blocking for process exit.

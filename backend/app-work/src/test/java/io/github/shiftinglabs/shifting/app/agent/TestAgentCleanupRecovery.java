@@ -65,6 +65,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -109,7 +110,7 @@ class TestAgentCleanupRecovery
             task.set(updated);
             return updated;
         });
-        when(unitOfWork.execute(any())).thenAnswer(call -> call.<AgentUnitOfWork.Work<?>>getArgument(0).run());
+        when(unitOfWork.execute(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
         when(settings.taskRuntimeRetention()).thenReturn(Duration.ofDays(7));
         when(branches.recover(any())).thenAnswer(call -> call.getArgument(0));
         when(launches.list()).thenReturn(ImmutableList.of(launch("old-provider", taskId)));

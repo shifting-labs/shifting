@@ -18,6 +18,8 @@ import io.github.shiftinglabs.shifting.agent.core.AgentEventService;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentEventOutboxStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentUnitOfWork;
 
+import java.util.function.Supplier;
+
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -40,12 +42,12 @@ final class AgentEventCommitter
     }
 
     /** Runs {@code work} and inserts {@code event} in one unit of work, then drains the event. */
-    <T> T commit(AgentEventOutboxEntry event, AgentUnitOfWork.Work<T> work)
+    <T> T commit(AgentEventOutboxEntry event, Supplier<T> work)
     {
         requireNonNull(event, "event is null");
         requireNonNull(work, "work is null");
         T result = unitOfWork.execute(() -> {
-            T value = work.run();
+            T value = work.get();
             outboxStore.insert(event);
             return value;
         });

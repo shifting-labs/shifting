@@ -45,6 +45,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -79,7 +80,7 @@ class TestMemoryHarvestTools
                 .claimWorktreeMutation(WorktreeMutationClaim.turn(TURN, Instant.EPOCH), Instant.EPOCH);
         when(tasks.find(TASK)).thenReturn(Optional.of(task));
         when(service.authorize(TASK.toString(), Optional.of(TURN))).thenAnswer(call -> current());
-        when(unitOfWork.execute(any())).thenAnswer(call -> ((AgentUnitOfWork.Work<?>) call.getArgument(0)).run());
+        when(unitOfWork.execute(any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(0)).get());
         memoryStore.save(rule("m11", WORKSPACE, "Document every new table property.", ImmutableList.of("plugin/")));
         memoryStore.save(new Memory("m12", WORKSPACE, Memory.Kind.RULE, "Refactor commits", "Keep refactors in their own commits.", ImmutableList.of(),
                 ImmutableList.of(MemoryFixtures.pullRequestSource(30000, "bo")), Memory.Origin.USER_EDIT, 2, Optional.empty(), 0, 0, ImmutableList.of(), NOW, NOW));

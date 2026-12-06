@@ -57,6 +57,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrationFixtures.integrations;
 import static io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrationFixtures.issues;
@@ -98,9 +99,9 @@ class TestEpicService
     private final AgentUnitOfWork transactions = new AgentUnitOfWork()
     {
         @Override
-        public <T> T execute(Work<T> work)
+        public <T> T execute(Supplier<T> work)
         {
-            return work.run();
+            return work.get();
         }
     };
     private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);

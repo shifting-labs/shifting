@@ -75,6 +75,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static io.github.shiftinglabs.shifting.app.service.credentials.CredentialService.GITHUB_SERVER;
@@ -157,7 +158,7 @@ class TestTaskPullRequestReplacementService
         when(turns.findActive(id)).thenReturn(Optional.of(turn));
         when(runtime.taskLock(id)).thenReturn(new Object());
         when(followups.getObject()).thenReturn(followup);
-        when(unitOfWork.execute(any())).thenAnswer(call -> call.<AgentUnitOfWork.Work<?>>getArgument(0).run());
+        when(unitOfWork.execute(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
         when(replacements.find(id.toString())).thenAnswer(ignored -> saved);
         doAnswer(call -> {
             saved = Optional.of(call.getArgument(0));

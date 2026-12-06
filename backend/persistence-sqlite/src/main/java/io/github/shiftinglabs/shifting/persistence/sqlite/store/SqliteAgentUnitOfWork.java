@@ -18,6 +18,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.function.Supplier;
+
 import static java.util.Objects.requireNonNull;
 
 /** Non-final because the existing store timing aspect creates a subclass proxy. */
@@ -33,9 +35,9 @@ public class SqliteAgentUnitOfWork
     }
 
     @Override
-    public <T> T execute(Work<T> work)
+    public <T> T execute(Supplier<T> work)
     {
         requireNonNull(work, "work is null");
-        return transactions.execute(ignored -> work.run());
+        return transactions.execute(ignored -> work.get());
     }
 }
