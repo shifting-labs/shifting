@@ -500,7 +500,7 @@ public class CompanionHomeReader
             case FAILURE, RECOVERY, CI_ATTENTION -> Optional.of(failed(notice));
             case QUEUE_PAUSED -> Optional.of(card("notice:" + notice.id(), "failed", noticeSubject(notice, "waiting"), notice.taskId(), Optional.empty(), notice.occurredAt(),
                     "Queued messages are paused.", Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(notice.message()), Optional.empty()));
-            case TURN_FINISHED -> AppNoticeService.reaches(notice) ? result(notice) : Optional.empty();
+            case TURN_FINISHED -> AppNoticeService.reaches(notice) || notice.reviewId().isPresent() ? result(notice) : Optional.empty();
             case APPROVAL, NEXT_WORK -> Optional.empty();
         };
     }
@@ -806,6 +806,7 @@ public class CompanionHomeReader
         pull.ifPresent(found -> facts.addAll(pullFacts(found)));
         String kind = pull.filter(ResultDigest.Pull::draft).isPresent() ? "draft" : "delivered";
         List<Finding> listed = ImmutableList.of();
+        boolean findingsWait = false;
         if (notice.reviewId().isPresent() && submitted.isEmpty()) {
             String reviewId = notice.reviewId().orElseThrow();
             List<ResultDigest.Finding> open = review.map(read -> read.findings().stream().filter(finding -> !finding.outdated()).toList()).orElse(ImmutableList.of());
@@ -816,6 +817,7 @@ public class CompanionHomeReader
                 options.add(new Option("rereview", "Re-review the new commits", "Re-review started", Optional.empty(), false, Optional.of(new ResumeReview(reviewId))));
             }
             else if (!open.isEmpty()) {
+                findingsWait = true;
                 List<String> labels = open.stream().map(ResultDigest.Finding::label).collect(toImmutableList());
                 if (pull.filter(read -> !read.mine()).isPresent()) {
                     options.add(new Option("postFindings", "Post as review comments", "Posted", Optional.empty(), false,
@@ -827,7 +829,11 @@ public class CompanionHomeReader
                 }
             }
         }
-        else if (notice.reviewId().isEmpty() && !taskEnded(notice)) {
+        // A quiet turn, such as an answered question, needs nothing from the user, but its review's open findings still do, as Decide on the Mac shows.
+        if (!AppNoticeService.reaches(notice) && !findingsWait) {
+            return Optional.empty();
+        }
+        if (notice.reviewId().isEmpty() && !taskEnded(notice)) {
             if (pull.filter(found -> !failing(found).isEmpty()).isPresent()) {
                 return Optional.of(card(id, "failed", subject, notice.taskId(), Optional.empty(), notice.occurredAt(), resultVerdict(notice, digest), Optional.empty(), facts,
                         checkOptions(notice, pull.orElseThrow()), ImmutableList.of(verdict), Optional.empty()));

@@ -575,6 +575,33 @@ class TestCompanionHomeReader
         assertThat(moved.options()).extracting(Option::id).containsExactly("rereview");
     }
 
+    @Test
+    void quietTurnOnAReviewKeepsItsOpenFindingsCard()
+    {
+        // An answered question needs nothing from the user, but the review's open finding still waits on them.
+        AppNotice answered = new AppNotice("finished:" + TURN, AppNotice.Kind.TURN_FINISHED, TASK, "workspace", Optional.of(TURN), Optional.of("review"), "Review",
+                Optional.of("owner/repo#52"), Optional.empty(), Optional.empty(), Optional.empty(), "1 open finding.", "owner/repo", "codex", Optional.empty(),
+                NOW, Optional.empty()).delivered(AssistantReport.Delivery.PASSIVE, "The result is available; no decision is required.");
+        List<ResultDigest.Finding> findings = ImmutableList.of(new ResultDigest.Finding("finding-1", "F-1", "Stale description", "Body", Optional.of("low"), Optional.empty(),
+                Optional.empty(), false, 1, 1, Optional.empty()));
+        ResultDigest.Pull theirs = new ResultDigest.Pull(52, "Reader", "https://github.com/owner/repo/pull/52", "open", false, false, "riley", Optional.of("a".repeat(40)),
+                Optional.of("main"), 0, 0, 0, ImmutableList.of(), ImmutableList.of(), false, false, Optional.of(true), true);
+        when(digests.digest(any())).thenReturn(reviewDigest(theirs, findings, "a".repeat(40), Optional.empty()));
+        when(notices.alerts()).thenReturn(ImmutableList.of(answered));
+        when(reviewStore.listFindings("review")).thenReturn(ImmutableList.of(finding("finding-1", 1, "low", "Stale description", "Update it.", Optional.empty(),
+                ReviewFinding.State.OPEN)));
+
+        Card card = reader.home().cards().getFirst();
+        assertThat(card.kind()).isEqualTo("review");
+        assertThat(card.options()).extracting(Option::id).containsExactly("postFindings", "fixFindings");
+
+        // Once the findings are posted, or the change moved on, a quiet turn has nothing left to show.
+        when(digests.digest(any())).thenReturn(reviewDigest(theirs, findings, "a".repeat(40), Optional.of(NOW)));
+        assertThat(reader.home().cards()).isEmpty();
+        when(digests.digest(any())).thenReturn(reviewDigest(theirs, findings, "b".repeat(40), Optional.empty()));
+        assertThat(reader.home().cards()).isEmpty();
+    }
+
     private static ResultDigest reviewDigest(ResultDigest.Pull pull, List<ResultDigest.Finding> findings, String currentHead, Optional<Instant> submittedAt)
     {
         return new ResultDigest("notice", "GitHub", Optional.of(pull), Optional.of(new ResultDigest.Review("a".repeat(40), Optional.of(currentHead), 6, 6, true, ImmutableList.of(),
