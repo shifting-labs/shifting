@@ -405,17 +405,15 @@ struct ConfirmBox: View {
   let confirmed: () -> Void
 
   var body: some View {
-    Group {
-      VStack(alignment: .leading, spacing: 12) {
-        Text(confirm.question).slateText(.muted).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
-        HStack(spacing: 8) {
-          Button("Cancel", action: cancel).buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
-          Button(confirm.button, action: confirmed).buttonStyle(SlateButtonStyle(kind: .destructive, wide: true))
-        }
+    VStack(alignment: .leading, spacing: 12) {
+      Text(confirm.question).slateText(.muted).foregroundStyle(Slate.foreground).frame(maxWidth: .infinity, alignment: .leading)
+      HStack(spacing: 8) {
+        Button("Cancel", action: cancel).buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
+        Button(confirm.button, action: confirmed).buttonStyle(SlateButtonStyle(kind: .destructive, wide: true))
       }
-      .padding(12)
-      .slateInset()
     }
+    .padding(12)
+    .slateInset()
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Confirm \(confirm.button)")
   }

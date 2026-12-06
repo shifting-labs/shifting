@@ -60,9 +60,10 @@ struct ItemSheet: View {
             .accessibilityAddTraits(.isHeader)
           if !model.grid.isEmpty {
             SlateCard {
-              DividedRows(model.grid.map { $0 }) { row in
+              DividedRows(model.grid.map(\.self)) { row in
                 SheetRow {
-                  (large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))) {
+                  let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+                  layout {
                     Text(row.0).foregroundStyle(Slate.mutedForeground).frame(width: large ? nil : 92, alignment: .leading)
                     HStack(spacing: 8) {
                       if row.2 {

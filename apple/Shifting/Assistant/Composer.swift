@@ -63,7 +63,7 @@ struct Composer: View {
       row(talking: talking).slateBar()
     }
     // This far above the screen's edge, as the design draws it, home indicator or not; just above the keyboard while typing.
-    .padding(.horizontal, 12).padding(.top, 16).padding(.bottom, shell.keyboardVisible ? 8 : (28) - Self.homeIndicator)
+    .padding(.horizontal, 12).padding(.top, 16).padding(.bottom, shell.keyboardVisible ? 8 : 28 - Self.homeIndicator)
     .background(LinearGradient(stops: [.init(color: backdrop, location: 0.6), .init(color: backdrop.opacity(0), location: 1)], startPoint: .bottom, endPoint: .top))
     .onChange(of: focused) { _, now in
       if now {

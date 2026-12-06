@@ -244,9 +244,10 @@ struct TaskRow: View {
   var body: some View {
     // At the largest sizes one line holds a word or two, so the words wrap and the age goes under them.
     let stacked = typeSize.isAccessibilitySize
+    let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
     HStack(spacing: 12) {
       DesignIcon(icon, size: 16).foregroundStyle(tint).slateTile(32)
-      (stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))) {
+      layout {
         VStack(alignment: .leading, spacing: 0) {
           Text(MarkdownView.title(title)).slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(stacked ? 3 : 1)
           Text(line).slateCaption().lineLimit(stacked ? 2 : 1)

@@ -292,7 +292,6 @@ enum SyncNotice: Equatable {
 /// Opens Settings, for an iCloud sign-in only the user can renew there. iOS opens Shifting's own page; its Back leads to the
 /// account at the top.
 struct OpenSettingsButton: View {
-
   var body: some View {
     Button("Open Settings") { Self.open() }.buttonStyle(SlateButtonStyle(kind: .outline))
   }

@@ -163,7 +163,6 @@ private struct TaskCardHead: View {
 }
 
 struct LoadingLine: View {
-
   var body: some View {
     HStack(spacing: 8) {
       Spinner(size: 16, color: Slate.mutedForeground)
@@ -507,7 +506,7 @@ struct InlineField: View {
   }
 
   /// A suggestion's button: filled when recommended, else outlined; off, grey on the secondary fill, still easy to read.
-  @ViewBuilder private func pick(recommended: Bool, off: Bool, @ViewBuilder _ button: () -> some View) -> some View {
+  private func pick(recommended: Bool, off: Bool, @ViewBuilder _ button: () -> some View) -> some View {
     button().buttonStyle(SlateButtonStyle(kind: recommended ? .default : .outline, wide: true, off: off))
   }
 

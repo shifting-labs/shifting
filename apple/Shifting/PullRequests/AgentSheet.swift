@@ -181,7 +181,7 @@ struct AgentSheet: View {
   }
 
   /// Which task shows, then the sheet's buttons; at the largest sizes the buttons take a row of their own above it.
-  @ViewBuilder private func header(_ task: TaskSummary?) -> some View {
+  private func header(_ task: TaskSummary?) -> some View {
     Group {
       if typeSize.isAccessibilitySize {
         VStack(alignment: .leading, spacing: 4) {
