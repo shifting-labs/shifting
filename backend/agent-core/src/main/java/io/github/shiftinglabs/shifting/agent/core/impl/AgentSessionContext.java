@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.agent.core.impl;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.shifting.agent.spi.AgentApprovalHandler;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionScope;
@@ -44,7 +45,8 @@ public record AgentSessionContext(
         Optional<CodeQueryBridge> codeQueries,
         String managedInstructions,
         List<Tool> sessionTools,
-        boolean asksUser)
+        boolean asksUser,
+        List<McpServer> mcpServers)
 {
     public AgentSessionContext
     {
@@ -57,6 +59,8 @@ public record AgentSessionContext(
         requireNonNull(codeQueries, "codeQueries is null");
         requireNonNull(managedInstructions, "managedInstructions is null");
         sessionTools = ImmutableList.copyOf(sessionTools);
+        mcpServers = ImmutableList.copyOf(mcpServers);
+        checkArgument(mcpServers.isEmpty() || access == SessionAccess.FULL, "Only a full session connects to MCP servers");
         checkArgument(sessionTools.isEmpty() || access != SessionAccess.TEXT_ONLY, "A text-only session has no tools");
         checkArgument(model.isPresent() || effort.isEmpty(), "effort requires a model");
         checkArgument(!scope.review() || access == SessionAccess.FULL || access == SessionAccess.REVIEW_READ_ONLY, "Only a task's own or borrowed checkout is reviewed");

@@ -32,7 +32,7 @@ import { parseArtifactPage, parseArtifactRows, parseArtifactView, parseBrief, pa
 import { repositoryAvatar } from './repositoryAvatars';
 import { ARTIFACT_NOTICE } from './notices/contracts';
 import { NoticeHost } from './notices/host';
-import { mcpAuthorizationUrl, mcpConnectionAction, mcpServerId, parseMcpServers } from './settings/mcpContracts';
+import { mcpServerId, parseMcpServers } from './settings/mcpContracts';
 import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
@@ -1577,12 +1577,6 @@ function registerIpc(): void {
     backendJson(mcpServersUrl(event) + (workspaceId === undefined ? '' : `?${new URLSearchParams({ workspaceId })}`)).then(parseMcpServers));
   ipcMain.handle('mcp:save', (event, id: string | null, input: McpServerInput) =>
     backendJson(mcpServersUrl(event) + (id === null ? '' : `/${mcpServerId(id)}`), jsonInit(id === null ? 'POST' : 'PUT', input)).then(parseMcpServers));
-  ipcMain.handle('mcp:connection', (event, id: string, action: unknown) =>
-    backendJson(`${mcpServersUrl(event)}/${mcpServerId(id)}/${mcpConnectionAction(action)}`, jsonInit('POST', {})).then(parseMcpServers));
-  ipcMain.handle('mcp:authenticate', async (event, id: string) => {
-    const result = await backendJson(`${mcpServersUrl(event)}/${mcpServerId(id)}/authenticate`, jsonInit('POST', {}));
-    await shell.openExternal(mcpAuthorizationUrl(result));
-  });
   ipcMain.handle('mcp:remove', (event, id: string) =>
     backendJson(`${mcpServersUrl(event)}/${mcpServerId(id)}`, { method: 'DELETE' }).then(parseMcpServers));
   ipcMain.handle('settings:agent-skills', () =>

@@ -76,6 +76,7 @@ import io.github.shiftinglabs.shifting.app.context.RepositoryGuidelineReader;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
+import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.app.memory.MemoryDelivery;
 import io.github.shiftinglabs.shifting.app.memory.RecipeChecks;
 import io.github.shiftinglabs.shifting.app.process.LaunchIntentRecorder;
@@ -269,7 +270,7 @@ public class AgentConfiguration
             BridgeResolver<PullRequestContextBridge> pullRequestContexts,
             BridgeResolver<PullRequestLookupBridge> pullRequestLookups,
             BridgeResolver<WorkItemBridge> workItems,
-            TaskMcpTools mcpTools,
+            McpServerRegistry mcpServers,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks,
             ObjectProvider<CiMemoryService> ciMemory,
             BridgeResolver<LocalReviewBridge> localReviews,
@@ -304,7 +305,7 @@ public class AgentConfiguration
                         .pullRequestContexts(pullRequestContexts)
                         .pullRequestLookups(pullRequestLookups)
                         .workItems(workItems)
-                        .mcpTools(mcpTools::forTask)
+                        .mcpServers(task -> mcpServers.sessionServers(task.workspaceId().orElseThrow(), task.defaults().mcpServerIds()))
                         .pullRequestChecks(pullRequestChecks)
                         .ciMemory((taskId, query) -> ciMemory.getObject().read(TaskId.valueOf(taskId), query))
                         .localReviews(localReviews)

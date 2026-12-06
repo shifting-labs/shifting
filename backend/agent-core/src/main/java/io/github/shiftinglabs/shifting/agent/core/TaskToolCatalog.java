@@ -21,6 +21,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Streams;
+import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.shifting.agent.spi.AgentApprovalHandler;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
@@ -295,7 +296,7 @@ public final class TaskToolCatalog
     private final BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits;
     private final BridgeResolver<DevelopmentResultBridge> developments;
     private final DraftPullRequestPublisher draftPullRequests;
-    private final BiFunction<AgentTask, AgentApprovalHandler, SessionTools> mcpTools;
+    private final Function<AgentTask, List<McpServer>> mcpServers;
 
     public static TaskToolCatalogBuilder builder()
     {
@@ -320,7 +321,7 @@ public final class TaskToolCatalog
         private BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits = BridgeResolver.none();
         private BridgeResolver<DevelopmentResultBridge> developments = BridgeResolver.none();
         private DraftPullRequestPublisher draftPullRequests = DraftPullRequestPublisher.NONE;
-        private BiFunction<AgentTask, AgentApprovalHandler, SessionTools> mcpTools = (task, approvals) -> new SessionTools(ImmutableList.of(), "");
+        private Function<AgentTask, List<McpServer>> mcpServers = _ -> ImmutableList.of();
 
         private TaskToolCatalogBuilder() {}
     }
@@ -332,7 +333,7 @@ public final class TaskToolCatalog
             BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews, BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
-            BridgeResolver<DevelopmentResultBridge> developments, DraftPullRequestPublisher draftPullRequests, BiFunction<AgentTask, AgentApprovalHandler, SessionTools> mcpTools)
+            BridgeResolver<DevelopmentResultBridge> developments, DraftPullRequestPublisher draftPullRequests, Function<AgentTask, List<McpServer>> mcpServers)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.issueContexts = requireNonNull(issueContexts, "issueContexts is null");
@@ -348,7 +349,7 @@ public final class TaskToolCatalog
         this.taskPublications = requireNonNull(taskPublications, "taskPublications is null");
         this.pullRequestEdits = requireNonNull(pullRequestEdits, "pullRequestEdits is null");
         this.developments = requireNonNull(developments, "developments is null");
-        this.mcpTools = requireNonNull(mcpTools, "mcpTools is null");
+        this.mcpServers = requireNonNull(mcpServers, "mcpServers is null");
         this.draftPullRequests = requireNonNull(draftPullRequests, "draftPullRequests is null");
     }
 
@@ -372,15 +373,19 @@ public final class TaskToolCatalog
 
     public SessionTools forSession(AgentTask task, AgentPermissionScope scope, AgentApprovalHandler approvals)
     {
-        SessionTools builtIn = forSession(task.id().toString(), scope, approvals);
+        return forSession(task.id().toString(), scope, approvals);
+    }
+
+    /**
+     * The MCP servers the user selected for this task, which its agent connects to with its own client; a review, a restricted or
+     * unattended session, and a task the user does not talk to get none.
+     */
+    public List<McpServer> mcpServers(AgentTask task, AgentPermissionScope scope)
+    {
         if (!task.interactive() || task.defaults().mcpServerIds().isEmpty() || scope.review() || scope.access().restricted() || scope.policy() != AgentPermissionPolicy.AUTO) {
-            return builtIn;
+            return ImmutableList.of();
         }
-        SessionTools external = mcpTools.apply(task, approvals);
-        if (external.tools().isEmpty() && external.instructions().isEmpty()) {
-            return builtIn;
-        }
-        return new SessionTools(ImmutableList.<Tool>builder().addAll(builtIn.tools()).addAll(external.tools()).build(), builtIn.instructions() + "\n" + external.instructions());
+        return mcpServers.apply(task);
     }
 
     /**
@@ -989,12 +994,6 @@ public final class TaskToolCatalog
         }
         checkArgument(words.isTextual() && !words.asText().isBlank() && words.asText().length() <= MAX_WORDS_CHARACTERS, invalid);
         return Optional.of(words.asText());
-    }
-
-    /** Requests one explicit decision for the external operation and its full arguments. */
-    public static boolean approveMcpCall(AgentApprovalHandler approvals, String title, String arguments, String tool)
-    {
-        return ask(approvals, title, arguments, tool, "MCP arguments are too long to preview for approval").decision() == ProviderApprovalDecision.Decision.ALLOW;
     }
 
     /** Shows one Allow once / Deny card for a write the user's own words did not ask for, and waits for the answer. */

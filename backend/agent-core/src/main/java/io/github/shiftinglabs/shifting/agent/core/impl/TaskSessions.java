@@ -21,6 +21,7 @@ import io.github.shiftinglabs.codej.AgentException;
 import io.github.shiftinglabs.codej.ApprovalHandler;
 import io.github.shiftinglabs.codej.DeliveryUncertainException;
 import io.github.shiftinglabs.codej.Input;
+import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.codej.QuestionHandler;
 import io.github.shiftinglabs.codej.Session;
 import io.github.shiftinglabs.codej.SessionOptions;
@@ -74,7 +75,7 @@ public final class TaskSessions
     public record SessionPlan(SessionOptions options, AgentSetup setup, Key key) {}
 
     /** What a session was opened with, apart from the handlers, which find the task's turn when they are called. */
-    public record Key(Path worktree, AgentPermissionScope scope, boolean asksUser, String instructions, List<String> tools) {}
+    public record Key(Path worktree, AgentPermissionScope scope, boolean asksUser, String instructions, List<String> tools, List<McpServer> mcpServers) {}
 
     static SessionPlan plan(AgentSessionContext context, Map<String, String> environment)
     {
@@ -103,6 +104,7 @@ public final class TaskSessions
             options.instructions(instructions);
         }
         tools.forEach(options::tool);
+        context.mcpServers().forEach(options::mcpServer);
         if (context.asksUser()) {
             options.questions(questions(context.approvals()));
         }
@@ -135,7 +137,8 @@ public final class TaskSessions
         scope.deniedReads(environment).forEach(path -> options.denyRead(expanded(path, environment)));
         AgentSetup setup = new AgentSetup(scope.unsandboxedCommands(), scope.unixSockets(), scope.reviewerContext(), scope.reviewerRules(), scope.reviewSandboxedCommands());
         Key key = new Key(context.worktree(), scope, context.asksUser(), instructions,
-                tools.stream().map(tool -> tool.name() + "\n" + tool.subagents() + "\n" + tool.description() + "\n" + tool.inputSchema()).collect(toImmutableList()));
+                tools.stream().map(tool -> tool.name() + "\n" + tool.subagents() + "\n" + tool.description() + "\n" + tool.inputSchema()).collect(toImmutableList()),
+                context.mcpServers());
         return new SessionPlan(options.build(), setup, key);
     }
 

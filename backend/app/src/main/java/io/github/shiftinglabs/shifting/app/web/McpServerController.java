@@ -30,7 +30,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -69,37 +68,11 @@ public class McpServerController
         return servers.save(Optional.of(id), request.config(), request.token(), request.environment());
     }
 
-    @PostMapping("/{id}/connect")
-    public List<McpServerView> connect(@PathVariable String id)
-    {
-        return servers.connect(id);
-    }
-
-    @PostMapping("/{id}/authenticate")
-    public Authentication authenticate(@PathVariable String id)
-    {
-        return new Authentication(servers.authenticate(id));
-    }
-
-    @PostMapping("/{id}/disconnect")
-    public List<McpServerView> disconnect(@PathVariable String id)
-    {
-        return servers.disconnect(id, false);
-    }
-
-    @PostMapping("/{id}/sign-out")
-    public List<McpServerView> signOut(@PathVariable String id)
-    {
-        return servers.disconnect(id, true);
-    }
-
     @DeleteMapping("/{id}")
     public List<McpServerView> remove(@PathVariable String id)
     {
         return servers.remove(id);
     }
-
-    public record Authentication(URI authorizationUrl) {}
 
     public record ServerRequest(String name, Transport transport, String target, List<String> args, Auth auth, Optional<String> clientId, Optional<Integer> callbackPort,
             boolean allRepositories, List<String> workspaceIds, @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) Optional<String> token,

@@ -49,7 +49,7 @@ import static org.mockito.Mockito.when;
 class TestAgentRuntimeRegistry
 {
     private static final TaskSessions.Key KEY = new TaskSessions.Key(Path.of("/work"), new AgentPermissionScope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, false),
-            false, "", ImmutableList.of());
+            false, "", ImmutableList.of(), ImmutableList.of());
     private static final TaskId FIRST = TaskId.random();
     private static final TaskId SECOND = TaskId.random();
 

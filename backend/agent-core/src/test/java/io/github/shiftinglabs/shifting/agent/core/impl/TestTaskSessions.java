@@ -33,7 +33,7 @@ final class TestTaskSessions
     {
         for (SessionAccess access : SessionAccess.values()) {
             AgentSessionContext context = new AgentSessionContext(Path.of("/work/task-1"), new AgentPermissionScope(AgentPermissionPolicy.AUTO, access, false),
-                    (request, timeout) -> new CompletableFuture<>(), Optional.empty(), Optional.empty(), Optional.empty(), "", ImmutableList.of(), false);
+                    (request, timeout) -> new CompletableFuture<>(), Optional.empty(), Optional.empty(), Optional.empty(), "", ImmutableList.of(), false, ImmutableList.of());
 
             TaskSessions.SessionPlan plan = TaskSessions.plan(context, ImmutableMap.of("HOME", "/Users/someone"));
 

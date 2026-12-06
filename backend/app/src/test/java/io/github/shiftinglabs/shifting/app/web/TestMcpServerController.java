@@ -14,8 +14,7 @@
 package io.github.shiftinglabs.shifting.app.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.shiftinglabs.shifting.app.mcp.McpClientRuntime;
-import io.github.shiftinglabs.shifting.app.mcp.McpOAuth;
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.core.domain.McpServerConfig;
 import io.github.shiftinglabs.shifting.core.store.McpServerStore;
@@ -25,14 +24,13 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -41,8 +39,8 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 
 class TestMcpServerController
 {
-    private final McpServerStore store = mock(McpServerStore.class);
-    private final McpServerRegistry servers = new McpServerRegistry(store, mock(WorkspaceStore.class), mock(McpClientRuntime.class), mock(McpOAuth.class));
+    private final MemoryStore store = new MemoryStore();
+    private final McpServerRegistry servers = new McpServerRegistry(store, mock(WorkspaceStore.class));
     private final MockMvc mvc = standaloneSetup(new McpServerController(servers))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper().findAndRegisterModules()))
             .setControllerAdvice(new GlobalExceptionHandler())
@@ -57,10 +55,10 @@ class TestMcpServerController
                         "allRepositories":false,"workspaceIds":[],"token":"secret-token"}
                         """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].status").value("DISCONNECTED"))
+                .andExpect(jsonPath("$[0].hasToken").value(true))
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).doesNotContain("secret-token");
-        verify(store).save(anyString(), any(McpServerConfig.class), eq(false), eq(Optional.of("secret-token")));
+        assertThat(store.credentials.values()).containsExactly("secret-token");
         mvc.perform(get("/api/settings/mcp-servers").param("workspaceId", "work"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
     }
@@ -77,7 +75,7 @@ class TestMcpServerController
                 .andExpect(jsonPath("$[0].hasEnvironment").value(true))
                 .andReturn().getResponse().getContentAsString();
         assertThat(body).doesNotContain("secret-value");
-        verify(store).save(anyString(), any(McpServerConfig.class), eq(false), eq(Optional.of("{\"DB_PASSWORD\":\"secret-value\"}")));
+        assertThat(store.credentials.values()).containsExactly("{\"DB_PASSWORD\":\"secret-value\"}");
         mvc.perform(post("/api/settings/mcp-servers").contentType(MediaType.APPLICATION_JSON).content("""
                         {"name":"Other","target":"db-mcp","args":[],"transport":"STDIO","auth":"NONE",
                         "allRepositories":false,"workspaceIds":[],"environment":{"DB PASSWORD":"secret-value"}}
@@ -93,5 +91,38 @@ class TestMcpServerController
                         {"name":"Docs","target":"https://docs.example.test/mcp","allRepositories":true}
                         """))
                 .andExpect(status().isBadRequest());
+    }
+
+    private static final class MemoryStore
+            implements McpServerStore
+    {
+        private final Map<String, Saved> rows = new LinkedHashMap<>();
+        private final Map<String, String> credentials = new LinkedHashMap<>();
+
+        @Override
+        public synchronized List<Saved> list()
+        {
+            return ImmutableList.copyOf(rows.values());
+        }
+
+        @Override
+        public synchronized Optional<String> credential(String id)
+        {
+            return Optional.ofNullable(credentials.get(id));
+        }
+
+        @Override
+        public synchronized void save(String id, McpServerConfig config, boolean enabled, Optional<String> credential)
+        {
+            rows.put(id, new Saved(id, config, enabled, credential.isPresent()));
+            credential.ifPresentOrElse(value -> credentials.put(id, value), () -> credentials.remove(id));
+        }
+
+        @Override
+        public synchronized void delete(String id)
+        {
+            rows.remove(id);
+            credentials.remove(id);
+        }
     }
 }

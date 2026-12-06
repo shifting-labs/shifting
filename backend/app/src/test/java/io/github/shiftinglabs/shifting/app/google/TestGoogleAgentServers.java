@@ -33,7 +33,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -71,7 +70,6 @@ class TestGoogleAgentServers
         verify(registry).save(eq(Optional.empty()), eq(new McpServerConfig("Google Workspace · jamie@example.com", McpServerConfig.Transport.STDIO, "/opt/homebrew/bin/node",
                 ImmutableList.of(SCRIPT.toString(), "/ext/index.js", "/root", ONE), McpServerConfig.Auth.NONE, Optional.empty(), Optional.empty(), true, ImmutableList.of())),
                 eq(Optional.empty()), eq(Optional.of(ImmutableMap.of("BROWSER", "www-browser"))));
-        verify(registry, timeout(2000)).connect("server-0");
         assertThat(agents.serverId(ONE)).contains("server-0");
 
         agents.accountsChanged(ImmutableList.of(account(ONE, "jamie@example.com")));
@@ -99,7 +97,7 @@ class TestGoogleAgentServers
 
     private static McpServerView view(String id, String name, String target, List<String> args)
     {
-        return new McpServerView(id, name, McpServerConfig.Transport.STDIO, target, args, McpServerConfig.Auth.NONE, Optional.empty(), Optional.empty(), true, true,
-                ImmutableList.of(), McpServerView.Status.DISCONNECTED, ImmutableList.of(), Optional.empty());
+        return new McpServerView(id, name, McpServerConfig.Transport.STDIO, target, args, McpServerConfig.Auth.NONE, Optional.empty(), Optional.empty(), true, false,
+                true, ImmutableList.of());
     }
 }

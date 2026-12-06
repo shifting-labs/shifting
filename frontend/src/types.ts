@@ -825,14 +825,12 @@ export type McpServerConfig = {
   workspaceIds: string[];
 };
 export type McpServerInput = McpServerConfig & { token?: string; environment?: Record<string, string> };
-export type McpServerAction = 'connect' | 'disconnect' | 'sign-out';
 export type McpServerDto = McpServerConfig & {
   id: string;
   /** A local command has saved environment variables, whose values never come back. */
   hasEnvironment: boolean;
-  status: 'CONNECTED' | 'DISCONNECTED' | 'AUTH_REQUIRED' | 'AUTHENTICATING' | 'ERROR' | 'CONNECTING';
-  tools: string[];
-  error: string | null;
+  /** A bearer server has a saved token, whose value never comes back. */
+  hasToken: boolean;
 };
 
 export type AgentTaskDefaultsDto = {
@@ -2567,8 +2565,6 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge
   removeModelApiKey: (alias: string) => Promise<ModelSettingsDto>;
   getMcpServers: (workspaceId?: string) => Promise<McpServerDto[]>;
   saveMcpServer: (id: string | null, input: McpServerInput) => Promise<McpServerDto[]>;
-  changeMcpConnection: (id: string, action: McpServerAction) => Promise<McpServerDto[]>;
-  authenticateMcpServer: (id: string) => Promise<void>;
   removeMcpServer: (id: string) => Promise<McpServerDto[]>;
   getAgentSkills: () => Promise<AgentSkillDto[]>;
   addAgentSkill: (skill: AgentSkillInput) => Promise<AgentSkillDto[]>;

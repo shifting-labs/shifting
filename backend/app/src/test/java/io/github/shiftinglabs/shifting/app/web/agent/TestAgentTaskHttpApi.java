@@ -18,7 +18,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import io.github.shiftinglabs.codej.Tool;
+import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
 import io.github.shiftinglabs.shifting.agent.core.CreateAgentTaskCommand;
@@ -30,7 +30,6 @@ import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
-import io.github.shiftinglabs.shifting.app.mcp.TestMcpClientRuntime;
 import io.github.shiftinglabs.shifting.app.workitem.GoalReferenceReader;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceCodeSyncResult;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
@@ -64,13 +63,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.FutureTask;
 import java.util.stream.StreamSupport;
 
-import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
@@ -82,24 +80,22 @@ class TestAgentTaskHttpApi
         extends AbstractTestAgentHttpApi
 {
     @Test
-    void selectedMcpToolRunsAfterApprovalAndLeavesTheNextTurnWhenDeselected()
+    void aSelectedMcpServerReachesTheAgentAndLeavesTheNextTurnWhenDeselected()
             throws Exception
     {
         String servers = "/api/settings/mcp-servers";
         String name = "Fixture " + workspaceId;
         var added = post(servers, ImmutableMap.of(
-                "name", name, "transport", "STDIO", "target", Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "args", ImmutableList.of("-cp", System.getProperty("java.class.path"), TestMcpClientRuntime.class.getName()),
-                "auth", "NONE", "allRepositories", false, "workspaceIds", ImmutableList.of(workspaceId)), null);
+                "name", name, "transport", "STDIO", "target", "/usr/local/bin/catalog", "args", ImmutableList.of("--stdio"),
+                "auth", "NONE", "allRepositories", false, "workspaceIds", ImmutableList.of(workspaceId), "environment", ImmutableMap.of("CATALOG_TOKEN", "secret")), null);
         assertThat(added.getStatusCode()).isEqualTo(HttpStatus.OK);
+        // Its secret never comes back from Settings.
+        assertThat(added.getBody().toString()).doesNotContain("secret\"");
         String serverId = StreamSupport.stream(added.getBody().spliterator(), false)
                 .filter(server -> server.required("name").asText().equals(name)).findFirst().orElseThrow().required("id").asText();
         String settingsPath = servers + "/" + serverId;
+        String slug = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
         try {
-            assertThat(post(settingsPath + "/connect", ImmutableMap.of(), null).getBody()).anySatisfy(server -> {
-                assertThat(server.required("id").asText()).isEqualTo(serverId);
-                assertThat(server.required("status").asText()).isEqualTo("CONNECTED");
-            });
             ObjectNode request = objectMapper.valueToTree(createTaskBody("codex"));
             request.withObject("/defaults").putArray("mcpServerIds").add(serverId);
             driver.holdNextTurn();
@@ -110,25 +106,10 @@ class TestAgentTaskHttpApi
             String workspaceQuery = "?workspaceId=" + workspaceId;
             try {
                 assertThat(get(taskPath + workspaceQuery).getBody().at("/defaults/mcpServerIds")).extracting(JsonNode::asText).containsExactly(serverId);
-                var turn = driver.heldProviderTurn();
-                String tool = turn.session().options().tools().stream().map(Tool::name).filter(value -> value.startsWith("mcp_search_")).findFirst().orElseThrow();
-                var call = new FutureTask<>(() -> turn.call(tool, "{\"q\":\"handbook\"}"));
-                Thread.startVirtualThread(call);
-                try {
-                    String turnId = created.getBody().at("/mutationClaim/ownerId").asText();
-                    String pending = taskPath + "/pending-approvals?turnId=" + turnId;
-                    awaitCondition(() -> get(pending).getBody().path(0).hasNonNull("approvalId"));
-                    JsonNode approval = get(pending).getBody().required(0);
-                    assertThat(approval.required("title").asText()).isEqualTo(name + " · search");
-                    assertThat(approval.required("availableDecisions")).extracting(JsonNode::asText).containsExactlyInAnyOrder("ALLOW_ONCE", "DENY");
-                    assertThat(call.isDone()).isFalse();
-                    assertThat(post("/agent/approvals/" + approval.required("approvalId").asText(), ImmutableMap.of("decision", "ALLOW"), null).getStatusCode())
-                            .isEqualTo(HttpStatus.OK);
-                    assertThat(call.get(5, SECONDS)).contains("handbook");
-                }
-                finally {
-                    call.cancel(true);
-                }
+                // The agent connects to the server with its own client; Shifting adds no tool of its own for it.
+                assertThat(driver.heldProviderTurn().session().options().mcpServers()).containsExactly(
+                        new McpServer.Local(slug.length() > 48 ? slug.substring(0, 48).replaceAll("-+$", "") : slug, "/usr/local/bin/catalog",
+                                ImmutableList.of("--stdio"), ImmutableMap.of("CATALOG_TOKEN", "secret")));
             }
             finally {
                 driver.completeHeldTurn();
@@ -143,7 +124,7 @@ class TestAgentTaskHttpApi
             driver.holdNextTurn();
             startTurn(taskId, "Continue without the fixture", "without-mcp");
             try {
-                assertThat(driver.heldProviderTurn().session().options().tools()).extracting(Tool::name).noneMatch(value -> value.startsWith("mcp_"));
+                assertThat(driver.heldProviderTurn().session().options().mcpServers()).isEmpty();
             }
             finally {
                 driver.completeHeldTurn();

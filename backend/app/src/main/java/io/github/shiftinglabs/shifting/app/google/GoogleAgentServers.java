@@ -36,7 +36,8 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Keeps one MCP server per signed-in Google account, "Google Workspace · email", so a task the user picks it for can use Gmail,
- * Calendar, Docs, Drive, Sheets, Slides and Chat with that account's sign-in. Each call still asks for approval, as every MCP call does.
+ * Calendar, Docs, Drive, Sheets, Slides and Chat with that account's sign-in. Each agent starts the connector itself, so every agent
+ * can use it, and its own reviewer approves the calls.
  */
 public class GoogleAgentServers
         implements GoogleAccountsListener
@@ -100,26 +101,14 @@ public class GoogleAgentServers
     {
         List<String> command = connector.agentCommand(account.profile());
         try {
-            List<McpServerView> saved = registry.save(Optional.empty(), new McpServerConfig(NAME + account.email(), McpServerConfig.Transport.STDIO, command.getFirst(),
+            registry.save(Optional.empty(), new McpServerConfig(NAME + account.email(), McpServerConfig.Transport.STDIO, command.getFirst(),
                     command.subList(1, command.size()), McpServerConfig.Auth.NONE, Optional.empty(), Optional.empty(), true, ImmutableList.of()), Optional.empty(),
                     // A task never opens a sign-in window; an ended sign-in shows in Settings, where Reconnect fixes it.
                     Optional.of(ImmutableMap.of("BROWSER", "www-browser")));
-            saved.stream().filter(server -> ours(server).filter(account.profile()::equals).isPresent()).findFirst()
-                    .ifPresent(server -> Thread.startVirtualThread(() -> connect(server.id())));
         }
         catch (IllegalArgumentException failure) {
             // A server the user made under the same name stays theirs.
             log.warn("No agent server was added for a Google account: {}", failure.getMessage());
-        }
-    }
-
-    private void connect(String id)
-    {
-        try {
-            registry.connect(id);
-        }
-        catch (RuntimeException failure) {
-            log.warn("The Google agent server could not connect: {}", failure.getMessage());
         }
     }
 

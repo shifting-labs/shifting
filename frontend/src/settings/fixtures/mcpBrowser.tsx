@@ -30,14 +30,7 @@ export async function run() {
     // IPC hands back fresh rows on every read.
     getMcpServers: async workspaceId => { scope = workspaceId; return servers.map(row => ({ ...row })); },
     saveMcpServer: async (_id, input) => {
-      servers = [{ ...input, id: 'sample', hasEnvironment: false, error: null, status: 'AUTH_REQUIRED', tools: [] }];
-      return servers;
-    },
-    authenticateMcpServer: async () => { servers[0] = { ...servers[0], status: 'CONNECTED', tools: ['find_notes'] }; },
-    // Connecting finishes in the backend after the request returns, as a real reconnect does.
-    changeMcpConnection: async () => {
-      servers[0] = { ...servers[0], status: 'CONNECTING', tools: [] };
-      window.setTimeout(() => { servers[0] = { ...servers[0], status: 'CONNECTED', tools: ['find_notes'] }; }, 100);
+      servers = [{ ...input, id: 'sample', hasEnvironment: false, hasToken: false }];
       return servers;
     },
   };
@@ -56,30 +49,15 @@ export async function run() {
   await settle();
   button('Add server', editor).click(); await settle();
   assert(servers[0]?.allRepositories === false && servers[0]?.workspaceIds.join() === workspace.id, 'Selection stays private to the chosen repository');
-  button('Authenticate').click(); await settle();
-  assert(document.body.textContent?.includes('Connected'), 'Settings shows the completed sign-in');
+  // Each agent signs in to the server itself, so Settings has no sign-in of its own to offer.
+  assert(!document.body.textContent?.includes('Authenticate'), 'Settings leaves sign-in to the agents');
   button('MCP servers, 0 selected').click(); await settle();
   const picker = element('[aria-label="MCP servers for this conversation"]');
   assert(scope === workspace.id, 'The picker asks for the current repository');
   element<HTMLInputElement>('input[type=checkbox]', picker).click(); await settle();
-  assert(chosen.join() === 'sample', 'A connected server can be enabled for this conversation');
+  assert(chosen.join() === 'sample', 'A server can be enabled for this conversation');
   element<HTMLInputElement>('input[type=checkbox]', picker).click(); await settle();
   assert(chosen.length === 0, 'Removing the last grant returns an explicit empty selection');
-
-  // A failed or signed-out server is fixed from the picker, without a trip to Settings.
-  const picker2 = () => element('[aria-label="MCP servers for this conversation"]');
-  const reopen = async () => {
-    button('MCP servers, 0 selected').click(); await settle();
-    button('MCP servers, 0 selected').click(); await settle();
-  };
-  servers[0] = { ...servers[0], status: 'ERROR', tools: [] };
-  await reopen();
-  button('Retry Notes', picker2()).click();
-  await waitFor(() => element<HTMLInputElement>('input[type=checkbox]', picker2()).disabled === false, 'Retry keeps reading until the server connects');
-  servers[0] = { ...servers[0], status: 'AUTH_REQUIRED', tools: [] };
-  await reopen();
-  button('Sign in Notes', picker2()).click();
-  await waitFor(() => element<HTMLInputElement>('input[type=checkbox]', picker2()).disabled === false, 'Signing in from the picker enables the server');
   document.body.click();
 
   // /mcp opens the same picker from either composer instead of sending the words.
@@ -117,9 +95,4 @@ export async function run() {
   draft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await settle();
   assert(opened === 1 && draft.value === '', '/mcp in a new task opens the picker and clears the draft');
   return true;
-}
-
-async function waitFor(condition: () => boolean, message: string) {
-  for (const started = Date.now(); !condition() && Date.now() - started < 5000;) await new Promise(resolve => window.setTimeout(resolve, 50));
-  assert(condition(), message);
 }

@@ -95,10 +95,6 @@ final class AgentSessionPolicy
         boolean cherryPick = settings.permissionPolicy() == AgentPermissionPolicy.CHERRY_PICK;
         boolean network = full && !cherryPick;
         boolean review = taskTools.review(taskId);
-        // Older Codex threads can receive new root-only tools through their shared MCP endpoint only while running without children.
-        boolean legacyMcp = task.interactive() && !task.defaults().mcpServerIds().isEmpty()
-                && full && !review && settings.permissionPolicy() == AgentPermissionPolicy.AUTO
-                && task.sessionReference().stream().anyMatch(SessionRefs::usesLegacyCodexTools);
         AgentPermissionScope base = new AgentPermissionScope(settings.permissionPolicy(), access, review, full && taskTools.issueBound(taskId));
         // Shifting's command rules lead the agent's instructions and tell Claude's own reviewer what to refuse.
         AgentPermissionScope scope = AgentCommandPolicy.apply(base
@@ -118,7 +114,7 @@ final class AgentSessionPolicy
                 .withWebSearch(full && !settings.permissionPolicy().unattended() && !antigravity)
                 // An unattended repair or cherry-pick works alone, so one agent answers for every change it makes. A review starts
                 // helpers only when it is attended in its own checkout; any other review works alone too.
-                .withNoSubagents(antigravity || legacyMcp || settings.permissionPolicy().unattended() || review && (!base.reviewReads() || !taskTools.reviewChildContext(taskId)))
+                .withNoSubagents(antigravity || settings.permissionPolicy().unattended() || review && (!base.reviewReads() || !taskTools.reviewChildContext(taskId)))
                 // A private review's helpers only read, so every finding it reports is the reviewer's own.
                 .withReadOnlySubagents(review)
                 // Antigravity delegates command approval to Shifting for attended turns.
@@ -129,11 +125,12 @@ final class AgentSessionPolicy
                 .withCommits(full && !review)
                 // A private review's experiments each ask before they change the checkout.
                 .withApproveEveryEdit(review && (full || !antigravity)));
-        // Shifting's own follow-up turns get the same tools, so they keep the user's session; selected MCP tools refuse to run in them.
+        // Shifting's own follow-up turns get the same tools and servers, so they keep the user's session; each agent's own reviewer
+        // decides calls to the servers' tools.
         TaskToolCatalog.SessionTools offered = taskTools.forSession(task, scope, approvals);
         // App Server cannot add a root-only tool to a Codex conversation that started without one; it waits for the next conversation.
         // A session whose subagents only read resumes such a conversation alone instead, so its root-only tools stay.
-        boolean rootTools = legacyMcp || scope.readOnlySubagents()
+        boolean rootTools = scope.readOnlySubagents()
                 || task.sessionReference().stream().noneMatch(SessionRefs::usesLegacyCodexTools);
         List<Tool> tools = rootTools ? offered.tools() : offered.tools().stream().filter(Tool::subagents).collect(toImmutableList());
         String instructions = managedInstructions.apply(task) + developmentInstructions(settings);
@@ -148,7 +145,8 @@ final class AgentSessionPolicy
                 offered.instructions().isEmpty() ? instructions : instructions + "\n\n" + offered.instructions(),
                 tools,
                 // A review or an unattended turn has nobody to answer a question.
-                access == SessionAccess.FULL && !scope.review() && !scope.unattended());
+                access == SessionAccess.FULL && !scope.review() && !scope.unattended(),
+                taskTools.mcpServers(task, scope));
     }
 
     /** A review's remote and history writes are refused before any card: review authority is never extended by an approval. */

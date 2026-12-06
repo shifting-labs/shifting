@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.core.domain.McpServerConfig.Transport;
 import java.util.List;
 import java.util.Optional;
 
+/** A saved MCP server as Settings shows it: never its secrets, only whether they are saved. */
 public record McpServerView(
         String id,
         String name,
@@ -30,18 +31,13 @@ public record McpServerView(
         Optional<String> clientId,
         Optional<Integer> callbackPort,
         boolean hasEnvironment,
+        boolean hasToken,
         boolean allRepositories,
-        List<String> workspaceIds,
-        Status status,
-        List<String> tools,
-        Optional<String> error)
+        List<String> workspaceIds)
 {
-    public enum Status { AUTH_REQUIRED, AUTHENTICATING, CONNECTING, CONNECTED, DISCONNECTED, ERROR }
-
     public McpServerView
     {
         args = ImmutableList.copyOf(args);
         workspaceIds = ImmutableList.copyOf(workspaceIds);
-        tools = ImmutableList.copyOf(tools);
     }
 }

@@ -14,18 +14,9 @@
 import { flag, list, object, oneOf, optionalCount, optionalText, text } from '../pulls/wireParse';
 import type { McpServerDto } from '../types';
 
-export const MCP_STATUSES: Record<McpServerDto['status'], string> = {
-  CONNECTED: 'Connected', DISCONNECTED: 'Disconnected', AUTH_REQUIRED: 'Needs authentication',
-  AUTHENTICATING: 'Waiting for browser sign-in', CONNECTING: 'Connecting', ERROR: 'Connection failed',
-};
-
 export function mcpServerId(value: unknown): string {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(value)) throw new Error('Invalid MCP server ID');
   return value;
-}
-
-export function mcpConnectionAction(value: unknown) {
-  return oneOf(value, ['connect', 'disconnect', 'sign-out'] as const, 'MCP connection action');
 }
 
 export function mcpAuthorizationUrl(value: unknown): string {
@@ -66,9 +57,8 @@ export function parseMcpServers(value: unknown): McpServerDto[] {
       transport: oneOf(row.transport, ['HTTP', 'STDIO'] as const, 'transport'), args: strings(row.args, 'args'),
       auth: oneOf(row.auth, ['NONE', 'BEARER', 'OAUTH'] as const, 'authentication'), clientId: optionalText(row.clientId, 'client ID'),
       callbackPort: optionalCount(row.callbackPort, 'callback port'),
-      hasEnvironment: flag(row.hasEnvironment, 'saved environment'), allRepositories: flag(row.allRepositories, 'all repositories'), workspaceIds: strings(row.workspaceIds, 'workspaces'),
-      status: oneOf(row.status, ['CONNECTED', 'DISCONNECTED', 'AUTH_REQUIRED', 'AUTHENTICATING', 'CONNECTING', 'ERROR'] as const, 'status'),
-      tools: strings(row.tools, 'tools'), error: optionalText(row.error, 'error'),
+      hasEnvironment: flag(row.hasEnvironment, 'saved environment'), hasToken: flag(row.hasToken, 'saved token'),
+      allRepositories: flag(row.allRepositories, 'all repositories'), workspaceIds: strings(row.workspaceIds, 'workspaces'),
     };
   });
 }

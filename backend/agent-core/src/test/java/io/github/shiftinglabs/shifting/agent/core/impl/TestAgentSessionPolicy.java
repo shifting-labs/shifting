@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.agent.core.impl;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,11 +54,10 @@ class TestAgentSessionPolicy
 {
     @ParameterizedTest
     @ValueSource(ints = {1, 3})
-    void selectedMcpToolsStayInTheSessionForFollowUpTurns(int contractVersion, @TempDir Path root)
+    void selectedMcpServersStayInTheSessionForFollowUpTurns(int contractVersion, @TempDir Path root)
     {
-        Tool search = Tool.withSchema("mcp_search", "Search the selected server", "{\"type\":\"object\"}", _ -> "ok");
-        TaskToolCatalog.SessionTools selectedTools = new TaskToolCatalog.SessionTools(ImmutableList.of(search), "Use the selected server.");
-        TaskToolCatalog tools = TaskToolCatalog.builder().mcpTools((task, approvals) -> selectedTools).build();
+        McpServer docs = new McpServer.Remote("docs", URI.create("https://mcp.example.com/mcp"));
+        TaskToolCatalog tools = TaskToolCatalog.builder().mcpServers(task -> task.defaults().mcpServerIds().isEmpty() ? ImmutableList.of() : ImmutableList.of(docs)).build();
         AgentSessionPolicy policy = new AgentSessionPolicy(mock(CodeQueryService.class), _ -> "Instructions", tools, ImmutableMap.of());
         AgentApprovalHandler approvals = mock(AgentApprovalHandler.class);
 
@@ -69,19 +70,21 @@ class TestAgentSessionPolicy
         AgentTurn user = AgentTurn.accepted(TurnId.random(), id, "user", settings, Instant.EPOCH);
 
         AgentSessionContext beforeSelection = policy.context(task, user, approvals);
-        assertThat(beforeSelection.sessionTools()).doesNotContain(search);
-        assertThat(beforeSelection.scope().noSubagents()).isFalse();
+        assertThat(beforeSelection.mcpServers()).isEmpty();
 
         AgentTask selected = task.withDefaults(defaults.withMcpServerIds(ImmutableList.of("docs")), Instant.EPOCH);
         AgentSessionContext composer = policy.context(selected, user, approvals);
-        assertThat(composer.sessionTools()).contains(search);
-        assertThat(composer.scope().noSubagents()).isEqualTo(contractVersion == 1);
+        // The agent connects to the server itself, so its subagents keep working beside it.
+        assertThat(composer.mcpServers()).containsExactly(docs);
+        assertThat(composer.scope().noSubagents()).isFalse();
+        assertThat(TaskSessions.plan(composer, ImmutableMap.of()).options().mcpServers()).containsExactly(docs);
+        assertThat(TaskSessions.plan(composer, ImmutableMap.of()).key()).isNotEqualTo(TaskSessions.plan(beforeSelection, ImmutableMap.of()).key());
 
         for (DevelopmentTurnOrigin.Kind kind : DevelopmentTurnOrigin.Kind.values()) {
             AgentTurn generated = AgentTurn.accepted(TurnId.random(), id, "generated", settings, Instant.EPOCH)
                     .withDevelopmentOrigin(new DevelopmentTurnOrigin(kind, user.id()));
             AgentSessionContext context = policy.context(selected, generated, approvals);
-            // The tools refuse to run in these turns; keeping them keeps the session the user's turn opened.
+            // Keeping the servers keeps the session the user's turn opened; the agent's own reviewer decides their calls.
             assertThat(TaskSessions.plan(context, ImmutableMap.of()).key()).as("session for %s", kind).isEqualTo(TaskSessions.plan(composer, ImmutableMap.of()).key());
         }
     }

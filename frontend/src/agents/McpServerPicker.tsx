@@ -16,15 +16,8 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Plug } from 'lucide-react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { errorMessage } from '../errorMessage';
-import { MCP_STATUSES } from '../settings/mcpContracts';
 import { settingsRoute } from '../settings/routes';
 import type { McpServerDto } from '../types';
-
-/** What a row can do here to make its server usable; a bearer token is entered only in Settings. */
-function action(server: McpServerDto): string | null {
-  if (server.status === 'AUTH_REQUIRED') return server.auth === 'OAUTH' ? 'Sign in' : null;
-  return server.status === 'DISCONNECTED' ? 'Connect' : server.status === 'ERROR' ? 'Retry' : null;
-}
 
 export default function McpServerPicker({ workspaceId, selected, onChange, disabled, open: shown, onOpenChange }: {
   workspaceId: string; selected: string[]; onChange: (ids: string[]) => Promise<void> | void; disabled: boolean;
@@ -57,14 +50,6 @@ export default function McpServerPicker({ workspaceId, selected, onChange, disab
       .catch(failure => { if (active) setError(errorMessage(failure)); });
     return () => { active = false; };
   }, [open, read]);
-  // Browser sign-in and connecting finish in the backend; keep the rows current until they settle.
-  const pending = servers?.some(server => server.status === 'AUTHENTICATING' || server.status === 'CONNECTING') ?? false;
-  useEffect(() => {
-    if (!open || !pending) return;
-    let active = true;
-    const timer = window.setInterval(() => { void read().then(rows => { if (active) setServers(rows); }, () => {}); }, 1500);
-    return () => { active = false; window.clearInterval(timer); };
-  }, [open, pending, read]);
   const loaded = servers !== null;
   useEffect(() => {
     if (open && loaded) ref.current?.querySelector<HTMLElement>('input:enabled, button:enabled, a')?.focus();
@@ -76,17 +61,6 @@ export default function McpServerPicker({ workspaceId, selected, onChange, disab
     try { await onChange(ids); }
     catch (failure) { setError(errorMessage(failure)); }
     finally { setSaving(false); }
-  };
-  const connect = async (server: McpServerDto) => {
-    setSaving(true);
-    setError(null);
-    try {
-      if (server.status === 'AUTH_REQUIRED') await window.bridge.authenticateMcpServer(server.id);
-      else await window.bridge.changeMcpConnection(server.id, 'connect');
-    }
-    catch (failure) { setError(errorMessage(failure)); }
-    finally { setSaving(false); }
-    await read().then(setServers, () => {});
   };
   return <div className="agt-picker" onMouseDown={e => e.stopPropagation()}>
     <button ref={trigger} type="button" className="agt-compose__chip" aria-label={`MCP servers, ${selected.length} selected`} aria-haspopup="dialog"
@@ -100,16 +74,12 @@ export default function McpServerPicker({ workspaceId, selected, onChange, disab
       {servers?.length === 0 && <div className="agt-mcp-note">No servers available for this repository.</div>}
       {servers?.map(server => {
         const checked = selected.includes(server.id);
-        const fix = action(server);
         return <div key={server.id} className="agt-mcp-row">
           <label className="agt-picker__row">
-            <input type="checkbox" checked={checked} disabled={saving || disabled || (!checked && server.status !== 'CONNECTED')} onChange={e => {
+            <input type="checkbox" checked={checked} disabled={saving || disabled} onChange={e => {
               void change(e.target.checked ? [...selected, server.id] : selected.filter(value => value !== server.id));
-            }} /><span>{server.name}<small title={server.error ?? undefined}>{server.status === 'CONNECTED'
-              ? `${server.tools.length} ${server.tools.length === 1 ? 'tool' : 'tools'}` : MCP_STATUSES[server.status]}</small></span>
+            }} /><span>{server.name}</span>
           </label>
-          {fix !== null && <Button variant="outline" size="sm" type="button" className="agt-action" disabled={saving || disabled} aria-label={`${fix} ${server.name}`}
-            onClick={() => void connect(server)}>{fix}</Button>}
         </div>;
       })}
       {servers !== null && selected.some(s => !servers.some(server => server.id === s)) && <Button variant="outline" size="sm" className="agt-action" type="button" disabled={saving || disabled}

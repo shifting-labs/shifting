@@ -87,7 +87,7 @@ public class LaneAgents
 {
     private static final Logger log = LoggerFactory.getLogger(LaneAgents.class);
     /** The server name Shifting's tools have always had; its prompts, metrics and saved conversations name them by it. */
-    private static final String TOOL_SERVER = "shifting";
+    public static final String TOOL_SERVER = "shifting";
     /** How long the CLIs keep a conversation's transcript after its last use; an older one can no longer be resumed. */
     public static final Duration KEEP_SESSIONS = Duration.ofDays(30);
     /** How long a passed check answers {@link #recentStatus} for its lane; Start review checks its lane just before creating its task. */

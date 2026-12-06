@@ -354,8 +354,6 @@ const bridge: Bridge = {
   removeModelApiKey: invoke('settings:api-keys:remove'),
   getMcpServers: invoke('mcp:list'),
   saveMcpServer: invoke('mcp:save'),
-  changeMcpConnection: invoke('mcp:connection'),
-  authenticateMcpServer: invoke('mcp:authenticate'),
   removeMcpServer: invoke('mcp:remove'),
   getAgentSkills: invoke('settings:agent-skills'),
   addAgentSkill: invoke('settings:agent-skills:add'),
