@@ -16,11 +16,15 @@ package io.github.shiftinglabs.shifting.app.service.settings;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ListMultimap;
+import com.google.common.collect.Multimaps;
 import io.github.shiftinglabs.codej.Agent;
 import io.github.shiftinglabs.codej.Limits;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
+import io.github.shiftinglabs.shifting.core.domain.UsageReading;
 import io.github.shiftinglabs.shifting.core.store.ModelApiKeyStore;
+import io.github.shiftinglabs.shifting.core.store.UsageReadingStore;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -31,6 +35,7 @@ import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.agent.spi.AgentLaneId.DEEPSEEK_KEY_PREFIX;
 import static java.util.Objects.requireNonNull;
 
@@ -38,20 +43,30 @@ import static java.util.Objects.requireNonNull;
 public class ProviderUsageService
 {
     private static final String API_KEY_PREFIX = "api-key-";
+    // A weekly limit's whole span plus a day, so its chart can always start at the beginning.
+    private static final Duration KEEP_READINGS = Duration.ofDays(8);
 
     private final LaneAgents lanes;
     private final ClaudeAccounts claudeAccounts;
     private final CodexAccounts codexAccounts;
     private final ModelApiKeyStore apiKeys;
+    private final UsageReadingStore readings;
     private final Clock clock;
     private final Cache<AgentLaneId, Usage> cache = CacheBuilder.newBuilder().maximumSize(100).expireAfterWrite(Duration.ofSeconds(60)).build();
 
-    public ProviderUsageService(LaneAgents lanes, ClaudeAccounts claudeAccounts, CodexAccounts codexAccounts, ModelApiKeyStore apiKeys, Clock clock)
+    public ProviderUsageService(
+            LaneAgents lanes,
+            ClaudeAccounts claudeAccounts,
+            CodexAccounts codexAccounts,
+            ModelApiKeyStore apiKeys,
+            UsageReadingStore readings,
+            Clock clock)
     {
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.codexAccounts = requireNonNull(codexAccounts, "codexAccounts is null");
         this.claudeAccounts = requireNonNull(claudeAccounts, "claudeAccounts is null");
         this.apiKeys = requireNonNull(apiKeys, "apiKeys is null");
+        this.readings = requireNonNull(readings, "readings is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -92,18 +107,35 @@ public class ProviderUsageService
 
     private Usage load(String accountId, Agent agent)
     {
+        Limits quota;
         try {
-            Limits quota = agent.limits();
-            Optional<String> message = quota.message();
-            if (quota.windows().isEmpty() && message.isEmpty()) {
-                message = Optional.of("This account does not expose usage limits.");
-            }
-            return new Usage(accountId, quota.plan(), quota.windows(), clock.instant(), message);
+            quota = agent.limits();
         }
         catch (RuntimeException failure) {
             // Cache failures too: reopening the popover must not hammer an unavailable provider or return its raw diagnostics.
             return unavailable(accountId);
         }
+        Optional<String> message = quota.message();
+        if (quota.windows().isEmpty() && message.isEmpty()) {
+            message = Optional.of("This account does not expose usage limits.");
+        }
+        Instant now = clock.instant();
+        List<UsageReading> read = quota.windows().stream().map(window -> new UsageReading(accountId, window.id(), window.usedPercent(), now)).collect(toImmutableList());
+        readings.save(read, now.minus(KEEP_READINGS));
+        ListMultimap<String, UsageReading> past = Multimaps.index(readings.forAccount(accountId, now.minus(KEEP_READINGS)), UsageReading::windowId);
+        List<Window> windows = quota.windows().stream()
+                .map(window -> new Window(window.id(), window.label(), window.usedPercent(), window.startsAt(), window.resetsAt(), window.amount(),
+                        window.startsAt().map(start -> since(past.get(window.id()), start)).orElse(ImmutableList.of())))
+                .collect(toImmutableList());
+        return new Usage(accountId, quota.plan(), windows, now, message);
+    }
+
+    private static List<Reading> since(List<UsageReading> readings, Instant start)
+    {
+        return readings.stream()
+                .filter(reading -> !reading.readAt().isBefore(start))
+                .map(reading -> new Reading(reading.readAt(), reading.usedPercent()))
+                .collect(toImmutableList());
     }
 
     private Usage unavailable(String accountId)
@@ -113,11 +145,29 @@ public class ProviderUsageService
 
     public record Account(String id, String label) {}
 
-    public record Usage(String accountId, Optional<String> plan, List<Limits.Window> windows, Instant checkedAt, Optional<String> message)
+    public record Usage(String accountId, Optional<String> plan, List<Window> windows, Instant checkedAt, Optional<String> message)
     {
         public Usage
         {
             windows = ImmutableList.copyOf(windows);
         }
     }
+
+    /** A limit as the provider reports it, with this app's past reads of it since its current span began. */
+    public record Window(
+            String id,
+            String label,
+            double usedPercent,
+            Optional<Instant> startsAt,
+            Optional<Instant> resetsAt,
+            Optional<Limits.Amount> amount,
+            List<Reading> readings)
+    {
+        public Window
+        {
+            readings = ImmutableList.copyOf(readings);
+        }
+    }
+
+    public record Reading(Instant at, double usedPercent) {}
 }

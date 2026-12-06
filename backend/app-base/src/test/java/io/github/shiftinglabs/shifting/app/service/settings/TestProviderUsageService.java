@@ -14,18 +14,24 @@
 package io.github.shiftinglabs.shifting.app.service.settings;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.Lists;
 import io.github.shiftinglabs.codej.Agent;
 import io.github.shiftinglabs.codej.Limits;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.core.domain.ModelApiKey;
+import io.github.shiftinglabs.shifting.core.domain.UsageReading;
 import io.github.shiftinglabs.shifting.core.store.ModelApiKeyStore;
+import io.github.shiftinglabs.shifting.core.store.UsageReadingStore;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -38,6 +44,8 @@ import static org.mockito.Mockito.when;
 
 class TestProviderUsageService
 {
+    private static final UsageReadingStore NO_READINGS = mock(UsageReadingStore.class);
+
     @Test
     void isolatesAccountCachesAndDoesNotServeRemovedAccounts()
     {
@@ -51,7 +59,7 @@ class TestProviderUsageService
         when(lanes.require(work.laneId())).thenReturn(claude);
         when(codex.limits()).thenReturn(new Limits(Optional.of("pro"), ImmutableList.of(), Optional.empty()));
         when(claude.limits()).thenReturn(new Limits(Optional.of("enterprise"), ImmutableList.of(), Optional.empty()));
-        ProviderUsageService service = new ProviderUsageService(lanes, accounts, mock(CodexAccounts.class), mock(ModelApiKeyStore.class), Clock.systemUTC());
+        ProviderUsageService service = new ProviderUsageService(lanes, accounts, mock(CodexAccounts.class), mock(ModelApiKeyStore.class), NO_READINGS, Clock.systemUTC());
         assertThat(service.usage("codex").plan()).contains("pro");
         assertThat(service.usage(work.laneId().value()).plan()).contains("enterprise");
         service.usage("codex");
@@ -69,7 +77,7 @@ class TestProviderUsageService
         Agent driver = mock(Agent.class);
         when(lanes.require(AgentLaneId.CODEX_CLI)).thenReturn(driver);
         when(driver.limits()).thenThrow(new IllegalStateException("sensitive provider diagnostic"));
-        ProviderUsageService service = new ProviderUsageService(lanes, accounts, mock(CodexAccounts.class), mock(ModelApiKeyStore.class), Clock.systemUTC());
+        ProviderUsageService service = new ProviderUsageService(lanes, accounts, mock(CodexAccounts.class), mock(ModelApiKeyStore.class), NO_READINGS, Clock.systemUTC());
         assertThat(service.usage("codex").message().orElseThrow()).doesNotContain("sensitive");
         assertThat(service.usage("codex").windows()).isEmpty();
         verify(driver, times(1)).limits();
@@ -87,7 +95,7 @@ class TestProviderUsageService
         Agent driver = mock(Agent.class);
         when(lanes.require(lane)).thenReturn(driver);
         when(driver.limits()).thenReturn(new Limits(Optional.empty(), ImmutableList.of(), Optional.of("Available balance: USD 12.34.")));
-        ProviderUsageService service = new ProviderUsageService(lanes, mock(ClaudeAccounts.class), mock(CodexAccounts.class), keys, Clock.systemUTC());
+        ProviderUsageService service = new ProviderUsageService(lanes, mock(ClaudeAccounts.class), mock(CodexAccounts.class), keys, NO_READINGS, Clock.systemUTC());
         String accountId = "api-key-" + key.id();
         var usage = service.usage(accountId);
         assertThat(usage.accountId()).isEqualTo(accountId);
@@ -112,7 +120,7 @@ class TestProviderUsageService
         ModelApiKey openAi = new ModelApiKey("22222222-2222-4222-8222-222222222222", "Work.OpenAI_2", "OpenAI", "masked hint", created);
         when(keys.findAll()).thenReturn(ImmutableList.of(deepSeek, openAi));
         when(keys.findById(openAi.id())).thenReturn(Optional.of(openAi));
-        ProviderUsageService service = new ProviderUsageService(lanes, accounts, mock(CodexAccounts.class), keys, Clock.systemUTC());
+        ProviderUsageService service = new ProviderUsageService(lanes, accounts, mock(CodexAccounts.class), keys, NO_READINGS, Clock.systemUTC());
         assertThat(service.accounts()).containsExactly(
                 new ProviderUsageService.Account("codex", "Codex"),
                 new ProviderUsageService.Account("claude", "Claude"),
@@ -129,5 +137,56 @@ class TestProviderUsageService
         when(keys.findAll()).thenReturn(ImmutableList.of(replacement));
         assertThatThrownBy(() -> service.usage("api-key-" + deepSeek.id())).isInstanceOf(IllegalArgumentException.class);
         assertThat(service.usage("api-key-" + replacement.id()).accountId()).isEqualTo("api-key-" + replacement.id());
+    }
+
+    @Test
+    void keepsEveryReadAndReturnsEachLimitsReadingsSinceItStarted()
+    {
+        Instant start = Instant.parse("2026-12-06T08:00:00Z");
+        MemoryReadings readings = new MemoryReadings();
+        readings.save(ImmutableList.of(new UsageReading("codex", "five_hour", 90, start.minusSeconds(600))), start.minusSeconds(86_400));
+        LaneAgents lanes = mock(LaneAgents.class);
+        ClaudeAccounts accounts = mock(ClaudeAccounts.class);
+        when(accounts.list()).thenReturn(ImmutableList.of());
+        Agent codex = mock(Agent.class);
+        when(lanes.require(AgentLaneId.CODEX_CLI)).thenReturn(codex);
+        Limits.Window first = new Limits.Window("five_hour", "5-hour", 20, Optional.of(start), Optional.of(start.plusSeconds(5 * 3_600)), Optional.empty());
+        Limits.Window weekly = new Limits.Window("weekly", "Weekly", 4, Optional.empty(), Optional.empty(), Optional.empty());
+        when(codex.limits()).thenReturn(new Limits(Optional.of("pro"), ImmutableList.of(first, weekly), Optional.empty()));
+        Instant firstRead = start.plusSeconds(3_600);
+        CodexAccounts codexAccounts = mock(CodexAccounts.class);
+        ModelApiKeyStore keys = mock(ModelApiKeyStore.class);
+        new ProviderUsageService(lanes, accounts, codexAccounts, keys, readings, Clock.fixed(firstRead, ZoneOffset.UTC)).usage("codex");
+
+        Limits.Window later = new Limits.Window("five_hour", "5-hour", 35.5, first.startsAt(), first.resetsAt(), Optional.empty());
+        when(codex.limits()).thenReturn(new Limits(Optional.of("pro"), ImmutableList.of(later, weekly), Optional.empty()));
+        Instant secondRead = start.plusSeconds(7_200);
+        ProviderUsageService.Usage usage = new ProviderUsageService(lanes, accounts, codexAccounts, keys, readings, Clock.fixed(secondRead, ZoneOffset.UTC)).usage("codex");
+
+        assertThat(usage.checkedAt()).isEqualTo(secondRead);
+        assertThat(usage.windows().get(0).usedPercent()).isEqualTo(35.5);
+        assertThat(usage.windows().get(0).readings()).containsExactly(new ProviderUsageService.Reading(firstRead, 20), new ProviderUsageService.Reading(secondRead, 35.5));
+        // Without a start there is no span to place readings on, though they are still kept.
+        assertThat(usage.windows().get(1).readings()).isEmpty();
+        assertThat(readings.forAccount("codex", start.minusSeconds(86_400))).hasSize(5);
+    }
+
+    private static final class MemoryReadings
+            implements UsageReadingStore
+    {
+        private final List<UsageReading> saved = Lists.newArrayList();
+
+        @Override
+        public void save(List<UsageReading> readings, Instant keepSince)
+        {
+            saved.addAll(readings);
+            saved.removeIf(reading -> reading.readAt().isBefore(keepSince));
+        }
+
+        @Override
+        public List<UsageReading> forAccount(String accountId, Instant since)
+        {
+            return saved.stream().filter(reading -> reading.accountId().equals(accountId) && !reading.readAt().isBefore(since)).collect(toImmutableList());
+        }
     }
 }
