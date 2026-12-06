@@ -160,13 +160,13 @@ public final class AgentCommandPolicy
     {
         AgentPermissionScope instructed = scope.withStandingInstructions(instructions(scope));
         if (scope.publicationProtected()) {
-            return instructed.withReviewer(ImmutableList.of(), ImmutableList.of(instructions(scope)), false);
+            return instructed.withReviewerContext(ImmutableList.of()).withReviewerRules(ImmutableList.of(instructions(scope))).withReviewSandboxedCommands(false);
         }
         if (scope.githubCommands()) {
-            return instructed.withReviewer(ImmutableList.of(), RESTRICTIONS, true);
+            return instructed.withReviewerContext(ImmutableList.of()).withReviewerRules(RESTRICTIONS).withReviewSandboxedCommands(true);
         }
         if (scope.review()) {
-            return instructed.withReviewer(ImmutableList.of(REVIEW_INSTRUCTIONS), REVIEW_RESTRICTIONS, true);
+            return instructed.withReviewerContext(ImmutableList.of(REVIEW_INSTRUCTIONS)).withReviewerRules(REVIEW_RESTRICTIONS).withReviewSandboxedCommands(true);
         }
         return instructed;
     }

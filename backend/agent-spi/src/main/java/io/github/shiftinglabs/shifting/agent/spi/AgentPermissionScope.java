@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.agent.spi;
 
 import com.google.common.collect.ImmutableList;
+import lombok.With;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -44,6 +45,7 @@ import static java.util.Objects.requireNonNull;
  * @param reviewSandboxedCommands whether Claude's reviewer checks even sandboxed commands, which otherwise run unchecked
  * @param approveEveryEdit whether every file edit goes to the approval handler, even inside the session's own folders
  */
+@With
 public record AgentPermissionScope(
         AgentPermissionPolicy policy, SessionAccess access, boolean review, boolean publicationProtected, boolean network, boolean webSearch, boolean noSubagents,
         boolean approveEveryCommand, boolean fixedSandbox, boolean commits,
@@ -101,27 +103,6 @@ public record AgentPermissionScope(
         return policy == AgentPermissionPolicy.AUTO && !access.restricted() && !publicationProtected;
     }
 
-    public AgentPermissionScope withNetwork(boolean network)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
-    }
-
-    public AgentPermissionScope withWebSearch(boolean webSearch)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
-    }
-
-    public AgentPermissionScope withNoSubagents(boolean noSubagents)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
-    }
-
     /**
      * Commands the session refuses outright, by prefix. A deny list must never default open, so Shifting derives it
      * for every scope here instead of leaving it to whoever builds one.
@@ -157,77 +138,6 @@ public record AgentPermissionScope(
             Optional.ofNullable(environment.get("GH_CONFIG_DIR")).filter(value -> !value.isBlank()).ifPresent(denied::add);
         }
         return denied.build();
-    }
-
-    public AgentPermissionScope withApproveEveryCommand(boolean approveEveryCommand)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
-    }
-
-    public AgentPermissionScope withFixedSandbox(boolean fixedSandbox)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
-    }
-
-    public AgentPermissionScope withCommits(boolean commits)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
-    }
-
-    public AgentPermissionScope withReadOnlySubagents(boolean readOnlySubagents)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
-    }
-
-    public AgentPermissionScope withUnsandboxedCommands(List<String> unsandboxedCommands)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
-    }
-
-    public AgentPermissionScope withUnixSockets(List<String> unixSockets)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
-    }
-
-    public AgentPermissionScope withStandingInstructions(String standingInstructions)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
-    }
-
-    /** Claude's own reviewer: what it is told about the session, what it must refuse, and whether it checks sandboxed commands too. */
-    public AgentPermissionScope withReviewer(List<String> reviewerContext, List<String> reviewerRules, boolean reviewSandboxedCommands)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
-    }
-
-    public AgentPermissionScope withApproveEveryEdit(boolean approveEveryEdit)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
-    }
-
-    public AgentPermissionScope withWritableRoots(List<Path> writableRoots)
-    {
-        return new AgentPermissionScope(policy, access, review, publicationProtected, network, webSearch, noSubagents, approveEveryCommand, fixedSandbox, commits,
-                readOnlySubagents, writableRoots, unsandboxedCommands, unixSockets, standingInstructions, reviewerContext, reviewerRules, reviewSandboxedCommands,
-                approveEveryEdit);
     }
 
     /** Private review can read remotes but cannot write to them. */
