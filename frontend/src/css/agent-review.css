@@ -198,20 +198,10 @@
 
 .lrc__foot > .agr-composer { margin-top: 0; }
 .agr-card__refs { color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
-.agr-card__empty { margin: 0; padding: 18px 20px; color: var(--muted-foreground); font-size: 14px; line-height: 1.55; }
 
 .agr-link { border: 0; background: none; color: var(--foreground); padding: 0; font: inherit; text-align: left; }
 .agr-link:hover:not(:disabled) { text-decoration: underline; }
 .agr-link:disabled { color: var(--muted-foreground); }
-
-/* The rounds of a task's private findings. */
-.agr-findings { display: flex; min-height: 26px; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.agr-findings > h2 { margin: 0; font-size: 14px; font-weight: 600; }
-.agr-findings__meta { flex: 1 1 auto; margin: 0; color: var(--muted-foreground); font-size: 12px; }
-.agr-findings__filters { display: flex; flex-wrap: wrap; max-width: 100%; gap: 2px; border-radius: var(--radius-md); background: var(--muted); padding: 2px; }
-.agr-findings__filters :is(button, select) { display: inline-flex; flex: none; align-items: center; gap: 4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); padding: 4px 8px; font: inherit; font-size: 12px; white-space: nowrap; }
-.agr-findings__filters :is(button[aria-pressed="true"], select.is-selected) { background: var(--background); color: var(--foreground); box-shadow: var(--shadow-xs); }
-.agr-findings__filters button > span { color: var(--muted-foreground); }
 
 .agr-evidence__excerpt {
   max-height: 180px;

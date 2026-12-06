@@ -77,8 +77,7 @@
   color: var(--foreground);
 }
 
-.today-fact--button:focus-visible,
-.today-link:focus-visible {
+.today-fact--button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
@@ -97,20 +96,6 @@
   font-size: 14px;
   line-height: 18px;
   color: var(--muted-foreground);
-}
-
-.today-link {
-  padding: 0 2px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--brand-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.today-link:hover {
-  text-decoration: underline;
 }
 
 /* A workspace Home's Today: a bordered card in the corner, its rows on its own white. */
@@ -275,16 +260,6 @@
 .assistant-card.is-done .assistant-card__source { color: var(--muted-foreground); }
 .assistant-card.is-done .assistant-card__subject { margin-right: 0; }
 .assistant-card.is-done .assistant-card__side { min-height: 19px; margin-left: 0; }
-
-.assistant-card__right {
-  display: flex;
-  min-height: 19px;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  white-space: nowrap;
-}
 
 .assistant-card__body {
   display: flex;

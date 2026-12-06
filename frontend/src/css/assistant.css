@@ -1592,13 +1592,6 @@
   outline-offset: 2px;
 }
 
-/* Today's picks stand in the view as the design has them: a section head, then the cards, with no box around them. */
-.assistant-today .today-reason {
-  padding: 0;
-  border: 0;
-  color: var(--muted-foreground);
-}
-
 .assistant-list {
   display: flex;
   flex-direction: column;

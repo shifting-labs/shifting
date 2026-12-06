@@ -107,16 +107,6 @@
   background: var(--muted);
 }
 
-/* The mark on a pill that is waiting on someone: a dot in the pill's own colour. */
-.agt-state__dot {
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-radius: 50%;
-  background: currentColor;
-  animation: agt-pulse 1.2s ease-in-out infinite;
-}
-
 .agt-state.is-running {
   color: var(--info-text);
   background: var(--info-subtle);
@@ -3928,7 +3918,6 @@ button:is(.agt-type-chip, .agt-type-tile) {
 
 @media (prefers-reduced-motion: reduce) {
   .agt-compose__streamer::after,
-  .agt-state__dot,
   .agt-skeleton__bar,
   .agt-skeleton__block,
   .agt-cursor,

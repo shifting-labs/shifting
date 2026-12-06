@@ -34,8 +34,6 @@
   white-space: nowrap;
 }
 
-.recap-card__ask { flex: none; color: var(--muted-foreground); font-size: 12px; cursor: help; }
-
 .recap-card__grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
@@ -66,64 +64,6 @@
 .recap-kind.is-closed { color: var(--muted-foreground); }
 .recap-kind.is-grown { color: var(--success-text); }
 
-/* A finished item: its kind, title and key, then a bar as long as its effort out of 14. */
-.recap-finished {
-  display: grid;
-  align-items: center;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  column-gap: 8px;
-  row-gap: 4px;
-}
-
-.recap-finished__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recap-finished__key { color: var(--muted-foreground); font-size: 12px; }
-
-.recap-finished__effort {
-  display: flex;
-  align-items: center;
-  grid-column: 2 / 4;
-  gap: 6px;
-}
-
-.recap-finished__track { display: flex; min-width: 0; height: 6px; flex: 1; }
-
-.recap-finished__track > span {
-  height: 6px;
-  border-radius: 2px;
-  background: var(--heatmap-4);
-  animation: done-grow 500ms cubic-bezier(.2, .7, .2, 1) 100ms both;
-}
-
-.recap-finished__number {
-  width: 18px;
-  flex: none;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.recap-tallies { display: flex; flex-wrap: wrap; gap: 6px; }
-
-.recap-tally {
-  display: inline-flex;
-  height: 24px;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 4px;
-  padding: 0 8px 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 9999px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  cursor: help;
-}
-
-.recap-tally__n { color: var(--foreground); }
-.recap-grew { display: flex; min-width: 0; min-height: 22px; align-items: center; }
-
 /* The day's drafted lesson once its done card has gone, under what finished. */
 .recap-draft {
   display: flex;
@@ -132,87 +72,6 @@
   padding: 10px 12px;
   border-top: 1px solid var(--border);
 }
-
-.recap-open {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px 4px;
-  border-top: 1px solid var(--border);
-}
-
-.recap-line {
-  display: flex;
-  min-width: 0;
-  height: 30px;
-  align-items: center;
-  gap: 8px;
-}
-
-.recap-line__icon { flex: none; color: var(--muted-foreground); }
-.recap-line__icon.is-asked { color: var(--warning-text); }
-.recap-line__icon.is-unfinished,
-.recap-line__icon.is-focus { color: var(--foreground); }
-.recap-line__lead { flex: none; }
-
-.recap-line__title {
-  min-width: 0;
-  flex: 1 1 0;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.recap-line__title:hover { color: var(--foreground); text-decoration: underline; }
-.recap-line__key { flex: none; color: var(--muted-foreground); font-size: 12px; }
-.recap-line__kept { flex: none; color: var(--foreground); }
-
-.recap-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px 12px;
-}
-
-.recap-kept {
-  display: inline-flex;
-  height: 26px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 4px;
-  color: var(--muted-foreground);
-}
-
-.recap-kept > svg { color: var(--success-text); }
-
-.recap-copy .pr-copy-button {
-  display: inline-flex;
-  height: 26px;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--popover);
-  color: var(--foreground);
-  font: inherit;
-  font-size: 12px;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.recap-copy .pr-copy-button:hover { background: var(--accent); }
-.recap-copy .pr-copy-button svg { width: 13px; height: 13px; color: var(--muted-foreground); }
 
 /* The key's "effort added" swatch: the area bar's light and bright parts. */
 .recap-key-bar { display: inline-flex; width: 26px; height: 8px; gap: 1px; }
@@ -339,15 +198,12 @@
 
 .recap-lesson__touch:hover { background: var(--fill); }
 
-.recap-line__title:focus-visible,
-.recap-lesson__touch:focus-visible,
-.recap-copy .pr-copy-button:focus-visible {
+.recap-lesson__touch:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .recap-finished__track > span,
   .recap-area__blocks { animation: none; }
 }
 
