@@ -30,6 +30,11 @@ struct PullRequestConversationTests {
     let rows = PullRequestTimeline.rows(events)
     #expect(rows.map(\.id) == [1, 2, 3, 4, 5, 6])
     #expect(rows.map(kind).prefix(4) == ["event", "review", "thread", "thread"] && rows.last.map(kind) == "event")
+    // A review that only comments, with words, is a comment card still heading its line comments; without words it stays a line.
+    let said = ReadPREvent(id: 1, event: "commented", actor: "riley", at: 0, body: "Fix the same loop in the other connectors.", thread: nil,
+                           truncated: false, subject: "c", review: "c")
+    let commenting = PullRequestTimeline.rows([said, event(2, "review_comment", review: "c", path: "a.ts"), event(3, "commented", review: "q", subject: "q")])
+    #expect(commenting.map(kind) == ["comment", "thread", "review"])
   }
 
   /// A finding shows the last 4 lines of its file's diff down to its line; without the diff, its one line of code.

@@ -77,12 +77,14 @@ struct PullRequestTimeline: View {
     }
   }
 
-  /// Each review's line comments follow it as their own sections; back-to-back review requests read as one line.
+  /// Each review's line comments follow it as their own sections; back-to-back review requests read as one line. A review that
+  /// only comments, with words, reads as a comment.
   static func rows(_ events: [ReadPREvent]) -> [Row] {
     let reviews = Set(events.filter(isReview).compactMap(\.review))
     return grouped(events).flatMap { event, reviewers -> [Row] in
       if isReview(event) {
-        return [.review(event)] + events.filter { $0.event == "review_comment" && $0.review == event.review }.map(Row.thread)
+        let head: Row = event.event == "commented" && hasWords(event) ? .comment(event) : .review(event)
+        return [head] + events.filter { $0.event == "review_comment" && $0.review == event.review }.map(Row.thread)
       }
       if event.event == "review_comment" {
         return event.review.map(reviews.contains) == true ? [] : [.thread(event)]
@@ -96,15 +98,11 @@ struct PullRequestTimeline: View {
     case let .event(event, reviewers):
       line(event, look: look(event, reviewers: reviewers))
     case let .review(event):
-      HStack(alignment: .top, spacing: 12) {
-        mark(look(event, reviewers: []), merged: false)
-        VStack(alignment: .leading, spacing: 6) {
-          words(event, look: look(event, reviewers: []))
-          if !event.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            BotFold(bot: event.bot == true, ground: Slate.background) {
-              Prose(text: event.body, repository: request.repository)
-            }
-          }
+      // The verdict on the rail, then its words as a comment card, as GitHub draws a review.
+      VStack(alignment: .leading, spacing: 16) {
+        line(event, look: look(event, reviewers: []))
+        if Self.hasWords(event) {
+          CommentSection(event: event, request: request, author: author, time: time(event))
         }
       }
     case let .comment(event):
@@ -152,6 +150,10 @@ struct PullRequestTimeline: View {
   /// A review's own entry, which its line comments point back to.
   static func isReview(_ event: ReadPREvent) -> Bool {
     event.review != nil && event.review == event.subject
+  }
+
+  static func hasWords(_ event: ReadPREvent) -> Bool {
+    !event.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   static func comment(_ event: ReadPREvent) -> String? {
@@ -562,13 +564,11 @@ struct ThreadComment: View {
 /// Anyone else's show whole.
 struct BotFold<Content: View>: View {
   let bot: Bool
-  /// The color behind it, which the cut text fades into.
-  var ground = Slate.card
   @ViewBuilder var content: Content
 
   var body: some View {
     if bot {
-      ReadMore(folded: 160, ground: ground) { content }
+      ReadMore(folded: 160, ground: Slate.card) { content }
     } else {
       content
     }
