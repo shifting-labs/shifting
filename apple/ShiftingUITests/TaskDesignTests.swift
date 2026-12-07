@@ -178,19 +178,21 @@ final class TaskDesignTests: XCTestCase {
     let app = launch(["--ui-task", "long"], dark: false)
     let earlier = app.buttons["Earlier turns"]
     XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 10))
-    for _ in 0 ..< 8 where !earlier.isHittable {
+    // Short of the page's top the button can sit under the header, which takes a tap there though the button counts as hittable:
+    // the page is swiped until it no longer moves.
+    var last = CGRect.null
+    for _ in 0 ..< 8 {
+      let now = earlier.exists ? earlier.frame : .null
+      if !now.isNull, now == last {
+        break
+      }
+      last = now
       app.swipeDown()
     }
     let first = app.staticTexts["Parallelize manifest reads in plugin/storage. Keep the reader API unchanged."]
     XCTAssertFalse(first.exists)
     earlier.tapWhenStill()
-    // Once Earlier turns is gone, the turn it paged in is above; a slow machine can leave it past the top, not yet drawn.
-    XCTAssertTrue(waits(5) {
-      if !first.exists, !earlier.exists {
-        app.swipeDown()
-      }
-      return first.exists
-    })
+    XCTAssertTrue(first.waitForExistence(timeout: 5))
   }
 
   /// A long command or path keeps its step to one line inside the page.
