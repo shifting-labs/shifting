@@ -54,8 +54,8 @@ jobs:
     name: iPhone app · ${{ matrix.name }}
     runs-on: macos-26
     # On a hosted runner the UI tests take about 165 minutes, some suites over ten (AssistantTaskSendUITests 14 for three tests), plus
-    # about 7 per job to build. Five jobs of under 40 minutes of tests each leave room for a slow runner.
-    timeout-minutes: 60
+    # about 7 per job to build. Five jobs of under 40 minutes of tests each; a slow runner has taken 60, so the limit is 80.
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -115,9 +115,12 @@ jobs:
               target.write(f"SHIFTING_SIMULATOR_ID={phone['udid']}\n")
           PY
       - name: Test iPhone behavior
-        # The UI tests' waits stretch threefold here; each still ends as soon as it is met.
+        # The UI tests' waits stretch threefold here; each still ends as soon as it is met. Swift Testing starts every unit test at
+        # once, which on a three-core runner starved tests that check their own deadlines; two at a time keep the run near two minutes.
+        # The setting is Swift Testing's own, marked experimental.
         env:
           TEST_RUNNER_SHIFTING_WAIT_SCALE: '3'
+          TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: '2'
         run: >-
           xcodebuild test-without-building
           -project apple/Shifting.xcodeproj -scheme Shifting
