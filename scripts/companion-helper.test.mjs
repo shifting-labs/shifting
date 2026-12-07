@@ -117,7 +117,9 @@ async function fixture(t) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const tools = join(root, 'tools');
   await mkdir(tools);
-  for (const folder of ['ShiftingMacHelper', 'Packages/ShiftingSync', 'Shifting.xcodeproj', 'Config']) await mkdir(join(root, 'apple', folder), { recursive: true });
+  for (const folder of ['apple/ShiftingMacHelper', 'apple/Packages/ShiftingSync', 'apple/Shifting.xcodeproj', 'apple/Config', 'remote/apple/ShiftingRemote']) {
+    await mkdir(join(root, folder), { recursive: true });
+  }
   const source = join(root, 'apple', 'ShiftingMacHelper', 'Helper.swift');
   await writeFile(source, 'print("fixture")');
   await writeFile(join(tools, 'xcodebuild'), `#!${process.execPath}
@@ -147,7 +149,12 @@ test('caches unsigned builds, rebuilds changed sources, and preserves the previo
   assert.equal(await readFile(join(target, '.manifest'), 'utf8'), marker);
   assert.deepEqual(await readdir(join(root, 'frontend', 'vendor')), ['companion']);
   await prepareCompanion(root, 'darwin-arm64', false, env);
-  assert.notEqual(await readFile(join(target, '.manifest'), 'utf8'), marker);
+  const rebuilt = await readFile(join(target, '.manifest'), 'utf8');
+  assert.notEqual(rebuilt, marker);
+  // The server path lives in ShiftingRemote, which the helper links.
+  await writeFile(join(root, 'remote', 'apple', 'ShiftingRemote', 'ServerLink.swift'), 'changed server path');
+  await prepareCompanion(root, 'darwin-arm64', false, env);
+  assert.notEqual(await readFile(join(target, '.manifest'), 'utf8'), rebuilt);
 });
 
 test('a team signs the build, keeps it apart from unsigned builds, and stops with a reason when signing fails', { skip: process.platform !== 'darwin' }, async t => {

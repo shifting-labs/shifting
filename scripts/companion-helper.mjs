@@ -127,7 +127,10 @@ export async function prepareCompanion(root, platform, optional, env = process.e
       return;
     }
     const hash = createHash('sha256').update(platform).update(version).update(team === null ? 'unsigned-cloudkit-disabled-v1' : `signed-cloudkit-${team}-v1`);
-    for (const folder of ['ShiftingMacHelper', 'Packages/ShiftingSync', 'Shifting.xcodeproj', 'Config']) await sourceDigest(join(root, 'apple', folder), hash);
+    // The helper links ShiftingRemote too, so its server path rebuilds with it.
+    for (const folder of ['apple/ShiftingMacHelper', 'apple/Packages/ShiftingSync', 'apple/Shifting.xcodeproj', 'apple/Config', 'remote/apple/ShiftingRemote']) {
+      await sourceDigest(join(root, folder), hash);
+    }
     marker = signing === null ? hash.digest('hex') : undefined;
     if (marker !== undefined && await readFile(join(target, '.manifest'), 'utf8').catch(() => '') === marker && existsSync(join(target, appName))) {
       console.log(`companion-helper: current ${team === null ? 'unsigned' : 'signed'} helper already built`);
