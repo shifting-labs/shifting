@@ -453,6 +453,7 @@ function configureApplication(): void {
         ...navigationItems.filter(item => item.id !== 'settings'),
         { label: 'Home', accelerator: 'Alt+Command+1', visible: false, acceleratorWorksWhenHidden: true, click: () => navigate('home') },
         { label: 'Switch task', accelerator: 'Control+Command+T', visible: false, acceleratorWorksWhenHidden: true, click: () => navigate('switch-task') },
+        { label: 'Reopen closed page', accelerator: 'Shift+Command+T', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.reopenClosed() },
       ] },
       { role: 'windowMenu' },
       { role: 'help', submenu: [{ label: 'Keyboard shortcuts', click: () => navigate('shortcuts') }] },

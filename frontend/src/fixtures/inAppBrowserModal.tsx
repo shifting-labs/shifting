@@ -49,7 +49,7 @@ function mount() {
     currentTab = id;
     const tab: InAppBrowserTab = {
       id, url: 'https://example.com', title: 'Example', canGoBack: false, canGoForward: false, loading: false,
-      pinned: false, name: null, favicon: null, error: null,
+      pinned: false, name: null, favicon: null, error: null, audible: false, muted: false,
     };
     flushSync(() => view.root.render(<>
       <InAppBrowser tab={tab} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack} />

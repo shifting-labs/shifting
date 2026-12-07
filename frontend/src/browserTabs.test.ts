@@ -34,16 +34,26 @@ vi.mock('electron', async () => {
     ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => electron.handlers.set(channel, handler) },
     WebContentsView: class {
       webContents = Object.assign(new EventEmitter(), {
-        url: '', title: '', destroyed: false, preventUnload: false, formValue: '', scrollY: 0,
+        url: '', title: '', destroyed: false, preventUnload: false, formValue: '', scrollY: 0, history: [] as Electron.NavigationEntry[],
         session: Object.assign(new EventEmitter(), { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn() }),
         isDestroyed: () => this.webContents.destroyed,
         getURL: () => this.webContents.url,
         getTitle: () => this.webContents.title,
         isLoadingMainFrame: () => false,
-        navigationHistory: { canGoBack: () => true, canGoForward: () => true, goBack: vi.fn(), goForward: vi.fn() },
+        navigationHistory: {
+          canGoBack: () => true, canGoForward: () => true, goBack: vi.fn(), goForward: vi.fn(),
+          getAllEntries: () => this.webContents.history, getActiveIndex: () => this.webContents.history.length - 1,
+          restore: vi.fn(async ({ entries, index }: Electron.RestoreOptions) => {
+            this.webContents.history = entries;
+            this.webContents.url = entries[index ?? 0].url;
+            this.webContents.emit('did-start-navigation', {}, this.webContents.url, false, true);
+            this.webContents.emit('did-navigate');
+          }),
+        },
         loadURL: vi.fn(async (url: string) => {
           if (electron.hold) await electron.hold;
           this.webContents.url = url;
+          this.webContents.history.push({ url, title: '' });
           this.webContents.emit('did-start-navigation', {}, url, false, true);
           this.webContents.emit('did-navigate');
         }),
@@ -56,7 +66,7 @@ vi.mock('electron', async () => {
           this.webContents.destroyed = true;
           this.webContents.emit('destroyed');
         }),
-        reload: vi.fn(), focus: vi.fn(), setWindowOpenHandler: vi.fn(), findInPage: vi.fn(), stopFindInPage: vi.fn(),
+        reload: vi.fn(), focus: vi.fn(), setWindowOpenHandler: vi.fn(), findInPage: vi.fn(), stopFindInPage: vi.fn(), setAudioMuted: vi.fn(),
       });
       setVisible = vi.fn();
       setBounds = vi.fn();
@@ -71,7 +81,8 @@ type MockView = {
     url: string; title: string; formValue: string; scrollY: number; destroyed: boolean; preventUnload: boolean;
     loadURL: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn>; reload: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn>;
     findInPage: ReturnType<typeof vi.fn>; stopFindInPage: ReturnType<typeof vi.fn>;
-    navigationHistory: { goBack: ReturnType<typeof vi.fn> };
+    navigationHistory: { goBack: ReturnType<typeof vi.fn>; restore: ReturnType<typeof vi.fn> };
+    history: Electron.NavigationEntry[]; setAudioMuted: ReturnType<typeof vi.fn>;
     setWindowOpenHandler: ReturnType<typeof vi.fn>;
     session: EventEmitter & { setPermissionCheckHandler: ReturnType<typeof vi.fn>; setPermissionRequestHandler: ReturnType<typeof vi.fn> };
   };
@@ -357,8 +368,9 @@ it('minimizes pinned pages and fully closes them only after unpinning', () => {
   expect(view(0).webContents.close).toHaveBeenCalledOnce();
   expect(view(1).webContents.close).not.toHaveBeenCalled();
   expect(tabs.getState().activeTabId).toBeNull();
-  expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual([]);
+  expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual([expect.objectContaining({ id: second, pinned: false })]);
   tabs.close(second);
+  expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual([]);
   expect(tabs.getState()).toEqual({ tabs: [], activeTabId: null });
 });
 
@@ -580,7 +592,7 @@ it('shows the site icon for pages that declare none, until the page declares one
   expect(tabs.getState().tabs[0].favicon).toBe('https://cdn.example/icon.png');
 });
 
-it('persists committed same-title URLs and restores only pins, lazily, with private file permissions', () => {
+it('persists committed same-title URLs and restores pages lazily, with private file permissions', () => {
   const first = open('https://example.com/one');
   tabs.pin(first, true);
   view(0).webContents.title = 'Same title';
@@ -592,20 +604,87 @@ it('persists committed same-title URLs and restores only pins, lazily, with priv
   view(0).webContents.emit('did-navigate-in-page');
   view(0).webContents.emit('page-favicon-updated', {}, ['javascript:bad', 'https://example.com/favicon.ico']);
   expect(fs.statSync(file).mode & 0o777).toBe(0o600);
-  open('https://example.com/temporary');
+  const second = open('https://example.com/open');
   tabs.releaseWindow();
   expect(view(0).webContents.close).toHaveBeenCalledOnce();
   expect(view(1).webContents.close).toHaveBeenCalledOnce();
   expect(tabs.getState()).toEqual({ activeTabId: null, tabs: [expect.objectContaining({
     id: first, pinned: true, url: 'https://example.com/#updated', title: 'Same title', favicon: 'https://example.com/favicon.ico', loading: false,
-  })] });
+  }), expect.objectContaining({ id: second, pinned: false, url: 'https://example.com/open' })] });
   expect(electron.views).toHaveLength(2);
   tabs.select(first);
   expect(electron.views).toHaveLength(3);
   expect(view(2).webContents.loadURL).toHaveBeenCalledWith('https://example.com/#updated');
-  tabs.pin(first, false);
-  tabs.releaseWindow();
-  expect(tabs.getState().tabs).toEqual([]);
+});
+
+it('reads a file an earlier release saved, which held pinned pages only', () => {
+  fs.writeFileSync(file, JSON.stringify([{ id: 'one', url: 'https://example.com/', title: 'Pinned', name: null, favicon: null }]));
+  expect(tabs.getState().tabs).toEqual([expect.objectContaining({ id: 'one', pinned: true })]);
+});
+
+it('keeps no New page without an address, nor an open sign-in step or one-time code, unless pinned', () => {
+  open('https://example.com/kept');
+  tabs.newPage();
+  open('https://accounts.example.com/signin');
+  const code = open('https://example.com/callback?code=secret');
+  expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual([expect.objectContaining({ url: 'https://example.com/kept' })]);
+  tabs.pin(code, true);
+  expect(JSON.parse(fs.readFileSync(file, 'utf8')).map((tab: { url: string }) => tab.url)).toEqual(['https://example.com/kept', 'https://example.com/callback?code=secret']);
+});
+
+it('moves pages within and between groups, and saves the order', () => {
+  const one = open('https://example.com/one');
+  const two = open('https://example.com/two');
+  const three = open('https://example.com/three');
+  tabs.move(three, one, false);
+  expect(tabs.getState().tabs.map(tab => tab.id)).toEqual([three, one, two]);
+  tabs.move(three, null, false);
+  expect(tabs.getState().tabs.map(tab => tab.id)).toEqual([one, two, three]);
+  tabs.move(two, null, true);
+  expect(tabs.getState().tabs.map(tab => [tab.id, tab.pinned])).toEqual([[one, false], [three, false], [two, true]]);
+  expect(JSON.parse(fs.readFileSync(file, 'utf8')).map((tab: { id: string; pinned: boolean }) => [tab.id, tab.pinned]))
+    .toEqual([[one, false], [three, false], [two, true]]);
+  tabs.newPage();
+  const blank = tabs.getState().activeTabId as string;
+  expect(() => tabs.move(blank, null, true)).toThrow('Open a web address before pinning this page.');
+  expect(() => tabs.move(one, 7, false)).toThrow('Invalid page move.');
+  expect(() => tabs.move(one, 'gone', false)).toThrow('The browser tab is closed.');
+});
+
+it('reopens the last closed page with its back history, newest first', async () => {
+  const first = open('https://example.com/one');
+  await tabs.navigate(first, 'https://example.com/one/next');
+  const second = open('https://example.com/two');
+  tabs.close(first);
+  tabs.close(second);
+  tabs.reopenClosed();
+  const reopened = tabs.getState().activeTabId as string;
+  expect(tabs.getState().tabs.find(tab => tab.id === reopened)?.url).toBe('https://example.com/two');
+  tabs.reopenClosed();
+  await vi.waitFor(() => expect(view(3).webContents.navigationHistory.restore).toHaveBeenCalledWith({
+    index: 1, entries: [{ url: 'https://example.com/one', title: '' }, { url: 'https://example.com/one/next', title: '' }],
+  }));
+  expect(tabs.getState().tabs.find(tab => tab.id === tabs.getState().activeTabId)?.url).toBe('https://example.com/one/next');
+  tabs.reopenClosed();
+  expect(electron.views).toHaveLength(4);
+});
+
+it('never counts a pinned page as closed', () => {
+  const id = open('https://example.com/pinned');
+  tabs.pin(id, true);
+  tabs.close(id);
+  tabs.reopenClosed();
+  expect(tabs.getState().tabs).toHaveLength(1);
+});
+
+it('marks a page playing sound and mutes it', () => {
+  const id = open('https://example.com/video');
+  view(0).webContents.emit('audio-state-changed', { audible: true });
+  expect(tabs.getState().tabs[0]).toMatchObject({ audible: true, muted: false });
+  tabs.mute(id, true);
+  expect(view(0).webContents.setAudioMuted).toHaveBeenCalledWith(true);
+  expect(tabs.getState().tabs[0]).toMatchObject({ audible: true, muted: true });
+  expect(() => tabs.mute(id, 'yes')).toThrow('Invalid mute state.');
 });
 
 it('lists a page once it stays in view, never the redirects before it or a page in the background', () => {

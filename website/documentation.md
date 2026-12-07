@@ -999,8 +999,12 @@ card to keep it open; **Escape** closes it.
 ## Browse web pages
 
 Choose **New page** in the Web pages column and enter an address, or type
-words to search Google. **Pin** keeps a page after restart, and **⌘F** finds
-text on it. **Back to app** keeps the page open.
+words to search Google. Your open pages come back after a restart. **Pin** keeps
+a page at the top of the column, where closing it only hides it. Drag a page to
+move it, or into the pinned group to pin it; **⌥↑** and **⌥↓** move it too.
+**⇧⌘T** brings back the last page you closed, with its back history. A page
+playing sound shows a speaker; click it to mute that page. **⌘F** finds text on
+a page. **Back to app** keeps the page open.
 
 **New page** also lists the pages you viewed in the last 3 days. Choose one to
 go back to it; a site you are still signed in to opens signed in. The list

@@ -25,7 +25,7 @@ const SIGN_IN_PATH = /\/(?:log[-_]?in|log[-_]?out|sign[-_]?in|sign[-_]?out|sso|s
 const SECRET_PARAMETER = /[?&#](?:[^?&#=]*(?:token|secret|password|signature)[^?&#=]*|code|otp|sig|jwt|samlrequest|samlresponse)=/i;
 
 /** Reopening a sign-in step leads nowhere, and an address holding a secret must not be saved. */
-function saves(address: string): boolean {
+export function safeToKeep(address: string): boolean {
   try {
     const { hostname, pathname, search, hash } = new URL(normalizeWebAddress(address));
     return !SIGN_IN_HOST.test(hostname) && !SIGN_IN_PATH.test(pathname) && !SECRET_PARAMETER.test(search + hash);
@@ -43,7 +43,7 @@ function savedPages(value: unknown): RecentWebPage[] {
   return value.flatMap((item: unknown) => {
     if (!item || typeof item !== 'object') return [];
     const { url, title, favicon, visitedAt } = item as Record<string, unknown>;
-    if (typeof url !== 'string' || !saves(url) || typeof title !== 'string' || typeof visitedAt !== 'string') return [];
+    if (typeof url !== 'string' || !safeToKeep(url) || typeof title !== 'string' || typeof visitedAt !== 'string') return [];
     return [{ url, title, favicon: faviconUrl(favicon), visitedAt }];
   });
 }
@@ -70,7 +70,7 @@ export class RecentWebPages {
   }
 
   add(visited: Omit<RecentWebPage, 'visitedAt'>): void {
-    if (!saves(visited.url)) return;
+    if (!safeToKeep(visited.url)) return;
     const page = { ...visited, visitedAt: new Date().toISOString() };
     this.keep([page, ...this.list().filter(saved => !samePage(saved, page))].slice(0, MAX_PAGES));
   }

@@ -120,7 +120,16 @@ it('protects real page drafts, searches native page content and creates empty pa
           assert.equal(prompts, 3);
           assert.equal(tabs.getState().activeTabId, null);
           assert.equal(tabs.getState().tabs[0].id, first);
-          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, recent: true }) + '\\n');
+          // A closed page comes back with its back history, and open pages come back after a restart.
+          await tabs.navigate(first, 'https://fixture.test/one');
+          await tabs.navigate(first, 'https://fixture.test/two');
+          tabs.close(first);
+          await until(() => tabs.getState().tabs.length === 0, 'closing a page with back history');
+          tabs.reopenClosed();
+          await until(() => tabs.getState().tabs.find(tab => tab.url === 'https://fixture.test/two' && tab.canGoBack && !tab.loading), 'the reopened page and its back history');
+          const restarted = new BrowserTabs(() => window, () => ${JSON.stringify(join(directory, 'tabs.json'))});
+          assert.deepEqual(restarted.getState().tabs.map(tab => [tab.url, tab.pinned]), [['https://fixture.test/two', false]]);
+          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, recent: true, reopen: true }) + '\\n');
           tabs.releaseWindow();
           app.exit(0);
         }
@@ -133,7 +142,7 @@ it('protects real page drafts, searches native page content and creates empty pa
     const command = process.platform === 'linux' && !process.env.DISPLAY ? 'xvfb-run' : executable;
     const args = command === executable ? [script] : ['-a', executable, script];
     const result = await promisify(execFile)(command, args, { env: environment, timeout, killSignal: 'SIGKILL' });
-    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, recent: true });
+    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, recent: true, reopen: true });
   }
   finally { await rm(directory, { recursive: true, force: true }); }
 }, deadline(40_000));

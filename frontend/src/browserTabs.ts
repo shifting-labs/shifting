@@ -16,11 +16,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { InAppBrowserState, InAppBrowserTab, RecentWebPage } from './types';
-import { RecentWebPages, writePrivateJson } from './recentWebPages';
+import { RecentWebPages, safeToKeep, writePrivateJson } from './recentWebPages';
 import { faviconUrl, normalizeWebAddress } from './webAddress';
 
-type Tab = { state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout };
-type PinnedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon'>;
+type Tab = { state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout; reopen?: ClosedPage | null };
+type SavedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon' | 'pinned'>;
+/** A closed page and its back history, kept so ⇧⌘T can bring it back. */
+type ClosedPage = Pick<InAppBrowserTab, 'title' | 'name' | 'favicon'> & Electron.RestoreOptions & { index: number };
+
+/** How many closed pages ⇧⌘T can bring back, newest first. */
+const CLOSED_PAGES = 10;
 
 /** How long a page stays open before it counts as visited. */
 const VISIT_MS = 2_000;
@@ -109,7 +114,7 @@ export function browserPreferences(): Electron.WebPreferences {
 // Earlier releases could pin a page of the Lab, which every launch served at an address of its own. Nothing serves one now.
 const LAB_PAGE = /^http:\/\/127\.0\.0\.1:\d+\/lab-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?=[/?#]|$)/;
 
-function restoredTabs(value: unknown): PinnedTab[] {
+function restoredTabs(value: unknown): SavedTab[] {
   if (!Array.isArray(value)) return [];
   const ids = new Set<string>();
   return value.flatMap((item: unknown) => {
@@ -121,7 +126,8 @@ function restoredTabs(value: unknown): PinnedTab[] {
       if (LAB_PAGE.test(url)) return [];
       ids.add(tab.id);
       const name = typeof tab.name === 'string' ? tab.name.trim() : '';
-      return [{ id: tab.id, url, title: tab.title, name: name === '' ? null : name, favicon: faviconUrl(tab.favicon) }];
+      // Earlier releases saved pinned pages only, without the flag.
+      return [{ id: tab.id, url, title: tab.title, name: name === '' ? null : name, favicon: faviconUrl(tab.favicon), pinned: tab.pinned !== false }];
     }
     catch { return []; }
   });
@@ -160,6 +166,7 @@ export class BrowserTabs {
   private surface: { id: string; bounds: Rectangle; allowFocusRestore: boolean } | null = null;
   private attached: WebContentsView | null = null;
   private readonly recent = new RecentWebPages(() => path.join(path.dirname(this.storagePath()), 'browser-recent.json'));
+  private readonly closed: ClosedPage[] = [];
 
   constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {}) {}
 
@@ -214,6 +221,52 @@ export class BrowserTabs {
     this.persist(id, { name: name.trim() || null });
   }
 
+  /** Moves a page before another one, or to the end of its group, pinning or unpinning it on the way. */
+  move(id: string, before: unknown, pinned: unknown): void {
+    if (typeof pinned !== 'boolean' || (before !== null && typeof before !== 'string')) throw new Error('Invalid page move.');
+    const tab = this.requireTab(id);
+    if (pinned && !tab.state.url) throw new Error('Open a web address before pinning this page.');
+    if (before === id) return;
+    const target = before === null ? null : this.requireTab(before);
+    const order = [...this.tabs.values()].filter(other => other !== tab);
+    const at = target ? order.indexOf(target) : order.length;
+    order.splice(at, 0, tab);
+    const previous = { tabs: this.tabs, pinned: tab.state.pinned };
+    tab.state = { ...tab.state, pinned };
+    this.tabs = new Map(order.map(other => [other.state.id, other]));
+    try { this.save(); }
+    catch (error) {
+      this.tabs = previous.tabs;
+      tab.state = { ...tab.state, pinned: previous.pinned };
+      throw error;
+    }
+    this.emit();
+  }
+
+  mute(id: string, muted: unknown): void {
+    if (typeof muted !== 'boolean') throw new Error('Invalid mute state.');
+    const tab = this.requireTab(id);
+    const contents = tab.view?.webContents;
+    if (!contents || contents.isDestroyed()) return;
+    contents.setAudioMuted(muted);
+    tab.state.muted = muted;
+    this.emit();
+  }
+
+  /** Brings back the last closed page with its back history. */
+  reopenClosed(): void {
+    this.restore();
+    const page = this.closed.pop();
+    if (!page) return;
+    const id = randomUUID();
+    const tab = this.tab({ id, url: page.entries[page.index].url, title: page.title, name: page.name, favicon: page.favicon, pinned: false });
+    this.tabs.set(id, tab);
+    this.createView(tab);
+    this.saveQuietly();
+    void this.load(tab, tab.state.url, { entries: page.entries, index: page.index });
+    this.select(id);
+  }
+
   private persist(id: string, update: Partial<Pick<Tab['state'], 'pinned' | 'name'>>): void {
     const tab = this.requireTab(id);
     const previous = tab.state;
@@ -230,6 +283,7 @@ export class BrowserTabs {
       if (this.activeTabId === id) this.hide();
       return;
     }
+    tab.reopen = this.closedPage(tab);
     if (tab.view && !tab.view.webContents.isDestroyed()) {
       tab.closing = true;
       try { tab.view.webContents.close({ waitForBeforeUnload: true }); }
@@ -243,7 +297,22 @@ export class BrowserTabs {
     // Closing the open page returns to the app; the rail is a set of pages, not a tab strip.
     if (this.activeTabId === tab.state.id) this.hide();
     this.tabs.delete(tab.state.id);
+    if (tab.reopen) {
+      this.closed.push(tab.reopen);
+      if (this.closed.length > CLOSED_PAGES) this.closed.shift();
+    }
+    this.saveQuietly();
     this.emit();
+  }
+
+  private closedPage(tab: Tab): ClosedPage | null {
+    const { title, name, favicon } = tab.state;
+    const url = tab.committedUrl || tab.state.url;
+    const history = tab.view && !tab.view.webContents.isDestroyed() ? tab.view.webContents.navigationHistory : null;
+    const entries = history?.getAllEntries() ?? [];
+    const index = history?.getActiveIndex() ?? -1;
+    if (/^https?:/i.test(entries[index]?.url ?? '')) return { title, name, favicon, entries, index };
+    return url ? { title, name, favicon, entries: [{ url, title }], index: 0 } : null;
   }
 
   hide(): void {
@@ -333,8 +402,9 @@ export class BrowserTabs {
 
   private addTab(url: string, background: boolean): void {
     const id = randomUUID();
-    const tab = this.tab({ id, url, title: url ? '' : 'New page', name: null, favicon: null }, false);
+    const tab = this.tab({ id, url, title: url ? '' : 'New page', name: null, favicon: null, pinned: false });
     this.tabs.set(id, tab);
+    if (url) this.saveQuietly();
     if (background) {
       this.createView(tab);
       void this.load(tab, url);
@@ -342,25 +412,36 @@ export class BrowserTabs {
     else this.select(id);
   }
 
-  private tab(saved: PinnedTab, pinned: boolean): Tab {
-    return { state: { ...saved, pinned, loading: false, canGoBack: false, canGoForward: false, error: null }, view: null, loadVersion: 0, committedUrl: saved.url, closing: false };
+  private tab(saved: SavedTab): Tab {
+    return { state: { ...saved, loading: false, canGoBack: false, canGoForward: false, error: null, audible: false, muted: false }, view: null, loadVersion: 0, committedUrl: saved.url, closing: false };
   }
 
   private restore(): void {
     if (this.restored) return;
     this.restored = true;
     try {
-      for (const saved of restoredTabs(JSON.parse(fs.readFileSync(this.storagePath(), 'utf8')))) this.tabs.set(saved.id, this.tab(saved, true));
+      for (const saved of restoredTabs(JSON.parse(fs.readFileSync(this.storagePath(), 'utf8')))) this.tabs.set(saved.id, this.tab(saved));
     }
     catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to restore pinned browser pages', error);
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to restore browser pages', error);
     }
   }
 
+  /**
+   * Pages come back after a restart in rail order. A New page with no address does not, nor does an open page on a
+   * sign-in step or an address holding a one-time code; a page the user pinned always does.
+   */
   private save(): void {
-    const saved = [...this.tabs.values()].filter(tab => tab.state.pinned)
-      .map(({ state: { id, url, title, name, favicon }, committedUrl }) => ({ id, url: committedUrl || url, title, name, favicon }));
+    const saved: SavedTab[] = [...this.tabs.values()]
+      .map(({ state: { id, url, title, name, favicon, pinned }, committedUrl }) => ({ id, url: committedUrl || url, title, name, favicon, pinned }))
+      .filter(tab => tab.url && (tab.pinned || safeToKeep(tab.url)));
     writePrivateJson(this.storagePath(), saved);
+  }
+
+  // ponytail: rewrites the whole file on each title or address change; fine for a rail of pages.
+  private saveQuietly(): void {
+    try { this.save(); }
+    catch (error) { console.warn('Unable to save browser pages', error); }
   }
 
   /** Only a page that loaded and stayed in view counts as visited, so a background page or a passing redirect never does. */
@@ -436,10 +517,7 @@ export class BrowserTabs {
       tab.state.canGoBack = contents.navigationHistory.canGoBack();
       tab.state.canGoForward = contents.navigationHistory.canGoForward();
       tab.state.loading = tab.state.error === null && contents.isLoadingMainFrame();
-      if (tab.state.pinned) {
-        try { this.save(); }
-        catch (error) { console.warn('Unable to save pinned browser page', error); }
-      }
+      this.saveQuietly();
       this.visit(tab);
       this.emit();
     };
@@ -473,10 +551,12 @@ export class BrowserTabs {
     contents.on('page-favicon-updated', (_event, urls) => {
       if (!current()) return;
       tab.state.favicon = urls.map(faviconUrl).find(url => url !== null) ?? null;
-      if (tab.state.pinned) {
-        try { this.save(); }
-        catch (error) { console.warn('Unable to save pinned browser icon', error); }
-      }
+      this.saveQuietly();
+      this.emit();
+    });
+    contents.on('audio-state-changed', ({ audible }) => {
+      if (!current()) return;
+      tab.state.audible = audible;
       this.emit();
     });
     contents.on('did-fail-load', (_event, code, description, url, mainFrame) => {
@@ -545,7 +625,7 @@ export class BrowserTabs {
     this.emit();
   }
 
-  private async load(tab: Tab, url: string): Promise<void> {
+  private async load(tab: Tab, url: string, history?: Electron.RestoreOptions): Promise<void> {
     const version = ++tab.loadVersion;
     tab.state.error = null;
     tab.state.loading = true;
@@ -553,7 +633,8 @@ export class BrowserTabs {
     this.present();
     this.emit();
     try {
-      await tab.view?.webContents.loadURL(url);
+      const contents = tab.view?.webContents;
+      await (history ? contents?.navigationHistory.restore(history) : contents?.loadURL(url));
     }
     catch (error) {
       if (this.tabs.get(tab.state.id) !== tab || tab.loadVersion !== version || (error as { code?: string }).code === 'ERR_ABORTED') return;
@@ -577,6 +658,9 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:select', (event, id: string) => { trusted(event); tabs.select(id); });
   ipcMain.handle('inapp:pin', (event, id: string, pinned: boolean) => { trusted(event); tabs.pin(id, pinned); });
   ipcMain.handle('inapp:rename', (event, id: string, name: unknown) => { trusted(event); tabs.rename(id, name); });
+  ipcMain.handle('inapp:move', (event, id: string, before: unknown, pinned: unknown) => { trusted(event); tabs.move(id, before, pinned); });
+  ipcMain.handle('inapp:mute', (event, id: string, muted: unknown) => { trusted(event); tabs.mute(id, muted); });
+  ipcMain.handle('inapp:reopen', event => { trusted(event); tabs.reopenClosed(); });
   ipcMain.handle('inapp:close', (event, id: string) => { trusted(event); tabs.close(id); });
   ipcMain.handle('inapp:hide', event => { trusted(event); tabs.hide(); });
   ipcMain.handle('inapp:mount', (event, id: string, target: unknown, allowFocusRestore: unknown = true) => { trusted(event); tabs.mount(id, target, allowFocusRestore); });

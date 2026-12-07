@@ -41,6 +41,10 @@ const SCOPED_SHORTCUTS: { title: string; rows: { label: string; keys: string; de
     { label: 'Copy its link or text', keys: '⌘C' },
     { label: 'Copy its snippet', keys: '⇧⌘C', detail: 'For an item result; word results copy their text.' },
   ] },
+  { title: 'Web pages', rows: [
+    { label: 'Reopen the last closed page', keys: '⇧⌘T', detail: 'With its back history. Works anywhere in Shifting.' },
+    { label: 'Move a page up / down', keys: '⌥↑ / ⌥↓', detail: 'On a page in the Web pages column. You can also drag it, or drag it into Pinned.' },
+  ] },
   { title: 'Code editor', rows: [
     { label: 'Search everywhere', keys: '⇧⇧ / ⇧⌘F', detail: 'Press Shift twice.' },
     { label: 'Search the current file', keys: '⌘F' },

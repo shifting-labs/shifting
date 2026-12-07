@@ -676,6 +676,9 @@ export type InAppBrowserTab = InAppNavState & {
   name: string | null;
   favicon: string | null;
   error: string | null;
+  /** The page is playing sound. */
+  audible: boolean;
+  muted: boolean;
 };
 
 /** A web page opened in the last three days. */
@@ -2483,6 +2486,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   hideInAppBrowser: () => Promise<void>;
   mountInAppBrowser: (id: string, bounds: { x: number; y: number; width: number; height: number }, allowFocusRestore?: boolean) => Promise<void>;
   renameInAppBrowserTab: (id: string, name: string) => Promise<void>;
+  /** Moves a page before another, or to the end of its group when `before` is null. */
+  moveInAppBrowserTab: (id: string, before: string | null, pinned: boolean) => Promise<void>;
+  muteInAppBrowserTab: (id: string, muted: boolean) => Promise<void>;
+  reopenClosedInAppPage: () => Promise<void>;
   setInAppBrowserBounds: (id: string, bounds: { x: number; y: number; width: number; height: number }) => Promise<void>;
   unmountInAppBrowser: (id: string) => Promise<void>;
   inAppGoBack: (id: string) => Promise<void>;

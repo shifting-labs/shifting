@@ -820,7 +820,9 @@ function AppContent() {
         onNewPage={() => browserAction(window.bridge.newInAppBrowserPage())}
         onSelect={id => browserAction(window.bridge.selectInAppBrowserTab(id))}
         onClose={id => browserAction(window.bridge.closeInAppBrowserTab(id))}
-        onRename={(id, name) => browserAction(window.bridge.renameInAppBrowserTab(id, name))} />
+        onRename={(id, name) => browserAction(window.bridge.renameInAppBrowserTab(id, name))}
+        onMove={(id, before, pinned) => browserAction(window.bridge.moveInAppBrowserTab(id, before, pinned))}
+        onMute={(id, muted) => browserAction(window.bridge.muteInAppBrowserTab(id, muted))} />
       <div className="app-surfaces" inert={browserOpen}>
     <LayerCovered.Provider value={browserOpen || assistantShown || layers.length > 0}>
     <div className="app-shell" inert={layers.length > 0}>

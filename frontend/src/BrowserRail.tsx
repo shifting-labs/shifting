@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useState } from 'react';
-import { Globe, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Ship, TriangleAlert, X } from 'lucide-react';
+import { useState, type DragEvent, type KeyboardEvent } from 'react';
+import { Globe, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, Ship, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
 import type { InAppBrowserState, InAppBrowserTab } from './types';
 
@@ -26,7 +26,13 @@ type Props = {
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onRename: (id: string, name: string) => void;
+  /** Puts a page before another, or at the end of its group when `before` is null. */
+  onMove: (id: string, before: string | null, pinned: boolean) => void;
+  onMute: (id: string, muted: boolean) => void;
 };
+
+/** Where a dragged page would land. */
+type Drop = { before: string | null; pinned: boolean };
 
 export function PageIcon({ tab }: { tab: { favicon: string | null; loading?: boolean } }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -40,28 +46,38 @@ export function PageIcon({ tab }: { tab: { favicon: string | null; loading?: boo
   );
 }
 
-function PageRow({ tab, active, expanded, onSelect, onClose, onRename }: {
+function PageRow({ tab, active, expanded, dropBefore, onSelect, onClose, onRename, onMute, onKeyMove, drag }: {
   tab: InAppBrowserTab;
   active: boolean;
   expanded: boolean;
+  dropBefore: boolean;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onRename: (id: string, name: string) => void;
+  onMute: (id: string, muted: boolean) => void;
+  onKeyMove: (event: KeyboardEvent) => void;
+  drag: { onDragStart: (event: DragEvent) => void; onDragEnd: () => void; onDragOver: (event: DragEvent) => void; onDrop: (event: DragEvent) => void };
 }) {
   const label = tab.name ?? (tab.title || tab.url);
   const rename = useRenameDraft(label, name => onRename(tab.id, name));
   return (
-    <div className={`browser-rail__row${active ? ' is-active' : ''}`}>
+    <div className={`browser-rail__row${active ? ' is-active' : ''}${dropBefore ? ' is-drop-before' : ''}`}
+      draggable={!rename.editing} {...drag}>
       {rename.editing
         ? <span className="browser-rail__page"><PageIcon tab={tab} /><input className="browser-rail__rename" {...rename.inputProps} aria-label="Page name" /></span>
         : <>
-          <button type="button" className="browser-rail__page" onClick={() => onSelect(tab.id)}
-            title={`${label}\n${tab.url}${tab.pinned ? '\nPinned' : ''}`}
+          <button type="button" className="browser-rail__page" onClick={() => onSelect(tab.id)} onKeyDown={onKeyMove}
+            title={`${label}\n${tab.url}${tab.pinned ? '\nPinned' : ''}\nDrag or press ⌥↑ ⌥↓ to move`}
             aria-label={`${label}${tab.pinned ? ' (pinned)' : ''}`}
             aria-current={active ? 'page' : undefined}>
             <PageIcon tab={tab} />
             {expanded && <span className="browser-rail__label">{label}</span>}
           </button>
+          {expanded && (tab.audible || tab.muted) && <button type="button" className="browser-rail__tool browser-rail__sound"
+            onClick={() => onMute(tab.id, !tab.muted)} aria-pressed={tab.muted}
+            title={tab.muted ? 'Unmute this page' : 'Mute this page'} aria-label={`${tab.muted ? 'Unmute' : 'Mute'} ${label}`}>
+            {tab.muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+          </button>}
           {expanded && <button type="button" className="browser-rail__tool" onClick={rename.start}
             title="Rename this page" aria-label={`Rename ${label}`}><Pencil size={13} /></button>}
           {expanded && <button type="button" className="browser-rail__tool browser-rail__close" onClick={() => onClose(tab.id)}
@@ -71,13 +87,53 @@ function PageRow({ tab, active, expanded, onSelect, onClose, onRename }: {
   );
 }
 
-export default function BrowserRail({ state, expanded, error, onToggle, onApp, onNewPage, onSelect, onClose, onRename }: Props) {
+export default function BrowserRail({ state, expanded, error, onToggle, onApp, onNewPage, onSelect, onClose, onRename, onMove, onMute }: Props) {
   const pinned = state.tabs.filter(tab => tab.pinned);
   const unpinned = state.tabs.filter(tab => !tab.pinned);
-  const row = (tab: InAppBrowserTab) => (
-    <PageRow key={tab.id} tab={tab} active={state.activeTabId === tab.id} expanded={expanded}
-      onSelect={onSelect} onClose={onClose} onRename={onRename} />
-  );
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [drop, setDrop] = useState<Drop | null>(null);
+  const finish = () => { setDragging(null); setDrop(null); };
+  const dropHere = (event: DragEvent, target: Drop) => {
+    if (dragging === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.type === 'drop') {
+      onMove(dragging, target.before, target.pinned);
+      finish();
+    }
+    else setDrop(current => current?.before === target.before && current.pinned === target.pinned ? current : target);
+  };
+  const groupDrop = (isPinned: boolean) => ({
+    onDragOver: (event: DragEvent) => dropHere(event, { before: null, pinned: isPinned }),
+    onDrop: (event: DragEvent) => dropHere(event, { before: null, pinned: isPinned }),
+  });
+  const row = (tab: InAppBrowserTab, group: InAppBrowserTab[]) => {
+    const index = group.indexOf(tab);
+    // The lower half of a row drops after it, which is before the next page of its group.
+    const target = (event: DragEvent): Drop => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const after = event.clientY > rect.top + rect.height / 2;
+      return { before: after ? group[index + 1]?.id ?? null : tab.id, pinned: tab.pinned };
+    };
+    const keyMove = (event: KeyboardEvent) => {
+      if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+      event.preventDefault();
+      if (event.key === 'ArrowUp' && index > 0) onMove(tab.id, group[index - 1].id, tab.pinned);
+      if (event.key === 'ArrowDown' && index < group.length - 1) onMove(tab.id, group[index + 2]?.id ?? null, tab.pinned);
+    };
+    return (
+      <PageRow key={tab.id} tab={tab} active={state.activeTabId === tab.id} expanded={expanded}
+        dropBefore={dragging !== null && drop?.before === tab.id}
+        onSelect={onSelect} onClose={onClose} onRename={onRename} onMute={onMute} onKeyMove={keyMove}
+        drag={{
+          onDragStart: event => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', tab.url); setDragging(tab.id); },
+          onDragEnd: finish,
+          onDragOver: event => dropHere(event, target(event)),
+          onDrop: event => dropHere(event, target(event)),
+        }} />
+    );
+  };
+  const endMark = (isPinned: boolean) => dragging !== null && drop?.before === null && drop.pinned === isPinned ? ' is-drop-end' : '';
   return (
     <nav id="browser-rail" className={`browser-rail${expanded ? ' is-expanded' : ''}`} aria-label="Web pages">
       <button type="button" className="browser-rail__action browser-rail__toggle" onClick={onToggle}
@@ -90,9 +146,16 @@ export default function BrowserRail({ state, expanded, error, onToggle, onApp, o
         <Ship size={16} strokeWidth={1.7} />{expanded && <span>Shifting</span>}
       </button>
       <div className="browser-rail__pages">
-        {pinned.length > 0 && <div className="browser-rail__group" role="group" aria-label="Pinned pages">{pinned.map(row)}</div>}
+        {pinned.length > 0 && <div className={`browser-rail__group${endMark(true)}`} role="group" aria-label="Pinned pages" {...groupDrop(true)}>
+          {pinned.map(tab => row(tab, pinned))}
+        </div>}
+        {pinned.length === 0 && dragging !== null && <div className={`browser-rail__pin-zone${endMark(true)}`} {...groupDrop(true)}>
+          <Pin size={14} aria-hidden="true" />{expanded && <span>Drop here to pin</span>}
+        </div>}
         {pinned.length > 0 && <hr />}
-        {unpinned.length > 0 && <div className="browser-rail__group" role="group" aria-label="Open pages">{unpinned.map(row)}</div>}
+        {unpinned.length > 0 && <div className={`browser-rail__group${endMark(false)}`} role="group" aria-label="Open pages" {...groupDrop(false)}>
+          {unpinned.map(tab => row(tab, unpinned))}
+        </div>}
         <button type="button" className="browser-rail__action browser-rail__new"
           onClick={onNewPage} title="Open a new web page" aria-label="Open a new web page">
           <Plus size={18} strokeWidth={1.7} />{expanded && <span>New page</span>}

@@ -75,7 +75,7 @@ function installBridge(overrides: Partial<Bridge> = {}) {
     onAssistantToggle: (listener: () => void) => { toggleAssistant = listener; return () => { toggleAssistant = () => {}; }; },
     openInAppBrowser: async (url: string) => {
       opened.push(url);
-      setBrowser({ tabs: [{ id: 'jira', url, title: 'ENG-1007', canGoBack: false, canGoForward: false, loading: false, pinned: false, name: null, favicon: null, error: null }], activeTabId: 'jira' });
+      setBrowser({ tabs: [{ id: 'jira', url, title: 'ENG-1007', canGoBack: false, canGoForward: false, loading: false, pinned: false, name: null, favicon: null, error: null, audible: false, muted: false }], activeTabId: 'jira' });
     },
     hideInAppBrowser: async () => setBrowser({ ...browser, activeTabId: null }),
     mountInAppBrowser: async () => {},

@@ -20,7 +20,7 @@ import '../index.css';
 
 const page: InAppBrowserTab = {
   id: 'docs', url: 'https://example.com/docs', title: 'Docs', name: null, favicon: null,
-  pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null,
+  pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false,
 };
 type Bounds = Parameters<Bridge['mountInAppBrowser']>[1];
 
