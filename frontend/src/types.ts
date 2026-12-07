@@ -2493,7 +2493,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Closes the space's pages and clears its sign-ins and site data. */
   removeBrowserSpace: (id: string) => Promise<void>;
   setBrowserLinksSpace: (id: string | null) => Promise<void>;
+  /** Opens a web address outside Shifting: the default browser, or another one when Shifting is the default. */
   openExternal: (url: string) => Promise<void>;
+  listOtherBrowsers: () => Promise<{ name: string; path: string }[]>;
+  openInOtherBrowser: (url: string, browserPath: string) => Promise<void>;
   getInAppBrowserState: () => Promise<InAppBrowserState>;
   /** History of the last 30 days, newest first. */
   getRecentWebPages: () => Promise<RecentWebPage[]>;

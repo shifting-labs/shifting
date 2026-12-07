@@ -876,9 +876,29 @@ export class BrowserTabs {
       catch { return { action: 'deny' }; }
       // Chromium supplies tab dispositions for modified clicks and target="_blank".
       if (disposition === 'background-tab' || disposition === 'foreground-tab') this.addTab(url, disposition === 'background-tab', tab.state.spaceId);
+      // A window.open with a size, such as "Sign in with Google", is a small window that keeps its opener and closes itself.
+      else if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: this.popupOptions() };
       else void this.navigate(tab.state.id, url).catch(() => {});
       return { action: 'deny' };
     });
+    contents.on('did-create-window', popup => this.watchPopup(popup, tab));
+  }
+
+  private popupOptions(): Electron.BrowserWindowConstructorOptions {
+    const parent = this.window();
+    return { width: 520, height: 680, minWidth: 320, minHeight: 320, ...(parent && !parent.isDestroyed() ? { parent } : {}), show: true };
+  }
+
+  /** A sign-in window's own links: a new window again, or a page in the rail in its opener's space. */
+  private watchPopup(popup: BrowserWindow, tab: Tab): void {
+    popup.webContents.setWindowOpenHandler(({ url, disposition }) => {
+      try { url = normalizeWebAddress(url); }
+      catch { return { action: 'deny' }; }
+      if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: this.popupOptions() };
+      this.addTab(url, disposition === 'background-tab', tab.state.spaceId);
+      return { action: 'deny' };
+    });
+    popup.webContents.on('did-create-window', nested => this.watchPopup(nested, tab));
   }
 
   private fail(tab: Tab, message: string): void {

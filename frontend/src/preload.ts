@@ -284,6 +284,8 @@ const bridge: Bridge = {
   removeBrowserSpace: invoke('inapp:spaces:remove'),
   setBrowserLinksSpace: invoke('inapp:spaces:links'),
   openExternal: invoke('external:open'),
+  listOtherBrowsers: invoke('external:browsers'),
+  openInOtherBrowser: invoke('external:open-with'),
   getInAppBrowserState: invoke('inapp:state'),
   getRecentWebPages: invoke('inapp:recent'),
   clearRecentWebPages: invoke('inapp:recent:clear'),

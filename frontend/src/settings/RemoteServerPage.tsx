@@ -20,7 +20,7 @@ const host = (): RemoteHost => ({
   bridge: window.bridge,
   macName: () => window.bridge.readCompanion().then(view => view.macName),
   openIPhoneAccess: () => { window.location.hash = settingsRoute('remote-access'); },
-  openExternal: url => window.bridge.openExternal(url),
+  openExternal: url => window.bridge.openInAppBrowser(url),
   Dialog,
 });
 

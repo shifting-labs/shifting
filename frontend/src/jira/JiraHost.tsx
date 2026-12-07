@@ -220,7 +220,8 @@ function useTaskLines(issues: JiraIssue[], version: string | null): Record<strin
 
 const jiraHost: JiraHost = {
   get bridge() { return window.bridge; },
-  openExternal: url => window.bridge.openExternal(url),
+  // Jira's sign-in and token pages open here too, like every other link.
+  openExternal: url => window.bridge.openInAppBrowser(url),
   openInAppBrowser: url => window.bridge.openInAppBrowser(url),
   settingsUrl: settingsRoute('jira'),
   generalSettingsUrl: settingsRoute('general'),

@@ -39,6 +39,7 @@ import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigat
 import { registerGoogleIpc } from '@shifting/google/main';
 import { registerRemoteIpc } from '@shifting/remote/main';
 import { BrowserTabs, browserPreferences, limitBrowserPermissions, registerBrowserTabIpc, turnOnPasskeys } from './browserTabs';
+import { openInOtherBrowser, openOutside, otherBrowsers } from './otherBrowsers';
 import { registerFocusBreakBackground } from './focusBreakBackground';
 import { registerResourceIpc } from './resources/ipc';
 import { randomUUID } from 'node:crypto';
@@ -1596,7 +1597,9 @@ function registerIpc(): void {
   const mcpLaneUrl = (event: Electron.IpcMainInvokeEvent, serverId: string, laneId: string, action: string) =>
     `${mcpServersUrl(event)}/${mcpServerId(serverId)}/lanes/${mcpLaneId(laneId)}/${action}`;
   ipcMain.handle('mcp:sign-in', async (event, serverId: string, laneId: string) => {
-    await shell.openExternal(mcpAuthorizationUrl(await backendJson(mcpLaneUrl(event, serverId, laneId, 'sign-in'), { method: 'POST' })));
+    // The server's sign-in page opens as a web page here; its last step returns to the agent's local port.
+    browserTabs.open(mcpAuthorizationUrl(await backendJson(mcpLaneUrl(event, serverId, laneId, 'sign-in'), { method: 'POST' })));
+    mainWindow?.focus();
   });
   ipcMain.handle('mcp:cancel-sign-in', (event, serverId: string, laneId: string) =>
     backendJson(mcpLaneUrl(event, serverId, laneId, 'cancel-sign-in'), { method: 'POST' }).then(parseMcpLanes));
@@ -2444,9 +2447,9 @@ function registerIpc(): void {
     return result;
   });
 
-  ipcMain.handle('external:open', async (_event, url: string) => {
-    if (/^https?:/i.test(url)) await shell.openExternal(url);
-  });
+  ipcMain.handle('external:open', (_event, url: unknown) => openOutside(url));
+  ipcMain.handle('external:browsers', () => otherBrowsers());
+  ipcMain.handle('external:open-with', (_event, url: unknown, browserPath: unknown) => openInOtherBrowser(url, browserPath));
   registerBrowserTabIpc(browserTabs, () => mainWindow);
   registerFocusBreakBackground(() => mainWindow);
   resourceIpc = registerResourceIpc({ backend: backendBase, json: backendJson, window: () => mainWindow, editors: ideViews, terminals: codeTerminals, pages: browserTabs });

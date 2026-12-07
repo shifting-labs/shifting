@@ -382,7 +382,7 @@ function CheckRow({ pr, check }: { pr: PullRequestDto; check: CheckRun }) {
   };
   const openBrowser = async () => {
     if (browserUrl === null) return;
-    try { await bridge.openExternal(browserUrl); }
+    try { await bridge.openInAppBrowser(browserUrl); }
     catch (failure) { setError(errorMessage(failure)); setExpanded(true); }
   };
   return <div className={`merge-check is-${check.category}${expanded ? ' is-open' : ''}`}>

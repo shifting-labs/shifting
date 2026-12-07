@@ -586,11 +586,15 @@ it('selects a new foreground tab for Cmd-Shift-click without navigating the orig
   expect(contentView.addChildView).toHaveBeenLastCalledWith(view(1));
 });
 
-it('keeps popup navigation in its existing tab and denies unsafe or closed-page tab requests', () => {
+it('opens a sized window.open as a small window, other targets in place, and denies unsafe or closed-page requests', () => {
   const first = open('https://example.com/source');
   const request = view(0).webContents.setWindowOpenHandler.mock.calls[0][0];
-  request({ url: 'https://example.com/sign-in', disposition: 'new-window' });
-  expect(tabs.getState().tabs).toEqual([expect.objectContaining({ id: first, url: 'https://example.com/sign-in' })]);
+  expect(request({ url: 'https://accounts.example.com/sign-in', disposition: 'new-window' })).toMatchObject({
+    action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 680, parent: window },
+  });
+  expect(tabs.getState().tabs).toEqual([expect.objectContaining({ id: first, url: 'https://example.com/source' })]);
+  request({ url: 'https://example.com/same-tab', disposition: 'other' });
+  expect(tabs.getState().tabs).toEqual([expect.objectContaining({ id: first, url: 'https://example.com/same-tab' })]);
   for (const url of ['file:///etc/passwd', 'https://user:password@example.com/']) {
     expect(request({ url, disposition: 'background-tab' })).toEqual({ action: 'deny' });
   }

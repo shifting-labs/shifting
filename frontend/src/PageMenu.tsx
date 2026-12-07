@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Clock, Copy, ExternalLink, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, Search, Settings } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { SpaceTile } from './BrowserRail';
 import type { BrowserSpace, InAppBrowserTab } from './types';
@@ -48,6 +48,12 @@ export default function PageMenu({ tab, spaces, run, onFind, onSettings, onClose
     run(Promise.resolve().then(action));
   };
   const others = spaces.length > 1 ? spaces.filter(space => space.id !== tab.spaceId) : [];
+  const [browsers, setBrowsers] = useState<{ name: string; path: string }[] | null>(null);
+  useEffect(() => {
+    let current = true;
+    window.bridge.listOtherBrowsers().catch(() => []).then(found => { if (current) setBrowsers(found); });
+    return () => { current = false; };
+  }, []);
   return <div ref={host} className="page-menu" role="menu" aria-label="Page menu">
     <Item icon={<Copy size={14} />} label="Copy link" keys="⇧⌘C" disabled={!web} onSelect={pick(() => navigator.clipboard.writeText(tab.url))} />
     <Item icon={<FileText size={14} />} label="Copy as Markdown link" disabled={!web}
@@ -56,7 +62,11 @@ export default function PageMenu({ tab, spaces, run, onFind, onSettings, onClose
     <Item icon={<PanelsTopLeft size={14} />} label="Pop out" disabled={!web} onSelect={pick(() => window.bridge.inAppPopOut(tab.id))} />
     {others.map(space => <Item key={space.id} icon={<SpaceTile space={space} spaces={spaces} />} label={`Open in ${space.name}`} disabled={!web}
       onSelect={pick(() => window.bridge.openInAppBrowser(tab.url, space.id))} />)}
-    <Item icon={<ExternalLink size={14} />} label="Open in default browser" disabled={!web} onSelect={pick(() => window.bridge.openExternal(tab.url))} />
+    {browsers !== null && browsers.length > 0 && <div className="page-menu__heading" role="presentation">Open in another browser</div>}
+    {browsers?.map(browser => <Item key={browser.path} icon={<ExternalLink size={14} />} label={browser.name} disabled={!web}
+      onSelect={pick(() => window.bridge.openInOtherBrowser(tab.url, browser.path))} />)}
+    {browsers?.length === 0 && <Item icon={<ExternalLink size={14} />} label="Open in default browser" disabled={!web}
+      onSelect={pick(() => window.bridge.openExternal(tab.url))} />}
     <div className="page-menu__sep" role="separator" />
     <div className="page-menu__zoom" role="group" aria-label="Zoom">
       <span className="page-menu__label">Zoom</span>

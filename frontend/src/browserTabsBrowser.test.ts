@@ -143,6 +143,22 @@ it('protects real page drafts, searches native page content and creates empty pa
           }
           tabs.close(linkPage);
           await until(() => !tabs.getState().tabs.some(tab => tab.id === linkPage), 'closing the links page');
+          // A site's sign-in window opens as a small window that keeps its opener and closes itself.
+          tabs.newPage();
+          const opener = tabs.getState().activeTabId;
+          await tabs.navigate(opener, 'https://fixture.test/opener');
+          const openerContents = await until(() => webContents.getAllWebContents().find(entry => entry.getURL() === 'https://fixture.test/opener' && !entry.isLoading()), 'the opener page');
+          const windows = BrowserWindow.getAllWindows().length;
+          await openerContents.executeJavaScript("window.signIn = window.open('https://fixture.test/sign-in', 'signin', 'width=480,height=600'); true", true);
+          const popup = await until(() => BrowserWindow.getAllWindows().find(entry => entry.webContents.getURL() === 'https://fixture.test/sign-in' && !entry.webContents.isLoading()), 'the sign-in window');
+          assert.equal(BrowserWindow.getAllWindows().length, windows + 1);
+          assert.equal(popup.getParentWindow(), window);
+          assert.equal(await popup.webContents.executeJavaScript('window.opener !== null'), true);
+          assert.equal(tabs.getState().tabs.find(tab => tab.id === opener).url, 'https://fixture.test/opener');
+          await popup.webContents.executeJavaScript('window.close()');
+          await until(() => popup.isDestroyed(), 'the sign-in window closing itself');
+          tabs.close(opener);
+          await until(() => !tabs.getState().tabs.some(tab => tab.id === opener), 'closing the opener page');
           // A PDF link shows in the page instead of downloading.
           tabs.newPage();
           const pdfPage = tabs.getState().activeTabId;

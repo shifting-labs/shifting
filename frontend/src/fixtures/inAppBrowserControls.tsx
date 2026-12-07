@@ -55,6 +55,8 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     inAppPopOut: async id => { actions.push(`pop out ${id}`); },
     reopenClosedInAppPage: async () => { actions.push('reopen'); },
     selectInAppBrowserTab: async id => { actions.push(`select ${id}`); },
+    listOtherBrowsers: async () => [{ name: 'Chrome', path: '/Applications/Google Chrome.app' }, { name: 'Safari', path: '/Applications/Safari.app' }],
+    openInOtherBrowser: async (url, path) => { actions.push(`outside ${url} ${path}`); },
     inAppStop: async id => { actions.push(`stop ${id}`); },
     onInAppBrowserFind: listener => { findRequested = listener; return () => { findRequested = () => {}; }; },
     onInAppBrowserAddress: listener => { addressRequested = listener; return () => { addressRequested = () => {}; }; },
@@ -292,7 +294,7 @@ async function pageMenu() {
     item('Copy as Markdown link')?.click();
     await until(() => copied.length === 2, 'The menu copies a Markdown link');
     assert(copied[1] === '[Docs \\[beta\\]](https://example.com/docs)', `The title can't break the link: ${copied[1]}`);
-    for (const [label, action] of [['Print', 'print docs'], ['Pop out', 'pop out docs'], ['Reopen closed page', 'reopen'], ['Open in Personal', 'open https://example.com/docs in personal']]) {
+    for (const [label, action] of [['Chrome', 'outside https://example.com/docs /Applications/Google Chrome.app'], ['Print', 'print docs'], ['Pop out', 'pop out docs'], ['Reopen closed page', 'reopen'], ['Open in Personal', 'open https://example.com/docs in personal']]) {
       button('Page menu').click();
       await until(() => item(label) !== undefined, `${label} is in the menu`);
       item(label)?.click();

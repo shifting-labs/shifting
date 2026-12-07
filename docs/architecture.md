@@ -999,8 +999,8 @@ Each agent account signs in to a server itself and keeps that sign-in in its own
 profile; every Codex home keeps its own, apart from the terminal's Codex. So
 Shifting registers no OAuth client with a server and holds no OAuth token.
 Settings asks every account, side by side, whether it reaches each server, and
-starts an account's own browser sign-in, whose page Electron opens in the system
-browser. It also cancels a waiting sign-in and signs an account out. Removing a
+starts an account's own browser sign-in, whose page opens in Shifting's
+browser; its last step returns to the agent's local port. It also cancels a waiting sign-in and signs an account out. Removing a
 server signs every account out of it first. Antigravity has no browser sign-in
 of its own, so it uses only servers that need none. Each agent's own reviewer approves
 its MCP calls, as it does its other tools: Claude Code's permission mode, and

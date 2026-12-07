@@ -1430,7 +1430,7 @@ export async function runCheckLogs(): Promise<string> {
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
     fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
     getUserProfile: async () => ({ login: 'bob' }),
-    openExternal: async (url: string) => { opened.push(url); },
+    openInAppBrowser: async (url: string) => { opened.push(url); },
     getPrCheckLog: (repo: string, number: number, jobId: number) => {
       assert(repo === detail.repo && number === detail.number && jobId === 301, 'Log requests must use the PR and Actions job ID, not the check-run ID');
       const request = Promise.withResolvers<CheckLog>();

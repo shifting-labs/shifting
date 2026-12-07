@@ -67,7 +67,7 @@ export function GitLabConnectionForm({ server, onConnecting, onConnected }: {
       }
       target.pathname = `${target.pathname.replace(/\/+$/, '')}${page}`;
       target.search = new URLSearchParams({ name: 'Shifting', scopes: 'api' }).toString();
-      await window.bridge.openExternal(target.href);
+      await window.bridge.openInAppBrowser(target.href);
     } catch (failure) { setError(errorMessage(failure)); }
   };
   return <form className="hosting-form" onSubmit={event => {
@@ -87,7 +87,7 @@ export function GitLabConnectionForm({ server, onConnecting, onConnected }: {
       {cliStatus !== null && !cliStatus.ready && !cliStatus.homebrewAvailable && <>
         <p>Install Homebrew first, then check again. You can also connect with a personal access token below.</p>
         <Button variant="outline" type="button" className="setw-btn" disabled={busy !== null || checking} onClick={() => {
-          void window.bridge.openExternal('https://brew.sh').catch(failure => setError(errorMessage(failure)));
+          void window.bridge.openInAppBrowser('https://brew.sh').catch(failure => setError(errorMessage(failure)));
         }}>Open Homebrew setup</Button>
       </>}
       <button type="button" className="setw-link" disabled={busy !== null || checking} onClick={() => { void checkCli(); }}>Check again</button>

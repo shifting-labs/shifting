@@ -126,7 +126,7 @@ export async function run() {
       const bridge: Partial<Bridge> = {
         getGitLabCliStatus: async () => { checks++; if (checks === 1) throw new Error('CLI check failed'); return { ready: checks > 2, homebrewAvailable: checks > 2 }; },
         installGitLabCli: async () => { installs++; return readyCli(); },
-        openExternal: async url => { opened.push(url); },
+        openInAppBrowser: async url => { opened.push(url); },
         connectHostingCliAccount: async request => { logins++; return account(1, request); },
       };
       window.bridge = bridge as Bridge;
@@ -185,7 +185,7 @@ export async function run() {
       let openingFails = false;
       const bridge: Partial<Bridge> = {
         getGitLabCliStatus: readyCli,
-        openExternal: async url => { if (openingFails) throw new Error('Browser could not open'); opened.push(url); },
+        openInAppBrowser: async url => { if (openingFails) throw new Error('Browser could not open'); opened.push(url); },
         connectHostingAccount: async request => { connections++; return account(1, request); },
       };
       window.bridge = bridge as Bridge;

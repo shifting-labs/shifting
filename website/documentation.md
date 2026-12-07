@@ -1053,6 +1053,13 @@ Shifting; on GitHub that's **Settings → Password and authentication → Add a
 passkey**. When a site has more than one of these passkeys, Shifting asks which
 account to use.
 
+Links you open in Shifting, from a check, an email, an event, Jira or a guide,
+open as a page here. A video call link still opens in your other browser, since
+pages here have no camera or microphone. When a site opens its sign-in in a
+small window, such as **Sign in with Google**, that window closes by itself
+when you're done. The page menu's **Open in another browser** lists the
+browsers on your Mac.
+
 <a id="models"></a>
 
 ## Choose your model
@@ -1087,7 +1094,7 @@ key, and Antigravity each use their own connection and their own sign-in.
    encrypted and given only to that command.
 3. Choose **All repositories** or **Chosen** ones, then **Add server**.
 4. The server's page lists each of your agent accounts. Choose **Sign in** on
-   each one that needs it and finish in your browser; every account signs in
+   each one that needs it and finish on the page that opens; every account signs in
    once and keeps it. Antigravity can't sign in through a browser, so it uses
    servers with a header token, no sign-in, or a local command.
 5. In a task, open **MCP** in the composer or type `/mcp`, and tick the server.

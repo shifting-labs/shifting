@@ -123,6 +123,7 @@
 .page-menu__label { flex: 1; }
 .page-menu__keys { color: var(--muted-foreground); font-family: inherit; font-size: 12px; }
 .page-menu__sep { height: 1px; margin: 4px 6px; background: var(--border); }
+.page-menu__heading { padding: 6px 8px 2px 32px; color: var(--muted-foreground); font-size: 11px; }
 .page-menu__zoom { display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px 0 32px; font-size: 13px; }
 .page-menu__step { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius-sm); }
 .page-menu__step:hover:not(:disabled) { background: var(--fill); }

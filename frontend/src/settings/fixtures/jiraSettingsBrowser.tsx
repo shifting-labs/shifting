@@ -92,7 +92,7 @@ export async function mountPreview(values: JiraConnection[] = [connected, { ...c
     reconnectJira: async (id: string) => { const previous = accounts.find(value => value.id === id); assert(previous !== undefined, 'Reconnect keeps the existing ID'); const value: JiraConnection = { ...previous, state: 'pending' as const, error: null, authorizationUrl: `https://auth.example.test/start/${id}/new`, pairingCode: 'WXYZ5678' }; accounts = accounts.map(account => account.id === id ? value : account); return value; },
     refreshJiraConnection: async (id: string) => { refreshIds.push(id); const existing = accounts.find(value => value.id === id); assert(existing !== undefined, 'Poll existing account'); const value = await nextRefresh(existing); accounts = accounts.map(account => account.id === id ? value : account); return value; },
     disconnectJira: async (id: string) => { removed.push(id); accounts = accounts.filter(value => value.id !== id).map(value => ({ ...value, duplicateOf: null as string | null })); },
-    openExternal: async (url: string) => { opened.push(url); },
+    openInAppBrowser: async (url: string) => { opened.push(url); },
   } satisfies Partial<Bridge>;
   Object.defineProperty(window, 'bridge', { configurable: true, writable: true, value: fake });
   const host = document.createElement('div'); host.className = 'app-shell'; host.style.cssText = 'display:flex;height:100vh;overflow:hidden'; document.body.append(host); root = createRoot(host);
@@ -117,7 +117,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     },
     async 'adds an account in the browser and completes without a manual check'() {
       await mountPreview([]); assert(document.querySelector('[aria-label="Settings navigation"] .is-active')?.textContent === 'Jira', 'Jira lives in the shared Settings navigation'); assert(!document.querySelector('input[type="url"]'), 'No service URL is requested');
-      button('Sign in with browser').click(); await settled(); assert(opened[0] === pending.authorizationUrl, 'Browser sign-in opens system browser');
+      button('Sign in with browser').click(); await settled(); assert(opened[0] === pending.authorizationUrl, 'Browser sign-in opens the sign-in page in Shifting');
       assert(row('new').textContent?.includes('ABCD1234'), 'Pairing code remains visible');
       button('Reopen sign-in', row('new')).click(); await settled(); assert(opened.length === 2, 'Closed browser can reopen the same sign-in');
       const before = reads; await advancePoll();

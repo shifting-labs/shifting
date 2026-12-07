@@ -15,6 +15,14 @@ import { GmailScreen as Gmail, GoogleCalendarScreen as Calendar, GoogleSettings 
 import { ConfirmDialog } from '../ConfirmDialog';
 import { settingsRoute } from '../settings/routes';
 
+// ponytail: the common meeting hosts; a meeting on another one opens here, where it gets no camera or microphone.
+const VIDEO_CALL = /(?:^|\.)(?:meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|webex\.com)$/i;
+
+function isVideoCall(url: string): boolean {
+  try { return VIDEO_CALL.test(new URL(url).hostname); }
+  catch { return false; }
+}
+
 /** Opens the task composer about an email or event; absent while no repository workspace exists to run a task in. */
 export type AskAboutGoogle = ((subject: GoogleSubject) => void) | undefined;
 
@@ -23,7 +31,8 @@ const host = (askAbout?: AskAboutGoogle, askBlocked?: string): GoogleHost => ({
   ConfirmDialog,
   settingsUrl: settingsRoute('google'),
   mcpSettingsUrl: settingsRoute('mcp'),
-  openExternal: url => window.bridge.openExternal(url),
+  // Mail and Calendar links open here; a video call can't, since pages here get no camera or microphone.
+  openExternal: url => isVideoCall(url) ? window.bridge.openExternal(url) : window.bridge.openInAppBrowser(url),
   askAbout,
   askBlocked,
 });
