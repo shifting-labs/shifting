@@ -68,7 +68,7 @@ export async function run(): Promise<{ name: string }[]> {
     mountInAppBrowser: async () => {},
     setInAppBrowserBounds: async () => {},
     unmountInAppBrowser: async () => {},
-    onInAppBrowserFind: () => () => {},
+    onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {},
     getFullScreen: async () => false,
     onFullScreenChange: () => () => {},
     setPrAttentionHandled: async () => {},

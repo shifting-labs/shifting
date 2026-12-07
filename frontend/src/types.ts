@@ -2509,6 +2509,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   clearRecentWebPages: (range: { since: string | null; spaceId: string | null }) => Promise<void>;
   onInAppBrowserState: (callback: (state: InAppBrowserState) => void) => () => void;
   onInAppBrowserFind: (callback: (id: string) => void) => () => void;
+  /** ⌘L in a page: the address bar takes focus. */
+  onInAppBrowserAddress: (callback: (id: string) => void) => () => void;
   selectInAppBrowserTab: (id: string) => Promise<void>;
   pinInAppBrowserTab: (id: string, pinned: boolean) => Promise<void>;
   closeInAppBrowserTab: (id: string) => Promise<void>;

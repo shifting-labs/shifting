@@ -17,11 +17,11 @@ import os from 'node:os';
 import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import type { EventEmitter } from 'node:events';
-import { BrowserTabs, browserBounds, registerBrowserTabIpc, turnOnPasskeys } from './browserTabs';
+import { BrowserTabs, browserBounds, pageKey, registerBrowserTabIpc, turnOnPasskeys } from './browserTabs';
 
 const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
-  configureWebAuthn: vi.fn(), cleared: [] as string[],
+  configureWebAuthn: vi.fn(), cleared: [] as string[], copied: [] as string[],
   /** Keeps a page's first load from finishing while it is set. */
   hold: null as Promise<void> | null,
 }));
@@ -29,6 +29,7 @@ vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events');
   return {
     app: { getApplicationNameForProtocol: electron.appForProtocol, configureWebAuthn: electron.configureWebAuthn },
+    clipboard: { writeText: (text: string) => { electron.copied.push(text); } },
     BrowserWindow: { fromWebContents: (): null => null, getFocusedWindow: (): null => null },
     dialog: { showMessageBox: electron.showMessageBox, showMessageBoxSync: electron.showMessageBoxSync },
     ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => electron.handlers.set(channel, handler) },
@@ -70,7 +71,7 @@ vi.mock('electron', async () => {
           this.webContents.destroyed = true;
           this.webContents.emit('destroyed');
         }),
-        reload: vi.fn(), focus: vi.fn(), setWindowOpenHandler: vi.fn(), findInPage: vi.fn(), stopFindInPage: vi.fn(), setAudioMuted: vi.fn(),
+        reload: vi.fn(), reloadIgnoringCache: vi.fn(), openDevTools: vi.fn(), focus: vi.fn(), setWindowOpenHandler: vi.fn(), findInPage: vi.fn(), stopFindInPage: vi.fn(), setAudioMuted: vi.fn(),
         setZoomFactor: vi.fn(), print: vi.fn(),
         capturePage: vi.fn(async () => ({ isEmpty: () => this.webContents.url === '', toDataURL: () => 'data:image/png;base64,AAAA' })),
       });
@@ -86,6 +87,7 @@ type MockView = {
   webContents: EventEmitter & {
     url: string; title: string; formValue: string; scrollY: number; destroyed: boolean; preventUnload: boolean;
     loadURL: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn>; reload: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn>;
+    reloadIgnoringCache: ReturnType<typeof vi.fn>;
     findInPage: ReturnType<typeof vi.fn>; stopFindInPage: ReturnType<typeof vi.fn>;
     navigationHistory: { goBack: ReturnType<typeof vi.fn>; restore: ReturnType<typeof vi.fn> };
     history: Electron.NavigationEntry[]; setAudioMuted: ReturnType<typeof vi.fn>; setZoomFactor: ReturnType<typeof vi.fn>; print: ReturnType<typeof vi.fn>;
@@ -100,6 +102,7 @@ let directory: string;
 let file: string;
 let tabs: BrowserTabs;
 let window: BrowserWindow;
+let fullScreen: boolean;
 let sender: { mainFrame: object; send: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn>; getZoomFactor: ReturnType<typeof vi.fn<[], number>>; isDestroyed: () => boolean };
 let contentView: { addChildView: ReturnType<typeof vi.fn>; removeChildView: ReturnType<typeof vi.fn> };
 beforeEach(() => {
@@ -108,11 +111,16 @@ beforeEach(() => {
   electron.showMessageBoxSync.mockReset().mockReturnValue(0);
   electron.hold = null;
   electron.cleared.length = 0;
+  electron.copied.length = 0;
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-browser-test-'));
   file = path.join(directory, 'browser-tabs.json');
   sender = { mainFrame: {}, send: vi.fn(), focus: vi.fn(), getZoomFactor: vi.fn().mockReturnValue(1), isDestroyed: () => false };
   contentView = { addChildView: vi.fn(), removeChildView: vi.fn() };
-  window = { webContents: sender, contentView, isDestroyed: () => false, getContentBounds: () => ({ x: 0, y: 0, width: 1000, height: 800 }) } as unknown as BrowserWindow;
+  fullScreen = false;
+  window = {
+    webContents: sender, contentView, isDestroyed: () => false, getContentBounds: () => ({ x: 0, y: 0, width: 1000, height: 800 }),
+    isFullScreen: () => fullScreen, setFullScreen: (value: boolean) => { fullScreen = value; },
+  } as unknown as BrowserWindow;
   tabs = new BrowserTabs(() => window, () => file);
 });
 afterEach(() => { vi.useRealTimers(); tabs.releaseWindow(); fs.rmSync(directory, { recursive: true, force: true }); });
@@ -485,7 +493,7 @@ it('searches only the active live page and ignores results from inactive or clos
 it('routes Find from the native page to the app and leaves other key events alone', () => {
   const id = open('https://example.com/one');
   const contents = view(0).webContents;
-  const input = { type: 'keyDown', key: 'f', meta: true, control: false, alt: false, isAutoRepeat: false };
+  const input = { type: 'keyDown', key: 'f', code: 'KeyF', meta: true, shift: false, control: false, alt: false, isAutoRepeat: false };
   for (const keys of [input, { ...input, meta: false, control: true }, { ...input, key: 'F' }]) {
     const event = { preventDefault: vi.fn() };
     contents.emit('before-input-event', event, keys);
@@ -494,7 +502,7 @@ it('routes Find from the native page to the app and leaves other key events alon
     expect(sender.send).toHaveBeenLastCalledWith('inapp:find', id);
   }
   sender.send.mockClear();
-  for (const keys of [{ ...input, alt: true }, { ...input, type: 'keyUp' }, { ...input, meta: false }, { ...input, key: 'j' }]) {
+  for (const keys of [{ ...input, alt: true }, { ...input, type: 'keyUp' }, { ...input, meta: false }, { ...input, key: 'j', code: 'KeyJ' }]) {
     const event = { preventDefault: vi.fn() };
     contents.emit('before-input-event', event, keys);
     expect(event.preventDefault).not.toHaveBeenCalled();
@@ -1012,4 +1020,58 @@ it('pictures the live page for a panel to cover, and prints it', async () => {
   expect(await tabs.capture(id)).toBe('data:image/png;base64,AAAA');
   tabs.print(id);
   expect(view(0).webContents.print).toHaveBeenCalledOnce();
+});
+
+const key = (code: string, modifiers: Partial<Record<'meta' | 'shift' | 'control' | 'alt', boolean>> = { meta: true }) =>
+  ({ type: 'keyDown' as const, code, meta: false, shift: false, control: false, alt: false, ...modifiers });
+
+it('reads page keys by the physical key', () => {
+  expect([
+    pageKey(key('KeyL')), pageKey(key('KeyW')), pageKey(key('KeyR', { meta: true, shift: true })), pageKey(key('BracketLeft')),
+    pageKey(key('Tab', { control: true })), pageKey(key('Tab', { control: true, shift: true })), pageKey(key('Digit3')), pageKey(key('Digit0')),
+    pageKey(key('Equal', { meta: true, shift: true })), pageKey(key('KeyI', { meta: true, alt: true })), pageKey(key('KeyC', { meta: true, shift: true })),
+  ]).toEqual(['address', 'close', 'hard-reload', 'back', 'next', 'previous', 'page-3', 'zoom-reset', 'zoom-in', 'inspect', 'copy-link']);
+  expect([pageKey(key('KeyL', {})), pageKey(key('KeyJ')), pageKey(key('KeyT', { meta: true, shift: true })), pageKey({ ...key('KeyW'), type: 'keyUp' })])
+    .toEqual([null, null, null, null]);
+});
+
+it('runs page keys from the page and from the app, never closing or reloading Shifting', () => {
+  const one = open('https://example.com/one');
+  const two = open('https://example.com/two');
+  tabs.pin(two, true);
+  const press = (code: string, modifiers?: Partial<Record<'meta' | 'shift' | 'control' | 'alt', boolean>>, from = view(1).webContents) => {
+    const event = { preventDefault: vi.fn() };
+    from.emit('before-input-event', event, { ...key(code, modifiers), key: '', isAutoRepeat: false });
+    return event.preventDefault.mock.calls.length > 0;
+  };
+  expect(press('KeyR')).toBe(true);
+  expect(view(1).webContents.reload).toHaveBeenCalledOnce();
+  expect(press('KeyR', { meta: true, shift: true })).toBe(true);
+  expect(view(1).webContents.reloadIgnoringCache).toHaveBeenCalledOnce();
+  expect(press('KeyC', { meta: true, shift: true })).toBe(true);
+  expect(electron.copied).toEqual(['https://example.com/two']);
+  press('Digit1');
+  expect(tabs.getState().activeTabId).toBe(two);
+  press('Digit2');
+  expect(tabs.getState().activeTabId).toBe(one);
+  expect(press('Tab', { control: true }, view(0).webContents)).toBe(true);
+  expect(tabs.getState().activeTabId).toBe(two);
+  expect(tabs.appKey({ ...key('KeyL'), key: 'l', isAutoRepeat: false } as Electron.Input)).toBe(true);
+  expect(sender.send).toHaveBeenLastCalledWith('inapp:address', two);
+  expect(tabs.appKey({ ...key('KeyF'), key: 'f', isAutoRepeat: false } as Electron.Input)).toBe(false);
+  expect(tabs.appKey({ ...key('KeyT'), key: 't', isAutoRepeat: false } as Electron.Input)).toBe(true);
+  expect(tabs.getState().tabs.at(-1)?.url).toBe('');
+  tabs.hide();
+  expect(tabs.appKey({ ...key('KeyW'), key: 'w', isAutoRepeat: false } as Electron.Input)).toBe(false);
+});
+
+it('fills the window with a page\'s full-screen video and leaves full screen with it', () => {
+  const id = open('https://example.com/video');
+  tabs.mount(id, bounds);
+  view(0).webContents.emit('enter-html-full-screen');
+  expect(fullScreen).toBe(true);
+  expect(view(0).setBounds).toHaveBeenLastCalledWith({ x: 0, y: 0, width: 1000, height: 800 });
+  view(0).webContents.emit('leave-html-full-screen');
+  expect(fullScreen).toBe(false);
+  expect(view(0).setBounds).toHaveBeenLastCalledWith(bounds);
 });

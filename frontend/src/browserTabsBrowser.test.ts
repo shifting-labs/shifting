@@ -51,9 +51,14 @@ it('protects real page drafts, searches native page content and creates empty pa
           // Native views need a shown window to finish painting; this stays transparent and click-through.
           window.setOpacity(0); window.setIgnoreMouseEvents(true); window.showInactive();
           const browserSession = session.fromPartition('persist:inapp-browser');
-          browserSession.protocol.handle('https', () => new Response(
-            '<!doctype html><title>Draft page</title><h1>Needle</h1><p>Another Needle</p><textarea id="draft"></textarea>',
-            { headers: { 'content-type': 'text/html' } }));
+          const pdf = '%PDF-1.4\\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj '
+            + '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\\ntrailer<</Root 1 0 R>>\\n%%EOF';
+          browserSession.protocol.handle('https', request => request.url.endsWith('.pdf')
+            ? new Response(pdf, { headers: { 'content-type': 'application/pdf' } })
+            : new Response('<!doctype html><title>Draft page</title><h1>Needle</h1><p>Another Needle</p><textarea id="draft"></textarea>',
+              { headers: { 'content-type': 'text/html' } }));
+          let downloads = 0;
+          browserSession.on('will-download', event => { downloads++; event.preventDefault(); });
           const contentsCount = webContents.getAllWebContents().length;
           tabs.newPage();
           const first = tabs.getState().activeTabId;
@@ -120,6 +125,17 @@ it('protects real page drafts, searches native page content and creates empty pa
           assert.equal(prompts, 3);
           assert.equal(tabs.getState().activeTabId, null);
           assert.equal(tabs.getState().tabs[0].id, first);
+          // A PDF link shows in the page instead of downloading.
+          tabs.newPage();
+          const pdfPage = tabs.getState().activeTabId;
+          await tabs.navigate(pdfPage, 'https://fixture.test/report.pdf');
+          const pdfContents = await until(() => webContents.getAllWebContents().find(entry => entry.getURL() === 'https://fixture.test/report.pdf' && !entry.isLoading()), 'the PDF page');
+          await new Promise(resolve => setTimeout(resolve, 500));
+          assert.equal(downloads, 0);
+          assert.equal(tabs.getState().tabs.find(tab => tab.id === pdfPage).error, null);
+          assert.ok(pdfContents.mainFrame.framesInSubtree.some(frame => frame.url.startsWith('chrome-extension://')), 'the PDF viewer');
+          tabs.close(pdfPage);
+          await until(() => !tabs.getState().tabs.some(tab => tab.id === pdfPage), 'closing the PDF page');
           // A closed page comes back with its back history, and open pages come back after a restart.
           await tabs.navigate(first, 'https://fixture.test/one');
           await tabs.navigate(first, 'https://fixture.test/two');

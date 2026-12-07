@@ -1016,7 +1016,15 @@ zoom shows there too; click it to go back to your default, which you set under
 page menu (**⋯**) holds the rest: copy the page as a Markdown link, pop it out
 into its own window, open it in another space or your default browser, zoom,
 find, print or save as PDF, reopen a closed page, History and Browser
-settings.
+settings. PDF links open in the page.
+
+While a page is in front, the usual browser keys work on it: **⌘L** for the
+address, **⌘T** and **⌘W** to open and close a page, **⌘R** to reload it,
+**⌘[** and **⌘]** to go back and forward, **⌃Tab** for the next page and
+**⌘1**–**⌘9** for a page by its place. **Help → Keyboard shortcuts** lists them
+all. Swiping back and forward works when macOS is set to swipe between pages
+with three fingers; Shifting can't follow the two-finger swipe. A video played
+full screen fills the window.
 
 To stay signed in to two accounts on one site, such as a work and a personal
 GitHub account, add a sign-in space in **Settings → Browser → Sign-in spaces**.

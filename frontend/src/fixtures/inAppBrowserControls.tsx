@@ -33,6 +33,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   let bounds: Bounds | undefined;
   let mounted = false;
   let findRequested: (id: string) => void = () => {};
+  let addressRequested: (id: string) => void = () => {};
   let found: (result: FindResult) => void = () => {};
   const searches: Parameters<Bridge['findInPage']>[] = [];
   const stopped: (string | undefined)[] = [];
@@ -56,6 +57,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     selectInAppBrowserTab: async id => { actions.push(`select ${id}`); },
     inAppStop: async id => { actions.push(`stop ${id}`); },
     onInAppBrowserFind: listener => { findRequested = listener; return () => { findRequested = () => {}; }; },
+    onInAppBrowserAddress: listener => { addressRequested = listener; return () => { addressRequested = () => {}; }; },
     onFindResult: listener => { found = listener; return () => { found = () => {}; }; },
     findInPage: async (...args) => { searches.push(args); },
     stopFindInPage: async id => { stopped.push(id); },
@@ -73,6 +75,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   return {
     render, dispose: fixture.dispose, searches, stopped, navigated, actions,
     requestFind: (id: string) => findRequested(id),
+    requestAddress: (id: string) => addressRequested(id),
     found: (result: FindResult) => found(result),
     bounds: () => bounds,
     mounted: () => mounted,
@@ -299,6 +302,8 @@ async function pageMenu() {
     await until(() => item('Find in page') !== undefined, 'Find is in the menu');
     item('Find in page')?.click();
     await until(() => document.querySelector('[aria-label="Find in page"]') !== null && browser.mounted(), 'Find opens with the page live again');
+    browser.requestAddress(page.id);
+    await until(() => document.activeElement === element('[aria-label="Web address"]'), '⌘L in the page focuses the address');
   }
   finally { browser.dispose(); }
 }

@@ -312,6 +312,7 @@ const bridge: Bridge = {
   inAppPopOut: invoke('inapp:popout'),
   onInAppBrowserState: callback => subscribe('inapp:state', callback),
   onInAppBrowserFind: callback => subscribe('inapp:find', callback),
+  onInAppBrowserAddress: callback => subscribe('inapp:address', callback),
 
   controlWindow: invoke('window:control'),
   getFullScreen: invoke('window:fullscreen'),

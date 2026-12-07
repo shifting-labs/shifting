@@ -91,6 +91,11 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
     return () => { current = false; };
   }, [covered, tabId]);
 
+  useEffect(() => window.bridge.onInAppBrowserAddress(id => {
+    if (id !== tabId) return;
+    document.querySelector<HTMLInputElement>('.inapp-browser [aria-label="Web address"]')?.focus();
+  }), [tabId]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented && !coveredByModal(slotRef.current)) {

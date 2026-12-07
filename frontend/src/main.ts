@@ -569,6 +569,9 @@ async function createWindow(): Promise<void> {
     requestBrowser(url);
   });
   mainWindow.webContents.on('did-start-navigation', navigation => browserTabs.rendererNavigated(navigation));
+  // With a page in front, its keys work from the toolbar too; ⌘W and ⌘R close and reload the page, not Shifting.
+  mainWindow.webContents.on('before-input-event', (event, input) => { if (browserTabs.appKey(input)) event.preventDefault(); });
+  mainWindow.on('swipe', (_event, direction) => browserTabs.swipe(direction));
   mainWindow.webContents.on('found-in-page', (_event, result) => {
     mainWindow?.webContents.send('find:result', {
       activeMatchOrdinal: result.activeMatchOrdinal,

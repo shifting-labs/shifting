@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { app, BrowserWindow, dialog, ipcMain, session as sessions, WebContentsView, type IpcMainInvokeEvent, type Rectangle, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, session as sessions, WebContentsView, type IpcMainInvokeEvent, type Rectangle, type Session, type WebContents } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -22,7 +22,35 @@ import { writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { faviconUrl, normalizeWebAddress } from './webAddress';
 
-type Tab = { state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout; reopen?: ClosedPage | null };
+type Tab = {
+  state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout;
+  reopen?: ClosedPage | null;
+  /** A video or other element of the page is full screen, so the page fills the window. */
+  fullScreen?: boolean;
+};
+
+/** What a key does to the page in front; see the Keyboard shortcuts page. */
+export type PageKey = 'find' | 'address' | 'new' | 'close' | 'reload' | 'hard-reload' | 'back' | 'forward' | 'next' | 'previous'
+  | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'print' | 'inspect' | 'copy-link' | `page-${number}`;
+
+/** The page key an input means, by physical key so ⌥ and keyboard layouts don't change it. */
+export function pageKey(input: Pick<Electron.Input, 'type' | 'code' | 'meta' | 'shift' | 'control' | 'alt'>): PageKey | null {
+  if (input.type !== 'keyDown') return null;
+  const { code, meta, shift, control, alt } = input;
+  if (control && !meta && !alt && code === 'Tab') return shift ? 'previous' : 'next';
+  if ((meta || control) && !alt && !shift && code === 'KeyF') return 'find';
+  if (!meta || control) return null;
+  if (alt) return !shift && code === 'KeyI' ? 'inspect' : null;
+  if (shift) return code === 'KeyC' ? 'copy-link' : code === 'KeyR' ? 'hard-reload' : code === 'Equal' ? 'zoom-in' : null;
+  const digit = /^Digit([0-9])$/.exec(code)?.[1];
+  if (digit === '0') return 'zoom-reset';
+  if (digit) return `page-${Number(digit)}`;
+  const keys: Record<string, PageKey> = {
+    KeyL: 'address', KeyT: 'new', KeyW: 'close', KeyR: 'reload', BracketLeft: 'back', BracketRight: 'forward',
+    Equal: 'zoom-in', Minus: 'zoom-out', KeyP: 'print',
+  };
+  return keys[code] ?? null;
+}
 type SavedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon' | 'pinned' | 'spaceId'>;
 /** A closed page and its back history, kept so ⇧⌘T can bring it back. */
 type ClosedPage = Pick<InAppBrowserTab, 'title' | 'name' | 'favicon' | 'spaceId'> & Electron.RestoreOptions & { index: number };
@@ -173,6 +201,8 @@ export class BrowserTabs {
   private closed: ClosedPage[] = [];
   private readonly spaces = new BrowserSpaces(() => path.join(path.dirname(this.storagePath()), 'browser-spaces.json'));
   private lastSpaceId: string | null = null;
+  /** The window went full screen for a page's video, so it leaves full screen with it. */
+  private pageMadeFullScreen = false;
   private readonly zoom = new BrowserZoom(() => path.join(path.dirname(this.storagePath()), 'browser-zoom.json'));
 
   constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {}) {}
@@ -514,6 +544,70 @@ export class BrowserTabs {
     if (contents && !contents.isDestroyed()) contents.stopFindInPage('clearSelection');
   }
 
+  /**
+   * A page key pressed while Shifting's own controls have focus and a page is in front. ⌘F stays with the app, whose
+   * Find bar handles it.
+   */
+  appKey(input: Electron.Input): boolean {
+    const key = pageKey(input);
+    const tab = this.activeTabId === null ? undefined : this.tabs.get(this.activeTabId);
+    if (!key || key === 'find' || !tab) return false;
+    if (!input.isAutoRepeat) this.runKey(key, tab);
+    return true;
+  }
+
+  /** A trackpad swipe between pages, when macOS is set to swipe with three fingers. */
+  swipe(direction: string): void {
+    const tab = this.activeTabId === null ? undefined : this.tabs.get(this.activeTabId);
+    if (tab && direction === 'right') this.back(tab.state.id);
+    if (tab && direction === 'left') this.forward(tab.state.id);
+  }
+
+  /** Pages in the order the rail shows them: space by space, pinned before open. */
+  private railOrder(): Tab[] {
+    const tabs = [...this.tabs.values()];
+    return this.spaces.list().flatMap(space => [true, false].flatMap(pinned => tabs.filter(tab => tab.state.spaceId === space.id && tab.state.pinned === pinned)));
+  }
+
+  private runKey(key: PageKey, tab: Tab): void {
+    const window = this.window();
+    const contents = tab.view && !tab.view.webContents.isDestroyed() ? tab.view.webContents : null;
+    const order = this.railOrder();
+    const at = order.indexOf(tab);
+    const page = key.startsWith('page-') ? Number(key.slice(5)) : 0;
+    if (page) {
+      const target = page === 9 ? order.at(-1) : order[page - 1];
+      if (target) this.select(target.state.id);
+      return;
+    }
+    switch (key) {
+      case 'find':
+      case 'address':
+        if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
+        window.webContents.focus();
+        window.webContents.send(key === 'find' ? 'inapp:find' : 'inapp:address', tab.state.id);
+        return;
+      case 'new': return this.newPage(tab.state.spaceId);
+      case 'close': return this.close(tab.state.id);
+      case 'reload': return this.reload(tab.state.id);
+      case 'hard-reload': return contents ? contents.reloadIgnoringCache() : this.reload(tab.state.id);
+      case 'back': return this.back(tab.state.id);
+      case 'forward': return this.forward(tab.state.id);
+      case 'next':
+      case 'previous': {
+        const target = order[(at + (key === 'next' ? 1 : order.length - 1)) % order.length];
+        if (target && target !== tab) this.select(target.state.id);
+        return;
+      }
+      case 'zoom-in': return this.setZoom(tab.state.id, 'in');
+      case 'zoom-out': return this.setZoom(tab.state.id, 'out');
+      case 'zoom-reset': return this.setZoom(tab.state.id, 'reset');
+      case 'print': return this.print(tab.state.id);
+      case 'inspect': return contents?.openDevTools({ mode: 'detach' });
+      case 'copy-link': if (tab.state.url) clipboard.writeText(tab.committedUrl || tab.state.url);
+    }
+  }
+
   stop(id: string): void {
     const contents = this.requireTab(id).view?.webContents;
     if (contents && !contents.isDestroyed()) contents.stop();
@@ -630,7 +724,8 @@ export class BrowserTabs {
       this.detach();
       return;
     }
-    tab.view.setBounds(this.surface.bounds);
+    const { width, height } = window.getContentBounds();
+    tab.view.setBounds(tab.fullScreen ? { x: 0, y: 0, width, height } : this.surface.bounds);
     if (this.attached === tab.view) return;
     this.detach();
     window.contentView.addChildView(tab.view);
@@ -736,14 +831,30 @@ export class BrowserTabs {
       tab.closing = false;
       this.fail(tab, 'This page stopped unexpectedly. Reload to try again.');
     });
+    // Taking the key here keeps it from the page and from the menu, whose ⌘W and ⌘R would close or reload Shifting.
     contents.on('before-input-event', (event, input) => {
-      if (!current() || this.activeTabId !== tab.state.id || input.type !== 'keyDown' || input.alt || !(input.meta || input.control) || input.key.toLowerCase() !== 'f') return;
-      const window = this.window();
-      if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
+      const key = pageKey(input);
+      if (!key || !current() || this.activeTabId !== tab.state.id) return;
       event.preventDefault();
-      if (input.isAutoRepeat) return;
-      window.webContents.focus();
-      window.webContents.send('inapp:find', tab.state.id);
+      if (!input.isAutoRepeat) this.runKey(key, tab);
+    });
+    contents.on('enter-html-full-screen', () => {
+      if (!current()) return;
+      tab.fullScreen = true;
+      const window = this.window();
+      if (window && !window.isDestroyed() && !window.isFullScreen()) {
+        this.pageMadeFullScreen = true;
+        window.setFullScreen(true);
+      }
+      this.present();
+    });
+    contents.on('leave-html-full-screen', () => {
+      if (!current()) return;
+      tab.fullScreen = false;
+      const window = this.window();
+      if (this.pageMadeFullScreen && window && !window.isDestroyed()) window.setFullScreen(false);
+      this.pageMadeFullScreen = false;
+      this.present();
     });
     contents.on('found-in-page', (_event, result) => {
       if (!current() || this.activeTabId !== tab.state.id) return;
