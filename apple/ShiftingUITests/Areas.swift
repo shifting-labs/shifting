@@ -20,7 +20,8 @@ extension XCUIApplication {
     buttons["areas"]
   }
 
-  /// Switches to an area ("assistant", "work" or "settings") as a tap does: unfolds the areas, then picks one.
+  /// Switches to an area ("assistant", "work" or "settings") as a tap does: unfolds the areas, then picks one. The areas spring open,
+  /// so the pick waits for its row to settle; a tap while it moves lands beside it and leaves the area as it was.
   func showArea(_ area: String) {
     let tab = buttons["tab-\(area)"]
     if !tab.exists {
@@ -28,6 +29,8 @@ extension XCUIApplication {
       areas.tap()
       XCTAssertTrue(tab.waitForExistence(timeout: 3), "The areas unfold")
     }
-    tab.tap()
+    tab.tapWhenStill()
+    let name = area.prefix(1).uppercased() + area.dropFirst()
+    XCTAssertTrue(areas.waitForValue(startingWith: name, timeout: 5), "\(name) shows: \(areas.value as? String ?? "")")
   }
 }

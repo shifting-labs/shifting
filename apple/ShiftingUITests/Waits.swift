@@ -48,6 +48,12 @@ extension XCUIElement {
     look("Waiting \(timeout)s for \(description) to read \(words)", timeout) { exists && value as? String == words }
   }
 
+  /// Whether its value comes to start with `prefix` within `timeout`.
+  @MainActor
+  func waitForValue(startingWith prefix: String, timeout: TimeInterval) -> Bool {
+    look("Waiting \(timeout)s for \(description) to read \(prefix)…", timeout) { exists && (value as? String)?.hasPrefix(prefix) == true }
+  }
+
   @MainActor
   private var hasKeyboardFocus: Bool {
     exists && value(forKey: "hasKeyboardFocus") as? Bool == true

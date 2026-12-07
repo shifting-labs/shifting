@@ -146,9 +146,11 @@ final class HomeDesignTests: XCTestCase {
     let openDraft = app.buttons["Open draft"]
     XCTAssertTrue(review.waitForExistence(timeout: 3))
     XCTAssertFalse(openDraft.exists)
+    // Undo springs the first card back in; a drag aimed while it settles lands where the Review was moving from.
+    review.waitUntilStill()
     drag(app, from: 0.8, to: 0.1, y: review.frame.midY)
     XCTAssertTrue(app.buttons["Undo Dismissed"].waitForExistence(timeout: 5))
-    XCTAssertTrue(element(app, "1–2 of 4").exists)
+    XCTAssertTrue(element(app, "1–2 of 4").waitForExistence(timeout: 3))
     XCTAssertTrue(openDraft.waitForExistence(timeout: 3))
     XCTAssertTrue(mention.waitForExistence(timeout: 3))
   }
