@@ -23,9 +23,9 @@
     enum Scenario: String, Sendable {
       case loaded, dense, empty, loading, failure, stale, offline, reply
       /// Its conversation has the card of a running task, with Guide, or of a finished one, with Continue, which send as on a real
-      /// phone. `--assistant-ui-sends slow` makes each take 10 seconds, and `fails` makes it fail then. With
-      /// `--assistant-ui-release <name>` each takes until a UI test sets the state of the Darwin notification `name` instead. With
-      /// `--assistant-ui-asleep` its Mac is asleep.
+      /// phone. `--assistant-ui-sends slow` makes each take 10 seconds, or until `--ui-clock` ends that, and `fails` makes it fail
+      /// then. With `--assistant-ui-release <name>` each takes until a UI test sets the state of the Darwin notification `name`
+      /// instead. With `--assistant-ui-asleep` its Mac is asleep.
       case guide, `continue`
       /// Its conversation has the question of a waiting task, which takes own words. With `--assistant-ui-late` its Mac is past today,
       /// so an answer given today is late.
@@ -292,10 +292,10 @@
       return documents[key]
     }
 
-    /// A send on its way, for 10 seconds or until its release.
+    /// A send on its way, for 10 seconds, until `--ui-clock` ends it, or until its release.
     private func onItsWay() async throws {
       guard let release else {
-        try await Task.sleep(for: .seconds(10))
+        try await UITestClock.sleep(for: .seconds(10))
         return
       }
       var state: UInt64 = 0

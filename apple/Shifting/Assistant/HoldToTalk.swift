@@ -63,6 +63,9 @@ final class Talk {
   }
 
   init(voice: VoiceInputService = VoiceInputService()) {
+    #if DEBUG
+      _ = UITestClock.isOn
+    #endif
     self.voice = voice
     voice.onLeave = { [weak self] in self?.leftApp() }
     voice.onReturn = { [weak self] in self?.returned() }
@@ -268,7 +271,7 @@ final class Talk {
     guard delay > 0 else { return }
     countdown = Task { [weak self] in
       while true {
-        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        do { try await Self.second() } catch { return }
         guard let self, case let .pending(left?) = phase else { return }
         if left <= 1 {
           sendNow()
@@ -277,6 +280,15 @@ final class Talk {
         phase = .pending(left: left - 1)
       }
     }
+  }
+
+  /// One second of the countdown; in a UI test with `--ui-clock`, until the test ends its timers.
+  private nonisolated static func second() async throws {
+    #if DEBUG
+      try await UITestClock.sleep(for: .seconds(1))
+    #else
+      try await Task.sleep(for: .seconds(1))
+    #endif
   }
 
   #if DEBUG
