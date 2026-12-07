@@ -127,6 +127,7 @@ import type {
   GitHubCodeSnippetRequest,
   HostingServerDto,
   IssueAttentionRead,
+  LinkedWorkChoice,
   QueueAgentInputRequest,
   PullRequestDto,
   PullRequestRoute,
@@ -1693,7 +1694,9 @@ function registerIpc(): void {
   }
   ipcMain.handle('workspaces:linked-work', (_event, workspaceId: string) =>
     backendJson(workspaceUrl(workspaceId, `/linked-work`)));
-  for (const action of ['start', 'decline'] as const) {
+  ipcMain.handle('workspaces:linked-work:start', (_event, workspaceId: string, linkId: string, choice: LinkedWorkChoice) =>
+    backendJson(workspaceUrl(workspaceId, `/linked-work/${encodeURIComponent(linkId)}/start`), jsonInit('POST', choice)));
+  for (const action of ['decline', 'continue', 'stop-waiting'] as const) {
     ipcMain.handle(`workspaces:linked-work:${action}`, (_event, workspaceId: string, linkId: string) =>
       backendJson(workspaceUrl(workspaceId, `/linked-work/${encodeURIComponent(linkId)}/${action}`), { method: 'POST' }));
   }

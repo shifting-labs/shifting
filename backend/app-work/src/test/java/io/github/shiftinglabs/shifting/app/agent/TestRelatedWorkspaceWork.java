@@ -518,13 +518,24 @@ class TestRelatedWorkspaceWork
         assertThat(service.list("warehouse")).singleElement().extracting(RelatedWorkspaceWork.View::state).isEqualTo("SUGGESTED");
         assertThat(service.decline("warehouse", offered.linkId()).state()).isEqualTo("DECLINED");
 
-        var started = service.startSuggested("warehouse", offered.linkId());
+        var choice = new RelatedWorkspaceWork.Choice(new AgentLaneId("claude"), "chosen-model", Optional.of("medium"), true, "Fix the parse on main, with a test");
+        var started = service.startSuggested("warehouse", offered.linkId(), choice);
         assertThat(started.state()).isEqualTo("RUNNING");
         assertThat(started.targetTaskId()).isEqualTo(offered.linkId());
+        assertThat(started.waiting()).isTrue();
+        assertThat(started.question()).isEqualTo("Fix the parse on main, with a test");
         assertThat(taskData.get(TaskId.valueOf(offered.linkId())).workspaceId()).contains("warehouse");
-        assertThat(service.startSuggested("warehouse", offered.linkId()).state()).isEqualTo("RUNNING");
-        verify(taskService, times(1)).createInteractive(any());
-        verify(turnService, times(1)).start(any());
+        // A second click finds the task started and keeps what the first one chose.
+        assertThat(service.startSuggested("warehouse", offered.linkId(), new RelatedWorkspaceWork.Choice(new AgentLaneId("claude"), "other-model", Optional.empty(),
+                false, "Something else")).question()).isEqualTo("Fix the parse on main, with a test");
+        var created = ArgumentCaptor.forClass(CreateInteractiveAgentTaskCommand.class);
+        verify(taskService, times(1)).createInteractive(created.capture());
+        assertThat(created.getValue().laneId()).isEqualTo(new AgentLaneId("claude"));
+        assertThat(created.getValue().defaults().model()).contains("chosen-model");
+        assertThat(created.getValue().defaults().effort()).contains("medium");
+        var turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turnService, times(1)).start(turn.capture());
+        assertThat(turn.getValue().message()).contains("Fix the parse on main, with a test");
         assertThatThrownBy(() -> service.decline("warehouse", offered.linkId())).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already started");
     }
 
@@ -565,7 +576,8 @@ class TestRelatedWorkspaceWork
         var offered = service.suggest(source.id().toString(), sourceTurn.id(), split("offer"));
         taskData.remove(source.id());
 
-        var view = service.startSuggested("warehouse", offered.linkId());
+        var view = service.startSuggested("warehouse", offered.linkId(),
+                new RelatedWorkspaceWork.Choice(new AgentLaneId("claude"), "destination-model", Optional.empty(), false, "Fix time-zone parsing on main"));
         assertThat(view.state()).isEqualTo("SUGGESTED");
         assertThat(view.limitation()).contains("The source conversation is unavailable");
         verify(taskService, never()).createInteractive(any());

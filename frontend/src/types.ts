@@ -1395,7 +1395,14 @@ export type LinkedWorkspaceWorkDto = {
   pullRequest: LinkedPullRequestDto | null;
   /** The link's own id: the task it starts, which a suggestion has not created yet. */
   linkId: string;
+  /** The source task holds until this split's pull request merges; {@code waiting} while it still does. */
+  waits: boolean;
+  waiting: boolean;
+  waitEnd: 'MERGED' | 'CONTINUED' | 'CLOSED' | 'STOPPED' | null;
 };
+
+/** What a suggestion's card sends with Start task. */
+export type LinkedWorkChoice = { laneId: string; model: string; effort: string | null; waits: boolean; question: string };
 
 /** One pull request around a task, or a linked task that has not opened one yet, and how it relates. */
 export type RelatedPullRequestDto = {
@@ -2409,8 +2416,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getLinkedWorkspaceWork: (workspaceId: string) => Promise<LinkedWorkspaceWorkDto[]>;
   getRelatedWorkspaceRequest: (workspaceId: string, taskId: string) => Promise<LinkedWorkspaceWorkDto | null>;
   /** Starts a task an agent suggested; the user's click is what lets it run. */
-  startLinkedWork: (workspaceId: string, linkId: string) => Promise<LinkedWorkspaceWorkDto>;
+  startLinkedWork: (workspaceId: string, linkId: string, choice: LinkedWorkChoice) => Promise<LinkedWorkspaceWorkDto>;
   declineLinkedWork: (workspaceId: string, linkId: string) => Promise<LinkedWorkspaceWorkDto>;
+  /** Ends a wait: Continue now runs the waiting task at once; Stop waiting only lets it go. */
+  continueLinkedWork: (workspaceId: string, linkId: string) => Promise<LinkedWorkspaceWorkDto>;
+  stopWaitingLinkedWork: (workspaceId: string, linkId: string) => Promise<LinkedWorkspaceWorkDto>;
   getRelatedPullRequests: (workspaceId: string, taskId: string) => Promise<RelatedPullRequestDto[]>;
   /** Links a pull request to a task in Shifting only; nothing is written to GitHub. */
   linkTaskPullRequest: (workspaceId: string, taskId: string, repo: string, number: number) => Promise<RelatedPullRequestDto[]>;

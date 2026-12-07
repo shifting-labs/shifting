@@ -438,6 +438,8 @@ const bridge: Bridge = {
   getRelatedWorkspaceRequest: invoke('workspaces:related-request'),
   startLinkedWork: invoke('workspaces:linked-work:start'),
   declineLinkedWork: invoke('workspaces:linked-work:decline'),
+  continueLinkedWork: invoke('workspaces:linked-work:continue'),
+  stopWaitingLinkedWork: invoke('workspaces:linked-work:stop-waiting'),
   getRelatedPullRequests: invoke('workspaces:related-pull-requests'),
   linkTaskPullRequest: invoke('workspaces:related-pull-requests:link'),
   unlinkTaskPullRequest: invoke('workspaces:related-pull-requests:unlink'),

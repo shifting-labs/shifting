@@ -13,10 +13,11 @@
  */
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { LinkedWorkRequest } from '../LinkedWorkspaceWork';
+import { LinkedWorkRequest, SplitChips, SplitWaitRows } from '../LinkedWorkspaceWork';
 import { TurnView } from '../AgentConversation';
 import { AgentTaskList } from '../AgentTasksView';
-import type { LinkedWorkspaceWorkDto } from '../../types';
+import { NO_AGENT_CAPABILITIES } from '../capabilities';
+import type { LinkedWorkspaceWorkDto, ModelSettingsDto } from '../../types';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { assert, settle } from '../../fixtures/harness';
 import '../../css/base.css';
@@ -31,7 +32,7 @@ const base: LinkedWorkspaceWorkDto = {
   result: '**Finding:** The cache now expires after the configured interval.\n\n### Commands and limitations\n\nCommands: `./gradlew :iceberg-core:test`\n\nOutcome: fixture passed.\n\nLimitations: no live catalog tested.',
   limitation: null, createdAt: '2026-01-01T00:00:00Z', archived: false, direction: 'DEPENDENCY', pullRequest: null,
   sourcePullRequest: { number: 912, title: 'Backport: Fix dynamic filter pruning when the probe side is empty', state: 'open', draft: false, checks: null, body: null },
-  linkId: 'destination',
+  linkId: 'destination', waits: false, waiting: false, waitEnd: null,
 };
 const body = ['Follow-up to #47755. That fix makes the planner collapse the dynamic filter to `none` when the probe side of a join returns no rows, but only a planner unit test covers it.',
   '', '## Changes', '', '- New test in `BaseConnectorTest`, skipped unless the connector supports dynamic filter pushdown', '- No production code changes',
@@ -45,7 +46,18 @@ const fixPr = { number: 48210, title: 'Cover dynamic filter pruning when the pro
 
 const suggested: LinkedWorkspaceWorkDto = { ...base, purpose: 'FIX', commit: null, revision: 'default branch', result: null, state: 'SUGGESTED', turnId: null,
   targetTaskId: null, targetTitle: 'Not started', targetWorkspaceId: 'repository', repository: 'owner/repository', kind: 'SAME', direction: null,
-  question: 'Fix time-zone parsing for pre-1970 dates on main, with a test.', linkId: 'suggested', createdAt: '7' };
+  question: 'Fix time-zone parsing for pre-1970 dates on main, with a test.', linkId: 'suggested', createdAt: '7', waits: true };
+const declined: LinkedWorkspaceWorkDto = { ...suggested, state: 'DECLINED', question: 'Cache the warmup list on start.', linkId: 'declined', createdAt: '8', waits: false };
+const waitingFix: LinkedWorkspaceWorkDto = { ...base, purpose: 'FIX', commit: null, revision: 'default branch', result: null, state: 'FINISHED',
+  targetTaskId: 'waiting-fix', targetTitle: 'Fix time-zone parsing', targetWorkspaceId: 'repository', repository: 'owner/repository', kind: 'SAME', direction: null,
+  linkId: 'waiting-fix', createdAt: '9', waits: true, waiting: true,
+  pullRequest: { number: 915, title: 'Fix time-zone parsing for pre-1970 dates', state: 'open', draft: false, checks: { passed: 3, failed: 0, pending: 0, skipped: 0 }, body: null } };
+const settings: ModelSettingsDto = {
+  agents: [{ type: 'DEVELOPMENT', explicit: true, configId: 'codex', label: 'Codex', model: 'sol', modelLabel: 'Sol', effort: 'high' }],
+  providers: [{ id: 'codex', label: 'Codex', readiness: 'READY', diagnostic: '', selectedModel: 'sol', selectedEffort: 'high',
+    capabilities: { ...NO_AGENT_CAPABILITIES, permissionPolicies: ['AUTO'] }, models: [{ id: 'sol', name: 'Sol', description: '', efforts: ['medium', 'high'] }] }],
+  apiKeys: [], keyProviders: [],
+};
 
 export function mount() {
   const stops: unknown[][] = [];
@@ -59,6 +71,8 @@ export function mount() {
     { ...fix, createdAt: '5', pullRequest: fixPr },
     { ...fix, targetTaskId: 'merged', createdAt: '6', pullRequest: { ...fixPr, number: 48001, state: 'merged', draft: false } },
     suggested,
+    declined,
+    waitingFix,
   ];
   Object.defineProperty(window, 'bridge', { configurable: true, value: {
     getLinkedWorkspaceWork: async () => links,
@@ -66,6 +80,9 @@ export function mount() {
     stopAgentRuntime: async (...args: unknown[]) => { stops.push(args); },
     startLinkedWork: async (...args: unknown[]) => { answers.push(['start', ...args]); return suggested; },
     declineLinkedWork: async (...args: unknown[]) => { answers.push(['decline', ...args]); return suggested; },
+    continueLinkedWork: async (...args: unknown[]) => { answers.push(['continue', ...args]); return waitingFix; },
+    stopWaitingLinkedWork: async (...args: unknown[]) => { answers.push(['stop-waiting', ...args]); return waitingFix; },
+    getModelSettings: async () => settings,
   } });
   const host = document.createElement('main');
   host.style.cssText = 'max-width:1080px;margin:20px auto';
@@ -74,11 +91,26 @@ export function mount() {
   flushSync(() => root.render(<AgentTaskList workspaceId="repository" repository="owner/repository" tasks={[]} loading={false} error={null}
     laneId="codex" providers={[]} models={[]} selection={null} draft="" blocker={null} initialType="linked"
     onDraftChange={() => {}} onSelectProvider={() => {}} onSelectModel={() => {}} onCreate={() => {}} onOpenTask={() => {}} />));
-  return { host, stops, answers, showRequest: () => flushSync(() => root.render(<TurnView
+  return { host, stops, answers, links, showSplits: () => {
+    const shown: string[] = [];
+    flushSync(() => root.render(<>
+      <SplitChips taskId="source" links={links} incoming={null} onShowSplits={() => shown.push('splits')} />
+      <span className="incoming"><SplitChips taskId="waiting-fix" links={[]} incoming={waitingFix} onShowSplits={() => {}} /></span>
+      <SplitWaitRows taskId="source" links={links} />
+    </>));
+    return shown;
+  }, showRequest: () => flushSync(() => root.render(<TurnView
     turn={{ turnId: 'first-turn', ordinal: 1, blocks: [], answer: null, startedAt: null, endedAt: null, outcome: null,
       users: [{ id: 'request', text: 'Raw generated instructions', attachments: [], delivery: 'TURN', at: '2026-01-01T12:00:00Z' }] }}
     first={true} open={false} now={0} models={[]} durableTurns={{}} activityChoice={{}} previews={{}} agentLabels={{}}
     onToggle={() => {}} onToggleActivity={() => {}} turnRequest={prompt => <LinkedWorkRequest work={base} prompt={prompt} />} />)), close: () => { flushSync(() => root.unmount()); host.remove(); } };
+}
+
+/** Sets a form control's value the way typing does, so React sees the change. */
+function setValue(element: HTMLTextAreaElement | HTMLSelectElement, value: string) {
+  const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLSelectElement.prototype;
+  Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(element, value);
+  element.dispatchEvent(new Event(element instanceof HTMLTextAreaElement ? 'input' : 'change', { bubbles: true }));
 }
 
 function card(host: HTMLElement, text: string): HTMLElement {
@@ -96,18 +128,39 @@ export async function run() {
     await settle();
     assert(view.host.textContent?.includes('Linked work'), 'Existing Tasks sub-tab');
     assert(![...view.host.querySelectorAll('button')].some(button => button.textContent?.includes('New task')), 'No task creation button for linked work');
-    assert(view.host.querySelectorAll('.linked-card').length === 8, 'Every saved link shown');
-    assert([...view.host.querySelectorAll('.linked-work-list h3')].map(heading => heading.textContent?.trim()).join(',') === 'Needs you 2,Suggested 1,Running 1,Finished 3,Stopped 1', 'Prototype groups and counts');
+    assert(view.host.querySelectorAll('.linked-card').length === 9, 'Every saved link shown');
+    assert([...view.host.querySelectorAll('.linked-work-list h3')].map(heading => heading.textContent?.trim()).join(',') === 'Needs you 2,Suggested 2,Running 1,Finished 4,Stopped 1', 'Prototype groups and counts');
 
     const offer = card(view.host, suggested.question);
-    assert(offer.querySelector('.linked-dir')?.textContent === 'Same repo' && offer.textContent?.includes('Suggested') === true, 'A suggestion names itself');
+    assert(offer.getAttribute('role') === 'group', 'A suggestion holding a form is not itself a button');
+    assert(offer.querySelector('.linked-dir')?.textContent === 'Same repo' && offer.textContent?.includes('Suggested task') === true, 'A suggestion names itself');
+    assert(offer.textContent?.includes('From the default branch') === true, 'Splits start from the default branch');
     const offerButtons = [...offer.querySelectorAll<HTMLButtonElement>('button')].map(button => button.textContent);
-    assert(offerButtons.join('|') === 'Not now|Start task', `Only the two answers (${offerButtons.join('|')})`);
+    assert(offerButtons.join('|') === 'Edit request|Not now|Start task', `Edit, then the two answers (${offerButtons.join('|')})`);
     assert(offer.querySelector('.sh-btn.is-primary')?.textContent === 'Start task', 'Start task is the primary action');
+    const selects = [...offer.querySelectorAll('select')];
+    assert(selects.map(select => select.value).join('|') === 'codex|sol|high|wait', `The agent starts on the Development default and the suggestion's wait (${selects.map(select => select.value).join('|')})`);
+    [...offer.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Edit request')?.click(); await settle();
+    const edit = offer.querySelector<HTMLTextAreaElement>('textarea');
+    assert(edit?.value === suggested.question, 'Edit request opens the request');
+    setValue(edit, 'Fix the parse on main, with a pre-1970 test.');
+    setValue(selects[3], 'go');
+    await settle();
     [...offer.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Not now')?.click(); await settle();
     [...offer.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Start task')?.click(); await settle();
-    assert(JSON.stringify(view.answers) === JSON.stringify([['decline', 'repository', 'suggested'], ['start', 'repository', 'suggested']]),
-      'Both answers go to the link in the source workspace');
+    assert(JSON.stringify(view.answers) === JSON.stringify([['decline', 'repository', 'suggested'], ['start', 'repository', 'suggested',
+      { laneId: 'codex', model: 'sol', effort: 'high', waits: false, question: 'Fix the parse on main, with a pre-1970 test.' }]]),
+      `Both answers go to the link in the source workspace, Start task with the choices (${JSON.stringify(view.answers)})`);
+    view.answers.length = 0;
+
+    const notNow = [...view.host.querySelectorAll<HTMLElement>('.linked-declined')].find(each => each.textContent?.includes(declined.question));
+    assert(notNow?.textContent?.startsWith('Suggested task not started') === true, 'Not now folds a suggestion to one line');
+    notNow.querySelector<HTMLButtonElement>('button')?.click(); await settle();
+    const reopened = card(view.host, declined.question);
+    assert([...reopened.querySelectorAll('button')].map(button => button.textContent).join('|') === 'Edit request|Start task', 'A declined suggestion reopens without Not now');
+
+    const waiting = card(view.host, '#915');
+    assert(waiting.querySelector('.linked-card__wait')?.textContent === 'This task waits for it to merge', 'The split this task waits on says so');
     assert(view.host.querySelector('a[href="#/workspaces/repository/tasks/agent/source"]') !== null, 'Source conversation link');
 
     const draft = card(view.host, '#48210');
@@ -148,6 +201,20 @@ export async function run() {
     const wide = [...view.host.querySelectorAll<HTMLElement>('.linked-card')].filter(each => each.scrollWidth > each.clientWidth);
     assert(wide.length === 0, `No card scrolls sideways at 560px (${wide.length})`);
     view.host.style.width = '';
+    const shown = view.showSplits(); await settle();
+    const chips = [...view.host.querySelectorAll<HTMLElement>('.tb-split')];
+    assert(chips.map(chip => chip.textContent).join('|') === 'Waiting on a fix|1|From Investigate Iceberg upgrade', `Top bar split marks (${chips.map(chip => chip.textContent).join('|')})`);
+    chips[1].click();
+    zooms.length = 0;
+    chips[2].click();
+    assert(shown.join() === 'splits' && zooms[0]?.kind === 'task' && zooms[0].taskId === 'source', 'The count opens the splits; From opens the source over this task');
+    const waitRow = view.host.querySelector<HTMLElement>('.agt-wait-row');
+    assert(waitRow?.querySelector('.agt-wait-row__text')?.textContent === 'Continues when #915 merges', 'The wait row names the pull request it waits on');
+    [...waitRow.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Continue now')?.click(); await settle();
+    waitRow.querySelector<HTMLButtonElement>('[aria-label="Stop waiting"]')?.click(); await settle();
+    assert(JSON.stringify(view.answers) === JSON.stringify([['continue', 'repository', 'waiting-fix'], ['stop-waiting', 'repository', 'waiting-fix']]),
+      `Continue now and Stop waiting end that wait (${JSON.stringify(view.answers)})`);
+
     view.showRequest(); await settle();
     const row = view.host.querySelector('.agt-instruction');
     assert(row?.querySelector('.agt-instruction__action')?.textContent === 'Investigation request from', 'Request row names its purpose');

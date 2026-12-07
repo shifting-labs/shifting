@@ -134,6 +134,18 @@ public class RelatedWorkspaceWork
 
     public record Ended(WaitEnd reason, Instant at) {}
 
+    /** What a suggestion's card lets the user change before Start task: the agent, whether this task waits, and the request itself. */
+    public record Choice(AgentLaneId laneId, String model, Optional<String> effort, boolean waits, String question)
+    {
+        public Choice
+        {
+            requireNonNull(laneId, "laneId is null");
+            checkText(model, "model");
+            requireNonNull(effort, "effort is null");
+            checkText(question, "question");
+        }
+    }
+
     public record Request(String operationKey, String workspaceId, Purpose purpose, String question, Optional<String> commit, Optional<String> revision)
     {
         public Request
@@ -170,6 +182,16 @@ public class RelatedWorkspaceWork
         {
             return new Link(sourceTaskId, sourceTurnId, targetTaskId, request, repository, kind, laneId, defaults, createdAt, failure, suggestedAt, declinedAt,
                     waits, waitEnded);
+        }
+
+        /** The user's choices on a suggestion's card before they start it. */
+        Link chosen(Choice choice)
+        {
+            AgentTaskDefaults chosen = new AgentTaskDefaults(Optional.of(choice.model()), choice.effort(), AgentPermissionPolicy.AUTO);
+            Request edited = new Request(request.operationKey(), request.workspaceId(), request.purpose(), choice.question(), request.commit(), request.revision());
+            return new Link(sourceTaskId, sourceTurnId, targetTaskId, edited, repository, kind, choice.laneId(),
+                    defaults.developmentAutomation().map(chosen::withDevelopmentAutomation).orElse(chosen), createdAt, failure, suggestedAt, Optional.empty(),
+                    choice.waits(), waitEnded);
         }
 
         Link withWaitEnded(Ended ended)
@@ -242,15 +264,18 @@ public class RelatedWorkspaceWork
         return view(workspaceId, saveOnce(workspaceId, sourceTaskId, acceptedTurn, request, Optional.of(Instant.now()), waits));
     }
 
-    /** The user's click on a suggested task's card: the authority the agent's suggestion lacked. */
-    public View startSuggested(String workspaceId, String targetTaskId)
+    /** The user's click on a suggested task's card: the authority the agent's suggestion lacked. Once it started, the choices stay. */
+    public View startSuggested(String workspaceId, String targetTaskId, Choice choice)
     {
         Link suggested = suggested(workspaceId, targetTaskId);
         Lock requestLock = requests.get(suggested.sourceTaskId() + ":" + suggested.request().operationKey());
         return withLock(requestLock, () -> {
             Link link = WorkspaceOperationLocks.withLock(workspaceId, () -> {
-                Link current = suggested(workspaceId, targetTaskId).withDeclinedAt(Optional.empty());
-                save(workspaceId, current);
+                Link current = suggested(workspaceId, targetTaskId);
+                if (turns.findByIdempotencyKey(TaskId.valueOf(targetTaskId), "related-work:" + targetTaskId).isEmpty()) {
+                    current = current.chosen(choice);
+                    save(workspaceId, current);
+                }
                 return current;
             });
             return launch(workspaceId, link, () -> eligible(link.sourceTaskId()).orElseThrow(() -> new AgentConflictException("The source conversation is unavailable")));

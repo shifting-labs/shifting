@@ -54,6 +54,14 @@
   margin: 0 auto 8px;
 }
 .agt-auto-row .agt-pr-chip { margin: 0 0 0 auto; }
+/* While this task waits for a split's merge: what it waits on, Continue now, and Stop waiting. */
+.agt-wait-row { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 760px; box-sizing: border-box; margin: 0 auto 8px; padding: 6px 8px 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--muted-foreground); font-size: 12px; }
+.agt-wait-row > svg { flex: none; width: 14px; height: 14px; color: var(--warning-text); }
+.agt-wait-row__text { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.agt-wait-row__stop { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }
+.agt-wait-row__stop:hover { background: var(--muted); color: var(--foreground); }
+.agt-wait-row__stop > svg { width: 14px; height: 14px; }
+.agt-wait-row__error { color: var(--destructive); }
 .agt-auto-pill {
   display: inline-flex;
   align-items: stretch;

@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.web.agent;
 
+import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.app.agent.RelatedPullRequests;
 import io.github.shiftinglabs.shifting.app.agent.RelatedWorkspaceWork;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -49,10 +50,13 @@ public class RelatedWorkspaceWorkController
         return work.list(workspaceId);
     }
 
+    public record StartRequest(String laneId, String model, Optional<String> effort, boolean waits, String question) {}
+
     @PostMapping("/linked-work/{targetTaskId}/start")
-    public RelatedWorkspaceWork.View startSuggested(@PathVariable String workspaceId, @PathVariable String targetTaskId)
+    public RelatedWorkspaceWork.View startSuggested(@PathVariable String workspaceId, @PathVariable String targetTaskId, @RequestBody StartRequest request)
     {
-        return work.startSuggested(workspaceId, targetTaskId);
+        return work.startSuggested(workspaceId, targetTaskId,
+                new RelatedWorkspaceWork.Choice(new AgentLaneId(request.laneId()), request.model(), request.effort(), request.waits(), request.question()));
     }
 
     @PostMapping("/linked-work/{targetTaskId}/decline")

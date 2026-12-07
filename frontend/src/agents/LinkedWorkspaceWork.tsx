@@ -14,10 +14,11 @@
 import { Button, buttonVariants } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, ChevronDown, CornerDownRight, GitMerge, GitPullRequest, Square, X } from 'lucide-react';
+import { Check, ChevronDown, CornerDownRight, CornerUpLeft, GitBranchPlus, GitMerge, GitPullRequest, Hourglass, Square, X } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { zoomReference } from '../githubReference';
 import type { LinkedWorkspaceWorkDto } from '../types';
+import { LaunchFields, launchReady, useLaunchChoice } from './StartDevelopmentDialog';
 import { settingsRoute } from '../settings/routes';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
 import RepoAvatar from '../RepoAvatar';
@@ -34,6 +35,16 @@ const labels: Record<string, string> = { STARTING: 'Starting', RUNNING: 'Running
 
 /** A card's own action changed a link: every list showing links reads again now rather than at its next poll. */
 const LINKED_WORK_CHANGED = 'shifting:linked-work-changed';
+
+function linkedWorkChanged() {
+  window.dispatchEvent(new Event(LINKED_WORK_CHANGED));
+}
+
+/** What became of a wait, on the split's card: the task it was split from continued, or stopped waiting. */
+const WAIT_ENDS: Record<NonNullable<LinkedWorkspaceWorkDto['waitEnd']>, string> = {
+  MERGED: 'Merged; this task continued', CONTINUED: 'This task went on without waiting',
+  CLOSED: 'Closed without merging; this task stopped waiting', STOPPED: 'This task stopped waiting',
+};
 
 export function useLinkedWorkspaceWork(workspaceId?: string, taskId?: string) {
   const [links, setLinks] = useState<LinkedWorkspaceWorkDto[]>([]);
@@ -111,12 +122,6 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
   const [owner, repo] = work.repository.split('/');
   const taskId = work.targetTaskId;
   const pr = work.pullRequest;
-  // An agent's suggestion: nothing exists until the user's click starts it.
-  const offered = work.state === 'SUGGESTED' || work.state === 'DECLINED';
-  const answer = (action: 'start' | 'decline') => run(async () => {
-    await (action === 'start' ? window.bridge.startLinkedWork : window.bridge.declineLinkedWork)(work.sourceWorkspaceId, work.linkId);
-    window.dispatchEvent(new Event(LINKED_WORK_CHANGED));
-  });
   const result = work.result?.split(/^#{1,6} Commands and limitations\s*$/m, 2);
   const tone = LIVE.has(work.state) ? 'live' : work.state === 'NEEDS_YOU' ? 'warn' : work.state === 'FAILED' ? 'err' : work.state === 'FINISHED' ? 'done' : 'quiet';
   const reason = ENDED.has(work.state) ? work.limitation ?? labels[work.state] : null;
@@ -143,9 +148,13 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
   </button>;
   const sourceLine = source && <div className="linked-work-source">Requested in <a href={workspaceAgentTaskRoute(work.sourceWorkspaceId, work.sourceTaskId)}>“{work.sourceTitle}”</a> in {work.sourceRepository}</div>;
   const label = `${work.purpose === 'INVESTIGATE' ? 'Investigation' : 'Fix'} in ${work.repository}: ${work.targetTitle}`;
+  if (work.state === 'SUGGESTED' || work.state === 'DECLINED') return <div className="linked-work-entry">{sourceLine}<SuggestedSplit work={work} /></div>;
+  const waitLine = work.waiting ? <p className="linked-card__wait"><Hourglass aria-hidden="true" />This task waits for it to merge</p>
+    : work.waitEnd !== null && work.waitEnd !== 'MERGED' ? <p className="linked-card__wait">{WAIT_ENDS[work.waitEnd]}</p> : null;
   if (pr !== null && pr.state.toLowerCase() === 'merged') return <div className="linked-work-entry">{sourceLine}
     <Card compact className="linked-card is-merged" label={label} onOpen={openTask}>
       {head}<GitMerge className="linked-card__pr-icon is-merged" aria-hidden="true" />{prLink}<PrStateChip state={pr.state} draft={pr.draft} />
+      {work.waitEnd === 'MERGED' && <span className="linked-card__then">{WAIT_ENDS.MERGED}</span>}
     </Card>
   </div>;
   const stateText = work.state === 'RUNNING' ? `Running · ${relativeTime(work.createdAt, { suffix: false })}` : labels[work.state] ?? work.state;
@@ -163,8 +172,8 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
         {prLink}
         <span className="linked-card__pr-facts"><PrStateChip state={pr.state} draft={pr.draft} /><CheckCounts checks={pr.checks} /></span>
       </div>}
-      {pr === null && reason === null && (offered ? <FoldText className="linked-card__body">{work.question}</FoldText>
-        : <div className="linked-card__title">{work.targetTitle}</div>)}
+      {pr === null && reason === null && <div className="linked-card__title">{work.targetTitle}</div>}
+      {waitLine}
       {pr?.body != null && <FoldText className="linked-card__body agt-markdown">{renderMarkdown(pr.body, work.repository)}</FoldText>}
       {result && <div className="linked-card__result">
         <FoldText className="agt-markdown">{renderMarkdown(result[0], work.repository)}</FoldText>
@@ -181,11 +190,6 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
         {work.state === 'UNAVAILABLE'
           ? <a data-slot="button" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'sh-btn' })} href={settingsRoute('ws-repository', work.sourceWorkspaceId)} onClick={event => event.stopPropagation()}>Open repository settings</a>
           : taskId !== null && <Button variant="outline" size="sm" type="button" className="sh-btn" onClick={quiet(openTask)}>Open task</Button>}
-      </div> : offered ? <div className="linked-card__actions">
-        <span className="linked-card__gap" />
-        {work.state === 'SUGGESTED' && <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy}
-          onClick={quiet(() => void answer('decline'))}>Not now</Button>}
-        <Button size="sm" type="button" className="sh-btn is-primary" disabled={busy} onClick={quiet(() => void answer('start'))}>Start task</Button>
       </div> : <div className="linked-card__actions">
         <button type="button" className="sh-quiet" aria-expanded={requestOpen} title={requestOpen ? 'Hide the request' : 'Show the exact request'}
           onClick={quiet(() => setRequestOpen(value => !value))}>Request<ChevronDown aria-hidden="true" /></button>
@@ -201,6 +205,117 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
   </div>;
 }
 
+/**
+ * An agent's suggestion to split work off: the request, which agent takes it and whether this task waits for it, then Not now or Start
+ * task. Nothing runs before the click. Not now folds it to one line that can still start it.
+ */
+function SuggestedSplit({ work }: { work: LinkedWorkspaceWorkDto }) {
+  const [reopened, setReopened] = useState(false);
+  const { busy, error, run } = useAsyncAction();
+  const decline = () => run(async () => { await window.bridge.declineLinkedWork(work.sourceWorkspaceId, work.linkId); linkedWorkChanged(); });
+  if (work.state === 'DECLINED' && !reopened) return <div className="linked-declined">
+    <GitBranchPlus aria-hidden="true" />
+    <span className="linked-declined__text" title={work.question}>Suggested task not started: {firstLine(work.question)}</span>
+    <button type="button" className="sh-quiet" onClick={() => setReopened(true)}>Start task</button>
+  </div>;
+  // Not the shared Card: that is one button, and this one holds a form.
+  return <div className="card is-compact linked-card is-offer" role="group" aria-label={`Suggested task: ${firstLine(work.question)}`}>
+    <div className="linked-card__head">
+      <span className="linked-dir">Same repo</span>
+      <span className="linked-card__repo" title={work.repository}>{work.repository}</span>
+      <span className="linked-card__state"><GitBranchPlus aria-hidden="true" />Suggested task</span>
+    </div>
+    <SplitChoice work={work} busy={busy} run={run} onDecline={work.state === 'SUGGESTED' ? () => void decline() : undefined} />
+    {work.limitation !== null && <p className="linked-card__note">{work.limitation}</p>}
+    {error && <div role="alert" className="linked-card__note">{error}</div>}
+  </div>;
+}
+
+function SplitChoice({ work, busy, run, onDecline }: {
+  work: LinkedWorkspaceWorkDto;
+  busy: boolean;
+  run: (action: () => Promise<unknown>) => Promise<void>;
+  onDecline?: () => void;
+}) {
+  const choice = useLaunchChoice(work.targetWorkspaceId);
+  const [waits, setWaits] = useState(work.waits);
+  const [question, setQuestion] = useState(work.question);
+  const [editing, setEditing] = useState(false);
+  const start = () => run(async () => {
+    await window.bridge.startLinkedWork(work.sourceWorkspaceId, work.linkId, { ...choice.launch, waits, question: question.trim() });
+    linkedWorkChanged();
+  });
+  return <>
+    {editing ? <textarea className="linked-card__edit" aria-label="Request" rows={5} value={question} onChange={event => setQuestion(event.target.value)} />
+      : <FoldText className="linked-card__body">{question}</FoldText>}
+    <div className="linked-card__choices">
+      <span>From the default branch</span>
+      <LaunchFields {...choice} fieldClassName="linked-card__field" />
+      <label className="linked-card__field"><span>This task</span>
+        <select value={waits ? 'wait' : 'go'} onChange={event => setWaits(event.target.value === 'wait')}>
+          <option value="wait">Waits for it to merge</option>
+          <option value="go">Doesn’t wait</option>
+        </select>
+      </label>
+    </div>
+    <div className="linked-card__actions">
+      <button type="button" className="sh-quiet" aria-pressed={editing} onClick={() => setEditing(value => !value)}>{editing ? 'Done editing' : 'Edit request'}</button>
+      <span className="linked-card__gap" />
+      {onDecline !== undefined && <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy} onClick={onDecline}>Not now</Button>}
+      <Button size="sm" type="button" className="sh-btn is-primary" onClick={() => void start()}
+        disabled={busy || question.trim() === '' || !launchReady(choice.providers, choice.laneId, choice.model)}>Start task</Button>
+    </div>
+  </>;
+}
+
+function firstLine(text: string): string {
+  return text.split('\n', 1)[0].trim();
+}
+
+/** Above the composer while this task waits for a split's merge: what it waits on, Continue now, and Stop waiting. */
+export function SplitWaitRows({ taskId, links }: { taskId: string | undefined; links: LinkedWorkspaceWorkDto[] }) {
+  return <>{links.filter(work => work.sourceTaskId === taskId && work.waiting).map(work => <SplitWaitRow key={work.linkId} work={work} />)}</>;
+}
+
+function SplitWaitRow({ work }: { work: LinkedWorkspaceWorkDto }) {
+  const { busy, error, run } = useAsyncAction();
+  const end = (action: 'continue' | 'stop') => run(async () => {
+    await (action === 'continue' ? window.bridge.continueLinkedWork : window.bridge.stopWaitingLinkedWork)(work.sourceWorkspaceId, work.linkId);
+    linkedWorkChanged();
+  });
+  const what = work.pullRequest !== null ? `#${work.pullRequest.number}` : `“${work.targetTitle}”`;
+  return <div className="agt-wait-row" role="status">
+    <Hourglass aria-hidden="true" />
+    <span className="agt-wait-row__text">Continues when {what} merges</span>
+    <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy} title="Run this task again now, without waiting for the merge"
+      onClick={() => void end('continue')}>Continue now</Button>
+    <button type="button" className="agt-wait-row__stop" aria-label="Stop waiting" title="Stop waiting" disabled={busy} onClick={() => void end('stop')}>
+      <X aria-hidden="true" />
+    </button>
+    {error && <span role="alert" className="agt-wait-row__error">{error}</span>}
+  </div>;
+}
+
+/** The top bar's split marks: that this task waits on a fix and how many tasks it split off, or the task this one was split from. */
+export function SplitChips({ taskId, links, incoming, onShowSplits }: {
+  taskId: string | undefined;
+  links: LinkedWorkspaceWorkDto[];
+  incoming: LinkedWorkspaceWorkDto | null;
+  onShowSplits: () => void;
+}) {
+  const splits = links.filter(work => work.sourceTaskId === taskId && work.kind === 'SAME' && work.targetTaskId !== null);
+  return <>
+    {splits.some(work => work.waiting) && <span className="tb-split is-waiting"><Hourglass aria-hidden="true" />Waiting on a fix</span>}
+    {splits.length > 0 && <button type="button" className="tb-split" aria-label={`${splits.length} ${splits.length === 1 ? 'task' : 'tasks'} split from this one`}
+      title="Tasks split from this one" onClick={onShowSplits}><GitBranchPlus aria-hidden="true" />{splits.length}</button>}
+    {incoming !== null && incoming.kind === 'SAME' && <button type="button" className="tb-split"
+      title={`Open the task this was split from · Esc returns${incoming.waits ? ` · it continues when this task’s pull request merges` : ''}`}
+      onClick={() => zoomReference({ kind: 'task', workspaceId: incoming.sourceWorkspaceId, taskId: incoming.sourceTaskId, from: incoming.targetTitle })}>
+      <CornerUpLeft aria-hidden="true" /><span>From {incoming.sourceTitle}</span>
+    </button>}
+  </>;
+}
+
 /** The started task's first turn: one row naming where the request came from, unfolding to the exact prompt. */
 export function LinkedWorkRequest({ work, prompt }: { work: LinkedWorkspaceWorkDto; prompt: string }) {
   const investigation = work.purpose === 'INVESTIGATE';
@@ -209,9 +324,9 @@ export function LinkedWorkRequest({ work, prompt }: { work: LinkedWorkspaceWorkD
     onActivate: () => zoomReference({ kind: 'task', workspaceId: work.sourceWorkspaceId, taskId: work.sourceTaskId, from: work.targetTitle }) }];
   if (source !== null) links.push({ label: `#${source.number}`, icon: GitPullRequest, title: `Open #${source.number} · ${source.title}`,
     onActivate: () => zoomReference({ kind: 'pull', repo: work.sourceRepository, number: source.number, workspaceId: work.sourceWorkspaceId }) });
-  return <InstructionCard icon={CornerDownRight} action={investigation ? 'Investigation request from' : 'Fix request from'} topic={work.sourceRepository}
-    links={links} prompt={prompt}
-    meta={requestMeta(work)} />;
+  return <InstructionCard icon={CornerDownRight} action={work.kind === 'SAME' ? 'Split from' : investigation ? 'Investigation request from' : 'Fix request from'}
+    topic={work.sourceRepository} links={links} prompt={prompt}
+    meta={<>{requestMeta(work)}{work.waits && <> · when this task’s pull request merges, {work.sourceTitle} continues</>}</>} />;
 }
 
 export function LinkedWorkList({ links, error }: { links: LinkedWorkspaceWorkDto[]; error: string | null }) {

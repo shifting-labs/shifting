@@ -42,7 +42,7 @@ import { AutomationControl, AutomationPill } from './AutomationControl';
 import { BackportChainCard, useBackportChains } from './BackportChains';
 import type { ReviewCardFocus, ReviewRequestTarget } from './InstructionCard';
 import { IssueAttachment } from './IssueAttachment';
-import { LinkedWorkCard, LinkedWorkRequest, useLinkedWorkspaceWork } from './LinkedWorkspaceWork';
+import { LinkedWorkCard, LinkedWorkRequest, SplitChips, SplitWaitRows, useLinkedWorkspaceWork } from './LinkedWorkspaceWork';
 import TaskHeader from './TaskHeader';
 import { StateChip, TaskTitleMenu, type StateKind } from './TaskTopBar';
 import RepoAvatar from '../RepoAvatar';
@@ -489,6 +489,7 @@ export function AgentTaskBody({
             archive={state.task === null || onArchive === undefined ? undefined : { archived, disabled: state.sending, onArchive }}
           />
           <StateChip kind={stateKind(status, question !== null, waiting)} label={statusLabel} />
+          <SplitChips taskId={state.task?.id} links={linkedWork.links} incoming={linkedWork.incoming} onShowSplits={showPullRequest} />
           {attentionStatus && <span className="attention-visit-status" role="status">{attentionStatus}</span>}
         </>}
         actions={<>
@@ -613,6 +614,8 @@ export function AgentTaskBody({
 
       {state.task?.jiraSource != null && <JiraSourceAttachment source={state.task.jiraSource} />}
       {state.task?.issueSource != null && <IssueAttachment source={state.task.issueSource} />}
+
+      {!terminal && <SplitWaitRows taskId={state.task?.id} links={linkedWork.links} />}
 
       {/* What automation is doing now on the left, the task's pull request on the right. */}
       {(automationPill !== null || taskPr !== null) && <div className="agt-auto-row">
