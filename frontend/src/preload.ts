@@ -315,6 +315,7 @@ const bridge: Bridge = {
   onInAppBrowserState: callback => subscribe('inapp:state', callback),
   onInAppBrowserFind: callback => subscribe('inapp:find', callback),
   onInAppBrowserAddress: callback => subscribe('inapp:address', callback),
+  onInAppBrowserPull: callback => subscribe('inapp:pull', callback),
 
   controlWindow: invoke('window:control'),
   getFullScreen: invoke('window:fullscreen'),

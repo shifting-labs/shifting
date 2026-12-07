@@ -170,6 +170,23 @@ export async function openGitHubReference(reference: GitHubReference, preview?: 
 }
 
 /**
+ * A github.com pull request link from a web page or another app: Shifting's own page when it has the pull request
+ * stored or GitHub returns it, else GitHub's page.
+ */
+export async function openPullRequestLink(url: string, showWebPage: () => Promise<void>): Promise<void> {
+  const link = new URL(url);
+  link.pathname = link.pathname.replace(/\/(?:files|commits|checks)\/?$/, '');
+  const reference = parseGitHubReference(link.href);
+  if (reference === null || reference.kind !== 'pull') return showWebPage();
+  const repo = `${reference.owner}/${reference.repo}`;
+  const stored = await window.bridge.findStoredPullRequest(repo, reference.number).catch((): null => null);
+  const found = stored !== null || (await resolveGitHubReference(reference).catch((): null => null))?.kind === 'pull';
+  if (!found) return showWebPage();
+  await window.bridge.hideInAppBrowser();
+  zoomReference({ kind: 'pull', repo: stored?.repo ?? repo, number: reference.number });
+}
+
+/**
  * Opens a link from rendered text. A ticket on a connected Jira site opens natively over the page;
  * anything else, including a ticket no connected account can read, stays a web page.
  */

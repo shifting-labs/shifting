@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import type { EventEmitter } from 'node:events';
-import { BrowserTabs, browserBounds, pageKey, registerBrowserTabIpc, turnOnPasskeys } from './browserTabs';
+import { BrowserTabs, browserBounds, pageKey, pullRequestLink, registerBrowserTabIpc, turnOnPasskeys } from './browserTabs';
 
 const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
@@ -1078,4 +1078,41 @@ it('fills the window with a page\'s full-screen video and leaves full screen wit
   view(0).webContents.emit('leave-html-full-screen');
   expect(fullScreen).toBe(false);
   expect(view(0).setBounds).toHaveBeenLastCalledWith(bounds);
+});
+
+it('knows github.com pull request pages, but not a link to one of their comments', () => {
+  expect(['https://github.com/o/r/pull/1', 'https://www.github.com/o/r/pull/12/files', 'https://github.com/o/r/pull/3/checks/', 'https://github.com/o/r/pull/4?w=1']
+    .map(pullRequestLink)).toEqual([true, true, true, true]);
+  expect(['https://github.com/o/r/pull/1#discussion_r5', 'http://github.com/o/r/pull/1', 'https://github.example.com/o/r/pull/1', 'https://github.com/o/r/pull/0',
+    'https://github.com/o/r/issues/1', 'https://github.com/o/r/pull/1/commits/abc'].map(pullRequestLink)).toEqual([false, false, false, false, false, false]);
+});
+
+it('sends pull request links to the app, unless a page was opened to show GitHub\'s own', async () => {
+  const pulls = () => sender.send.mock.calls.filter(([channel]) => channel === 'inapp:pull').map(([, link]) => link);
+  tabs.open('https://github.com/o/r/pull/1');
+  expect(tabs.getState().tabs).toHaveLength(0);
+  expect(pulls()).toEqual([{ url: 'https://github.com/o/r/pull/1', tabId: null }]);
+  const id = open('https://github.com/o/r');
+  const contents = view(0).webContents;
+  const click = { url: 'https://github.com/o/r/pull/2', preventDefault: vi.fn() };
+  contents.emit('will-navigate', click);
+  expect(click.preventDefault).toHaveBeenCalledOnce();
+  contents.emit('did-navigate-in-page', {}, 'https://github.com/o/r/pull/3', true);
+  expect(contents.navigationHistory.goBack).toHaveBeenCalledOnce();
+  await tabs.navigate(id, 'https://github.com/o/r/pull/4');
+  const request = contents.setWindowOpenHandler.mock.calls[0][0];
+  expect(request({ url: 'https://github.com/o/r/pull/5', disposition: 'foreground-tab' })).toEqual({ action: 'deny' });
+  expect(pulls().map(link => [link.url, link.tabId])).toEqual([
+    ['https://github.com/o/r/pull/1', null], ['https://github.com/o/r/pull/2', id], ['https://github.com/o/r/pull/3', id],
+    ['https://github.com/o/r/pull/4', id], ['https://github.com/o/r/pull/5', null],
+  ]);
+  expect(tabs.getState().tabs).toHaveLength(1);
+  tabs.open('https://github.com/o/r/pull/6', undefined, true);
+  const web = tabs.getState().activeTabId as string;
+  expect(tabs.getState().tabs.find(tab => tab.id === web)?.url).toBe('https://github.com/o/r/pull/6');
+  const onGitHub = { url: 'https://github.com/o/r/pull/7', preventDefault: vi.fn() };
+  view(1).webContents.emit('will-navigate', onGitHub);
+  expect(onGitHub.preventDefault).not.toHaveBeenCalled();
+  await tabs.navigate(id, 'https://github.com/o/r/pull/8', true);
+  expect(tabs.getState().tabs.find(tab => tab.id === id)?.url).toBe('https://github.com/o/r/pull/8');
 });

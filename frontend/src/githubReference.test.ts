@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cacheJiraLinks, openActivityLink, openWatchedGitHubLink, openGitHubReference, openWebLink, parseGitHubReference, pullRequestFromRoute, pullRequestRoute, resolveGitHubReference, ZOOM_REFERENCE } from './githubReference';
+import { cacheJiraLinks, openActivityLink, openPullRequestLink, openWatchedGitHubLink, openGitHubReference, openWebLink, parseGitHubReference, pullRequestFromRoute, pullRequestRoute, resolveGitHubReference, ZOOM_REFERENCE } from './githubReference';
 import { jiraTicketLink } from './jira/contracts';
 
 const issuePreview = {
@@ -325,5 +325,39 @@ describe('Jira ticket links', () => {
 
     expect(bridge.openInAppBrowser).toHaveBeenCalledWith(href);
     expect(zoomed(dispatchEvent)).toEqual([]);
+  });
+});
+
+describe('pull request links from web pages and other apps', () => {
+  const stub = (stored: unknown, detail: unknown) => {
+    const bridge = {
+      findStoredPullRequest: vi.fn(async () => stored),
+      fetchPullRequestDetailByRef: vi.fn(async () => { if (detail === null) throw new Error('Not found'); return detail; }),
+      fetchGitHubIssuePreview: vi.fn(async () => { throw new Error('Not found'); }),
+      hideInAppBrowser: vi.fn(async () => {}),
+    };
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal('window', { bridge, dispatchEvent, location: { hash: '#/home' } });
+    return { bridge, dispatchEvent, web: vi.fn(async () => {}) };
+  };
+
+  it('shows a stored pull request on Shifting\'s page without asking GitHub, also from its files tab', async () => {
+    const { bridge, dispatchEvent, web } = stub({ repo: 'Owner/Repo', number: 7 }, null);
+    await openPullRequestLink('https://github.com/owner/repo/pull/7/files?w=1', web);
+    expect(bridge.findStoredPullRequest).toHaveBeenCalledWith('owner/repo', 7);
+    expect(bridge.fetchPullRequestDetailByRef).not.toHaveBeenCalled();
+    expect(bridge.hideInAppBrowser).toHaveBeenCalledOnce();
+    expect(zoomed(dispatchEvent)).toEqual([{ kind: 'pull', repo: 'Owner/Repo', number: 7 }]);
+    expect(web).not.toHaveBeenCalled();
+  });
+
+  it('asks GitHub for one not stored, and shows GitHub\'s page when Shifting can\'t read it', async () => {
+    const found = stub(null, { repo: 'owner/repo', number: 8 });
+    await openPullRequestLink('https://github.com/owner/repo/pull/8', found.web);
+    expect(zoomed(found.dispatchEvent)).toEqual([{ kind: 'pull', repo: 'owner/repo', number: 8 }]);
+    const missing = stub(null, null);
+    await openPullRequestLink('https://github.com/private/repo/pull/9', missing.web);
+    expect(missing.web).toHaveBeenCalledOnce();
+    expect(missing.bridge.hideInAppBrowser).not.toHaveBeenCalled();
   });
 });

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { SuggestionList, suggest, type Suggestion } from './AddressSuggestions';
+import { pullShortcut, SuggestionList, suggest, type Suggestion } from './AddressSuggestions';
 import type { InAppBrowserTab, RecentWebPage } from './types';
 import { typedWebAddress } from './webAddress';
 
@@ -82,12 +82,20 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
       input.current?.blur();
       pages?.onSelect(item.tab.id);
     }
+    // A pull request opens on Shifting's page, which the browser hands to the app.
+    else if (item.kind === 'pull') {
+      setDraft(null);
+      input.current?.blur();
+      void window.bridge.openInAppBrowser(item.url).catch(cause => setError(cause instanceof Error ? cause.message : 'Unable to open this pull request.'));
+    }
     else void open(item.kind === 'visit' ? item.page.url : item.url);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (showing && active >= 0) return pick(items[active]);
+    const pull = pullShortcut(draft ?? '');
+    if (pull) return pick(pull);
     try { await open(typedWebAddress(draft ?? url)); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to open this web page.'); }
   }

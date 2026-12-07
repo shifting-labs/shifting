@@ -2485,7 +2485,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
 
   captureFocusBreakBackground: () => Promise<FocusBreakBackground[]>;
   /** Opens a link in the given space, else in the space Settings picks for links. */
-  openInAppBrowser: (url: string, spaceId?: string) => Promise<void>;
+  openInAppBrowser: (url: string, spaceId?: string, asWebPage?: boolean) => Promise<void>;
+  /** A github.com pull request link a page or another app opened; `tabId` is the page it was opened from. */
+  onInAppBrowserPull: (callback: (link: { url: string; tabId: string | null }) => void) => () => void;
   newInAppBrowserPage: (spaceId?: string) => Promise<void>;
   setInAppBrowserTabSpace: (id: string, spaceId: string) => Promise<void>;
   addBrowserSpace: (name: string) => Promise<void>;
@@ -2529,7 +2531,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   inAppGoBack: (id: string) => Promise<void>;
   inAppGoForward: (id: string) => Promise<void>;
   inAppReload: (id: string) => Promise<void>;
-  inAppNavigate: (id: string, url: string) => Promise<void>;
+  /** `asWebPage` shows GitHub's own page for a pull request link instead of Shifting's. */
+  inAppNavigate: (id: string, url: string, asWebPage?: boolean) => Promise<void>;
   inAppPopOut: (id: string) => Promise<void>;
 
   controlWindow: (action: 'close' | 'minimize' | 'zoom') => Promise<void>;

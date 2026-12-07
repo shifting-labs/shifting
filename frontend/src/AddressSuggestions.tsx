@@ -11,24 +11,36 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Search } from 'lucide-react';
+import { GitPullRequest, Search } from 'lucide-react';
 import { PageIcon } from './BrowserRail';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import type { InAppBrowserTab, RecentWebPage } from './types';
 import { typedWebAddress } from './webAddress';
 
 export type Suggestion =
+  | { kind: 'pull'; repo: string; number: number; url: string }
   | { kind: 'page'; tab: InAppBrowserTab }
   | { kind: 'visit'; page: RecentWebPage }
   | { kind: 'go'; url: string; search: boolean };
 
 const OPEN_PAGES = 4;
+const PULL_SHORTCUT = /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/;
+
+/** `owner/repo#123`: a github.com pull request, shown on Shifting's own page. */
+export function pullShortcut(text: string): Extract<Suggestion, { kind: 'pull' }> | null {
+  const match = PULL_SHORTCUT.exec(text.trim());
+  if (!match) return null;
+  const repo = `${match[1]}/${match[2]}`;
+  return { kind: 'pull', repo, number: Number(match[3]), url: `https://github.com/${repo}/pull/${match[3]}` };
+}
 const VISITS = 5;
 
 /** What the address bar offers for typed text: open pages first, then history, then the search or address itself. */
 export function suggest(text: string, tabs: InAppBrowserTab[], history: RecentWebPage[], currentId: string): Suggestion[] {
   const words = text.trim().toLowerCase();
   if (!words) return [];
+  const pull = pullShortcut(text);
+  if (pull) return [pull, { kind: 'go', url: `https://www.google.com/search?q=${encodeURIComponent(text.trim())}`, search: true }];
   const matches = (title: string, url: string) => `${title} ${url}`.toLowerCase().includes(words);
   const pages = tabs.filter(tab => tab.id !== currentId && tab.url && matches(tab.name ?? tab.title, tab.url)).slice(0, OPEN_PAGES);
   const seen = new Set(pages.map(tab => tab.url));
@@ -64,8 +76,10 @@ export function SuggestionList({ id, items, active, text, onPick }: {
   const firstVisit = items.findIndex(item => item.kind === 'visit');
   return <div className="address-suggest" id={id} role="listbox" aria-label="Suggestions">
     {items.map((item, index) => {
-      const heading = index === 0 && item.kind === 'page' ? 'Open pages' : index === firstVisit ? 'History' : null;
-      const [icon, title, sub, note] = item.kind === 'page'
+      const heading = index === 0 && item.kind === 'pull' ? 'Pull request' : index === 0 && item.kind === 'page' ? 'Open pages' : index === firstVisit ? 'History' : null;
+      const [icon, title, sub, note] = item.kind === 'pull'
+        ? [<GitPullRequest key="icon" size={14} />, `#${item.number} in ${item.repo}`, 'Opens in Shifting', 'Open ↵']
+        : item.kind === 'page'
         ? [<PageIcon key="icon" tab={item.tab} />, item.tab.name ?? (item.tab.title || item.tab.url), item.tab.url, 'Go to page']
         : item.kind === 'visit'
           ? [<PageIcon key="icon" tab={item.page} />, item.page.title || item.page.url, item.page.url, relativeTime(item.page.visitedAt, { suffix: true })]

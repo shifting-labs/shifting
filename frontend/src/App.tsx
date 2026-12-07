@@ -30,7 +30,7 @@ import { GITHUB_ACCOUNT_CHANGED } from './teams/useTeams';
 import { reloadHandled } from './home/attention';
 import { loadPinned } from './home/pinned';
 import { openArtifact } from './artifacts/ArtifactsPage';
-import { pullRequestFromRoute, pullRequestRoute, zoomReference, ZOOM_REFERENCE, type ZoomedReference } from './githubReference';
+import { openPullRequestLink, pullRequestFromRoute, pullRequestRoute, zoomReference, ZOOM_REFERENCE, type ZoomedReference } from './githubReference';
 import InAppBrowser from './InAppBrowser';
 import LogoLoading from './LogoLoading';
 import { navigationShortcutDirection, type NavigationMode } from './navigationHistory';
@@ -181,6 +181,9 @@ function AppContent() {
     setBrowserError(null);
     void action.catch(cause => setBrowserError(cause instanceof Error ? cause.message : 'Unable to update web pages.'));
   }, []);
+  // A pull request link from a page or another app opens Shifting's pull request page when it can.
+  useEffect(() => window.bridge.onInAppBrowserPull(({ url, tabId }) => browserAction(openPullRequestLink(url,
+    () => tabId === null ? window.bridge.openInAppBrowser(url, undefined, true) : window.bridge.inAppNavigate(tabId, url, true)))), [browserAction]);
   const backToApp = useCallback(() => {
     browserAction(window.bridge.hideInAppBrowser());
   }, [browserAction]);

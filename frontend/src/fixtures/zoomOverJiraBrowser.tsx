@@ -71,6 +71,7 @@ function installBridge(overrides: Partial<Bridge> = {}) {
     listHostingAccounts: async () => [],
     hasPat: async () => true,
     getInAppBrowserState: async () => browser,
+    onInAppBrowserPull: () => () => {},
     onInAppBrowserState: (listener: (state: InAppBrowserState) => void) => { showBrowser = listener; return () => {}; },
     onAssistantToggle: (listener: () => void) => { toggleAssistant = listener; return () => { toggleAssistant = () => {}; }; },
     openInAppBrowser: async (url: string) => {

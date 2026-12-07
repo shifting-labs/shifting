@@ -130,6 +130,7 @@ async function navigationScenario() {
     listHostingAccounts: async () => [],
     hasPat: async () => true,
     getInAppBrowserState: async () => ({ tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null }),
+    onInAppBrowserPull: () => () => {},
     onInAppBrowserState: () => () => {},
     getFullScreen: async () => false,
     onFullScreenChange: () => () => {},

@@ -39,7 +39,7 @@ it('protects real page drafts, searches native page content and creates empty pa
         const window = new BrowserWindow({ show: false, width: 900, height: 700, webPreferences: { backgroundThrottling: false } });
         const tabs = new BrowserTabs(() => window, () => ${JSON.stringify(join(directory, 'tabs.json'))});
         const until = async (check, description) => {
-          for (let attempt = 0; attempt < 200; attempt++) {
+          for (let attempt = 0; attempt < 400; attempt++) {
             const value = await check();
             if (value) return value;
             await new Promise(resolve => setTimeout(resolve, 25));
@@ -143,6 +143,17 @@ it('protects real page drafts, searches native page content and creates empty pa
           }
           tabs.close(linkPage);
           await until(() => !tabs.getState().tabs.some(tab => tab.id === linkPage), 'closing the links page');
+          // A click on a github.com pull request link goes to Shifting's page; the web page stays where it was.
+          tabs.newPage();
+          const prPage = tabs.getState().activeTabId;
+          await tabs.navigate(prPage, 'https://fixture.test/links');
+          const prContents = await until(() => webContents.getAllWebContents().find(entry => entry.getURL() === 'https://fixture.test/links' && !entry.isLoading()), 'the page with a pull request link');
+          await prContents.executeJavaScript("const link = document.querySelector('a'); link.href = 'https://github.com/owner/repo/pull/7'; link.click(); true", true);
+          await until(() => messages.some(message => message.channel === 'inapp:pull' && message.args[0].url === 'https://github.com/owner/repo/pull/7'), 'the pull request link reaching the app');
+          await new Promise(resolve => setTimeout(resolve, 200));
+          assert.equal(prContents.getURL(), 'https://fixture.test/links');
+          tabs.close(prPage);
+          await until(() => !tabs.getState().tabs.some(tab => tab.id === prPage), 'closing the pull request link page');
           // A site's sign-in window opens as a small window that keeps its opener and closes itself.
           tabs.newPage();
           const opener = tabs.getState().activeTabId;

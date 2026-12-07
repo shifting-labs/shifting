@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest';
-import { suggest } from './AddressSuggestions';
+import { pullShortcut, suggest } from './AddressSuggestions';
 import type { InAppBrowserTab, RecentWebPage } from './types';
 
 const tab = (id: string, url: string, title: string): InAppBrowserTab => ({
@@ -33,4 +33,10 @@ it('offers matching open pages, then history it has not shown, then the search o
   expect(suggest('INBOX', tabs, [], 'here').map(item => item.kind)).toEqual(['page', 'go']);
   expect(suggest('example.com/x', [], [], 'here')).toEqual([{ kind: 'go', url: 'https://example.com/x', search: false }]);
   expect(suggest('ftp://example.com', [], [], 'here')).toEqual([]);
+});
+
+it('reads owner/repo#123 as a github.com pull request, offered before a search', () => {
+  expect(pullShortcut(' owner/repo.js#4182 ')).toEqual({ kind: 'pull', repo: 'owner/repo.js', number: 4182, url: 'https://github.com/owner/repo.js/pull/4182' });
+  expect([pullShortcut('owner/repo#0'), pullShortcut('owner#12'), pullShortcut('owner/repo/x#1')]).toEqual([null, null, null]);
+  expect(suggest('owner/repo#7', [], [], 'here').map(item => item.kind)).toEqual(['pull', 'go']);
 });

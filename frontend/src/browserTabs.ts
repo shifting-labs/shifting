@@ -28,7 +28,22 @@ type Tab = {
   reopen?: ClosedPage | null;
   /** A video or other element of the page is full screen, so the page fills the window. */
   fullScreen?: boolean;
+  /** Opened to show GitHub's own page, so its pull request links stay web pages. */
+  githubWeb?: boolean;
 };
+
+/**
+ * A github.com pull request page, also on its files, commits or checks tab, which Shifting shows itself. A link to a
+ * comment (with a #fragment) stays a web page.
+ */
+export function pullRequestLink(url: string): boolean {
+  try {
+    const { protocol, hostname, pathname, hash } = new URL(url);
+    return protocol === 'https:' && ['github.com', 'www.github.com'].includes(hostname.toLowerCase()) && !hash
+      && /^\/[^/]+\/[^/]+\/pull\/[1-9]\d*(?:\/(?:files|commits|checks))?\/?$/.test(pathname);
+  }
+  catch { return false; }
+}
 
 /** What a key does to the page in front; see the Keyboard shortcuts page. */
 export type PageKey = 'find' | 'address' | 'new' | 'close' | 'reload' | 'hard-reload' | 'back' | 'forward' | 'next' | 'previous'
@@ -282,14 +297,27 @@ export class BrowserTabs {
     this.select(id);
   }
 
-  /** Opens a link in the given space, else in the one Settings picks for links, else in the last space used. */
-  open(address: unknown, space?: unknown): void {
+  /**
+   * Opens a link in the given space, else in the one Settings picks for links, else in the last space used. A pull
+   * request link goes to Shifting's own page unless `web` asks for GitHub's.
+   */
+  open(address: unknown, space?: unknown, web?: unknown): void {
     const url = normalizeWebAddress(address);
+    if (web !== true && pullRequestLink(url)) return this.sendPull(url, null);
     this.restore();
     const spaceId = this.space(space, this.spaces.linksSpace());
     const existing = [...this.tabs.values()].find(tab => tab.state.url === url && tab.state.spaceId === spaceId);
-    if (existing) return this.select(existing.state.id);
-    this.addTab(url, false, spaceId);
+    if (existing) {
+      if (web === true) existing.githubWeb = true;
+      return this.select(existing.state.id);
+    }
+    this.addTab(url, false, spaceId, web === true);
+  }
+
+  /** The app decides whether it can show the pull request; if not, it opens the link again as a web page. */
+  private sendPull(url: string, tabId: string | null): void {
+    const window = this.window();
+    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('inapp:pull', { url, tabId });
   }
 
   newPage(space?: unknown): void {
@@ -516,9 +544,11 @@ export class BrowserTabs {
     for (const view of views) if (view && !view.webContents.isDestroyed()) view.webContents.close();
   }
 
-  async navigate(id: string, address: unknown): Promise<void> {
+  async navigate(id: string, address: unknown, web?: unknown): Promise<void> {
     const url = normalizeWebAddress(address);
     const tab = this.requireTab(id);
+    if (web === true) tab.githubWeb = true;
+    else if (!tab.githubWeb && pullRequestLink(url)) return this.sendPull(url, id);
     if (!tab.view || tab.view.webContents.isDestroyed()) this.createView(tab);
     await this.load(tab, url);
   }
@@ -630,9 +660,10 @@ export class BrowserTabs {
     tab.view.webContents.reload();
   }
 
-  private addTab(url: string, background: boolean, spaceId: string): void {
+  private addTab(url: string, background: boolean, spaceId: string, githubWeb = false): void {
     const id = randomUUID();
     const tab = this.tab({ id, url, title: url ? '' : 'New page', name: null, favicon: null, pinned: false, spaceId });
+    tab.githubWeb = githubWeb;
     this.tabs.set(id, tab);
     if (url) this.saveQuietly();
     if (background) {
@@ -783,6 +814,18 @@ export class BrowserTabs {
     };
     contents.on('did-navigate', committed);
     contents.on('did-navigate-in-page', committed);
+    // A pull request link on a page goes to Shifting's page instead of GitHub's.
+    contents.on('will-navigate', event => {
+      if (!current() || tab.githubWeb || !pullRequestLink(event.url)) return;
+      event.preventDefault();
+      this.sendPull(event.url, tab.state.id);
+    });
+    // GitHub moves between its pages without loading one, so that move is caught after it happens and undone.
+    contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+      if (!current() || !isMainFrame || tab.githubWeb || !pullRequestLink(url)) return;
+      this.sendPull(url, tab.state.id);
+      if (contents.navigationHistory.canGoBack()) contents.navigationHistory.goBack();
+    });
     contents.on('did-start-loading', update);
     contents.on('did-stop-loading', update);
     contents.on('page-title-updated', update);
@@ -874,8 +917,9 @@ export class BrowserTabs {
       if (!current()) return { action: 'deny' };
       try { url = normalizeWebAddress(url); }
       catch { return { action: 'deny' }; }
+      if (!tab.githubWeb && pullRequestLink(url)) this.sendPull(url, null);
       // Chromium supplies tab dispositions for modified clicks and target="_blank".
-      if (disposition === 'background-tab' || disposition === 'foreground-tab') this.addTab(url, disposition === 'background-tab', tab.state.spaceId);
+      else if (disposition === 'background-tab' || disposition === 'foreground-tab') this.addTab(url, disposition === 'background-tab', tab.state.spaceId);
       // A window.open with a size, such as "Sign in with Google", is a small window that keeps its opener and closes itself.
       else if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: this.popupOptions() };
       else void this.navigate(tab.state.id, url).catch(() => {});
@@ -943,7 +987,7 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:zoom', (event, id: string, direction: unknown) => { trusted(event); tabs.setZoom(id, direction); });
   ipcMain.handle('inapp:zoom:default', event => { trusted(event); return tabs.defaultZoom(); });
   ipcMain.handle('inapp:zoom:default:set', (event, level: unknown) => { trusted(event); tabs.setDefaultZoom(level); });
-  ipcMain.handle('inapp:open', (event, url: unknown, space: unknown) => { trusted(event); tabs.open(url, space); });
+  ipcMain.handle('inapp:open', (event, url: unknown, space: unknown, web: unknown) => { trusted(event); tabs.open(url, space, web); });
   ipcMain.handle('inapp:new', (event, space: unknown) => { trusted(event); tabs.newPage(space); });
   ipcMain.handle('inapp:space', (event, id: string, space: unknown) => { trusted(event); tabs.setTabSpace(id, space); });
   ipcMain.handle('inapp:spaces:add', (event, name: unknown) => { trusted(event); tabs.addSpace(name); });
@@ -965,5 +1009,5 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:forward', (event, id: string) => { trusted(event); tabs.forward(id); });
   ipcMain.handle('inapp:reload', (event, id: string) => { trusted(event); tabs.reload(id); });
   ipcMain.handle('inapp:stop', (event, id: string) => { trusted(event); tabs.stop(id); });
-  ipcMain.handle('inapp:navigate', (event, id: string, url: unknown) => { trusted(event); return tabs.navigate(id, url); });
+  ipcMain.handle('inapp:navigate', (event, id: string, url: unknown, web: unknown) => { trusted(event); return tabs.navigate(id, url, web); });
 }

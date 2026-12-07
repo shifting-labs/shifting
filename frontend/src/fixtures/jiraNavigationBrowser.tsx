@@ -60,6 +60,7 @@ export async function run(): Promise<{ name: string }[]> {
     hasPat: () => startup,
     onAppNavigation: callback => { navigate = callback; return () => { navigate = () => {}; }; },
     getInAppBrowserState: async () => browser,
+    onInAppBrowserPull: () => () => {},
     onInAppBrowserState: callback => { browserChanged = callback; return () => { browserChanged = () => {}; }; },
     hideInAppBrowser: async () => {
       browserHidden++;

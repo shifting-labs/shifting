@@ -1060,6 +1060,12 @@ small window, such as **Sign in with Google**, that window closes by itself
 when you're done. The page menu's **Open in another browser** lists the
 browsers on your Mac.
 
+A link to a pull request on github.com, from a page, another app or the
+address bar, opens Shifting's own pull request page instead of GitHub's, as
+long as Shifting can read it. Type `owner/repo#123` in the address bar to open
+that pull request the same way. **Open on GitHub** in Shifting still shows
+GitHub's page, and a link to a single comment stays on GitHub.
+
 <a id="models"></a>
 
 ## Choose your model
