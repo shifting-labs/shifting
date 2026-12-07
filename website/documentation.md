@@ -1659,40 +1659,42 @@ and keeps the full break time.
 
 Install Shifting on your iPhone from the
 [App Store](https://apps.apple.com/app/id6834653549). Sign in to the same iCloud
-account on every device. To look around first, open **Settings → Explore with sample
-data**.
+account on every device. To look around first, open **Settings → Explore with
+sample data**.
 
 ### Pair each Mac
 
 1. On the Mac, open **Settings → Personal → iPhone access**. Give it a
    recognizable **Mac name**, then turn on **Allow iPhone access**. You can
    rename it later; paired iPhones show the new name after their next refresh.
-2. Choose **Create code** to display a six-digit code.
+2. Under **Pair an iPhone**, choose **Create code** to display a six-digit code.
 3. On iPhone, open **Settings → Pair a Mac** and type the six digits on the
-   keypad. If several Macs show codes, pick the one you are pairing.
-4. On the Mac, choose **Approve iPhone**. Its work appears on the phone after
-   sync. iOS shares most phones' names only as "iPhone", so to tell phones
-   apart, click the name under **Paired iPhones** and type another; it stays
-   on this Mac.
+   keypad. If several Macs show codes, pick the one you are pairing. The phone
+   shows **Pairing…** until the Mac approves.
+4. On the Mac, choose **Approve iPhone** in the prompt that appears. Its work
+   appears on the phone after sync. iOS shares most phones' names only as
+   "iPhone", so to tell phones apart, click the name under **Paired iPhones**
+   and type another; it stays on this Mac.
 
 Codes expire after five minutes; create another if needed. Repeat these steps
 on each Mac. Keep each Mac awake with Shifting running to receive requests and
-send updates. A Mac shows **Online** in **Settings** only while it has been in
-touch in the last few minutes.
+send updates.
+
+After the first pairing, choose **Continue** on **Faster on the same Wi-Fi** and allow
+Local Network when iOS asks. On the Mac's Wi-Fi, taps reach it right away;
+elsewhere they go through iCloud and take a few seconds. **Settings** shows how
+the phone reaches each Mac, such as **Wi-Fi link** or **iCloud**; tap a Mac to
+see what to fix.
 
 Allow notifications when the phone asks. On a locked phone a notification names
 only the Mac and the kind, such as **Travel Mac · Approval**; on an unlocked
-phone it also says what happened. Press and hold it to see the command and the
-facts behind it, and to answer with the recommended option. Tap it to open
-Home at its card. **Settings → Notifications** chooses **Decisions**,
-**Results**, and **Stopped tasks**. A result notifies only when it would reach
-you on the Mac: delivered work, or a finish the Assistant found needs you. An
-approval or question that was answered elsewhere, or that ran out of time,
-leaves the phone's notifications when you next open the app, or when another
-alert arrives on an unlocked phone. So does a result you opened or cleared on
-the Mac, or dismissed on the phone's Home, and a stopped task that started
-again. Results and stopped tasks also leave after a day. If notifications are
-off, **Assistant** and **Settings** show **Turn on**.
+phone it also says what happened. Press and hold it to see the facts and answer
+with the recommended option, or tap it to open Home at its card. **Settings →
+Notifications** chooses **Decisions**, **Results**, and **Stopped tasks**. A
+result notifies only when it would reach you on the Mac. Alerts answered or
+handled elsewhere, or out of time, leave on their own; results and stopped
+tasks also leave after a day. If notifications are off, **Assistant** and
+**Settings** show **Turn on**.
 
 ### Sign in to GitHub or GitLab
 
@@ -1702,49 +1704,56 @@ Travel Mac's sign-in**, named for a paired Mac, to have that Mac send its
 sign-in, encrypted for this phone. Or paste a personal access token, change the
 server if needed, and tap **Sign in**: a GitHub token needs `repo` and
 `read:org`, a GitLab token `api` and `read_user`. Sign in as the account your
-Mac uses. The sign-in stays in the phone's Keychain.
+Mac uses; **Work** lists a Mac's repositories only for that account. The
+sign-in stays in the phone's Keychain. A pull request or issue link opens in
+the app when a Mac lists its repository or you signed in to its host.
 
 ### Work from your phone
 
-**Assistant**, **Work**, and **Settings** sit at the top of each page. Work stays
-on the Mac it came from; the Mac filter in **Work** narrows what you see.
+The round button at the bottom left of each page switches between
+**Assistant**, **Work**, and **Settings**. A dot on it means a task is running
+or a request is on its way to a Mac.
 
-- **Assistant:** type to the Assistant, or press and hold the message to talk;
-  **+** starts a task, attaches an issue or pull request, or picks another Mac.
-  Home shows **Decide**, **Today**, and **Finished**, as on the Mac, with your
-  tasks under them. Each card says what happened, the facts that matter, and
-  two or three options, the recommended one first; tap one to act. An answer
-  waits five seconds with **Undo** before it goes to its Mac, and while that
-  Mac sleeps, **Cancel** takes it back. Swipe a card sideways to dismiss it, or
-  a pick to set it aside until tomorrow. **Chats** at the top left opens
-  earlier conversations.
+- **Assistant:** Home shows **Decide**, **Today**, and **Finished**, as on the
+  Mac, with your tasks under them. Cards from all your Macs appear together,
+  each naming its Mac. A card says what happened, the facts that matter, and
+  its options, the best one marked **Recommended**; tap one to act. An answer
+  waits five seconds with **Undo** before it goes; while its Mac sleeps,
+  **Cancel** takes it back, and one that fails offers **Retry**. Swipe a card
+  sideways to dismiss it, or a pick to set it aside until tomorrow; questions
+  and approvals need an answer. Type at the bottom to ask the Assistant, or
+  press and hold the message to talk; **+** starts a task, attaches an issue or
+  pull request, or picks another Mac. **Chats** at the top left opens earlier
+  conversations.
 - **Work:** **Pull requests**, **Issues**, and **Tasks** open their lists;
   a repository opens its pull requests; **Recent** shows what you opened on
-  this phone. **New task** picks a Mac, a repository, and a prompt. Tasks are
-  grouped as **Needs you**, **Running**, **Open**, and **Done today**; Open
-  holds the Mac's older open tasks, 20 more at a time, and search asks the Mac
-  about every one of them.
+  this phone. The top-right button shows work from **All Macs** or one, and
+  **+** at the bottom starts a **New task**. Tasks are grouped as **Needs you**,
+  **Running**, **Open**, and **Done today**; **Open** loads older tasks 20 at a
+  time, and search covers all of them.
 - **Pull requests:** switch between **Review requested**, **Yours**, **All**,
   and **Recent**, and filter by state, repository, or Circle. A pull request
-  shows its conversation, checks, and files. **Review** sends your review as a
-  comment, an approval, or, on GitHub, a request for changes. **…** holds
-  **Merge**, **Update branch**, **Close**, and **Copy link**. These go straight
-  to GitHub or GitLab after you confirm, and only for the version you see;
-  GitHub merges by rebase where the repository allows it. A queued merge or
-  automatic merge is not merged yet. **AI review** asks the Mac for a private
-  review of all commits or a range you pick.
+  shows its **Conversation**, **Checks**, and **Files**. **Review** sends your
+  review as a comment, an approval, or, on GitHub, a request for changes. **…**
+  holds **Merge**, **Update branch**, **Close**, and ways to share the link.
+  These go straight to GitHub or GitLab after you confirm, and only for the
+  version you see; GitHub merges by rebase. A queued merge or automatic merge
+  is not merged yet. **AI review** asks the Mac for a private review of all
+  commits or a range you pick.
 - **Issues and tasks:** an issue's **Start task** starts it on its Mac; edit
   or say its first message first. A task shows its decision or result; guide
   it while it runs, follow up after, or stop it.
 - **Voice:** press and hold **Hold to talk**, or a message field, and speak;
   release, and the words send after 3 seconds unless you tap **✕**, **Edit**,
   or **Send**. Slide away before releasing to cancel. **Settings → Voice** sets
-  3 or 5 seconds or **Review before sending**, and **Read replies aloud**;
-  **Read aloud** in a reply's menu reads it on request.
+  3 or 5 seconds or **Review before sending**, and **Read replies aloud**.
 
+**Settings → Usage** shows each Mac's plan limits and the tokens your tasks
+used. **Settings → Appearance** picks **Automatic**, **Light**, or **Dark**.
 **Settings → Requests** shows each request from this phone and whether it is
-waiting, delivered, or done. **Settings → Recent history** keeps Recent for 7,
-30, or 90 days, or clears it. Full task history and tool logs remain on the Mac.
+waiting, delivered, working, or done. **Settings → Recent history** keeps
+Recent for 7, 30, or 90 days, or clears it. Full task history and tool logs
+remain on the Mac.
 
 To remove access, open that Mac's **iPhone access** settings and choose
 **Remove** beside the phone. **Forget on this iPhone**, on the Mac's page in

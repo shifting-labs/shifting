@@ -45,7 +45,8 @@ what finished work gained.
 
 Decide, follow your agents, and check pull requests away from your desk. The
 iPhone app pairs with your Mac over Wi-Fi and iCloud.
-[Download it on the App Store](https://apps.apple.com/app/id6834653549).
+[Download it on the App Store](https://apps.apple.com/app/id6834653549) and
+read [the iPhone guide](https://shifting-labs.github.io/shifting/guide-iphone.html).
 
 <p align="center">
   <img src="website/dist/assets/app-iphone.webp" width="300" alt="Shifting on iPhone: a decision with Undo, Today, a pull request and its checks, and an Assistant chat">
