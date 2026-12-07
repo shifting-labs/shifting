@@ -973,7 +973,7 @@ function AppContent() {
         }}
         onNewTask={() => openTaskComposer(taskSwitcher.workspaceId)} onDismiss={() => setTaskSwitcher(null)} />}
       </div>
-      {browserTab && <InAppBrowser tab={browserTab} spaces={browser.spaces} fullScreen={fullScreen} railExpanded={railExpanded}
+      {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} fullScreen={fullScreen} railExpanded={railExpanded}
         error={browserError} onError={setBrowserError} onBack={backToApp} />}
       <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} raised={onHome && dockRaised} beneath={onHome && layers.length > 0 && !dockRaised} chatEnabled={assistantAvailable} notices={notices}
         request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => { if (onHome) setDockOpen(false); else setAssistantOpen(false); }}

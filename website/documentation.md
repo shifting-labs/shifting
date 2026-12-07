@@ -999,7 +999,11 @@ card to keep it open; **Escape** closes it.
 ## Browse web pages
 
 Choose **New page** in the Web pages column and enter an address, or type
-words to search Google. Your open pages come back after a restart. **Pin** keeps
+words to search Google. While you type, the address bar suggests your open
+pages, then pages from your history, then the search itself; use the arrow keys
+and **Return** to pick one. A thin line under the toolbar shows a page loading,
+and **Reload** becomes **Stop** until it finishes. Your open pages come back
+after a restart. **Pin** keeps
 a page at the top of the column, where closing it only hides it. Drag a page to
 move it, or into the pinned group to pin it; **⌥↑** and **⌥↓** move it too.
 **⇧⌘T** brings back the last page you closed, with its back history. A page

@@ -27,6 +27,8 @@ import { useFocusBreakSurface } from './focus/background';
 
 type Props = {
   tab: InAppBrowserTab;
+  /** Every page, for the address bar's suggestions. */
+  tabs: InAppBrowserTab[];
   spaces: BrowserSpace[];
   fullScreen: boolean;
   railExpanded: boolean;
@@ -54,7 +56,7 @@ function coveredByModal(slot: HTMLElement | null): boolean {
     .some(dialog => !dialog.contains(slot) && !browser?.contains(dialog) && dialog.checkVisibility());
 }
 
-export default function InAppBrowser({ tab, spaces, fullScreen, railExpanded, error, onError, onBack }: Props) {
+export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpanded, error, onError, onBack }: Props) {
   // One space needs no mark; with more, the page's own sign-ins are worth knowing.
   const space = spaces.length > 1 ? spaces.find(other => other.id === tab.spaceId) : undefined;
   useFocusBreakSurface(JSON.stringify([tab.id, tab.url, tab.loading]));
@@ -75,13 +77,19 @@ export default function InAppBrowser({ tab, spaces, fullScreen, railExpanded, er
     onError(null);
     void action.catch(cause => onError(cause instanceof Error ? cause.message : 'Unable to update this page.'));
   }, [onError]);
-  const closeMenu = useCallback(() => { setMenu(false); setFrozen(null); }, []);
-  const openMenu = async () => {
-    const picture = await window.bridge.captureInAppPage(tabId).catch((): null => null);
-    setFrozen(picture ?? '');
-    setMenu(true);
-  };
+  const [suggesting, setSuggesting] = useState(false);
+  const closeMenu = useCallback(() => setMenu(false), []);
   useEffect(closeMenu, [tabId, closeMenu]);
+  const covered = menu || suggesting;
+  useEffect(() => {
+    if (!covered) {
+      setFrozen(null);
+      return;
+    }
+    let current = true;
+    void window.bridge.captureInAppPage(tabId).catch((): null => null).then(picture => { if (current) setFrozen(picture ?? ''); });
+    return () => { current = false; };
+  }, [covered, tabId]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -163,14 +171,18 @@ export default function InAppBrowser({ tab, spaces, fullScreen, railExpanded, er
             disabled={!tab.canGoBack} title="Back" aria-label="Back"><ArrowLeft size={16} /></button>
           <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.inAppGoForward(tab.id))}
             disabled={!tab.canGoForward} title="Forward" aria-label="Forward"><ArrowRight size={16} /></button>
-          <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.inAppReload(tab.id))}
-            disabled={!tab.url} title="Reload" aria-label="Reload"><RotateCw size={16} /></button>
+          {tab.loading
+            ? <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.inAppStop(tab.id))}
+              title="Stop loading" aria-label="Stop loading"><X size={16} /></button>
+            : <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.inAppReload(tab.id))}
+              disabled={!tab.url} title="Reload (⌘R)" aria-label="Reload"><RotateCw size={16} /></button>}
         </div>
         {space && <span className="inapp-browser__space" title={`This page uses the sign-ins of the ${space.name} space`}>
           <SpaceTile space={space} spaces={spaces} />{space.name}
         </span>}
         <WebAddressForm key={tab.id} url={tab.url} autoFocus={!tab.url && !tab.history} placeholder={tab.history ? 'History' : undefined}
-          onNavigate={url => window.bridge.inAppNavigate(tab.id, url)}>
+          onNavigate={url => window.bridge.inAppNavigate(tab.id, url)} onSuggesting={setSuggesting}
+          pages={{ tabs, currentId: tab.id, onSelect: id => run(window.bridge.selectInAppBrowserTab(id)) }}>
           {tab.url && tab.zoom !== 1 && <button type="button" className="web-address__zoom" title={`Zoom ${zoomLabel(tab.zoom)}. Click to reset.`}
             aria-label={`Zoom ${zoomLabel(tab.zoom)}, reset`} onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'reset'))}>{zoomLabel(tab.zoom)}</button>}
           {tab.url && <CopyLink url={tab.url} />}
@@ -184,7 +196,7 @@ export default function InAppBrowser({ tab, spaces, fullScreen, railExpanded, er
         </button>
         <span className="inapp-browser__menu">
           <button type="button" className={`inapp-browser__nav-btn${menu ? ' is-open' : ''}`} aria-label="Page menu" aria-haspopup="menu" aria-expanded={menu}
-            title="Page menu" onClick={() => { if (menu) closeMenu(); else void openMenu(); }}><Ellipsis size={16} /></button>
+            title="Page menu" onClick={() => setMenu(open => !open)}><Ellipsis size={16} /></button>
           {menu && <PageMenu tab={tab} spaces={spaces} run={run} onClose={closeMenu} onFind={() => setFindRequest(count => count + 1)}
             onSettings={() => { onBack(); window.location.hash = '#/settings/personal/browser'; }} />}
         </span>
@@ -195,6 +207,7 @@ export default function InAppBrowser({ tab, spaces, fullScreen, railExpanded, er
         <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.closeInAppBrowserTab(tab.id))}
           title={tab.pinned ? 'Minimize page and keep pin' : 'Close page'} aria-label={tab.pinned ? 'Minimize page' : 'Close page'}><X size={16} /></button>
       </div>
+      {tab.loading && <span className="inapp-browser__progress" aria-hidden="true" />}
       <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} openRequest={findRequest} />
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
       <div className="inapp-browser__slot" ref={slotRef}>

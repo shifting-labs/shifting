@@ -514,6 +514,11 @@ export class BrowserTabs {
     if (contents && !contents.isDestroyed()) contents.stopFindInPage('clearSelection');
   }
 
+  stop(id: string): void {
+    const contents = this.requireTab(id).view?.webContents;
+    if (contents && !contents.isDestroyed()) contents.stop();
+  }
+
   reload(id: string): void {
     const tab = this.requireTab(id);
     if (!tab.state.url) return;
@@ -820,5 +825,6 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:back', (event, id: string) => { trusted(event); tabs.back(id); });
   ipcMain.handle('inapp:forward', (event, id: string) => { trusted(event); tabs.forward(id); });
   ipcMain.handle('inapp:reload', (event, id: string) => { trusted(event); tabs.reload(id); });
+  ipcMain.handle('inapp:stop', (event, id: string) => { trusted(event); tabs.stop(id); });
   ipcMain.handle('inapp:navigate', (event, id: string, url: unknown) => { trusted(event); return tabs.navigate(id, url); });
 }

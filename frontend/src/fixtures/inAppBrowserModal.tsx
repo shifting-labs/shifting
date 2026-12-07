@@ -52,7 +52,7 @@ function mount() {
       pinned: false, name: null, favicon: null, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1,
     };
     flushSync(() => view.root.render(<>
-      <InAppBrowser tab={tab} spaces={[{ id: 'default', name: 'Work' }]} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack} />
+      <InAppBrowser tab={tab} tabs={[]} spaces={[{ id: 'default', name: 'Work' }]} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack} />
       {breakShown && <FocusBreakScreen companion="chubby-cat" remainingSeconds={60} durationSeconds={60} exiting={false} onLocked={() => {}} onExited={() => {}} onDismiss={() => { breakShown = false; render(currentTab); }} />}
     </>));
   };

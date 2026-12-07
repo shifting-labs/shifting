@@ -290,6 +290,7 @@ const bridge: Bridge = {
   openInAppHistory: invoke('inapp:history'),
   captureInAppPage: invoke('inapp:capture'),
   printInAppPage: invoke('inapp:print'),
+  inAppStop: invoke('inapp:stop'),
   zoomInAppPage: invoke('inapp:zoom'),
   getDefaultPageZoom: invoke('inapp:zoom:default'),
   setDefaultPageZoom: invoke('inapp:zoom:default:set'),

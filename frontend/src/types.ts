@@ -2501,6 +2501,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** A picture of the page to show while a panel covers it; null when the page draws nothing. */
   captureInAppPage: (id: string) => Promise<string | null>;
   printInAppPage: (id: string) => Promise<void>;
+  inAppStop: (id: string) => Promise<void>;
   zoomInAppPage: (id: string, direction: 'in' | 'out' | 'reset') => Promise<void>;
   getDefaultPageZoom: () => Promise<number>;
   setDefaultPageZoom: (level: number) => Promise<void>;

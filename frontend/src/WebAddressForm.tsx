@@ -12,6 +12,8 @@
  * limitations under the License.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { SuggestionList, suggest, type Suggestion } from './AddressSuggestions';
+import type { InAppBrowserTab, RecentWebPage } from './types';
 import { typedWebAddress } from './webAddress';
 
 type Props = {
@@ -19,28 +21,47 @@ type Props = {
   autoFocus?: boolean;
   placeholder?: string;
   onNavigate: (url: string) => Promise<void>;
+  /** Offers open pages and history while typing; picking an open page shows it. */
+  pages?: { tabs: InAppBrowserTab[]; currentId: string; onSelect: (id: string) => void };
+  /** Says when suggestions cover what's under the field, so the browser can picture the page. */
+  onSuggesting?: (open: boolean) => void;
   /** Small buttons at the end of the field, such as the zoom level; hidden while an address is typed. */
   children?: ReactNode;
 };
 
-export default function WebAddressForm({ url = '', autoFocus = url === '', placeholder = 'Search Google or enter a web address', onNavigate, children }: Props) {
+export default function WebAddressForm({ url = '', autoFocus = url === '', placeholder = 'Search Google or enter a web address', onNavigate, pages, onSuggesting, children }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const errorId = useId();
+  const listId = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [history, setHistory] = useState<RecentWebPage[] | null>(null);
+  const [active, setActive] = useState(-1);
 
   useEffect(() => {
     // Redirects update the address, but must not replace text being edited.
     if (document.activeElement !== input.current) setDraft(null);
   }, [url]);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const typing = pages !== undefined && focused && draft !== null && draft.trim() !== '' && draft !== url;
+  const items = typing ? suggest(draft, pages.tabs, history ?? [], pages.currentId) : [];
+  const showing = items.length > 0;
+  useEffect(() => {
+    if (!typing || history !== null) return;
+    let current = true;
+    window.bridge.getRecentWebPages().catch((): RecentWebPage[] => []).then(next => { if (current) setHistory(next); });
+    return () => { current = false; };
+  }, [typing, history]);
+  useEffect(() => { onSuggesting?.(showing); }, [showing, onSuggesting]);
+  useEffect(() => () => { onSuggesting?.(false); }, [onSuggesting]);
+  useEffect(() => setActive(-1), [draft]);
+
+  async function open(target: string) {
     if (opening) return;
     setError(null);
     try {
-      const target = typedWebAddress(draft ?? url);
       setDraft(target);
       input.current?.blur();
       setOpening(true);
@@ -55,6 +76,22 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
     }
   }
 
+  function pick(item: Suggestion) {
+    if (item.kind === 'page') {
+      setDraft(null);
+      input.current?.blur();
+      pages?.onSelect(item.tab.id);
+    }
+    else void open(item.kind === 'visit' ? item.page.url : item.url);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (showing && active >= 0) return pick(items[active]);
+    try { await open(typedWebAddress(draft ?? url)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to open this web page.'); }
+  }
+
   return (
     <div className="web-address">
       <form className="web-address__form" onSubmit={event => { void submit(event); }} aria-label="Open web page">
@@ -65,15 +102,29 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
           aria-label="Web address"
           aria-invalid={error !== null}
           aria-describedby={error ? errorId : undefined}
+          aria-autocomplete={pages ? 'list' : undefined}
+          aria-controls={showing ? listId : undefined}
+          aria-expanded={pages ? showing : undefined}
+          aria-activedescendant={showing && active >= 0 ? `${listId}-${active}` : undefined}
+          role={pages ? 'combobox' : undefined}
           type="text"
           inputMode="url"
           placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
           value={draft ?? url}
-          onFocus={event => event.currentTarget.select()}
-          onChange={event => { setDraft(event.target.value); setError(null); }}
+          onFocus={event => { setFocused(true); event.currentTarget.select(); }}
+          onBlur={() => setFocused(false)}
+          onChange={event => { setDraft(event.target.value); setError(null); setFocused(true); }}
           onKeyDown={event => {
+            if (showing && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+              event.preventDefault();
+              // -1 is the typed text itself; the arrows cycle through it and the suggestions.
+              setActive(current => event.key === 'ArrowDown'
+                ? (current + 1 >= items.length ? -1 : current + 1)
+                : (current - 1 < -1 ? items.length - 1 : current - 1));
+              return;
+            }
             if (event.key !== 'Escape') return;
             event.preventDefault();
             event.stopPropagation();
@@ -83,6 +134,7 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
           }}
         />
         {draft === null && children && <span className="web-address__extras">{children}</span>}
+        {showing && <SuggestionList id={listId} items={items} active={active} text={draft ?? ''} onPick={pick} />}
       </form>
       {error && <div className="web-address__error" id={errorId} role="alert">{error}</div>}
     </div>

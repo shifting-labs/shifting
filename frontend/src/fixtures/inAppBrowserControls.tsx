@@ -23,6 +23,8 @@ const page: InAppBrowserTab = {
   pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1,
 };
 type Bounds = Parameters<Bridge['mountInAppBrowser']>[1];
+/** Pages open beside the one shown, for the address bar's suggestions. */
+let otherTabs: InAppBrowserTab[] = [];
 
 function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: BrowserSpace[] = [{ id: 'default', name: 'Work' }]) {
   const fixture = createFixtureRoot();
@@ -40,7 +42,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   const onError = (message: string | null) => { if (message !== null) throw new Error(message); };
   const render = (next: InAppBrowserTab) => {
     tab = next;
-    flushSync(() => fixture.root.render(<InAppBrowser tab={tab} spaces={spaces} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack} />));
+    flushSync(() => fixture.root.render(<InAppBrowser tab={tab} tabs={[tab, ...otherTabs]} spaces={spaces} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack} />));
   };
   const bridge = {
     mountInAppBrowser: async (_id, value) => { bounds = value; mounted = true; },
@@ -51,6 +53,8 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     printInAppPage: async id => { actions.push(`print ${id}`); },
     inAppPopOut: async id => { actions.push(`pop out ${id}`); },
     reopenClosedInAppPage: async () => { actions.push('reopen'); },
+    selectInAppBrowserTab: async id => { actions.push(`select ${id}`); },
+    inAppStop: async id => { actions.push(`stop ${id}`); },
     onInAppBrowserFind: listener => { findRequested = listener; return () => { findRequested = () => {}; }; },
     onFindResult: listener => { found = listener; return () => { found = () => {}; }; },
     findInPage: async (...args) => { searches.push(args); },
@@ -273,7 +277,7 @@ async function pageMenu() {
     await until(() => document.querySelector('[aria-label="Link copied"]') !== null, 'The button says the link is copied');
     button('Page menu').click();
     await until(() => document.querySelector('[role="menu"]') !== null, 'The page menu opens');
-    assert(!browser.mounted() && document.querySelector('.inapp-browser__frozen') !== null, 'A picture of the page stands in while the menu covers it');
+    await until(() => !browser.mounted() && document.querySelector('.inapp-browser__frozen') !== null, 'A picture of the page stands in while the menu covers it');
     const item = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
       .find(entry => entry.querySelector('.page-menu__label')?.textContent?.startsWith(label));
     assert(item('Open in Personal') !== undefined && item('Open in Work') === undefined, 'The menu opens the page in the other space only');
@@ -299,7 +303,47 @@ async function pageMenu() {
   finally { browser.dispose(); }
 }
 
+async function suggestions() {
+  otherTabs = [{ ...page, id: 'chat', url: 'https://chat.example.com/team/release', title: 'Release chat' }];
+  const visits: RecentWebPage[] = [{ url: 'https://wiki.example.com/release', title: 'Release runbook', favicon: null, spaceId: 'default', visitedAt: new Date().toISOString() }];
+  const browser = mount({ ...page, loading: true }, visits);
+  try {
+    await until(() => browser.mounted(), 'The page shows');
+    assert(document.querySelector('.inapp-browser__progress') !== null, 'A loading page shows the moving line');
+    button('Stop loading').click();
+    await until(() => browser.actions.includes('stop docs'), 'Stop stops the load');
+    browser.render({ ...page });
+    await settle();
+    assert(document.querySelector('.inapp-browser__progress') === null && button('Reload') !== null, 'A loaded page offers Reload again');
+    const address = element<HTMLInputElement>('[aria-label="Web address"]');
+    address.focus();
+    changeInput(address, 'release');
+    await until(() => document.querySelector('[role="listbox"]') !== null, 'Typing offers suggestions');
+    const rows = () => [...document.querySelectorAll('[role="option"]')].map(row => row.querySelector('.address-suggest__title')?.textContent);
+    await until(() => rows().join() === 'Release chat,Release runbook,release', 'Open pages, then history once it arrives, then the search');
+    assert(document.querySelector('.web-address__extras') === null, 'The copy and zoom buttons hide while typing');
+    await until(() => !browser.mounted() && document.querySelector('.inapp-browser__frozen') !== null, 'The page is pictured under the list');
+    const key = (value: string) => address.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }));
+    key('ArrowDown');
+    await settle();
+    assert(address.getAttribute('aria-activedescendant')?.endsWith('-0') === true, 'The arrows pick a suggestion');
+    element<HTMLFormElement>('[aria-label="Open web page"]').requestSubmit();
+    await until(() => browser.actions.includes('select chat'), 'Enter on an open page shows it');
+    await until(() => document.querySelector('[role="listbox"]') === null && browser.mounted(), 'The list closes and the live page returns');
+    address.focus();
+    changeInput(address, 'release');
+    await until(() => document.querySelector('[role="listbox"]') !== null, 'Typing again offers suggestions');
+    key('ArrowUp');
+    await settle();
+    element<HTMLFormElement>('[aria-label="Open web page"]').requestSubmit();
+    await until(() => browser.navigated.length === 1, 'Enter on the last suggestion searches');
+    assert(browser.navigated[0][1] === 'https://www.google.com/search?q=release', `The search opens in this page: ${browser.navigated[0][1]}`);
+  }
+  finally { browser.dispose(); otherTabs = []; }
+}
+
 export const run = () => runScenarios([
+  ['The address bar suggests open pages, history and a search, with the page pictured beneath; a loading page offers Stop', suggestions],
   ['The page menu freezes the page, closes on Escape, copies, prints, pops out and finds; the address resets zoom', pageMenu],
   ['History lists 30 days by day, searches, filters by space, opens visits in their space and clears a range', historyPage],
   ['With two spaces, a New page picks its space and the toolbar names it', spaces],
