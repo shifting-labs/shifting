@@ -20,6 +20,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.io.MoreFiles;
 import com.google.common.io.RecursiveDeleteOption;
 import io.github.shiftinglabs.shifting.agent.core.LaunchOwnerKind;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.process.LaunchIntentRecorder;
@@ -111,6 +112,19 @@ public class IdeRuntimeService
         this.bundleHome = requireNonNull(bundleHome, "bundleHome is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
+    }
+
+    /**
+     * Each running server's process id, by the task that owns its worktree. It takes no lock, so a monitor never
+     * waits behind an editor that is starting; a server that starts or stops meanwhile shows on the next read.
+     */
+    public Map<TaskId, Long> serverProcesses()
+    {
+        ImmutableMap.Builder<TaskId, Long> servers = ImmutableMap.builder();
+        sessions.forEach((taskId, live) -> live.process
+                .filter(process -> !process.exit().toCompletableFuture().isDone())
+                .ifPresent(process -> servers.put(TaskId.valueOf(taskId), process.pid())));
+        return servers.buildKeepingLast();
     }
 
     /** Finds a ready server without starting or restarting any processes. */
@@ -476,7 +490,7 @@ public class IdeRuntimeService
         private final Path root;
         private final String launchId;
         private final CompletableFuture<IdeConnection> connection;
-        private Optional<ManagedProcess> process = Optional.empty();
+        private volatile Optional<ManagedProcess> process = Optional.empty();
         private volatile Instant lastSeen;
 
         private Live(String sessionId, Path root, String launchId, CompletableFuture<IdeConnection> connection, Instant lastSeen)

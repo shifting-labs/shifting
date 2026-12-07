@@ -41,6 +41,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.core.domain.Failures.runEach;
 import static java.util.Objects.requireNonNull;
 
@@ -498,6 +499,12 @@ public final class AgentRuntimeRegistry
     {
         requireNonNull(turnId, "turnId is null");
         return Optional.ofNullable(runningTurns.get(turnId)).map(LiveTurn::handle);
+    }
+
+    /** Tasks that have a turn holding a live provider handle. */
+    public Set<TaskId> tasksWithRunningTurns()
+    {
+        return runningTurns.values().stream().map(LiveTurn::taskId).collect(toImmutableSet());
     }
 
     /** The task's turns that still hold a live provider handle, including a settled one whose cleanup has to be retried. */
