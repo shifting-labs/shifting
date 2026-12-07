@@ -30,7 +30,7 @@ export async function run() {
   Date.now = () => now;
   const task: RunningTask = { id: 'one', workspaceId: 'ws-2', title: 'Fix timestamp encoding in the connector', repository: 'owner/repo',
     kind: 'TASK', targetId: 'one', status: 'RUNNING', startedAt: new Date(now).toISOString(), expiresAt: null,
-    pullRequestNumber: null, branch: null };
+    pullRequestNumber: null, branch: null, parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false };
   let snapshot: RunningTask[] = [];
   let fail = false;
   let pending: ((tasks: RunningTask[]) => void) | null = null;
@@ -97,6 +97,47 @@ export async function run() {
   assert(mounted === 1 && reads === 2 && host.querySelectorAll('.app-sidebar__running-item').length === 2,
     `Two lists should share one read and both show it: ${mounted} read on mount, ${reads} after a refresh`);
   shared.unmount();
+
+  // A finished task split from another folds under it into one line; the row menu archives the branch and it leaves the sidebar.
+  const archived: string[] = [];
+  const parent: RunningTask = { ...task, id: 'parent', targetId: 'parent', title: 'Add date filters to export', status: 'COMPLETED',
+    expiresAt: new Date(now + eightHours).toISOString(), endedAt: new Date(now - 120_000).toISOString(), model: 'Opus 5.5', pullRequestNumber: 812, issueNumber: 31 };
+  const child: RunningTask = { ...parent, id: 'child', targetId: 'child', title: 'Fix time-zone parsing', parentId: 'parent', model: 'GPT-5.6 Codex',
+    pullRequestNumber: 915, issueNumber: null, jiraKey: 'DEMO-7' };
+  snapshot = [parent, child];
+  Object.assign(window, { bridge: {
+    listRunningTasks: () => Promise.resolve(snapshot),
+    getAgentTask: (id: string) => Promise.resolve({ id, version: 3, archivedAt: null }),
+    archiveAgentTask: (id: string, _workspaceId: string, version: number, value: boolean) => {
+      archived.push(`${id}@${version}:${String(value)}`);
+      snapshot = snapshot.filter(each => each.id !== id);
+      return Promise.resolve({});
+    },
+  } });
+  const nested = createRoot(host);
+  nested.render(<RunningTasks />);
+  await settle();
+  const rows = () => [...host.querySelectorAll<HTMLElement>('.task-row')];
+  const facts = (element: Element | undefined) => [...element?.querySelectorAll('.task-row__fact') ?? []].map(fact => fact.textContent).join('|');
+  assert(rows().length === 2 && rows()[1].classList.contains('task-finished') && rows()[1].textContent === '1 finished',
+    `A finished task under its source folds into one line (${rows().map(each => each.textContent).join(' / ')})`);
+  assert(facts(rows()[0]) === 'Opus 5.5|812|31' && rows()[0].querySelector('.task-row__time')?.textContent === '2m',
+    `Line 2 names the model, pull request and issue; line 1 the time since it changed (${facts(rows()[0])})`);
+  rows()[1].querySelector('button')?.click(); await settle();
+  assert(rows()[1].style.getPropertyValue('--task-depth') === '1' && facts(rows()[1]) === 'GPT-5.6 Codex|915|DEMO-7', 'The finished line opens the task in place, one step in');
+  const fold = rows()[0].querySelector<HTMLButtonElement>('.task-row__fold');
+  assert(fold?.textContent === '1' && fold.getAttribute('aria-expanded') === 'true', 'A task with tasks under it shows their count');
+  fold.click(); await settle();
+  assert(rows().length === 1, 'Folding leaves the first row');
+  fold.click(); await settle();
+  rows()[0].querySelector<HTMLButtonElement>('.task-row__menu')?.click(); await settle();
+  const items = [...rows()[0].querySelectorAll<HTMLButtonElement>('.task-row__popup [role="menuitem"]')];
+  assert(items.map(item => item.textContent).join('|') === 'Pin|Rename|Fold nested tasks|Mark complete|Archive 1 finished under it|Archive with the 1 under it',
+    `Row menu (${items.map(item => item.textContent).join('|')})`);
+  items.at(-1)?.click(); await settle(); await settle();
+  assert(archived.join() === 'parent@3:true,child@3:true', `Archive takes the task and the one under it (${archived.join()})`);
+  assert(host.textContent === '', 'Archived tasks leave the sidebar at once');
+  nested.unmount();
   window.setTimeout = originalTimeout;
   window.clearTimeout = originalClear;
   return true;

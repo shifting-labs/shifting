@@ -71,7 +71,7 @@ const DETAIL = { state: 'open', draft: false, viewerCanWrite: true, headSha: 'c0
   recentActivity: [] };
 
 const task = (id: string, title: string, status: RunningTask['status'], minutes: number, pullRequestNumber: number | null = null): RunningTask =>
-  ({ id, workspaceId: WS, title, repository: REPO, kind: 'TASK', targetId: id, status, startedAt: ago(minutes), expiresAt: null, pullRequestNumber, branch: null });
+  ({ id, workspaceId: WS, title, repository: REPO, kind: 'TASK', targetId: id, status, startedAt: ago(minutes), expiresAt: null, pullRequestNumber, branch: null, parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false });
 
 // The agent's question arrives once the queue is on screen, so the person's ask stays first.
 let notices: AppNotice[] = [];

@@ -17,7 +17,7 @@ import type { RunningTask } from '../agents/runningTaskModel';
 import { RunningLine, clockLength } from './RunningLog';
 
 const task: RunningTask = { id: 't41', workspaceId: 'w1', title: 'Parallelize manifest reads', repository: 'owner/repo', kind: 'TASK', targetId: 't41',
-  status: 'RUNNING', startedAt: new Date(Date.now() - 65_000).toISOString(), expiresAt: null, pullRequestNumber: null, branch: null };
+  status: 'RUNNING', startedAt: new Date(Date.now() - 65_000).toISOString(), expiresAt: null, pullRequestNumber: null, branch: null, parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false };
 
 describe('A running task under the composer', () => {
   it('counts time as a clock does', () => {

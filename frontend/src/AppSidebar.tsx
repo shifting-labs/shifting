@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Activity, BookMarked, Bot, Calendar, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, GitBranch, Globe, History, House, KeyRound,
   Keyboard, LayoutDashboard, LayoutGrid, ListChecks, Mail, PanelLeft, ScrollText, Search, Settings, SquareCheck,
@@ -35,7 +35,7 @@ import { workspaceHasReadableCode, type WorkspaceTab } from './workspaces/model'
 import PinButton from './home/PinButton';
 import { useMemoryNeeds } from './memory/needs';
 import { openPinned, usePinnedItems } from './home/pinned';
-import { pinIsWorking, RunningTaskList, useRunningTasks, WorkingLabel } from './agents/RunningTasks';
+import { PinnedTaskBranch, pinIsWorking, RunningTaskList, useAllRunningTasks, useRunningTasks, WorkingLabel } from './agents/RunningTasks';
 import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
 
 /** What the sidebar needs to be the settings window's nav. Absent on every other page. */
@@ -172,6 +172,8 @@ export default function AppSidebar({
   const [googleOpen, setGoogleOpen] = useState(readGoogleOpen);
   const pinnedItems = usePinnedItems();
   const runningTasks = useRunningTasks();
+  const allRunningTasks = useAllRunningTasks();
+  const pinnedTaskIds = useMemo(() => new Set(pinnedItems.flatMap(item => item.target.kind === 'task' ? [item.target.taskId] : [])), [pinnedItems]);
   const pickerMenu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (pickerOpen) pickerMenu.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -398,7 +400,11 @@ export default function AppSidebar({
           {pinsExpanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
         </button>
         {pinsExpanded && <nav id="pinned-items" className="app-sidebar__nav app-sidebar__pinned-list" aria-label="Pinned navigation">
-          {pinnedItems.map(item => <div key={item.key} className="app-sidebar__pinned-row">
+          {pinnedItems.map(item => {
+            // A pinned task the read knows draws as a Working row, with the tasks split from it under it.
+            const facts = item.target.kind === 'task' ? allRunningTasks.find(task => item.target.kind === 'task' && task.id === item.target.taskId) : undefined;
+            if (facts !== undefined) return <PinnedTaskBranch key={item.key} pinned={facts} tasks={runningTasks} />;
+            return <div key={item.key} className="app-sidebar__pinned-row">
             {row({
               key: item.key,
               label: item.title,
@@ -410,10 +416,11 @@ export default function AppSidebar({
               onClick: () => openPinned(item),
             })}
             <PinButton item={item} />
-          </div>)}
+          </div>;
+          })}
         </nav>}
       </section>}
-      <RunningTaskList tasks={runningTasks} />
+      <RunningTaskList tasks={runningTasks} pinnedTaskIds={pinnedTaskIds} />
       </div>
       </>}
       {settingsBody === null && <div className="app-sidebar__spacer" />}

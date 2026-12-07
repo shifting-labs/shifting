@@ -80,7 +80,7 @@ describe('waitingCards', () => {
   });
   const task = (id: string, status: RunningTask['status'], minute: number): RunningTask => ({
     id, workspaceId: 'ws', title: id, repository: 'owner/repository', kind: 'TASK', targetId: id, status, startedAt: `2026-10-17T09:${String(minute).padStart(2, '0')}:00Z`,
-    expiresAt: null, pullRequestNumber: null, branch: null,
+    expiresAt: null, pullRequestNumber: null, branch: null, parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false,
   });
 
   it('puts what waits on the user under Decision, a failed turn too, finished turns under Finished and running tasks under Running, newest first', () => {

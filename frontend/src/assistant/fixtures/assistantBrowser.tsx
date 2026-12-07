@@ -151,7 +151,7 @@ const APPROVAL: AgentPendingApprovalDto = {
 
 const RUNNING: RunningTask = {
   id: 'run-1', workspaceId: 'ws1', title: 'Expose snapshot id in metadata', repository: 'owner/repository', kind: 'REVIEW', targetId: 'r7', status: 'RUNNING',
-  startedAt: '2026-10-16T07:20:00Z', expiresAt: null, pullRequestNumber: 31377, branch: 'feature/snapshot-id',
+  startedAt: '2026-10-16T07:20:00Z', expiresAt: null, pullRequestNumber: 31377, branch: 'feature/snapshot-id', parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false,
 };
 
 /** A step of the running review, as its event log holds it, started 12 s ago. */

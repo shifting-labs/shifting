@@ -830,7 +830,11 @@ function registerIpc(): void {
         ...(launch === undefined ? {} : { laneId: launch.laneId, model: launch.model, effort: launch.effort }) }),
     })));
 
-  ipcMain.handle('agent:tasks:running', () => backendJson(`${backendBase()}/agent/tasks/running`).then(parseRunningTasks));
+  ipcMain.handle('agent:tasks:running', (_event, pinned: unknown) => {
+    const ids = Array.isArray(pinned) ? pinned.filter((id): id is string => typeof id === 'string' && id.trim() !== '').slice(0, 200) : [];
+    const query = ids.map(id => `pinned=${encodeURIComponent(id)}`).join('&');
+    return backendJson(`${backendBase()}/agent/tasks/running${query === '' ? '' : `?${query}`}`).then(parseRunningTasks);
+  });
   ipcMain.handle('agent:tasks:list', (_event, workspaceId: string, limit?: number) => {
     const query = new URLSearchParams({ workspaceId });
     if (limit !== undefined) query.set('limit', String(limit));

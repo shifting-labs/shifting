@@ -75,7 +75,7 @@ describe('Running in the dock', () => {
   });
 
   const task: RunningTask = { id: 't41', workspaceId: 'w', title: 'Parallelize manifest reads', repository: 'owner/repo', kind: 'TASK', targetId: 't41', status: 'RUNNING',
-    startedAt: new Date(Date.now() - 14 * 60_000).toISOString(), expiresAt: null, pullRequestNumber: 41, branch: 'sh/parallel-reads' };
+    startedAt: new Date(Date.now() - 14 * 60_000).toISOString(), expiresAt: null, pullRequestNumber: 41, branch: 'sh/parallel-reads', parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false };
 
   it.each([
     ['REVIEW', 'Review', 'eye'],

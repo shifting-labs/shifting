@@ -389,7 +389,7 @@ const reviewOf34 = (overrides: Partial<AgentReviewDto> = {}): AgentReviewDto =>
 
 const reviewTask = (status: RunningTask['status']): RunningTask => ({ id: 'task-review-34', workspaceId: 'ws1', title: ITEMS[0].title, repository: 'owner/repo',
   kind: 'REVIEW', targetId: 'review-34', status, startedAt: new Date().toISOString(), expiresAt: status === 'RUNNING' ? null : new Date(Date.now() + 60_000).toISOString(),
-  pullRequestNumber: 34, branch: null });
+  pullRequestNumber: 34, branch: null, parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false });
 
 /** Review starts the agent review from the card, which works in amber until it ends; an open review behind new commits runs again on them. */
 async function reviewStartsFromItsPick(): Promise<void> {

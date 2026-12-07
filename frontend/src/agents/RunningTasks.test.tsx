@@ -12,17 +12,21 @@
  * limitations under the License.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import { pinIsWorking, RunningTaskList, runningTaskRoute } from './RunningTasks';
-import { parseRunningTasks, visibleRunningTasks, type RunningTask } from './runningTaskModel';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PinnedTaskBranch, pinIsWorking, RunningTaskList, runningTaskRoute } from './RunningTasks';
+import { parseRunningTasks, rollup, settledBranch, taskTree, visibleRunningTasks, type RunningTask } from './runningTaskModel';
 
 const now = Date.parse('2026-10-01T10:00:00Z');
 const task: RunningTask = {
   id: 'one', workspaceId: 'ws-1', title: 'Fix the connector', repository: 'owner/repo', kind: 'TASK', targetId: 'one',
-  status: 'RUNNING', startedAt: new Date(now).toISOString(), expiresAt: null, pullRequestNumber: null, branch: null,
+  status: 'RUNNING', startedAt: new Date(now).toISOString(), expiresAt: null, pullRequestNumber: null, branch: null, parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false,
 };
 
 describe('Working sidebar', () => {
+  // Rows show the time since a run started or last changed, read from the clock.
+  beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(now); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
   it('hides empty sections and places newer running tasks above recent completions', () => {
     expect(renderToStaticMarkup(<RunningTaskList tasks={[]} />)).toBe('');
     const older = { ...task, id: 'old', startedAt: new Date(now - 60_000).toISOString() };
@@ -36,11 +40,49 @@ describe('Working sidebar', () => {
     expect(html).toContain('is-completed');
     expect(html).toContain('Finished');
     expect(html).toContain('Fix the connector, Development, Running, owner/repo');
-    expect(html).toContain('<span class="app-sidebar__label is-working">Fix the connector<span class="app-sidebar__shimmer" aria-hidden="true"><span>Fix the connector</span></span></span></button>');
+    expect(html).toContain('<span class="app-sidebar__label is-working">Fix the connector<span class="app-sidebar__shimmer" aria-hidden="true"><span>Fix the connector</span></span></span>');
+    expect(html).toContain('<span class="task-row__time app-sidebar__label">now</span>');
     expect(html).not.toContain('aria-label="Running"');
     expect(visibleRunningTasks([done], now + eightHours - 1)).toHaveLength(1);
     expect(visibleRunningTasks([done], now + eightHours)).toEqual([]);
     expect(visibleRunningTasks([task], now + eightHours)).toEqual([task]);
+  });
+
+  it('nests a split task under its source, folds finished ones into a line and rolls up a branch', () => {
+    const parent: RunningTask = { ...task, id: 'parent', targetId: 'parent', status: 'COMPLETED', endedAt: new Date(now - 120_000).toISOString(),
+      model: 'Opus 5.5', pullRequestNumber: 812, issueNumber: 31 };
+    const live: RunningTask = { ...task, id: 'live', targetId: 'live', parentId: 'parent', model: 'GPT-5.6 Codex', jiraKey: 'DEMO-7' };
+    const done: RunningTask = { ...task, id: 'done', targetId: 'done', parentId: 'parent', status: 'COMPLETED' };
+    const deep: RunningTask = { ...task, id: 'deep', targetId: 'deep', parentId: 'live', status: 'WAITING' };
+    const orphan: RunningTask = { ...task, id: 'orphan', targetId: 'orphan', parentId: 'gone' };
+    const tree = taskTree([parent, live, done, deep, orphan]);
+    expect(tree.map(node => node.task.id)).toEqual(['parent', 'orphan']);
+    expect(tree[0].children.map(node => node.task.id)).toEqual(['live', 'done']);
+    expect(settledBranch(tree[0])).toBe(false);
+    expect(settledBranch(tree[0].children[1])).toBe(true);
+    expect(rollup(tree[0])).toEqual({ total: 3, running: 1, needsYou: 1 });
+
+    const html = renderToStaticMarkup(<RunningTaskList tasks={[parent, live, done, deep]} />);
+    expect(html).toContain('style="--task-depth:1"');
+    expect(html).toContain('style="--task-depth:2"');
+    expect(html).toContain('>1 finished</span>');
+    expect(html).toContain('aria-label="Fold 3 tasks under it"');
+    expect(html).toContain('<span class="task-row__time app-sidebar__label">2m</span>');
+    for (const fact of ['>Opus 5.5</span>', '812</span>', '31</span>', 'DEMO-7</span>']) expect(html).toContain(fact);
+    // A pinned task and the tasks under it are drawn in Pinned instead.
+    expect(renderToStaticMarkup(<RunningTaskList tasks={[parent, live]} pinnedTaskIds={new Set(['parent'])} />)).toBe('');
+  });
+
+  it('draws a pinned task past its eight hours with the tasks split from it under it', () => {
+    const pinned: RunningTask = { ...task, id: 'pinned', targetId: 'pinned', status: 'COMPLETED', expiresAt: new Date(now - 60_000).toISOString() };
+    const fix: RunningTask = { ...task, id: 'fix', targetId: 'fix', title: 'Fix time-zone parsing', parentId: 'pinned' };
+    const other: RunningTask = { ...task, id: 'other', targetId: 'other', title: 'Cache warmup on start' };
+    const html = renderToStaticMarkup(<PinnedTaskBranch pinned={pinned} tasks={[fix, other]} />);
+    expect(html.match(/class="task-row[ "]/g)).toHaveLength(2);
+    expect(html).toContain('aria-label="Fix the connector, Development, Finished, owner/repo"');
+    expect(html).toContain('style="--task-depth:1"');
+    expect(html).toContain('Fix time-zone parsing');
+    expect(html).not.toContain('Cache warmup on start');
   });
 
   it('keeps failure, stop, approval and recovery statuses distinct', () => {
@@ -82,7 +124,8 @@ describe('Working sidebar', () => {
   it('validates the IPC boundary and strips fields outside the sidebar contract', () => {
     expect(parseRunningTasks([{ ...task, runtimePath: '/private/path' }])).toEqual([task]);
     for (const input of [null, [{}], [{ ...task, status: 'IDLE' }], [{ ...task, startedAt: 'invalid' }], [{ ...task, expiresAt: 500 }],
-      [{ ...task, kind: 'CI_FIX', targetId: 'invalid' }], [{ ...task, pullRequestNumber: 0 }], [{ ...task, branch: ' ' }], [{ ...task, branch: undefined }]]) {
+      [{ ...task, kind: 'CI_FIX', targetId: 'invalid' }], [{ ...task, pullRequestNumber: 0 }], [{ ...task, branch: ' ' }], [{ ...task, branch: undefined }],
+      [{ ...task, parentId: ' ' }], [{ ...task, issueNumber: 0 }], [{ ...task, endedAt: 'invalid' }], [{ ...task, waiting: undefined }]]) {
       expect(() => parseRunningTasks(input)).toThrow();
     }
   });

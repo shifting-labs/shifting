@@ -23,6 +23,15 @@ export type RunningTask = {
   expiresAt: string | null;
   pullRequestNumber: number | null;
   branch: string | null;
+  /** The task this one was split from, when that one is listed too. */
+  parentId: string | null;
+  /** When its own last turn ended; {@code expiresAt} is its chain's. */
+  endedAt: string | null;
+  model: string | null;
+  issueNumber: number | null;
+  jiraKey: string | null;
+  /** Waits for a task split from it to merge. */
+  waiting: boolean;
 };
 
 /** Home task pills, the Working sidebar and the Assistant show work as Review or Development. */
@@ -49,12 +58,57 @@ export function parseRunningTasks(value: unknown): RunningTask[] {
       || !Number.isFinite(Date.parse(item.startedAt as string))
       || item.expiresAt !== null && (typeof item.expiresAt !== 'string' || !Number.isFinite(Date.parse(item.expiresAt)))
       || item.pullRequestNumber !== null && (!Number.isSafeInteger(item.pullRequestNumber) || Number(item.pullRequestNumber) < 1)
-      || item.branch !== null && (typeof item.branch !== 'string' || !item.branch.trim())) {
+      || item.branch !== null && (typeof item.branch !== 'string' || !item.branch.trim())
+      || !optionalText(item.parentId) || !optionalText(item.model) || !optionalText(item.jiraKey)
+      || item.endedAt !== null && (typeof item.endedAt !== 'string' || !Number.isFinite(Date.parse(item.endedAt)))
+      || item.issueNumber !== null && (!Number.isSafeInteger(item.issueNumber) || Number(item.issueNumber) < 1)
+      || typeof item.waiting !== 'boolean') {
       throw new Error('Invalid running task state');
     }
-    const { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, branch } = item;
-    return { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, branch } as RunningTask;
+    const { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, branch, parentId, endedAt, model, issueNumber,
+      jiraKey, waiting } = item;
+    return { id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, branch, parentId, endedAt, model, issueNumber,
+      jiraKey, waiting } as RunningTask;
   });
+}
+
+function optionalText(value: unknown): boolean {
+  return value === null || typeof value === 'string' && value.trim() !== '';
+}
+
+/** Running, needing the user, or blocked: work that keeps its chain in Working. */
+export function isLive(task: RunningTask): boolean {
+  return task.status === 'RUNNING' || task.status === 'WAITING' || task.status === 'BLOCKED';
+}
+
+export type TaskNode = { task: RunningTask; children: TaskNode[] };
+
+/** Rows nested under the task they were split from, in the list's order; a row whose source is not listed is a root. */
+export function taskTree(tasks: RunningTask[]): TaskNode[] {
+  const nodes = new Map<string, TaskNode>(tasks.map(task => [task.id, { task, children: [] }]));
+  const roots: TaskNode[] = [];
+  for (const node of nodes.values()) {
+    const parent = node.task.parentId === null ? undefined : nodes.get(node.task.parentId);
+    (parent === undefined || parent === node ? roots : parent.children).push(node);
+  }
+  return roots;
+}
+
+/** Every task under a node, depth first. */
+export function descendants(node: TaskNode): RunningTask[] {
+  return node.children.flatMap(child => [child.task, ...descendants(child)]);
+}
+
+/** Settled, with nothing under it still live: what folds into a branch's "N finished" line and what archive takes. */
+export function settledBranch(node: TaskNode): boolean {
+  return !isLive(node.task) && !descendants(node).some(isLive);
+}
+
+/** What a folded branch rolls up: how many tasks are under it, and how many of those run or need the user. */
+export function rollup(node: TaskNode): { total: number; running: number; needsYou: number } {
+  const under = descendants(node);
+  return { total: under.length, running: under.filter(task => task.status === 'RUNNING').length,
+    needsYou: under.filter(task => task.status === 'WAITING' || task.status === 'BLOCKED').length };
 }
 
 export function visibleRunningTasks(tasks: RunningTask[], now: number): RunningTask[] {
