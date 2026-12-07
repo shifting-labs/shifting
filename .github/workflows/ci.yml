@@ -27,8 +27,8 @@ concurrency:
 jobs:
   backend:
     name: Backend · ${{ matrix.name }}
-    # Agent tests run macOS tools the app depends on, such as sandbox-exec and plutil.
-    runs-on: macos-latest
+    # Linux runners start at once and have more cores; the few macOS calls in the backend are injected or run only on a user's action.
+    runs-on: ubuntu-latest
     # The app group, the longest, has about 4.5 minutes of tests; a slow runner has taken twice that.
     timeout-minutes: 25
     strategy:
@@ -69,8 +69,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Lint, licenses and types need no Mac, so they report in a few minutes beside the macOS packaging.
+  frontend-checks:
+    name: Frontend · lint, licenses, types
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+      - name: Check licenses
+        working-directory: frontend
+        run: npm run check:licenses
+      - name: Type check
+        working-directory: frontend
+        run: npx tsc --noEmit
+
   frontend:
-    name: Frontend · lint, types, package
+    name: Frontend · package
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -98,15 +123,6 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
-      - name: Lint
-        working-directory: frontend
-        run: npm run lint
-      - name: Check licenses
-        working-directory: frontend
-        run: npm run check:licenses
-      - name: Type check
-        working-directory: frontend
-        run: npx tsc --noEmit
       - name: Test Java runtime packaging
         run: node --test scripts/java-runtime.test.mjs
       - name: Test dictation helper build
