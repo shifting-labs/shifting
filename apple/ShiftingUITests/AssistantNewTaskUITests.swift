@@ -36,10 +36,10 @@ final class AssistantNewTaskUITests: AssistantTestCase {
     let shown = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", " · Show an estimated delivery date in the cart")).firstMatch
     let item = shown.label
     let finger = app.buttons["holdToTalk"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .slow, thenHoldForDuration: 0.4)
+    finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .slow, thenHoldForDuration: 0.4)
     app.afterTimers()
     XCTAssertEqual(prompt.value as? String, title, "slid away")
-    finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+    finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
     XCTAssertTrue(waits(5) { prompt.value as? String == "\(title) What needs me" }, prompt.value as? String ?? "")
     // Its timers ended already, so a countdown would have gone at once.
     XCTAssertFalse(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 2), "Started by itself")
@@ -122,7 +122,7 @@ final class AssistantNewTaskUITests: AssistantTestCase {
           talk.waitUntilStill()
           finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         }
-        finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
         XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), name)
         switch place {
         case "New task":

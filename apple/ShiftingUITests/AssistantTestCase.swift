@@ -211,15 +211,13 @@ class AssistantTestCase: XCTestCase {
       talk.waitUntilStill()
       finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     }
-    // On a busy machine the microphone can take seconds to come on, so the hold stretches as the waits do.
-    let hold = 1.2 * waitScale
-    finger.press(forDuration: hold, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+    finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
     // A finger that lifts before the microphone is on is told to hold, and nothing else happens: it holds again, as a person would,
     // beside that line, which sits over a tall field's middle. A message box that talks gives way to its panel, so one still there
     // didn't start.
     if ["Home", "Chat", "Task page"].contains(field.name), homeField(app).exists, app.staticTexts["Hold to talk"].exists {
       let beside = homeField(app).coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
-      beside.press(forDuration: hold, thenDragTo: beside.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+      beside.press(forDuration: talkHold, thenDragTo: beside.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
     }
   }
 
@@ -342,7 +340,7 @@ class AssistantTestCase: XCTestCase {
     showTaskButtons(app, label)
     app.buttons["holdToTalk"].firstMatch.waitUntilStill()
     let finger = app.buttons["holdToTalk"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+    finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
   }
 
   /// Scrolls Guide's or Continue's buttons out from under the chat's message, where XCTest calls them hittable but a tap or a hold
@@ -375,17 +373,6 @@ class AssistantTestCase: XCTestCase {
   @MainActor
   func sent(_ app: XCUIApplication) -> String {
     app.descendants(matching: .any)["assistantUIFixture"].firstMatch.value as? String ?? ""
-  }
-
-  /// Whether `done` comes true within `seconds`, scaled as every wait in Waits.swift; it looks every `interval`.
-  @MainActor
-  func waits(_ seconds: TimeInterval, every interval: TimeInterval = 0.5, until done: () -> Bool) -> Bool {
-    let end = Date.now.addingTimeInterval(seconds * waitScale)
-    while !done() {
-      guard Date.now < end else { return false }
-      _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: interval)
-    }
-    return true
   }
 
   /// A slow drag in the page's margin, held at its end: a card's Ask field takes a drag that starts on it.

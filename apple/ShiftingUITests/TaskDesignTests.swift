@@ -183,8 +183,14 @@ final class TaskDesignTests: XCTestCase {
     }
     let first = app.staticTexts["Parallelize manifest reads in plugin/storage. Keep the reader API unchanged."]
     XCTAssertFalse(first.exists)
-    earlier.tap()
-    XCTAssertTrue(first.waitForExistence(timeout: 5))
+    earlier.tapWhenStill()
+    // Once Earlier turns is gone, the turn it paged in is above; a slow machine can leave it past the top, not yet drawn.
+    XCTAssertTrue(waits(5) {
+      if !first.exists, !earlier.exists {
+        app.swipeDown()
+      }
+      return first.exists
+    })
   }
 
   /// A long command or path keeps its step to one line inside the page.

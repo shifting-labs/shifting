@@ -90,7 +90,7 @@ final class AssistantUITests: AssistantTestCase {
     let app = launch(["--ui-sample", "--ui-voice", "ready", "-talkDelay", "<integer>0</integer>"])
     let ask = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ask about")).firstMatch
     XCTAssertTrue(ask.waitForExistence(timeout: 10))
-    ask.press(forDuration: 1.5)
+    ask.press(forDuration: talkHold)
     XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "value == %@", "What needs me")).firstMatch.waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["Leave"].exists)
   }

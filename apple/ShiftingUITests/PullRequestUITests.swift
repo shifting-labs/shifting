@@ -198,7 +198,7 @@ final class PullRequestUITests: XCTestCase {
     for (slide, expected) in [(CGVector(dx: 0, dy: -260), "Typed words"), (CGVector(dx: 3, dy: 0), "Typed words What needs me")] {
       field().waitUntilStill()
       let finger = field().coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-      finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+      finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
       // Past any countdown.
       _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: 6)
       XCTAssertEqual(field().value as? String, expected)
@@ -441,7 +441,7 @@ final class PullRequestUITests: XCTestCase {
           .matching(NSPredicate(format: "label == %@", "Message, or press and hold to talk")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), name)
         let finger = field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
         XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), name)
         switch way {
         case "close": app.buttons.matching(identifier: "Close").allElementsBoundByIndex.last { $0.isHittable }?.tap()
@@ -501,7 +501,7 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(developers.waitForExistence(timeout: 5))
     XCTAssertEqual(developers.value as? String, "Keep the header")
     // Holding it talks; the words wait, as Voice is set to review them first.
-    developers.press(forDuration: 1.5)
+    developers.press(forDuration: talkHold)
     let heard = app.staticTexts["What needs me"]
     XCTAssertTrue(heard.waitForExistence(timeout: 10))
     app.buttons["Reviewer"].firstMatch.tap()

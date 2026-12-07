@@ -18,6 +18,21 @@ import XCTest
 /// `TEST_RUNNER_SHIFTING_WAIT_SCALE`, which reaches these tests as `SHIFTING_WAIT_SCALE`. A wait still ends as soon as it is met.
 let waitScale = max(1, Double(ProcessInfo.processInfo.environment["SHIFTING_WAIT_SCALE"] ?? "") ?? 1)
 
+/// How long a test holds to talk. On a busy machine the microphone can take seconds to come on under the finger, so the hold
+/// stretches as the waits do; a finger that lifts first only hears "Hold to talk".
+let talkHold = 1.2 * waitScale
+
+/// Whether `done` comes true within `seconds`, scaled as every wait here; it looks every `interval`.
+@MainActor
+func waits(_ seconds: TimeInterval, every interval: TimeInterval = 0.5, until done: () -> Bool) -> Bool {
+  let end = Date.now.addingTimeInterval(seconds * waitScale)
+  while !done() {
+    guard Date.now < end else { return false }
+    _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: interval)
+  }
+  return true
+}
+
 /// XCTest's own waits first look a second in, so each costs a second even for an element that is already there. These shadow them
 /// in this module: they look at once, then every 0.2 seconds, up to the same timeout. They are nonisolated as XCTest's are, so
 /// nonisolated helpers can call them; UI tests run on the main thread.
