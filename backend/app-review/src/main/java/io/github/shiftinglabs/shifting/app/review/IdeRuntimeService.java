@@ -147,6 +147,65 @@ public class IdeRuntimeService
         }
     }
 
+    /**
+     * Parts of a task's editor profiles an editor makes again when it opens: profiles of earlier editor builds, and in
+     * the current one its logs, caches and Java indexes, which {@link #configureJavaRuntime} already rebuilds at will.
+     * Settings and the rest of each workspace's state stay.
+     */
+    public List<Path> rebuildableProfileParts(TaskId taskId)
+    {
+        Optional<String> current = serverCommit();
+        ImmutableList.Builder<Path> parts = ImmutableList.builder();
+        for (Path build : children(profiles.resolve(taskId.toString()))) {
+            if (current.filter(build.getFileName().toString()::equals).isEmpty()) {
+                parts.add(build);
+                continue;
+            }
+            Path userData = build.resolve("data").resolve("data");
+            parts.add(userData.resolve("logs"), userData.resolve("CachedData"));
+            for (Path workspace : children(userData.resolve("User").resolve("workspaceStorage"))) {
+                parts.add(workspace.resolve("redhat.java"));
+            }
+        }
+        return parts.build().stream().filter(part -> Files.exists(part, LinkOption.NOFOLLOW_LINKS)).collect(toImmutableList());
+    }
+
+    /**
+     * Deletes {@link #rebuildableProfileParts} unless the task's editor server is running. It holds this service's lock,
+     * so no server for the task starts meanwhile.
+     *
+     * @return false when the server runs and nothing was deleted
+     */
+    public synchronized boolean clearRebuildableProfileParts(TaskId taskId)
+    {
+        if (sessions.containsKey(taskId.toString())) {
+            return false;
+        }
+        for (Path part : rebuildableProfileParts(taskId)) {
+            try {
+                // Extensions are links into the bundle; a recursive delete removes links, never their targets.
+                MoreFiles.deleteRecursively(part, RecursiveDeleteOption.ALLOW_INSECURE);
+            }
+            catch (IOException failure) {
+                log.warn("Part of the IDE profile of task {} could not be deleted: {}", taskId, failure.toString());
+            }
+        }
+        return true;
+    }
+
+    private static List<Path> children(Path directory)
+    {
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return ImmutableList.of();
+        }
+        try (Stream<Path> children = Files.list(directory)) {
+            return children.collect(toImmutableList());
+        }
+        catch (IOException unreadable) {
+            return ImmutableList.of();
+        }
+    }
+
     /** Finds a ready server without starting or restarting any processes. */
     public synchronized Optional<IdeConnection> existing(TaskWorktree worktree)
     {

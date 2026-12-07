@@ -14,6 +14,8 @@
 package io.github.shiftinglabs.shifting.app.resources;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
@@ -56,18 +58,20 @@ final class TestResourceDiskService
         write(temporary.resolve("runtime/ide").resolve(TASK).resolve("old/data/index"), 32);
         write(temporary.resolve("runtime").resolve(TASK).resolve("events.jsonl"), 8);
 
-        TaskDisk disk = service(temporary, Clock.systemUTC()).task(TASK, Optional.of(worktree), Optional.of("abc"));
+        TaskDisk disk = service(temporary, Clock.systemUTC()).task(TASK, Optional.of(worktree), Optional.of("abc"), ImmutableSet.of());
 
         assertThat(disk.buildBytes()).isBetween(200L * KB, 220L * KB);
         assertThat(disk.worktreeBytes()).isGreaterThan(disk.buildBytes() + 16 * KB);
         assertThat(disk.editorBytes()).isBetween(48L * KB, 60L * KB);
         assertThat(disk.staleEditorBytes()).isBetween(32L * KB, 44L * KB);
         assertThat(disk.runtimeBytes()).isBetween(8L * KB, 16L * KB);
-        assertThat(service(temporary, Clock.systemUTC()).task(TASK, Optional.empty(), Optional.empty()))
+        assertThat(disk.clearableEditorBytes()).isBetween(32L * KB, 44L * KB);
+        assertThat(service(temporary, Clock.systemUTC()).task(TASK, Optional.empty(), Optional.empty(), ImmutableSet.of(TaskId.valueOf(TASK))))
                 .satisfies(noWorktree -> {
                     assertThat(noWorktree.worktreeBytes()).isZero();
                     assertThat(noWorktree.editorBytes()).isZero();
                     assertThat(noWorktree.staleEditorBytes()).isGreaterThanOrEqualTo(80L * KB);
+                    assertThat(noWorktree.clearableEditorBytes()).isZero();
                 });
     }
 
@@ -109,6 +113,7 @@ final class TestResourceDiskService
         IdeRuntimeService editors = mock(IdeRuntimeService.class);
         when(editors.profiles()).thenReturn(temporary.resolve("runtime/ide"));
         when(editors.serverCommit()).thenReturn(Optional.of("abc"));
+        when(editors.rebuildableProfileParts(TaskId.valueOf(TASK))).thenReturn(ImmutableList.of(temporary.resolve("runtime/ide").resolve(TASK).resolve("old")));
         WorkspaceStore workspaces = mock(WorkspaceStore.class);
         when(workspaces.findAll()).thenReturn(ImmutableList.of());
         OldWorkspaceFolderService oldFolders = mock(OldWorkspaceFolderService.class);

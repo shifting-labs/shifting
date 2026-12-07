@@ -103,6 +103,31 @@ class TestIdeRuntimeService
     }
 
     @Test
+    void clearsOnlyRebuildableProfilePartsAndNeverWhileTheServerRuns()
+            throws IOException
+    {
+        Path task = directory.resolve("runtime/ide").resolve(worktree.taskId().toString());
+        Path current = task.resolve("a".repeat(40)).resolve("data/data");
+        Files.createDirectories(current.resolve("User/workspaceStorage/w1/redhat.java/jdt_ws"));
+        Files.createDirectories(current.resolve("User/workspaceStorage/w1/other"));
+        Files.createDirectories(current.resolve("logs"));
+        Files.writeString(current.resolve("User/settings.json"), "{}");
+        Files.createDirectories(task.resolve("b".repeat(40)).resolve("data"));
+
+        assertThat(runtime.rebuildableProfileParts(worktree.taskId())).containsExactlyInAnyOrder(
+                task.resolve("b".repeat(40)), current.resolve("logs"), current.resolve("User/workspaceStorage/w1/redhat.java"));
+        runtime.open(worktree);
+        assertThat(runtime.clearRebuildableProfileParts(worktree.taskId())).isFalse();
+        assertThat(current.resolve("logs")).exists();
+        runtime.stopWorktree(worktree);
+
+        assertThat(runtime.clearRebuildableProfileParts(worktree.taskId())).isTrue();
+        assertThat(runtime.rebuildableProfileParts(worktree.taskId())).isEmpty();
+        assertThat(current.resolve("User/settings.json")).exists();
+        assertThat(current.resolve("User/workspaceStorage/w1/other")).exists();
+    }
+
+    @Test
     void findsReadyRuntimeWithoutStartingOrRestartingProcesses()
     {
         assertThat(runtime.existing(worktree)).isEmpty();

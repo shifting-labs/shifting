@@ -13,6 +13,9 @@
  */
 package io.github.shiftinglabs.shifting.app.web;
 
+import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
+import io.github.shiftinglabs.shifting.app.resources.ResourceCleanupService;
 import io.github.shiftinglabs.shifting.app.resources.ResourceDisk;
 import io.github.shiftinglabs.shifting.app.resources.ResourceDiskService;
 import io.github.shiftinglabs.shifting.app.resources.ResourceProcessService;
@@ -23,6 +26,7 @@ import io.github.shiftinglabs.shifting.app.resources.ScreenTimeService;
 import io.github.shiftinglabs.shifting.core.domain.TaskScreenTime;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,6 +37,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 
 import static java.util.Objects.requireNonNull;
 
@@ -45,13 +50,43 @@ public class ResourceController
     private final ResourceDiskService disk;
     private final ScreenTimeService screenTime;
     private final ResourceTaskService tasks;
+    private final ResourceCleanupService cleanup;
 
-    public ResourceController(ResourceProcessService processes, ResourceDiskService disk, ScreenTimeService screenTime, ResourceTaskService tasks)
+    public ResourceController(ResourceProcessService processes, ResourceDiskService disk, ScreenTimeService screenTime, ResourceTaskService tasks,
+            ResourceCleanupService cleanup)
     {
         this.processes = requireNonNull(processes, "processes is null");
         this.disk = requireNonNull(disk, "disk is null");
         this.screenTime = requireNonNull(screenTime, "screenTime is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
+        this.cleanup = requireNonNull(cleanup, "cleanup is null");
+    }
+
+    /** Readies a finished task's worktree for the app to move to the Trash, and names its folder. */
+    @PostMapping("/tasks/{taskId}/worktree/trash")
+    public Map<String, String> prepareWorktreeTrash(@PathVariable String taskId)
+    {
+        return ImmutableMap.of("path", cleanup.prepareWorktreeTrash(TaskId.valueOf(taskId)).toString());
+    }
+
+    /** Records that the app moved the worktree to the Trash. */
+    @PostMapping("/tasks/{taskId}/worktree/trashed")
+    public void worktreeTrashed(@PathVariable String taskId)
+    {
+        cleanup.worktreeTrashed(TaskId.valueOf(taskId));
+    }
+
+    @PostMapping("/editor-data/clear")
+    public Map<String, List<String>> clearEditorData()
+    {
+        return ImmutableMap.of("taskIds", cleanup.clearEditorData());
+    }
+
+    /** Measures disk again on the next read, after a clean-up done outside these routes. */
+    @PostMapping("/disk/refresh")
+    public void refreshDisk()
+    {
+        cleanup.refreshDisk();
     }
 
     /** Tasks with their time, tokens and cost over {@code period} of the Mac's local days; {@code zone} is its IANA time zone. */

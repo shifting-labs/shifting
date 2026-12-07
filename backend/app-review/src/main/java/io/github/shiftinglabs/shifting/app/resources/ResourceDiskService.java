@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.resources;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Maps;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
@@ -41,6 +42,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -110,6 +112,12 @@ public class ResourceDiskService
                 folders.oldFolders(), folders.oldFolderBytes(), volume.map(ResourceDiskService::free).orElse(0L), volume.map(ResourceDiskService::total).orElse(0L));
     }
 
+    /** Forgets the last pass after a clean-up, so the next read measures again. */
+    public void invalidate()
+    {
+        measuredAt = Optional.empty();
+    }
+
     @PreDestroy
     public void close()
     {
@@ -130,11 +138,12 @@ public class ResourceDiskService
             }
             Stream.concat(taskFolders(runtimeRoot).stream(), taskFolders(editors.profiles()).stream()).forEach(taskId -> found.putIfAbsent(taskId, Optional.empty()));
             Optional<String> build = editors.serverCommit();
+            Set<TaskId> editing = editors.serverProcesses().keySet();
             for (Map.Entry<String, Optional<Path>> entry : found.entrySet()) {
                 if (unwatched()) {
                     return;
                 }
-                measured.put(entry.getKey(), task(entry.getKey(), entry.getValue(), build));
+                measured.put(entry.getKey(), task(entry.getKey(), entry.getValue(), build, editing));
             }
             measured.keySet().retainAll(found.keySet());
             if (unwatched()) {
@@ -148,8 +157,9 @@ public class ResourceDiskService
         }
     }
 
-    TaskDisk task(String taskId, Optional<Path> worktree, Optional<String> build)
+    TaskDisk task(String taskId, Optional<Path> worktree, Optional<String> build, Set<TaskId> editing)
     {
+        TaskId id = TaskId.valueOf(taskId);
         List<Path> profiles = children(editors.profiles().resolve(taskId));
         List<Path> current = profiles.stream().filter(profile -> build.map(profile.getFileName().toString()::equals).orElse(false)).collect(toImmutableList());
         List<Path> stale = profiles.stream().filter(profile -> !current.contains(profile)).collect(toImmutableList());
@@ -159,6 +169,7 @@ public class ResourceDiskService
                 worktree.map(path -> size(ignored(path))).orElse(0L),
                 size(current),
                 size(stale),
+                editing.contains(id) ? 0 : size(editors.rebuildableProfileParts(id)),
                 size(ImmutableList.of(runtimeRoot.resolve(taskId))));
     }
 

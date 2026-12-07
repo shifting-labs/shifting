@@ -24,13 +24,15 @@ import static java.util.Objects.requireNonNull;
  * @param buildBytes the part of the worktree Git ignores: build output, installed packages and caches
  * @param editorBytes its editor profile for the editor build in use
  * @param staleEditorBytes its editor profiles left by earlier editor builds
+ * @param clearableEditorBytes what clearing editor data would free: stale profiles, logs, caches and Java indexes; 0 while its editor runs
  * @param runtimeBytes its transcript, attachments and other files the agent keeps
  */
-public record TaskDisk(String taskId, long worktreeBytes, long buildBytes, long editorBytes, long staleEditorBytes, long runtimeBytes)
+public record TaskDisk(String taskId, long worktreeBytes, long buildBytes, long editorBytes, long staleEditorBytes, long clearableEditorBytes, long runtimeBytes)
 {
     public TaskDisk
     {
         requireNonNull(taskId, "taskId is null");
-        checkArgument(worktreeBytes >= 0 && buildBytes >= 0 && editorBytes >= 0 && staleEditorBytes >= 0 && runtimeBytes >= 0, "sizes must not be negative");
+        checkArgument(worktreeBytes >= 0 && buildBytes >= 0 && editorBytes >= 0 && staleEditorBytes >= 0 && clearableEditorBytes >= 0 && runtimeBytes >= 0,
+                "sizes must not be negative");
     }
 }
