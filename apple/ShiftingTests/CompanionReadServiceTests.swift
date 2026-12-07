@@ -111,7 +111,10 @@ struct CompanionReadServiceTests {
   }
 
   @Test func idleCacheTimerUpdatesObserversAndPreservesPendingRefresh() async throws {
-    let f = try ReadServiceFixture(now: Date.now.addingTimeInterval(-86400 + 3))
+    // A day old but for two minutes of real time, so a slow machine's setup never reaches its expiry; the service's clock stands two
+    // seconds short of it while the view loads, and moves past it before the sweep, set for two seconds out, runs. Two minutes ahead of
+    // real time, the clock still finds the refresh's request, good for five, current.
+    let f = try ReadServiceFixture(now: Date.now.addingTimeInterval(-86400 + 120))
     defer { f.clean() }
     let generatedAt = f.now
     let original = f.service(clock: { generatedAt })
@@ -119,7 +122,9 @@ struct CompanionReadServiceTests {
     try await f.publish(status: .ok)
     await original.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
     original.suspend()
-    let service = f.service()
+    let expiry = f.now.addingTimeInterval(86400)
+    let time = OSAllocatedUnfairLock(initialState: expiry.addingTimeInterval(-2))
+    let service = f.service(clock: { time.withLock { $0 } })
     defer { service.suspend() }
     let refreshAt = Date.now
     await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: refreshAt)
@@ -132,9 +137,8 @@ struct CompanionReadServiceTests {
     let writes = await f.cloud.writes
     let cache = CompanionSnapshotCache(directory: f.directory.appending(path: "views"))
     let id = try ReadQuery.catalog.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: f.phone.id)
-    for _ in 0 ..< 60 where cache.load(documentID: id, scope: f.scope) != nil {
-      try await Task.sleep(for: .milliseconds(100))
-    }
+    time.withLock { $0 = expiry.addingTimeInterval(1) }
+    #expect(await waitUntil { cache.load(documentID: id, scope: f.scope) == nil })
     #expect(observed.withLock { $0 })
     #expect(service.states[ReadAddress(macID: f.mac.id, query: .catalog)]?.data == nil)
     #expect(service.state(.catalog, macID: f.mac.id).isWaiting)
@@ -221,7 +225,10 @@ struct CompanionReadServiceTests {
   @Test func activeServicePurgesExpiredSignedBodyWithoutAnotherCloudRead() async throws {
     let f = try ReadServiceFixture(now: .now)
     defer { f.clean() }
-    let service = f.service()
+    // The service's clock stays put while the result loads, however long that takes, so it is still showing when the cache is checked;
+    // then it moves past the result's expiry, which the sweep, already set for three seconds out, finds when it runs.
+    let time = OSAllocatedUnfairLock(initialState: f.now)
+    let service = f.service(clock: { time.withLock { $0 } })
     defer { service.suspend() }
     let query = ReadQuery.taskResults(workspaceID: "workspace")
     await service.load(query, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
@@ -231,10 +238,8 @@ struct CompanionReadServiceTests {
     let id = try query.cacheID(accountScope: f.scope, macID: f.mac.id, phoneID: f.phone.id)
     #expect(cache.load(documentID: id, scope: f.scope) != nil)
     let writes = await f.cloud.writes.count
-    for _ in 0 ..< 60 where cache.load(documentID: id, scope: f.scope) != nil {
-      try await Task.sleep(for: .milliseconds(100))
-    }
-    #expect(cache.load(documentID: id, scope: f.scope) == nil)
+    time.withLock { $0 = f.now.addingTimeInterval(4) }
+    #expect(await waitUntil { cache.load(documentID: id, scope: f.scope) == nil })
     guard case let .taskResults(value) = service.state(query, macID: f.mac.id).data else { Issue.record("Task identity lost"); return }
     #expect(value.results[0].text == nil)
     #expect(await f.cloud.writes.count == writes)

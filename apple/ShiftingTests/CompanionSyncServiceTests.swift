@@ -1552,11 +1552,11 @@ struct CompanionSyncServiceTests {
     let looks = { await fixture.cloud.readKeys.count(where: { $0 == key }) }
     let before = await looks()
     service.lookForReceipts(gaps: Array(repeating: .milliseconds(20), count: 50))
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(await looks() > before)
+    #expect(await waitUntil { await looks() > before })
     try await fixture.receipt(#require(service.outbox.visibleEntries.first { $0.id == id }), status: .completed, message: "Done")
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(service.outbox.visibleEntries.first { $0.id == id }?.receipt?.status == .completed)
+    #expect(await waitUntil { service.outbox.visibleEntries.first { $0.id == id }?.receipt?.status == .completed })
+    // A look already on its way when the receipt landed may still count; after that, none starts.
+    try await Task.sleep(for: .milliseconds(300))
     let settled = await looks()
     try await Task.sleep(for: .milliseconds(200))
     #expect(await looks() == settled)
@@ -1608,10 +1608,10 @@ struct CompanionSyncServiceTests {
     #expect(service.pushesTrusted)
     let second = try service.outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Run tests"), grant: grant, phone: fixture.phone)
     await service.outbox.deliver(second, via: fixture.cloud, grant: grant)
-    service.lookForReceipts(gaps: [.milliseconds(20)])
+    // The receipt is in iCloud before the one look starts, so the look finds it however slowly the receipt was written.
     try await fixture.receipt(#require(service.outbox.visibleEntries.first { $0.id == second }), status: .completed, message: "Done")
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(service.outbox.visibleEntries.first { $0.id == second }?.receipt?.status == .completed)
+    service.lookForReceipts(gaps: [.milliseconds(20)])
+    #expect(await waitUntil { service.outbox.visibleEntries.first { $0.id == second }?.receipt?.status == .completed })
     #expect(!service.pushesTrusted)
     #expect(CompanionSyncService.trustedReceiptLookGaps.reduce(.zero, +) == .seconds(15))
   }
@@ -1961,7 +1961,8 @@ struct CompanionSyncServiceTests {
     #expect(await fixture.cloud.writeCount == writes)
     let start = ContinuousClock.now
     await service.loadAlertReads([(mac, decision)], store: store, until: start + .milliseconds(300), every: .milliseconds(50))
-    #expect(ContinuousClock.now - start < .seconds(1))
+    // It ends at its 300 ms deadline, not at the five-second one above; a hosted runner adds most of a second on its own.
+    #expect(ContinuousClock.now - start < .seconds(3))
     let state = service.reads.state(query, macID: mac)
     #expect(state.isWaiting && state.data == nil)
     #expect(await fixture.cloud.writtenKinds.suffix(1) == [.readInterest])

@@ -401,10 +401,18 @@ private extension FailedAnswerTests {
         let sent = phone.sync.outbox.visibleEntries
         #expect(sent.count == 1 && phone.memory.answer?.option == "choice.0", "asleep \(asleep)")
         if let status {
-          try phone.sync.outbox.adoptLinkReceipt(f.receipt(#require(sent.first), status, at: f.millis))
+          // A receipt that lands while its send is still on its way is left for a later look, so it is offered until it is kept.
+          let receipt = try f.receipt(#require(sent.first), status, at: f.millis)
+          #expect(await waitUntil {
+            phone.sync.outbox.adoptLinkReceipt(receipt)
+            return phone.sync.outbox.visibleEntries.first?.receipt?.status == status
+          }, "\(status)")
           phone.actions.answer(card, option: "answer", label: "Mine", text: "Mine")
           try await settled(phone)
-          #expect(phone.sync.outbox.visibleEntries.count == (status == .rejected ? 2 : 1), "\(status)")
+          // A rejected answer's resend can enqueue after the save settles; any other status sends nothing more.
+          let expected = status == .rejected ? 2 : 1
+          #expect(await waitUntil(timeout: .seconds(status == .rejected ? 15 : 0.3)) { phone.sync.outbox.visibleEntries.count == expected },
+                  "\(status): \(phone.sync.outbox.visibleEntries.count) sent")
         }
         try f.clearOutbox()
         await f.cloud.reset()
