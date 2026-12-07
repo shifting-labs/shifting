@@ -99,7 +99,7 @@ export function summarize(rows: PsRow[], roots: Map<number, Owner>, cores: numbe
   const owners = attribute(rows, roots);
   const byPid = new Map(rows.map(row => [row.pid, row]));
   const tasks: Record<string, TaskUse> = {};
-  const parts = new Map<string, Map<string, ProcessUse>>();
+  const parts = new Map<string, Map<string, ProcessUse & { count: number }>>();
   const app: AppUse = { backend: { name: 'Backend', cpu: 0, memoryBytes: 0 }, windows: { name: 'App windows', cpu: 0, memoryBytes: 0 }, web: { name: 'Web pages', cpu: 0, memoryBytes: 0 } };
   const total: Totals = { cpu: 0, memoryBytes: 0 };
   for (const row of rows) {
@@ -123,14 +123,20 @@ export function summarize(rows: PsRow[], roots: Map<number, Owner>, cores: numbe
       head = parent;
     }
     const name = processName(owner.part, head.command, roots.has(head.pid) ? undefined : args.get(head.pid));
-    const named = parts.get(owner.taskId) ?? new Map<string, ProcessUse>();
+    const named = parts.get(owner.taskId) ?? new Map<string, ProcessUse & { count: number }>();
     parts.set(owner.taskId, named);
-    const key = `${owner.part}:${roots.has(head.pid) && owner.part !== 'agent' ? name : head.pid}`;
-    const use = named.get(key) ?? { name, cpu: 0, memoryBytes: 0 };
+    // Roots of one kind share a row, such as a review's parallel Claude processes; each command an agent runs keeps its own.
+    const key = `${owner.part}:${roots.has(head.pid) ? name : head.pid}`;
+    const use = named.get(key) ?? { name, cpu: 0, memoryBytes: 0, count: 0 };
     add(use, row, cores);
+    if (head === row && roots.has(row.pid) && owner.part !== 'editor') use.count++;
     named.set(key, use);
   }
-  for (const [taskId, named] of parts) tasks[taskId].processes = [...named.values()].sort((a, b) => b.memoryBytes - a.memoryBytes);
+  for (const [taskId, named] of parts) {
+    tasks[taskId].processes = [...named.values()]
+      .map(({ count, ...use }) => count > 1 ? { ...use, name: `${use.name} ×${count}` } : use)
+      .sort((a, b) => b.memoryBytes - a.memoryBytes);
+  }
   return { tasks, app, cpu: total.cpu, usedBytes: total.memoryBytes };
 }
 

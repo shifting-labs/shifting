@@ -27,6 +27,7 @@ import type { ReviewCardFocus } from './InstructionCard';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import { mergeReviewFindings } from '../pulls/agent-review/model';
 import { errorMessage } from '../errorMessage';
+import { rememberReviewTask } from '../resources/useScreenTimeFocus';
 import PinButton from '../home/PinButton';
 import '../css/review-tasks.css';
 
@@ -46,6 +47,7 @@ export default function ReviewTaskScreen({ workspaceId, reviewId, onBack, header
     setError(null);
     void window.bridge.getAgentReview(reviewId).then(value => {
       if (value.id !== reviewId || value.workspaceId !== workspaceId) throw new Error('This review does not belong to the selected workspace task.');
+      rememberReviewTask(value.id, value.task.id);
       if (active) updateReview(value);
     }).catch(failure => { if (active) setError(errorMessage(failure)); });
     return () => { active = false; };

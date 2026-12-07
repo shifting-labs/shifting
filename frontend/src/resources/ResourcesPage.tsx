@@ -394,8 +394,8 @@ function Measure({ value, width, title }: { value: string; width: string; title?
 }
 
 function processIcon(name: string): ReactNode {
-  if (name === 'Claude Code' || name === 'Codex') return <Bot size={14} aria-hidden="true" />;
-  if (name === 'Editor') return <Code size={14} aria-hidden="true" />;
+  if (/^(Claude Code|Codex)( ×\d+)?$/.test(name)) return <Bot size={14} aria-hidden="true" />;
+  if (name.startsWith('Editor')) return <Code size={14} aria-hidden="true" />;
   if (name.endsWith('language server')) return <Braces size={14} aria-hidden="true" />;
   if (name.startsWith('Terminal')) return <SquareTerminal size={14} aria-hidden="true" />;
   return <Terminal size={14} aria-hidden="true" />;
@@ -419,7 +419,7 @@ function Detail({ row, task, periodLabel, busy, onCloseEditor }: { row: Row; tas
               <span className="rs-num rs-muted">{percent(process.cpu) || '0%'}</span><span className="rs-num">{bytes(process.memoryBytes)}</span></div>
           ))}
           {row.processes.length === 0 && <span className="rs-sub">Nothing running</span>}
-          {row.processes.some(process => process.name === 'Editor') && (
+          {row.processes.some(process => process.name.startsWith('Editor')) && (
             <div className="rs-dacts"><Button variant="outline" size="sm" disabled={busy} onClick={onCloseEditor}>Close editor</Button></div>
           )}
         </div>

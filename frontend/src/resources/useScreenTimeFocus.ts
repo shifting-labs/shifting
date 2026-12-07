@@ -14,6 +14,13 @@
 import { useEffect } from 'react';
 import { workspaceLocationFromRoute } from '../workspaces/model';
 
+// A review's route names the review, not its task; the review screen notes which task it is once it has loaded it.
+const reviewTasks = new Map<string, string>();
+
+export function rememberReviewTask(reviewId: string, taskId: string): void {
+  reviewTasks.set(reviewId, taskId);
+}
+
 /**
  * Tells the main process which task's page is in front, and whether its terminal has focus, so it can count the
  * user's time on the task. Routes change by pushState too, which fires no event, so it also looks every few seconds.
@@ -22,7 +29,8 @@ export function useScreenTimeFocus(): void {
   useEffect(() => {
     let last = '';
     const report = () => {
-      const taskId = workspaceLocationFromRoute(window.location.hash)?.agentTaskId ?? null;
+      const location = workspaceLocationFromRoute(window.location.hash);
+      const taskId = location?.agentTaskId ?? (location?.reviewId === undefined ? null : reviewTasks.get(location.reviewId) ?? null);
       const focus = taskId === null ? null : { taskId, surface: document.activeElement?.closest('.xterm') ? 'TERMINAL' as const : 'PAGE' as const };
       const key = JSON.stringify(focus);
       if (key === last) return;

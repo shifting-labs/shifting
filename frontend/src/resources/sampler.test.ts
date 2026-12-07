@@ -72,6 +72,14 @@ describe('the resource sampler', () => {
     expect(summary.cpu).toBeCloseTo((2 + 1 + 0.5 + 0.4 + 4 + 3 + 80 + 40 + 0 + 1 + 2 + 0) / 4);
   });
 
+  it('gives parallel agents of a task one row with their count', () => {
+    const rows = parsePs(`${PS}  600   200   1.0 300000 /usr/local/bin/claude\n`);
+    const withSecond = new Map(roots).set(600, { kind: 'task', taskId: 't1', part: 'agent' });
+    const names = summarize(rows, withSecond, 4).tasks.t1.processes.map(process => process.name);
+    expect(names).toContain('Claude Code ×2');
+    expect(names).toContain('Editor');
+  });
+
   it('asks for command lines only for the commands an agent runs', () => {
     expect(commandPids(parsePs(PS), roots, 't1')).toEqual([301]);
     expect(commandPids(parsePs(PS), roots, 't2')).toEqual([]);
