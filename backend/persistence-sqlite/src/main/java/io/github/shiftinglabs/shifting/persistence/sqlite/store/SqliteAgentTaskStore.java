@@ -234,6 +234,7 @@ public class SqliteAgentTaskStore
         entities.createQuery("DELETE FROM JiraIssueTaskEntity row WHERE row.id = :taskId").setParameter("taskId", id).executeUpdate();
         entities.createQuery("DELETE FROM ReviewFixReplyEntity row WHERE row.taskId = :taskId").setParameter("taskId", id).executeUpdate();
         entities.createQuery("DELETE FROM AutoMergeEntity row WHERE row.id = :taskId").setParameter("taskId", id).executeUpdate();
+        entities.createQuery("DELETE FROM TaskScreenTimeEntity row WHERE row.taskId = :taskId").setParameter("taskId", id).executeUpdate();
         // A launch names its owner, the task or one of its turns; nothing else ties it to the task.
         List<String> owners = Stream.concat(Stream.of(id), turns.findByTaskIdOrderByCreatedAtAsc(id).stream().map(AgentTurnEntity::getId))
                 .collect(toImmutableList());

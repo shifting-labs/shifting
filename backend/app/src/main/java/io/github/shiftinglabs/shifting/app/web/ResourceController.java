@@ -17,9 +17,15 @@ import io.github.shiftinglabs.shifting.app.resources.ResourceDisk;
 import io.github.shiftinglabs.shifting.app.resources.ResourceDiskService;
 import io.github.shiftinglabs.shifting.app.resources.ResourceProcessService;
 import io.github.shiftinglabs.shifting.app.resources.ResourceProcesses;
+import io.github.shiftinglabs.shifting.app.resources.ScreenTimeService;
+import io.github.shiftinglabs.shifting.core.domain.TaskScreenTime;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 import static java.util.Objects.requireNonNull;
 
@@ -30,11 +36,13 @@ public class ResourceController
 {
     private final ResourceProcessService processes;
     private final ResourceDiskService disk;
+    private final ScreenTimeService screenTime;
 
-    public ResourceController(ResourceProcessService processes, ResourceDiskService disk)
+    public ResourceController(ResourceProcessService processes, ResourceDiskService disk, ScreenTimeService screenTime)
     {
         this.processes = requireNonNull(processes, "processes is null");
         this.disk = requireNonNull(disk, "disk is null");
+        this.screenTime = requireNonNull(screenTime, "screenTime is null");
     }
 
     @GetMapping("/processes")
@@ -48,5 +56,12 @@ public class ResourceController
     public ResourceDisk disk()
     {
         return disk.disk();
+    }
+
+    /** Adds the time tasks were in front of the user, per task, local day and surface. */
+    @PostMapping("/screen-time")
+    public void screenTime(@RequestBody List<TaskScreenTime> times)
+    {
+        screenTime.add(times);
     }
 }
