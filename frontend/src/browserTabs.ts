@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session as sessions, systemPreferences, WebContentsView, type IpcMainInvokeEvent, type Rectangle, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session as sessions, systemPreferences, webContents, WebContentsView, type IpcMainInvokeEvent, type Rectangle, type Session, type WebContents } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -104,6 +104,8 @@ const PAGE_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen']);
 type Asker = {
   check(contents: WebContents | null, permission: SitePermission, origin: string): boolean;
   request(contents: WebContents, permission: SitePermission, origin: string): Promise<boolean>;
+  /** Shows Shifting's passkey picker over the page; false when the request comes from no page here. */
+  pickPasskey(contents: WebContents | undefined, details: Electron.SelectWebauthnAccountDetails, callback: (credentialId?: string | null) => void): boolean;
 };
 // The browser registers itself; every page session and pop-out window shares the one set of answers.
 let asker: Asker | null = null;
@@ -153,11 +155,19 @@ export function limitBrowserPermissions(session: Session): void {
   // Every tab shares the session, so it gets one listener. Without one, a site with several passkeys, such as two
   // GitHub accounts, fails the sign-in.
   if (session.listenerCount('select-webauthn-account') > 0) return;
-  session.on('select-webauthn-account', (_event, { relyingPartyId, accounts }, callback) => {
+  session.on('select-webauthn-account', (_event, details, callback) => {
+    const contents = details.frame ? webContentsOf(details.frame) : undefined;
+    if (asker?.pickPasskey(contents, details, callback)) return;
+    // A pop-out window has no page in the rail to draw on, so it asks in a macOS sheet.
+    const { relyingPartyId, accounts } = details;
     const buttons = [...accounts.map(account => account.name || account.displayName || 'Passkey'), 'Cancel'];
     void ask(null, { type: 'question', message: 'Choose a passkey', detail: `Sign in to ${relyingPartyId} as:`, buttons, defaultId: 0, cancelId: accounts.length })
       .then(response => callback(accounts[response]?.credentialId), () => callback());
   });
+}
+
+function webContentsOf(frame: Electron.WebFrameMain): WebContents | undefined {
+  return webContents.fromFrame(frame);
 }
 
 let passkeys = false;
@@ -250,6 +260,10 @@ export class BrowserTabs {
 
   private readonly permissions = new BrowserPermissions(() => path.join(path.dirname(this.storagePath()), 'browser-permissions.json'));
   readonly passwords = new BrowserPasswords(() => path.join(path.dirname(this.storagePath()), 'browser-passwords.json'));
+  private readonly passkeyAnswers = new Map<string, (credentialId: string | null) => void>();
+  private readonly loginAnswers = new Map<string, (answer: { username?: string; password?: string; save?: boolean; loginId?: string }) => void | Promise<void>>();
+  /** Certificates the user chose to trust, by site and fingerprint, until Shifting quits. */
+  private readonly certExceptions = new Set<string>();
   /** A sign-in a page just sent, waiting for the save bar's answer; its password stays in main. */
   private readonly offers = new Map<string, { origin: string; username: string; password: string }>();
   private readonly preloaded = new WeakSet<Session>();
@@ -262,7 +276,81 @@ export class BrowserTabs {
     asker = {
       check: (contents, permission, origin) => this.permitted(contents, permission, origin),
       request: (contents, permission, origin) => this.requestPermission(contents, permission, origin),
+      pickPasskey: (contents, details, callback) => this.pickPasskey(contents, details, callback),
     };
+  }
+
+  /** A site with several Touch ID passkeys in this space: the user picks one in Shifting's picker. */
+  private pickPasskey(contents: WebContents | undefined, details: Electron.SelectWebauthnAccountDetails, callback: (credentialId?: string | null) => void): boolean {
+    const tab = this.tabOf(contents ?? null);
+    if (!tab) return false;
+    this.passkeyAnswers.get(tab.state.id)?.(null);
+    const space = this.spaces.list().find(other => other.id === tab.state.spaceId);
+    tab.state.passkeyPick = {
+      site: details.relyingPartyId,
+      space: this.spaces.list().length > 1 ? space?.name ?? null : null,
+      accounts: details.accounts.map(account => ({ id: account.credentialId, name: account.name || account.displayName || 'Passkey', detail: account.displayName ?? '' })),
+    };
+    this.passkeyAnswers.set(tab.state.id, credentialId => {
+      this.passkeyAnswers.delete(tab.state.id);
+      tab.state.passkeyPick = null;
+      this.emit();
+      callback(credentialId);
+    });
+    this.emit();
+    return true;
+  }
+
+  /** The picked passkey, or null for "use another way". */
+  answerPasskey(id: string, credentialId: unknown): void {
+    const tab = this.requireTab(id);
+    const offered = tab.state.passkeyPick?.accounts.some(account => account.id === credentialId) ?? false;
+    this.passkeyAnswers.get(id)?.(offered ? credentialId as string : null);
+  }
+
+  /** A site's name-and-password box (HTTP authentication), answered in Shifting's dialog. */
+  private askLogin(tab: Tab, info: Electron.AuthInfo, callback: (username?: string, password?: string) => void): void {
+    this.loginAnswers.get(tab.state.id)?.({});
+    const origin = `https://${info.host}${info.port && info.port !== 443 ? `:${info.port}` : ''}`;
+    tab.state.loginPrompt = { host: info.host, realm: info.realm, proxy: info.isProxy, saved: info.isProxy ? [] : this.passwords.forOrigin(origin).map(login => ({ id: login.id, name: login.username })) };
+    this.loginAnswers.set(tab.state.id, async answer => {
+      this.loginAnswers.delete(tab.state.id);
+      tab.state.loginPrompt = null;
+      this.emit();
+      if (answer.loginId !== undefined) {
+        const login = this.passwords.forOrigin(origin).find(saved => saved.id === answer.loginId);
+        if (!login) return callback();
+        await this.touchId(`sign in to ${info.host}`, false).then(() => callback(login.username, this.passwords.password(login.id)), () => callback());
+        return;
+      }
+      if (answer.username === undefined || answer.password === undefined) return callback();
+      if (answer.save && !info.isProxy) {
+        try { this.passwords.save(origin, answer.username, answer.password); }
+        catch (error) { console.warn('Unable to save the sign-in', error); }
+      }
+      callback(answer.username, answer.password);
+    });
+    this.emit();
+  }
+
+  /** The sign-in dialog's answer: a name and password, a saved sign-in, or nothing to cancel. */
+  answerLogin(id: string, answer: unknown): void {
+    const { username, password, save, loginId } = answer && typeof answer === 'object' ? answer as Record<string, unknown> : {};
+    const reply = this.loginAnswers.get(this.requireTab(id).state.id);
+    if (!reply) return;
+    if (typeof loginId === 'string') return void reply({ loginId });
+    if (typeof username === 'string' && typeof password === 'string') return void reply({ username, password, save: save === true });
+    void reply({});
+  }
+
+  /** Continues past a certificate warning: that one certificate is trusted for that site until Shifting quits. */
+  continueWithCertificate(id: string): void {
+    const tab = this.requireTab(id);
+    const warning = tab.state.certError;
+    if (!warning) return;
+    this.certExceptions.add(`${warning.host} ${warning.fingerprint}`);
+    tab.state.certError = null;
+    this.reload(id);
   }
 
   private tabOf(contents: WebContents | null): Tab | undefined {
@@ -722,6 +810,8 @@ export class BrowserTabs {
     this.asking.get(tab.state.id)?.(false);
     this.allowedOnce.delete(tab.state.id);
     this.offers.delete(tab.state.id);
+    this.passkeyAnswers.get(tab.state.id)?.(null);
+    void this.loginAnswers.get(tab.state.id)?.({});
     if (tab.reopen) {
       this.closed.push(tab.reopen);
       if (this.closed.length > CLOSED_PAGES) this.closed.shift();
@@ -1067,6 +1157,8 @@ export class BrowserTabs {
     };
     contents.on('did-start-navigation', (_event, url, inPlace, mainFrame) => {
       if (!current() || !mainFrame) return;
+      tab.state.certError = null;
+      if (!inPlace) tab.state.certException = false;
       // A question and an "allow this time" belong to the site the page showed.
       if (!inPlace && originOf(url) !== originOf(tab.committedUrl)) {
         this.asking.get(tab.state.id)?.(false);
@@ -1144,7 +1236,27 @@ export class BrowserTabs {
     contents.on('did-fail-load', (_event, code, description, url, mainFrame) => {
       if (!current() || !mainFrame || code === -3) return;
       if (/^https?:/i.test(url)) tab.state.url = url;
+      // Chromium's certificate errors are -200 to -299; the warning page shows what certificate-error saw.
+      if (code > -300 && code <= -200 && pendingCert && pendingCert.url === url) tab.state.certError = pendingCert.warning;
       this.fail(tab, `Unable to load this page: ${description}`);
+    });
+    let pendingCert: { url: string; warning: NonNullable<InAppBrowserTab['certError']> } | null = null;
+    contents.on('certificate-error', (event, url, error, certificate, callback, isMainFrame) => {
+      if (!current() || !isMainFrame) return callback(false);
+      const host = (() => { try { return new URL(url).host; } catch { return url; } })();
+      if (this.certExceptions.has(`${host} ${certificate.fingerprint}`)) {
+        event.preventDefault();
+        tab.state.certException = true;
+        return callback(true);
+      }
+      pendingCert = { url, warning: { host, error, issuer: certificate.issuerName, validUntil: new Date(certificate.validExpiry * 1000).toISOString(), fingerprint: certificate.fingerprint } };
+      callback(false);
+    });
+    // Without preventDefault Electron cancels the sign-in itself.
+    contents.on('login', (event, _details, info, callback) => {
+      if (!current()) return;
+      event.preventDefault();
+      this.askLogin(tab, info, callback);
     });
     contents.on('will-prevent-unload', event => {
       if (!current()) return;
@@ -1303,6 +1415,9 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:forward', (event, id: string) => { trusted(event); tabs.forward(id); });
   ipcMain.handle('inapp:reload', (event, id: string) => { trusted(event); tabs.reload(id); });
   ipcMain.handle('inapp:stop', (event, id: string) => { trusted(event); tabs.stop(id); });
+  ipcMain.handle('inapp:passkey', (event, id: string, credentialId: unknown) => { trusted(event); tabs.answerPasskey(id, credentialId); });
+  ipcMain.handle('inapp:login', (event, id: string, answer: unknown) => { trusted(event); tabs.answerLogin(id, answer); });
+  ipcMain.handle('inapp:cert:continue', (event, id: string) => { trusted(event); tabs.continueWithCertificate(id); });
   // Pages report a sent sign-in form; the sender is checked inside, since any page can send this.
   ipcMain.on('browser:sign-in', (event, data: unknown) => tabs.signedIn(event, data));
   ipcMain.handle('inapp:password:answer', (event, id: string, choice: unknown, username: unknown) => { trusted(event); tabs.answerPassword(id, choice, username); });

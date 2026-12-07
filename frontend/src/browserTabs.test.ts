@@ -30,6 +30,7 @@ vi.mock('electron', async () => {
   return {
     app: { getApplicationNameForProtocol: electron.appForProtocol, configureWebAuthn: electron.configureWebAuthn },
     clipboard: { writeText: (text: string) => { electron.copied.push(text); } },
+    webContents: { fromFrame: (frame: { contents?: unknown }) => frame.contents },
     safeStorage: { isEncryptionAvailable: () => true, encryptString: (text: string) => Buffer.from(`k${text}`), decryptString: (data: Buffer) => data.toString().slice(1) },
     systemPreferences: { canPromptTouchID: () => electron.touchId, promptTouchID: electron.promptTouchID },
     Menu: { buildFromTemplate: (template: Electron.MenuItemConstructorOptions[]) => { electron.menus.push(template); return { popup: vi.fn() }; } },
@@ -269,7 +270,7 @@ it('asks before a page opens a link in another app', async () => {
   expect(electron.showMessageBox).not.toHaveBeenCalled();
 });
 
-it('asks which passkey signs in when a site has several', async () => {
+it('asks which passkey signs in from a pop-out window in a macOS sheet', async () => {
   open('https://github.com/login');
   const { session } = view(0).webContents;
   expect(session.listenerCount('select-webauthn-account')).toBe(1);
@@ -1248,4 +1249,80 @@ it('never offers for a site marked never, or with saving turned off', () => {
   tabs.passwords.setOffers(false);
   send();
   expect(tabs.getState().tabs[0].passwordOffer).toBeNull();
+});
+
+it('picks a passkey in Shifting\'s picker for a page in the rail', () => {
+  const id = open('https://github.com/login');
+  const contents = view(0).webContents;
+  const pick = (choice: () => void) => {
+    const callback = vi.fn();
+    contents.session.emit('select-webauthn-account', {}, {
+      relyingPartyId: 'github.com', frame: { contents }, accounts: [{ credentialId: 'first', name: 'octocat', displayName: 'The Octocat' }, { credentialId: 'second', displayName: 'Mona' }],
+    }, callback);
+    expect(electron.showMessageBox).not.toHaveBeenCalled();
+    choice();
+    return callback;
+  };
+  electron.showMessageBox.mockReset();
+  expect(pick(() => {
+    expect(tabs.getState().tabs[0].passkeyPick).toEqual({ site: 'github.com', space: null, accounts: [
+      { id: 'first', name: 'octocat', detail: 'The Octocat' }, { id: 'second', name: 'Mona', detail: 'Mona' }] });
+    tabs.answerPasskey(id, 'second');
+  })).toHaveBeenCalledWith('second');
+  expect(tabs.getState().tabs[0].passkeyPick).toBeNull();
+  expect(pick(() => tabs.answerPasskey(id, 'made-up'))).toHaveBeenCalledWith(null);
+  expect(pick(() => tabs.close(id))).toHaveBeenCalledWith(null);
+});
+
+it('asks for an internal site\'s name and password in Shifting\'s dialog, saving it or using a saved one', async () => {
+  const id = open('https://ci.example.com/job');
+  const contents = view(0).webContents;
+  const info = { isProxy: false, scheme: 'basic', host: 'ci.example.com', port: 443, realm: 'Jenkins' };
+  const login = () => {
+    const event = { preventDefault: vi.fn() };
+    const callback = vi.fn();
+    contents.emit('login', event, { url: 'https://ci.example.com/job' }, info, callback);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    return callback;
+  };
+  const typed = login();
+  expect(tabs.getState().tabs[0].loginPrompt).toEqual({ host: 'ci.example.com', realm: 'Jenkins', proxy: false, saved: [] });
+  tabs.answerLogin(id, { username: 'ci-viewer', password: 'nightly', save: true });
+  expect(typed).toHaveBeenCalledWith('ci-viewer', 'nightly');
+  const saved = login();
+  const [stored] = tabs.getState().tabs[0].loginPrompt?.saved ?? [];
+  expect(stored.name).toBe('ci-viewer');
+  tabs.answerLogin(id, { loginId: stored.id });
+  await vi.waitFor(() => expect(saved).toHaveBeenCalledWith('ci-viewer', 'nightly'));
+  expect(electron.promptTouchID).toHaveBeenCalledWith('sign in to ci.example.com');
+  const cancelled = login();
+  tabs.answerLogin(id, null);
+  expect(cancelled).toHaveBeenCalledWith();
+});
+
+it('stops at an untrusted certificate, and trusts that one certificate for the site once the user continues', () => {
+  const id = open('https://repo.internal.example.com/');
+  const contents = view(0).webContents;
+  const certificate = { fingerprint: 'sha256/abc', issuerName: 'Example Internal CA', validExpiry: 1_796_000_000 };
+  const error = () => {
+    const event = { preventDefault: vi.fn() };
+    const callback = vi.fn();
+    contents.emit('certificate-error', event, 'https://repo.internal.example.com/', 'net::ERR_CERT_DATE_INVALID', certificate, callback, true);
+    return { event, callback };
+  };
+  const first = error();
+  expect(first.callback).toHaveBeenCalledWith(false);
+  contents.emit('did-fail-load', {}, -201, 'ERR_CERT_DATE_INVALID', 'https://repo.internal.example.com/', true);
+  expect(tabs.getState().tabs[0].certError).toEqual({ host: 'repo.internal.example.com', error: 'net::ERR_CERT_DATE_INVALID', issuer: 'Example Internal CA',
+    validUntil: new Date(1_796_000_000_000).toISOString(), fingerprint: 'sha256/abc' });
+  tabs.continueWithCertificate(id);
+  expect(contents.reload).toHaveBeenCalledOnce();
+  const again = error();
+  expect(again.event.preventDefault).toHaveBeenCalledOnce();
+  expect(again.callback).toHaveBeenCalledWith(true);
+  expect(tabs.getState().tabs[0]).toMatchObject({ certError: null, certException: true });
+  const other = { ...certificate, fingerprint: 'sha256/other' };
+  const changed = vi.fn();
+  contents.emit('certificate-error', { preventDefault: vi.fn() }, 'https://repo.internal.example.com/', 'net::ERR_CERT_AUTHORITY_INVALID', other, changed, true);
+  expect(changed).toHaveBeenCalledWith(false);
 });

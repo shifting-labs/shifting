@@ -1051,6 +1051,13 @@ Passwords, choose **Settings → Browser → Import CSV…**, then delete the fi
 or delete. On a Mac without Touch ID, saved passwords still fill, but Settings
 can't show or copy them.
 
+Internal tools that ask for a name and password in a box, such as Jenkins,
+get Shifting's sign-in dialog, which can save the sign-in or use a saved one
+after Touch ID. A site whose certificate has expired or isn't trusted stops at
+a warning instead of loading; **Go back** leaves, and **Continue** under
+**Details** trusts that one certificate for that site until you quit, with the
+address marked Not secure.
+
 While a page is in front, the usual browser keys work on it: **⌘L** for the
 address, **⌘T** and **⌘W** to open and close a page, **⌘R** to reload it,
 **⌘[** and **⌘]** to go back and forward, **⌃Tab** for the next page and

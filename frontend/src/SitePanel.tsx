@@ -43,7 +43,7 @@ export function PermissionBar({ tab, run }: { tab: InAppBrowserTab; run: (action
 /** The button at the start of the address: whether the connection is private, and the site's panel. */
 export function SiteButton({ tab, open, onToggle }: { tab: InAppBrowserTab; open: boolean; onToggle: () => void }) {
   if (!tab.url) return null;
-  const secure = tab.url.startsWith('https:');
+  const secure = tab.url.startsWith('https:') && !tab.certException && !tab.certError;
   return <button type="button" className={`web-address__site${secure ? '' : ' is-bad'}${open ? ' is-open' : ''}`} aria-expanded={open}
     aria-label={secure ? 'Site information' : 'Not secure: site information'} title={secure ? 'Site information' : 'This connection is not private'} onClick={onToggle}>
     {secure ? <Lock size={13} /> : <><TriangleAlert size={13} /><span>Not secure</span></>}

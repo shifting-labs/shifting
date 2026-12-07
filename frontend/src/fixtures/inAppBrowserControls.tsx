@@ -75,6 +75,10 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     answerPasswordOffer: async (id, choice, username) => { actions.push(`password ${id} ${choice} ${username ?? ''}`); },
     getPageLogins: async () => [{ id: 'l1', origin: 'https://sso.example.com', username: 'dev@example.com', savedAt: '2026-11-30T10:00:00Z', usedAt: null }],
     fillPassword: async (id, loginId) => { actions.push(`fill ${id} ${loginId}`); },
+    answerPasskey: async (id, credentialId) => { actions.push(`passkey ${id} ${credentialId}`); },
+    answerLogin: async (id, answer) => { actions.push(`login ${id} ${JSON.stringify(answer)}`); },
+    continueWithCertificate: async id => { actions.push(`continue ${id}`); },
+    inAppGoBack: async id => { actions.push(`back ${id}`); },
     onInAppBrowserFill: listener => { fillRequested = listener; return () => { fillRequested = () => {}; }; },
     getSitePermissions: async () => ({ notifications: 'allow', geolocation: 'ask' }),
     setSitePermission: async (origin, permission, choice) => { actions.push(`site ${origin} ${permission} ${choice}`); },
@@ -466,7 +470,45 @@ async function passwords() {
   finally { browser.dispose(); }
 }
 
+async function pageDialogs() {
+  const browser = mount({ ...page, url: 'https://accounts.example.com/signin',
+    passkeyPick: { site: 'accounts.example.com', space: 'Work', accounts: [{ id: 'k1', name: 'dev@example.com', detail: '' }, { id: 'k2', name: 'release-bot', detail: '' }] } });
+  try {
+    await until(() => document.querySelector('[role="dialog"][aria-label="Sign in to accounts.example.com"]') !== null && !browser.mounted(), 'The passkey picker covers a picture of the page');
+    assert(document.body.textContent?.includes('Passkeys saved in the Work space') === true, 'The picker names the space its passkeys are in');
+    [...document.querySelectorAll<HTMLButtonElement>('.page-dialog__account')][1].click();
+    await until(() => browser.actions.includes('passkey docs k2'), 'Picking a passkey answers the site');
+    button('Use another way').click();
+    await until(() => browser.actions.includes('passkey docs null'), 'Another way answers with no passkey');
+    browser.render({ ...page, url: 'https://ci.example.com/job', passkeyPick: null, loginPrompt: { host: 'ci.example.com', realm: 'Jenkins', proxy: false, saved: [{ id: 'l1', name: 'ci-viewer' }] } });
+    await until(() => document.querySelector('[aria-label="Sign in to ci.example.com"]') !== null, 'A site\'s sign-in box shows as a dialog');
+    assert(document.body.textContent?.includes('It says: “Jenkins”.') === true, 'The dialog quotes what the site says');
+    element<HTMLButtonElement>('.page-dialog__account').click();
+    await until(() => browser.actions.includes('login docs {"loginId":"l1"}'), 'A saved sign-in answers after Touch ID');
+    const fields = [...document.querySelectorAll<HTMLInputElement>('.page-dialog__field input')];
+    changeInput(fields[0], 'admin');
+    changeInput(fields[1], 'secret');
+    await settle();
+    button('Sign in').click();
+    await until(() => browser.actions.includes('login docs {"username":"admin","password":"secret","save":true}'), 'Signing in sends the name, password and Save');
+    browser.render({ ...page, url: 'https://repo.internal.example.com/', loginPrompt: null, error: 'Unable to load this page: ERR_CERT_DATE_INVALID',
+      certError: { host: 'repo.internal.example.com', error: 'net::ERR_CERT_DATE_INVALID', issuer: 'Example Internal CA', validUntil: '2026-11-30T00:00:00Z', fingerprint: 'x' } });
+    await until(() => document.querySelector('.cert-warning') !== null, 'A bad certificate shows the warning page');
+    assert(document.querySelector('.inapp-browser__start') === null, 'The warning replaces the plain error');
+    assert(document.querySelector('[aria-label="Not secure: site information"]') !== null, 'The address says not secure');
+    assert(!document.body.textContent?.includes('Continue to repo.internal.example.com'), 'Continuing hides under Details');
+    button('Details').click();
+    await until(() => document.body.textContent?.includes('Example Internal CA') === true, 'Details show the issuer and dates');
+    button('Continue to repo.internal.example.com').click();
+    await until(() => browser.actions.includes('continue docs'), 'Continue trusts the certificate');
+    button('Go back').click();
+    await until(() => browser.back() === 1, 'Go back leaves when there is nothing to go back to');
+  }
+  finally { browser.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['The passkey picker, a site\'s sign-in box and the certificate warning show in the page area and answer through main', pageDialogs],
   ['A sign-in offers to save it in a bar, a changed one offers Update, and the key fills a saved one', passwords],
   ['A site\'s question is a bar that pushes the page down; the site button shows and changes its answers', sitePermissions],
   ['The downloads button shows progress; its panel opens, cancels, retries, shows and opens files over a picture of the page', downloadsPanel],

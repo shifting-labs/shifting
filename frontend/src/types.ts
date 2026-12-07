@@ -692,6 +692,14 @@ export type InAppBrowserTab = InAppNavState & {
   logins?: number;
   /** A sign-in the page just sent, offered for saving; its password stays in main. */
   passwordOffer?: { origin: string; username: string; update: boolean } | null;
+  /** The site has several Touch ID passkeys in this space; the user picks one. `space` is named when there are several. */
+  passkeyPick?: { site: string; space: string | null; accounts: { id: string; name: string; detail: string }[] } | null;
+  /** The site asks for a name and password in a box (HTTP authentication), with the saved sign-ins for it. */
+  loginPrompt?: { host: string; realm: string; proxy: boolean; saved: { id: string; name: string }[] } | null;
+  /** The page stopped at an untrusted certificate. */
+  certError?: { host: string; error: string; issuer: string; validUntil: string; fingerprint: string } | null;
+  /** The page loaded past a certificate warning the user accepted. */
+  certException?: boolean;
 };
 
 /** A saved sign-in as the app sees it: never its password. */
@@ -2559,6 +2567,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Answers the page's permission bar: allow for the site, allow this time, block for the site, or close it. */
   answerSitePermission: (id: string, choice: 'allow' | 'once' | 'block' | 'dismiss') => Promise<void>;
   answerPasswordOffer: (id: string, choice: 'save' | 'never' | 'dismiss', username?: string) => Promise<void>;
+  /** The picked passkey, or null to use another way. */
+  answerPasskey: (id: string, credentialId: string | null) => Promise<void>;
+  /** A name and password, a saved sign-in after Touch ID, or nothing to cancel. */
+  answerLogin: (id: string, answer: { username: string; password: string; save: boolean } | { loginId: string } | null) => Promise<void>;
+  continueWithCertificate: (id: string) => Promise<void>;
   /** The saved names for the page's site, to pick one to fill. */
   getPageLogins: (id: string) => Promise<SavedLogin[]>;
   fillPassword: (id: string, loginId: string) => Promise<void>;

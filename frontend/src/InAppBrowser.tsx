@@ -24,6 +24,7 @@ import FindBar from './FindBar';
 import PageMenu from './PageMenu';
 import { PermissionBar, SiteButton, SitePanel } from './SitePanel';
 import { FillList, PasswordBar } from './WebPasswords';
+import { CertificateWarning, PasskeyPicker, SiteSignIn } from './PageDialogs';
 import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads';
 import { zoomLabel } from './zoomSteps';
 import { useFocusBreakSurface } from './focus/background';
@@ -92,7 +93,7 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
   const closeMenu = useCallback(() => setMenu(false), []);
   useEffect(() => { closeMenu(); closeSite(); closeFill(); }, [tabId, closeMenu, closeSite, closeFill]);
   useEffect(() => window.bridge.onInAppBrowserFill(id => { if (id === tabId) setFillOpen(true); }), [tabId]);
-  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen;
+  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
   useEffect(() => {
     if (!covered) {
       setFrozen(null);
@@ -246,7 +247,10 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
         {frozen && <img className="inapp-browser__frozen" src={frozen} alt="" />}
         {!tab.url && !tab.history && <NewWebPage key={tab.id} tabId={tab.id} spaceId={tab.spaceId} spaces={spaces} run={run} />}
         {tab.history && <WebHistory key={tab.id} spaces={spaces} run={run} />}
-        {tab.error && <div className="inapp-browser__start" role="alert">
+        <PasskeyPicker tab={tab} run={run} />
+        <SiteSignIn key={tab.loginPrompt?.host ?? ''} tab={tab} run={run} />
+        <CertificateWarning tab={tab} run={run} onBack={onBack} />
+        {tab.error && !tab.certError && <div className="inapp-browser__start" role="alert">
           <Globe size={30} /><h1>Unable to display this page</h1><p>{tab.error}</p>
           <button type="button" className="sh-button" onClick={() => run(window.bridge.inAppReload(tab.id))}>Try again</button>
         </div>}
