@@ -57,7 +57,7 @@ const ticketLayer = () => [...document.querySelectorAll<HTMLDialogElement>('dial
 
 function installBridge(overrides: Partial<Bridge> = {}) {
   opened.length = 0; lookups.length = 0; posted.length = 0;
-  let browser: InAppBrowserState = { tabs: [], activeTabId: null };
+  let browser: InAppBrowserState = { tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null };
   let showBrowser: (state: InAppBrowserState) => void = () => {};
   const setBrowser = (next: InAppBrowserState) => { browser = next; showBrowser(next); };
   const detail = (): JiraIssueDetail => {
@@ -75,7 +75,7 @@ function installBridge(overrides: Partial<Bridge> = {}) {
     onAssistantToggle: (listener: () => void) => { toggleAssistant = listener; return () => { toggleAssistant = () => {}; }; },
     openInAppBrowser: async (url: string) => {
       opened.push(url);
-      setBrowser({ tabs: [{ id: 'jira', url, title: 'ENG-1007', canGoBack: false, canGoForward: false, loading: false, pinned: false, name: null, favicon: null, error: null, audible: false, muted: false }], activeTabId: 'jira' });
+      setBrowser({ tabs: [{ id: 'jira', url, title: 'ENG-1007', canGoBack: false, canGoForward: false, loading: false, pinned: false, name: null, favicon: null, error: null, audible: false, muted: false, spaceId: 'default' }], spaces: [{ id: 'default', name: 'Work' }], linksSpace: null, activeTabId: 'jira' });
     },
     hideInAppBrowser: async () => setBrowser({ ...browser, activeTabId: null }),
     mountInAppBrowser: async () => {},

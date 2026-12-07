@@ -49,10 +49,10 @@ function mount() {
     currentTab = id;
     const tab: InAppBrowserTab = {
       id, url: 'https://example.com', title: 'Example', canGoBack: false, canGoForward: false, loading: false,
-      pinned: false, name: null, favicon: null, error: null, audible: false, muted: false,
+      pinned: false, name: null, favicon: null, error: null, audible: false, muted: false, spaceId: 'default',
     };
     flushSync(() => view.root.render(<>
-      <InAppBrowser tab={tab} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack} />
+      <InAppBrowser tab={tab} spaces={[{ id: 'default', name: 'Work' }]} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack} />
       {breakShown && <FocusBreakScreen companion="chubby-cat" remainingSeconds={60} durationSeconds={60} exiting={false} onLocked={() => {}} onExited={() => {}} onDismiss={() => { breakShown = false; render(currentTab); }} />}
     </>));
   };

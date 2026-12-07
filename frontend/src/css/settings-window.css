@@ -84,6 +84,7 @@
 }
 
 .setw-section-title { flex: 1; }
+.setw-space-name { display: inline-flex; align-items: center; gap: 8px; }
 
 .setw-section-note {
   font-size: 12px;

@@ -482,17 +482,17 @@ function applyAppearance(preferences: AppPreferencesDto): AppPreferencesDto {
   return preferences;
 }
 
-function openPopup(url: string): void {
+function openPopup(url: string, partition: string): void {
   if (!/^https?:/i.test(url)) return;
   const popup = new BrowserWindow({
     width: 1100,
     height: 760,
     backgroundColor: windowBackground(),
-    webPreferences: browserPreferences(),
+    webPreferences: browserPreferences(partition),
   });
   limitBrowserPermissions(popup.webContents.session);
   popup.webContents.setWindowOpenHandler(({ url: nested }) => {
-    openPopup(nested);
+    openPopup(nested, partition);
     return { action: 'deny' };
   });
   void popup.loadURL(url);
@@ -2452,7 +2452,10 @@ function registerIpc(): void {
   if (!globalShortcut.register('Alt+Space', () => { void openAssistantAnywhere(); })) console.warn('Another app holds Alt+Space; it opens no Assistant');
   ideViews.register();
   artifactView.register();
-  ipcMain.handle('inapp:popout', (_event, url: string) => openPopup(url));
+  ipcMain.handle('inapp:popout', (_event, id: string) => {
+    const page = browserTabs.page(id);
+    openPopup(page.url, page.partition);
+  });
 }
 
 function startBackendServices(): void {

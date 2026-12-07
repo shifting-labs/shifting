@@ -679,7 +679,12 @@ export type InAppBrowserTab = InAppNavState & {
   /** The page is playing sound. */
   audible: boolean;
   muted: boolean;
+  /** The sign-in space whose session the page uses. */
+  spaceId: string;
 };
+
+/** A named set of sign-ins, such as Work or Personal: its pages share cookies with each other and with no other space. */
+export type BrowserSpace = { id: string; name: string };
 
 /** A web page opened in the last three days. */
 export type RecentWebPage = Pick<InAppBrowserTab, 'url' | 'title' | 'favicon'> & { visitedAt: string };
@@ -687,6 +692,9 @@ export type RecentWebPage = Pick<InAppBrowserTab, 'url' | 'title' | 'favicon'> &
 export type InAppBrowserState = {
   tabs: InAppBrowserTab[];
   activeTabId: string | null;
+  spaces: BrowserSpace[];
+  /** The space links from Shifting and other apps open in; null is the last space used. */
+  linksSpace: string | null;
 };
 
 /** Match counts for the app or a browser page's find-in-page search. */
@@ -2472,8 +2480,15 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   importGitHubCliToken: () => Promise<{ login: string }>;
 
   captureFocusBreakBackground: () => Promise<FocusBreakBackground[]>;
-  openInAppBrowser: (url: string) => Promise<void>;
-  newInAppBrowserPage: () => Promise<void>;
+  /** Opens a link in the given space, else in the space Settings picks for links. */
+  openInAppBrowser: (url: string, spaceId?: string) => Promise<void>;
+  newInAppBrowserPage: (spaceId?: string) => Promise<void>;
+  setInAppBrowserTabSpace: (id: string, spaceId: string) => Promise<void>;
+  addBrowserSpace: (name: string) => Promise<void>;
+  renameBrowserSpace: (id: string, name: string) => Promise<void>;
+  /** Closes the space's pages and clears its sign-ins and site data. */
+  removeBrowserSpace: (id: string) => Promise<void>;
+  setBrowserLinksSpace: (id: string | null) => Promise<void>;
   openExternal: (url: string) => Promise<void>;
   getInAppBrowserState: () => Promise<InAppBrowserState>;
   getRecentWebPages: () => Promise<RecentWebPage[]>;
@@ -2496,7 +2511,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   inAppGoForward: (id: string) => Promise<void>;
   inAppReload: (id: string) => Promise<void>;
   inAppNavigate: (id: string, url: string) => Promise<void>;
-  inAppPopOut: (url: string) => Promise<void>;
+  inAppPopOut: (id: string) => Promise<void>;
 
   controlWindow: (action: 'close' | 'minimize' | 'zoom') => Promise<void>;
   getFullScreen: () => Promise<boolean>;

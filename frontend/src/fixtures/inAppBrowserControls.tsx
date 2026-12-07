@@ -13,18 +13,18 @@
  */
 import { flushSync } from 'react-dom';
 import InAppBrowser from '../InAppBrowser';
-import type { Bridge, FindResult, InAppBrowserTab, RecentWebPage } from '../types';
+import type { Bridge, BrowserSpace, FindResult, InAppBrowserTab, RecentWebPage } from '../types';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
 import '../index.css';
 
 const page: InAppBrowserTab = {
   id: 'docs', url: 'https://example.com/docs', title: 'Docs', name: null, favicon: null,
-  pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false,
+  pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default',
 };
 type Bounds = Parameters<Bridge['mountInAppBrowser']>[1];
 
-function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = []) {
+function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: BrowserSpace[] = [{ id: 'default', name: 'Work' }]) {
   const fixture = createFixtureRoot();
   let tab = initial;
   let back = 0;
@@ -39,7 +39,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = []) {
   const onError = (message: string | null) => { if (message !== null) throw new Error(message); };
   const render = (next: InAppBrowserTab) => {
     tab = next;
-    flushSync(() => fixture.root.render(<InAppBrowser tab={tab} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack} />));
+    flushSync(() => fixture.root.render(<InAppBrowser tab={tab} spaces={spaces} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack} />));
   };
   const bridge = {
     mountInAppBrowser: async (_id, value) => { bounds = value; },
@@ -52,7 +52,8 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = []) {
     inAppNavigate: async (id, url) => { navigated.push([id, url]); render({ ...tab, url, title: 'Docs' }); },
     getRecentWebPages: async () => recent,
     clearRecentWebPages: async () => { actions.push('clear'); },
-    openInAppBrowser: async url => { actions.push(`open ${url}`); },
+    openInAppBrowser: async (url, space) => { actions.push(`open ${url}${space === undefined || space === 'default' ? '' : ` in ${space}`}`); },
+    setInAppBrowserTabSpace: async (id, space) => { actions.push(`space ${id} ${space}`); render({ ...tab, spaceId: space }); },
     closeInAppBrowserTab: async id => { actions.push(`close ${id}`); },
   } satisfies Partial<Bridge>;
   window.bridge = bridge as unknown as Bridge;
@@ -183,7 +184,33 @@ async function recentPages() {
   finally { browser.dispose(); }
 }
 
+async function spaces() {
+  const spaces = [{ id: 'default', name: 'Work' }, { id: 'personal', name: 'Personal' }];
+  const recent: RecentWebPage[] = [{ url: 'https://example.com/mail', title: 'Mail', favicon: null, visitedAt: new Date().toISOString() }];
+  const browser = mount({ ...page, id: 'new', url: '', title: 'New page' }, recent, spaces);
+  try {
+    // A space's button reads as its name; its letter tile is hidden from screen readers.
+    const pick = (name: string) => [...element('[aria-label="Open in"]').querySelectorAll('button')].find(choice => choice.textContent?.endsWith(name));
+    await until(() => document.querySelector('[aria-label="Open in"]') !== null, 'A New page offers its spaces');
+    assert(pick('Work')?.getAttribute('aria-pressed') === 'true', 'It starts in its own space');
+    pick('Personal')?.click();
+    await until(() => pick('Personal')?.getAttribute('aria-pressed') === 'true', 'Picking a space moves the New page there');
+    assert(element('.inapp-browser__space').textContent === 'PPersonal', 'The toolbar names the page\'s space');
+    element('.web-recent .item-row').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await until(() => browser.actions.length === 3, 'Choosing a recent page opens it');
+    assert(browser.actions.join() === 'space new personal,open https://example.com/mail in personal,close new', `A recent page opens in the picked space: ${browser.actions.join()}`);
+  }
+  finally { browser.dispose(); }
+  const single = mount(page);
+  try {
+    await settle();
+    assert(document.querySelector('.inapp-browser__space') === null, 'With one space, nothing names it');
+  }
+  finally { single.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['With two spaces, a New page picks its space and the toolbar names it', spaces],
   ['Browser Find targets its page, stays above the native surface, and handles Escape and tab changes', browserFind],
   ['New pages focus the address field, search plain words, and enable page controls after navigation', blankPage],
   ['New pages list the pages opened lately, fold a long list, reopen a chosen page and clear', recentPages],

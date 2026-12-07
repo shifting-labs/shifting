@@ -1006,6 +1006,17 @@ move it, or into the pinned group to pin it; **⌥↑** and **⌥↓** move it t
 playing sound shows a speaker; click it to mute that page. **⌘F** finds text on
 a page. **Back to app** keeps the page open.
 
+To stay signed in to two accounts on one site, such as a work and a personal
+GitHub account, add a sign-in space in **Settings → Browser → Sign-in spaces**.
+Each space keeps its own sign-ins and site data; the sign-ins you already have
+are in the first space, Work. With more than one space, the Web pages column
+groups pages by space, the toolbar names the page's space, and a New page asks
+which space to open in. Links from Shifting and from other apps open in the
+last space you used, or in the one you pick under **Links open in**; a link on
+a page stays in that page's space. A Touch ID passkey works only in the space it
+was made in. Deleting a space closes its pages and signs you out of every site
+in it.
+
 **New page** also lists the pages you viewed in the last 3 days. Choose one to
 go back to it; a site you are still signed in to opens signed in. The list
 stays on this Mac and leaves out sign-in pages and addresses that carry a

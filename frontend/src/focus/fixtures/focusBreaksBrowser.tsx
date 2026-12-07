@@ -86,7 +86,7 @@ function mountBrowser(capture: (tabId: string | null, url: string, loading: bool
         <button type="button" style={{ position: 'fixed', left: 320, top: 220, width: 180, height: 40 }} onClick={() => { workClicks++; }}>Current app action</button>
       </div>
       {tabId !== null && <InAppBrowser tab={{ id: tabId, url, title: tabId, canGoBack: false, canGoForward: false,
-        loading, pinned: false, name: null, favicon: null, error: null, audible: false, muted: false }} fullScreen railExpanded={false} error={null} onError={onError} onBack={() => setTabId(null)} />}
+        loading, pinned: false, name: null, favicon: null, error: null, audible: false, muted: false, spaceId: 'default' }} spaces={[{ id: 'default', name: 'Work' }]} fullScreen railExpanded={false} error={null} onError={onError} onBack={() => setTabId(null)} />}
     </>;
   }
   flushSync(() => view.root.render(<FocusBreakProvider><BrowserPage /></FocusBreakProvider>));

@@ -14,14 +14,29 @@
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
-import { PageIcon } from './BrowserRail';
+import { PageIcon, SpaceTile } from './BrowserRail';
 import { CardAge, ItemRow } from './cards/Card';
-import type { RecentWebPage } from './types';
+import type { BrowserSpace, RecentWebPage } from './types';
 
 const SHOWN = 8;
 
+/** Before its first address, a New page picks the space whose sign-ins it uses. */
+function SpacePicker({ tabId, spaceId, spaces, run }: { tabId: string; spaceId: string; spaces: BrowserSpace[]; run: (action: Promise<void>) => void }) {
+  if (spaces.length < 2) return null;
+  return <div className="web-space-picker" role="group" aria-label="Open in">
+    <span className="web-space-picker__label">Open in</span>
+    {spaces.map(space => <button key={space.id} type="button" className="web-space-picker__space" aria-pressed={space.id === spaceId}
+      onClick={() => run(window.bridge.setInAppBrowserTabSpace(tabId, space.id))}><SpaceTile space={space} spaces={spaces} />{space.name}</button>)}
+  </div>;
+}
+
 /** A new page offers the pages opened lately; choosing one shows its open page, or opens it in place of the new one. */
-export default function NewWebPage({ tabId, run }: { tabId: string; run: (action: Promise<void>) => void }) {
+export default function NewWebPage({ tabId, spaceId, spaces, run }: {
+  tabId: string;
+  spaceId: string;
+  spaces: BrowserSpace[];
+  run: (action: Promise<void>) => void;
+}) {
   const [pages, setPages] = useState<RecentWebPage[] | null>(null);
   const [all, setAll] = useState(false);
 
@@ -32,14 +47,15 @@ export default function NewWebPage({ tabId, run }: { tabId: string; run: (action
   }, []);
 
   async function open(url: string) {
-    await window.bridge.openInAppBrowser(url);
+    await window.bridge.openInAppBrowser(url, spaceId);
     await window.bridge.closeInAppBrowserTab(tabId);
   }
 
+  const picker = <SpacePicker tabId={tabId} spaceId={spaceId} spaces={spaces} run={run} />;
   if (pages === null) return null;
   if (pages.length === 0) {
     return <div className="inapp-browser__start">
-      <Globe size={30} aria-hidden="true" /><h1>New page</h1><p>Search Google or enter a web address above.</p>
+      <Globe size={30} aria-hidden="true" /><h1>New page</h1><p>Search Google or enter a web address above.</p>{picker}
     </div>;
   }
   return (
@@ -47,6 +63,7 @@ export default function NewWebPage({ tabId, run }: { tabId: string; run: (action
       <section className="web-recent__content" aria-labelledby="web-recent-title">
         <div className="web-recent__head">
           <h1 id="web-recent-title">Last 3 days</h1>
+          {picker}
           <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" title="Forget these pages"
             onClick={() => run(window.bridge.clearRecentWebPages().then(() => setPages([])))}>Clear</Button>
         </div>

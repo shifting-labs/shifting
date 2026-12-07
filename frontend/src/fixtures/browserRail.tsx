@@ -13,29 +13,35 @@
  */
 import { flushSync } from 'react-dom';
 import BrowserRail from '../BrowserRail';
-import type { InAppBrowserTab } from '../types';
-import { assert, button, element, runScenarios, settle, until } from './harness';
+import { BrowserSpacesCard } from '../settings/BrowserSpacesCard';
+import type { Bridge, BrowserSpace, InAppBrowserState, InAppBrowserTab } from '../types';
+import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
 import '../index.css';
 
-function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, 'audible' | 'muted'>> = {}): InAppBrowserTab {
+const WORK: BrowserSpace = { id: 'default', name: 'Work' };
+const PERSONAL: BrowserSpace = { id: 'personal', name: 'Personal' };
+
+function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, 'audible' | 'muted' | 'spaceId'>> = {}): InAppBrowserTab {
   return {
     id, url: `https://example.com/${id}`, title: `Page ${id}`, name: null, favicon: null, pinned,
-    canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, ...sound,
+    canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', ...sound,
   };
 }
 
-function mount(tabs: InAppBrowserTab[]) {
+function mount(tabs: InAppBrowserTab[], spaces = [WORK]) {
   const fixture = createFixtureRoot();
   const moves: [string, string | null, boolean][] = [];
   const mutes: [string, boolean][] = [];
+  const newPages: (string | undefined)[] = [];
   const render = (next: InAppBrowserTab[]) => flushSync(() => fixture.root.render(
-    <BrowserRail state={{ tabs: next, activeTabId: null }} expanded error={null} onToggle={() => {}} onApp={() => {}} onNewPage={() => {}}
+    <BrowserRail state={{ tabs: next, activeTabId: null, spaces, linksSpace: null }} expanded error={null} onToggle={() => {}} onApp={() => {}}
+      onNewPage={space => newPages.push(space)}
       onSelect={() => {}} onClose={() => {}} onRename={() => {}}
       onMove={(id, before, pinned) => moves.push([id, before, pinned])} onMute={(id, muted) => mutes.push([id, muted])} />,
   ));
   render(tabs);
-  return { render, moves, mutes, dispose: fixture.dispose };
+  return { render, moves, mutes, newPages, dispose: fixture.dispose };
 }
 
 const row = (id: string) => button(`Page ${id}${document.querySelector(`[aria-label="Page ${id} (pinned)"]`) ? ' (pinned)' : ''}`).closest('.browser-rail__row') as HTMLElement;
@@ -115,7 +121,73 @@ async function soundMark() {
   finally { rail.dispose(); }
 }
 
+async function spacesInRail() {
+  const rail = mount([page('a'), page('b', false, { spaceId: 'personal' }), page('c', true, { spaceId: 'personal' })], [WORK, PERSONAL]);
+  try {
+    const personal = element('[aria-label="Personal space"]');
+    assert(element('[aria-label="Work space"]').textContent?.includes('Page a') === true, 'Work lists its own pages');
+    assert(element('[aria-label="Personal: Pinned pages"]', personal) !== null && element('[aria-label="Personal: Open pages"]', personal) !== null,
+      'Each space keeps its pinned and open groups');
+    assert(element('.space-tile', personal).textContent === 'P', 'A space shows its letter');
+    assert(getComputedStyle(element('.space-tile', personal)).color !== getComputedStyle(element('[aria-label="Work space"] .space-tile')).color,
+      'Spaces have their own tint');
+    button('New page in Personal').click();
+    button('Open a new web page').click();
+    assert(JSON.stringify(rail.newPages) === JSON.stringify(['personal', null]), 'A space opens a page in itself; the column button leaves the choice to the app');
+    const data = drag('dragstart', row('a'));
+    await settle();
+    drag('dragover', row('b'), 'top', data);
+    drag('drop', row('b'), 'top', data);
+    await settle();
+    assert(rail.moves.length === 0 && document.querySelector('.is-drop-before') === null, 'A page never drops into another space');
+  }
+  finally { rail.dispose(); }
+}
+
+async function spacesSettings() {
+  const fixture = createFixtureRoot();
+  const calls: string[] = [];
+  let state: InAppBrowserState = { tabs: [page('a'), page('b', false, { spaceId: 'personal' })], activeTabId: null, spaces: [WORK], linksSpace: null };
+  let push: (next: InAppBrowserState) => void = () => {};
+  const update = (next: InAppBrowserState) => { state = next; push(next); };
+  window.bridge = {
+    getInAppBrowserState: async () => state,
+    onInAppBrowserState: listener => { push = listener; return () => { push = () => {}; }; },
+    addBrowserSpace: async name => { calls.push(`add ${name}`); update({ ...state, spaces: [WORK, { ...PERSONAL, name }] }); },
+    renameBrowserSpace: async (id, name) => { calls.push(`rename ${id} ${name}`); },
+    removeBrowserSpace: async id => { calls.push(`remove ${id}`); update({ ...state, spaces: [WORK] }); },
+    setBrowserLinksSpace: async id => { calls.push(`links ${id}`); update({ ...state, linksSpace: id }); },
+  } satisfies Partial<Bridge> as unknown as Bridge;
+  flushSync(() => fixture.root.render(<BrowserSpacesCard />));
+  try {
+    await until(() => document.querySelector('[aria-label="Rename Work"]') !== null, 'The card lists the spaces');
+    assert(document.querySelector('[aria-label="Delete Work"]') === null, 'The only space can not be deleted');
+    button('Add a space').click();
+    await until(() => document.querySelector('#browser-space-name') !== null, 'Add a space asks for a name');
+    assert(button('Add space').disabled, 'A space needs a name');
+    changeInput(element<HTMLInputElement>('#browser-space-name'), 'Personal');
+    await settle();
+    button('Add space').click();
+    await until(() => document.querySelector('[aria-label="Delete Personal"]') !== null, 'The new space is listed and can be deleted');
+    assert(element('.setw-row', element('[aria-label="Delete Personal"]').closest('.setw-card') ?? document).textContent?.includes('1 page') === true,
+      'Each space counts its pages');
+    button('Links open in').click();
+    await settle();
+    [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(option => option.textContent?.includes('Personal'))?.click();
+    await until(() => button('Links open in').textContent?.includes('Personal') === true, 'Links can open in a chosen space');
+    button('Delete Personal').click();
+    await until(() => document.querySelector('.setw-dialog') !== null, 'Deleting asks first');
+    assert(element('.setw-dialog').textContent?.includes('signed out of every site in it') === true, 'The dialog says the space signs out');
+    button('Delete space').click();
+    await until(() => document.querySelector('[aria-label="Delete Personal"]') === null, 'The deleted space leaves the card');
+    assert(calls.join() === 'add Personal,links personal,remove personal', `Settings changes go through the browser: ${calls.join()}`);
+  }
+  finally { fixture.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['With two spaces, the rail groups pages by space and keeps a page in its space', spacesInRail],
+  ['Settings adds, picks and deletes sign-in spaces', spacesSettings],
   ['Dragging a page moves it within and between the pinned and open groups', dragPages],
   ['With nothing pinned, dragging offers a place to pin', pinByDragging],
   ['⌥↑ and ⌥↓ move a page with the keyboard', moveWithKeys],

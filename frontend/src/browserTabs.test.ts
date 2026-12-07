@@ -21,7 +21,7 @@ import { BrowserTabs, browserBounds, registerBrowserTabIpc, turnOnPasskeys } fro
 
 const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
-  configureWebAuthn: vi.fn(),
+  configureWebAuthn: vi.fn(), cleared: [] as string[],
   /** Keeps a page's first load from finishing while it is set. */
   hold: null as Promise<void> | null,
 }));
@@ -32,6 +32,10 @@ vi.mock('electron', async () => {
     BrowserWindow: { fromWebContents: (): null => null, getFocusedWindow: (): null => null },
     dialog: { showMessageBox: electron.showMessageBox, showMessageBoxSync: electron.showMessageBoxSync },
     ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => electron.handlers.set(channel, handler) },
+    session: { fromPartition: (partition: string) => ({
+      clearStorageData: async () => { electron.cleared.push(`storage ${partition}`); },
+      clearCache: async () => { electron.cleared.push(`cache ${partition}`); },
+    }) },
     WebContentsView: class {
       webContents = Object.assign(new EventEmitter(), {
         url: '', title: '', destroyed: false, preventUnload: false, formValue: '', scrollY: 0, history: [] as Electron.NavigationEntry[],
@@ -101,6 +105,7 @@ beforeEach(() => {
   electron.handlers.clear();
   electron.showMessageBoxSync.mockReset().mockReturnValue(0);
   electron.hold = null;
+  electron.cleared.length = 0;
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-browser-test-'));
   file = path.join(directory, 'browser-tabs.json');
   sender = { mainFrame: {}, send: vi.fn(), focus: vi.fn(), getZoomFactor: vi.fn().mockReturnValue(1), isDestroyed: () => false };
@@ -371,7 +376,7 @@ it('minimizes pinned pages and fully closes them only after unpinning', () => {
   expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual([expect.objectContaining({ id: second, pinned: false })]);
   tabs.close(second);
   expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual([]);
-  expect(tabs.getState()).toEqual({ tabs: [], activeTabId: null });
+  expect(tabs.getState()).toMatchObject({ tabs: [], activeTabId: null });
 });
 
 it('returns to the app when the open page closes, leaving other pages alone', () => {
@@ -402,7 +407,7 @@ it('keeps an unsaved page attached on Stay and removes it only after Leave', () 
   expect(contentView.removeChildView).not.toHaveBeenCalled();
   tabs.close(id);
   expect(contents.destroyed).toBe(true);
-  expect(tabs.getState()).toEqual({ activeTabId: null, tabs: [] });
+  expect(tabs.getState()).toMatchObject({ activeTabId: null, tabs: [] });
   expect(contentView.removeChildView).toHaveBeenCalledWith(view(0));
 });
 
@@ -432,7 +437,7 @@ it('allows another close after a thrown close or a renderer crash interrupts clo
   contents.emit('render-process-gone');
   expect(tabs.getState().tabs[0].error).toContain('stopped unexpectedly');
   tabs.close(id);
-  expect(tabs.getState()).toEqual({ activeTabId: null, tabs: [] });
+  expect(tabs.getState()).toMatchObject({ activeTabId: null, tabs: [] });
 });
 
 it('restores the displayed address when Stay cancels a navigation', async () => {
@@ -508,7 +513,7 @@ it('restores a minimized pin in a new app instance until explicitly unpinned', (
   tabs.close(id);
   tabs.releaseWindow();
   tabs = new BrowserTabs(() => window, () => file);
-  expect(tabs.getState()).toEqual({ activeTabId: null, tabs: [expect.objectContaining({ id, url: 'https://example.com/pinned', pinned: true })] });
+  expect(tabs.getState()).toMatchObject({ activeTabId: null, tabs: [expect.objectContaining({ id, url: 'https://example.com/pinned', pinned: true })] });
   expect(electron.views).toHaveLength(1);
   tabs.select(id);
   expect(view(1).webContents.loadURL).toHaveBeenCalledWith('https://example.com/pinned');
@@ -517,7 +522,7 @@ it('restores a minimized pin in a new app instance until explicitly unpinned', (
   expect(view(1).webContents.close).toHaveBeenCalledOnce();
   tabs.releaseWindow();
   tabs = new BrowserTabs(() => window, () => file);
-  expect(tabs.getState()).toEqual({ activeTabId: null, tabs: [] });
+  expect(tabs.getState()).toMatchObject({ activeTabId: null, tabs: [] });
 });
 
 it('drops a pinned Lab page an earlier release saved, and keeps every other pin', () => {
@@ -608,7 +613,7 @@ it('persists committed same-title URLs and restores pages lazily, with private f
   tabs.releaseWindow();
   expect(view(0).webContents.close).toHaveBeenCalledOnce();
   expect(view(1).webContents.close).toHaveBeenCalledOnce();
-  expect(tabs.getState()).toEqual({ activeTabId: null, tabs: [expect.objectContaining({
+  expect(tabs.getState()).toMatchObject({ activeTabId: null, tabs: [expect.objectContaining({
     id: first, pinned: true, url: 'https://example.com/#updated', title: 'Same title', favicon: 'https://example.com/favicon.ico', loading: false,
   }), expect.objectContaining({ id: second, pinned: false, url: 'https://example.com/open' })] });
   expect(electron.views).toHaveLength(2);
@@ -854,4 +859,93 @@ it.each([
   expect(electron.views).toHaveLength(1);
   expect(view(0).webContents.loadURL).toHaveBeenCalledOnce();
   expect(view(0).webContents.close).not.toHaveBeenCalled();
+});
+
+function spacesFile(): string {
+  return path.join(directory, 'browser-spaces.json');
+}
+
+it('starts with one Work space that keeps the session pages used before spaces', () => {
+  open('https://example.com/');
+  expect(tabs.getState()).toMatchObject({ spaces: [{ id: 'default', name: 'Work' }], linksSpace: null });
+  expect(tabs.getState().tabs[0].spaceId).toBe('default');
+  expect(view(0).options.webPreferences?.partition).toBe('persist:inapp-browser');
+  expect(tabs.page(tabs.getState().tabs[0].id)).toEqual({ url: 'https://example.com/', partition: 'persist:inapp-browser' });
+});
+
+it('opens each space in its own session, links in the space Settings picks, else the last used', () => {
+  tabs.addSpace('  Personal ');
+  const personal = tabs.getState().spaces[1];
+  expect(personal.name).toBe('Personal');
+  expect(fs.statSync(spacesFile()).mode & 0o777).toBe(0o600);
+  tabs.newPage(personal.id);
+  const blank = tabs.getState().activeTabId as string;
+  void tabs.navigate(blank, 'https://example.com/');
+  expect(view(0).options.webPreferences?.partition).toBe(`persist:inapp-browser-${personal.id}`);
+  tabs.open('https://example.com/');
+  expect(tabs.getState().tabs).toHaveLength(1);
+  tabs.open('https://example.com/', 'default');
+  expect(tabs.getState().tabs.map(tab => tab.spaceId)).toEqual([personal.id, 'default']);
+  tabs.open('https://example.com/other');
+  expect(tabs.getState().tabs[2].spaceId).toBe('default');
+  tabs.setLinksSpace(personal.id);
+  tabs.open('https://example.com/third');
+  expect(tabs.getState().tabs[3].spaceId).toBe(personal.id);
+  expect(JSON.parse(fs.readFileSync(spacesFile(), 'utf8')).linksSpace).toBe(personal.id);
+  expect(() => tabs.setLinksSpace('gone')).toThrow('This space no longer exists.');
+});
+
+it('lets only a New page change its space, and keeps a page inside its space when moved', () => {
+  tabs.addSpace('Personal');
+  const personal = tabs.getState().spaces[1].id;
+  const work = open('https://example.com/work');
+  tabs.newPage();
+  const blank = tabs.getState().activeTabId as string;
+  tabs.setTabSpace(blank, personal);
+  expect(tabs.getState().tabs.find(tab => tab.id === blank)?.spaceId).toBe(personal);
+  expect(() => tabs.setTabSpace(work, personal)).toThrow('Only a New page can change its space.');
+  expect(() => tabs.move(work, blank, false)).toThrow('A page stays in its space.');
+  tabs.newPage();
+  expect(tabs.getState().tabs.find(tab => tab.id === tabs.getState().activeTabId)?.spaceId).toBe(personal);
+});
+
+it('deletes a space after closing its pages and clearing its sign-ins, and keeps at least one', async () => {
+  tabs.addSpace('Personal');
+  const personal = tabs.getState().spaces[1].id;
+  const kept = open('https://example.com/work');
+  tabs.open('https://example.com/personal', personal);
+  const gone = tabs.getState().activeTabId as string;
+  tabs.mount(gone, bounds);
+  tabs.setLinksSpace(personal);
+  await tabs.removeSpace(personal);
+  expect(view(1).webContents.close).toHaveBeenCalledOnce();
+  expect(electron.cleared).toEqual([`storage persist:inapp-browser-${personal}`, `cache persist:inapp-browser-${personal}`]);
+  expect(tabs.getState()).toMatchObject({ activeTabId: null, linksSpace: null, spaces: [{ id: 'default' }] });
+  expect(tabs.getState().tabs.map(tab => tab.id)).toEqual([kept]);
+  await expect(tabs.removeSpace('default')).rejects.toThrow('Keep at least one space.');
+  expect(() => tabs.renameSpace('default', ' ')).toThrow('Name the space.');
+  tabs.renameSpace('default', 'Main');
+  expect(tabs.getState().spaces).toEqual([{ id: 'default', name: 'Main' }]);
+});
+
+it('opens a link from a page and a reopened page in that page\'s space, and drops pages of a deleted space on restore', () => {
+  tabs.addSpace('Personal');
+  const personal = tabs.getState().spaces[1].id;
+  tabs.open('https://example.com/personal', personal);
+  const handler = view(0).webContents.setWindowOpenHandler.mock.calls[0][0] as (details: { url: string; disposition: string }) => unknown;
+  handler({ url: 'https://example.com/child', disposition: 'background-tab' });
+  expect(tabs.getState().tabs.map(tab => tab.spaceId)).toEqual([personal, personal]);
+  tabs.close(tabs.getState().tabs[0].id);
+  tabs.reopenClosed();
+  expect(tabs.getState().tabs.find(tab => tab.id === tabs.getState().activeTabId)?.spaceId).toBe(personal);
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { spaceId: string }[];
+  fs.writeFileSync(file, JSON.stringify(saved.map(tab => ({ ...tab, spaceId: 'gone' }))));
+  tabs.releaseWindow();
+  tabs = new BrowserTabs(() => window, () => file);
+  expect(tabs.getState().tabs.every(tab => tab.spaceId === 'default')).toBe(true);
+});
+
+it('reads a spaces file that is damaged or names no space as one Work space', () => {
+  fs.writeFileSync(spacesFile(), JSON.stringify({ spaces: [{ id: '../escape', name: 'Bad' }, { id: 'ok', name: ' ' }], linksSpace: 'ok' }));
+  expect(tabs.getState()).toMatchObject({ spaces: [{ id: 'default', name: 'Work' }], linksSpace: null });
 });

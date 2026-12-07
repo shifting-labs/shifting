@@ -15,7 +15,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ExternalLink, Globe, Maximize2, Minimize2, PanelsTopLeft, Pin, RotateCw, X } from 'lucide-react';
 import { WindowControls } from './AppSidebar';
 import { readBrowserDisplayMode } from './browserPreferences';
-import type { InAppBrowserTab } from './types';
+import type { BrowserSpace, InAppBrowserTab } from './types';
+import { SpaceTile } from './BrowserRail';
 import NewWebPage from './NewWebPage';
 import WebAddressForm from './WebAddressForm';
 import FindBar from './FindBar';
@@ -23,6 +24,7 @@ import { useFocusBreakSurface } from './focus/background';
 
 type Props = {
   tab: InAppBrowserTab;
+  spaces: BrowserSpace[];
   fullScreen: boolean;
   railExpanded: boolean;
   error: string | null;
@@ -36,7 +38,9 @@ function coveredByModal(slot: HTMLElement | null): boolean {
     .some(dialog => !dialog.contains(slot) && !browser?.contains(dialog) && dialog.checkVisibility());
 }
 
-export default function InAppBrowser({ tab, fullScreen, railExpanded, error, onError, onBack }: Props) {
+export default function InAppBrowser({ tab, spaces, fullScreen, railExpanded, error, onError, onBack }: Props) {
+  // One space needs no mark; with more, the page's own sign-ins are worth knowing.
+  const space = spaces.length > 1 ? spaces.find(other => other.id === tab.spaceId) : undefined;
   useFocusBreakSurface(JSON.stringify([tab.id, tab.url, tab.loading]));
   const [displayMode, setDisplayMode] = useState(readBrowserDisplayMode);
   const zoomed = displayMode === 'zoom';
@@ -132,6 +136,9 @@ export default function InAppBrowser({ tab, fullScreen, railExpanded, error, onE
           <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.inAppReload(tab.id))}
             disabled={!tab.url} title="Reload" aria-label="Reload"><RotateCw size={16} /></button>
         </div>
+        {space && <span className="inapp-browser__space" title={`This page uses the sign-ins of the ${space.name} space`}>
+          <SpaceTile space={space} spaces={spaces} />{space.name}
+        </span>}
         <WebAddressForm key={tab.id} url={tab.url} onNavigate={url => window.bridge.inAppNavigate(tab.id, url)} />
         <button type="button" className={`inapp-browser__open-external${tab.pinned ? ' is-pinned' : ''}`}
           disabled={!tab.url}
@@ -140,7 +147,7 @@ export default function InAppBrowser({ tab, fullScreen, railExpanded, error, onE
           aria-pressed={tab.pinned} aria-label={tab.pinned ? 'Unpin page' : 'Pin page'}>
           <Pin size={15} />{tab.pinned ? 'Pinned' : 'Pin'}
         </button>
-        <button type="button" className="inapp-browser__open-external inapp-browser__popout" onClick={() => run(window.bridge.inAppPopOut(tab.url))}
+        <button type="button" className="inapp-browser__open-external inapp-browser__popout" onClick={() => run(window.bridge.inAppPopOut(tab.id))}
           disabled={!tab.url} title="Open this page in its own window" aria-label="Pop out page"><PanelsTopLeft size={16} aria-hidden="true" /><span className="inapp-browser__action-label">Pop out</span></button>
         <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.openExternal(tab.url))}
           disabled={!tab.url} title="Open in your default browser" aria-label="Open in default browser"><ExternalLink size={16} /></button>
@@ -154,7 +161,7 @@ export default function InAppBrowser({ tab, fullScreen, railExpanded, error, onE
       <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} />
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
       <div className="inapp-browser__slot" ref={slotRef}>
-        {!tab.url && <NewWebPage key={tab.id} tabId={tab.id} run={run} />}
+        {!tab.url && <NewWebPage key={tab.id} tabId={tab.id} spaceId={tab.spaceId} spaces={spaces} run={run} />}
         {tab.error && <div className="inapp-browser__start" role="alert">
           <Globe size={30} /><h1>Unable to display this page</h1><p>{tab.error}</p>
           <button type="button" className="sh-button" onClick={() => run(window.bridge.inAppReload(tab.id))}>Try again</button>

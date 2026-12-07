@@ -139,7 +139,7 @@ function AppContent() {
   const [initialAgentTaskId, setInitialAgentTaskId] = useState<string | null>(null);
   const [initialCherryPickId, setInitialCherryPickId] = useState<string | null>(null);
   const [initialAgentReviewId, setInitialAgentReviewId] = useState<string | null>(null);
-  const [browser, setBrowser] = useState<InAppBrowserState>({ tabs: [], activeTabId: null });
+  const [browser, setBrowser] = useState<InAppBrowserState>({ tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null });
   const [browserError, setBrowserError] = useState<string | null>(null);
   const [railVisible, setRailVisible] = useState(() => {
     try { return localStorage.getItem('shifting.browser-rail-visible') !== 'false'; }
@@ -817,7 +817,7 @@ function AppContent() {
           return !value;
         })}
         onApp={backToApp}
-        onNewPage={() => browserAction(window.bridge.newInAppBrowserPage())}
+        onNewPage={space => browserAction(window.bridge.newInAppBrowserPage(space))}
         onSelect={id => browserAction(window.bridge.selectInAppBrowserTab(id))}
         onClose={id => browserAction(window.bridge.closeInAppBrowserTab(id))}
         onRename={(id, name) => browserAction(window.bridge.renameInAppBrowserTab(id, name))}
@@ -973,7 +973,7 @@ function AppContent() {
         }}
         onNewTask={() => openTaskComposer(taskSwitcher.workspaceId)} onDismiss={() => setTaskSwitcher(null)} />}
       </div>
-      {browserTab && <InAppBrowser tab={browserTab} fullScreen={fullScreen} railExpanded={railExpanded}
+      {browserTab && <InAppBrowser tab={browserTab} spaces={browser.spaces} fullScreen={fullScreen} railExpanded={railExpanded}
         error={browserError} onError={setBrowserError} onBack={backToApp} />}
       <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} raised={onHome && dockRaised} beneath={onHome && layers.length > 0 && !dockRaised} chatEnabled={assistantAvailable} notices={notices}
         request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => { if (onHome) setDockOpen(false); else setAssistantOpen(false); }}

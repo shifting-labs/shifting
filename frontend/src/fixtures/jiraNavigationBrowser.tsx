@@ -43,7 +43,7 @@ export async function run(): Promise<{ name: string }[]> {
   let navigate: (target: AppNavigationTarget) => void = () => {};
   let notificationOpens: Parameters<Bridge['onPrNotificationOpen']>[0] = () => {};
   let browserChanged: (state: InAppBrowserState) => void = () => {};
-  let browser: InAppBrowserState = { tabs: [], activeTabId: null };
+  let browser: InAppBrowserState = { tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null };
   let browserHidden = 0;
   let deferBrowserHide = false;
   let finishStartup: (connected: boolean) => void = () => {};
@@ -244,7 +244,7 @@ export async function run(): Promise<{ name: string }[]> {
 
     await go('recent');
     browser = { tabs: [{ id: 'docs', url: 'https://example.com/docs', title: 'Docs', name: null, favicon: null, pinned: false,
-      canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false }], activeTabId: 'docs' };
+      canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default' }], spaces: [{ id: 'default', name: 'Work' }], linksSpace: null, activeTabId: 'docs' };
     browserChanged(browser);
     await until(() => document.querySelector('.inapp-browser') !== null, 'The browser appears over the app');
     const hiddenBefore = browserHidden;

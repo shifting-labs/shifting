@@ -129,7 +129,25 @@ it('protects real page drafts, searches native page content and creates empty pa
           await until(() => tabs.getState().tabs.find(tab => tab.url === 'https://fixture.test/two' && tab.canGoBack && !tab.loading), 'the reopened page and its back history');
           const restarted = new BrowserTabs(() => window, () => ${JSON.stringify(join(directory, 'tabs.json'))});
           assert.deepEqual(restarted.getState().tabs.map(tab => [tab.url, tab.pinned]), [['https://fixture.test/two', false]]);
-          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, recent: true, reopen: true }) + '\\n');
+          // Each space is its own session: a cookie set in one is never sent in another.
+          tabs.addSpace('Personal');
+          const personal = tabs.getState().spaces[1].id;
+          const personalSession = session.fromPartition('persist:inapp-browser-' + personal);
+          personalSession.protocol.handle('https', () => new Response('<!doctype html><title>Cookie</title>', { headers: { 'content-type': 'text/html' } }));
+          const pageIn = async (spaceId, partitionSession) => {
+            tabs.open('https://fixture.test/cookie', spaceId);
+            return until(() => webContents.getAllWebContents().find(entry => entry.session === partitionSession
+              && entry.getURL() === 'https://fixture.test/cookie' && !entry.isLoading()), 'the cookie page in ' + spaceId);
+          };
+          const work = await pageIn('default', browserSession);
+          await work.executeJavaScript("document.cookie = 'who=work; path=/'");
+          const other = await pageIn(personal, personalSession);
+          assert.equal(await other.executeJavaScript('document.cookie'), '');
+          assert.equal(await work.executeJavaScript('document.cookie'), 'who=work');
+          await tabs.removeSpace(personal);
+          assert.equal(other.isDestroyed(), true);
+          assert.deepEqual(tabs.getState().spaces.map(space => space.id), ['default']);
+          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, recent: true, reopen: true, spaces: true }) + '\\n');
           tabs.releaseWindow();
           app.exit(0);
         }
@@ -142,7 +160,7 @@ it('protects real page drafts, searches native page content and creates empty pa
     const command = process.platform === 'linux' && !process.env.DISPLAY ? 'xvfb-run' : executable;
     const args = command === executable ? [script] : ['-a', executable, script];
     const result = await promisify(execFile)(command, args, { env: environment, timeout, killSignal: 'SIGKILL' });
-    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, recent: true, reopen: true });
+    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, recent: true, reopen: true, spaces: true });
   }
   finally { await rm(directory, { recursive: true, force: true }); }
 }, deadline(40_000));

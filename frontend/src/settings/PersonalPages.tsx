@@ -17,6 +17,7 @@ import { OPEN_SETUP } from '../onboarding/setup';
 import { readBrowserDisplayMode, saveBrowserDisplayMode, type BrowserDisplayMode } from '../browserPreferences';
 import type { AppPreferencesDto, AppThemeDto, QuietHoursDto } from '../types';
 import { FocusBreakSettings } from '../focus/FocusBreakSettings';
+import { BrowserSpacesCard } from './BrowserSpacesCard';
 import { Segmented, SelectPill, SettingsCard, SettingsRow, TimePill, Toggle } from './primitives';
 
 const RETENTION_DAYS = [3, 7, 14, 30, 90];
@@ -157,6 +158,8 @@ export function BrowserPage() {
   return (
     <div className="setw-page">
       <h1>Browser</h1>
+      <BrowserSpacesCard />
+      <div className="setw-section"><span className="setw-section-title">Pages</span></div>
       <SettingsCard>
         <SettingsRow title="Full screen behavior"
           subtitle="Zoom opens a centered view at about 80% of the window size. Full screen fills the window.">

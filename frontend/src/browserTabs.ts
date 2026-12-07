@@ -11,18 +11,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { app, BrowserWindow, dialog, ipcMain, WebContentsView, type IpcMainInvokeEvent, type Rectangle, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session as sessions, WebContentsView, type IpcMainInvokeEvent, type Rectangle, type Session, type WebContents } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { InAppBrowserState, InAppBrowserTab, RecentWebPage } from './types';
+import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
 import { RecentWebPages, safeToKeep, writePrivateJson } from './recentWebPages';
 import { faviconUrl, normalizeWebAddress } from './webAddress';
 
 type Tab = { state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout; reopen?: ClosedPage | null };
-type SavedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon' | 'pinned'>;
+type SavedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon' | 'pinned' | 'spaceId'>;
 /** A closed page and its back history, kept so ⇧⌘T can bring it back. */
-type ClosedPage = Pick<InAppBrowserTab, 'title' | 'name' | 'favicon'> & Electron.RestoreOptions & { index: number };
+type ClosedPage = Pick<InAppBrowserTab, 'title' | 'name' | 'favicon' | 'spaceId'> & Electron.RestoreOptions & { index: number };
 
 /** How many closed pages ⇧⌘T can bring back, newest first. */
 const CLOSED_PAGES = 10;
@@ -103,9 +104,9 @@ export function turnOnPasskeys(keychainAccessGroup: string): void {
  * Every web page shares one profile. Until passkeys are on, Chromium still offers them to sites but never answers the
  * request, so a sign-in waits forever. Hiding them makes a site ask for a password or another way instead.
  */
-export function browserPreferences(): Electron.WebPreferences {
+export function browserPreferences(partition: string): Electron.WebPreferences {
   return {
-    contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'persist:inapp-browser',
+    contextIsolation: true, nodeIntegration: false, sandbox: true, partition,
     // ponytail: hides the API that sites check for first; a site that skips the check still waits.
     ...(passkeys ? {} : { disableBlinkFeatures: 'WebAuth' }),
   };
@@ -126,8 +127,9 @@ function restoredTabs(value: unknown): SavedTab[] {
       if (LAB_PAGE.test(url)) return [];
       ids.add(tab.id);
       const name = typeof tab.name === 'string' ? tab.name.trim() : '';
-      // Earlier releases saved pinned pages only, without the flag.
-      return [{ id: tab.id, url, title: tab.title, name: name === '' ? null : name, favicon: faviconUrl(tab.favicon), pinned: tab.pinned !== false }];
+      // Earlier releases saved pinned pages only, without the flag, all in the session the first space keeps.
+      const spaceId = typeof tab.spaceId === 'string' ? tab.spaceId : FIRST_SPACE;
+      return [{ id: tab.id, url, title: tab.title, name: name === '' ? null : name, favicon: faviconUrl(tab.favicon), pinned: tab.pinned !== false, spaceId }];
     }
     catch { return []; }
   });
@@ -166,13 +168,15 @@ export class BrowserTabs {
   private surface: { id: string; bounds: Rectangle; allowFocusRestore: boolean } | null = null;
   private attached: WebContentsView | null = null;
   private readonly recent = new RecentWebPages(() => path.join(path.dirname(this.storagePath()), 'browser-recent.json'));
-  private readonly closed: ClosedPage[] = [];
+  private closed: ClosedPage[] = [];
+  private readonly spaces = new BrowserSpaces(() => path.join(path.dirname(this.storagePath()), 'browser-spaces.json'));
+  private lastSpaceId: string | null = null;
 
   constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {}) {}
 
   getState(): InAppBrowserState {
     this.restore();
-    return { tabs: [...this.tabs.values()].map(tab => ({ ...tab.state })), activeTabId: this.activeTabId };
+    return { tabs: [...this.tabs.values()].map(tab => ({ ...tab.state })), activeTabId: this.activeTabId, spaces: this.spaces.list(), linksSpace: this.spaces.linksSpace() };
   }
 
   recentPages(): RecentWebPage[] {
@@ -183,17 +187,75 @@ export class BrowserTabs {
     this.recent.clear();
   }
 
-  open(address: unknown): void {
+  /** Opens a link in the given space, else in the one Settings picks for links, else in the last space used. */
+  open(address: unknown, space?: unknown): void {
     const url = normalizeWebAddress(address);
     this.restore();
-    const existing = [...this.tabs.values()].find(tab => tab.state.url === url);
+    const spaceId = this.space(space, this.spaces.linksSpace());
+    const existing = [...this.tabs.values()].find(tab => tab.state.url === url && tab.state.spaceId === spaceId);
     if (existing) return this.select(existing.state.id);
-    this.addTab(url, false);
+    this.addTab(url, false, spaceId);
   }
 
-  newPage(): void {
+  newPage(space?: unknown): void {
     this.restore();
-    this.addTab('', false);
+    this.addTab('', false, this.space(space));
+  }
+
+  /** A New page picks its space before its first address; a loaded page's sign-ins can't move to another session. */
+  setTabSpace(id: string, space: unknown): void {
+    const tab = this.requireTab(id);
+    const spaceId = this.spaces.existing(space);
+    if (tab.state.url || tab.view) throw new Error('Only a New page can change its space.');
+    tab.state.spaceId = spaceId;
+    this.lastSpaceId = spaceId;
+    this.emit();
+  }
+
+  /** The address and session a popped-out window of this page uses. */
+  page(id: string): { url: string; partition: string } {
+    const tab = this.requireTab(id);
+    return { url: tab.committedUrl || tab.state.url, partition: partitionOf(tab.state.spaceId) };
+  }
+
+  addSpace(name: unknown): void {
+    this.spaces.add(name);
+    this.emit();
+  }
+
+  renameSpace(id: unknown, name: unknown): void {
+    this.spaces.rename(id, name);
+    this.emit();
+  }
+
+  setLinksSpace(id: unknown): void {
+    this.spaces.setLinksSpace(id);
+    this.emit();
+  }
+
+  /** Closes the space's pages and signs out of every site in it before the space goes. */
+  async removeSpace(id: unknown): Promise<void> {
+    const spaceId = this.spaces.existing(id);
+    if (this.spaces.list().length === 1) throw new Error('Keep at least one space.');
+    this.restore();
+    for (const tab of [...this.tabs.values()].filter(other => other.state.spaceId === spaceId)) {
+      if (this.activeTabId === tab.state.id) this.hide();
+      this.tabs.delete(tab.state.id);
+      if (tab.view && !tab.view.webContents.isDestroyed()) tab.view.webContents.close();
+    }
+    this.closed = this.closed.filter(page => page.spaceId !== spaceId);
+    this.saveQuietly();
+    this.emit();
+    const removed = sessions.fromPartition(partitionOf(spaceId));
+    await Promise.all([removed.clearStorageData(), removed.clearCache()]);
+    this.spaces.remove(spaceId);
+    if (this.lastSpaceId === spaceId) this.lastSpaceId = null;
+    this.emit();
+  }
+
+  private space(requested: unknown, preferred: string | null = null): string {
+    for (const id of [requested, preferred, this.lastSpaceId]) if (this.spaces.has(id)) return id;
+    return this.spaces.list()[0].id;
   }
 
   select(id: string): void {
@@ -201,6 +263,7 @@ export class BrowserTabs {
     const tab = this.requireTab(id);
     if (this.activeTabId !== id) this.unmountSurface();
     this.activeTabId = id;
+    this.lastSpaceId = tab.state.spaceId;
     if (tab.state.url && (!tab.view || tab.view.webContents.isDestroyed())) {
       this.createView(tab);
       void this.load(tab, tab.state.url);
@@ -228,6 +291,7 @@ export class BrowserTabs {
     if (pinned && !tab.state.url) throw new Error('Open a web address before pinning this page.');
     if (before === id) return;
     const target = before === null ? null : this.requireTab(before);
+    if (target && target.state.spaceId !== tab.state.spaceId) throw new Error('A page stays in its space.');
     const order = [...this.tabs.values()].filter(other => other !== tab);
     const at = target ? order.indexOf(target) : order.length;
     order.splice(at, 0, tab);
@@ -259,7 +323,7 @@ export class BrowserTabs {
     const page = this.closed.pop();
     if (!page) return;
     const id = randomUUID();
-    const tab = this.tab({ id, url: page.entries[page.index].url, title: page.title, name: page.name, favicon: page.favicon, pinned: false });
+    const tab = this.tab({ id, url: page.entries[page.index].url, title: page.title, name: page.name, favicon: page.favicon, pinned: false, spaceId: this.space(page.spaceId) });
     this.tabs.set(id, tab);
     this.createView(tab);
     this.saveQuietly();
@@ -306,13 +370,13 @@ export class BrowserTabs {
   }
 
   private closedPage(tab: Tab): ClosedPage | null {
-    const { title, name, favicon } = tab.state;
+    const { title, name, favicon, spaceId } = tab.state;
     const url = tab.committedUrl || tab.state.url;
     const history = tab.view && !tab.view.webContents.isDestroyed() ? tab.view.webContents.navigationHistory : null;
     const entries = history?.getAllEntries() ?? [];
     const index = history?.getActiveIndex() ?? -1;
-    if (/^https?:/i.test(entries[index]?.url ?? '')) return { title, name, favicon, entries, index };
-    return url ? { title, name, favicon, entries: [{ url, title }], index: 0 } : null;
+    if (/^https?:/i.test(entries[index]?.url ?? '')) return { title, name, favicon, spaceId, entries, index };
+    return url ? { title, name, favicon, spaceId, entries: [{ url, title }], index: 0 } : null;
   }
 
   hide(): void {
@@ -400,9 +464,9 @@ export class BrowserTabs {
     tab.view.webContents.reload();
   }
 
-  private addTab(url: string, background: boolean): void {
+  private addTab(url: string, background: boolean, spaceId: string): void {
     const id = randomUUID();
-    const tab = this.tab({ id, url, title: url ? '' : 'New page', name: null, favicon: null, pinned: false });
+    const tab = this.tab({ id, url, title: url ? '' : 'New page', name: null, favicon: null, pinned: false, spaceId });
     this.tabs.set(id, tab);
     if (url) this.saveQuietly();
     if (background) {
@@ -420,7 +484,9 @@ export class BrowserTabs {
     if (this.restored) return;
     this.restored = true;
     try {
-      for (const saved of restoredTabs(JSON.parse(fs.readFileSync(this.storagePath(), 'utf8')))) this.tabs.set(saved.id, this.tab(saved));
+      for (const saved of restoredTabs(JSON.parse(fs.readFileSync(this.storagePath(), 'utf8')))) {
+        this.tabs.set(saved.id, this.tab({ ...saved, spaceId: this.space(saved.spaceId) }));
+      }
     }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to restore browser pages', error);
@@ -433,7 +499,7 @@ export class BrowserTabs {
    */
   private save(): void {
     const saved: SavedTab[] = [...this.tabs.values()]
-      .map(({ state: { id, url, title, name, favicon, pinned }, committedUrl }) => ({ id, url: committedUrl || url, title, name, favicon, pinned }))
+      .map(({ state: { id, url, title, name, favicon, pinned, spaceId }, committedUrl }) => ({ id, url: committedUrl || url, title, name, favicon, pinned, spaceId }))
       .filter(tab => tab.url && (tab.pinned || safeToKeep(tab.url)));
     writePrivateJson(this.storagePath(), saved);
   }
@@ -502,7 +568,7 @@ export class BrowserTabs {
   }
 
   private createView(tab: Tab): void {
-    const view = new WebContentsView({ webPreferences: browserPreferences() });
+    const view = new WebContentsView({ webPreferences: browserPreferences(partitionOf(tab.state.spaceId)) });
     tab.view = view;
     view.setVisible(false);
     view.setBackgroundColor('#00000000');
@@ -612,7 +678,7 @@ export class BrowserTabs {
       try { url = normalizeWebAddress(url); }
       catch { return { action: 'deny' }; }
       // Chromium supplies tab dispositions for modified clicks and target="_blank".
-      if (disposition === 'background-tab' || disposition === 'foreground-tab') this.addTab(url, disposition === 'background-tab');
+      if (disposition === 'background-tab' || disposition === 'foreground-tab') this.addTab(url, disposition === 'background-tab', tab.state.spaceId);
       else void this.navigate(tab.state.id, url).catch(() => {});
       return { action: 'deny' };
     });
@@ -653,8 +719,13 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:state', event => { trusted(event); return tabs.getState(); });
   ipcMain.handle('inapp:recent', event => { trusted(event); return tabs.recentPages(); });
   ipcMain.handle('inapp:recent:clear', event => { trusted(event); tabs.clearRecentPages(); });
-  ipcMain.handle('inapp:open', (event, url: unknown) => { trusted(event); tabs.open(url); });
-  ipcMain.handle('inapp:new', event => { trusted(event); tabs.newPage(); });
+  ipcMain.handle('inapp:open', (event, url: unknown, space: unknown) => { trusted(event); tabs.open(url, space); });
+  ipcMain.handle('inapp:new', (event, space: unknown) => { trusted(event); tabs.newPage(space); });
+  ipcMain.handle('inapp:space', (event, id: string, space: unknown) => { trusted(event); tabs.setTabSpace(id, space); });
+  ipcMain.handle('inapp:spaces:add', (event, name: unknown) => { trusted(event); tabs.addSpace(name); });
+  ipcMain.handle('inapp:spaces:rename', (event, id: unknown, name: unknown) => { trusted(event); tabs.renameSpace(id, name); });
+  ipcMain.handle('inapp:spaces:remove', (event, id: unknown) => { trusted(event); return tabs.removeSpace(id); });
+  ipcMain.handle('inapp:spaces:links', (event, id: unknown) => { trusted(event); tabs.setLinksSpace(id); });
   ipcMain.handle('inapp:select', (event, id: string) => { trusted(event); tabs.select(id); });
   ipcMain.handle('inapp:pin', (event, id: string, pinned: boolean) => { trusted(event); tabs.pin(id, pinned); });
   ipcMain.handle('inapp:rename', (event, id: string, name: unknown) => { trusted(event); tabs.rename(id, name); });

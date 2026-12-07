@@ -37,7 +37,7 @@ export async function run(): Promise<{ name: string }[]> {
     ...preview,
     listHostingAccounts: async () => [],
     hasPat: async () => true,
-    getInAppBrowserState: async () => ({ tabs: [], activeTabId: null }),
+    getInAppBrowserState: async () => ({ tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null }),
     onInAppBrowserState: () => () => {},
     hideInAppBrowser: async () => {},
     getFullScreen: async () => false,
