@@ -339,9 +339,9 @@
               </li>
               <li>
                 <strong>How you work</strong>: instructions in your own words,
-                such as “Run the module’s tests before you commit”, for every
-                agent and the Assistant, for development tasks, or for reviews.
-                They apply from the next turn.
+                such as “Ask before adding a dependency”, for every agent and
+                the Assistant, for development tasks, or for reviews. They
+                apply from the next turn.
               </li>
             </ul>
             <p>
@@ -365,16 +365,16 @@
                     width="2200"
                     height="1920"
                     loading="lazy"
-                    alt="Add a rule on A pull request is good if…. Two suggestions and a typed rule each become their own item, one is taken out, and one save lists both new rules on the Rules page."
+                    alt="Settings → Rules lists Shifting’s built-in pull request rules, and one is switched off. In Add a rule, two suggestions and a typed rule each become their own item, one is taken out, and one save lists both new rules after the built-in ones."
                   />
                 </picture>
               </a>
             </figure>
             <p>
               Or tell the Assistant in your own words, such as “a pull request is
-              good only if all checks pass and someone approved it”, or type
-              <strong>@rules</strong> and the rule you want. It offers the rules
-              on a card for you to save.
+              good only if someone approved it and the changelog is updated”, or
+              type <strong>@rules</strong> and the rule you want. It offers the
+              rules on a card for you to save.
             </p>
             <figure class="app-stage">
               <a
@@ -392,6 +392,32 @@
                 />
               </a>
             </figure>
+            <p>
+              <strong>What makes a pull request good</strong> and
+              <strong>How you work</strong> start with rules marked
+              <strong>Built in</strong>, all on. A switch on each row turns one
+              off. Their words are Shifting’s: to change one, switch it off and
+              add your own.
+            </p>
+            <ul>
+              <li>
+                Every brief checks that all CI checks pass, new behavior and bug
+                fixes come with tests, no test is deleted or skipped unless the
+                code it tested is gone too, no review thread is left open, no
+                keys, tokens or passwords are in the changed lines, and the pull
+                request does one thing.
+              </li>
+              <li>
+                Development tasks follow <strong>Done means tested</strong>,
+                <strong>When an old test breaks, decide who’s right</strong>,
+                <strong>Fix failures, don’t hide them</strong>, <strong>Say when
+                a failure isn’t yours</strong>, <strong>Fix bugs
+                test-first</strong>, <strong>Follow the repository’s
+                guide</strong>, <strong>Stay on the task</strong> and
+                <strong>Keep secrets out</strong>. <strong>View</strong> shows
+                the words each one gives the task.
+              </li>
+            </ul>
             <p>
               A rule for the Assistant only watches at first: it records what it
               would have done, and whether you then did that work yourself.

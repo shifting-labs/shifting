@@ -109,13 +109,14 @@ full 2200 × 1400 size, with each frame's hold and quality 70, for example
 Pillow's `save_all` with `duration` and `method=6`. The still is the first
 frame as a JPEG.
 
-`app-rules.webp` and its reduced-motion still `app-rules.jpg` show Add a rule
-over Settings → Rules. They come from `src/rules/rulesMovieBrowser.test.ts`:
+`app-rules.webp` and its reduced-motion still `app-rules.jpg` show Settings →
+Rules and Add a rule over it. They come from `src/rules/rulesMovieBrowser.test.ts`:
 from `frontend/`, run it with `SHIFTING_RULES_MOVIE_FRAMES=<folder>` through
-`npx vitest run`. Two suggestions and a rule typed with Enter each become their
-own item, one is taken out, and one save lists the new rules on the page.
-Encode the frames like the Home loop, at their full 2200 × 1920 size. The still
-is `frame-06.png`, with three items listed.
+`npx vitest run`. The page lists Shifting's built-in pull request rules and one
+is switched off; then two suggestions and a rule typed with Enter each become
+their own item, one is taken out, and one save lists the new rules after the
+built-in ones. Encode the frames like the Home loop, at their full 2200 × 1920
+size. The still is `frame-07.png`, with three items listed.
 
 `app-rules-assistant.jpg` comes from the Assistant browser test's screenshot
 mode, like `app-assistant.jpg`: the floating panel in `assistant-rules-dark.png`,

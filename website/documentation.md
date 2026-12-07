@@ -903,15 +903,16 @@ Watch the repository and pick a ready Development model first.
    **Behind** marks a brief older than the newest commit, and the version
    button, such as **v2**, lists the earlier ones. On a task, edits that are
    not committed do not mark it.
-4. Choose **Rules** to add what a good pull request does, such as "All CI
-   checks pass". **Add a rule** shows what a rule does to the brief and offers
-   suggestions; pick as many as you like, or write your own and press
-   **Enter**, for every repository or for this one alone. Each joins the list
-   as its own rule, and one save adds them all. With rules, the brief opens
-   with **Good** or **Not good** and shows how each rule scored and why.
-   Rules count from the next write, and **Settings → Agents → Rules** lists
-   them under **What makes a pull request good**. You can also tell the
-   Assistant what makes a pull request good, and save the rules it offers.
+4. Choose **Rules** to add what a good pull request does, such as "At least
+   one approval", beside the rules Shifting has built in. **Add a rule** shows
+   what a rule does to the brief and offers suggestions; pick as many as you
+   like, or write your own and press **Enter**, for every repository or for
+   this one alone. Each joins the list as its own rule, and one save adds them
+   all. With rules, the brief opens with **Good** or **Not good** and shows
+   how each rule scored and why. Rules count from the next write, and
+   **Settings → Agents → Rules** lists them under **What makes a pull request
+   good**. You can also tell the Assistant what makes a pull request good, and
+   save the rules it offers.
 5. The chat icon, **Ask about it**, opens the brief's conversation in
    Artifacts.
 
@@ -1317,9 +1318,9 @@ each section says what that kind does and offers suggestions to start from:
   from you, and the work Shifting could do then.
 - **What makes a pull request good**: what a brief checks before it says
   **Good** or **Not good**, for every repository or for one alone.
-- **How you work**: instructions in your own words, such as "Run the module's
-  tests before you commit", for every agent and the Assistant, for
-  development tasks, or for reviews. They apply from the next turn.
+- **How you work**: instructions in your own words, such as "Ask before
+  adding a dependency", for every agent and the Assistant, for development
+  tasks, or for reviews. They apply from the next turn.
 
 There are two ways to add one:
 
@@ -1328,8 +1329,22 @@ There are two ways to add one:
   press **Enter**: each becomes its own item, **×** takes one out, and one save
   adds them all.
 - Or tell the Assistant in your own words, such as "a pull request is good only
-  if all checks pass and someone approved it", or type `@rules` and the rule you
-  want. It offers the rules on a card for you to save.
+  if someone approved it and the changelog is updated", or type `@rules` and
+  the rule you want. It offers the rules on a card for you to save.
+
+**What makes a pull request good** and **How you work** start with rules
+marked **Built in**, all on. A switch on each row turns one off. Their words
+are Shifting's: to change one, switch it off and add your own.
+
+- Every brief checks that all CI checks pass, new behavior and bug fixes come
+  with tests, no test is deleted or skipped unless the code it tested is gone
+  too, no review thread is left open, no keys, tokens or passwords are in the
+  changed lines, and the pull request does one thing.
+- Development tasks follow **Done means tested**, **When an old test breaks,
+  decide who's right**, **Fix failures, don't hide them**, **Say when a
+  failure isn't yours**, **Fix bugs test-first**, **Follow the repository's
+  guide**, **Stay on the task** and **Keep secrets out**. **View** shows the
+  words each one gives the task.
 
 A rule for the Assistant only watches at first: it records what it would have
 done, and whether you then did that work yourself.

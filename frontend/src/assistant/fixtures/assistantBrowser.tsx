@@ -5462,12 +5462,12 @@ export async function showRulesPreview(): Promise<void> {
   preview?.dispose();
   document.body.style.margin = '0';
   document.body.style.background = 'var(--background)';
-  const asked = 'A pull request is good only if all checks pass, someone approved it, and no review thread is left open';
+  const asked = 'A pull request is good only if someone approved it, the changelog is updated, and it stays under 500 changed lines';
   const view: AssistantViewDto = { ...VIEW, items: [
     { ...VIEW.items[0], id: 'u-rules', text: asked },
     { ...VIEW.items[1], id: 'r-rules', targets: {},
       text: 'Here they are as three rules for every repository. Take out any you don’t want; each brief checks the rest from its next write.' },
-    { ...VIEW.items[1], id: 's-rules', at: '2026-10-16T07:06:21Z', kind: 'STANDARDS', targets: {}, text: 'All CI checks pass\nAt least one approval\nNo review thread left open',
+    { ...VIEW.items[1], id: 's-rules', at: '2026-10-16T07:06:21Z', kind: 'STANDARDS', targets: {}, text: 'At least one approval\nThe changelog is updated\nUnder 500 changed lines',
       standards: { workspaceId: null, repository: null } },
   ] };
   const mounted = mount(view, 0, []);
