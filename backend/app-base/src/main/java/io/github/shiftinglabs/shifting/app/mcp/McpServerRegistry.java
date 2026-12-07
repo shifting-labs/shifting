@@ -30,10 +30,12 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -66,6 +68,32 @@ public class McpServerRegistry
         store.list().stream()
                 .filter(row -> row.config().auth() == Auth.OAUTH && row.hasCredential())
                 .forEach(row -> store.save(row.id(), row.config(), row.enabled(), Optional.empty()));
+    }
+
+    /**
+     * An earlier version let two names differ only in case, punctuation or letters a slug drops, and agents refuse two servers that
+     * share a slug; a later one of them gets a number so a task that picks both still starts.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public synchronized void numberClashingNames()
+    {
+        Set<String> taken = new HashSet<>();
+        taken.add(LaneAgents.TOOL_SERVER);
+        store.list().stream()
+                .sorted(comparing(row -> row.config().name(), String.CASE_INSENSITIVE_ORDER))
+                .forEach(row -> {
+                    McpServerConfig config = row.config();
+                    // A slug keeps 48 characters, so the number must land inside them.
+                    String base = config.name().codePoints().limit(40).collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
+                    String name = config.name();
+                    for (int number = 2; !taken.add(slug(name)); number++) {
+                        name = base + " " + number;
+                    }
+                    if (!name.equals(config.name())) {
+                        store.save(row.id(), new McpServerConfig(name, config.transport(), config.target(), config.args(), config.auth(), config.clientId(),
+                                config.callbackPort(), config.allRepositories(), config.workspaceIds()), row.enabled(), store.credential(row.id()));
+                    }
+                });
     }
 
     public synchronized List<McpServerView> list(Optional<String> workspaceId)

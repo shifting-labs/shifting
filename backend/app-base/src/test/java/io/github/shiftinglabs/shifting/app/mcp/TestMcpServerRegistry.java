@@ -130,6 +130,26 @@ class TestMcpServerRegistry
         assertThat(registry.remove("old-oauth")).extracting(McpServerView::name).containsExactly("Bearer");
     }
 
+    @Test
+    void numbersNamesAnEarlierVersionLetClash()
+    {
+        store.save("a", remote("Git Hub", Auth.BEARER, Optional.empty()), true, Optional.of("token"));
+        store.save("b", remote("git-hub", Auth.NONE, Optional.empty()), true, Optional.empty());
+        store.save("c", local("资料"), true, Optional.empty());
+        store.save("d", local("工具"), true, Optional.empty());
+        store.save("e", local("Shifting"), true, Optional.empty());
+        store.save("f", remote("y".repeat(60), Auth.NONE, Optional.empty()), true, Optional.empty());
+        store.save("g", remote("Y".repeat(70), Auth.NONE, Optional.empty()), true, Optional.empty());
+
+        registry.numberClashingNames();
+
+        assertThat(store.list()).extracting(row -> row.config().name())
+                .containsExactly("Git Hub", "git-hub 2", "资料 2", "工具", "Shifting 2", "y".repeat(60), "Y".repeat(40) + " 2");
+        assertThat(store.credential("a")).contains("token");
+        assertThat(registry.sessionServers("repo", ImmutableList.of("a", "b", "c", "d", "e", "f", "g"))).extracting(McpServer::name).doesNotHaveDuplicates()
+                .doesNotContain("shifting");
+    }
+
     private String id(String name)
     {
         return registry.list(Optional.empty()).stream().filter(view -> view.name().equals(name)).findFirst().orElseThrow().id();
