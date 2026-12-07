@@ -280,7 +280,6 @@ It then alerts once on every finish, and a read that flags a finish still interr
 
 Three other parts of the app shape what the developer sees.
 The replay does not test them; we describe them so that the rule's place in the app is clear.
-% OPEN(B): if the asks stay, the replay tests the asks' read, named in the first paragraph.
 
 \emph{One queue for what waits.}
 Interrupting alerts join one queue of everything that waits on the developer, together with requests from people, such as review requests and comments that ask something.
@@ -314,10 +313,7 @@ The code is open source under the Apache 2.0 license.
 \subsection{Reads}
 
 A read runs as a short, separate session of the task's own agent, in an empty folder with no checkout of the code, under the developer's account.
-In the app it uses the task's model and effort; the replay pins one model and one effort per provider (Section~\ref{sec:method}).
-% OPEN(A), the user's choice: the replay reads every finish through Claude Code,
-% also those the app read through Codex. Either this sentence, the Freeze and
-% "The read's variance" say so, or the replay gets a Codex path and they stay.
+In the app it uses the task's model and effort; the replay reads every finish through Claude Code with one pinned model and effort (Section~\ref{sec:replay}).
 At most two reads run at once, and a read that has not answered within two minutes fails.
 Its evidence is the task's most recent events that fit in 24,000 characters, in order; a single developer message is cut at 2,500 characters, an agent message at 4,000 and a command line at 500.
 Appendix~\ref{app:prompts} gives the read's instructions.
@@ -404,9 +400,8 @@ The method is fixed before any test finish is labeled.
 Before the test sets are drawn, the read's instructions and the routing rule are frozen, and their SHA-256 hash is recorded.
 % TODO(2a): the hash.
 Any later change to either starts a new test window.
-Every read the replay runs uses the frozen instructions and one pinned model and effort per provider.
-% OPEN(A): see Reads; the build has one path, through Claude Code.
-% TODO(1d): name the pinned models and efforts.
+Every read the replay runs uses the frozen instructions and one pinned model and effort, through Claude Code.
+% TODO(1d): name the pinned model and effort.
 
 \subsection{Test Sets}
 \label{sec:sets}
@@ -414,11 +409,6 @@ Every read the replay runs uses the frozen instructions and one pinned model and
 \paragraph{Set A: the author's own agent tasks}
 Set A holds the finishes of the author's agent tasks in public repositories that were recorded after the freeze, so that labelers can read the full record without seeing private code.
 Finishes recorded before the freeze, on which the instructions were written, form a development set; we report results on it apart and never pool it with set A.
-Set A also holds asks: other people's activity on the author's pull requests in those repositories, such as comments, reviews and review requests.
-% OPEN(B), the user's choice: the asks are not built; they need a copy of the
-% asks' read. Built: say in Replay how asks are replayed, and in Context that
-% the replay tests the asks' read. Dropped: remove the asks here, in Sample, in
-% Measures and in the Results TODO.
 The test window stays open until set A holds about 100 finishes.
 
 \paragraph{Set B: public agent pull requests}
@@ -450,6 +440,7 @@ Set B's records carry no structured sign that the agent asked something, so a qu
 Set B therefore tests the read on other agents' work, not the app as it runs.
 
 \subsection{Replay}
+\label{sec:replay}
 
 \begin{algorithm}[t]
   \caption{Replaying a past finish $t$, with the frozen instructions and the pinned model.}
@@ -481,9 +472,9 @@ For set A, it works on a copy of the app's database, with the task's history cut
 For set B, it builds the read's input from the pull request's record cut at the event.
 From each answer it takes the call of each of the three policies (Section~\ref{sec:policies}).
 
+The replay makes every read through Claude Code's command line, also for finishes the app read through another agent, such as Codex, so that one model reads every finish in both sets.
 Like the app's call, the replay's call has no tools, none of the developer's own settings or tool servers, no slash commands and no child agents, and runs in an empty folder.
 Unlike the app's, it saves no session, starts no tool server of the app's agent library, and sends the read's instructions alone, without the notes that library adds to them.
-% OPEN(A): this paragraph describes the Claude Code path, the only one built.
 
 \subsection{Labelers and Labels}
 
@@ -505,13 +496,8 @@ Test items are never used for practice.
 \subsection{Sample}
 
 The finishes of a set fall into groups by the rule's call: delivered work and questions by their kind, and every other finish, by the replay's first read of it, into flagged, quiet after a read, and quiet without a valid read; set B has no question group.
-From set A we label about 100 finishes and up to 30 asks.
-% OPEN(B): the asks; see Set A.
-From set B we label about 100 agent events, spread over the five agents and drawn from a random pool of AIDev-pop's pull requests with the same number from each agent; the replay reads every event in the pool whose call depends on the read.
-% OPEN(D), the user's choice: Codex and Cursor give delivered events only, so
-% "spread over the five agents" needs a rule. A pool of 60 pull requests per
-% agent has 102 events whose call depends on the read: Copilot 68, Claude Code
-% 18, Devin 16.
+From set A we label about 100 finishes.
+From set B we label about 100 agent events, drawn from a random pool of AIDev-pop's pull requests with the same number from each agent; the replay reads every event in the pool whose call depends on the read, and we report which agents the labeled events come from.
 Where a set holds more finishes than we label, half of the sample comes from the two quiet groups, where a wrong call would hide a need, and the other half is split equally among the other groups; a group with fewer finishes than its share gives all of them.
 Every estimate weights each item by the inverse of its group's sampling fraction~\cite{horvitz1952generalization}, so that results describe the whole set.
 Labeling takes each labeler about six to eight hours.
@@ -552,15 +538,12 @@ We report each set apart, and for each set:
 Intervals are 95\% percentile intervals from 10,000 bootstrap resamples drawn within each group~\cite{efron1993bootstrap}; differences between policies use the same resamples, since the policies apply to the same finishes.
 Agreement between the labelers before they settle is reported as Cohen's kappa with a bootstrap interval, and as positive and negative agreement, because kappa alone is low when one answer is rare~\cite{cicchetti1990kappa}.
 We also report the full table of the three answers against each policy's calls.
-The asks in set A are reported the same way, against the asks' own rule (Section~\ref{sec:context}).
-% OPEN(B): the asks; see Set A.
 
 To measure the read's variance, the replay reads each labeled finish whose call depends on the read two more times.
 We report the share on which all three runs make the same call, and the range of precision and recall across runs; the first run's calls, which set the groups, enter the main results.
 For set A, the app kept the live read's full answer for each finish it read; for the finishes whose call depends on the read, we compare the replayed calls with those live calls and report how often they agree.
 This shows how much the replay's limits, such as the unknown mergeability, checks and reviews, change the calls.
-% OPEN(A): with one path through Claude Code, finishes the app read through
-% Codex also compare two models here; report them apart.
+We report the finishes the app read through another agent apart, since there the two calls also used different models.
 We report estimates with their intervals and make no claims of statistical significance~\cite{cumming2014new}.
 
 \subsection{Behavior Check}
@@ -580,7 +563,8 @@ This is a check, not an answer key: a person who acts late may still have needed
 % and what the read adds; RQ3 alerts and needed finishes kept quiet per 100
 % finishes; the three-answer tables; the read's stability over three runs;
 % for set A, replayed against live calls and the finishes the live app left
-% unread; the development set; the asks; the behavior check.
+% unread; the development set; set B's labeled events by agent; the behavior
+% check.
 
 % ---------------------------------------------------------------------------
 \section{Discussion and Threats to Validity}
@@ -614,8 +598,8 @@ Agents change quickly, and private work may differ.
 
 \paragraph{The read's variance}
 The read is a model judgment and can change between runs and between models.
-The replay pins one model and effort per provider and measures how often three runs agree.
-% OPEN(A): see Reads.
+The replay pins one model and effort and measures how often three runs agree.
+The app reads a task through the task's own agent, while the replay reads every finish with one model, so for finishes the app read through another agent, the comparison with live calls mixes the change of model with the replay's other limits.
 
 \paragraph{The labelers' ties to the author}
 The labelers may know the author, and we report each one's tie.
