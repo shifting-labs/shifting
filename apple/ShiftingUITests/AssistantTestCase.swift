@@ -232,15 +232,16 @@ class AssistantTestCase: XCTestCase {
     let chat = app.buttons["Example conversation, Fixture Mac"].firstMatch
     XCTAssertTrue(chat.waitForExistence(timeout: 15), scenario)
     chat.tapWhenStill()
-    guard let label else {
-      // A waiting task's question has no Guide: its card's Context, which opens its own words, says the chat is there.
-      let ready = scenario == "question" ? chatContext(app) : app.buttons["Guide"].firstMatch
-      XCTAssertTrue(ready.waitForExistence(timeout: 20), scenario)
-      return app
+    // A waiting task's question has no Guide: its card's Context, which opens its own words, says the chat is there.
+    let ready = label.map { app.buttons[$0].firstMatch } ?? (scenario == "question" ? chatContext(app) : app.buttons["Guide"].firstMatch)
+    // On a crawling machine a tap can land before Chats takes it, which leaves its row there to tap again.
+    if !ready.waitForExistence(timeout: 20), chat.exists, chat.isHittable {
+      chat.tap()
     }
-    let open = app.buttons[label].firstMatch
-    XCTAssertTrue(open.waitForExistence(timeout: 20), label)
-    open.tapWhenStill()
+    XCTAssertTrue(ready.waitForExistence(timeout: 20), label ?? scenario)
+    if label != nil {
+      ready.tapWhenStill()
+    }
     return app
   }
 
