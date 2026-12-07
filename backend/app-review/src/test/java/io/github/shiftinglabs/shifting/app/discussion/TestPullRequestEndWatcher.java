@@ -44,7 +44,9 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static java.time.temporal.ChronoUnit.DAYS;
@@ -72,6 +74,7 @@ class TestPullRequestEndWatcher
     private final PullRequestStore pullRequests = mock(PullRequestStore.class);
     private final PullRequestReplacementStore replacements = mock(PullRequestReplacementStore.class);
     private final PrDetailStore details = mock(PrDetailStore.class);
+    private final Set<TaskId> held = new HashSet<>();
     private final PullRequestTaskWatcher watcher = new PullRequestTaskWatcher(
             tasks,
             ownership,
@@ -81,6 +84,7 @@ class TestPullRequestEndWatcher
             pullRequests,
             replacements,
             details,
+            held::contains,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -99,6 +103,19 @@ class TestPullRequestEndWatcher
         watcher.pass(false);
 
         verify(completions).completeAndArchiveIdleTask(due.id(), due.version(), ImmutableSet.of());
+        verifyNoMoreInteractions(completions);
+    }
+
+    @Test
+    void keepsATaskThatWaitsForItsSplitToMerge()
+    {
+        AgentTask waiting = lastActive(NOW.minus(14, DAYS));
+        held.add(waiting.id());
+        when(tasks.listLive()).thenReturn(ImmutableList.of(waiting));
+        when(ownership.pullRequests(waiting)).thenReturn(ImmutableList.of(pullRequest(15, "open")));
+
+        watcher.pass(false);
+
         verifyNoMoreInteractions(completions);
     }
 

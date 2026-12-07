@@ -38,6 +38,7 @@ import io.github.shiftinglabs.shifting.agent.core.CreateInteractiveAgentTaskComm
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
 import io.github.shiftinglabs.shifting.agent.core.EventId;
 import io.github.shiftinglabs.shifting.agent.core.LogMark;
+import io.github.shiftinglabs.shifting.agent.core.QueueAgentInputCommand;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
 import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
@@ -81,6 +82,7 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
+import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -141,6 +143,7 @@ class TestRelatedWorkspaceWork
     private AgentTask source;
     private AgentTurn sourceTurn;
     private String oldCommit;
+    private Workspace warehouse;
     private String newCommit;
 
     @BeforeEach
@@ -172,10 +175,10 @@ class TestRelatedWorkspaceWork
         when(tasks.find(any())).thenAnswer(call -> Optional.ofNullable(taskData.get(call.getArgument(0))));
         when(turns.findActive(source.id())).thenReturn(Optional.of(sourceTurn));
         when(turns.findByIdempotencyKey(any(), anyString())).thenAnswer(call -> Optional.ofNullable(dispatched.get(call.getArgument(1))));
-        Workspace destination = new Workspace("warehouse", "Warehouse", 2, RepoRef.of("other", "project"), Optional.empty(), Optional.empty(),
+        warehouse = new Workspace("warehouse", "Warehouse", 2, RepoRef.of("other", "project"), Optional.empty(), Optional.empty(),
                 2, RepoRef.of("other", "project"), Workspace.Topology.DIRECT, "main", "https://github.com/other/project.git",
                 Optional.empty(), Optional.empty(), repository.toString(), Optional.empty(), Optional.empty(), 0, Instant.EPOCH, Instant.EPOCH, HostingServer.GITHUB_COM);
-        when(relationships.requireRelated("repository", "warehouse")).thenReturn(destination);
+        when(relationships.requireRelated("repository", "warehouse")).thenReturn(warehouse);
         when(relationships.related("repository")).thenReturn(ImmutableList.of(
                 new WorkspaceRelationships.Related("warehouse", WorkspaceRelationships.Position.DEPENDENCY, "Read core")));
         when(repositories.requireLocalRepository("warehouse")).thenReturn(new WorkspaceRepositoryContext("warehouse", repository, 2,
@@ -539,8 +542,8 @@ class TestRelatedWorkspaceWork
                 .resolve(source.id().toString()).orElseThrow();
 
         assertThat(bridge.call().apply("""
-                {"action":"SUGGEST","operationKey":"offer","question":"Fix time-zone parsing on main"}
-                """)).contains("SUGGESTED");
+                {"action":"SUGGEST","operationKey":"offer","question":"Fix time-zone parsing on main","waits":true}
+                """)).contains("SUGGESTED", "\"waits\":true");
         assertThatThrownBy(() -> service.start(source.id().toString(), generated.id(), split("now")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("automated turn");
         verify(turnService, never()).start(any());
@@ -578,10 +581,124 @@ class TestRelatedWorkspaceWork
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         String key = "workspace.linked-work.warehouse";
         ArrayNode saved = (ArrayNode) mapper.readTree(settings.get(key).orElseThrow());
-        saved.forEach(link -> ((ObjectNode) link).remove(ImmutableList.of("suggestedAt", "declinedAt")));
+        saved.forEach(link -> ((ObjectNode) link).remove(ImmutableList.of("suggestedAt", "declinedAt", "waits", "waitEnded")));
         settings.put(key, mapper.writeValueAsString(saved));
 
-        assertThat(service.list("warehouse")).singleElement().extracting(RelatedWorkspaceWork.View::state).isEqualTo("RUNNING");
+        assertThat(service.list("warehouse")).singleElement().satisfies(view -> {
+            assertThat(view.state()).isEqualTo("RUNNING");
+            assertThat(view.waits()).isFalse();
+            assertThat(view.waitEnd()).isEmpty();
+        });
+    }
+
+    @Test
+    void waitingTaskRunsAgainOnceWhenItsSplitMerges()
+    {
+        splitHere();
+        var service = service();
+        var view = service.start(source.id().toString(), sourceTurn.id(), split("fix"), true);
+        assertThat(view.waiting()).isTrue();
+        assertThat(service.holds(source.id())).isTrue();
+        when(turns.findActive(source.id())).thenReturn(Optional.empty());
+        AgentTask child = taskData.get(TaskId.valueOf(view.linkId()));
+        when(ownership.pullRequests(child)).thenReturn(ImmutableList.of(pullRequest(915, "merged")));
+        when(ownership.linkedPullRequest(child)).thenReturn(Optional.of(pullRequest(915, "merged")));
+        var follower = follower(service);
+
+        follower.check();
+        follower.check();
+        // A restart reads the same saved link.
+        follower(service()).check();
+
+        var resumed = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turnService, times(2)).start(resumed.capture());
+        assertThat(resumed.getAllValues().getLast().taskId()).isEqualTo(source.id());
+        assertThat(resumed.getAllValues().getLast().idempotencyKey()).isEqualTo("split-resume:" + view.linkId());
+        assertThat(resumed.getAllValues().getLast().message()).contains("#915 Pull request 915 merged", "Rebase this branch onto the updated default branch");
+        var ended = view(service, view.linkId());
+        assertThat(ended.waiting()).isFalse();
+        assertThat(ended.waitEnd()).contains(RelatedWorkspaceWork.WaitEnd.MERGED);
+        assertThat(service.holds(source.id())).isFalse();
+    }
+
+    @Test
+    void busyTaskGetsTheResumeInItsQueue()
+    {
+        splitHere();
+        var service = service();
+        var view = service.start(source.id().toString(), sourceTurn.id(), split("fix"), true);
+        AgentTask child = taskData.get(TaskId.valueOf(view.linkId()));
+        when(ownership.pullRequests(child)).thenReturn(ImmutableList.of(pullRequest(915, "merged")));
+
+        follower(service).check();
+
+        var queued = ArgumentCaptor.forClass(QueueAgentInputCommand.class);
+        verify(turnService).enqueue(queued.capture());
+        assertThat(queued.getValue().idempotencyKey()).isEqualTo("split-resume:" + view.linkId());
+        verify(turnService, times(1)).start(any());
+    }
+
+    @Test
+    void closedUnmergedOrStoppedWaitsRunNothing()
+    {
+        splitHere();
+        var service = service();
+        var closed = service.start(source.id().toString(), sourceTurn.id(), split("closed"), true);
+        var stopped = service.start(source.id().toString(), sourceTurn.id(), split("stopped"), true);
+        when(turns.findActive(source.id())).thenReturn(Optional.empty());
+        when(ownership.pullRequests(taskData.get(TaskId.valueOf(closed.linkId())))).thenReturn(ImmutableList.of(pullRequest(915, "closed")));
+        assertThat(service.endWait("warehouse", stopped.linkId(), RelatedWorkspaceWork.WaitEnd.STOPPED).waitEnd()).contains(RelatedWorkspaceWork.WaitEnd.STOPPED);
+        when(ownership.pullRequests(taskData.get(TaskId.valueOf(stopped.linkId())))).thenReturn(ImmutableList.of(pullRequest(916, "merged")));
+
+        follower(service).check();
+
+        assertThat(view(service, closed.linkId()).waitEnd()).contains(RelatedWorkspaceWork.WaitEnd.CLOSED);
+        verify(turnService, times(2)).start(any());
+        verify(turnService, never()).enqueue(any());
+    }
+
+    @Test
+    void continueNowRunsTheTaskWithoutTheMerge()
+    {
+        splitHere();
+        var service = service();
+        var view = service.start(source.id().toString(), sourceTurn.id(), split("fix"), true);
+        when(turns.findActive(source.id())).thenReturn(Optional.empty());
+
+        assertThat(service.endWait("warehouse", view.linkId(), RelatedWorkspaceWork.WaitEnd.CONTINUED).waitEnd()).contains(RelatedWorkspaceWork.WaitEnd.CONTINUED);
+
+        var resumed = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turnService, times(2)).start(resumed.capture());
+        assertThat(resumed.getAllValues().getLast().message()).contains("continue now, without waiting");
+    }
+
+    @Test
+    void onlyASplitHereCanMakeTheTaskWait()
+    {
+        var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix this upstream issue", Optional.empty(), Optional.empty());
+        assertThatThrownBy(() -> service().start(source.id().toString(), sourceTurn.id(), request, true))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("make this task wait");
+        verify(turnService, never()).start(any());
+    }
+
+    private static RelatedWorkspaceWork.View view(RelatedWorkspaceWork service, String linkId)
+    {
+        return service.list("warehouse").stream().filter(view -> view.linkId().equals(linkId)).findFirst().orElseThrow();
+    }
+
+    @SuppressWarnings("unchecked")
+    private SplitMergeFollower follower(RelatedWorkspaceWork service)
+    {
+        WorkspaceStore workspaces = mock(WorkspaceStore.class);
+        when(workspaces.findAllRetained()).thenReturn(ImmutableList.of(warehouse));
+        return new SplitMergeFollower(workspaces, service, tasks, ownership, mock(ObjectProvider.class), Runnable::run);
+    }
+
+    private static PullRequest pullRequest(int number, String state)
+    {
+        return new PullRequest(number, "other/project", number, "Pull request " + number, "contributor", "https://github.com/other/project/pull/" + number,
+                Instant.EPOCH, Instant.EPOCH, PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(),
+                PullRequestDetail.CiStatus.PENDING, 1, 0, 0, state, null, null, true, "clean", null, "fix-branch", null, null, null, null);
     }
 
     private void splitHere()

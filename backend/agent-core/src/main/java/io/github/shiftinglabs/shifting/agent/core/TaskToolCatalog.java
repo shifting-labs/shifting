@@ -183,6 +183,7 @@ public final class TaskToolCatalog
             .put("question", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 16000))
             .put("commit", ImmutableMap.of("type", "string", "pattern", "^([0-9a-f]{40}|[0-9a-f]{64})$"))
             .put("revision", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 200))
+            .put("waits", ImmutableMap.of("type", "boolean"))
             .put("sourceTaskId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
             .put("chainId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
             .put("sourcePullRequest", ToolSchemas.object(ImmutableMap.of(

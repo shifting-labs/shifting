@@ -32,6 +32,9 @@ public record RelatedWorkspaceBridge(Function<String, String> call)
             SUGGEST (operationKey and question only) offers a split when you find work outside this task's change that it depends on,
             such as a bug on the default branch: the user sees a card and their click starts the task; SUGGEST itself starts nothing.
             Suggest each finding once, then tell the user in one line that the card is there. START it only when the user asks.
+            For a split, waits true makes this task hold until the split's pull request merges; Shifting then runs this conversation
+            again to rebase onto the updated default branch and continue. Set it on START when the user said so ("when that merges,
+            finish this PR"), or on SUGGEST when this work cannot go on without the fix. While waiting, end your turn; do not poll.
             START creates an ordinary conversation there; READ returns only your linked work's status and requested-turn answer.
             Use a stable operationKey for the same request, including retries. Never reuse it for different work.
             INVESTIGATE needs the exact commit and its revision label. Resolve versions from build evidence first, never guess.

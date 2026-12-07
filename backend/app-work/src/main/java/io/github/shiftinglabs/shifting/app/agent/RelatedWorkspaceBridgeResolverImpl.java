@@ -74,8 +74,8 @@ public class RelatedWorkspaceBridgeResolverImpl
                 case Read read -> services.getObject().read(taskId, turnId, read.operationKey());
                 case DiscoverBackport ignored -> chains.getObject().discover(taskId, turnId);
                 case ReadChain read -> chains.getObject().read(taskId, turnId, read.chainId());
-                case Start start -> services.getObject().start(taskId, turnId, start.request(workspaceId));
-                case Suggest suggest -> services.getObject().suggest(taskId, turnId, suggest.request(workspaceId));
+                case Start start -> services.getObject().start(taskId, turnId, start.request(workspaceId), start.waits().orElse(false));
+                case Suggest suggest -> services.getObject().suggest(taskId, turnId, suggest.request(workspaceId), suggest.waits().orElse(false));
                 case SaveChain save -> chains.getObject().save(taskId, turnId, save.request(taskId));
             };
             return mapper.writeValueAsString(result);
@@ -122,10 +122,11 @@ public class RelatedWorkspaceBridgeResolverImpl
 
     /** Without a workspace, the work is split into its own task in this task's workspace. */
     private record Start(String operationKey, Optional<String> workspaceId, RelatedWorkspaceWork.Purpose purpose, String question, Optional<String> commit,
-            Optional<String> revision) implements Request
+            Optional<String> revision, Optional<Boolean> waits) implements Request
     {
         private Start
         {
+            requireNonNull(waits, "waits is null");
             // Reuse the service's admission contract before dispatch, including its purpose/commit relationship.
             // "this" stands in for the task's own workspace, which request() fills in.
             requireNonNull(workspaceId, "workspaceId is null");
@@ -139,10 +140,11 @@ public class RelatedWorkspaceBridgeResolverImpl
     }
 
     /** Always a fix split into its own task here: the only work an agent may offer without being asked. */
-    private record Suggest(String operationKey, String question) implements Request
+    private record Suggest(String operationKey, String question, Optional<Boolean> waits) implements Request
     {
         private Suggest
         {
+            requireNonNull(waits, "waits is null");
             new RelatedWorkspaceWork.Request(operationKey, "this", RelatedWorkspaceWork.Purpose.FIX, question, Optional.empty(), Optional.empty());
         }
 

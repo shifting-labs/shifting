@@ -93,7 +93,7 @@ class TestRelatedPullRequests
                 incoming.sourceTaskId(), "Backport the fix", incoming.sourceTurnId(), incoming.targetTaskId(), incoming.targetWorkspaceId(), incoming.targetTitle(),
                 incoming.repository(), incoming.kind(), incoming.purpose(), incoming.question(), incoming.revision(), incoming.commit(), incoming.state(),
                 incoming.turnId(), incoming.result(), incoming.limitation(), incoming.createdAt(), false, Optional.of("UPSTREAM"), Optional.of(sourcePr), Optional.empty(),
-                incoming.linkId())));
+                incoming.linkId(), false, false, Optional.empty())));
         when(logs.lastSequence(taskId)).thenReturn(0L);
 
         var items = new RelatedPullRequests(tasks, work, ownership, mock(PullRequestStore.class), mock(PullRequestService.class), logs,
@@ -176,14 +176,14 @@ class TestRelatedPullRequests
     {
         return new RelatedWorkspaceWork.View("internal", "acme/engine-internal", sourceTaskId, "Source", "turn", targetTaskId, "target-workspace",
                 "Target", repository, "FORK", "FIX", "Question", "default branch", Optional.empty(), "RUNNING", Optional.empty(), Optional.empty(),
-                Optional.empty(), Instant.EPOCH, false, Optional.of(direction), Optional.empty(), pullRequest, targetTaskId);
+                Optional.empty(), Instant.EPOCH, false, Optional.of(direction), Optional.empty(), pullRequest, targetTaskId, false, false, Optional.empty());
     }
 
     private static RelatedWorkspaceWork.View view(String sourceTaskId, String repository, String linkId, String state)
     {
         return new RelatedWorkspaceWork.View("internal", "acme/engine-internal", sourceTaskId, "Source", "turn", null, "internal",
                 "Not started", repository, "SAME", "FIX", "Question", "default branch", Optional.empty(), state, Optional.empty(), Optional.empty(),
-                Optional.empty(), Instant.EPOCH, false, Optional.empty(), Optional.empty(), Optional.empty(), linkId);
+                Optional.empty(), Instant.EPOCH, false, Optional.empty(), Optional.empty(), Optional.empty(), linkId, false, false, Optional.empty());
     }
 
     private static Answer<List<AgentEventEnvelope>> marked(List<AgentEventEnvelope> log)

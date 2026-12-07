@@ -28,6 +28,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.AutomationLevel;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
 import io.github.shiftinglabs.shifting.agent.core.LogMark;
+import io.github.shiftinglabs.shifting.agent.core.QueueAgentInputCommand;
 import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
@@ -40,6 +41,7 @@ import io.github.shiftinglabs.shifting.agent.core.store.TaskLogStore;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.app.agent.runtime.ReviewFixTurns;
+import io.github.shiftinglabs.shifting.app.discussion.TaskArchiveHold;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
@@ -74,6 +76,7 @@ import static java.util.Objects.requireNonNull;
 /** Saves request links; task, turn, worktree and delivery services remain the execution authority. */
 @Service
 public class RelatedWorkspaceWork
+        implements TaskArchiveHold
 {
     private static final String PREFIX = "workspace.linked-work.";
     private static final String SOURCE = "linked-work.source.";
@@ -126,6 +129,11 @@ public class RelatedWorkspaceWork
 
     public enum Purpose { INVESTIGATE, FIX }
 
+    /** Why a task stopped waiting for its split's merge: MERGED and CONTINUED ran it again, CLOSED and STOPPED did not. */
+    public enum WaitEnd { MERGED, CONTINUED, CLOSED, STOPPED }
+
+    public record Ended(WaitEnd reason, Instant at) {}
+
     public record Request(String operationKey, String workspaceId, Purpose purpose, String question, Optional<String> commit, Optional<String> revision)
     {
         public Request
@@ -145,20 +153,29 @@ public class RelatedWorkspaceWork
 
     /**
      * {@code kind} is empty for work split into its own task in the source's workspace, which is related to nothing. A suggested link
-     * starts nothing until the user's click; {@code declinedAt} is their Not now, which a later click overrides.
+     * starts nothing until the user's click; {@code declinedAt} is their Not now, which a later click overrides. A split that
+     * {@code waits} holds its source task until the split's pull request merges, then runs it again.
      */
     public record Link(String sourceTaskId, String sourceTurnId, String targetTaskId, Request request, String repository,
             Optional<WorkspaceRelationships.Kind> kind, AgentLaneId laneId, AgentTaskDefaults defaults, Instant createdAt, Optional<String> failure,
-            Optional<Instant> suggestedAt, Optional<Instant> declinedAt)
+            Optional<Instant> suggestedAt, Optional<Instant> declinedAt, boolean waits, Optional<Ended> waitEnded)
     {
         Link withFailure(Optional<String> failure)
         {
-            return new Link(sourceTaskId, sourceTurnId, targetTaskId, request, repository, kind, laneId, defaults, createdAt, failure, suggestedAt, declinedAt);
+            return new Link(sourceTaskId, sourceTurnId, targetTaskId, request, repository, kind, laneId, defaults, createdAt, failure, suggestedAt, declinedAt,
+                    waits, waitEnded);
         }
 
         Link withDeclinedAt(Optional<Instant> declinedAt)
         {
-            return new Link(sourceTaskId, sourceTurnId, targetTaskId, request, repository, kind, laneId, defaults, createdAt, failure, suggestedAt, declinedAt);
+            return new Link(sourceTaskId, sourceTurnId, targetTaskId, request, repository, kind, laneId, defaults, createdAt, failure, suggestedAt, declinedAt,
+                    waits, waitEnded);
+        }
+
+        Link withWaitEnded(Ended ended)
+        {
+            return new Link(sourceTaskId, sourceTurnId, targetTaskId, request, repository, kind, laneId, defaults, createdAt, failure, suggestedAt, declinedAt,
+                    waits, Optional.of(ended));
         }
     }
 
@@ -166,7 +183,7 @@ public class RelatedWorkspaceWork
             String targetWorkspaceId, String targetTitle, String repository, String kind, String purpose, String question,
             String revision, Optional<String> commit, String state, Optional<String> turnId, Optional<String> result, Optional<String> limitation,
             Instant createdAt, boolean archived, Optional<String> direction, Optional<LinkedPullRequest> sourcePullRequest, Optional<LinkedPullRequest> pullRequest,
-            String linkId) {}
+            String linkId, boolean waits, boolean waiting, Optional<WaitEnd> waitEnd) {}
 
     /** A task's pull request as stored; checks and description come from the stored detail, absent until it was read once. */
     public record LinkedPullRequest(int number, String title, String state, boolean draft, Optional<Checks> checks, Optional<String> body) {}
@@ -196,11 +213,17 @@ public class RelatedWorkspaceWork
 
     public View start(String sourceTaskId, TurnId acceptedTurn, Request request)
     {
+        return start(sourceTaskId, acceptedTurn, request, false);
+    }
+
+    /** {@code waits}: the source task holds until the split's pull request merges, then runs again. */
+    public View start(String sourceTaskId, TurnId acceptedTurn, Request request, boolean waits)
+    {
         AgentTask source = requireTurn(sourceTaskId, acceptedTurn, true);
         String workspaceId = source.workspaceId().orElseThrow();
         Lock requestLock = requests.get(sourceTaskId + ":" + request.operationKey());
         return withLock(requestLock, () -> {
-            Link link = saveOnce(workspaceId, sourceTaskId, acceptedTurn, request, Optional.empty());
+            Link link = saveOnce(workspaceId, sourceTaskId, acceptedTurn, request, Optional.empty(), waits);
             return launch(workspaceId, link, () -> requireTurn(sourceTaskId, acceptedTurn, true));
         });
     }
@@ -208,10 +231,15 @@ public class RelatedWorkspaceWork
     /** Offers a split the user did not ask for: the card starts nothing until the user's own click. */
     public View suggest(String sourceTaskId, TurnId acceptedTurn, Request request)
     {
+        return suggest(sourceTaskId, acceptedTurn, request, false);
+    }
+
+    public View suggest(String sourceTaskId, TurnId acceptedTurn, Request request, boolean waits)
+    {
         AgentTask source = requireTurn(sourceTaskId, acceptedTurn, false);
         String workspaceId = source.workspaceId().orElseThrow();
         checkArgument(request.workspaceId().equals(workspaceId) && request.purpose() == Purpose.FIX, "Suggest only a fix split into its own task in this repository");
-        return view(workspaceId, saveOnce(workspaceId, sourceTaskId, acceptedTurn, request, Optional.of(Instant.now())));
+        return view(workspaceId, saveOnce(workspaceId, sourceTaskId, acceptedTurn, request, Optional.of(Instant.now()), waits));
     }
 
     /** The user's click on a suggested task's card: the authority the agent's suggestion lacked. */
@@ -242,13 +270,81 @@ public class RelatedWorkspaceWork
         return view(workspaceId, link);
     }
 
+    /** The links in this workspace whose source task waits for their split task's pull request to merge. */
+    public List<Link> waiting(String workspaceId)
+    {
+        return links(workspaceId).stream().filter(this::waiting).collect(toImmutableList());
+    }
+
+    /**
+     * Ends a wait once. MERGED and CONTINUED run the waiting task again, as the user asked when they chose to wait or clicked Continue
+     * now; a task that can no longer run just stops waiting.
+     */
+    public View endWait(String workspaceId, String linkId, WaitEnd reason)
+    {
+        return withLock(requests.get("wait:" + linkId), () -> {
+            Link link = link(workspaceId, linkId);
+            if (waiting(link)) {
+                Optional<AgentTask> source = eligible(link.sourceTaskId()).filter(task -> task.archivedAt().isEmpty());
+                WaitEnd end = source.isPresent() ? reason : WaitEnd.STOPPED;
+                if (end == WaitEnd.MERGED || end == WaitEnd.CONTINUED) {
+                    resume(source.orElseThrow(), link, end);
+                }
+                WorkspaceOperationLocks.withLock(workspaceId, () -> save(workspaceId, link(workspaceId, linkId).withWaitEnded(new Ended(end, Instant.now()))));
+            }
+            return view(workspaceId, link(workspaceId, linkId));
+        });
+    }
+
+    /** A source task waiting for its split's merge must not be archived while idle. */
+    @Override
+    public boolean holds(TaskId taskId)
+    {
+        // ponytail: reads the workspace's link list per task in an hourly pass; index waiting sources if that pass shows up in profiles.
+        return tasks.find(taskId).flatMap(AgentTask::workspaceId)
+                .filter(workspaceId -> waiting(workspaceId).stream().anyMatch(link -> link.sourceTaskId().equals(taskId.toString())))
+                .isPresent();
+    }
+
+    private boolean waiting(Link link)
+    {
+        // Until its split task exists, there is nothing to wait for.
+        return link.waits() && link.waitEnded().isEmpty() && tasks.find(TaskId.valueOf(link.targetTaskId())).isPresent();
+    }
+
+    /** Runs the waiting task once: a new turn, or its queue when a turn is running, under one key that survives retries. */
+    private void resume(AgentTask source, Link link, WaitEnd reason)
+    {
+        String key = "split-resume:" + link.targetTaskId();
+        if (turns.findByIdempotencyKey(source.id(), key).isPresent() || turnService.findQueuedByIdempotencyKey(source.id(), key).isPresent()) {
+            return;
+        }
+        String fix = tasks.find(TaskId.valueOf(link.targetTaskId())).flatMap(ownership::linkedPullRequest)
+                .map(pr -> "#" + pr.number() + " " + pr.title()).orElse("the split task's pull request");
+        String message = reason == WaitEnd.MERGED
+                ? "Shifting: " + fix + " merged. Rebase this branch onto the updated default branch, then continue the work this task was waiting to finish."
+                : "Shifting: the user chose to continue now, without waiting for " + fix + " to merge. Continue the work this task was waiting to finish.";
+        if (turns.findActive(source.id()).isPresent()) {
+            turnService.enqueue(new QueueAgentInputCommand(source.id(), source.version(), message, ImmutableList.of(), key, Optional.empty()));
+        }
+        else {
+            turnService.start(new StartAgentTurnCommand(source.id(), message, ImmutableList.of(), key));
+        }
+    }
+
+    private Link link(String workspaceId, String linkId)
+    {
+        return links(workspaceId).stream().filter(link -> link.targetTaskId().equals(linkId)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No linked task here"));
+    }
+
     private Link suggested(String workspaceId, String targetTaskId)
     {
         return links(workspaceId).stream().filter(link -> link.targetTaskId().equals(targetTaskId) && link.suggestedAt().isPresent()).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("No suggested task here"));
     }
 
-    private Link saveOnce(String workspaceId, String sourceTaskId, TurnId acceptedTurn, Request request, Optional<Instant> suggestedAt)
+    private Link saveOnce(String workspaceId, String sourceTaskId, TurnId acceptedTurn, Request request, Optional<Instant> suggestedAt, boolean waits)
     {
         return WorkspaceOperationLocks.withLock(workspaceId, () -> {
             Optional<Link> saved = find(workspaceId, sourceTaskId, request.operationKey());
@@ -257,11 +353,12 @@ public class RelatedWorkspaceWork
                 return saved.orElseThrow();
             }
             Destination destination = destination(workspaceId, request);
+            checkArgument(!waits || destination.kind().isEmpty(), "Only work split into its own task in this repository can make this task wait");
             var model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(request.workspaceId()));
             var automation = request.purpose() == Purpose.INVESTIGATE ? INVESTIGATION : withinSource(appSettings.developmentAutomation(), sourceTaskId);
             var defaults = new AgentTaskDefaults(Optional.of(model.model()), model.effort(), AgentPermissionPolicy.AUTO).withDevelopmentAutomation(automation);
             Link created = new Link(sourceTaskId, acceptedTurn.toString(), TaskId.random().toString(), request, destination.repository(), destination.kind(),
-                    new AgentLaneId(model.configId()), defaults, Instant.now(), Optional.empty(), suggestedAt, Optional.empty());
+                    new AgentLaneId(model.configId()), defaults, Instant.now(), Optional.empty(), suggestedAt, Optional.empty(), waits, Optional.empty());
             save(workspaceId, created);
             return created;
         });
@@ -430,7 +527,8 @@ public class RelatedWorkspaceWork
                 turn.map(value -> value.id().toString()), result, limitation, link.createdAt(), source.flatMap(AgentTask::archivedAt).isPresent(),
                 relationships.related(workspaceId).stream().filter(value -> value.workspaceId().equals(link.request().workspaceId())).findFirst()
                         .map(value -> value.position().name()),
-                source.flatMap(this::pullRequest), target.flatMap(this::pullRequest), link.targetTaskId());
+                source.flatMap(this::pullRequest), target.flatMap(this::pullRequest), link.targetTaskId(), link.waits(),
+                link.waits() && link.waitEnded().isEmpty() && target.isPresent(), link.waitEnded().map(Ended::reason));
     }
 
     private Optional<LinkedPullRequest> pullRequest(AgentTask task)

@@ -67,6 +67,7 @@ public class PullRequestTaskWatcher
     private final PullRequestStore pullRequests;
     private final PullRequestReplacementStore replacements;
     private final PrDetailStore details;
+    private final TaskArchiveHold hold;
     private final Clock clock;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("pull-request-followup-", 0).factory());
 
@@ -79,6 +80,7 @@ public class PullRequestTaskWatcher
             PullRequestStore pullRequests,
             PullRequestReplacementStore replacements,
             PrDetailStore details,
+            TaskArchiveHold hold,
             Clock clock)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -89,6 +91,7 @@ public class PullRequestTaskWatcher
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.replacements = requireNonNull(replacements, "replacements is null");
         this.details = requireNonNull(details, "details is null");
+        this.hold = requireNonNull(hold, "hold is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -141,7 +144,7 @@ public class PullRequestTaskWatcher
                 if (commentsRefreshed && !allEnded) {
                     reviewFixes.request(task);
                 }
-                if (archiveDue(task, owned, allEnded, now)) {
+                if (archiveDue(task, owned, allEnded, now) && !hold.holds(task.id())) {
                     Set<Long> ids = owned.stream().map(PullRequest::id).collect(toImmutableSet());
                     Set<String> publishedHeads = ids.isEmpty() ? ImmutableSet.of() : ImmutableSet.copyOf(details.findHeadShas(ids).values());
                     completions.completeAndArchiveIdleTask(task.id(), task.version(), publishedHeads);

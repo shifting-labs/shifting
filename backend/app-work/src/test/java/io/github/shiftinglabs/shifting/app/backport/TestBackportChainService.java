@@ -478,7 +478,7 @@ class TestBackportChainService
         return new RelatedWorkspaceWork.View("p2", "test/p2", owner.id().toString(), owner.title(), accepted.id().toString(), source.id().toString(),
                 "p4", source.title(), "test/p4", "FORK", purpose, "Check upstream", "main", Optional.of(P4_SHA), "FINISHED",
                 Optional.empty(), Optional.of("Finding and reproduction"), Optional.empty(), NOW, false,
-                Optional.of("UPSTREAM"), Optional.empty(), Optional.empty(), source.id().toString());
+                Optional.of("UPSTREAM"), Optional.empty(), Optional.empty(), source.id().toString(), false, false, Optional.empty());
     }
 
     @Test

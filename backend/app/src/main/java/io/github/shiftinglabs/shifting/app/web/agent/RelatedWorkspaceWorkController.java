@@ -61,6 +61,18 @@ public class RelatedWorkspaceWorkController
         return work.decline(workspaceId, targetTaskId);
     }
 
+    @PostMapping("/linked-work/{linkId}/continue")
+    public RelatedWorkspaceWork.View continueNow(@PathVariable String workspaceId, @PathVariable String linkId)
+    {
+        return work.endWait(workspaceId, linkId, RelatedWorkspaceWork.WaitEnd.CONTINUED);
+    }
+
+    @PostMapping("/linked-work/{linkId}/stop-waiting")
+    public RelatedWorkspaceWork.View stopWaiting(@PathVariable String workspaceId, @PathVariable String linkId)
+    {
+        return work.endWait(workspaceId, linkId, RelatedWorkspaceWork.WaitEnd.STOPPED);
+    }
+
     @GetMapping("/tasks/{taskId}/related-request")
     public Optional<RelatedWorkspaceWork.View> incoming(@PathVariable String workspaceId, @PathVariable String taskId)
     {
