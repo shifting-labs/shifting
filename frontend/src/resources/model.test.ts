@@ -91,6 +91,7 @@ describe('the resources model', () => {
     expect(bytes(2.44 * GB)).toBe('2.4 GB');
     expect(bytes(112 * GB)).toBe('112 GB');
     expect(percent(0.25)).toBe('0.3%');
+    expect(percent(0.02)).toBe('<0.1%');
     expect(percent(37.4)).toBe('37%');
     expect(minutes(134 * 60_000)).toBe('2h 14m');
     expect(minutes(20_000)).toBe('');

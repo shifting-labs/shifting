@@ -169,7 +169,7 @@ export function bytes(value: number | null): string {
 
 export function percent(value: number | null): string {
   if (value === null || value <= 0) return '';
-  return value < 10 ? `${value.toFixed(1)}%` : `${Math.round(value)}%`;
+  return value < 0.05 ? '<0.1%' : value < 10 ? `${value.toFixed(1)}%` : `${Math.round(value)}%`;
 }
 
 export function minutes(milliseconds: number): string {
