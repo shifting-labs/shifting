@@ -43,6 +43,8 @@ import TaskOverview from './agents/TaskOverview';
 import PullsScreen from './pulls/PullsScreen';
 import CalendarPage from './calendar/CalendarPage';
 import RecentPage from './recent/RecentPage';
+import ResourcesPage from './resources/ResourcesPage';
+import { useScreenTimeFocus } from './resources/useScreenTimeFocus';
 import RecentPalette, { scrollToWrittenText } from './recent/RecentPalette';
 import { recentItemTarget } from './recent/routes';
 import SettingsWindow from './settings/SettingsWindow';
@@ -89,7 +91,7 @@ function layerKey(layer: ZoomedReference): string {
 function pageFromRoute(hash: string): AppPage {
   if (hash === '#/jira' || hash.startsWith('#/jira?')) return 'jira';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
-  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail|gcal)$/.exec(hash);
+  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail|gcal|resources)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
 
@@ -121,6 +123,7 @@ function AppContent() {
   const [startupError, setStartupError] = useState<string | null>(null);
   const availability = useAgentAvailability();
   const [page, setPage] = useState<AppPage>('home');
+  useScreenTimeFocus();
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const [settingsWorkspaceId, setSettingsWorkspaceId] = useState<string | null>(null);
   const [settingsWorkspaces, setSettingsWorkspaces] = useState<WorkspaceDto[]>([]);
@@ -864,6 +867,7 @@ function AppContent() {
           )}
           <RecentPage active={page === 'recent'} onOpenRow={openRecentRow} />
           {page === 'calendar' && <CalendarPage />}
+          {page === 'resources' && <ResourcesPage />}
           {page === 'jira' && <JiraScreen />}
           {page === 'gmail' && <GmailScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
           {page === 'gcal' && <GoogleCalendarScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}

@@ -13,7 +13,7 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  BookMarked, Bot, Calendar, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, GitBranch, Globe, History, House, KeyRound,
+  Activity, BookMarked, Bot, Calendar, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, GitBranch, Globe, History, House, KeyRound,
   Keyboard, LayoutDashboard, LayoutGrid, ListChecks, Mail, PanelLeft, ScrollText, Search, Settings, SquareCheck,
   Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, Users,
 } from 'lucide-react';
@@ -88,7 +88,7 @@ export function WindowControls() {
 }
 
 /** `work` is All my work, which opens from Home and keeps Home marked in the sidebar. */
-export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'gcal' | 'settings';
+export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'gcal' | 'resources' | 'settings';
 
 type NavItem = { page: AppPage; label: string; icon: ReactNode };
 
@@ -420,6 +420,7 @@ export default function AppSidebar({
       <nav className="app-sidebar__nav app-sidebar__nav--bottom" aria-label="Application settings">
         <UpdateButton />
         <UsageMeter />
+        {settingsBody === null && navItem({ page: 'resources', label: 'Resources', icon: <Activity size={16} strokeWidth={1.7} aria-hidden="true" /> })}
         <button type="button" className={`app-sidebar__item${browserRailVisible ? ' is-active' : ''}`}
           aria-label="Web pages" aria-pressed={browserRailVisible} aria-controls="browser-rail"
           title={browserRailVisible ? 'Hide web pages column' : 'Show web pages column'} onClick={onToggleBrowserRail}>

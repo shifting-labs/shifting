@@ -1308,6 +1308,26 @@ from recently merged PRs. Without a clear convention, its title is
 
 <a id="rules"></a>
 
+## See what your tasks use
+
+**Resources** in the sidebar shows what Shifting uses on this Mac and what each
+task costs you. CPU and memory are live while the page is open; the page reads
+nothing while it's closed, and measuring disk runs below your other work.
+
+Each task shows its CPU, memory and disk now, and for the period you pick:
+the time its agent worked, your time on it, its tokens and its cost. Your time
+counts while the task's page, editor or terminal is in front and you're using
+the Mac. Cost is at API prices, as Claude reports it, so a plan may cost less;
+Codex reports no price and shows **—**. Open a task to see its processes, its
+worktree and build output, and where your time went. **Stop** ends a running
+turn and **Close editor** frees the editor's memory.
+
+**Free up disk space** lists what can go: worktrees of finished tasks, folders
+an older Shifting database left, editor data of closed tasks, and the web page
+cache. **Move to Trash** keeps everything recoverable until you empty the Trash;
+a worktree with uncommitted changes or commits not pushed starts unticked.
+Each task keeps its transcript and branch.
+
 ## Let rules watch and act on your work
 
 **Settings → Agents → Rules** keeps three kinds of rule. **Add a rule** under
