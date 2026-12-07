@@ -62,6 +62,7 @@ public class GitCommandRunner
     private static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(2);
     // Local object reads never fetch from a promisor remote or follow replacement objects.
     private static final Map<String, String> LOCAL_ONLY = ImmutableMap.of("GIT_NO_LAZY_FETCH", "1", "GIT_NO_REPLACE_OBJECTS", "1");
+    private static final String TASKPOLICY = "/usr/sbin/taskpolicy";
     // macOS's /usr/bin/git looks up the developer tools on every call, which costs more than most Git commands themselves.
     private static final Supplier<String> DEFAULT_EXECUTABLE = Suppliers.memoize(() -> defaultExecutable(System.getenv().getOrDefault("PATH", "")));
     // Bash job control gives the command its own group, including helpers reparented after Git exits.
@@ -165,7 +166,7 @@ public class GitCommandRunner
      */
     public Result run(Path worktree, Duration timeout, Map<String, String> environment, List<String> arguments)
     {
-        return run(worktree, timeout, MAXIMUM_OUTPUT_BYTES, environment, arguments, false, 0);
+        return run(worktree, timeout, MAXIMUM_OUTPUT_BYTES, environment, arguments, false, 0, false);
     }
 
     /**
@@ -182,10 +183,11 @@ public class GitCommandRunner
     /** Preserves stdout for an additional data-producing exit code, such as merge-tree reporting conflicts with exit 1. */
     public Result runStdout(Path worktree, int stdoutExitCode, String... arguments)
     {
-        return run(worktree, COMMAND_TIMEOUT, MAXIMUM_OUTPUT_BYTES, ImmutableMap.of(), ImmutableList.copyOf(arguments), true, stdoutExitCode);
+        return run(worktree, COMMAND_TIMEOUT, MAXIMUM_OUTPUT_BYTES, ImmutableMap.of(), ImmutableList.copyOf(arguments), true, stdoutExitCode, false);
     }
 
-    private Result run(Path worktree, Duration timeout, int maximumOutputBytes, Map<String, String> environment, List<String> arguments, boolean separateErrors, int stdoutExitCode)
+    private Result run(Path worktree, Duration timeout, int maximumOutputBytes, Map<String, String> environment, List<String> arguments, boolean separateErrors, int stdoutExitCode,
+            boolean lowPriority)
     {
         requireNonNull(worktree, "worktree is null");
         requireNonNull(timeout, "timeout is null");
@@ -193,11 +195,13 @@ public class GitCommandRunner
         checkArgument(maximumOutputBytes > 0, "maximumOutputBytes is not positive");
         requireNonNull(environment, "environment is null");
         requireNonNull(arguments, "arguments is null");
-        List<String> command = ImmutableList.<String>builderWithExpectedSize(arguments.size() + 3)
-                .add(executable, "-C", worktree.toString())
-                .addAll(arguments)
-                .build();
-        ProcessBuilder builder = new ProcessBuilder(command);
+        ImmutableList.Builder<String> command = ImmutableList.builderWithExpectedSize(arguments.size() + 6);
+        if (lowPriority) {
+            command.add(TASKPOLICY, "-c", "utility");
+        }
+        command.add(executable, "-C", worktree.toString())
+                .addAll(arguments);
+        ProcessBuilder builder = new ProcessBuilder(command.build());
         builder.environment().put("GIT_TERMINAL_PROMPT", "0");
         builder.environment().put("LC_ALL", "C");
         builder.environment().putAll(environment);
@@ -213,13 +217,19 @@ public class GitCommandRunner
     /** Runs a bounded local object read without replacement objects or on-demand fetching from a promisor remote. */
     public Result runLocalBounded(Path worktree, Duration timeout, int maximumOutputBytes, List<String> arguments)
     {
-        return run(worktree, timeout, maximumOutputBytes, LOCAL_ONLY, arguments, false, 0);
+        return run(worktree, timeout, maximumOutputBytes, LOCAL_ONLY, arguments, false, 0, false);
     }
 
     /** Local object reads with separate errors, so successful Git warnings cannot corrupt structured stdout. */
     public Result runLocalBoundedStdout(Path worktree, Duration timeout, int maximumOutputBytes, List<String> arguments)
     {
-        return run(worktree, timeout, maximumOutputBytes, LOCAL_ONLY, arguments, true, 0);
+        return run(worktree, timeout, maximumOutputBytes, LOCAL_ONLY, arguments, true, 0, false);
+    }
+
+    /** A local read at macOS utility priority, below work the user waits on, such as measuring disk use. */
+    public Result runLocalAtLowPriority(Path worktree, Duration timeout, int maximumOutputBytes, List<String> arguments)
+    {
+        return run(worktree, timeout, maximumOutputBytes, LOCAL_ONLY, arguments, true, 0, true);
     }
 
     /**

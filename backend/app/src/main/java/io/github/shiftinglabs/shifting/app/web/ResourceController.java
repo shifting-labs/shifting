@@ -13,6 +13,8 @@
  */
 package io.github.shiftinglabs.shifting.app.web;
 
+import io.github.shiftinglabs.shifting.app.resources.ResourceDisk;
+import io.github.shiftinglabs.shifting.app.resources.ResourceDiskService;
 import io.github.shiftinglabs.shifting.app.resources.ResourceProcessService;
 import io.github.shiftinglabs.shifting.app.resources.ResourceProcesses;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,15 +29,24 @@ import static java.util.Objects.requireNonNull;
 public class ResourceController
 {
     private final ResourceProcessService processes;
+    private final ResourceDiskService disk;
 
-    public ResourceController(ResourceProcessService processes)
+    public ResourceController(ResourceProcessService processes, ResourceDiskService disk)
     {
         this.processes = requireNonNull(processes, "processes is null");
+        this.disk = requireNonNull(disk, "disk is null");
     }
 
     @GetMapping("/processes")
     public ResourceProcesses processes()
     {
         return processes.processes();
+    }
+
+    /** Disk measured so far; asking keeps a measuring pass going, and starts one when the last is old. */
+    @GetMapping("/disk")
+    public ResourceDisk disk()
+    {
+        return disk.disk();
     }
 }

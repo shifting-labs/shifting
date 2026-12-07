@@ -127,6 +127,26 @@ public class IdeRuntimeService
         return servers.buildKeepingLast();
     }
 
+    /** Where editor profiles live: a folder per task, holding one profile per editor build. */
+    public Path profiles()
+    {
+        return profiles;
+    }
+
+    /** The editor build now in use; other builds' profiles are left over from earlier versions. */
+    public Optional<String> serverCommit()
+    {
+        if (bundleHome.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(mapper.readTree(Path.of(bundleHome).resolve("runtimeManifest.json").toFile()).required("serverCommit").asText());
+        }
+        catch (IOException | RuntimeException unreadable) {
+            return Optional.empty();
+        }
+    }
+
     /** Finds a ready server without starting or restarting any processes. */
     public synchronized Optional<IdeConnection> existing(TaskWorktree worktree)
     {

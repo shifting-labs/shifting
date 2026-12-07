@@ -15,21 +15,18 @@ package io.github.shiftinglabs.shifting.app.workspace;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.utils.DirectorySize;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -111,7 +108,8 @@ public class OldWorkspaceFolderService
                 .map(OldWorkspaceFolderService::modifiedAt)
                 .max(Comparator.naturalOrder())
                 .orElse(Instant.EPOCH);
-        return new OldWorkspaceFolder(folder.getFileName().toString(), folder.toString(), origin(repository), size(folder), modifiedAt, checkouts.size());
+        long size = DirectorySize.bytes(ImmutableList.of(folder)).orElse(0);
+        return new OldWorkspaceFolder(folder.getFileName().toString(), folder.toString(), origin(repository), size, modifiedAt, checkouts.size());
     }
 
     private Optional<String> origin(Path repository)
@@ -150,31 +148,5 @@ public class OldWorkspaceFolderService
         catch (IOException missing) {
             return Instant.EPOCH;
         }
-    }
-
-    private static long size(Path folder)
-    {
-        AtomicLong total = new AtomicLong();
-        try {
-            Files.walkFileTree(folder, new SimpleFileVisitor<>()
-            {
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes)
-                {
-                    total.addAndGet(attributes.size());
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFileFailed(Path file, IOException failure)
-                {
-                    return FileVisitResult.CONTINUE;
-                }
-            });
-        }
-        catch (IOException unreadable) {
-            // What could be read is still counted; the user decides from an estimate.
-        }
-        return total.get();
     }
 }
