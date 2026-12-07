@@ -16,7 +16,8 @@ import Foundation
 @testable import ShiftingSync
 import Testing
 
-@Test(arguments: [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest, .remoteReceipt, .readInterest, .readProjection])
+@Test(arguments: [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest, .remoteReceipt, .readInterest, .readProjection,
+                  .remoteServer])
 func cloudDocumentsRoundTripWithTheirPayloadSize(kind: CloudDocument.Kind) throws {
   let mac = UUID()
   let document = try CloudDocument(key: CloudDocument.key(kind, id: mac), kind: kind, macID: mac,
@@ -49,13 +50,19 @@ func cloudDocumentsRoundTripWithTheirPayloadSize(kind: CloudDocument.Kind) throw
   #expect(throws: CloudKitConnectionError.invalidCloudData) {
     try CloudDocument(key: CloudDocument.key(.pairingClaim, id: mac), kind: .pairingGrant, macID: mac, expiresAt: expiry, payload: Data([1]))
   }
+  // A Mac's server note is its own, as its status is.
+  #expect(throws: CloudKitConnectionError.invalidCloudData) {
+    try CloudDocument(key: CloudDocument.key(.remoteServer, id: mac), kind: .remoteServer, macID: UUID(), expiresAt: expiry, payload: Data([1]))
+  }
   #expect(throws: CloudKitConnectionError.invalidCloudData) { try DocumentRecords.id("account-budget", macID: mac) }
 }
 
 @Test func cloudDocumentsBoundPayloadAndRetentionFields() throws {
   let mac = UUID()
   let expiry = Date(timeIntervalSince1970: 2_000_000_000)
-  for kind in [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest, .remoteReceipt, .readInterest, .readProjection] {
+  for kind in [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest, .remoteReceipt, .readInterest, .readProjection,
+               .remoteServer]
+  {
     #expect(throws: CloudKitConnectionError.invalidCloudData) {
       try CloudDocument(key: CloudDocument.key(kind, id: mac), kind: kind, macID: mac, expiresAt: expiry, payload: Data())
     }
@@ -124,7 +131,7 @@ private func documentRecord(_ document: CloudDocument) throws -> CKRecord {
 @Test func onlySignedClaimsAndRequestsKeepTheirFirstBytes() {
   let immutable: Set<CloudDocument.Kind> = [.pairingExchange, .pairingResponse, .pairingClaim, .remoteRequest]
   for kind in [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .macSnapshot, .remoteRequest,
-               .remoteReceipt, .readInterest, .readProjection, .sourceDeletion, .sourceCheckpoint]
+               .remoteReceipt, .readInterest, .readProjection, .sourceDeletion, .sourceCheckpoint, .remoteServer]
   {
     #expect(kind.isImmutable == immutable.contains(kind))
   }

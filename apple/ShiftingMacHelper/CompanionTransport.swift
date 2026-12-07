@@ -67,6 +67,8 @@ actor CompanionTransport {
   private var serving: Bool?
   private var serverPeers: [ServerLink.Peer] = []
   private var serverSealingCreatedAt: Date?
+  /// What iCloud tells this Mac's phones about its server; unknown until a turn after the helper starts.
+  private var sharedServer = SharedServer.unknown
   /// The checks and memory every direct path to a phone shares.
   private var core = LinkCore()
   private let timing = Logger(subsystem: "io.github.shifting-labs.shifting.companion", category: "Timing")
@@ -329,7 +331,12 @@ actor CompanionTransport {
       } else {
         guard snapshot == nil, source == nil else { throw HelperError.invalidRequest }
       }
-    } else {
+    }
+    // Phones need the server only while they may reach this Mac.
+    try await deferrable("Your iPhones could not be told about the Remote server. It will retry.", to: &maintenanceMessage) {
+      try await shareServer(authorized ? ServerSettings.saved : nil, identity: identity, scope: scope, cloud: cloud)
+    }
+    if !authorized {
       guard snapshot == nil, source == nil else { throw HelperError.invalidRequest }
       if !snapshotAbsent {
         try await deferrable("Task status could not be removed from iCloud. It will retry.", to: &maintenanceMessage) {
@@ -482,6 +489,33 @@ actor CompanionTransport {
     settings.pin = server.currentPin
     if settings != before {
       ServerSettings.saved = settings
+    }
+  }
+
+  /// Tells this Mac's phones its server once the server has let it in, renewing the note halfway through its life, and takes it back
+  /// when the Mac leaves, is turned away, or has no phone to tell. A link that hasn't started yet changes nothing.
+  private func shareServer(_ settings: ServerSettings?, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws {
+    let key = CloudDocument.key(.remoteServer, id: identity.id)
+    var wanted = settings.flatMap { $0.join == nil ? $0 : nil }
+    switch server?.currentState {
+    case .answered, .wrongKey, .refused: wanted = nil
+    case nil where wanted != nil: return
+    default: break
+    }
+    let now = milliseconds()
+    if let wanted {
+      if case let .address(shared) = sharedServer, shared.host == wanted.host, shared.pin == wanted.pin,
+         shared.expiresAt - now > ServerAddress.maximumLifetime / 2
+      {
+        return
+      }
+      let note = ServerAddress(macID: identity.id, host: wanted.host, pin: wanted.pin, issuedAt: now, expiresAt: now + ServerAddress.maximumLifetime)
+      try await cloud.putDocument(CloudDocument(key: key, kind: .remoteServer, macID: identity.id, expiresAt: date(note.expiresAt),
+                                                payload: note.signed(by: identity).encoded()), accountScope: scope)
+      sharedServer = .address(note)
+    } else if sharedServer != .none {
+      try await cloud.removeDocument(key, macID: identity.id, accountScope: scope)
+      sharedServer = .none
     }
   }
 
@@ -885,4 +919,10 @@ private struct ServerSettings: Codable, Equatable {
     get { UserDefaults.standard.data(forKey: "remoteServer").flatMap { try? JSONDecoder().decode(ServerSettings.self, from: $0) } }
     set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "remoteServer") }
   }
+}
+
+/// What iCloud tells a Mac's phones about its Remote server.
+private enum SharedServer: Equatable {
+  case unknown, none
+  case address(ServerAddress)
 }

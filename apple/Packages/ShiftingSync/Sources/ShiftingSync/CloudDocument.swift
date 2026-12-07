@@ -17,6 +17,8 @@ import Foundation
 public struct CloudDocument: Equatable, Sendable {
   public enum Kind: String, CaseIterable, Codable, Sendable {
     case pairingOffer, pairingExchange, pairingResponse, pairingClaim, pairingGrant, macSnapshot, remoteRequest, remoteReceipt, readInterest, readProjection, sourceDeletion, sourceCheckpoint, sessionMark
+    /// The Remote server a Mac's phones reach it through. Its own document, so phones that don't read it skip it.
+    case remoteServer
 
     var prefix: String {
       switch self {
@@ -33,6 +35,7 @@ public struct CloudDocument: Equatable, Sendable {
       case .sourceDeletion: "deleted-"
       case .sourceCheckpoint: "sources-"
       case .sessionMark: "session-"
+      case .remoteServer: "server-"
       }
     }
 
@@ -41,7 +44,7 @@ public struct CloudDocument: Equatable, Sendable {
       case .macSnapshot, .readProjection: 384 * 1024
       case .remoteRequest: 128 * 1024
       case .remoteReceipt, .sourceCheckpoint: 16 * 1024
-      case .pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .readInterest, .sourceDeletion: 8192
+      case .pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .pairingGrant, .readInterest, .sourceDeletion, .remoteServer: 8192
       case .sessionMark: 1024
       }
     }
@@ -56,7 +59,7 @@ public struct CloudDocument: Equatable, Sendable {
       case .pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim, .readInterest, .sessionMark: 300
       case .readProjection: 900
       case .remoteRequest: 86400
-      case .pairingGrant, .macSnapshot, .remoteReceipt, .sourceDeletion, .sourceCheckpoint: 30 * 86400
+      case .pairingGrant, .macSnapshot, .remoteReceipt, .sourceDeletion, .sourceCheckpoint, .remoteServer: 30 * 86400
       }
     }
 
@@ -65,7 +68,7 @@ public struct CloudDocument: Equatable, Sendable {
     func zone(_ macID: UUID) -> CloudZone {
       switch self {
       case .remoteRequest, .readInterest, .sessionMark: .inbox(macID)
-      case .pairingGrant, .macSnapshot, .remoteReceipt, .readProjection, .sourceDeletion, .sourceCheckpoint: .outbox(macID)
+      case .pairingGrant, .macSnapshot, .remoteReceipt, .readProjection, .sourceDeletion, .sourceCheckpoint, .remoteServer: .outbox(macID)
       case .pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim: .shared
       }
     }
@@ -106,7 +109,7 @@ public struct CloudDocument: Equatable, Sendable {
     guard key.hasPrefix(kind.prefix),
           let id = UUID(uuidString: String(key.dropFirst(kind.prefix.count))),
           key == Self.key(kind, id: id),
-          ![.pairingOffer, .macSnapshot, .sourceCheckpoint].contains(kind) || id == macID,
+          ![.pairingOffer, .macSnapshot, .sourceCheckpoint, .remoteServer].contains(kind) || id == macID,
           !payload.isEmpty, payload.count <= kind.maximumBytes,
           expiresAt.timeIntervalSince1970.isFinite, expiresAt.timeIntervalSince1970 > 0,
           !retainWhileActive || kind == .macSnapshot || kind == .remoteReceipt

@@ -21,6 +21,8 @@ public extension SignaturePurpose {
   static let serverMember = SignaturePurpose("serverMember")
   /// A device's note naming its current sealing key.
   static let sealingKey = SignaturePurpose("sealingKey")
+  /// A Mac's note telling its phones the server it's on.
+  static let serverAddress = SignaturePurpose("serverAddress")
 }
 
 /// What a device signs to prove itself to its server: the server's name and challenge, so a hello can't be replayed elsewhere.
@@ -118,6 +120,42 @@ public struct SealingKey: Codable, Equatable, Sendable {
     guard note.issuedAt >= 0, note.expiresAt > note.issuedAt, note.expiresAt - note.issuedAt <= maximumLifetime else {
       throw PairingError.invalidData
     }
+    return note
+  }
+}
+
+/// A Mac's note telling its phones which Remote server it's on: the address, and for a private address the server's TLS key hash
+/// to pin, so a phone needs no typing. A Mac shares it once the server has let it in, renews it, and takes it back when it leaves.
+public struct ServerAddress: Codable, Equatable, Sendable {
+  public static let maximumLifetime: Int64 = 30 * 86_400_000
+  public let version: Int
+  public let macID: UUID
+  public let host: String
+  /// The SHA-256 of the server's TLS key in hex, or a fingerprint's first 8 characters of it; none for a public certificate.
+  public let pin: String?
+  public let issuedAt: Int64
+  public let expiresAt: Int64
+
+  public init(macID: UUID, host: String, pin: String?, issuedAt: Int64, expiresAt: Int64) {
+    version = 1
+    self.macID = macID
+    self.host = host
+    self.pin = pin
+    self.issuedAt = issuedAt
+    self.expiresAt = expiresAt
+  }
+
+  public func signed(by mac: DeviceIdentity) throws -> SignedPayload {
+    try mac.sign(payload: PairingCodec.encode(self), purpose: .serverAddress)
+  }
+
+  public static func open(_ signed: SignedPayload, macPublicKey: Data) throws -> ServerAddress {
+    let note = try PairingCodec.decode(Self.self, from: signed.verify(publicKey: macPublicKey, purpose: .serverAddress))
+    guard note.version == 1 else { throw PairingError.unsupportedVersion }
+    guard note.issuedAt >= 0, note.expiresAt > note.issuedAt, note.expiresAt - note.issuedAt <= maximumLifetime, note.host.utf8.count <= 253,
+          note.host.range(of: #"^[a-z0-9.-]+(:[0-9]{1,5})?$"#, options: .regularExpression) != nil,
+          note.pin.map({ $0.range(of: #"^[0-9A-F]{8}([0-9A-F]{56})?$"#, options: .regularExpression) != nil }) ?? true
+    else { throw PairingError.invalidData }
     return note
   }
 }

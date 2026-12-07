@@ -44,7 +44,7 @@ private let mac = UUID(uuidString: "6E8F1D6A-2B41-4C1D-9C0E-3F5A7B9D1E20")!
   #expect(CloudZone(name: "inbox-") == nil && CloudZone(name: "outbox-not-a-mac") == nil && CloudZone(name: "OtherZone") == nil)
   // What a phone sends a Mac goes to its inbox, what the Mac answers to its outbox, and pairing to the shared zone.
   #expect(CloudDocument.Kind.remoteRequest.zone(mac) == .inbox(mac) && CloudDocument.Kind.readInterest.zone(mac) == .inbox(mac))
-  for kind in [CloudDocument.Kind.remoteReceipt, .readProjection, .macSnapshot, .pairingGrant, .sourceCheckpoint, .sourceDeletion] {
+  for kind in [CloudDocument.Kind.remoteReceipt, .readProjection, .macSnapshot, .pairingGrant, .sourceCheckpoint, .sourceDeletion, .remoteServer] {
     #expect(kind.zone(mac) == .outbox(mac))
   }
   for kind in [CloudDocument.Kind.pairingOffer, .pairingExchange, .pairingResponse, .pairingClaim] {

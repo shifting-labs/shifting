@@ -74,3 +74,26 @@ private struct Devices: Decodable {
                                  expiresAt: ServerMember.maximumLifetime + 1).signed(by: mac)
   #expect(throws: PairingError.invalidData) { try ServerMember.open(tooLong, macPublicKey: mac.publicIdentity.publicKey) }
 }
+
+@Test func aMacsServerAddressOpensOnlyWithItsKeyAndNamesAServerToPin() throws {
+  let mac = DeviceIdentity()
+  let macKey = try mac.publicIdentity.publicKey
+  let whole = "7F3A91C2" + String(repeating: "AB", count: 28)
+  for pin in [nil, "7F3A91C2", whole] {
+    let note = ServerAddress(macID: mac.id, host: "10.0.4.20:8443", pin: pin, issuedAt: 1000, expiresAt: 1000 + ServerAddress.maximumLifetime)
+    #expect(try ServerAddress.open(note.signed(by: mac), macPublicKey: macKey) == note)
+  }
+  let good = ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, issuedAt: 1000, expiresAt: 2000)
+  #expect(throws: (any Error).self) { try ServerAddress.open(good.signed(by: DeviceIdentity()), macPublicKey: macKey) }
+  // A member note never passes for an address.
+  let member = try ServerMember(macID: mac.id, phoneID: UUID(), phonePublicKey: macKey, issuedAt: 1000, expiresAt: 2000).signed(by: mac)
+  #expect(throws: (any Error).self) { try ServerAddress.open(member, macPublicKey: macKey) }
+  for bad in [ServerAddress(macID: mac.id, host: "Shifting.Example.com", pin: nil, issuedAt: 1000, expiresAt: 2000),
+              ServerAddress(macID: mac.id, host: "a b", pin: nil, issuedAt: 1000, expiresAt: 2000),
+              ServerAddress(macID: mac.id, host: "10.0.4.20", pin: "7f3a91c2", issuedAt: 1000, expiresAt: 2000),
+              ServerAddress(macID: mac.id, host: "10.0.4.20", pin: "7F3A", issuedAt: 1000, expiresAt: 2000),
+              ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, issuedAt: 1000, expiresAt: 1000 + ServerAddress.maximumLifetime + 1)]
+  {
+    #expect(throws: PairingError.invalidData) { try ServerAddress.open(bad.signed(by: mac), macPublicKey: macKey) }
+  }
+}
