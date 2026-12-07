@@ -318,7 +318,15 @@ final class VoiceInputService {
   private func limit(_ delay: Duration, _ work: @escaping @MainActor (VoiceInputService) -> Void) {
     deadline?.cancel()
     deadline = Task { [weak self, clock] in
-      do { try await clock.sleep(for: delay) } catch { return }
+      do {
+        #if DEBUG
+          // A UI test that holds its timers holds these too, as a slow look must not outlast them; each counts from its end.
+          if UITestClock.isOn {
+            try await UITestClock.ended()
+          }
+        #endif
+        try await clock.sleep(for: delay)
+      } catch { return }
       guard let self, !Task.isCancelled else { return }
       work(self)
     }
@@ -555,7 +563,8 @@ private actor OnDeviceVoiceDriver: VoiceInputDriver {
 
 #if DEBUG
   /// `--ui-voice ready|slow|fails|late|silent` in place of the microphone, for UI tests: it hears "What needs me", takes 4 seconds
-  /// to open first, never opens, hears it 3 seconds after letting go (or once `--ui-clock` ends that), or hears nothing.
+  /// to open first, never opens, hears it 3 seconds after letting go (with `--ui-clock`, once the test ends its timers), or hears
+  /// nothing.
   private actor FixtureVoiceDriver: VoiceInputDriver {
     private let state: String
     private var receive: (@MainActor @Sendable (VoiceRecognitionEvent) -> Void)?
@@ -597,7 +606,7 @@ private actor OnDeviceVoiceDriver: VoiceInputDriver {
       let late = state == "late"
       Task { @MainActor in
         if late {
-          try? await UITestClock.sleep(atMost: .seconds(3))
+          try? await UITestClock.sleep(for: .seconds(3))
         }
         receive?(.transcript("What needs me", isFinal: true))
       }

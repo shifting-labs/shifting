@@ -17,8 +17,8 @@
 
   /// `--ui-clock <name>`, for UI tests: the timers a test would otherwise sit through, dictation's countdown and the fixture's slow
   /// sends, stand still until the test sets the state of the Darwin notification `name`, and from then on end at once; the stand-in
-  /// microphone's late words come then too, if not already. A test sees what follows them, or that nothing does, without waiting out
-  /// their length, and has all the time it needs to act while they run, however slow the machine.
+  /// microphone's late words come then too, and dictation's limits start to count. A test sees what follows them, or that nothing
+  /// does, without waiting out their length, and has all the time it needs to act while they run, however slow the machine.
   enum UITestClock {
     /// Registered at launch (see `Talk`), so ending the timers before one starts still counts.
     private static let token: Int32? = {
@@ -36,19 +36,13 @@
     /// `duration`, or with `--ui-clock` until the test ends the timers. Cancelled, it throws as `Task.sleep` does.
     static func sleep(for duration: Duration) async throws {
       guard isOn else { return try await Task.sleep(for: duration) }
-      try await wait(until: nil)
+      try await ended()
     }
 
-    /// `duration`, or with `--ui-clock` less once the test ends the timers: for a wait one of the app's own limits measures, which
-    /// may not run past it.
-    static func sleep(atMost duration: Duration) async throws {
-      guard isOn else { return try await Task.sleep(for: duration) }
-      try await wait(until: .now + duration)
-    }
-
-    private static func wait(until deadline: ContinuousClock.Instant?) async throws {
+    /// Once the test ends the timers; at once without `--ui-clock`. Cancelled, it throws as `Task.sleep` does.
+    static func ended() async throws {
       var state: UInt64 = 0
-      while let token, notify_get_state(token, &state) == NOTIFY_STATUS_OK, state == 0, deadline.map({ ContinuousClock.now < $0 }) ?? true {
+      while let token, notify_get_state(token, &state) == NOTIFY_STATUS_OK, state == 0 {
         try await Task.sleep(for: .milliseconds(50))
       }
       try Task.checkCancellation()
