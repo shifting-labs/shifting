@@ -27,6 +27,7 @@ The tools pass finishes as JSON lines, one object for each finish:
 | `pull_request` | `null`, or `repo`, `number`, `state`, `mergeable`, `checks`, `review` and `requested_reviewers` as they stood at the finish. A `null` field is not known. |
 | `rule_actions` | Actions rules took, each with `ruleId`, `ruleName`, `ruleVersion`, `outcome` and `detail`. |
 | `events` | The record up to the finish, oldest first, each with `seq` and `type`. |
+| `agent` | Set A: the agent the app reads the finish through, its turn's own or else its task's; set B: AIDev's agent. |
 
 The read uses six types of event: `user` (`words`), `agent` (`text`), `readiness` (`ready`, `message`),
 `command` (`argv`, `state`, `exit`), `approval` (`outcome`, `rules`) and `lifecycle` (`phase`, `message`). It
@@ -69,8 +70,9 @@ the pull requests of another file of records, such as the test pool when drawing
 point where the agent finished a piece of work: opening the pull request delivered it, except for Copilot, which opens
 its pull request as it starts work, so there its first "work finished" event delivered it. Later "work finished"
 events, comments by the agent's own account and the agent's force pushes are further events; events within ten minutes
-make one. AIDev keeps no time for a commit, so a commit is no event, and Codex and Cursor, which do not comment, have
-their opening only. Each record holds the thread up to the event, and the pull request's state then, its reviews'
+make one. Cursor's account counts for its force pushes only, since its comments come from Cursor's code-review bot.
+AIDev keeps no time for a commit, so a commit is no event, and Codex, which has no account of its own, has its opening
+only. Each record holds the thread up to the event, and the pull request's state then, its reviews'
 decision included; whether it merged cleanly and its checks are unknown. The responses file gives, for each event,
 the hours to the first response by a person, not a bot nor the agent, or to the cutoff when none came. The cutoff is
 the start of July 30, 2025: v3's pull request table has no merges or closes after that evening, though its other
@@ -108,7 +110,8 @@ A question and delivered work are not read, since no policy's call on them depen
 - It calls Claude Code with the options the app gives a read: no tools, none of the person's settings or servers,
   no slash commands and no child agents, in an empty folder. Unlike the app, it saves no session, has no host
   server, and sends the instructions alone, without any notes the app's agent library adds to them. A finish the
-  app read through another agent is replayed through Claude Code too.
+  app read through another agent is replayed through Claude Code too, so the comparison with live reads is given
+  for each agent apart.
 
 Replaying finishes the app also read live shows how often the two calls agree.
 
@@ -147,7 +150,9 @@ Sample says. `report` gives, for one set:
   agreement;
 - the read's stability over the runs: the share of items with the same call in every run, and the range of
   precision and recall;
-- with `--finishes`, how often the replayed call matches the live app's.
+- the labeled items by agent;
+- with `--finishes`, how often the replayed call matches the live app's, overall and for each agent the app read
+  through.
 
 Every estimate comes with a 95% percentile interval from 10,000 resamples drawn within each group. `behavior` gives,
 for flagged, quiet and delivered events, the Kaplan–Meier median hours to a person's first response and the share

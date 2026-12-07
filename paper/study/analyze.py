@@ -71,16 +71,17 @@ def allocate(sizes, size):
 def sample(finishes, reads, which, size, seed=SEED):
     """The items to label from one set, each with its group and weight."""
     first = {read["id"]: read for read in reads if read["run"] == 1}
-    members = defaultdict(list)
+    members, agents = defaultdict(list), {}
     for finish in finishes:
         if finish["set"] == which and finish["id"] in first:
             members[group(finish["kind"], first[finish["id"]])].append(finish["id"])
+            agents[finish["id"]] = finish.get("agent")
     take = allocate({name: len(ids) for name, ids in members.items()}, size)
     rng = random.Random(seed)
     drawn = []
     for name in GROUPS:
         for item in sorted(rng.sample(sorted(members[name]), take.get(name, 0))):
-            drawn.append({"id": item, "set": which, "group": name, "weight": len(members[name]) / take[name]})
+            drawn.append({"id": item, "set": which, "group": name, "weight": len(members[name]) / take[name], "agent": agents[item]})
     return drawn
 
 
@@ -168,7 +169,8 @@ def report(drawn, reads, first, second, settled, finishes=(), resamples=RESAMPLE
         by_run[read["run"]][read["id"]] = read
     labeled = [item for item in drawn if item["id"] in settled]
     items = [{**item, "label": settled[item["id"]], "calls": by_run[1][item["id"]]["decisions"]} for item in labeled]
-    out = {"items": len(items), "by_group": dict(Counter(item["group"] for item in items)), "unlabeled": len(drawn) - len(items)}
+    out = {"items": len(items), "by_group": dict(Counter(item["group"] for item in items)), "by_agent": dict(Counter(item.get("agent") for item in items)),
+           "unlabeled": len(drawn) - len(items)}
     out["estimates"] = bootstrap(items, estimates, resamples, seed)
     out["share_by_group"] = {name: estimates([item for item in items if item["group"] == name])["share"] for name in GROUPS
                              if any(item["group"] == name for item in items)}
@@ -187,8 +189,12 @@ def report(drawn, reads, first, second, settled, finishes=(), resamples=RESAMPLE
     if compared:
         same = lambda chosen: sum(by_run[1][finish["id"]]["decisions"]["full"] == call for finish, call in chosen) / len(chosen) if chosen else None
         inbox = [(finish, call) for finish, call in compared if finish["live"] and [read for read in finish["live"] if read.get("state") in ("PUBLISHED", "QUIET")][-1].get("inbox")]
+        agents = defaultdict(list)  # the app reads a finish through the task's agent; the replay reads every one through Claude Code
+        for finish, call in compared:
+            agents[finish.get("agent")].append((finish, call))
         out["replay_vs_live"] = {"compared": len(compared), "same_call": same(compared), "inbox_compared": len(inbox), "inbox_same_call": same(inbox),
-                                 "unread_live": sum(1 for _, call in live if call is None)}
+                                 "unread_live": sum(1 for _, call in live if call is None),
+                                 "by_agent": {agent: {"compared": len(chosen), "same_call": same(chosen)} for agent, chosen in agents.items()}}
     return out
 
 
@@ -262,12 +268,14 @@ def self_test():
         "delivered": 17, "question": 17, "flagged": 16, "quiet_read": 25, "quiet_no_read": 25}
     assert allocate({"delivered": 50, "flagged": 3, "quiet_read": 400, "quiet_no_read": 10}, 100) == {"delivered": 47, "flagged": 3, "quiet_read": 40, "quiet_no_read": 10}
     assert allocate({"delivered": 5, "quiet_read": 6}, 100) == {"delivered": 5, "quiet_read": 6}
-    finishes = [{"id": f"f{n}", "set": "A", "kind": "other"} for n in range(40)] + [{"id": "d0", "set": "A", "kind": "delivered"}, {"id": "x", "set": "dev", "kind": "other"}]
+    finishes = [{"id": f"f{n}", "set": "A", "kind": "other", "agent": "claude"} for n in range(40)] + [
+        {"id": "d0", "set": "A", "kind": "delivered", "agent": "codex"}, {"id": "x", "set": "dev", "kind": "other"}]
     reads = [{"id": f"f{n}", "run": 1, "read": "INTERRUPT" if n < 4 else "PASSIVE", "outcome": "ANSWERED"} for n in range(40)]
     reads += [{"id": "d0", "run": 1, "read": "PASSIVE", "outcome": "ANSWERED"}, {"id": "x", "run": 1, "read": "PASSIVE", "outcome": "ANSWERED"}]
     drawn = sample(finishes, reads, "A", 10)
     assert Counter(item["group"] for item in drawn) == {"quiet_read": 5, "flagged": 4, "delivered": 1} and all(item["id"] != "x" for item in drawn)
     assert [item["weight"] for item in drawn if item["group"] == "quiet_read"] == [36 / 5] * 5 and drawn == sample(finishes, reads, "A", 10)
+    assert Counter(item["agent"] for item in drawn) == {"claude": 9, "codex": 1}
 
     # Weighted estimates, worked by hand: two groups, weights 1 and 3
     calls = lambda every, no_model, full: {"every": every, "no_model": no_model, "full": full}
@@ -289,20 +297,23 @@ def self_test():
     assert quantile([1, 2, 3, 4], 0.5) == 2.5 and quantile([None, 5], 0.975) == 5
 
     # The report, end to end
-    drawn = [{"id": item, "set": "A", "group": name, "weight": weight} for item, name, weight in
-             (("a", "flagged", 1), ("b", "flagged", 1), ("c", "quiet_read", 3), ("d", "quiet_read", 3))]
+    drawn = [{"id": item, "set": "A", "group": name, "weight": weight, "agent": agent} for item, name, weight, agent in
+             (("a", "flagged", 1, "claude"), ("b", "flagged", 1, "claude"), ("c", "quiet_read", 3, "codex"), ("d", "quiet_read", 3, "codex"))]
     decisions = {"a": calls("INTERRUPT", "PASSIVE", "INTERRUPT"), "b": calls("INTERRUPT", "PASSIVE", "INTERRUPT"),
                  "c": calls("ANNOUNCE", "PASSIVE", "PASSIVE"), "d": calls("ANNOUNCE", "PASSIVE", "PASSIVE")}
     reads = [{"id": item, "run": run, "decisions": decisions[item] if (run, item) != (2, "a") else calls("ANNOUNCE", "PASSIVE", "PASSIVE")}
              for item in decisions for run in (1, 2, 3)]
     settled = {"a": "now", "b": "later", "c": "now", "d": "not_at_all"}
-    finishes = [{"id": "c", "kind": "other", "live": [{"state": "SUPERSEDED", "delivery": "INTERRUPT"}, {"state": "QUIET", "delivery": "PASSIVE", "inbox": True}]},
-                {"id": "a", "kind": "other", "live": [{"state": "PUBLISHED", "delivery": "PASSIVE", "inbox": False}]}, {"id": "b", "kind": "other", "live": []}]
+    finishes = [{"id": "c", "kind": "other", "agent": "codex", "live": [{"state": "SUPERSEDED", "delivery": "INTERRUPT"}, {"state": "QUIET", "delivery": "PASSIVE", "inbox": True}]},
+                {"id": "a", "kind": "other", "agent": "claude", "live": [{"state": "PUBLISHED", "delivery": "PASSIVE", "inbox": False}]},
+                {"id": "b", "kind": "other", "agent": "claude", "live": []}]
     out = report(drawn, reads, {"a": "now", "b": "now", "c": "now", "d": "later"}, {"a": "now", "b": "later", "c": "now", "d": "later"}, settled, finishes, 200, 7)
     assert out["items"] == 4 and close(out["estimates"]["full"]["recall"]["value"], 1 / 4) and out["estimates"]["full"]["recall"]["low"] <= 1 / 4
     assert out["table"]["full"]["now"] == {"INTERRUPT": 1, "PASSIVE": 1} and close(out["agreement"]["kappa_three"]["value"], kappa([("now", "now"), ("now", "later"), ("now", "now"), ("later", "later")]))
     assert out["stability"]["runs"] == 3 and close(out["stability"]["same_call_share"], 3 / 4) and out["stability"]["recall_range"] == [0.0, 0.25]
-    assert out["replay_vs_live"] == {"compared": 2, "same_call": 0.5, "inbox_compared": 1, "inbox_same_call": 1.0, "unread_live": 1}
+    assert out["replay_vs_live"] == {"compared": 2, "same_call": 0.5, "inbox_compared": 1, "inbox_same_call": 1.0, "unread_live": 1,
+                                     "by_agent": {"codex": {"compared": 1, "same_call": 1.0}, "claude": {"compared": 1, "same_call": 0.0}}}
+    assert out["by_agent"] == {"claude": 2, "codex": 2}
 
     # Kaplan-Meier: answered at 1 h and 3 h, one censored at 2 h, one never: 3/4 left after 1 h, 3/8 after 3 h
     curve = kaplan_meier([(1, True), (2, False), (3, True), (30, False)])

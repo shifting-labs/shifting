@@ -14,9 +14,10 @@ such as the test pool when drawing practice items.
 
 An agent event is a point where the agent finished a piece of work on a pull request. Opening the pull request
 delivered it. Copilot opens its pull request when it starts, so there its first "work finished" event delivered it,
-and later ones are further events. Later comments by the agent's own account are events too, as are Devin's force
-pushes. Events within QUIET minutes of each other are one finish. AIDev keeps no time for a commit, so a commit is no
-event, and Codex and Cursor, which do not comment, have their opening only. Each event's record holds the pull
+and later ones are further events. Later comments by the agent's own account are events too, as are its force pushes;
+Cursor's account counts for its pushes only, since its comments are its code-review bot's. Events within QUIET
+minutes of each other are one finish. AIDev keeps no time for a commit, so a commit is no event, and Codex, which
+has no account of its own, has its opening only. Each event's record holds the pull
 request's thread up to the event: its linked issues, its description, comments, reviews and review comments, and the
 timeline events that change its state.
 """
@@ -36,6 +37,7 @@ CUTOFF = datetime(2025, 7, 30, tzinfo=timezone.utc)  # v3's pull request table h
 QUIET = timedelta(minutes=10)
 AGENTS = ("OpenAI_Codex", "Copilot", "Devin", "Cursor", "Claude_Code")
 ACCOUNTS = {"Copilot": {"Copilot", "copilot-swe-agent[bot]"}, "Devin": {"devin-ai-integration[bot]", "Devin AI"}, "Claude_Code": {"claude[bot]"}}
+PUSHERS = {**ACCOUNTS, "Cursor": {"cursor[bot]"}}  # Cursor's account pushes the agent's work, but its comments are its code-review bot's
 DEVIN_INTRO = "### 🤖 Devin AI Engineer"  # the note Devin posts as it opens a pull request, part of the opening
 STATE_EVENTS = ("ready_for_review", "convert_to_draft", "review_requested", "merged", "closed", "reopened", "head_ref_force_pushed",
                 "copilot_work_started", "copilot_work_finished", "copilot_work_finished_failure")
@@ -108,7 +110,7 @@ def agent_events(pr, tables):
         found += [(when(row["created_at"]), "other") for row in tables.by_pr["pr_comments"][pr["id"]]
                   if row["user"] in accounts and not (row["body"] or "").startswith(DEVIN_INTRO) and when(row["created_at"]) > opened]
         found += [(when(row["created_at"]), "other") for row in timeline
-                  if row["event"] == "head_ref_force_pushed" and row["actor"] in accounts and row["created_at"] and when(row["created_at"]) > opened]
+                  if row["event"] == "head_ref_force_pushed" and row["actor"] in PUSHERS.get(agent, set()) and row["created_at"] and when(row["created_at"]) > opened]
     merged = []
     for at, kind in sorted(found):
         if merged and at - merged[-1][0] <= QUIET:
@@ -304,6 +306,12 @@ def self_test():
     copilot, codex = tables.prs[1], tables.prs[2]
     assert agent_events(copilot, tables) == [(when(stamp("1T10:30:00")), "delivered"), (when(stamp("2T12:05:00")), "other")]  # 12:00 and 12:05 are one finish
     assert agent_events(codex, tables) == [(when(stamp("2T09:00:00")), "delivered")]  # the author's force push is no agent event
+    cursor = {"id": 4, "number": 3, "title": "Tidy", "body": "", "agent": "Cursor", "user": "dev", "created_at": stamp("1T08:00:00"),
+              "closed_at": None, "merged_at": None, "html_url": "https://github.com/o/c/pull/3"}
+    tidy = Tables({**{name: [] for name in rows}, "pull_request": [cursor],
+                   "pr_timeline": [{"pr_id": 4, "event": "head_ref_force_pushed", "created_at": stamp("1T09:00:00"), "actor": "cursor[bot]"}],
+                   "pr_comments": [{"pr_id": 4, "id": 61, "user": "cursor[bot]", "user_type": "Bot", "created_at": stamp("1T08:30:00"), "body": "BugBot couldn't run"}]})
+    assert agent_events(cursor, tidy) == [(when(stamp("1T08:00:00")), "delivered"), (when(stamp("1T09:00:00")), "other")]  # its push counts, its bot's note not
     assert developer(copilot, tables) == "maint" and developer(codex, tables) == "dev"
     found, responses = records(copilot, tables)
     first, second = found

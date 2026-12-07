@@ -33,10 +33,11 @@ REPORTED = 400  # bytes of the agent's report on a card's line
 READ_FIRST = re.compile(r"^Private (?:local review comment|learning discussion|review finding|shared talk) [^ \t\n\x0b\f\r]+\.\n.*?\n\nUser comment:\n", re.S)
 PARENTS = ("parent_user_turn_id", "privacy_repair_parent_user_turn_id", "refinement_parent_user_turn_id")
 OUTPUT = 2000  # characters of a command's output kept for the labelers; the read sees no output
-TURN = ("id", "created_at", "ended_at", "development_origin_kind", "development_result", *PARENTS)
+TURN = ("id", "created_at", "ended_at", "development_origin_kind", "development_result", *PARENTS, "lane_id", "maximum_runtime_millis")
+ENTITY = "backend/persistence-sqlite/src/main/java/io/github/shiftinglabs/shifting/persistence/sqlite/entity/"
 
 READABLE = {
-    "agent_task": {"id", "interactive", "repository_owner", "repository_name", "title", "generated_branch"},
+    "agent_task": {"id", "interactive", "repository_owner", "repository_name", "title", "generated_branch", "lane_id"},
     "agent_turn": {"task_id", "state", *TURN},
     "agent_review": {"task_id"},
     "agent_approval": {"id", "task_id", "turn_id", "requested_at", "resolved_at", "outcome", "authorization_json"},
@@ -75,6 +76,9 @@ MIRRORED = {
     ],
     SPI + "TaskPublicationBridge.java": [f'public static final String PUSH_TOOL_NAME = "{PUSH}";', f'public static final String CLOSE_TOOL_NAME = "{CLOSE}";'],
     replay.AGENT + "SentWords.java": [r'"^Private (?:local review comment|learning discussion|review finding|shared talk) \\S+\\.\\n.*?\\n\\nUser comment:\\n", Pattern.DOTALL);'],
+    replay.FOLLOWING: ["AgentLaneId lane = settings.flatMap(AgentTurnSettings::laneId).orElse(task.laneId());"],
+    ENTITY + "AgentTurnEntity.java": ["Optional.ofNullable(settings).filter(value -> value.maximumRuntimeMillis() != null).map(AgentTurnSettingsColumns::toDomain),"],
+    ENTITY + "AgentTurnSettingsColumns.java": ["Optional.ofNullable(laneId).map(AgentLaneId::new)"],
 }
 
 
@@ -250,6 +254,11 @@ def upto(events, at):
     return [event for event in events if when(event["at"]) <= at]
 
 
+def lane(lane_id, maximum_runtime_millis, task_lane):
+    """The agent the app runs a turn's read through: the turn's own, when the turn kept its settings, else the task's."""
+    return lane_id if maximum_runtime_millis is not None and lane_id else task_lane
+
+
 def live_reads(con):
     """The app's own reads of each finish, by the card they answered, oldest first."""
     reads = {}
@@ -266,7 +275,8 @@ def finishes(con, runtime, repos, freeze=None):
     """Every finish of the interactive development tasks in `repos`, in time order."""
     live, found = live_reads(con), []
     reviewed = {row[0] for row in con.execute("select task_id from agent_review")}
-    for task, owner, short, title, branch in con.execute("select id, repository_owner, repository_name, title, generated_branch from agent_task where interactive = 1"):
+    for task, owner, short, title, branch, task_lane in con.execute(
+            "select id, repository_owner, repository_name, title, generated_branch, lane_id from agent_task where interactive = 1"):
         repo = f"{owner}/{short}"
         if repo not in repos or task in reviewed:
             continue
@@ -281,13 +291,15 @@ def finishes(con, runtime, repos, freeze=None):
             kind = "delivered" if published else "question" if user["result"] and asks(user["result"]) else "other"
             notice = published or (user if kind == "question" else max(chain, key=lambda turn: when(turn["ended_at"])))
             pr = pull_request_at(con, task, branch, end)
-            found.append({**base, "id": f"app:{notice['id']}", "at": end, "kind": kind,
+            found.append({**base, "id": f"app:{notice['id']}", "at": end, "kind": kind, "agent": lane(notice["lane_id"], notice["maximum_runtime_millis"], task_lane),
                           "line": None if kind == "question" else card_line(title, pr, work_report(notice, turns)),
                           "pull_request": facts(pr), "events": upto(events, end), "live": live.get((task, f"finished:{notice['id']}"), [])})
-        for approval, requested, resolved, outcome, rule in con.execute(
-                "select id, requested_at, resolved_at, outcome, authorization_json from agent_approval where task_id = ?", (task,)):
+        for approval, turn, requested, resolved, outcome, rule in con.execute(
+                "select id, turn_id, requested_at, resolved_at, outcome, authorization_json from agent_approval where task_id = ?", (task,)):
             at = when(requested)
-            found.append({**base, "id": f"app:approval:{approval}", "at": at, "kind": "question", "line": None, "pull_request": facts(pull_request_at(con, task, branch, at)),
+            held = con.execute("select lane_id, maximum_runtime_millis from agent_turn where id = ?", (turn,)).fetchone() or (None, None)
+            found.append({**base, "id": f"app:approval:{approval}", "at": at, "kind": "question", "agent": lane(*held, task_lane), "line": None,
+                          "pull_request": facts(pull_request_at(con, task, branch, at)),
                           "events": upto(events, at), "live": [{"outcome": outcome, "resolved": resolved, "by_rule": rule is not None}]})
     for finish in found:
         finish["set"] = "A" if freeze and finish["at"] >= freeze else "dev"
@@ -334,7 +346,8 @@ def self_test():
             con.execute(f"create table {table} ({', '.join(sorted(columns | ({'extra'} if table == 'agent_task' else set())))})")
         con.execute("create table hosting_credentials (secret)")
         con.execute("insert into hosting_credentials values ('key')")
-        con.execute("insert into agent_task (id, interactive, repository_owner, repository_name, title, generated_branch, extra) values ('t1', 1, 'o', 'r', 'Fix the parser', 'b1', 'x')")
+        con.execute("insert into agent_task (id, interactive, repository_owner, repository_name, title, generated_branch, lane_id, extra) "
+                    "values ('t1', 1, 'o', 'r', 'Fix the parser', 'b1', 'claude', 'x')")
         con.execute("insert into agent_task (id, interactive, repository_owner, repository_name, title) values ('t2', 1, 'o', 'private', 'Elsewhere')")
         result = lambda ready_, message, question=None: json.dumps({"readyForDelivery": ready_, "message": message, "question": question})
         turns = [("u1", "t1", "COMPLETED", "10:00", "10:05", None, result(True, "Parser fixed, tests pass."), None),
@@ -345,6 +358,8 @@ def self_test():
         for turn_id, task, state, created, ended, origin, raw, parent in turns:
             con.execute("insert into agent_turn (id, task_id, state, created_at, ended_at, development_origin_kind, development_result, parent_user_turn_id) "
                         "values (?, ?, ?, ?, ?, ?, ?, ?)", (turn_id, task, state, f"2026-12-08T{created}:00Z", f"2026-12-08T{ended}:00Z", origin, raw, parent))
+        con.execute("update agent_turn set lane_id = 'codex', maximum_runtime_millis = 600000 where id = 'u3'")  # the turn chose its own agent
+        con.execute("update agent_turn set lane_id = 'codex' where id = 'p1'")  # without kept settings the task's agent reads it
         pr = "insert into pull_requests (id, repo, number, head_ref, draft, created_at, merged_at, closed_at) values (?, 'o/r', ?, 'b1', 0, ?, ?, ?)"
         con.execute(pr, (1, 7, "2026-12-08T10:05:30Z", "2026-12-08T12:20:00Z", "2026-12-08T12:20:00Z"))
         con.execute(pr, (2, 5, "2026-12-08T08:00:00Z", None, "2026-12-08T09:00:00Z"))  # closed unmerged: never linked
@@ -378,6 +393,7 @@ def self_test():
         assert [(one["id"], one["kind"], one["set"]) for one in out] == [
             ("app:p1", "delivered", "dev"), ("app:u2", "question", "A"), ("app:approval:a1", "question", "A"), ("app:u3", "other", "A")]
         delivered, question, approval, other = out
+        assert [one["agent"] for one in out] == ["claude", "claude", "codex", "codex"]  # the approval paused u3
         assert delivered["line"] == "“Fix the parser”: Draft PR #7. Parser fixed, tests pass." and delivered["at"] == "2026-12-08T10:06:00.000000Z"
         assert delivered["pull_request"]["state"] == "open as a draft" and delivered["pull_request"]["checks"] is None
         assert question["line"] is None and question["pull_request"]["state"] == "open as a draft"
