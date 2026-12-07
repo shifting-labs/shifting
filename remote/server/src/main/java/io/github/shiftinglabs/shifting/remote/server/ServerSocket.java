@@ -20,6 +20,7 @@ import com.google.common.collect.Maps;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Away;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CloseCode;
@@ -30,6 +31,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Received;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Revoke;
@@ -62,10 +64,12 @@ import java.security.interfaces.ECPublicKey;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -77,7 +81,8 @@ import static java.util.Objects.requireNonNull;
  * Each device's one connection. A new connection gets a challenge and has a few seconds to answer with one signed hello, or,
  * for a Mac the server doesn't know yet, with a setup or an ask; an asking Mac waits on its connection for the admin's answer.
  * Once in, a device sends notes and envelopes. The server passes envelopes only between a Mac and the phones its notes let in,
- * and never opens or stores them: a recipient that isn't connected gets nothing, and the sender hears {@code away}.
+ * and never opens or stores them: a recipient that isn't connected gets nothing, and the sender hears {@code away}. Each device
+ * hears where its peers are, connected, asleep or away, when it's welcomed and whenever that changes.
  */
 @Component
 public class ServerSocket
@@ -96,6 +101,7 @@ public class ServerSocket
     private final Devices devices;
     private final Clock clock;
     private final UUID run = UUID.randomUUID();
+    private final long startedAt;
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Connection> connections = Maps.newConcurrentMap();
     private final Map<UUID, Connection> admitted = Maps.newConcurrentMap();
@@ -110,6 +116,11 @@ public class ServerSocket
             return size() > DELIVERIES;
         }
     });
+    /**
+     * Where each device is, by ID; one that hasn't connected since the server started is away since then. Guards itself, and
+     * {@link #admitted} with it, so a device's peers hear its changes in the order they happened.
+     */
+    private final Map<UUID, Presence> presences = new HashMap<>();
     /** The roster the admin's Macs have, so they hear only changes. */
     private Roster roster;
 
@@ -118,6 +129,7 @@ public class ServerSocket
         this.properties = requireNonNull(properties, "properties is null");
         this.devices = requireNonNull(devices, "devices is null");
         this.clock = requireNonNull(clock, "clock is null");
+        this.startedAt = clock.millis();
     }
 
     private record Delivery(UUID from, UUID to) {}
@@ -180,7 +192,13 @@ public class ServerSocket
             return;
         }
         if (connection.device != null) {
-            admitted.remove(connection.device.id(), connection);
+            UUID id = connection.device.id();
+            synchronized (presences) {
+                // A replaced connection changes nothing, and a Mac that said it was going to sleep stays asleep.
+                if (admitted.remove(id, connection) && presence(id).state() != Presence.State.ASLEEP) {
+                    present(id, Presence.State.AWAY);
+                }
+            }
         }
         if (connection.askingFor != null) {
             asking.remove(connection.askingFor, connection);
@@ -266,11 +284,17 @@ public class ServerSocket
             connection.askingFor = null;
         }
         connection.device = device;
-        Connection previous = admitted.put(device.id(), connection);
+        Set<UUID> peers = devices.peers(device.id());
+        Connection previous;
+        synchronized (presences) {
+            previous = admitted.put(device.id(), connection);
+            List<Presence> where = peers.stream().map(this::presence).collect(toImmutableList());
+            send(connection, new Welcome(PROTOCOL, ImmutableList.of(), run, devices.sealingKeys(peers), where, device.admin()));
+            present(device.id(), Presence.State.CONNECTED);
+        }
         if (previous != null && previous != connection) {
             close(previous, CloseCode.CONNECTED_ELSEWHERE);
         }
-        send(connection, new Welcome(PROTOCOL, ImmutableList.of(), run, devices.sealingKeys(devices.peers(device.id())), device.admin()));
         if (device.admin()) {
             shareRoster(Optional.of(connection));
         }
@@ -389,6 +413,7 @@ public class ServerSocket
             case Revoke revoke when sender.role() == Role.MAC -> revoke(sender, revoke);
             case Decide decide when sender.admin() -> decide(sender, decide);
             case Leave ignored when sender.role() == Role.MAC -> leave(connection, sender);
+            case Asleep ignored when sender.role() == Role.MAC -> asleep(connection, sender);
             case Key key -> key(sender, key);
             case Envelope envelope -> envelope(connection, sender, envelope);
             case Received received -> received(sender, received);
@@ -441,6 +466,35 @@ public class ServerSocket
         close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
         sweep();
         shareRoster(Optional.empty());
+    }
+
+    /** The Mac closes its connection next; its phones hear it's asleep now rather than away once that closes. */
+    private void asleep(Connection connection, Admitted mac)
+    {
+        synchronized (presences) {
+            if (admitted.get(mac.id()) == connection) {
+                present(mac.id(), Presence.State.ASLEEP);
+            }
+        }
+    }
+
+    private Presence presence(UUID id)
+    {
+        synchronized (presences) {
+            return presences.getOrDefault(id, new Presence(id, Presence.State.AWAY, startedAt));
+        }
+    }
+
+    /** Where a device is from now on, which its connected peers hear; callers hold {@link #presences}. */
+    private void present(UUID id, Presence.State state)
+    {
+        // ponytail: sends to the peers while holding the one lock, so a slow peer holds up others' changes; fine for a personal or
+        // team server, per-device locks if it serves many people.
+        Presence presence = new Presence(id, state, clock.millis());
+        presences.put(id, presence);
+        for (UUID peer : devices.peers(id)) {
+            Optional.ofNullable(admitted.get(peer)).ifPresent(connection -> send(connection, presence));
+        }
     }
 
     private void key(Admitted sender, Key key)

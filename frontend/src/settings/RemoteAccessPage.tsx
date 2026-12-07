@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { Cloud, Smartphone, TriangleAlert, Wifi } from 'lucide-react';
+import { Cloud, Server, Smartphone, TriangleAlert, Wifi } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CompanionView } from '../companion/contracts';
 import { errorMessage } from '../errorMessage';
@@ -27,12 +27,14 @@ export function reachedAgo(at: number, now: number): string {
   return `on ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 }
 
-/** A paired phone's route: on the Wi-Fi link now, or when it last reached this Mac through iCloud. */
+/** A paired phone's route: on the Wi-Fi link or this Mac's server now, or when it last reached this Mac through iCloud. */
 function PhoneRoute({ phone, now }: { phone: CompanionView['phones'][number]; now: number }) {
+  const direct = phone.linked || phone.onServer;
   return <div className="setw-route-line">
-    <span className={`setw-route${phone.linked ? ' is-link' : ''}`}>
-      {phone.linked ? <Wifi size={12} aria-hidden /> : <Cloud size={12} aria-hidden />}
-      {phone.linked ? 'Connected over Wi-Fi now' : phone.reachedAt === null ? 'iCloud' : `Last reached ${reachedAgo(phone.reachedAt, now)} · iCloud`}
+    <span className={`setw-route${direct ? ' is-link' : ''}`}>
+      {phone.linked ? <Wifi size={12} aria-hidden /> : phone.onServer ? <Server size={12} aria-hidden /> : <Cloud size={12} aria-hidden />}
+      {phone.linked ? 'Connected over Wi-Fi now' : phone.onServer ? 'Connected through your server now'
+        : phone.reachedAt === null ? 'iCloud' : `Last reached ${reachedAgo(phone.reachedAt, now)} · iCloud`}
     </span>
     {phone.pairedAt !== null && <span>Paired {new Date(phone.pairedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>}
   </div>;

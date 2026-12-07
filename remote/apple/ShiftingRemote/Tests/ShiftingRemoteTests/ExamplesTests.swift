@@ -32,7 +32,7 @@ private struct Devices: Decodable {
 
 @Test func everyExampleReadsAndWritesBack() throws {
   let names = try FileManager.default.contentsOfDirectory(atPath: examples.path).filter { $0.hasSuffix(".json") && $0 != "devices.json" }
-  #expect(names.count == 17)
+  #expect(names.count == 19)
   for name in names {
     let value = try frame(String(name.dropLast(5)))
     if case .unknown = value {
@@ -47,7 +47,7 @@ private struct Devices: Decodable {
   guard case let .challenge(nonce) = try frame("challenge"), case let .hello(signed) = try frame("hello"),
         case let .setup(setupCode, email, name, publicKey, macHello) = try frame("setup"), case let .member(member) = try frame("member"),
         case let .ask(_, _, askKey, askHello, again) = try frame("ask"), case let .key(phoneKey) = try frame("key"),
-        case let .welcome(_, _, _, keys, admin) = try frame("welcome"), case let .request(request) = try frame("request"),
+        case let .welcome(_, _, _, keys, peers, admin) = try frame("welcome"), case let .request(request) = try frame("request"),
         case let .roster(roster) = try frame("roster"), case let .decide(decided, choice) = try frame("decide")
   else { throw PairingError.invalidData }
   let hello = try ServerHello.open(signed, publicKey: devices.phone.publicKey)
@@ -64,6 +64,7 @@ private struct Devices: Decodable {
   #expect(throws: (any Error).self) { try ServerHello.open(member, publicKey: devices.mac.publicKey) }
   #expect(try SealingKey.open(phoneKey, publicKey: devices.phone.publicKey).deviceID == devices.phone.id)
   #expect(try keys.map { try SealingKey.open($0, publicKey: devices.mac.publicKey).deviceID } == [devices.mac.id])
+  #expect(peers == [.init(deviceID: devices.mac.id, state: .connected, since: 2_000_000_000_000)])
 }
 
 @Test func aNewerServersFrameIsSkippedAndNotesKeepTheirLifetimes() throws {

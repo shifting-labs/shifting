@@ -9,6 +9,14 @@
       "signature" : "MEQCIETuUpKu3MrZxholuC9yTv+UyqzgdX56mbTl/sshURx2AiAwYN97qw7GY1ZyetSO3SXlvHcY2T5q+Rz/ro/DUv9f0g=="
     }
   ],
+  "peers" : [
+    {
+      "deviceID" : "4DA45C0E-5226-4677-BE38-A8F27063D600",
+      "since" : 2000000000000,
+      "state" : "connected",
+      "type" : "presence"
+    }
+  ],
   "protocol" : 1,
   "run" : "6F0C43C4-8D0F-4A51-9D64-0B6F3A2F1C11",
   "type" : "welcome"

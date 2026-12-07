@@ -53,7 +53,9 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ServerFrame.Received.class, name = "received"),
         @JsonSubTypes.Type(value = ServerFrame.Taken.class, name = "taken"),
         @JsonSubTypes.Type(value = ServerFrame.Delivered.class, name = "delivered"),
-        @JsonSubTypes.Type(value = ServerFrame.Away.class, name = "away")})
+        @JsonSubTypes.Type(value = ServerFrame.Away.class, name = "away"),
+        @JsonSubTypes.Type(value = ServerFrame.Asleep.class, name = "asleep"),
+        @JsonSubTypes.Type(value = ServerFrame.Presence.class, name = "presence")})
 public sealed interface ServerFrame
 {
     int PROTOCOL = 1;
@@ -198,8 +200,11 @@ public sealed interface ServerFrame
         }
     }
 
-    /** Server to device once its hello checks out: the server's run, the sealing-key notes of its own devices, and whether it's the admin's Mac. */
-    record Welcome(int protocol, List<String> features, UUID run, List<SignedPayload> keys, boolean admin)
+    /**
+     * Server to device once its hello checks out: the server's run, the sealing-key notes of its own devices, the presence frame of
+     * each of those devices as it stands, and whether it's the admin's Mac.
+     */
+    record Welcome(int protocol, List<String> features, UUID run, List<SignedPayload> keys, List<Presence> peers, boolean admin)
             implements ServerFrame
     {
         public Welcome
@@ -209,6 +214,8 @@ public sealed interface ServerFrame
             requireNonNull(run, "run is null");
             keys = ImmutableList.copyOf(keys);
             checkArgument(keys.size() <= 64, "Too many sealing keys");
+            peers = ImmutableList.copyOf(peers);
+            checkArgument(peers.size() <= 64, "Too many peers");
         }
     }
 
@@ -294,6 +301,32 @@ public sealed interface ServerFrame
         public Away
         {
             requireNonNull(id, "id is null");
+        }
+    }
+
+    /** Mac to server, on the way to sleep, just before it closes its connection: its phones show it asleep rather than away. */
+    record Asleep()
+            implements ServerFrame {}
+
+    /**
+     * Server to device, whenever one of its peers connects, goes to sleep or goes away, with the time it did. A server that
+     * restarted has every device away since it started.
+     */
+    record Presence(@JsonProperty("deviceID") UUID deviceId, State state, long since)
+            implements ServerFrame
+    {
+        public Presence
+        {
+            requireNonNull(deviceId, "deviceId is null");
+            requireNonNull(state, "state is null");
+            checkArgument(since > 0, "Invalid presence time");
+        }
+
+        public enum State
+        {
+            @JsonProperty("connected") CONNECTED,
+            @JsonProperty("asleep") ASLEEP,
+            @JsonProperty("away") AWAY
         }
     }
 

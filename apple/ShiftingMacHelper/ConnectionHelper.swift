@@ -34,6 +34,9 @@ struct ConnectionHelper {
       NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: nil) { _ in
         Task { await transport.goingToSleep() }
       }
+      NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { _ in
+        Task { await transport.wokeUp() }
+      }
       Task {
         do { try await readRequests(transport, output: output) }
         catch { exit(EXIT_FAILURE) }

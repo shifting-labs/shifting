@@ -1070,7 +1070,7 @@ it('saves fresh status at once when a phone opens the app, and looks at the inbo
   expect(count('cloudCheck')).toBe(4);
 });
 
-it('shows which phone is on the link and when each last reached this Mac, saving the time at most once a minute', async () => {
+it('shows which phone is on the link or the server and when each last reached this Mac, saving the time at most once a minute', async () => {
   vi.useFakeTimers({ now: 1_800_000_000_000 });
   const { host, helper, backend, view } = commandFixture();
   const normal = backend.getMockImplementation();
@@ -1080,7 +1080,7 @@ it('shows which phone is on the link and when each last reached this Mac, saving
   let reply: object = { linkedPhones: [phoneID.toUpperCase()], reachedPhones: [], localNetworkDenied: true };
   helper.request.mockImplementation(async operation => operation === 'synchronize' ? { id, status: 'ok', requests: [], contentBytes: 0, ...reply } : { id, status: 'ok' });
   await host.start();
-  expect(view()?.phones).toEqual([{ grantID, name: 'My iPhone', pairedAt: 1_700_000_000_000, reachedAt: 1_800_000_000_000, linked: true }]);
+  expect(view()?.phones).toEqual([{ grantID, name: 'My iPhone', pairedAt: 1_700_000_000_000, reachedAt: 1_800_000_000_000, linked: true, onServer: false }]);
   expect(view()?.localNetworkDenied).toBe(true);
   expect(backend).toHaveBeenCalledWith('/phones/reached', { grantID, reachedAt: 1_800_000_000_000 });
   backend.mockClear();
@@ -1092,6 +1092,11 @@ it('shows which phone is on the link and when each last reached this Mac, saving
   reply = { linkedPhones: [], reachedPhones: [], localNetworkDenied: false };
   await vi.advanceTimersByTimeAsync(60_000);
   expect(view()?.phones[0]).toMatchObject({ reachedAt: 1_800_000_020_000 });
+  // A phone on the server is reached too.
+  reply = { linkedPhones: [], reachedPhones: [], serverPhones: [phoneID.toUpperCase()], localNetworkDenied: false };
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(view()?.phones[0]).toMatchObject({ linked: false, onServer: true });
+  expect(view()?.phones[0].reachedAt).toBeGreaterThan(1_800_000_060_000);
 });
 
 it('names a paired phone on this Mac, showing that name in place of the one in its grant', async () => {

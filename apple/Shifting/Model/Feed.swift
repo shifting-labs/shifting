@@ -124,8 +124,8 @@ final class Feed {
   /// False only once a recent look for this Mac's mark found it had already been quiet for too long. Until one does, an old mark
   /// says only that the app was away, or its reads failed. The one rule every screen's offline comes from.
   private func isOnline(_ mac: CompanionMac) -> Bool {
-    // A Mac on the link is plainly there; while it is, this iPhone reads iCloud only every five minutes.
-    if store.isPreview || sync.link.linkedMacs.contains(mac.id) {
+    // A Mac on the link or its server is plainly there.
+    if store.isPreview || sync.directMacs.contains(mac.id) {
       return true
     }
     let check = store.presence[mac.id]

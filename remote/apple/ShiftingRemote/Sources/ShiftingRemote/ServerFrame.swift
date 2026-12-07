@@ -36,9 +36,9 @@ public enum ServerFrame: Equatable, Sendable {
   case roster(ServerRoster)
   /// Admin's Mac to server: approve or decline a Mac's request, or remove a Mac.
   case decide(macID: UUID, choice: Choice)
-  /// Server to device once its hello checks out: the server's run, the sealing-key notes of its own devices, and whether it's the
-  /// admin's Mac.
-  case welcome(protocolVersion: Int, features: [String], run: UUID, keys: [SignedPayload], admin: Bool)
+  /// Server to device once its hello checks out: the server's run, the sealing-key notes of its own devices, where each of those
+  /// devices is now, and whether it's the admin's Mac.
+  case welcome(protocolVersion: Int, features: [String], run: UUID, keys: [SignedPayload], peers: [Presence], admin: Bool)
   /// Mac to server: a `ServerMember` note that lets one phone use the server.
   case member(SignedPayload)
   /// Mac to server: a phone it no longer lets in.
@@ -54,6 +54,10 @@ public enum ServerFrame: Equatable, Sendable {
   case delivered(id: UUID)
   /// Server to sender: the recipient isn't connected, so the sender uses iCloud.
   case away(id: UUID)
+  /// Mac to server, on the way to sleep, just before it closes its connection: its phones show it asleep rather than away.
+  case asleep
+  /// Server to device, whenever one of its peers connects, goes to sleep or goes away.
+  case presence(Presence)
   /// A type from a newer server, skipped.
   case unknown(String)
 
@@ -76,6 +80,24 @@ public enum ServerFrame: Equatable, Sendable {
       self.expiresAt = expiresAt
       self.wake = wake
       self.sealed = sealed
+    }
+  }
+
+  /// Where a device is, and since when: connected, asleep since it said so on the way to sleep, or away since its connection
+  /// closed or the server started.
+  public struct Presence: Codable, Equatable, Sendable {
+    public enum State: String, Codable, Sendable {
+      case connected, asleep, away
+    }
+
+    public let deviceID: UUID
+    public let state: State
+    public let since: Int64
+
+    public init(deviceID: UUID, state: State, since: Int64) {
+      self.deviceID = deviceID
+      self.state = state
+      self.since = since
     }
   }
 
@@ -113,8 +135,8 @@ public enum ServerFrame: Equatable, Sendable {
 
 extension ServerFrame: Codable {
   private enum Field: String, CodingKey {
-    case type, nonce, signed, setupCode, email, name, publicKey, hello, again, features, run, keys, admin, macID, choice, phoneID, id, from, to,
-         expiresAt, wake, sealed
+    case type, nonce, signed, setupCode, email, name, publicKey, hello, again, features, run, keys, peers, admin, macID, choice, phoneID, id, from,
+         to, expiresAt, wake, sealed
     case protocolVersion = "protocol"
   }
 
@@ -139,7 +161,7 @@ extension ServerFrame: Codable {
     case "welcome":
       self = try .welcome(protocolVersion: values.decode(Int.self, forKey: .protocolVersion), features: values.decode([String].self, forKey: .features),
                           run: values.decode(UUID.self, forKey: .run), keys: values.decode([SignedPayload].self, forKey: .keys),
-                          admin: values.decode(Bool.self, forKey: .admin))
+                          peers: values.decode([Presence].self, forKey: .peers), admin: values.decode(Bool.self, forKey: .admin))
     case "member": self = try .member(values.decode(SignedPayload.self, forKey: .signed))
     case "revoke": self = try .revoke(phoneID: values.decode(UUID.self, forKey: .phoneID))
     case "key": self = try .key(values.decode(SignedPayload.self, forKey: .signed))
@@ -148,6 +170,8 @@ extension ServerFrame: Codable {
     case "taken": self = try .taken(id: values.decode(UUID.self, forKey: .id))
     case "delivered": self = try .delivered(id: values.decode(UUID.self, forKey: .id))
     case "away": self = try .away(id: values.decode(UUID.self, forKey: .id))
+    case "asleep": self = .asleep
+    case "presence": self = try .presence(Presence(from: decoder))
     default: self = .unknown(type)
     }
   }
@@ -187,12 +211,13 @@ extension ServerFrame: Codable {
       try values.encode("decide", forKey: .type)
       try values.encode(macID, forKey: .macID)
       try values.encode(choice, forKey: .choice)
-    case let .welcome(protocolVersion, features, run, keys, admin):
+    case let .welcome(protocolVersion, features, run, keys, peers, admin):
       try values.encode("welcome", forKey: .type)
       try values.encode(protocolVersion, forKey: .protocolVersion)
       try values.encode(features, forKey: .features)
       try values.encode(run, forKey: .run)
       try values.encode(keys, forKey: .keys)
+      try values.encode(peers, forKey: .peers)
       try values.encode(admin, forKey: .admin)
     case let .member(signed):
       try values.encode("member", forKey: .type)
@@ -210,6 +235,10 @@ extension ServerFrame: Codable {
     case let .taken(id): try Self.encode("taken", id: id, into: &values)
     case let .delivered(id): try Self.encode("delivered", id: id, into: &values)
     case let .away(id): try Self.encode("away", id: id, into: &values)
+    case .asleep: try values.encode("asleep", forKey: .type)
+    case let .presence(presence):
+      try values.encode("presence", forKey: .type)
+      try presence.encode(to: encoder)
     case let .unknown(type): try values.encode(type, forKey: .type)
     }
   }

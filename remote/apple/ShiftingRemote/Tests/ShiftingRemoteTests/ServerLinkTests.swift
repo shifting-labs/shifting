@@ -140,7 +140,8 @@ private struct Connected {
     try socket.deliver(.challenge(nonce: nonce))
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
     let note = try SealingKey(deviceID: phone.id, key: phoneSealing.publicKey.derRepresentation, issuedAt: now, expiresAt: now + 86_400_000).signed(by: phone)
-    try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note], admin: false))
+    try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note],
+                                peers: [.init(deviceID: phone.id, state: .connected, since: now)], admin: false))
     try await eventually { link.currentState == .connected(admin: false) }
   }
 
@@ -177,7 +178,7 @@ private struct Connected {
   #expect(code == "ABCD-EFGH-JKLM-NPQR" && email == "admin@example.com" && name == "Studio Mac" && publicKey == macKey)
   #expect(hello.server == host && hello.deviceID == mac.id && hello.nonce == nonce)
 
-  try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], admin: false))
+  try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
   try await eventually { link.currentState == .connected(admin: false) && sockets.all[0].sent.count == 2 }
   guard case let .key(note) = sockets.all[0].sent[1] else { throw PairingError.invalidData }
   #expect(try SealingKey.open(note, publicKey: mac.publicIdentity.publicKey).deviceID == mac.id)
@@ -321,7 +322,7 @@ private func asking(_ sockets: Sockets) async throws -> ServerLink {
   let sockets = Sockets()
   let link = try await asking(sockets)
   #expect(link.currentJoin == .ask(email: "jane@example.com", name: "Jane’s MacBook Pro", again: false))
-  try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], admin: false))
+  try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
   try await eventually { link.currentState == .connected(admin: false) }
   #expect(link.currentJoin == nil && link.currentRoster == nil)
 }
@@ -349,7 +350,7 @@ private func asking(_ sockets: Sockets) async throws -> ServerLink {
   link.start()
   try await eventually { sockets.all.count == 1 }
   try sockets.all[0].deliver(.challenge(nonce: nonce))
-  try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], admin: true))
+  try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: true))
   let asker = UUID()
   let roster = try JSONDecoder().decode(ServerRoster.self, from: Data(#"""
   {"requests":[{"macID":"\#(asker)","name":"Jane’s MacBook Pro","email":"jane@example.com","code":"482913","askedAt":1,"expiresAt":2}],"members":[]}
@@ -415,6 +416,7 @@ private final class Heard: @unchecked Sendable {
   private let lock = NSLock()
   private var messages: [(UUID, LinkMessage)] = []
   private var reach: Set<UUID> = []
+  private var seen: [UUID: ServerFrame.Presence] = [:]
 
   var all: [(UUID, LinkMessage)] {
     lock.withLock { messages }
@@ -424,6 +426,10 @@ private final class Heard: @unchecked Sendable {
     lock.withLock { reach }
   }
 
+  var presence: [UUID: ServerFrame.Presence] {
+    lock.withLock { seen }
+  }
+
   func message(_ mac: UUID, _ message: LinkMessage) {
     lock.withLock { messages.append((mac, message)) }
   }
@@ -431,9 +437,13 @@ private final class Heard: @unchecked Sendable {
   func reached(_ macs: Set<UUID>) {
     lock.withLock { reach = macs }
   }
+
+  func saw(_ presence: [UUID: ServerFrame.Presence]) {
+    lock.withLock { seen = presence }
+  }
 }
 
-@Test func aPhoneHearsItsMacsAnswersAndKnowsWhenItsAway() async throws {
+@Test func aPhoneHearsItsMacsAnswersAndWhereItIs() async throws {
   let phone = DeviceIdentity()
   let mac = DeviceIdentity()
   let macSealing = P256.KeyAgreement.PrivateKey()
@@ -441,7 +451,7 @@ private final class Heard: @unchecked Sendable {
   let sockets = Sockets()
   let heard = Heard()
   let link = ServerLink(host: host, identity: phone, isMac: false, sealing: [phoneSealing], socket: { sockets.make($0, $1) },
-                        onMessage: { heard.message($0, $1) }, onReach: { heard.reached($0) })
+                        onMessage: { heard.message($0, $1) }, onReach: { heard.reached($0) }, onPresence: { heard.saw($0) })
   try link.trust([ServerLink.Peer(id: mac.id, publicKey: mac.publicIdentity.publicKey, grants: [UUID()], expiresAt: Int64.max)])
   link.start()
   try await eventually { sockets.all.count == 1 }
@@ -449,8 +459,11 @@ private final class Heard: @unchecked Sendable {
   try socket.deliver(.challenge(nonce: nonce))
   let now = Int64(Date.now.timeIntervalSince1970 * 1000)
   let note = try SealingKey(deviceID: mac.id, key: macSealing.publicKey.derRepresentation, issuedAt: now, expiresAt: now + 86_400_000).signed(by: mac)
-  try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note], admin: false))
-  try await eventually { heard.reachable == [mac.id] }
+  let connected = ServerFrame.Presence(deviceID: mac.id, state: .connected, since: now)
+  // Only trusted peers count.
+  let stranger = ServerFrame.Presence(deviceID: UUID(), state: .connected, since: now)
+  try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note], peers: [connected, stranger], admin: false))
+  try await eventually { heard.reachable == [mac.id] && heard.presence == [mac.id: connected] }
   #expect(!socket.sent.contains {
     if case .member = $0 {
       true
@@ -459,7 +472,7 @@ private final class Heard: @unchecked Sendable {
     }
   })
 
-  // A request goes sealed to the Mac; the server says the Mac isn't connected, so the phone stops counting on it.
+  // A request goes sealed to the Mac.
   let request = try LinkMessage.request(phone.sign(payload: Data("{}".utf8), purpose: .remoteRequest))
   #expect(link.send(request, to: mac.id))
   try await eventually { socket.sent.contains {
@@ -477,11 +490,14 @@ private final class Heard: @unchecked Sendable {
     }
   }) else { return }
   #expect(try LinkMessage.decode(Sealing.open(sent.sealed, with: macSealing, info: ServerLink.envelopeInfo(from: phone.id, to: mac.id, id: sent.id))) == request)
-  try socket.deliver(.away(id: sent.id))
-  try await eventually { heard.reachable.isEmpty && link.currentReach.isEmpty }
 
-  // The Mac connects again: its key note says so. Its receipt reaches the phone.
-  try socket.deliver(.key(note))
+  // The Mac goes to sleep: the phone stops counting on it, and knows since when.
+  let asleep = ServerFrame.Presence(deviceID: mac.id, state: .asleep, since: now + 1000)
+  try socket.deliver(.presence(asleep))
+  try await eventually { heard.reachable.isEmpty && link.currentReach.isEmpty && link.currentPresence == [mac.id: asleep] }
+
+  // It connects again; its receipt reaches the phone.
+  try socket.deliver(.presence(.init(deviceID: mac.id, state: .connected, since: now + 2000)))
   try await eventually { heard.reachable == [mac.id] }
   let receipt = try LinkMessage.receipt(mac.sign(payload: Data("{}".utf8), purpose: .remoteReceipt))
   let id = UUID()
@@ -489,9 +505,22 @@ private final class Heard: @unchecked Sendable {
   try socket.deliver(.envelope(.init(id: id, from: mac.id, to: phone.id, expiresAt: Int64.max, wake: .none, sealed: sealed)))
   try await eventually { heard.all.count == 1 && socket.sent.contains(.received(id: id)) }
   #expect(heard.all.first?.0 == mac.id && heard.all.first?.1 == receipt)
-  // Dropped, nothing is reachable until it's back.
+  // Dropped, nothing is reachable or known until it's back.
   socket.end(code: 1006)
-  try await eventually { heard.reachable.isEmpty }
+  try await eventually { heard.reachable.isEmpty && heard.presence.isEmpty }
+}
+
+@Test func aMacSaysItsAsleepAndClosesUntilItWakes() async throws {
+  let connected = try await Connected()
+  #expect(connected.link.currentReach == [connected.phone.id])
+  connected.link.sleep()
+  try await eventually { connected.socket.sent.last == .asleep && connected.link.currentState == .stopped }
+  #expect(connected.link.currentReach.isEmpty)
+  try await Task.sleep(for: .milliseconds(800))
+  #expect(connected.sockets.all.count == 1)
+
+  connected.link.start()
+  try await eventually { connected.sockets.all.count == 2 }
 }
 
 @Test func aPhoneTheServerDoesntLetInYetTriesAgain() async throws {

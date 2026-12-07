@@ -165,8 +165,10 @@ export class CompanionHost {
   private synchronizing: Promise<void> | null = null;
   private linkHinted = false;
   private linking: Promise<void> | null = null;
-  /** Phones on the link now, by phone ID; the name this Mac gave each phone, and when it was paired and last reached this Mac, by grant ID. */
+  /** Phones on the link and on the server now, by phone ID; the name this Mac gave each phone, and when it was paired and last
+   * reached this Mac, by grant ID. */
   private linkedPhones = new Set<string>();
+  private serverPhones = new Set<string>();
   private phones = new Map<string, { name: string | null; pairedAt: number | null; reachedAt: number | null }>();
   private localNetworkDenied = false;
   /** The status iCloud and the link last got, as JSON, and when iCloud last got one. */
@@ -567,11 +569,13 @@ export class CompanionHost {
     if (sessions > 0) this.phoneSeen();
   }
 
-  private presence(reply: { linkedPhones?: unknown; reachedPhones?: unknown; localNetworkDenied?: unknown }): void {
+  private presence(reply: { linkedPhones?: unknown; reachedPhones?: unknown; serverPhones?: unknown; localNetworkDenied?: unknown }): void {
     const ids = (value: unknown) => Array.isArray(value) ? value.slice(0, 64).map(companionID) : [];
     const linked = new Set(ids(reply.linkedPhones));
-    const reached = new Set([...ids(reply.reachedPhones), ...linked, ...[...this.linkedPhones].filter(phone => !linked.has(phone))]);
+    const onServer = new Set(ids(reply.serverPhones));
+    const reached = new Set([...ids(reply.reachedPhones), ...linked, ...onServer, ...[...this.linkedPhones].filter(phone => !linked.has(phone))]);
     this.linkedPhones = linked;
+    this.serverPhones = onServer;
     if (reached.size > 0) {
       this.phoneActiveAt = this.now();
       this.lookSooner();
@@ -608,7 +612,7 @@ export class CompanionHost {
     return (this.state?.grants ?? []).filter(grant => grant.status === 'active').map(grant => ({ grantID: grant.grantID,
       name: this.phones.get(grant.grantID)?.name ?? grant.phoneName,
       pairedAt: this.phones.get(grant.grantID)?.pairedAt ?? null, reachedAt: this.phones.get(grant.grantID)?.reachedAt ?? null,
-      linked: this.linkedPhones.has(grant.phoneID.toLowerCase()) }));
+      linked: this.linkedPhones.has(grant.phoneID.toLowerCase()), onServer: this.serverPhones.has(grant.phoneID.toLowerCase()) }));
   }
 
   private scheduleRefresh(generation: number): void {

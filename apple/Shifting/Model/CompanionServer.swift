@@ -22,14 +22,17 @@ import ShiftingSync
 @MainActor
 @Observable
 final class CompanionServer {
-  /// Macs reachable through their server now: this phone is connected to it, has the Mac's sealing key, and the server hasn't
-  /// just said the Mac is away. It says nothing about the Mac being awake; its status does.
+  /// Macs reachable through their server now: this phone is connected to it, has the Mac's sealing key, and the server says the
+  /// Mac is connected too.
   private(set) var reachableMacs: Set<UUID> = []
   /// Each server a paired Mac names, by address, and whether this phone is connected to it now.
   private(set) var connected: [String: Bool] = [:]
 
   /// A receipt, projection or snapshot a Mac sent over its server.
   @ObservationIgnored var onMessage: ((UUID, LinkMessage) -> Void)?
+  /// Where each Mac's server says it is now, whenever that changes; only Macs on a server this phone is connected to.
+  @ObservationIgnored var onPresence: (([UUID: ServerFrame.Presence]) -> Void)?
+  @ObservationIgnored private var presence: [String: [UUID: ServerFrame.Presence]] = [:]
   @ObservationIgnored private var links: [String: ServerLink] = [:]
   @ObservationIgnored private var reach: [String: Set<UUID>] = [:]
   @ObservationIgnored private var sealingCreatedAt: Date?
@@ -54,6 +57,9 @@ final class CompanionServer {
       links[key] = nil
       reach[key] = nil
       connected[key] = nil
+      if presence.removeValue(forKey: key) != nil {
+        publishPresence()
+      }
     }
     let renewed = sealing.first?.createdAt != sealingCreatedAt
     sealingCreatedAt = sealing.first?.createdAt
@@ -68,7 +74,8 @@ final class CompanionServer {
       let link = ServerLink(host: server.address.host, identity: phone, isMac: false, sealing: sealing, pin: server.address.pin, socket: socket,
                             onState: { [weak self] state in Self.main { self?.changed(key, state: state) } },
                             onMessage: { [weak self] mac, message in Self.main { self?.received(message, from: mac) } },
-                            onReach: { [weak self] macs in Self.main { self?.reached(key, macs) } })
+                            onReach: { [weak self] macs in Self.main { self?.reached(key, macs) } },
+                            onPresence: { [weak self] seen in Self.main { self?.saw(key, seen) } })
       link.trust(server.macs)
       link.start()
       links[key] = link
@@ -85,6 +92,10 @@ final class CompanionServer {
     reach = [:]
     connected = [:]
     reachableMacs = []
+    if !presence.isEmpty {
+      presence = [:]
+      publishPresence()
+    }
     sealingCreatedAt = nil
     for id in answers.keys {
       answer(id, with: nil)
@@ -138,6 +149,16 @@ final class CompanionServer {
     for (id, waiting) in answers where !reachableMacs.contains(waiting.mac) {
       answer(id, with: nil)
     }
+  }
+
+  private func saw(_ key: String, _ current: [UUID: ServerFrame.Presence]) {
+    guard links[key] != nil else { return }
+    presence[key] = current
+    publishPresence()
+  }
+
+  private func publishPresence() {
+    onPresence?(presence.values.reduce(into: [:]) { $0.merge($1) { $1 } })
   }
 
   @discardableResult

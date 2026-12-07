@@ -343,8 +343,13 @@ final class AppStore {
   /// This iPhone's last answered look for each Mac's presence mark. Status is republished only when it changes, so this shows a
   /// quiet Mac is running.
   var presence: [UUID: PresenceCheck] = [:]
-  /// Macs whose latest status said they were going to sleep, and since when.
+  /// Macs asleep, and since when: their latest status said they were going to sleep, or their server says so sooner. A Mac back
+  /// on its server is awake before its next status, unless that status is the newer word.
   private(set) var sleeping: [UUID: Date] = [:]
+  @ObservationIgnored private var statusSleeping: [UUID: Date] = [:]
+  /// What the Macs' servers say now, for Macs on a server this iPhone is connected to: asleep since, or connected since.
+  @ObservationIgnored private var serverAsleep: [UUID: Date] = [:]
+  @ObservationIgnored private var serverConnected: [UUID: Date] = [:]
   /// Sample data's Mac states, since its Macs never sleep or go away on their own.
   var previewMacStates: [UUID: MacState] = [:]
   /// Sample data's link, since it has no Macs to reach: Studio Mac on the Wi-Fi link, Travel Mac on iCloud.
@@ -355,6 +360,24 @@ final class AppStore {
   var previewWaits: [UUID: HomeWait.Step] = [:]
   /// Sample data's Home lists count as saved hours ago, so Home shows them faded. Only a fixture sets it.
   var previewSavedHome = false
+
+  /// Where the Macs' servers say they are now.
+  func adoptServer(asleep: [UUID: Date], connected: [UUID: Date]) {
+    serverAsleep = asleep
+    serverConnected = connected
+    assign(\.sleeping, mergedSleeping())
+  }
+
+  private func mergedSleeping() -> [UUID: Date] {
+    var merged = statusSleeping
+    for (mac, since) in serverConnected where merged[mac].map({ $0 < since }) == true {
+      merged[mac] = nil
+    }
+    for (mac, since) in serverAsleep where merged[mac].map({ $0 < since }) ?? true {
+      merged[mac] = since
+    }
+    return merged
+  }
 
   func replaceConnectedSnapshots(_ snapshots: [MacSnapshot], now: Date = .now) {
     guard !isPreview else { return }
@@ -367,7 +390,8 @@ final class AppStore {
   private func adopt(_ current: [MacSnapshot], now: Date) {
     let millis = Int64(now.timeIntervalSince1970 * 1000)
     assign(\.attentionNow, Dictionary(uniqueKeysWithValues: current.map { ($0.macID, $0.snapshot.attention) }))
-    assign(\.sleeping, Dictionary(current.compactMap { snapshot in snapshot.sleepingSince.map { (snapshot.macID, Date(timeIntervalSince1970: TimeInterval($0) / 1000)) } }) { first, _ in first })
+    statusSleeping = Dictionary(current.compactMap { snapshot in snapshot.sleepingSince.map { (snapshot.macID, Date(timeIntervalSince1970: TimeInterval($0) / 1000)) } }) { first, _ in first }
+    assign(\.sleeping, mergedSleeping())
     assign(\.macs, current.map {
       CompanionMac(id: $0.macID, name: $0.macName, accountLabel: "iCloud",
                    lastContact: max(Date(milliseconds: $0.publishedAt), presence[$0.macID]?.mark?.seenAt ?? .distantPast))

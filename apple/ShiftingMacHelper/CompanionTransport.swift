@@ -52,11 +52,17 @@ actor CompanionTransport {
   /// The status in iCloud says the Mac is asleep; the first sync after waking replaces it.
   private var publishedAsleep = false
 
-  /// Marks the Mac's status asleep, so a phone says so rather than "offline" and keeps its answers until the Mac wakes. Best
-  /// effort: a Mac that sleeps before the write finishes simply shows as offline.
+  /// Tells the server, then marks the Mac's status asleep, so a phone says so rather than "offline" and keeps its answers until
+  /// the Mac wakes. Best effort: a Mac that sleeps before the write finishes simply shows as offline.
   func goingToSleep() async {
+    server?.sleep()
     guard let last = lastPublished else { return }
     try? await publish(last.projection, source: last.source, name: last.name, identity: last.identity, scope: last.scope, cloud: connection(), sleeping: true)
+  }
+
+  /// The server connection closed for sleep opens again at once.
+  func wokeUp() {
+    server?.start()
   }
 
   private let link: LinkServer
@@ -420,9 +426,10 @@ actor CompanionTransport {
     return ownMacID.map { $0 == mac } ?? true
   }
 
-  /// Which phones are on the link now, which were heard from, and whether macOS keeps the link off.
+  /// Which phones are on the link or the server now, which were heard from, and whether macOS keeps the link off.
   private func presence(_ response: inout HelperResponse, authorized: Bool) {
     response.linkedPhones = authorized ? link.linkedPhones : []
+    response.serverPhones = authorized ? Array(server?.currentReach ?? []) : []
     let heard = core.takeReached()
     response.reachedPhones = authorized ? heard : []
     response.localNetworkDenied = authorized && link.isLocalNetworkDenied

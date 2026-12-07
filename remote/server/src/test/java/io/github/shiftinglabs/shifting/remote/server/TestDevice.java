@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
@@ -49,7 +50,7 @@ import java.util.concurrent.TimeUnit;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
-/** A test Mac or phone: a P-256 pairing key, a WebSocket to the server, and every frame it gets, in order. */
+/** A test Mac or phone: a P-256 pairing key, a WebSocket to the server, and every frame it gets, in order, with presence apart. */
 final class TestDevice
         implements WebSocket.Listener
 {
@@ -59,6 +60,7 @@ final class TestDevice
     final KeyPair keys;
     final KeyPair sealing;
     private final BlockingQueue<ServerFrame> frames = new LinkedBlockingQueue<>();
+    private final BlockingQueue<Presence> presences = new LinkedBlockingQueue<>();
     private final CompletableFuture<Integer> closed = new CompletableFuture<>();
     private final StringBuilder partial = new StringBuilder();
     private WebSocket socket;
@@ -210,6 +212,20 @@ final class TestDevice
         return roster;
     }
 
+    /** The next word of where a peer is. */
+    Presence presence()
+            throws InterruptedException
+    {
+        return requireNonNull(presences.poll(5, TimeUnit.SECONDS), "no presence within 5 seconds");
+    }
+
+    /** Null when no word of a peer arrives within the wait. */
+    Presence pollPresence(long milliseconds)
+            throws InterruptedException
+    {
+        return presences.poll(milliseconds, TimeUnit.MILLISECONDS);
+    }
+
     /** Null when nothing arrives within the wait. */
     ServerFrame poll(long milliseconds)
             throws InterruptedException
@@ -239,7 +255,10 @@ final class TestDevice
         partial.append(data);
         if (last) {
             try {
-                frames.add(MAPPER.readValue(partial.toString(), ServerFrame.class));
+                switch (MAPPER.readValue(partial.toString(), ServerFrame.class)) {
+                    case Presence presence -> presences.add(presence);
+                    case ServerFrame frame -> frames.add(frame);
+                }
             }
             catch (Exception unreadable) {
                 closed.completeExceptionally(unreadable);

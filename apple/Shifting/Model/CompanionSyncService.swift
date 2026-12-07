@@ -703,6 +703,10 @@ final class CompanionSyncService {
     link.start(grants: paired.map(\.grant), phone: phone, browse: link.isAsked)
     // The servers the Macs name need no asking: they're on the internet, not this network.
     server.onMessage = link.onMessage
+    server.onPresence = { [weak store] presence in
+      store?.adoptServer(asleep: presence.compactMapValues { $0.state == .asleep ? Date(milliseconds: $0.since) : nil },
+                         connected: presence.compactMapValues { $0.state == .connected ? Date(milliseconds: $0.since) : nil })
+    }
     guard let keys = try? await sealing(), !Task.isCancelled else { return }
     server.start(serverAddresses, grants: paired.map(\.grant), phone: phone, sealing: keys)
   }

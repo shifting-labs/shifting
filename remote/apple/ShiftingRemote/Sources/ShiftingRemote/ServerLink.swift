@@ -75,6 +75,7 @@ public final class ServerLink: @unchecked Sendable {
   private let onState: @Sendable (State) -> Void
   private let onMessage: @Sendable (UUID, LinkMessage) -> Void
   private let onReach: @Sendable (Set<UUID>) -> Void
+  private let onPresence: @Sendable ([UUID: ServerFrame.Presence]) -> Void
   private let queue = DispatchQueue(label: "io.github.shifting-labs.shifting.remote.server")
   private var join: Join?
   /// The server's key hash in hex: the address's fingerprint at first, the whole hash once the server answered on it.
@@ -94,14 +95,16 @@ public final class ServerLink: @unchecked Sendable {
   private var inbox = LinkInbox()
   /// Which peer each envelope still waiting for its outcome went to.
   private var sentTo: [UUID: UUID] = [:]
-  /// Peers the server said weren't connected, until they're heard from again or a minute passes.
-  private var away: [UUID: Date] = [:]
+  /// Where each peer is, as the server says while this device is connected to it.
+  private var presence: [UUID: ServerFrame.Presence] = [:]
   private var reachable: Set<UUID> = []
+  private var published: [UUID: ServerFrame.Presence] = [:]
 
   public init(host: String, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil, pin: String? = nil,
               socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
               onInput: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (State) -> Void = { _ in },
-              onMessage: @escaping @Sendable (UUID, LinkMessage) -> Void = { _, _ in }, onReach: @escaping @Sendable (Set<UUID>) -> Void = { _ in })
+              onMessage: @escaping @Sendable (UUID, LinkMessage) -> Void = { _, _ in }, onReach: @escaping @Sendable (Set<UUID>) -> Void = { _ in },
+              onPresence: @escaping @Sendable ([UUID: ServerFrame.Presence]) -> Void = { _ in })
   {
     self.host = host
     self.identity = identity
@@ -114,6 +117,7 @@ public final class ServerLink: @unchecked Sendable {
     self.onState = onState
     self.onMessage = onMessage
     self.onReach = onReach
+    self.onPresence = onPresence
   }
 
   public func start() {
@@ -148,6 +152,11 @@ public final class ServerLink: @unchecked Sendable {
     queue.sync { reachable }
   }
 
+  /// Where each trusted peer is, as the server says; empty while this device isn't connected.
+  public var currentPresence: [UUID: ServerFrame.Presence] {
+    queue.sync { published }
+  }
+
   /// The requests and Macs, on the admin's Mac while it's connected.
   public var currentRoster: ServerRoster? {
     queue.sync { roster }
@@ -163,16 +172,15 @@ public final class ServerLink: @unchecked Sendable {
 
   /// Stops asking, or leaves the server, which then forgets this Mac; then stops.
   public func leave() {
+    queue.async { [self] in stop(saying: .leave, if: isJoined) }
+  }
+
+  /// The Mac is going to sleep: the server hears so, and shows its phones it's asleep rather than away, before the connection
+  /// closes. `start` opens it again on wake; a final state stays.
+  public func sleep() {
     queue.async { [self] in
-      // A joined Mac's socket stays open until `leave` is sent; any other just closes.
-      let leaving = isJoined ? socket : nil
-      if leaving != nil {
-        socket = nil
-      }
-      drop()
-      set(.stopped)
-      guard let leaving, let text = Self.text(.leave) else { return }
-      leaving.send(text) { _ in leaving.close() }
+      guard !state.isFinal else { return }
+      stop(saying: .asleep, if: isConnected)
     }
   }
 
@@ -302,9 +310,10 @@ public final class ServerLink: @unchecked Sendable {
       }
     case let .roster(current):
       roster = current
-    case let .welcome(_, _, _, keys, admin):
+    case let .welcome(_, _, _, keys, peers, admin):
       join = nil
       attempts = 0
+      presence = Dictionary(peers.map { ($0.deviceID, $0) }, uniquingKeysWith: { $1 })
       set(.connected(admin: admin))
       keys.forEach(take(note:))
       membersSentAt.removeAll()
@@ -315,16 +324,12 @@ public final class ServerLink: @unchecked Sendable {
       take(note: signed)
     case let .envelope(envelope):
       open(envelope)
-    case let .away(id):
-      if let peer = sentTo.removeValue(forKey: id) {
-        away[peer] = .now
-        updateReach()
-        queue.asyncAfter(deadline: .now() + 61) { [weak self] in self?.updateReach() }
-      }
-    case let .delivered(id):
-      if let peer = sentTo.removeValue(forKey: id) {
-        heard(peer)
-      }
+    case let .presence(current):
+      presence[current.deviceID] = current
+      updateReach()
+    // An envelope's outcome; a peer that isn't connected hears so from its presence too.
+    case let .away(id), let .delivered(id):
+      sentTo[id] = nil
     default:
       break
     }
@@ -336,7 +341,6 @@ public final class ServerLink: @unchecked Sendable {
     guard let payload = sealing.lazy.compactMap({ try? Sealing.open(envelope.sealed, with: $0.key, info: info) }).first,
           let message = try? LinkMessage.decode(payload) else { return }
     write(.received(id: envelope.id))
-    heard(envelope.from)
     // Only a peer's own grant may queue work, as on the link; the Mac's turn then checks each one in full.
     let grant: UUID? = switch message {
     case let .request(signed): (try? RemoteRequestAuthorization.decode(signed.payload))?.grantID
@@ -362,8 +366,6 @@ public final class ServerLink: @unchecked Sendable {
     }
     notes[claimed.deviceID] = signed
     verifyNote(of: claimed.deviceID)
-    // A peer sends its note as it connects, so it's back.
-    heard(claimed.deviceID)
   }
 
   /// A peer's sealing key counts only once its note checks out against the pairing key its grant names.
@@ -378,19 +380,19 @@ public final class ServerLink: @unchecked Sendable {
     updateReach()
   }
 
-  private func heard(_ peer: UUID) {
-    guard away.removeValue(forKey: peer) != nil else { return }
-    updateReach()
-  }
-
-  /// Peers this device can reach now: it's connected, has their sealing key, and the server hasn't said in the last minute they're away.
+  /// Peers this device can reach now: it's connected, has their sealing key, and the server says they're connected too. Where
+  /// trusted peers are goes out with it.
   private func updateReach() {
-    let now = Date.now
-    away = away.filter { now.timeIntervalSince($0.value) < 60 }
-    let current = isConnected ? Set(peerKeys.keys).subtracting(away.keys) : []
-    guard current != reachable else { return }
-    reachable = current
-    onReach(current)
+    let current = isConnected ? Set(peerKeys.keys.filter { presence[$0]?.state == .connected }) : []
+    if current != reachable {
+      reachable = current
+      onReach(current)
+    }
+    let seen = isConnected ? presence.filter { peers[$0.key] != nil } : [:]
+    if seen != published {
+      published = seen
+      onPresence(seen)
+    }
   }
 
   private func sendKey() {
@@ -449,6 +451,18 @@ public final class ServerLink: @unchecked Sendable {
     retry()
   }
 
+  /// Stops, saying `last` first when the server should hear it on the open connection.
+  private func stop(saying last: ServerFrame, if open: Bool) {
+    let closing = open ? socket : nil
+    if closing != nil {
+      socket = nil
+    }
+    drop()
+    set(.stopped)
+    guard let closing, let text = Self.text(last) else { return }
+    closing.send(text) { _ in closing.close() }
+  }
+
   private func drop() {
     generation += 1
     ping?.cancel()
@@ -457,6 +471,7 @@ public final class ServerLink: @unchecked Sendable {
     socket = nil
     roster = nil
     sentTo = [:]
+    presence = [:]
   }
 
   /// Again after 0.5, 1, 2, 4… seconds, at most 30, with jitter.

@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
@@ -54,7 +55,7 @@ class TestExamples
         try (Stream<Path> listed = Files.list(EXAMPLES)) {
             files = listed.filter(path -> !path.getFileName().toString().equals("devices.json")).collect(toImmutableList());
         }
-        assertThat(files).hasSize(17);
+        assertThat(files).hasSize(19);
         for (Path file : files) {
             ServerFrame frame = frame(file);
             JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
@@ -99,6 +100,7 @@ class TestExamples
         Welcome welcome = (Welcome) frame(EXAMPLES.resolve("welcome.json"));
         assertThat(welcome.keys()).hasSize(1);
         assertThat(SealingKey.open(welcome.keys().getFirst(), macKey).deviceId()).isEqualTo(macId);
+        assertThat(welcome.peers()).containsExactly(new Presence(macId, Presence.State.CONNECTED, 2_000_000_000_000L));
     }
 
     @Test

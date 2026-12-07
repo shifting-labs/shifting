@@ -38,7 +38,7 @@ export async function run(): Promise<{ name: string }[]> {
     approveCompanion: async (invitationID, claimID) => {
       assert(invitationID === 'invitation' && claimID === 'claim', 'Approve keeps the displayed invitation and claim');
       approvals++;
-      return publish({ phones: [{ grantID: 'grant', name: 'My iPhone', pairedAt: Date.now(), reachedAt: null, linked: false }], pendingPhone: null, invitation: null });
+      return publish({ phones: [{ grantID: 'grant', name: 'My iPhone', pairedAt: Date.now(), reachedAt: null, linked: false, onServer: false }], pendingPhone: null, invitation: null });
     },
     revokeCompanion: async () => publish({ phones: [] }),
     renameCompanionPhone: async (grantID, name) => publish({ phones: value.phones.map(phone => phone.grantID === grantID ? { ...phone, name } : phone) }),

@@ -53,15 +53,17 @@ it('requires separate explicit approval and hides expired invitations and claims
   expect(html).not.toContain('Approve iPhone');
 });
 
-it('shows each phone on the Wi-Fi link or when it last reached this Mac, and the Mac\'s Local Network', () => {
+it('shows each phone on the Wi-Fi link, on the server or when it last reached this Mac, and the Mac\'s Local Network', () => {
   const now = Date.UTC(2026, 10, 25, 12);
   const phones: CompanionView['phones'] = [
-    { grantID: 'a', name: 'Work iPhone', pairedAt: Date.UTC(2026, 10, 2, 12), reachedAt: now, linked: true },
-    { grantID: 'b', name: 'Personal iPhone 16 Pro Max (kept in the car)', pairedAt: null, reachedAt: now - 3 * 60_000, linked: false },
-    { grantID: 'c', name: 'Spare iPhone', pairedAt: null, reachedAt: null, linked: false },
+    { grantID: 'a', name: 'Work iPhone', pairedAt: Date.UTC(2026, 10, 2, 12), reachedAt: now, linked: true, onServer: true },
+    { grantID: 'b', name: 'Personal iPhone 16 Pro Max (kept in the car)', pairedAt: null, reachedAt: now - 3 * 60_000, linked: false, onServer: false },
+    { grantID: 'c', name: 'Spare iPhone', pairedAt: null, reachedAt: null, linked: false, onServer: false },
+    { grantID: 'd', name: 'Travel iPhone', pairedAt: null, reachedAt: now, linked: false, onServer: true },
   ];
   const html = render({ enabled: true, phones }, now);
   expect(html).toContain('Connected over Wi-Fi now');
+  expect(html.match(/Connected through your server now/g)).toHaveLength(1);
   expect(html).toContain('Paired Nov 2');
   expect(html).toContain('Last reached 3 min ago · iCloud');
   expect(html).toContain('iPhones on the same Wi-Fi connect directly; elsewhere they use iCloud');
@@ -76,7 +78,7 @@ it('shows each phone on the Wi-Fi link or when it last reached this Mac, and the
 it('says what iPhone access shares, the iCloud connection and the synced storage, and removes a phone in red', () => {
   const now = Date.UTC(2026, 10, 25, 12);
   const html = render({ enabled: true, lastSyncedAt: now, contentBytes: 38_200_000,
-    phones: [{ grantID: 'a', name: 'Work iPhone', pairedAt: null, reachedAt: null, linked: false }] }, now);
+    phones: [{ grantID: 'a', name: 'Work iPhone', pairedAt: null, reachedAt: null, linked: false, onServer: false }] }, now);
   expect(html).toContain('Paired iPhones can see and answer this Mac’s work.');
   expect(html).toContain('Connected · last sync');
   expect(html).toContain('38 MB in iCloud');

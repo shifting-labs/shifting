@@ -26,6 +26,8 @@ export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' |
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean;
   linkedPhones?: unknown; reachedPhones?: unknown; localNetworkDenied?: boolean; changed?: boolean;
+  /** Phones connected to this Mac's Remote server now. */
+  serverPhones?: unknown;
   /** Phones whose app is open, by their session marks in this Mac's inbox. */
   sessions?: number;
   /** The Remote server this Mac uses, as `@shifting/remote` reads it. */

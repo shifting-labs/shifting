@@ -156,6 +156,35 @@ struct AppStoreTests {
     #expect(store.tasks.first?.pullRequestNumber == 42)
   }
 
+  @Test func aMacsServerSaysItsAsleepOrBackBeforeItsStatusDoes() throws {
+    let suite = "ShiftingServerPresence.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = AppStore(defaults: defaults)
+    let mac = UUID()
+    let now = Date(timeIntervalSince1970: 2_000_000_000)
+    let published = Int64(now.timeIntervalSince1970 * 1000) - 3_600_000
+    let awake = try MacSnapshot(source: SourceRevision(epoch: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")), revision: 0), macID: mac,
+                                accountScope: String(repeating: "a", count: 64), macName: "Test Mac", publishedAt: published,
+                                expiresAt: published + 86_400_000, snapshot: SnapshotProjection(tasks: [], truncated: false))
+    store.replaceConnectedSnapshots([awake], now: now)
+    #expect(store.sleeping.isEmpty)
+    store.adoptServer(asleep: [mac: now], connected: [:])
+    #expect(store.sleeping == [mac: now])
+
+    // Back on its server, it's awake before its status says so, unless that status is the newer word.
+    let asleep = try MacSnapshot(source: awake.source, macID: mac, accountScope: awake.accountScope, macName: "Test Mac", publishedAt: published,
+                                 expiresAt: awake.expiresAt, snapshot: awake.snapshot, sleepingSince: published)
+    store.replaceConnectedSnapshots([asleep], now: now)
+    store.adoptServer(asleep: [:], connected: [mac: now])
+    #expect(store.sleeping.isEmpty)
+    store.adoptServer(asleep: [:], connected: [mac: Date(milliseconds: published - 1000)])
+    #expect(store.sleeping == [mac: Date(milliseconds: published)])
+    // Off the server, its status speaks.
+    store.adoptServer(asleep: [:], connected: [:])
+    #expect(store.sleeping == [mac: Date(milliseconds: published)])
+  }
+
   /// A pull request page merges in one pass over the kept rows: an arriving row replaces its old copy and comes last, a row the
   /// page lists twice keeps its last copy, and page 1 drops the repository's rows the Mac no longer lists. Merging row by row rebuilt
   /// every kept row's id for each arriving row, so a page cost the list's length squared; one as long as the store keeps now

@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.remote.server;
 
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Away;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Delivered;
@@ -21,6 +22,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Received;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Revoke;
@@ -221,6 +223,50 @@ class TestServerSocket
         String encoded = Base64.getEncoder().encodeToString(sealed);
         assertThat(database()).doesNotContain("words the server must never keep").doesNotContain(encoded);
         assertThat(output.getAll()).doesNotContain("words the server must never keep").doesNotContain(encoded);
+    }
+
+    @Test
+    void peersHearWhenADeviceConnectsGoesToSleepOrGoesAway()
+            throws Exception
+    {
+        long now = System.currentTimeMillis();
+        TestDevice mac = admin();
+        TestDevice phone = new TestDevice();
+        mac.send(mac.member(phone, now));
+        await(() -> devices.admitted(phone.id).isPresent());
+
+        // Welcomed, the phone hears its Mac is connected, and the Mac hears the phone is.
+        assertThat(phone.connect(port).greet(HOST).peers()).singleElement().satisfies(presence -> {
+            assertThat(presence.deviceId()).isEqualTo(mac.id);
+            assertThat(presence.state()).isEqualTo(Presence.State.CONNECTED);
+        });
+        Presence connected = mac.presence();
+        assertThat(connected.deviceId()).isEqualTo(phone.id);
+        assertThat(connected.state()).isEqualTo(Presence.State.CONNECTED);
+        assertThat(connected.since()).isBetween(now, clock.millis());
+
+        // On its way to sleep the Mac says so, and stays asleep once its connection closes.
+        mac.send(new Asleep());
+        Presence asleep = phone.presence();
+        assertThat(asleep.deviceId()).isEqualTo(mac.id);
+        assertThat(asleep.state()).isEqualTo(Presence.State.ASLEEP);
+        mac.close();
+        assertThat(phone.pollPresence(300)).isNull();
+
+        // Back, it hears the phone is there, and the phone hears it at once; closing without a word is away.
+        TestDevice back = mac.twin().connect(port);
+        assertThat(back.greet(HOST).peers()).singleElement().isEqualTo(connected);
+        assertThat(phone.presence().state()).isEqualTo(Presence.State.CONNECTED);
+        back.close();
+        Presence away = phone.presence();
+        assertThat(away.state()).isEqualTo(Presence.State.AWAY);
+
+        // A phone that comes later hears where its Mac went and since when; only a Mac goes to sleep.
+        phone.close();
+        TestDevice later = phone.twin().connect(port);
+        assertThat(later.greet(HOST).peers()).containsExactly(away);
+        later.send(new Asleep());
+        assertThat(later.closeCode()).isEqualTo(4400);
     }
 
     @Test

@@ -315,6 +315,8 @@ public struct HelperResponse: Encodable, Sendable {
   public var linkedPhones: [UUID]?
   /// Phones whose request or read this Mac verified since its last answer, by iCloud or the link.
   public var reachedPhones: [UUID]?
+  /// Phones connected to this Mac's Remote server now, with their sealing keys known.
+  public var serverPhones: [UUID]?
   /// macOS seems to keep Local Network off for Shifting, so phones reach this Mac only through iCloud.
   public var localNetworkDenied: Bool?
   /// A light check found phone work that the last turn didn't have.

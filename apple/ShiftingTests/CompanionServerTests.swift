@@ -97,7 +97,7 @@ private func eventually(_ condition: () -> Bool) async throws {
 
 @MainActor
 struct CompanionServerTests {
-  @Test func aRequestGoesThroughTheMacsServerAndFallsBackAtOnceWhenTheMacIsAway() async throws {
+  @Test func aRequestGoesThroughTheMacsServerAndFallsBackAtOnceWhenTheMacSleeps() async throws {
     let mac = DeviceIdentity()
     let phone = DeviceIdentity()
     let macSealing = P256.KeyAgreement.PrivateKey()
@@ -108,6 +108,8 @@ struct CompanionServerTests {
                                  phonePublicKey: phone.publicIdentity.publicKey, issuedAt: now - 1000, expiresAt: now + 86_400_000, revision: 1, status: .active)
     let servers = Servers()
     let companion = CompanionServer(socket: { _, _ in servers.make() })
+    var presence: [UUID: ServerFrame.Presence] = [:]
+    companion.onPresence = { presence = $0 }
     let address = ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, issuedAt: now, expiresAt: now + 86_400_000)
     companion.start([mac.id: address], grants: [grant], phone: phone, sealing: [phoneSealing])
     #expect(companion.connected == ["shifting.example.com": false])
@@ -115,8 +117,10 @@ struct CompanionServerTests {
     let server = servers.all[0]
     try server.deliver(.challenge(nonce: Data(repeating: 7, count: 32)))
     let note = try SealingKey(deviceID: mac.id, key: macSealing.publicKey.derRepresentation, issuedAt: now, expiresAt: now + 86_400_000).signed(by: mac)
-    try server.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note], admin: false))
+    let connected = ServerFrame.Presence(deviceID: mac.id, state: .connected, since: now)
+    try server.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note], peers: [connected], admin: false))
     try await eventually { companion.reachableMacs == [mac.id] && companion.connected == ["shifting.example.com": true] }
+    #expect(presence == [mac.id: connected])
 
     // The request goes sealed to the Mac, and its receipt comes back as the answer.
     let request = try phone.sign(payload: Data("{}".utf8), purpose: .remoteRequest)
@@ -141,7 +145,7 @@ struct CompanionServerTests {
     try server.deliver(.envelope(.init(id: id, from: mac.id, to: phone.id, expiresAt: Int64.max, wake: .none, sealed: sealed)))
     #expect(await waiting.value == receipt)
 
-    // The next one: the server says the Mac isn't connected, so the request is handed to iCloud at once, not after the wait.
+    // The next one: the server says the Mac went to sleep, so the request is handed to iCloud at once, not after the wait.
     let second = Task { await companion.exchange(.request(request), to: mac.id, answer: UUID(), timeout: .seconds(30)) }
     try await eventually { server.sent.filter {
       if case .envelope = $0 {
@@ -150,22 +154,16 @@ struct CompanionServerTests {
         false
       }
     }.count == 2 }
-    guard case let .envelope(sent) = server.sent.last(where: {
-      if case .envelope = $0 {
-        true
-      } else {
-        false
-      }
-    }) else { return }
     let started = ContinuousClock.now
-    try server.deliver(.away(id: sent.id))
+    let asleep = ServerFrame.Presence(deviceID: mac.id, state: .asleep, since: now + 1000)
+    try server.deliver(.presence(asleep))
     #expect(await second.value == nil)
     // Well short of the exchange's 30 seconds, with room for a hosted runner, which can be ten times slower.
-    #expect(ContinuousClock.now - started < .seconds(20) && companion.reachableMacs.isEmpty)
+    #expect(ContinuousClock.now - started < .seconds(20) && companion.reachableMacs.isEmpty && presence == [mac.id: asleep])
     // Until it's back, nothing goes that way.
     #expect(await companion.exchange(.request(request), to: mac.id, answer: UUID(), timeout: .seconds(30)) == nil)
 
     companion.stop()
-    #expect(companion.connected.isEmpty && companion.reachableMacs.isEmpty)
+    #expect(companion.connected.isEmpty && companion.reachableMacs.isEmpty && presence.isEmpty)
   }
 }
