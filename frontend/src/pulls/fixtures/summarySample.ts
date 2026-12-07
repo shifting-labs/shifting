@@ -23,6 +23,7 @@ const TODAY = '2026-11-29T14:32:00Z';
 export const SAMPLE_RULES: BriefRulesDto = {
   everywhere: 'Network calls that retry must rebuild their request body.\nEvery network call has a timeout.\nNew config has one source of truth.',
   repository: 'Uploads never report success before the checksum matches.\nA change to the public upload API comes with a docs change.',
+  builtIn: [],
 };
 
 export const NO_BRIEF: BriefDto = { artifactId: null, writingSince: null, failure: null, pages: [] };
@@ -180,7 +181,7 @@ export function summarySample(state: SummaryState): { review: AgentReviewDto | n
   return {
     review: state in reviews ? reviews[state] ?? null : withThread,
     brief: briefs[state] ?? current,
-    rules: state === 'norules' ? { everywhere: '', repository: '' } : SAMPLE_RULES,
+    rules: state === 'norules' ? { everywhere: '', repository: '', builtIn: [] } : SAMPLE_RULES,
     watched: state !== 'unwatched',
   };
 }

@@ -627,6 +627,7 @@ export function parseAgentSkills(value: unknown): AgentSkillDto[] {
     return {
       ...parseAgentSkillInput(source, path),
       id: text(source.id, `${path}.id`),
+      builtIn: flag(source.builtIn, `${path}.builtIn`),
     };
   });
 }

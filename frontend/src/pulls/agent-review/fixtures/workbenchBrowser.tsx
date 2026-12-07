@@ -73,7 +73,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         scopes.push(selection?.scope ?? 'ALL'); return { ...changes, commits: [] }; },
         startTaskAgentReview: async (workspaceId, taskId) => { starts.push(`${workspaceId}/${taskId}`); return review; },
         subscribeAgentReview: async () => () => {}, getAgentReview: async () => review,
-        getBrief: async () => ({ artifactId: null, writingSince: null, failure: null, pages: [] }), getBriefRules: async () => ({ everywhere: '', repository: '' }) });
+        getBrief: async () => ({ artifactId: null, writingSince: null, failure: null, pages: [] }), getBriefRules: async () => ({ everywhere: '', repository: '', builtIn: [] }) });
       flushSync(() => root.render(<div className="pull-detail__body pull-detail__review" style={{ flex: 1 }}>
         <TaskSummary task={task} options={{ workspaceId: task.workspaceId, onNavigateToChanges: () => {} }} repo="owner/repo" pull={null} /></div>));
       await settle();

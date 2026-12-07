@@ -1489,6 +1489,8 @@ export type AgentSkillInput = {
 
 export type AgentSkillDto = AgentSkillInput & {
   id: string;
+  /** Shifting's own instruction: its words are fixed, and it can be switched off but not removed. */
+  builtIn: boolean;
 };
 
 export type AgentRuleEvent = 'REVIEW_REQUESTED' | 'PULL_REQUEST_UPDATED' | 'ISSUE_ASSIGNED' | 'PULL_REQUEST_BEHIND' | 'PULL_REQUEST_MERGED' | 'PERMISSION_REQUESTED' | 'PULL_REQUEST_READY' | 'CHORE_WAITING';

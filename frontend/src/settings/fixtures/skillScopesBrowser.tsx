@@ -37,7 +37,7 @@ function installBridge(initial: AgentSkillDto[]) {
     addAgentSkill: async input => {
       const skill = parseAgentSkillInput(input);
       store.writes.push(skill);
-      store.skills = [...store.skills, { ...skill, id: `skill-${store.skills.length}` }];
+      store.skills = [...store.skills, { ...skill, id: `skill-${store.skills.length}`, builtIn: false }];
       return store.skills;
     },
   };
@@ -50,7 +50,7 @@ function Harness({ initial }: { initial: AgentSkillDto[] }) {
   const save = async (input: AgentSkillInput, id: string) => {
     const skill = parseAgentSkillInput(input);
     store.writes.push(skill);
-    store.skills = store.skills.map(existing => (existing.id === id ? { ...skill, id } : existing));
+    store.skills = store.skills.map(existing => (existing.id === id ? { ...skill, id, builtIn: existing.builtIn } : existing));
     setSkills(store.skills);
   };
   return (
@@ -112,6 +112,10 @@ function fixture(initial: AgentSkillDto[] = []) {
   };
 }
 
+/** An instruction Shifting ships, as the backend lists it. */
+const SHIPPED: AgentSkillDto = { id: 'builtin-done-means-tested', name: 'Done means tested', instructions: 'When you add or change behavior, add tests that show it works.',
+  enabled: true, scope: 'DEVELOPMENT', builtIn: true };
+
 export async function run(): Promise<{ name: string; error?: string }[]> {
   const results: { name: string; error?: string }[] = [];
   const check = async (name: string, test: (view: ReturnType<typeof fixture>) => Promise<void>, initial?: AgentSkillDto[]) => {
@@ -166,9 +170,24 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     await view.click('Remove rule');
     assert(view.dialog() === null && !view.rows().some(row => row.includes('Review preference')), 'Remove drops the instruction');
   }, [
-    { id: 'review', name: 'Review preference', instructions: 'Original instructions.', enabled: true, scope: 'REVIEW' },
-    { id: 'tests', name: 'Check the tests', instructions: 'Check the tests.', enabled: true, scope: 'GLOBAL' },
+    { id: 'review', name: 'Review preference', instructions: 'Original instructions.', enabled: true, scope: 'REVIEW', builtIn: false },
+    { id: 'tests', name: 'Check the tests', instructions: 'Check the tests.', enabled: true, scope: 'GLOBAL', builtIn: false },
   ]);
+
+  await check('shows a built-in instruction’s words without letting them change, and switches it off', async view => {
+    assert(view.rows()[0].startsWith('Done means testedBuilt inDevelopment tasks') && view.rows()[1].startsWith('My preference'),
+      `Built-in instructions come first, marked: ${view.rows().join(' | ')}`);
+    await view.click('View Done means tested');
+    const box = element<HTMLTextAreaElement>('textarea[aria-label="Instruction"]', view.dialog() ?? document.body, 'The instruction box is missing');
+    assert(box.readOnly && box.value === SHIPPED.instructions, 'The box shows its words and can’t change them');
+    assert(view.dialog()?.querySelector('[role="radiogroup"]') === null
+      && ![...view.dialog()?.querySelectorAll('button') ?? []].some(button => ['Remove rule', 'Save rule'].includes(button.textContent?.trim() ?? '')), 'Nothing in it saves or removes');
+    await view.click('Done');
+    assert(view.dialog() === null && store.writes.length === 0, 'Done closes it and saves nothing');
+    await view.click('Enable Done means tested');
+    assert(JSON.stringify(store.writes.at(-1)) === JSON.stringify({ name: SHIPPED.name, instructions: SHIPPED.instructions, enabled: false, scope: 'DEVELOPMENT' })
+      && !view.enabled('Done means tested'), 'Its switch turns it off with its words unchanged');
+  }, [SHIPPED, { id: 'mine', name: 'My preference', instructions: 'Keep it short.', enabled: true, scope: 'GLOBAL', builtIn: false }]);
 
   return results;
 }

@@ -2279,7 +2279,8 @@ function registerIpc(): void {
     backendJson(artifactsUrl(workspaceId, '/briefs'), jsonInit('POST', briefSubject(subject))).then(parseBrief));
   ipcMain.handle('briefs:rules', (_event, workspaceId: string) => backendJson(artifactsUrl(workspaceId, '/briefs/rules')).then(parseBriefRules));
   ipcMain.handle('briefs:save-rules', (_event, workspaceId: string, rules: BriefRulesDto) =>
-    backendJson(artifactsUrl(workspaceId, '/briefs/rules'), jsonInit('PUT', { everywhere: String(rules.everywhere), repository: String(rules.repository) })).then(parseBriefRules));
+    backendJson(artifactsUrl(workspaceId, '/briefs/rules'), jsonInit('PUT', { everywhere: String(rules.everywhere), repository: String(rules.repository),
+      builtIn: rules.builtIn.map(rule => ({ id: String(rule.id), text: String(rule.text), on: rule.on === true })) })).then(parseBriefRules));
   const epicsUrl = (workspaceId: string, suffix = '') => workspaceUrl(workspaceId, `/epics${suffix}`);
   ipcMain.handle('work-items:mark-epic', (_event, workspaceId: string, itemId: string, isEpic: boolean) =>
     backendJson(epicsUrl(workspaceId, `/local/${encodeURIComponent(itemId)}`), jsonInit('PUT', { isEpic })).then((): void => undefined));

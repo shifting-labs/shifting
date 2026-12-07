@@ -53,11 +53,13 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.concurrent.ExecutorService;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -117,19 +119,21 @@ class TestBriefService
         when(reviews.findOpenReview("ws1", "owner/repo", 128)).thenReturn(Optional.empty());
         when(reviews.findCompletedPullRequestReview(12)).thenReturn(Optional.empty());
         when(artifacts.brief("ws1", PULL)).thenReturn(Optional.empty());
+        // Most cases judge by the user's own rules alone; the first one keeps Shifting's built-in rules on.
+        rules.save("ws1", new BriefRules.Rules("", "", switched(false)));
     }
 
     @Test
     void writesThePageFromThePullRequestAndKeepsItsVerdict()
     {
-        rules.save("ws1", new BriefRules.Rules("No copied code", ""));
+        rules.save("ws1", new BriefRules.Rules("No copied code", "", switched(true)));
         when(textOnly.answer(any(AgentModelSetting.class), anyString(), eq(BriefService.INSTRUCTIONS), anyString(), any(), eq(KEY))).thenReturn("```html\n" + PAGE + "\n```");
 
         BriefView view = briefs.write("ws1", PULL);
 
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
         verify(textOnly).answer(any(AgentModelSetting.class), prompt.capture(), eq(BriefService.INSTRUCTIONS), anyString(), any(), eq(KEY));
-        assertThat(prompt.getValue()).contains("Pull request owner/repo#128", "1. No copied code", "--- src/upload/Uploader.java");
+        assertThat(prompt.getValue()).contains("Pull request owner/repo#128", "1. All CI checks pass", "7. No copied code", "--- src/upload/Uploader.java");
         verify(artifacts).saveBrief("ws1", "Uploads retry three times", PAGE, HEAD, pullRequest(Optional.of(ArtifactBrief.Verdict.NOT_GOOD)));
         assertThat(view.writingSince()).isEmpty();
         assertThat(view.failure()).isEmpty();
@@ -174,7 +178,7 @@ class TestBriefService
     @Test
     void asksOnceMoreWhenThePageBreaksARuleThenSaysWhyNoPageWasKept()
     {
-        rules.save("ws1", new BriefRules.Rules("No copied code", ""));
+        rules.save("ws1", new BriefRules.Rules("No copied code", "", ImmutableList.of()));
         String unjudged = PAGE.replace("<meta name=\"verdict\" content=\"not-good\">", "");
         when(textOnly.answer(any(AgentModelSetting.class), anyString(), eq(BriefService.INSTRUCTIONS), anyString(), any(), eq(KEY))).thenReturn(unjudged, PAGE);
 
@@ -317,5 +321,11 @@ class TestBriefService
         assertThat(BriefService.verdict("<META content=x NAME='verdict' CONTENT='Not-Good' />")).contains(ArtifactBrief.Verdict.NOT_GOOD);
         assertThat(BriefService.verdict("<meta name=\"verdict\" content=\"goodish\">")).isEmpty();
         assertThat(BriefService.verdict("<p>good</p>")).isEmpty();
+    }
+
+    /** Every built-in rule, switched on or off. */
+    private List<BriefRules.BuiltIn> switched(boolean on)
+    {
+        return rules.read("ws1").builtIn().stream().map(rule -> new BriefRules.BuiltIn(rule.id(), rule.text(), on)).collect(toImmutableList());
     }
 }

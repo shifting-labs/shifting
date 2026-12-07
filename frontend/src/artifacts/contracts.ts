@@ -51,7 +51,9 @@ export type BriefSubject = { taskId?: string; pull?: { repo: string; number: num
 export type BriefDto = { artifactId: string | null; writingSince: string | null; failure: string | null; pages: BriefPageDto[] };
 
 /** The user's rules for what makes work not good, one a line: for every repository, and for this one alone. */
-export type BriefRulesDto = { everywhere: string; repository: string };
+/** A rule Shifting ships for every repository: its words are fixed, and it can only be switched off. */
+export type BuiltInRuleDto = { id: string; text: string; on: boolean };
+export type BriefRulesDto = { everywhere: string; repository: string; builtIn: BuiltInRuleDto[] };
 
 /** Which page version to show. */
 export type ArtifactTarget = { workspaceId: string; artifactId: string; pageId: string };
@@ -154,7 +156,14 @@ export function parseBrief(value: unknown): BriefDto {
 
 export function parseBriefRules(value: unknown): BriefRulesDto {
   const rules = object(value, 'brief rules');
-  return { everywhere: text(rules.everywhere, 'rules for every repository'), repository: text(rules.repository, 'rules for this repository') };
+  return {
+    everywhere: text(rules.everywhere, 'rules for every repository'),
+    repository: text(rules.repository, 'rules for this repository'),
+    builtIn: list(rules.builtIn, 'built-in rules').map((entry, index) => {
+      const rule = object(entry, `built-in rule ${index}`);
+      return { id: text(rule.id, 'built-in rule id'), text: text(rule.text, 'built-in rule'), on: flag(rule.on, 'built-in rule switch') };
+    }),
+  };
 }
 
 export function parseArtifactPage(value: unknown): string {

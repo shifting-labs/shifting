@@ -20,8 +20,8 @@ testBrowserScenarios([
     fixture: { prefix: 'shifting-settings-saves-', entry: 'src/settings/fixtures/settingsSavesBrowser.tsx', global: 'SettingsSavesTests' },
   },
   {
-    name: 'adds and edits instructions on the Rules page through the Settings controls in Chromium',
-    expected: 2, timeout: 30_000,
+    name: 'adds and edits instructions, and shows and switches built-in ones, on the Rules page through the Settings controls in Chromium',
+    expected: 3, timeout: 30_000,
     fixture: {
       prefix: 'shifting-skill-scopes-',
       entry: 'src/settings/fixtures/skillScopesBrowser.tsx',

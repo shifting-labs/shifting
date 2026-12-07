@@ -14,7 +14,7 @@
 import { expect, it } from 'vitest';
 import { deadline, runBrowserFixture } from '../fixtures/browserFixture';
 
-it('picks two suggestions, adds a rule of its own with Enter, takes one out, and saves the rest as rules of their own', async () => {
+it('switches a built-in rule off, picks two suggestions, adds a rule of its own with Enter, takes one out, and saves the rest as rules of their own', async () => {
   // With a folder, each dark 2x frame is written there, plus holds.json with each frame's hold.
   const frames = process.env.SHIFTING_RULES_MOVIE_FRAMES;
   const results = await runBrowserFixture<[string, number][]>({
@@ -41,5 +41,5 @@ it('picks two suggestions, adds a rule of its own with Enter, takes one out, and
       if (frames) writeFileSync(join(frames, 'holds.json'), JSON.stringify(results));
     `,
   });
-  expect(results).toHaveLength(9);
+  expect(results).toHaveLength(10);
 }, deadline(40_000));

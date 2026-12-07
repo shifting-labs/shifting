@@ -56,7 +56,7 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
   const bridge = {
     findTaskAgentReview: async () => null,
     getBrief: async (_workspaceId, subject) => { briefs.push(subject); return { artifactId: null, writingSince: null, failure: null, pages: [] }; },
-    getBriefRules: async () => ({ everywhere: '', repository: '' }),
+    getBriefRules: async () => ({ everywhere: '', repository: '', builtIn: [] }),
     listLocalReviewComments: async () => [],
     getAgentTask: async () => task,
     readWorktreeChanges: async (host, request) => {

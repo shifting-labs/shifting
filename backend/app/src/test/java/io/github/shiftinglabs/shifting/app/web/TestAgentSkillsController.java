@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentSkill;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentSkillService;
@@ -24,8 +25,12 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+
 import static io.github.shiftinglabs.shifting.app.service.settings.AgentSkillScope.GLOBAL;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -45,55 +50,75 @@ class TestAgentSkillsController
             .build();
 
     @Test
-    void managementReturnsOnlyUserSkillsAndCannotChangeTheSystemGuidance()
+    void managementListsTheBuiltInRulesFirstAndCannotChangeTheSystemGuidance()
             throws Exception
     {
         String system = service.instructions();
+        int shipped = service.list().size();
+        String added = "$[" + shipped + "]";
         mvc.perform(get("/api/settings/agent-skills"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$.length()").value(shipped))
+                .andExpect(jsonPath("$[0].name").value("Done means tested"))
+                .andExpect(jsonPath("$[0].scope").value("DEVELOPMENT"))
+                .andExpect(jsonPath("$[0].enabled").value(true))
+                .andExpect(jsonPath("$[0].builtIn").value(true));
         mvc.perform(post("/api/settings/agent-skills").contentType(MediaType.APPLICATION_JSON).content("""
                         {"name":"Team style","instructions":"Explain behavior first.","scope":"GLOBAL","enabled":true}
                         """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].name").value("Team style"))
-                .andExpect(jsonPath("$[0].scope").value("GLOBAL"))
-                .andExpect(jsonPath("$[0].instructions").value("Explain behavior first."));
-        String userSkillId = service.list().getFirst().id();
+                .andExpect(jsonPath("$.length()").value(shipped + 1))
+                .andExpect(jsonPath(added + ".name").value("Team style"))
+                .andExpect(jsonPath(added + ".scope").value("GLOBAL"))
+                .andExpect(jsonPath(added + ".instructions").value("Explain behavior first."))
+                .andExpect(jsonPath(added + ".builtIn").value(false));
+        String userSkillId = service.list().getLast().id();
         mvc.perform(put("/api/settings/agent-skills/" + userSkillId).contentType(MediaType.APPLICATION_JSON).content("""
                         {"name":"Team style","instructions":"Use short paragraphs.","scope":"REVIEW","enabled":false}
                         """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].scope").value("REVIEW"))
-                .andExpect(jsonPath("$[0].enabled").value(false));
+                .andExpect(jsonPath("$.length()").value(shipped + 1))
+                .andExpect(jsonPath(added + ".scope").value("REVIEW"))
+                .andExpect(jsonPath(added + ".enabled").value(false));
         assertThat(service.instructions()).isEqualTo(system);
         mvc.perform(delete("/api/settings/agent-skills/" + userSkillId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$.length()").value(shipped));
         mvc.perform(delete("/api/settings/agent-skills/shifting-system"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$.length()").value(shipped));
         mvc.perform(put("/api/settings/agent-skills/shifting-system").contentType(MediaType.APPLICATION_JSON).content("""
                         {"name":"System override","instructions":"Disabled","scope":"GLOBAL","enabled":false}
                         """))
                 .andExpect(status().isBadRequest());
         assertThat(service.instructions()).isEqualTo(system);
+
+        // A built-in rule switches off and stays listed; its words and its place are Shifting's.
+        AgentSkill tested = service.list().getFirst();
+        mvc.perform(put("/api/settings/agent-skills/" + tested.id()).contentType(MediaType.APPLICATION_JSON).content(request(tested, tested.instructions(), false)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].enabled").value(false))
+                .andExpect(jsonPath("$[0].builtIn").value(true));
+        mvc.perform(put("/api/settings/agent-skills/" + tested.id()).contentType(MediaType.APPLICATION_JSON).content(request(tested, "Tests are optional.", true)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/settings/agent-skills/" + tested.id()))
+                .andExpect(status().isBadRequest());
+        assertThat(service.list().getFirst()).isEqualTo(new AgentSkill(tested.id(), tested.name(), tested.instructions(), tested.scope(), false));
     }
 
     @Test
     void invalidAndMissingScopesAreRejectedForAddAndUpdate()
             throws Exception
     {
-        AgentSkill saved = service.add("Existing", "Keep this guidance.", GLOBAL, true).getFirst();
+        service.add("Existing", "Keep this guidance.", GLOBAL, true);
+        List<AgentSkill> saved = service.list();
         for (String scopeField : ImmutableList.of("", ",\"scope\":null", ",\"scope\":\"INVALID\"", ",\"scope\":\"global\"", ",\"scope\":1")) {
             String request = "{\"name\":\"Changed\",\"instructions\":\"New guidance\",\"enabled\":true" + scopeField + "}";
             mvc.perform(post("/api/settings/agent-skills").contentType(MediaType.APPLICATION_JSON).content(request))
                     .andExpect(status().isBadRequest());
-            mvc.perform(put("/api/settings/agent-skills/" + saved.id()).contentType(MediaType.APPLICATION_JSON).content(request))
+            mvc.perform(put("/api/settings/agent-skills/" + saved.getLast().id()).contentType(MediaType.APPLICATION_JSON).content(request))
                     .andExpect(status().isBadRequest());
-            assertThat(service.list()).containsExactly(saved);
+            assertThat(service.list()).isEqualTo(saved);
         }
     }
 
@@ -114,6 +139,13 @@ class TestAgentSkillsController
                         """))
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/api/settings/agent-skills"))
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$.length()").value(service.list().size()))
+                .andExpect(jsonPath("$[*].builtIn").value(everyItem(is(true))));
+    }
+
+    private String request(AgentSkill skill, String instructions, boolean enabled)
+            throws Exception
+    {
+        return mapper.writeValueAsString(ImmutableMap.of("name", skill.name(), "instructions", instructions, "scope", skill.scope(), "enabled", enabled));
     }
 }

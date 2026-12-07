@@ -52,12 +52,13 @@ const capabilities = {
 };
 
 describe('agent skills bridge contract', () => {
-  const skill: AgentSkillDto = { id: 'release-notes', name: 'Release notes', instructions: 'Use our release note format.', enabled: true, scope: 'GLOBAL' };
+  const skill: AgentSkillDto = { id: 'release-notes', name: 'Release notes', instructions: 'Use our release note format.', enabled: true, scope: 'GLOBAL', builtIn: false };
 
   it('preserves instructions while dropping backend-only fields', () => {
     expect(parseAgentSkills([{ ...skill, internalPath: '/private/skills' }])).toEqual([skill]);
     expect(parseAgentSkillInput(skill)).toEqual({ name: skill.name, instructions: skill.instructions, enabled: true, scope: 'GLOBAL' });
     expect(parseAgentSkills([])).toEqual([]);
+    expect(() => parseAgentSkills([{ ...skill, builtIn: undefined }])).toThrow();
   });
 
   it.each(['GLOBAL', 'DEVELOPMENT', 'REVIEW'])('preserves the %s scope in both directions', scope => {

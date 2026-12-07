@@ -16,10 +16,14 @@ import { parseBriefRules, parseBrief } from '../artifacts/contracts';
 import { ruleCount } from './PullBrief';
 
 describe('a pull request brief', () => {
-  it('counts each rule once across both lists', () => {
+  it('counts each rule once across both lists and the built-in rules that are on', () => {
+    const checks = { id: 'builtin-checks-pass', text: 'All CI checks pass', on: true };
     expect(ruleCount(null)).toBe(0);
-    expect(ruleCount({ everywhere: '', repository: ' \n' })).toBe(0);
-    expect(ruleCount({ everywhere: 'No copied code\n\n  No new behaviour without a test ', repository: 'No copied code\nChanges under storage/ need a maintainer' })).toBe(3);
+    expect(ruleCount({ everywhere: '', repository: ' \n', builtIn: [] })).toBe(0);
+    expect(ruleCount({ everywhere: 'No copied code\n\n  No new behaviour without a test ', repository: 'No copied code\nChanges under storage/ need a maintainer', builtIn: [] }))
+      .toBe(3);
+    expect(ruleCount({ everywhere: 'All CI checks pass', repository: '', builtIn: [checks, { id: 'builtin-no-secrets', text: 'No secrets', on: false }] })).toBe(1);
+    expect(ruleCount({ everywhere: 'No copied code', repository: '', builtIn: [checks] })).toBe(2);
   });
 
   it('reads a brief before and after its first page', () => {
@@ -32,6 +36,8 @@ describe('a pull request brief', () => {
         { id: 'v2', key: 'p1', version: 2, title: 'Uploads retry', commit: 'abc1234', writtenAt: '2026-11-29T10:00:00Z', turnId: null, verdict: null }],
     });
     expect(() => parseBrief({ artifactId: 'a1', writingSince: null, failure: null, versions: [{ page, verdict: 'MAYBE' }] })).toThrow('Malformed brief verdict');
-    expect(parseBriefRules({ everywhere: 'No copied code', repository: '' })).toEqual({ everywhere: 'No copied code', repository: '' });
+    const builtIn = [{ id: 'builtin-checks-pass', text: 'All CI checks pass', on: false }];
+    expect(parseBriefRules({ everywhere: 'No copied code', repository: '', builtIn })).toEqual({ everywhere: 'No copied code', repository: '', builtIn });
+    expect(() => parseBriefRules({ everywhere: '', repository: '', builtIn: [{ id: 'builtin-checks-pass', text: 'All CI checks pass' }] })).toThrow();
   });
 });

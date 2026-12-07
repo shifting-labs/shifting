@@ -42,7 +42,7 @@ import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 
-/** Combines private Shifting system guidance with the user's app-wide skill collection for each agent turn. */
+/** Combines private Shifting system guidance with the user's app-wide skill collection, Shifting's built-in instructions first, for each agent turn. */
 @Service
 public class AgentSkillService
 {
@@ -77,9 +77,16 @@ public class AgentSkillService
         this.reviews = requireNonNull(reviews, "reviews is null");
     }
 
+    /** Shifting's built-in instructions first, then the user's own. */
     public synchronized List<AgentSkill> list()
     {
-        return store.get(SETTINGS_KEY).map(this::decode).orElse(ImmutableList.of());
+        return BuiltInSkills.current(store.get(SETTINGS_KEY).map(this::decode).orElse(ImmutableList.of()));
+    }
+
+    /** Whether Shifting ships the instruction, so its words are fixed and it can be switched off but not removed. */
+    public static boolean builtIn(String id)
+    {
+        return BuiltInSkills.is(id);
     }
 
     public synchronized List<AgentSkill> add(String name, String instructions, AgentSkillScope scope, boolean enabled)
@@ -92,13 +99,14 @@ public class AgentSkillService
     {
         List<AgentSkill> current = list();
         checkArgument(current.stream().anyMatch(skill -> skill.id().equals(id)), "Unknown agent skill: %s", id);
-        return save(current.stream()
-                .map(skill -> skill.id().equals(id) ? new AgentSkill(id, name, instructions, scope, enabled) : skill)
-                .collect(toImmutableList()));
+        AgentSkill changed = new AgentSkill(id, name, instructions, scope, enabled);
+        checkArgument(!BuiltInSkills.is(id) || BuiltInSkills.unchanged(changed), "A built-in rule’s words are Shifting’s; switch it off and add your own instead");
+        return save(current.stream().map(skill -> skill.id().equals(id) ? changed : skill).collect(toImmutableList()));
     }
 
     public synchronized List<AgentSkill> remove(String id)
     {
+        checkArgument(!BuiltInSkills.is(id), "A built-in rule can be switched off, not removed");
         return save(list().stream().filter(skill -> !skill.id().equals(id)).collect(toImmutableList()));
     }
 
@@ -168,10 +176,12 @@ public class AgentSkillService
     private static void validateCollection(List<AgentSkill> skills)
     {
         requireNonNull(skills, "skills is null");
-        checkArgument(skills.size() <= 50, "At most 50 agent skills can be saved");
         checkArgument(skills.stream().map(AgentSkill::id).distinct().count() == skills.size(), "Agent skill ids must be unique");
+        // The limits are the user's room; Shifting's few built-in instructions, like its system guidance, sit outside them.
+        List<AgentSkill> own = skills.stream().filter(skill -> !BuiltInSkills.is(skill.id())).collect(toImmutableList());
+        checkArgument(own.size() <= 50, "At most 50 agent skills can be saved");
         // Claude receives this text in argv; bound encoded bytes as well as individual text fields.
-        checkArgument(skills.stream().mapToInt(skill -> skill.instructions().getBytes(UTF_8).length).sum() <= 100_000, "Combined instructions must be at most 100000 UTF-8 bytes");
+        checkArgument(own.stream().mapToInt(skill -> skill.instructions().getBytes(UTF_8).length).sum() <= 100_000, "Combined instructions must be at most 100000 UTF-8 bytes");
     }
 
     private static String loadInstructions(String name)

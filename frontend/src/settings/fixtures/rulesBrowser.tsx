@@ -82,16 +82,20 @@ const PERMISSIONS: AssistantPermissionsDto = {
 const DECISIONS: AssistantDecisionRecordDto[] = [{ kind: 'PUSH', level: 'ACT', cap: 'ACT', compared: 4, agreed: 4, acted: 2, wrong: 0, ready: false }];
 
 const WORKSPACES = [{ id: 'ws-1', repo: 'acme/warehouse' }, { id: 'ws-2', repo: 'acme/api' }];
+// Two of the pull request rules Shifting ships, as the backend lists them.
+const SHIPPED_RULES = [{ id: 'builtin-checks-pass', text: 'All CI checks pass' }, { id: 'builtin-threads-resolved', text: 'No review thread is left open' }];
 
 /**
  * The backend behind the page, so a scenario sees each save it sends: the Assistant's switches behind the built-in rows, the rule files
  * the Add a rule form writes, and the brief's list for every repository beside each repository's own.
  */
-const backend = { permissions: PERMISSIONS, saved: [] as AssistantPermissionsDto[], added: [] as string[], everywhere: '', repository: {} as Record<string, string> };
+const backend = { permissions: PERMISSIONS, saved: [] as AssistantPermissionsDto[], added: [] as string[], everywhere: '', repository: {} as Record<string, string>,
+  off: [] as string[] };
 
 function installBridge() {
-  Object.assign(backend, { permissions: PERMISSIONS, saved: [], added: [], everywhere: 'All CI checks pass', repository: { 'ws-2': 'Under 500 changed lines' } });
-  const rules = (id: string): BriefRulesDto => ({ everywhere: backend.everywhere, repository: backend.repository[id] ?? '' });
+  Object.assign(backend, { permissions: PERMISSIONS, saved: [], added: [], everywhere: 'At least one approval', repository: { 'ws-2': 'Under 500 changed lines' }, off: [] });
+  const rules = (id: string): BriefRulesDto => ({ everywhere: backend.everywhere, repository: backend.repository[id] ?? '',
+    builtIn: SHIPPED_RULES.map(rule => ({ ...rule, on: !backend.off.includes(rule.id) })) });
   const bridge: Partial<Bridge> = {
     getAssistantPermissions: async () => backend.permissions,
     saveAssistantPermissions: async next => { backend.saved.push(next); backend.permissions = next; return next; },
@@ -99,7 +103,13 @@ function installBridge() {
     moveAssistantDecision: async () => DECISIONS,
     addAgentRule: async text => { read(text); backend.added.push(text); return []; },
     getBriefRules: async id => rules(id),
-    saveBriefRules: async (id, next) => { backend.everywhere = next.everywhere; backend.repository[id] = next.repository; return rules(id); },
+    saveBriefRules: async (id, next) => {
+      backend.everywhere = next.everywhere;
+      backend.repository[id] = next.repository;
+      // Like the backend, a built-in rule the request does not name keeps its switch.
+      for (const rule of next.builtIn) backend.off = [...backend.off.filter(each => each !== rule.id), ...rule.on ? [] : [rule.id]];
+      return rules(id);
+    },
   };
   Object.defineProperty(window, 'bridge', { value: bridge, configurable: true, writable: true });
 }
@@ -412,39 +422,52 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(view.rows().length === 1 && view.level('Prepare backports of merged fixes level') === 'Watch', `The rule is listed at Watch: ${view.rows().join(' | ')}`);
   });
 
-  await check('adds pull request rules for one repository, and edits and removes rules on the page', async view => {
+  await check('switches a built-in pull request rule off, adds rules for one repository, and edits and removes rules on the page', async view => {
     await settle();
-    assert(JSON.stringify(view.standards()) === JSON.stringify(['All CI checks passEvery repositoryEdit', 'Under 500 changed linesacme/api onlyEdit']),
-      `Rules for every repository come first, then each repository's: ${JSON.stringify(view.standards())}`);
+    assert(JSON.stringify(view.standards()) === JSON.stringify(['All CI checks passBuilt inEvery repository', 'No review thread is left openBuilt inEvery repository',
+      'At least one approvalEvery repositoryEdit', 'Under 500 changed linesacme/api onlyEdit']),
+    `Shifting's rules come first, then the user's for every repository, then each repository's: ${JSON.stringify(view.standards())}`);
+    const section = element<HTMLElement>('section[aria-label="What makes a pull request good"]', document.body);
+    assert(!view.standards()[0].includes('Edit') && section.querySelector('[aria-label="Edit All CI checks pass"]') === null, 'A built-in rule’s words can’t be edited');
+    await view.click('Enable No review thread is left open');
+    assert(JSON.stringify(backend.off) === JSON.stringify(['builtin-threads-resolved']) && backend.everywhere === 'At least one approval'
+      && section.querySelector('[aria-label="Enable No review thread is left open"]')?.getAttribute('aria-checked') === 'false', 'Its switch turns it off and keeps every list');
+
     await view.clickIn('What makes a pull request good', 'Add a rule');
     assert(view.dialog()?.querySelector('[role="radio"][aria-checked="true"]')?.textContent === 'A pull request is good if…', 'The section adds its own kind');
     const chip = (label: string) => [...view.dialog()?.querySelectorAll<HTMLButtonElement>('.setw-chip') ?? []].find(each => each.textContent === label);
-    assert(chip('All CI checks pass')?.disabled === true, 'A suggestion already counted for every repository shows as added');
+    assert(chip('All CI checks pass') === undefined, 'A built-in rule is not offered again');
+    assert(chip('At least one approval')?.disabled === true, 'A suggestion already counted for every repository shows as added');
+    assert(view.dialog()?.textContent?.includes('2 rules count for every repository now') === true, 'The count takes in the built-in rules that are on');
     await view.choose('Applies to', 'ws-1');
-    assert(chip('All CI checks pass')?.disabled === false, 'For one repository alone it can be added');
-    await view.click('All CI checks pass');
+    assert(chip('At least one approval')?.disabled === false, 'For one repository alone it can be added');
     await view.click('At least one approval');
-    await view.click('All CI checks pass');
+    await view.click('Under 500 changed lines');
+    await view.click('At least one approval');
     await view.fill('Rule', 'Changes under storage/ need a maintainer');
     view.field('Rule').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await settle();
     const items = () => [...view.dialog()?.querySelectorAll('[aria-label="Rules to add"] [role="listitem"]') ?? []].map(item => item.textContent);
-    assert(JSON.stringify(items()) === JSON.stringify(['At least one approval', 'Changes under storage/ need a maintainer']) && view.field('Rule').value === ''
-      && chip('At least one approval')?.getAttribute('aria-pressed') === 'true' && chip('All CI checks pass')?.getAttribute('aria-pressed') === 'false',
+    assert(JSON.stringify(items()) === JSON.stringify(['Under 500 changed lines', 'Changes under storage/ need a maintainer']) && view.field('Rule').value === ''
+      && chip('Under 500 changed lines')?.getAttribute('aria-pressed') === 'true' && chip('At least one approval')?.getAttribute('aria-pressed') === 'false',
       `Suggestions are picked and dropped, and Enter lists a rule of your own, each as its own item: ${JSON.stringify(items())}`);
-    await view.click('Remove At least one approval');
+    await view.click('Remove Under 500 changed lines');
     await view.fill('Rule', 'Every new endpoint has a test');
     await view.click('Save 2 rules');
     assert(view.dialog() === null && backend.repository['ws-1'] === 'Changes under storage/ need a maintainer\nEvery new endpoint has a test'
-      && backend.everywhere === 'All CI checks pass', 'One save adds every listed rule and the one still typed, to that repository’s list only');
+      && backend.everywhere === 'At least one approval' && JSON.stringify(backend.off) === JSON.stringify(['builtin-threads-resolved']),
+    'One save adds every listed rule and the one still typed, to that repository’s list only, and leaves the switches');
     assert(view.standards().some(row => row.startsWith('Changes under storage/ need a maintaineracme/warehouse only')), `The page lists it: ${view.standards().join(' | ')}`);
     await view.click('Edit Under 500 changed lines');
     await view.fill('Rule', 'Under 400 changed lines');
     await view.click('Save rule');
     assert(backend.repository['ws-2'] === 'Under 400 changed lines' && view.standards().some(row => row.startsWith('Under 400 changed lines')), 'An edit replaces the rule');
-    await view.click('Edit All CI checks pass');
+    await view.click('Edit At least one approval');
     await view.click('Remove rule');
-    assert(view.dialog() === null && backend.everywhere.length === 0 && !view.standards().some(row => row.startsWith('All CI checks pass')), 'Remove drops it');
+    assert(view.dialog() === null && backend.everywhere.length === 0 && !view.standards().some(row => row.startsWith('At least one approval')), 'Remove drops it');
+    await view.click('Enable No review thread is left open');
+    assert(backend.off.length === 0 && section.querySelector('[aria-label="Enable No review thread is left open"]')?.getAttribute('aria-checked') === 'true',
+      'Switched back on, it counts again');
   });
 
   return results;

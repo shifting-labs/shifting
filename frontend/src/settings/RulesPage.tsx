@@ -15,7 +15,7 @@ import { Button } from '@shifting/ui/slate';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CircleSlash, Clock, Eye, Minus, Pencil, PencilLine, ShieldCheck } from 'lucide-react';
 import { plural, shortDate } from '@shifting/ui/displayText';
-import type { BriefRulesDto } from '../artifacts/contracts';
+import type { BriefRulesDto, BuiltInRuleDto } from '../artifacts/contracts';
 import { errorMessage } from '../errorMessage';
 import AddRuleDialog, { changeStandards, FOLLOWERS, instructionName, RULE_EVENTS, RULE_KINDS, ruleLines, type RuleKind, type RuleWorkspace } from '../rules/AddRuleDialog';
 import { useAsyncAction } from '../useAsyncAction';
@@ -266,13 +266,14 @@ export default function RulesPage({ rules, skills, workspaces, busy, error, onCh
         <div className="setw-section"><span className="setw-section-title">{RULE_KINDS.work.title}</span>
           <span className="setw-section-note">Agents and the Assistant follow these</span></div>
         <SettingsCard footer={<AddAction label="Add a rule" onClick={() => setAdding('work')} />}>
-          {skills.map(skill => <SettingsRow key={skill.id} title={skill.name} subtitle={FOLLOWERS[skill.scope].row}>
-            <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={`Edit ${skill.name}`} disabled={busy} onClick={() => setInstruction(skill)}>
-              <Pencil size={12} strokeWidth={2} /><span>Edit</span>
+          {skills.map(skill => <SettingsRow key={skill.id} title={skill.name} badge={skill.builtIn ? <Badge>Built in</Badge> : undefined}
+            subtitle={FOLLOWERS[skill.scope].row}>
+            <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={`${skill.builtIn ? 'View' : 'Edit'} ${skill.name}`} disabled={busy}
+              onClick={() => setInstruction(skill)}>
+              {skill.builtIn ? <Eye size={12} strokeWidth={2} /> : <Pencil size={12} strokeWidth={2} />}<span>{skill.builtIn ? 'View' : 'Edit'}</span>
             </Button>
             <Toggle on={skill.enabled} label={`Enable ${skill.name}`} disabled={busy} onChange={() => onSkillToggle(skill)} />
           </SettingsRow>)}
-          {skills.length === 0 && <div className="setw-row-empty">No instructions yet</div>}
         </SettingsCard>
         <div className="setw-footnote">Applies from the next turn · a running turn keeps its instructions</div>
       </section>
@@ -471,6 +472,7 @@ function Standards({ workspaces, read, busy }: { workspaces: RuleWorkspace[]; re
   const [problem, setProblem] = useState<string | null>(null);
   const [editing, setEditing] = useState<Standard | null>(null);
   const [changed, setChanged] = useState(0);
+  const { busy: switching, error: switchFailure, run } = useAsyncAction();
   useEffect(() => {
     let current = true;
     setProblem(null);
@@ -483,19 +485,28 @@ function Standards({ workspaces, read, busy }: { workspaces: RuleWorkspace[]; re
   if (problem !== null) return <div className="setw-error" role="alert">{problem}</div>;
   if (workspaces.length === 0) return <div className="setw-row-empty">Watch a repository to judge its pull requests</div>;
   if (lists === null) return <div className="setw-row-empty">Loading the rules…</div>;
-  // Every workspace reads the same list for every repository.
+  // Every workspace reads the same list for every repository, and the same built-in rules.
   const first = workspaces[0].id;
+  // The request names only this rule, so the lists and the other switches stay as saved now.
+  const flip = (rule: BuiltInRuleDto) => void run(async () => {
+    const saved = await window.bridge.getBriefRules(first);
+    await window.bridge.saveBriefRules(first, { ...saved, builtIn: [{ ...rule, on: !rule.on }] });
+    setChanged(count => count + 1);
+  });
   const standards: Standard[] = [
     ...ruleLines(lists[first]?.everywhere ?? '').map(text => ({ text, workspaceId: first, everywhere: true, scope: 'Every repository' })),
     ...workspaces.flatMap(each => ruleLines(lists[each.id]?.repository ?? '').map(text => ({ text, workspaceId: each.id, everywhere: false, scope: `${each.repo} only` }))),
   ];
   return <>
+    {switchFailure !== null && <div className="setw-error" role="alert">{switchFailure}</div>}
+    {(lists[first]?.builtIn ?? []).map(rule => <SettingsRow key={rule.id} title={rule.text} badge={<Badge>Built in</Badge>} subtitle="Every repository">
+      <Toggle on={rule.on} label={`Enable ${rule.text}`} disabled={busy || switching} onChange={() => flip(rule)} />
+    </SettingsRow>)}
     {standards.map(standard => <SettingsRow key={`${standard.everywhere ? '' : standard.workspaceId}:${standard.text}`} title={standard.text} subtitle={standard.scope}>
       <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={`Edit ${standard.text}`} disabled={busy} onClick={() => setEditing(standard)}>
         <Pencil size={12} strokeWidth={2} /><span>Edit</span>
       </Button>
     </SettingsRow>)}
-    {standards.length === 0 && <div className="setw-row-empty">No rules yet</div>}
     {editing !== null && <StandardDialog standard={editing} onClose={() => setEditing(null)}
       onChanged={() => { setEditing(null); setChanged(count => count + 1); }} />}
   </>;
@@ -530,6 +541,12 @@ function InstructionDialog({ skill, onSave, onCancel, onRemove }: {
   const ready = !busy && text.trim() !== '';
   // A name the user gave keeps; one taken from the instruction follows it.
   const name = skill.name === instructionName(skill.instructions) ? instructionName(text) : skill.name;
+  // A built-in instruction's words are Shifting's, so its box shows them and saves nothing.
+  if (skill.builtIn) return <Dialog title="Built-in rule" confirmLabel="Done" onConfirm={onCancel} onCancel={onCancel}>
+    <div className="setw-field-label">{skill.name}</div>
+    <textarea aria-label="Instruction" rows={5} value={skill.instructions} readOnly />
+    <div className="setw-dialog-hint">{FOLLOWERS[skill.scope].hint} while it’s on. To change its words, switch it off and add your own.</div>
+  </Dialog>;
   return <Dialog title="Edit rule" confirmLabel="Save rule" confirmDisabled={!ready} onCancel={() => { if (!busy) onCancel(); }}
     onConfirm={() => { if (ready) void run(() => onSave({ name, instructions: text.trim(), enabled: skill.enabled, scope })); }}
     destructive={<Button variant="destructive" type="button" className="setw-btn is-danger" disabled={busy} onClick={onRemove}>Remove rule</Button>}>

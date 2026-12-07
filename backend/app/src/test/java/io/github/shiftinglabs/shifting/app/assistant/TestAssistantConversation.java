@@ -662,7 +662,7 @@ class TestAssistantConversation
         store.add(kept);
         store.add(declined);
         store.add(alone);
-        standards.save("ws1", new BriefRules.Rules("All CI checks pass", ""));
+        standards.save("ws1", new BriefRules.Rules("All CI checks pass", "", ImmutableList.of()));
         Workspace watched = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
         when(workspaces.findById("ws1")).thenReturn(Optional.of(watched));
 
@@ -681,7 +681,8 @@ class TestAssistantConversation
                 .andExpect(status().isNoContent());
         assistant.standardsAnswered(C1, alone.id(), Optional.of(ImmutableList.of("Changes under storage/ need a maintainer")));
 
-        assertThat(standards.read("ws1")).isEqualTo(new BriefRules.Rules("All CI checks pass\nAt least one approval", "Changes under storage/ need a maintainer"));
+        assertThat(standards.read("ws1")).extracting(BriefRules.Rules::everywhere, BriefRules.Rules::repository)
+                .containsExactly("All CI checks pass\nAt least one approval", "Changes under storage/ need a maintainer");
         List<AssistantItem> receipts = store.items(C1).subList(3, 6);
         assertThat(receipts).extracting(AssistantItem::text).containsExactly("Saved pull request rules “All CI checks pass” and 1 more",
                 "Not saved · “Under 500 changed lines” and 1 more", "Saved pull request rule “Changes under storage/ need a maintainer”");

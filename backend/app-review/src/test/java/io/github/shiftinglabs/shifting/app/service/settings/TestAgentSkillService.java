@@ -31,8 +31,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy.AUTO;
 import static io.github.shiftinglabs.shifting.app.review.ReviewTestData.pullRequestReview;
@@ -50,11 +52,12 @@ class TestAgentSkillService
     private final ObjectMapper mapper = new ObjectMapper().registerModule(new Jdk8Module());
     private final AgentReviewStore reviews = mock(AgentReviewStore.class);
     private final AgentSkillService service = new AgentSkillService(store, mapper, reviews);
+    private final List<AgentSkill> shipped = BuiltInSkills.current(ImmutableList.of());
 
     @Test
     void systemGuidanceIsAlwaysAppliedButNeverStoredOrListedAsAUserSkill()
     {
-        assertThat(service.list()).isEmpty();
+        assertThat(service.list()).isEqualTo(shipped);
         assertThat(store.get("agent.skills")).isEmpty();
         String system = service.instructions();
         assertThat(system).contains("# Shifting agent behavior", "## Pull-request review", "internal\nimplementation details");
@@ -65,23 +68,23 @@ class TestAgentSkillService
         assertThat(system).doesNotContain("summary refinement", "- Purpose:", "- Each commit:", "Summary reports");
         assertThat(system).contains("They\n  may accompany other findings", "The title starts with `Question:` and has no severity")
                 .doesNotContain("when a review has no other finding");
-        assertThat(service.list()).isEmpty();
+        assertThat(service.list()).isEqualTo(shipped);
         assertThat(store.get("agent.skills")).isEmpty();
 
         service.remove("shifting-system");
         assertThatThrownBy(() -> service.update("shifting-system", "Disabled", "Replacement", GLOBAL, false)).isInstanceOf(IllegalArgumentException.class);
         AgentSkillService restarted = new AgentSkillService(store, mapper, reviews);
-        assertThat(restarted.list()).isEmpty();
+        assertThat(restarted.list()).isEqualTo(shipped);
         assertThat(restarted.instructions()).isEqualTo(system);
     }
 
     @Test
     void readingSavedSkillsDoesNotRewriteSettings()
     {
-        AgentSkill skill = service.add("My guidance", "Use the project terminology.", GLOBAL, true).getFirst();
+        AgentSkill skill = service.add("My guidance", "Use the project terminology.", GLOBAL, true).getLast();
         String saved = store.get("agent.skills").orElseThrow();
         AgentSkillService restarted = new AgentSkillService(store, mapper, reviews);
-        assertThat(restarted.list()).containsExactly(skill);
+        assertThat(restarted.list()).containsExactlyElementsOf(shippedThen(skill));
         assertThat(restarted.instructions()).contains("# Shifting agent behavior", "Use the project terminology.");
         assertThat(store.get("agent.skills")).contains(saved);
     }
@@ -104,13 +107,13 @@ class TestAgentSkillService
         String instructions = service.instructions(task);
         assertThat(instructions).contains("# Shifting agent behavior");
         if (development) {
-            assertThat(instructions).contains("# Shifting development rules");
+            assertThat(instructions).contains("# Shifting development rules", "## Done means tested (DEVELOPMENT)");
         }
         else {
             assertThat(instructions).isEqualTo(service.instructions());
         }
-        assertThat(service.instructions()).doesNotContain("# Shifting development rules");
-        assertThat(service.list()).isEmpty();
+        assertThat(service.instructions()).doesNotContain("# Shifting development rules", "Done means tested");
+        assertThat(service.list()).isEqualTo(shipped);
         assertThat(store.get("agent.skills")).isEmpty();
     }
 
@@ -119,8 +122,8 @@ class TestAgentSkillService
     {
         AgentTask task = task("codex", true, AUTO);
         String development = service.instructions(task);
-        AgentSkill custom = service.add("Team style", "Use the project terminology.", GLOBAL, true).getFirst();
-        assertThat(service.instructions(task)).containsSubsequence("# Shifting agent behavior", "# Shifting development rules", "## Team style");
+        AgentSkill custom = service.add("Team style", "Use the project terminology.", GLOBAL, true).getLast();
+        assertThat(service.instructions(task)).containsSubsequence("# Shifting agent behavior", "# Shifting development rules", "## Team style", "## Done means tested");
         assertThat(service.instructions()).contains("Use the project terminology.").doesNotContain("# Shifting development rules");
 
         service.update(custom.id(), custom.name(), custom.instructions(), GLOBAL, false);
@@ -131,14 +134,14 @@ class TestAgentSkillService
         AgentSkillService restarted = new AgentSkillService(store, mapper, reviews);
         assertThat(restarted.instructions(task)).isEqualTo(development);
         assertThat(restarted.instructions()).doesNotContain("# Shifting development rules");
-        assertThat(restarted.list()).isEmpty();
+        assertThat(restarted.list()).isEqualTo(shipped);
     }
 
     @Test
     void userEditsTogglesAndRemovalNeverDisableTheSystemGuidance()
     {
         String system = service.instructions();
-        AgentSkill custom = service.add("  Team style  ", "Use the project terminology.", GLOBAL, true).getFirst();
+        AgentSkill custom = service.add("  Team style  ", "Use the project terminology.", GLOBAL, true).getLast();
         AgentSkill other = service.add("Another preference", "Give useful examples.", GLOBAL, true).getLast();
         assertThat(custom.name()).isEqualTo("Team style");
         assertThat(service.instructions()).containsSubsequence("# Shifting agent behavior", "## Team style", "## Another preference");
@@ -153,7 +156,7 @@ class TestAgentSkillService
         service.remove(custom.id());
         service.remove(other.id());
         assertThat(new AgentSkillService(store, mapper, reviews).instructions()).isEqualTo(system);
-        assertThat(service.list()).isEmpty();
+        assertThat(service.list()).isEqualTo(shipped);
     }
 
     @Test
@@ -162,17 +165,17 @@ class TestAgentSkillService
         AgentTask development = task("codex", true, AUTO);
         AgentTask review = task("claude", false, AUTO);
         when(reviews.findReviewByTask(review.id().toString())).thenReturn(Optional.of(review(review)));
-        AgentSkill added = service.add("Task rules", "Original guidance.", DEVELOPMENT, true).getFirst();
+        AgentSkill added = service.add("Task rules", "Original guidance.", DEVELOPMENT, true).getLast();
         AgentSkillService restarted = new AgentSkillService(store, mapper, reviews);
-        assertThat(restarted.list()).containsExactly(added);
+        assertThat(restarted.list()).containsExactlyElementsOf(shippedThen(added));
         assertThat(restarted.instructions(development)).contains("Original guidance.");
         assertThat(restarted.instructions(review)).doesNotContain("Original guidance.");
         assertThat(restarted.instructions()).doesNotContain("Original guidance.");
 
-        AgentSkill moved = restarted.update(added.id(), "Review rules", "Revised guidance.", REVIEW, true).getFirst();
+        AgentSkill moved = restarted.update(added.id(), "Review rules", "Revised guidance.", REVIEW, true).getLast();
         assertThat(moved.id()).isEqualTo(added.id());
         assertThat(moved.scope()).isEqualTo(REVIEW);
-        assertThat(service.list()).containsExactly(moved);
+        assertThat(service.list()).containsExactlyElementsOf(shippedThen(moved));
         assertThat(service.instructions(development)).contains("scope: DEVELOPMENT", "out-of-scope", "moved to a different scope")
                 .doesNotContain("Original guidance.", "Revised guidance.");
         assertThat(service.instructions(review)).contains("scope: REVIEW", "Revised guidance.").doesNotContain("Original guidance.");
@@ -182,7 +185,7 @@ class TestAgentSkillService
         service.update(moved.id(), moved.name(), moved.instructions(), GLOBAL, true);
         assertThat(restarted.instructions()).contains("Revised guidance.");
         service.remove(moved.id());
-        assertThat(restarted.list()).isEmpty();
+        assertThat(restarted.list()).isEqualTo(shipped);
         assertThat(restarted.instructions(review)).contains("No user-added skills apply to this turn.").doesNotContain("Revised guidance.");
     }
 
@@ -210,8 +213,7 @@ class TestAgentSkillService
             assertThat(generic).contains("scope: GLOBAL").containsSubsequence("## Global first", "## Global second")
                     .doesNotContain("## Dev first", "## Dev second", "## Review first", "## Review second", "# Shifting development rules");
         }
-        assertThat(service.list()).extracting(AgentSkill::name)
-                .containsExactly("Dev first", "Review first", "Global first", "Dev second", "Global second", "Review second");
+        assertThat(own()).extracting(AgentSkill::name).containsExactly("Dev first", "Review first", "Global first", "Dev second", "Global second", "Review second");
     }
 
     @ParameterizedTest
@@ -273,16 +275,16 @@ class TestAgentSkillService
             service.add("Skill " + i, "x".repeat(20_000), GLOBAL, true);
         }
         assertThatThrownBy(() -> service.add("Too much", "x", GLOBAL, false)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("100000");
-        assertThat(service.list()).hasSize(5);
+        assertThat(own()).hasSize(5);
 
-        for (AgentSkill skill : service.list()) {
+        for (AgentSkill skill : own()) {
             service.remove(skill.id());
         }
         for (int i = 0; i < 50; i++) {
             service.add("Skill " + i, "x", GLOBAL, false);
         }
         assertThatThrownBy(() -> service.add("One too many", "x", GLOBAL, true)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("50");
-        assertThat(service.list()).hasSize(50);
+        assertThat(own()).hasSize(50);
     }
 
     @Test
@@ -298,7 +300,45 @@ class TestAgentSkillService
     {
         service.add("First", "字".repeat(20_000), GLOBAL, true);
         assertThatThrownBy(() -> service.add("Second", "字".repeat(20_000), GLOBAL, true)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("UTF-8 bytes");
-        assertThat(service.list()).hasSize(1);
+        assertThat(own()).hasSize(1);
+    }
+
+    @Test
+    void builtInRulesStartOnForDevelopmentTasksAndCanOnlyBeSwitchedOff()
+    {
+        AgentTask development = task("codex", true, AUTO);
+        assertThat(shipped).isNotEmpty().allMatch(skill -> AgentSkillService.builtIn(skill.id()) && skill.enabled() && skill.scope() == DEVELOPMENT);
+        assertThat(service.instructions(development)).contains("## Done means tested (DEVELOPMENT)", "update the test and say why", "don’t fix it on the side");
+        assertThat(service.instructions()).doesNotContain("Done means tested");
+        assertThat(service.userInstructions()).isEmpty();
+        assertThat(store.get("agent.skills")).isEmpty();
+
+        AgentSkill tested = shipped.getFirst();
+        assertThatThrownBy(() -> service.update(tested.id(), tested.name(), "Tests are optional.", DEVELOPMENT, true)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("switch it off and add your own");
+        assertThatThrownBy(() -> service.update(tested.id(), tested.name(), tested.instructions(), GLOBAL, true)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.remove(tested.id())).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("switched off, not removed");
+        assertThat(store.get("agent.skills")).isEmpty();
+
+        service.update(tested.id(), tested.name(), tested.instructions(), DEVELOPMENT, false);
+        AgentSkillService restarted = new AgentSkillService(store, mapper, reviews);
+        assertThat(restarted.list().getFirst().enabled()).isFalse();
+        assertThat(restarted.instructions(development)).doesNotContain("Done means tested").contains("## Stay on the task (DEVELOPMENT)");
+
+        // A later version's words replace the saved ones, and the switch stays where the user left it.
+        store.put("agent.skills", store.get("agent.skills").orElseThrow().replace(tested.instructions(), "Older words."));
+        assertThat(restarted.list().getFirst()).isEqualTo(new AgentSkill(tested.id(), tested.name(), tested.instructions(), DEVELOPMENT, false));
+    }
+
+    /** The user's own instructions, without Shifting's built-in ones. */
+    private List<AgentSkill> own()
+    {
+        return service.list().stream().filter(skill -> !AgentSkillService.builtIn(skill.id())).collect(toImmutableList());
+    }
+
+    private List<AgentSkill> shippedThen(AgentSkill... own)
+    {
+        return ImmutableList.<AgentSkill>builder().addAll(shipped).add(own).build();
     }
 
     private static AgentTask task(String lane, boolean interactive, AgentPermissionPolicy permission)

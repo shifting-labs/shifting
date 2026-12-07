@@ -965,8 +965,9 @@ sandbox as any page. The conversation names the task, the pull request, or
 both: a save keeps what it already names, so the brief a task wrote stays the
 work's brief once the task opens a pull request, found from either. A task's
 page is saved with its working copy's head, so edits not yet committed do not
-show it as behind. The rules are the user's words, one a line, in app settings:
-one list for every repository and one for each. With rules, the page states its
+show it as behind. The rules are the built-in ones that are on, then the user's
+words, one a line, in app settings: one list for every repository and one for
+each. With rules, the page states its
 verdict where the app can read it, and a rule the facts cannot settle does not
 fail. What is being written and why a write failed are held in memory only.
 
@@ -1452,6 +1453,13 @@ They do not count toward the 50-rule limit and cannot be edited or removed, only
 paused. The Assistant's own built-in rules are switches in its settings beside
 Decide for me: Today's picks, Read what people ask and Quiet finishes, each read
 as on when saved settings predate it.
+
+Built-in instructions and a brief's built-in rules are the app's words as well,
+each on until the user switches it off, and neither can be edited or removed.
+The instructions are development skills under fixed ids in the skills setting,
+outside the user's skill and size limits; a read puts each at its shipped words
+and keeps its switch. For the brief's rules, app settings keep only which are
+off, and a save changes only the switches it names.
 
 Rule-triggered merges refresh the PR and validate the owned current head,
 approval, checks, permissions, and rule scope before calling the existing merge

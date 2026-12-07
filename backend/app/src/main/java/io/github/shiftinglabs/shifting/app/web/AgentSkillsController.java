@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
@@ -42,27 +43,38 @@ public class AgentSkillsController
     }
 
     @GetMapping
-    public List<AgentSkill> list()
+    public List<SkillView> list()
     {
-        return skills.list();
+        return SkillView.of(skills.list());
     }
 
     @PostMapping
-    public List<AgentSkill> add(@RequestBody SkillRequest request)
+    public List<SkillView> add(@RequestBody SkillRequest request)
     {
-        return skills.add(request.name(), request.instructions(), request.scope(), request.enabled());
+        return SkillView.of(skills.add(request.name(), request.instructions(), request.scope(), request.enabled()));
     }
 
     @PutMapping("/{id}")
-    public List<AgentSkill> update(@PathVariable String id, @RequestBody SkillRequest request)
+    public List<SkillView> update(@PathVariable String id, @RequestBody SkillRequest request)
     {
-        return skills.update(id, request.name(), request.instructions(), request.scope(), request.enabled());
+        return SkillView.of(skills.update(id, request.name(), request.instructions(), request.scope(), request.enabled()));
     }
 
     @DeleteMapping("/{id}")
-    public List<AgentSkill> remove(@PathVariable String id)
+    public List<SkillView> remove(@PathVariable String id)
     {
-        return skills.remove(id);
+        return SkillView.of(skills.remove(id));
+    }
+
+    /** An instruction as the Rules page lists it; a built-in one keeps Shifting's words and can only be switched off. */
+    public record SkillView(String id, String name, String instructions, AgentSkillScope scope, boolean enabled, boolean builtIn)
+    {
+        static List<SkillView> of(List<AgentSkill> skills)
+        {
+            return skills.stream()
+                    .map(skill -> new SkillView(skill.id(), skill.name(), skill.instructions(), skill.scope(), skill.enabled(), AgentSkillService.builtIn(skill.id())))
+                    .collect(toImmutableList());
+        }
     }
 
     public record SkillRequest(String name, String instructions, AgentSkillScope scope, boolean enabled)

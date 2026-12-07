@@ -77,11 +77,10 @@ const ACT_SUGGESTIONS: (Partial<ActForm> & { name: string; event: AgentRuleEvent
   { name: 'Prepare backports of merged fixes', event: 'PULL_REQUEST_MERGED', job: 'BACKPORT', labels: 'backport' },
   { name: 'Start on bugs assigned to me', event: 'ISSUE_ASSIGNED', job: 'TASK', labels: 'bug', how: 'Reproduce it with a failing test first, then fix it.' },
 ];
-// Each is something the brief can settle from the checks, threads, comments and changed lines it is given.
-const GOOD_SUGGESTIONS = ['All CI checks pass', 'No review thread left open', 'At least one approval', 'New behavior has a test', 'Under 500 changed lines',
-  'A new setting comes with a docs change'];
-const WORK_SUGGESTIONS = ['Run the module’s tests before you commit', 'Ask before adding a dependency', 'Keep review comments short and plain',
-  'Keep commit subjects under 50 characters'];
+// Each is something the brief can settle from the checks, threads, comments and changed lines it is given, and adds to the built-in rules.
+const GOOD_SUGGESTIONS = ['At least one approval', 'Under 500 changed lines', 'A new setting comes with a docs change', 'The changelog is updated'];
+// Each adds to the built-in instructions rather than repeating one.
+const WORK_SUGGESTIONS = ['Ask before adding a dependency', 'Keep review comments short and plain', 'Keep commit subjects under 50 characters'];
 
 /** Who follows an instruction, as the form and the Rules page say it. */
 export const FOLLOWERS: Record<AgentSkillScope, { label: string; row: string; hint: string }> = {
@@ -112,6 +111,11 @@ export function ruleText(form: ActForm): string {
 /** A list's rules, one a line: blank lines and repeats left out. */
 export function ruleLines(text: string): string[] {
   return [...new Set(text.split('\n').map(line => line.trim()).filter(line => line !== ''))];
+}
+
+/** The rules a brief checks in every repository: the built-in ones that are on, then the user's own. */
+export function everywhereRules(rules: BriefRulesDto): string[] {
+  return ruleLines([...rules.builtIn.filter(rule => rule.on).map(rule => rule.text), rules.everywhere].join('\n'));
 }
 
 /** Rewrites one of a workspace's two lists from what is saved now, so a change made elsewhere since it was read is kept. */
@@ -164,7 +168,7 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
     window.bridge.getBriefRules(target).then(rules => { if (current) setSaved(all => ({ ...all, [target]: rules })); }, () => undefined);
     return () => { current = false; };
   }, [kind, target, saved]);
-  const counted = target === undefined || saved[target] === undefined ? [] : ruleLines(scope === '' ? saved[target].everywhere : saved[target].repository);
+  const counted = target === undefined || saved[target] === undefined ? [] : scope === '' ? everywhereRules(saved[target]) : ruleLines(saved[target].repository);
   // What Save adds: the listed rules, and one still being typed.
   const adding = ruleLines([...standards, standard].join('\n'));
   const repo = workspaces.find(each => each.id === scope)?.repo;
@@ -241,8 +245,8 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
         <div className="setw-rule-example" aria-label="What the brief then shows">
           <span className="setw-rule-example-verdict"><CircleX size={12} strokeWidth={2} aria-hidden="true" />Not good</span>
           <span><CircleCheck size={12} strokeWidth={2} className="is-pass" aria-hidden="true" />All CI checks pass <span className="setw-dim">· 14 of 14 green</span></span>
-          <span><CircleX size={12} strokeWidth={2} className="is-fail" aria-hidden="true" />No review thread left open <span className="setw-dim">· 2 open threads</span></span>
-          <span><CircleHelp size={12} strokeWidth={2} aria-hidden="true" />New behavior has a test <span className="setw-dim">· can’t tell, doesn’t count</span></span>
+          <span><CircleX size={12} strokeWidth={2} className="is-fail" aria-hidden="true" />No review thread is left open <span className="setw-dim">· 2 open threads</span></span>
+          <span><CircleHelp size={12} strokeWidth={2} aria-hidden="true" />New behavior and bug fixes come with tests <span className="setw-dim">· can’t tell, doesn’t count</span></span>
         </div>
         <div className="setw-field-label">Suggestions</div>
         <div className="setw-chips">{GOOD_SUGGESTIONS.map(suggestion => chip(suggestion, counted.includes(suggestion), () => {
@@ -286,7 +290,7 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
         <div className="setw-field-label">Suggestions</div>
         <div className="setw-chips">{WORK_SUGGESTIONS.map(suggestion => chip(suggestion, false, () => { setInstruction(suggestion); setError(null); }))}</div>
         <div className="setw-field-label">Instruction</div>
-        <textarea aria-label="Instruction" rows={3} maxLength={20000} value={instruction} disabled={busy} placeholder="Run the module’s tests before you commit"
+        <textarea aria-label="Instruction" rows={3} maxLength={20000} value={instruction} disabled={busy} placeholder="Ask before adding a dependency"
           onChange={next => { setInstruction(next.target.value); setError(null); }} />
         <div className="setw-field-label">Who follows it</div>
         <Segmented<AgentSkillScope> label="Who follows it" value={followers} onChange={setFollowers}

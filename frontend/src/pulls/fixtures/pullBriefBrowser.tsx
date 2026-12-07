@@ -183,11 +183,11 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         assert(element('[role="radio"][aria-checked="true"]', dialog).textContent === 'A pull request is good if…', 'It opens on pull request rules');
         assert(element<HTMLSelectElement>('select[aria-label="Applies to"]', dialog).value === 'workspace-1', 'For this repository alone');
         assert(element('[aria-label="What the brief then shows"]', dialog).textContent?.includes('Not good') === true, 'It shows what a rule does to the brief');
-        button('All CI checks pass', dialog).click(); await settle();
-        assert(element('[aria-label="Rules to add"]', dialog).textContent === 'All CI checks pass', 'A suggestion becomes an item');
+        button('At least one approval', dialog).click(); await settle();
+        assert(element('[aria-label="Rules to add"]', dialog).textContent === 'At least one approval', 'A suggestion becomes an item');
         button('Save rule', dialog).click();
         await until(() => host.querySelector('dialog.setw-dialog') === null, 'Saving closes the dialog');
-        assert(page.saved.length === 1 && page.saved[0].repository === 'All CI checks pass' && page.saved[0].everywhere === '', 'The rule joins this repository’s list');
+        assert(page.saved.length === 1 && page.saved[0].repository === 'At least one approval' && page.saved[0].everywhere === '', 'The rule joins this repository’s list');
         await until(() => host.querySelector('.bb .sm-ibc')?.textContent === '1', 'The bar counts the rule');
       }],
       ['A failed write says why and keeps what was there', async () => {

@@ -21,7 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ArtifactFrame, openArtifact } from '../artifacts/ArtifactsPage';
 import type { ArtifactReaderState, BriefDto, BriefRulesDto, BriefSubject } from '../artifacts/contracts';
 import { errorMessage } from '../errorMessage';
-import AddRuleDialog, { ruleLines } from '../rules/AddRuleDialog';
+import AddRuleDialog, { everywhereRules, ruleLines } from '../rules/AddRuleDialog';
 import { settingsRoute } from '../settings/routes';
 import { useNow } from '../useNow';
 import { useResizablePane } from '../useResizablePane';
@@ -36,9 +36,9 @@ const BRIEF_WIDTH = { minimum: 560, maximum: 840 };
 const REVIEW_MINIMUM = 360;
 const WHAT = 'What it does, where it stands, your rules';
 
-/** How many rules the lists hold: one a line, blank lines aside. */
+/** How many rules a brief checks: the built-in ones that are on and the lists' own, one a line, blank lines aside. */
 export function ruleCount(rules: BriefRulesDto | null): number {
-  return rules === null ? 0 : ruleLines(`${rules.everywhere}\n${rules.repository}`).length;
+  return rules === null ? 0 : ruleLines([...everywhereRules(rules), rules.repository].join('\n')).length;
 }
 
 /**
@@ -140,7 +140,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
   const page = pages.find(item => item.id === picked) ?? newest;
   const failure = error ?? brief?.failure ?? null;
   const count = ruleCount(rules);
-  const scope = rules === null ? '' : `${ruleLines(rules.everywhere).length} for every repository, ${ruleLines(rules.repository).length} for ${repo}`;
+  const scope = rules === null ? '' : `${everywhereRules(rules).length} for every repository, ${ruleLines(rules.repository).length} for ${repo}`;
   const behind = newest !== null && headSha !== null && newest.commit !== headSha;
   // The work is a pull request once it has one; until then it is the task's.
   const noun = number === undefined ? 'task' : 'pull request';
