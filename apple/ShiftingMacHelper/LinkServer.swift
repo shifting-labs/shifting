@@ -128,6 +128,10 @@ final class LinkServer: @unchecked Sendable {
     queue.sync { inbox.drain() }
   }
 
+  func drainWatches() -> [LinkMessage] {
+    queue.sync { inbox.drainWatches() }
+  }
+
   /// The phones whose link is verified now; Electron pushes changes while there is one, and shows each on iPhone access.
   var linkedPhones: [UUID] {
     queue.sync { Array(Set(links.values.compactMap { $0.grant?.phoneID })) }
@@ -239,7 +243,7 @@ final class LinkServer: @unchecked Sendable {
     // Only this phone's own grant may queue work; the Mac's turn verifies each one in full, as it does from iCloud.
     let owned = switch message {
     case let .request(signed): (try? RemoteRequestAuthorization.decode(signed.payload))?.grantID == grant.grantID
-    case let .interest(signed): (try? ReadInterest.decode(signed.payload))?.grantID == grant.grantID
+    case let .interest(signed), let .watch(signed), let .unwatch(signed): (try? ReadInterest.decode(signed.payload))?.grantID == grant.grantID
     case .unknown: true
     default: false
     }

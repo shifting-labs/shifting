@@ -76,6 +76,8 @@ actor CompanionTransport {
   private var serverPeers: [ServerLink.Peer] = []
   private var serverSealingCreatedAt: Date?
   private var directPath = "link"
+  /// Reads answered already, so the timing log tells a watched read's later answers from the first.
+  private var answeredReads: Set<UUID> = []
   /// What iCloud tells this Mac's phones about its server; unknown until a turn after the helper starts.
   private var sharedServer = SharedServer.unknown
   /// The checks and memory every direct path to a phone shares.
@@ -211,6 +213,7 @@ actor CompanionTransport {
         let byServer = server?.drain() ?? (requests: [], interests: [], more: false)
         let checked = core.inbox((byLink.requests + byServer.requests, byLink.interests + byServer.interests, byLink.more || byServer.more),
                                  state: state, identity: identity, scope: scope)
+        core.watch(link.drainWatches() + (server?.drainWatches() ?? []), state: state, identity: identity, scope: scope)
         // Electron takes as many as one iCloud turn returns, and asks again at once while more wait.
         response.moreChanges = checked.more
         response.requests = checked.requests
@@ -433,6 +436,7 @@ actor CompanionTransport {
   private func presence(_ response: inout HelperResponse, authorized: Bool) {
     response.linkedPhones = authorized ? link.linkedPhones : []
     response.serverPhones = authorized ? Array(server?.currentReach ?? []) : []
+    response.watchedReads = authorized ? core.watches() : []
     let heard = core.takeReached()
     response.reachedPhones = authorized ? heard : []
     response.localNetworkDenied = authorized && link.isLocalNetworkDenied
@@ -844,6 +848,14 @@ actor CompanionTransport {
   }
 
   private func logRead(_ interest: ReadInterest, by path: String) {
+    // A watched read goes again as it changes, long after the phone asked.
+    guard answeredReads.insert(interest.requestID).inserted else {
+      return timing.notice("Sent a watched read again by \(path, privacy: .public)")
+    }
+    // ponytail: forgets all once 256 are kept; a watched read answered before then logs once more as answered.
+    if answeredReads.count > 256 {
+      answeredReads = [interest.requestID]
+    }
     let age = milliseconds() - interest.createdAt
     timing.notice("Answered a read by \(path, privacy: .public) \(age, privacy: .public) ms after the phone asked")
   }

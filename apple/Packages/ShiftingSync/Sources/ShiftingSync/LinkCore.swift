@@ -25,6 +25,14 @@ public struct LinkCore: Sendable {
   private var reached: Set<UUID> = []
   /// The status a linked phone last got, which can be newer than iCloud's while Electron spaces out iCloud saves.
   public var linkedProjection: Data?
+  /// The reads phones watch, by phone and query.
+  private var watching: [WatchKey: HelperWatch] = [:]
+  private struct WatchKey: Hashable {
+    let phone: UUID
+    let query: ReadQuery
+  }
+
+  public static let watchLifetime: Int64 = 120_000
 
   public init() {}
 
@@ -41,6 +49,27 @@ public struct LinkCore: Sendable {
       (try? verifyInterest(signed, state: state, identity: identity, scope: scope)).map { HelperReadRequest(request: signed, query: $0.query) }
     }
     return (requests, reads, drained.more)
+  }
+
+  /// Watches and unwatches a carrier drained: each watch checks out as a read does, and lasts two minutes unless renewed.
+  public mutating func watch(_ changes: [LinkMessage], state: HelperState, identity: DeviceIdentity, scope: String) {
+    for change in changes {
+      let signed: SignedPayload, on: Bool
+      switch change {
+      case let .watch(watched): (signed, on) = (watched, true)
+      case let .unwatch(unwatched): (signed, on) = (unwatched, false)
+      default: continue
+      }
+      guard let interest = try? verifyInterest(signed, state: state, identity: identity, scope: scope) else { continue }
+      watching[WatchKey(phone: interest.phoneID, query: interest.query)] = on ? HelperWatch(request: signed, query: interest.query, until: min(interest.expiresAt, Self.milliseconds() + Self.watchLifetime)) : nil
+    }
+  }
+
+  /// The watches still running.
+  public mutating func watches() -> [HelperWatch] {
+    let now = Self.milliseconds()
+    watching = watching.filter { $0.value.until > now }
+    return Array(watching.values)
   }
 
   /// Sends each receipt that changed since it last went out; `answeredAfter` gets how long after the phone made the request its

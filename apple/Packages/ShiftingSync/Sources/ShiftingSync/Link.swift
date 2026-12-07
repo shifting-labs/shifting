@@ -59,6 +59,10 @@ public enum LinkMessage: Equatable, Sendable {
   case projection(SignedPayload)
   /// Mac → phone: its signed `MacSnapshot`.
   case snapshot(SignedPayload)
+  /// Phone → Mac: answer this signed `ReadInterest` again whenever its answer changes, for two minutes; the phone renews it.
+  case watch(SignedPayload)
+  /// Phone → Mac: stop answering this signed `ReadInterest` again.
+  case unwatch(SignedPayload)
   /// A newer peer's frame, skipped so both sides can add frames without breaking the other.
   case unknown
 
@@ -78,6 +82,8 @@ public enum LinkMessage: Equatable, Sendable {
     case let .receipt(signed): Wire(type: "receipt", signed: signed)
     case let .projection(signed): Wire(type: "projection", signed: signed)
     case let .snapshot(signed): Wire(type: "snapshot", signed: signed)
+    case let .watch(signed): Wire(type: "watch", signed: signed)
+    case let .unwatch(signed): Wire(type: "unwatch", signed: signed)
     case .unknown: throw LinkError.invalidFrame
     }
     return try PairingCodec.encode(wire)
@@ -91,7 +97,8 @@ public enum LinkMessage: Equatable, Sendable {
     }
     let known: [String: (SignedPayload) -> LinkMessage] = ["hello": { .hello($0) }, "welcome": { .welcome($0) }, "request": { .request($0) },
                                                            "interest": { .interest($0) }, "receipt": { .receipt($0) },
-                                                           "projection": { .projection($0) }, "snapshot": { .snapshot($0) }]
+                                                           "projection": { .projection($0) }, "snapshot": { .snapshot($0) },
+                                                           "watch": { .watch($0) }, "unwatch": { .unwatch($0) }]
     guard let make = known[wire.type] else { return .unknown }
     guard let signed = wire.signed else { throw LinkError.invalidFrame }
     return make(signed)
@@ -247,11 +254,13 @@ public struct LinkGuard: Sendable {
   }
 }
 
-/// Requests and reads that arrived by the link, until the Mac's next turn takes them; a frame sent twice is kept once.
+/// Requests, reads and watches that arrived by the link, until the Mac's next turn takes them; a frame sent twice is kept once.
 public struct LinkInbox: Sendable {
   public static let capacity = 32
   public private(set) var requests: [SignedPayload] = []
   public private(set) var interests: [SignedPayload] = []
+  /// Watches and unwatches, in the order they came.
+  public private(set) var watches: [LinkMessage] = []
 
   public init() {}
 
@@ -264,6 +273,9 @@ public struct LinkInbox: Sendable {
     case let .interest(signed):
       guard !interests.contains(signed), interests.count < Self.capacity else { return false }
       interests.append(signed)
+    case .watch, .unwatch:
+      guard watches.count < Self.capacity else { return false }
+      watches.append(message)
     default: return false
     }
     return true
@@ -277,6 +289,12 @@ public struct LinkInbox: Sendable {
     requests.removeFirst(taken.0.count)
     interests.removeFirst(taken.1.count)
     return (taken.0, taken.1, !requests.isEmpty || !interests.isEmpty)
+  }
+
+  /// Every watch and unwatch waiting, oldest first.
+  public mutating func drainWatches() -> [LinkMessage] {
+    defer { watches = [] }
+    return watches
   }
 }
 

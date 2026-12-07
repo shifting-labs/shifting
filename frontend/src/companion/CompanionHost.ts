@@ -17,7 +17,7 @@ import { companionID, companionName, object, parseClaim, parseIdentity, parseInv
 import { HelperCooldown, HelperFailure, type HelperClient, type HelperReply } from './HelperClient';
 import { publishedReceipts, requestReceipts, signedRequests, type RequestReceipt } from './requestTransport';
 import { publishedSources, sameSource, sourceFeed, type SourceRevision } from './sourceTransport';
-import { readProjection, readRequests, readRoute } from './readTransport';
+import { readProjection, readRequests, readRoute, watchedReads, type WatchedRead } from './readTransport';
 
 /** How long after phone work the Mac counts a phone as active, and looks at its inbox more often. */
 const QUICK_WINDOW = 120_000;
@@ -34,6 +34,10 @@ const PUSH_GAP = 5_000;
 const SAFETY_PASS = 600_000;
 /** An agent writing text changes its task many times a second, so a task hint compares status at most this often. */
 const STATUS_GAP = 2_000;
+/** A watched read runs again at most this often, however fast its task changes. */
+const WATCH_GAP = 250;
+/** A watched read: its last answer sent, whether a run is under way or due again, and when the last one began. */
+type Watch = { read: WatchedRead; until: number; last: string | null; running: boolean; again: boolean; ranAt: number; timer?: ReturnType<typeof setTimeout> };
 /** Each status save in iCloud wakes the phones. A change with no new decision, result or stop waits this long after the last save: the
  * shorter while a phone was active in the last ten minutes. A linked phone gets each change at once. */
 const ACTIVE_STATUS_GAP = 10_000;
@@ -168,6 +172,8 @@ export class CompanionHost {
   /** Phones on the link and on the server now, by phone ID; the name this Mac gave each phone, and when it was paired and last
    * reached this Mac, by grant ID. */
   private linkedPhones = new Set<string>();
+  /** Reads phones watch, by their signed interest. */
+  private watches = new Map<string, Watch>();
   private serverPhones = new Set<string>();
   private phones = new Map<string, { name: string | null; pairedAt: number | null; reachedAt: number | null }>();
   private localNetworkDenied = false;
@@ -322,7 +328,10 @@ export class CompanionHost {
         const { version, tasks, requests } = value;
         if (![version, tasks, requests].every(item => Number.isSafeInteger(item) && (item as number) >= 0)) throw new Error('Invalid companion changes.');
         if (seen === null || requests !== seen.requests) this.receiptsHint();
-        if (seen === null || tasks !== seen.tasks) this.statusHint();
+        if (seen === null || tasks !== seen.tasks) {
+          this.statusHint();
+          this.watchHint();
+        }
         seen = { tasks: tasks as number, requests: requests as number };
         after = version as number;
       }
@@ -574,7 +583,11 @@ export class CompanionHost {
     if (sessions > 0) this.phoneSeen();
   }
 
-  private presence(reply: { linkedPhones?: unknown; reachedPhones?: unknown; serverPhones?: unknown; localNetworkDenied?: unknown }): void {
+  private presence(reply: { linkedPhones?: unknown; reachedPhones?: unknown; serverPhones?: unknown; watchedReads?: unknown; localNetworkDenied?: unknown }): void {
+    if (reply.watchedReads !== undefined) {
+      try { this.watching(watchedReads(reply.watchedReads)); }
+      catch { /* the watches stand until a reply that reads */ }
+    }
     const ids = (value: unknown) => Array.isArray(value) ? value.slice(0, 64).map(companionID) : [];
     const linked = new Set(ids(reply.linkedPhones));
     const onServer = new Set(ids(reply.serverPhones));
@@ -947,6 +960,81 @@ export class CompanionHost {
       state = this.activeState(generation);
       if (state !== null) await this.host.helper.request('linkReadResult', { state, request: read.request, ...result, source: sources.current });
     }));
+  }
+
+  /** The helper's watches as they stand: a new one runs at once, which tells its phone this Mac answers watches; gone ones stop. */
+  private watching(reads: WatchedRead[]): void {
+    const keys = new Set<string>();
+    for (const read of reads) {
+      const key = read.request.payload;
+      keys.add(key);
+      const known = this.watches.get(key);
+      if (known !== undefined) {
+        known.until = read.until;
+        continue;
+      }
+      this.watches.set(key, { read, until: read.until, last: null, running: false, again: false, ranAt: Number.NEGATIVE_INFINITY });
+      this.rerun(key);
+    }
+    for (const [key, watch] of this.watches) {
+      if (!keys.has(key)) this.unwatch(key, watch);
+    }
+  }
+
+  /** A task changed: each watched read runs again. */
+  private watchHint(): void {
+    for (const key of [...this.watches.keys()]) this.rerun(key);
+  }
+
+  /** At most one run per WATCH_GAP for each watch, one at a time; changes meanwhile make one more run after it. */
+  private rerun(key: string): void {
+    const watch = this.watches.get(key);
+    if (watch === undefined) return;
+    if (watch.until <= Date.now()) return this.unwatch(key, watch);
+    if (watch.running) {
+      watch.again = true;
+      return;
+    }
+    const wait = watch.ranAt + WATCH_GAP - this.now();
+    if (wait > 0) {
+      if (watch.timer === undefined) {
+        watch.timer = setTimeout(() => {
+          watch.timer = undefined;
+          this.rerun(key);
+        }, wait);
+        watch.timer.unref();
+      }
+      return;
+    }
+    watch.running = true;
+    watch.ranAt = this.now();
+    void this.runWatch(watch).catch(() => undefined).finally(() => {
+      watch.running = false;
+      if (watch.again) {
+        watch.again = false;
+        this.rerun(key);
+      }
+    });
+  }
+
+  private unwatch(key: string, watch: Watch): void {
+    clearTimeout(watch.timer);
+    this.watches.delete(key);
+  }
+
+  /** Answers a watched read again, and sends the answer only when it changed, by the link or the server, never iCloud. */
+  private async runWatch(watch: Watch): Promise<void> {
+    const generation = this.generation;
+    let state = this.activeState(generation);
+    if (state === null) return;
+    const sources = sourceFeed(await this.host.backend('/sources'), state);
+    if (sources.pending.length > 0 || sources.checkpoint === null || !sameSource(sources.current, sources.checkpoint.source)) return;
+    const result = await this.answer(watch.read);
+    const json = JSON.stringify(result);
+    state = this.activeState(generation);
+    if (json === watch.last || state === null) return;
+    await this.host.helper.request('linkReadResult', { state, request: watch.read.request, ...result, source: sources.current });
+    watch.last = json;
   }
 
   private async answer(read: ReturnType<typeof readRequests>[number]): Promise<{ status: 'ok'; data: string } | { status: 'unavailable' | 'failed'; message: string }> {

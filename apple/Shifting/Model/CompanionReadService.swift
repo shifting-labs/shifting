@@ -50,6 +50,8 @@ final class CompanionReadService {
   private(set) var states: [ReadAddress: ReadViewState] = [:]
   /// Each read's request on its way, so a page can say which step its wait is at.
   private(set) var progress: [ReadAddress: ReadProgress] = [:]
+  /// Watched reads whose Mac has answered again on its own, which says it answers them as they change.
+  private(set) var watched: Set<ReadAddress> = []
   private var scope: String?
   private var sources: [UUID: SourceRevision] = [:]
   private var generation = UUID()
@@ -378,6 +380,46 @@ final class CompanionReadService {
     try Task.checkCancellation()
     let value = try projection.data.map { try ReadData.decode($0, query: query) }
     return try Checked(projection: projection, value: value, stored: JSONEncoder().encode(StoredRead(interest: interest, projection: signed)))
+  }
+
+  /// The signed read a page's watch carries: the one last asked, while it has `lasting` milliseconds left.
+  func watchable(_ address: ReadAddress, lasting: Int64 = 60000, now: Date = .now) -> SignedPayload? {
+    guard let record = pending[address], record.interest.expiresAt > Int64(now.timeIntervalSince1970 * 1000) + lasting else { return nil }
+    return record.signed
+  }
+
+  func endWatch(_ address: ReadAddress) {
+    if watched.contains(address) {
+      watched.remove(address)
+    }
+  }
+
+  /// An answer the Mac sent on its own for a watched read, as the read changed, checked as any answer to the read still asked; the
+  /// page shows it when it's newer than what it shows. Nil when no read waits for it.
+  func adoptWatched(_ signed: SignedPayload, now: Date = .now) async -> ReadAddress? {
+    guard let requestID = try? ReadProjection.decode(signed.payload).requestID,
+          let (address, record) = pending.first(where: { $0.value.interest.requestID == requestID }).map({ ($0.key, $0.value) }),
+          let grant = states[address]?.sourceGrant, let source = sources[address.macID], scope == grant.accountScope,
+          let mac = try? DevicePublicIdentity(id: grant.macID, publicKey: grant.macPublicKey),
+          let id = try? address.query.cacheID(accountScope: grant.accountScope, macID: mac.id, phoneID: record.interest.phoneID) else { return nil }
+    let current = generation
+    let checked = try? await Self.check(linked: signed, document: nil, interest: record.interest, mac: mac, accountScope: grant.accountScope,
+                                        source: source, query: address.query, now: Int64(now.timeIntervalSince1970 * 1000), clock: clock)
+    guard let checked, generation == current, sources[address.macID] == source, active.contains(address),
+          pending[address]?.interest.requestID == requestID, checked.projection.status != .failed else { return nil }
+    if !watched.contains(address) {
+      watched.insert(address)
+    }
+    let projection = checked.projection
+    guard Date(milliseconds: projection.generatedAt) > states[address]?.generatedAt ?? .distantPast else { return address }
+    if projection.status == .unavailable {
+      cache.remove(documentID: id, scope: grant.accountScope)
+    }
+    cache.save(checked.stored, documentID: id, scope: grant.accountScope)
+    states[address] = ReadViewState(sourceGrant: grant, data: checked.value, generatedAt: Date(milliseconds: projection.generatedAt),
+                                    isUnavailable: projection.status == .unavailable)
+    scheduleExpiry(for: states[address])
+    return address
   }
 
   func release(_ query: ReadQuery, macID: UUID, via cloud: any CompanionCloud) async {

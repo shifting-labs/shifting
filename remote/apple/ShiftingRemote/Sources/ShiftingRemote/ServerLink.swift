@@ -246,11 +246,14 @@ public final class ServerLink: @unchecked Sendable {
   }
 
   /// How long a frame may wait for its peer, and what a newer one replaces: requests, receipts and status wait up to a day, a phone
-  /// that was away gets the newest status only, and reads and their answers go stale in ten minutes.
+  /// that was away gets the newest status and the newest answer to each read only, reads and their answers go stale in ten
+  /// minutes, and a watch outlives its two minutes nowhere.
   private static func waiting(_ message: LinkMessage) -> (lifetime: Int64, collapse: String?) {
     switch message {
     case .snapshot: (86_400_000, "status")
-    case .interest, .projection: (600_000, nil)
+    case let .projection(signed): (600_000, (try? ReadProjection.decode(signed.payload)).map { "read:\($0.requestID.uuidString.lowercased())" })
+    case .interest: (600_000, nil)
+    case .watch, .unwatch: (120_000, nil)
     default: (86_400_000, nil)
     }
   }
@@ -268,6 +271,11 @@ public final class ServerLink: @unchecked Sendable {
   /// Requests and reads that arrived, oldest first, as many as one Mac turn takes.
   public func drain() -> (requests: [SignedPayload], interests: [SignedPayload], more: Bool) {
     queue.sync { inbox.drain() }
+  }
+
+  /// Watches and unwatches that arrived, oldest first.
+  public func drainWatches() -> [LinkMessage] {
+    queue.sync { inbox.drainWatches() }
   }
 
   /// What an envelope's sealing is bound to, so the server can't redirect one or pass it off as another.
@@ -393,7 +401,7 @@ public final class ServerLink: @unchecked Sendable {
     // Only a peer's own grant may queue work, as on the link; the Mac's turn then checks each one in full.
     let grant: UUID? = switch message {
     case let .request(signed): (try? RemoteRequestAuthorization.decode(signed.payload))?.grantID
-    case let .interest(signed): (try? ReadInterest.decode(signed.payload))?.grantID
+    case let .interest(signed), let .watch(signed), let .unwatch(signed): (try? ReadInterest.decode(signed.payload))?.grantID
     default: nil
     }
     if let grant, peer.grants.contains(grant), inbox.add(message) {

@@ -277,6 +277,19 @@ public struct HelperReadRequest: Encodable, Sendable {
   }
 }
 
+/// A read a phone watches: answered again whenever its answer changes, until `until`.
+public struct HelperWatch: Encodable, Equatable, Sendable {
+  public let request: SignedPayload
+  public let query: ReadQuery
+  public let until: Int64
+
+  public init(request: SignedPayload, query: ReadQuery, until: Int64) {
+    self.request = request
+    self.query = query
+    self.until = until
+  }
+}
+
 public struct HelperReadResult: Sendable {
   public let source: SourceRevision
   public let request: SignedPayload
@@ -317,6 +330,8 @@ public struct HelperResponse: Encodable, Sendable {
   public var reachedPhones: [UUID]?
   /// Phones connected to this Mac's Remote server now, with their sealing keys known.
   public var serverPhones: [UUID]?
+  /// The reads phones watch now, on the link or the server.
+  public var watchedReads: [HelperWatch]?
   /// macOS seems to keep Local Network off for Shifting, so phones reach this Mac only through iCloud.
   public var localNetworkDenied: Bool?
   /// A light check found phone work that the last turn didn't have.

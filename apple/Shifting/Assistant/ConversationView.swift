@@ -90,8 +90,9 @@ struct ConversationView: View {
     .modifier(ReadPolling(addresses: [address], interval: .seconds(20)))
     // While a reply is on its way, a Mac on the link is asked every two seconds, for up to three minutes: its words were often
     // ready many seconds before the next 20-second look. Through iCloud the 20 seconds stay, as iCloud slows a phone that asks often.
-    .task(id: shown && (awaitingReply || runningReply(read) != nil) && sync.directMacs.contains(route.macID)) {
-      guard shown, awaitingReply || runningReply(messages) != nil, sync.directMacs.contains(route.macID) else { return }
+    // A Mac that answers the watched conversation as it changes needs neither.
+    .task(id: shown && (awaitingReply || runningReply(read) != nil) && sync.directMacs.contains(route.macID) && !sync.reads.watched.contains(address)) {
+      guard shown, awaitingReply || runningReply(messages) != nil, sync.directMacs.contains(route.macID), !sync.reads.watched.contains(address) else { return }
       for _ in 0 ..< 90 {
         do { try await Task.sleep(for: .seconds(2)) } catch { return }
         await sync.load(address.query, macID: address.macID, store: store, forceRefresh: true)

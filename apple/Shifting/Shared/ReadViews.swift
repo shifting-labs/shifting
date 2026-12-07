@@ -52,6 +52,25 @@ struct ReadPolling: ViewModifier {
       && (waiting || !requested.contains(where: sync.reads.isInICloud))
   }
 
+  /// Waits up to two seconds for each watched read's Mac to answer it again on its own, which says the Mac answers watches.
+  static func confirmed(_ requested: [ReadAddress], sync: CompanionSyncService) async -> Bool {
+    for _ in 0 ..< 20 {
+      if requested.allSatisfy(sync.reads.watched.contains) {
+        return true
+      }
+      try? await Task.sleep(for: .milliseconds(100))
+    }
+    return requested.allSatisfy(sync.reads.watched.contains)
+  }
+
+  /// While watched, the page waits for the watch's renewal, or until a direct path to one of its Macs is lost.
+  static func watching(_ wait: Duration, macs: Set<UUID>, sync: CompanionSyncService) async throws {
+    let deadline = ContinuousClock.now + wait
+    repeat {
+      try await Task.sleep(for: min(.seconds(1), wait))
+    } while ContinuousClock.now < deadline && sync.directMacs.isSuperset(of: macs)
+  }
+
   func body(content: Content) -> some View {
     content
       // Saved answers show at once, before the account check and the Mac's new answer.
@@ -72,24 +91,39 @@ struct ReadPolling: ViewModifier {
             try? await Task.sleep(for: left)
           }
         }
+        var renewing = false
         while !Task.isCancelled {
           // Taken before the reads, so a link that comes up while they wait in iCloud wakes the pause below.
           let linked = sync.directMacs.intersection(macs)
+          let force = renewing
           // Up to four reads at once, so the last section doesn't wait for every one before it.
           await withTaskGroup(of: Void.self) { group in
             for (index, address) in requested.enumerated() where !Task.isCancelled {
               if index >= 4 {
                 await group.next()
               }
-              group.addTask { await sync.load(address.query, macID: address.macID, store: store, background: background) }
+              group.addTask { await sync.load(address.query, macID: address.macID, store: store, forceRefresh: force, background: background) }
             }
           }
+          // The page in front, with a direct path to each of its Macs: they answer it again as it changes, so no timer runs, and the
+          // watch is renewed every 90 s with a fresh read. A Mac that doesn't answer watches keeps the timer.
+          if !background, linked == macs, sync.watch(requested), await Self.confirmed(requested, sync: sync) {
+            renewing = true
+            do {
+              try await Self.watching(.seconds(90), macs: macs, sync: sync)
+            } catch { break }
+            continue
+          }
+          renewing = false
           let waiting = requested.contains { sync.reads.state($0.query, macID: $0.macID).isWaiting }
           quick = waiting ? quick + 1 : 0
           let wait = Self.wait(afterQuickCheck: quick, interval: interval)
           do {
             try await Self.pause(wait, before: requested, waiting: waiting, linked: linked, sync: sync)
           } catch { break }
+        }
+        if requested.contains(where: sync.reads.watched.contains) {
+          sync.unwatch(requested)
         }
         for address in requested {
           await sync.release(address.query, macID: address.macID)

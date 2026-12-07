@@ -224,6 +224,23 @@ private struct Connected {
   #expect(link.drain().requests.isEmpty)
 }
 
+@Test func aTrustedPhonesWatchWaitsForTheMacsTurn() async throws {
+  let connected = try await Connected()
+  let interest = try ReadInterest(grantID: connected.grant, phoneID: connected.phone.id, destinationMacID: connected.mac.id,
+                                  accountScope: String(repeating: "a", count: 64), createdAt: Int64(Date.now.timeIntervalSince1970 * 1000),
+                                  expiresAt: Int64(Date.now.timeIntervalSince1970 * 1000) + 120_000, query: .catalog)
+  let signed = try connected.phone.sign(interest: interest)
+  for message in [LinkMessage.watch(signed), .unwatch(signed)] {
+    let id = UUID()
+    let sealed = try Sealing.seal(message.encoded(), to: connected.macSealing.key.publicKey,
+                                  info: ServerLink.envelopeInfo(from: connected.phone.id, to: connected.mac.id, id: id))
+    try connected.socket.deliver(.envelope(.init(id: id, from: connected.phone.id, to: connected.mac.id, expiresAt: Int64.max, wake: .none, sealed: sealed)))
+    try await eventually { connected.socket.sent.contains(.received(id: id)) }
+  }
+  #expect(connected.link.drainWatches() == [.watch(signed), .unwatch(signed)])
+  #expect(connected.link.drain().interests.isEmpty)
+}
+
 @Test func framesForAPhoneAreSealedToItsKeyAndRevokedPhonesLeave() async throws {
   let connected = try await Connected()
   let link = connected.link

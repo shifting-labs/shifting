@@ -130,6 +130,20 @@ private struct LinkFixture {
   #expect(guardian.admits(now: start.addingTimeInterval(60)))
 }
 
+@Test func watchesTravelAndWaitInOrderBesideTheReads() throws {
+  let fixture = try LinkFixture()
+  let signed = try fixture.hello()
+  for message in [LinkMessage.watch(signed), .unwatch(signed)] {
+    #expect(try LinkMessage.decode(message.encoded()) == message)
+  }
+  // An older peer skips them.
+  #expect(try LinkMessage.decode(Data(#"{"type":"later"}"#.utf8)) == .unknown)
+  var inbox = LinkInbox()
+  #expect(inbox.add(.watch(signed)) && inbox.add(.unwatch(signed)) && inbox.add(.watch(signed)))
+  #expect(inbox.drain().interests.isEmpty)
+  #expect(inbox.drainWatches() == [.watch(signed), .unwatch(signed), .watch(signed)] && inbox.drainWatches().isEmpty)
+}
+
 @Test func aFrameSentTwiceWaitsOnceAndTheInboxIsBounded() throws {
   let fixture = try LinkFixture()
   let signed = try fixture.hello()

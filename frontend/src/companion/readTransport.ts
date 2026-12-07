@@ -242,6 +242,19 @@ export function readRequests(value: unknown): ReadRequest[] {
   });
 }
 
+/** Reads phones watch on the link or the server, each until its time in epoch milliseconds. */
+export type WatchedRead = ReadRequest & { until: number };
+
+export function watchedReads(value: unknown): WatchedRead[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 64) throw new Error('Too many watched companion reads.');
+  return value.map(value => {
+    const row = object(value);
+    if (!Number.isSafeInteger(row.until)) throw new Error('Invalid watched companion read.');
+    return { request: signedRequests([row.request])[0], query: query(row.query), until: row.until as number };
+  });
+}
+
 /** An interest never supplies a URL, verb, or backend path. Only these local read routes can be selected. */
 export function readRoute(query: ReadQuery): string {
   switch (query.kind) {

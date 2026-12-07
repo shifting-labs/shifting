@@ -979,6 +979,61 @@ it('answers a link read against the source iCloud already holds and leaves a new
   expect(helper.request.mock.calls.some(([operation]) => operation === 'linkReadResult')).toBe(false);
 });
 
+it('answers a watched read again as its task changes: at once, at most every 250 ms, one run at a time, only when changed, until it ends', async () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+  const { host, helper, backend, changes } = readFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  let workspaces: object[] = [];
+  let held: Promise<void> | null = null;
+  let reads = 0;
+  backend.mockImplementation(async path => {
+    if (path !== '/catalog') return normal(path);
+    reads += 1;
+    if (held !== null) await held;
+    return { version: 1, generatedAt: 1, workspaces, circles: [], truncated: false };
+  });
+  const until = Date.now() + 120_000;
+  helper.request.mockImplementation(async operation => operation === 'linkInbox'
+    ? { id, status: 'ok', requests: [], readRequests: [], watchedReads: [{ request: signed, query: { kind: 'catalog' }, until }] } : { id, status: 'ok' });
+  const announce = announcer(changes);
+  let version = 0;
+  const taskChanged = () => announce({ version: ++version, tasks: version, requests: 0 });
+  const sent = () => helper.request.mock.calls.filter(([operation]) => operation === 'linkReadResult').length;
+  await host.start();
+  await taskChanged();
+  // A new watch runs at once, so its phone hears this Mac answers watches.
+  host.linkHint();
+  await vi.waitFor(() => expect(sent()).toBe(1));
+  expect(helper.request).toHaveBeenCalledWith('linkReadResult', expect.objectContaining({ request: signed, status: 'ok', source }));
+  // A task change runs it again; the same answer isn't sent.
+  await vi.advanceTimersByTimeAsync(300);
+  const before = reads;
+  await taskChanged();
+  await vi.advanceTimersByTimeAsync(300);
+  expect([reads, sent()]).toEqual([before + 1, 1]);
+
+  // Changes while a run is under way make one more run after it, not one each.
+  let release!: () => void;
+  held = new Promise(resolve => { release = resolve; });
+  workspaces = [{ id: 'workspace', name: 'sample/project' }];
+  await taskChanged();
+  await taskChanged();
+  await taskChanged();
+  expect(reads).toBe(before + 2);
+  held = null;
+  release();
+  await vi.advanceTimersByTimeAsync(600);
+  expect(reads).toBe(before + 3);
+  expect(sent()).toBe(2);
+
+  // Two minutes on, unrenewed, it ends.
+  await vi.advanceTimersByTimeAsync(120_000);
+  await taskChanged();
+  await vi.advanceTimersByTimeAsync(600);
+  expect(reads).toBe(before + 3);
+});
+
 /** The backend's word on what changed, answered by the test one call at a time. */
 function announcer(changes: ReturnType<typeof fixture>['changes']) {
   const answers: ((value: unknown) => void)[] = [];

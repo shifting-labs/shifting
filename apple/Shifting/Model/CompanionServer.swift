@@ -117,6 +117,12 @@ final class CompanionServer {
     }
   }
 
+  /// Sends a frame to a Mac reachable through its server, answered or not; false when it isn't reachable.
+  func send(_ message: LinkMessage, to macID: UUID) -> Bool {
+    guard reachableMacs.contains(macID), let (key, _) = reach.first(where: { $0.value.contains(macID) }) else { return false }
+    return links[key]?.send(message, to: macID) == true
+  }
+
   /// Hands a request to the server of a Mac that isn't connected, which keeps it until the Mac is back; true once the server took
   /// it. False when this phone isn't on that server or has no sealing key for the Mac yet, or the server doesn't answer in time.
   func post(_ message: LinkMessage, to macID: UUID, timeout: Duration = .seconds(2)) async -> Bool {

@@ -1622,6 +1622,43 @@ struct CompanionSyncServiceTests {
     service.server.stop()
   }
 
+  /// The page in front, watched on the link: the Mac answers it again on its own, which marks the read watched, and the page takes
+  /// the Mac's newer answer as the read changes. Leaving, the page ends the watch.
+  @Test func aWatchedReadTakesTheMacsNewerAnswers() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let service = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    await service.startLink(store: store)
+    let channel = try fixture.linked(service)
+    channel.workspaces = ["first"]
+    await service.load(.catalog, macID: fixture.mac.id, store: store)
+    #expect(channel.answered == 1)
+    let address = ReadAddress(macID: fixture.mac.id, query: .catalog)
+    #expect(!service.reads.watched.contains(address))
+    #expect(service.watch([address]))
+    try await eventually { service.reads.watched.contains(address) && channel.answered == 2 }
+
+    func listed() -> Int {
+      if case let .catalog(catalog) = service.reads.state(.catalog, macID: fixture.mac.id).data {
+        catalog.workspaces.count
+      } else {
+        0
+      }
+    }
+    #expect(listed() == 1)
+    try await Task.sleep(for: .milliseconds(5))
+    channel.workspaces = ["first", "second"]
+    channel.changed()
+    try await eventually { listed() == 2 }
+
+    service.unwatch([address])
+    #expect(!service.reads.watched.contains(address) && channel.unwatched == 1)
+  }
+
   /// To a Mac asleep on its server, a request goes to the server, which keeps it for the Mac, and to iCloud at once; it shows
   /// "On your server" until the Mac's receipt.
   @Test func aRequestForAnAsleepMacWaitsOnItsServerAndInICloud() async throws {
@@ -2088,6 +2125,9 @@ private final class AnsweringMac: LinkChannel {
   var account: Int64?
   var source: SourceRevision?
   private(set) var answered = 0
+  /// The read the phone watches, answered again by `changed`; and how many watches ended.
+  private(set) var watching: ReadInterest?
+  private(set) var unwatched = 0
   private var sent: [LinkMessage] = []
   private var frames = LinkFrames(limit: LinkProtocol.maximumFrameBytes)
 
@@ -2099,25 +2139,45 @@ private final class AnsweringMac: LinkChannel {
   func send(_ frame: Data) {
     for message in (try? frames.receive(frame)) ?? [] {
       sent.append(message)
-      guard case let .interest(signed) = message, let interest = try? ReadInterest.decode(signed.payload) else { continue }
-      // After the phone starts waiting for it, as a real answer arrives.
-      Task { @MainActor in
-        try await Task.sleep(for: delay)
-        let now = Int64(Date.now.timeIntervalSince1970 * 1000)
-        let hosting: [String: Any] = account.map { ["hostingAccountID": $0, "hostingRepositoryID": 70] } ?? [:]
-        let listed: [[String: Any]] = workspaces.map {
-          ["id": $0, "name": $0, "repository": "owner/\($0)", "watched": true, "provider": "GITHUB", "serverHost": "github.com"]
-            .merging(hosting) { _, new in new }
-        }
-        let circles: [[String: Any]] = workspaces.isEmpty ? [] : [["id": "team", "hostingAccountID": 1, "provider": "GITHUB", "serverHost": "github.com", "name": "Team",
-                                                                   "repositories": workspaces.map { "owner/\($0)" }, "memberLogins": ["alex"]]]
-        let data = try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": now, "truncated": false, "workspaces": listed,
-                                                               "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": circles])
-        let source = try self.source ?? SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
-        let projection = try ReadProjection(source: source, interest: interest, generatedAt: now, status: .ok, data: data)
-        answered += 1
-        try link?.received(LinkFrames.encode(.projection(mac.sign(payload: projection.encoded(), purpose: .readProjection))), on: self, from: mac.id)
+      switch message {
+      case let .interest(signed):
+        guard let interest = try? ReadInterest.decode(signed.payload) else { continue }
+        answer(interest)
+      // A Mac that answers watches answers a new one at once.
+      case let .watch(signed):
+        watching = try? ReadInterest.decode(signed.payload)
+        watching.map(answer)
+      case .unwatch:
+        watching = nil
+        unwatched += 1
+      default: continue
       }
+    }
+  }
+
+  /// The watched read changed: the Mac answers it again.
+  func changed() {
+    watching.map(answer)
+  }
+
+  private func answer(_ interest: ReadInterest) {
+    // After the phone starts waiting for it, as a real answer arrives.
+    Task { @MainActor in
+      try await Task.sleep(for: delay)
+      let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+      let hosting: [String: Any] = account.map { ["hostingAccountID": $0, "hostingRepositoryID": 70] } ?? [:]
+      let listed: [[String: Any]] = workspaces.map {
+        ["id": $0, "name": $0, "repository": "owner/\($0)", "watched": true, "provider": "GITHUB", "serverHost": "github.com"]
+          .merging(hosting) { _, new in new }
+      }
+      let circles: [[String: Any]] = workspaces.isEmpty ? [] : [["id": "team", "hostingAccountID": 1, "provider": "GITHUB", "serverHost": "github.com", "name": "Team",
+                                                                 "repositories": workspaces.map { "owner/\($0)" }, "memberLogins": ["alex"]]]
+      let data = try JSONSerialization.data(withJSONObject: ["version": 1, "generatedAt": now, "truncated": false, "workspaces": listed,
+                                                             "mac": ["model": "Mac Studio", "version": "0.6.0"], "circles": circles])
+      let source = try self.source ?? SourceRevision(epoch: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, revision: 0)
+      let projection = try ReadProjection(source: source, interest: interest, generatedAt: now, status: .ok, data: data)
+      answered += 1
+      try link?.received(LinkFrames.encode(.projection(mac.sign(payload: projection.encoded(), purpose: .readProjection))), on: self, from: mac.id)
     }
   }
 

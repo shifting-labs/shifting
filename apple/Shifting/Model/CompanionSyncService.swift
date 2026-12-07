@@ -683,6 +683,29 @@ final class CompanionSyncService {
     return { [server] message, id in await server.exchange(message, to: macID, answer: id, timeout: wait) }
   }
 
+  /// Asks each read's Mac, on the link or its server, to answer it again whenever it changes, for two minutes: true when every one
+  /// went. A page renews its watch, and its Mac's first answer on its own says the Mac does that.
+  func watch(_ addresses: [ReadAddress]) -> Bool {
+    addresses.allSatisfy { address in
+      reads.watchable(address).map { direct(.watch($0), to: address.macID) } ?? false
+    }
+  }
+
+  func unwatch(_ addresses: [ReadAddress]) {
+    for address in addresses {
+      reads.endWatch(address)
+      if let signed = reads.watchable(address, lasting: 0) {
+        direct(.unwatch(signed), to: address.macID)
+      }
+    }
+  }
+
+  /// A frame by the link, else by the Mac's server; false when neither reaches the Mac now.
+  @discardableResult
+  private func direct(_ message: LinkMessage, to macID: UUID) -> Bool {
+    link.send(message, to: macID) || server.send(message, to: macID)
+  }
+
   /// For a Mac this phone doesn't reach directly now: its server, if this phone is on it, keeps a request until the Mac is back.
   private func post(_ macID: UUID) -> (@MainActor (LinkMessage) async -> Bool)? {
     guard lane(macID) == nil else { return nil }
@@ -705,6 +728,12 @@ final class CompanionSyncService {
       switch message {
       case let .receipt(signed): outbox.adoptLinkReceipt(signed)
       case let .snapshot(signed): adoptLinkSnapshot(signed, from: macID, store: store)
+      // A watched read answered again as it changed.
+      case let .projection(signed):
+        Task {
+          guard let address = await self.reads.adoptWatched(signed) else { return }
+          store.apply(self.reads.state(address.query, macID: address.macID), query: address.query, macID: address.macID)
+        }
       default: break
       }
     }
