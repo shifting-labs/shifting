@@ -24,7 +24,8 @@ final class AssistantAnswerUITests: AssistantTestCase {
       let app = launch(["--ui-sample", "--ui-voice", voice, "-talkDelay", "<integer>0</integer>"])
       let field = homeField(app)
       XCTAssertTrue(field.waitForExistence(timeout: 10))
-      field.press(forDuration: talkHold)
+      // The slow voice opens 4 seconds in, so its hold lets go first.
+      field.press(forDuration: voice == "slow" ? 1.5 : talkHold)
       switch voice {
       case "ready":
         XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10))
@@ -39,7 +40,7 @@ final class AssistantAnswerUITests: AssistantTestCase {
       typing.isInverted = true
       wait(for: [typing], timeout: 1)
       field.tap()
-      wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)], timeout: 5)
+      wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)], timeout: 5 * waitScale)
       app.terminate()
     }
   }

@@ -54,10 +54,8 @@ struct AvatarImagesTests {
     let (a, b) = await (first, second)
     #expect(a != nil && b != nil && requests(downloaded) == 1)
     let file = try #require(AvatarImages.file(downloaded))
-    for _ in 0 ..< 100 where !FileManager.default.fileExists(atPath: file.path) {
-      try await Task.sleep(for: .milliseconds(20))
-    }
-    #expect(UIImage(contentsOfFile: file.path) != nil)
+    // Saved at utility priority, which a busy machine can leave waiting for seconds.
+    #expect(await waitUntil { UIImage(contentsOfFile: file.path) != nil })
 
     let known = try #require(URL(string: "https://github.com/sample-\(UUID().uuidString).png?size=120"))
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

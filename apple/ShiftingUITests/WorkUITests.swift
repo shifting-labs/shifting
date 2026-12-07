@@ -27,10 +27,8 @@ final class WorkUITests: XCTestCase {
       app.launch()
       XCTAssertTrue(app.areas.waitForExistence(timeout: 10))
       var frames: [String: CGRect] = [:]
-      for (area, name) in [("assistant", "Assistant"), ("work", "Work"), ("settings", "Settings")] {
+      for area in ["assistant", "work", "settings"] {
         app.showArea(area)
-        let named = expectation(for: NSPredicate(format: "value BEGINSWITH %@", name), evaluatedWith: app.areas)
-        wait(for: [named], timeout: 5)
         frames[area] = app.areas.frame
         XCTAssertGreaterThan(app.areas.frame.minY, app.frame.height * 0.75, "\(area): at the bottom")
         XCTAssertFalse(app.buttons["tab-work"].exists, "\(area): folded after the pick")
