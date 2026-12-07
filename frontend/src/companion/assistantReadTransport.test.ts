@@ -26,7 +26,16 @@ const finding = { id: 'finding', label: 'F-1', severity: 'high', title: 'Backoff
   anchor: { path: 'plugin/storage/commit.py', side: 'RIGHT', line: 212, head: 'a'.repeat(40) }, suggestion: 'delay = min(delay, 19)', revision: 1, version: 3, resolved: false, postable: true, messages: [{ mine: true, text: 'Everywhere?', at: 1 }], replying: true };
 const card = { id: `decision:${taskID}`, kind: 'approval', subject, links: [ticket], taskID, deadline: 300001, since: 1, verdict: 'Claude wants to run the catalog tests.',
   command: './mvnw test -pl :catalog', facts: [{ icon: 'globe', text: 'network access', tone: 'warn', mono: false }], options: [option], dismiss, context: [],
-  asked: 'Claude · your task', draft: null, reviewID: null, findings: [], thread: null, pull: { commits: null, files: 6, additions: 420, deletions: 30 } };
+  asked: 'Claude · your task', draft: null, reviewID: null, findings: [], thread: null, pull: { commits: null, files: 6, additions: 420, deletions: 30 },
+  group: null, size: null, by: null, later: [], parts: [] };
+const queued = { ...card, id: 'pick:pr:owner/repo#41', kind: 'reviewAgain', taskID: null, deadline: null, command: null, facts: [], asked: null,
+  options: [{ ...option, id: 'review', label: 'Re-review', done: 'Re-review started' }], dismiss: null, group: 'people', size: 'M', by: 'riley',
+  later: [{ id: 'later:push', label: 'Next push', hint: 'when new commits are pushed', done: 'Set aside until the next push' },
+    { id: 'less', label: 'Not interested', hint: 'out for a year', done: 'Not interested' }],
+  parts: [{ kind: 'summary', label: null, text: 'Retries reads.', people: [], place: null },
+    { kind: 'quote', label: null, text: 'Capped at 30 s now.', people: ['riley'], place: 'RetryingReader.java:57' },
+    { kind: 'commit', label: 'a1b2c3d', text: 'Cap the backoff', people: [], place: null }, { kind: 'check', label: null, text: 'lint', people: [], place: null },
+    { kind: 'row', label: 'Approved by', text: '', people: ['sam', 'jordan.k'], place: null }] };
 const pick = { id: 'pick:pr:owner/repo#44', reason: 'asked', upNext: false, subject, links: [], size: 'M', since: 1, title: 'Retry storage reads', why: 'riley pushed fixes',
   primary: { ...option, id: 'review', label: 'Re-review', done: 'Re-review started' }, less: true, thread: taskID };
 const home = { version: 2, generatedAt: 2, day: '2026-01-02', cards: [card, { ...card, id: 'result:review', kind: 'review', reviewID: 'review', findings: [finding] }],
@@ -64,6 +73,13 @@ it('passes every Decide kind through, an ask with no known time, and a card with
   }
 });
 
+it('passes the whole waiting queue: each kind, its people, Later and its Context, with no Dismiss on the user’s own work', () => {
+  const kinds = ['reviewRequest', 'reviewAgain', 'mention', 'reply', 'changesRequested', 'checkFailed', 'markReady', 'readyToMerge', 'yourPull', 'assigned'];
+  const passed = { ...home, cards: Array.from({ length: 30 }, (_, index) => ({ ...queued, id: `pick:pr:owner/repo#${index}`, kind: kinds[index % kinds.length],
+    group: index % 2 === 0 ? 'people' : 'work' })) };
+  expect(JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, passed), 'base64').toString())).toEqual(passed);
+});
+
 it('sends a workspace by the same id in Home and in the catalog, which the phone matches exactly', () => {
   const workspace = { name: 'Repository', repository: 'owner/repo', watched: true, hostingAccountID: 8, hostingRepositoryID: 70, provider: 'GITHUB',
     serverHost: 'github.com', lastMetadataSyncAt: null, hostingLogin: 'riley' };
@@ -94,7 +110,11 @@ it('passes the page of a pull request outside the watched repositories, and leav
 });
 
 it('rejects excessive cards, unknown kinds and tones, unsafe option ids and over-long text', () => {
-  for (const patch of [{ cards: Array(25).fill(card) }, { picks: Array(13).fill(home.picks[0]) }, { rows: Array(21).fill(home.rows[0]) },
+  for (const patch of [{ cards: Array(101).fill(card) }, { picks: Array(13).fill(home.picks[0]) }, { rows: Array(21).fill(home.rows[0]) },
+    { cards: [{ ...queued, group: 'team' }] }, { cards: [{ ...queued, size: 'XXL' }] }, { cards: [{ ...queued, by: 'riley smith' }] }, { cards: [{ ...queued, later: Array(6).fill(queued.later[0]) }] },
+    { cards: [{ ...queued, later: [{ ...queued.later[0], id: 'later push' }] }] }, { cards: [{ ...queued, parts: [{ ...queued.parts[0], kind: 'guess' }] }] },
+    { cards: [{ ...queued, parts: [{ ...queued.parts[1], people: ['-riley'] }] }] }, { cards: [{ ...queued, parts: Array(13).fill(queued.parts[0]) }] },
+    { cards: [{ ...queued, parts: [{ ...queued.parts[0], text: 'x'.repeat(1001) }] }] }, { cards: [{ ...queued, later: undefined }] },
     { cards: [{ ...card, kind: 'guess' }] }, { cards: [{ ...card, facts: [{ ...card.facts[0], tone: 'loud' }] }] },
     { cards: [{ ...card, options: [option, option, option, option] }] }, { cards: [{ ...card, options: [{ ...option, id: 'allow once' }] }] },
     { cards: [{ ...card, verdict: 'x'.repeat(401) }] }, { cards: [{ ...card, subject: { ...subject, state: 'stale' } }] },

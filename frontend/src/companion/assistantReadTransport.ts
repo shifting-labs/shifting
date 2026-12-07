@@ -116,12 +116,23 @@ const head: Parse = value => {
 const finding = fields({ id, label: text(40), severity: nullable(text(40)), title: text(600), body: text(4000), place: nullable(text(300)),
   anchor: nullable(fields({ path, side: oneOf('LEFT', 'RIGHT'), line: integer(1), head })), suggestion: nullable(text(4000)),
   revision: integer(), version: integer(), resolved: flag, postable: flag, messages: list(fields({ mine: flag, text: text(4000), at: time }), 6), replying: flag });
-const card = fields({ id, kind: oneOf('question', 'approval', 'mention', 'reply', 'failed', 'stuck', 'review', 'outdated', 'draft', 'delivered', 'fyi'), subject, links,
+/** A GitHub or GitLab login, whose face the phone draws. */
+const login: Parse = value => {
+  const result = text(100)(value) as string;
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(result)) throw new Error('Invalid Assistant login.');
+  return result;
+};
+const later = fields({ id: optionID, label: text(200), hint: text(200), done: text(200) });
+const part = fields({ kind: oneOf('summary', 'row', 'quote', 'commit', 'check'), label: nullable(text(200)), text: text(1000), people: list(login, 6),
+  place: nullable(text(300)) });
+const card = fields({ id, kind: oneOf('question', 'approval', 'mention', 'reply', 'failed', 'stuck', 'review', 'outdated', 'draft', 'delivered', 'fyi',
+  'reviewRequest', 'reviewAgain', 'changesRequested', 'checkFailed', 'markReady', 'readyToMerge', 'yourPull', 'assigned'), subject, links,
   taskID: nullable(taskID), deadline: nullable(time), since: nullable(time), verdict: text(400), command: nullable(text(4096)),
   facts: list(fields({ icon: text(40), text: text(300), tone: oneOf('risk', 'warn', 'neutral', 'ok'), mono: flag }), 3),
-  options: list(option, 3), dismiss: option, context: list(text(1000), 6), asked: nullable(text(200)), draft: nullable(text(4000)), reviewID: nullable(id),
+  options: list(option, 3), dismiss: nullable(option), context: list(text(1000), 6), asked: nullable(text(200)), draft: nullable(text(4000)), reviewID: nullable(id),
   findings: list(finding, 10), thread: nullable(id),
-  pull: nullable(fields({ commits: nullable(integer()), files: nullable(integer()), additions: integer(), deletions: integer() })) });
+  pull: nullable(fields({ commits: nullable(integer()), files: nullable(integer()), additions: integer(), deletions: integer() })),
+  group: nullable(oneOf('people', 'work')), size: nullable(oneOf('S', 'M', 'L', 'XL')), by: nullable(login), later: list(later, 5), parts: list(part, 12) });
 const pick = fields({ id, reason: oneOf('asked', 'unfinished', 'focus', 'explore'), upNext: flag, subject, links, size: nullable(oneOf('S', 'M', 'L', 'XL')),
   since: nullable(time), title: text(2000), why: text(600), primary: option, less: flag, thread: nullable(id) });
 const row = fields({ id, taskID, workspaceID: id, title: text(2000), step: nullable(text(300)), startedAt: time, stuck: nullable(fields({ since: time, action: nullable(option) })),
@@ -131,7 +142,7 @@ const yourDay = fields({ id, day, verdict: text(400), finished: list(dayLine, 6)
 const handled = fields({ id, kind: oneOf('done', 'tomorrow', 'less'), outcome: text(200), subject, title: text(2000), at: nullable(time), where: nullable(oneOf('mac', 'phone')) });
 const decided = fields({ id, card: text(512), outcome: text(400), option: nullable(optionID), tone: oneOf('success', 'danger', 'neutral', 'info'), verdict: text(600),
   key: text(512), options: list(text(200), 4), chosen: nullable(integer(0, 3)), where: oneOf('mac', 'phone'), at: time, failed: nullable(text(600)) });
-const home = fields({ version: integer(2, 2), generatedAt: time, day, cards: list(card, 24), picks: list(pick, 12), done: integer(), tomorrow: integer(),
+const home = fields({ version: integer(2, 2), generatedAt: time, day, cards: list(card, 100), picks: list(pick, 12), done: integer(), tomorrow: integer(),
   yourDay: nullable(yourDay), rows: list(row, 20), work: list(handled, 20), decisions: list(decided, 40) });
 
 /** Home's cards carry each option's label and receipt words; what an option does stays on the Mac. */

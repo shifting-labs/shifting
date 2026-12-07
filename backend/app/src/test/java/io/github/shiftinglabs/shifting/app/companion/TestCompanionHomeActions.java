@@ -51,6 +51,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Decid
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Fix;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.GotIt;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Hide;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Hold;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Home;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Mark;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Option;
@@ -220,6 +221,23 @@ class TestCompanionHomeActions
         run(pick, "dismiss", Optional.empty());
         verify(agenda).gotIt("issue:owner/repo#61");
         assertThatThrownBy(() -> run(pick, "tomorrow", Optional.empty())).hasMessage("This card has changed");
+    }
+
+    /** Later on an item of the waiting queue holds it as the Mac's own Later does; Not interested is the Mac's mark. */
+    @Test
+    void laterHoldsAQueuedItemUntilItsChoice()
+    {
+        String card = "pick:pr:owner/repo#41";
+        Instant after = Instant.parse("2026-11-10T07:30:00Z");
+        offers(card, option("later:push", new Hold("pr:owner/repo#41", "push", Optional.empty())),
+                option("later:time", new Hold("pr:owner/repo#41", "time", Optional.of(after))),
+                option("less", new Mark(ImmutableList.of("pr:owner/repo#41"), Optional.of(AgendaDay.Mark.LESS))));
+        run(card, "later:push", Optional.empty());
+        verify(agenda).hold("pr:owner/repo#41", "push", Optional.empty(), Optional.empty());
+        run(card, "later:time", Optional.empty());
+        verify(agenda).hold("pr:owner/repo#41", "time", Optional.of(after), Optional.empty());
+        run(card, "less", Optional.empty());
+        verify(agenda).mark("pr:owner/repo#41", Optional.of(AgendaDay.Mark.LESS));
     }
 
     @Test

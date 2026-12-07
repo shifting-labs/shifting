@@ -48,17 +48,20 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Findi
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Fix;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.GotIt;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Hide;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Hold;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Home;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Later;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Mark;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Option;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Part;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Pick;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Pull;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.PullFacts;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Rate;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.ReplyInThread;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.RequestReview;
-import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.ResolveThread;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Restart;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Start;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.StopTurn;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Subject;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Ticket;
@@ -73,6 +76,7 @@ import io.github.shiftinglabs.shifting.app.notices.ResultDigest;
 import io.github.shiftinglabs.shifting.app.notices.ResultDigestService;
 import io.github.shiftinglabs.shifting.app.notices.TaskWatchdog;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
+import io.github.shiftinglabs.shifting.app.service.pr.AttentionPullRequest;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
@@ -86,14 +90,12 @@ import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.IssueTask;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueTask;
+import io.github.shiftinglabs.shifting.core.domain.PrActivitySummary;
+import io.github.shiftinglabs.shifting.core.domain.PrCommitLine;
 import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
-import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
-import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
-import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
-import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
 import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
@@ -361,7 +363,7 @@ class TestCompanionHomeReader
             assertThat(card.subject().taskId()).isEmpty();
             assertThat(card.subject().workspaceId()).isEmpty();
             assertThat(card.options()).isEmpty();
-            assertThat(card.dismiss().act()).contains(new Hide(card.id(), true));
+            assertThat(card.dismiss().orElseThrow().act()).contains(new Hide(card.id(), true));
         });
         assertThat(cards.get(1).context()).containsExactly("Answer it in Shifting on the Mac.");
 
@@ -608,63 +610,118 @@ class TestCompanionHomeReader
                 ImmutableList.of(), ImmutableList.of(), findings, 0, Optional.of(TASK), submittedAt)), Optional.empty(), ImmutableList.of());
     }
 
+    /** Decide holds the Mac's waiting queue, people before the user's own work; Today keeps the Mac's picks, an item the queue holds left out. */
     @Test
-    void reviewAsksStayPicksInTheMacsOrderWhileMentionsAreCards()
+    void theWaitingQueueIsDecideAndTodayKeepsTheMacsPicks()
     {
         AgendaTarget pr = AgendaTarget.pull(7, "owner/repo", 47, Optional.of("workspace"));
         AgendaView.Item ask = item("pr:owner/repo#47", "asked", "re_review", pr, "open", Optional.empty());
+        AgendaView.Item mentioned = item("issue:owner/repo#64", "asked", "open", AgendaTarget.issue("owner/repo", 64, "workspace"), "open", Optional.empty());
+        AgendaView.Item failing = item("pr:owner/repo#52", "unfinished", "rerun", AgendaTarget.pull(8, "owner/repo", 52, Optional.of("workspace")), "open", Optional.empty());
         AgendaView.Item issue = item("issue:owner/repo#61", "unfinished", "start", AgendaTarget.issue("owner/repo", 61, "workspace"), "open", Optional.empty());
         AgendaView.Item next = item("issue:owner/repo#62", "focus", "start", AgendaTarget.issue("owner/repo", 62, "workspace"), "open", Optional.of("issue:owner/repo#60"));
         AgendaView.Item done = item("issue:owner/repo#60", "focus", "start", AgendaTarget.issue("owner/repo", 60, "workspace"), "done", Optional.empty());
         AgendaView.Item aside = item("issue:owner/repo#63", "explore", "start", AgendaTarget.issue("owner/repo", 63, "workspace"), "less", Optional.empty());
-        AgendaView.Item fyi = item("pr:owner/repo#58", "asked", "open", AgendaTarget.pull(8, "owner/repo", 58, Optional.of("workspace")), "fyi", Optional.empty());
-        AgendaView.Item mentioned = item("issue:owner/repo#64", "asked", "open", AgendaTarget.issue("owner/repo", 64, "workspace"), "open", Optional.empty());
-        Map<String, EventRead> reads = ImmutableMap.of(ask.ref(), new EventRead(ask.ref(), NOW, NOW, true, "riley pushed fixes for your review.", "You asked for these changes.",
-                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1, Optional.empty()),
-                mentioned.ref(), new EventRead(mentioned.ref(), NOW, NOW, true, "sam mentions you on the timeout report.", "It names your change.",
-                        ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.OPEN, Optional.empty())), 1, Optional.empty()));
-        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(ask, done, issue, next, aside, fyi, mentioned), reads));
+        Map<String, EventRead> reads = ImmutableMap.of(ask.ref(), new EventRead(ask.ref(), NOW, NOW, true, "Adds a retry budget.", "sample-user pushed fixes since your review.",
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1, Optional.empty()));
+        // The Mac may list a queued item among the day's picks too; it is answered in Decide.
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(ask, done, issue, next, aside),
+                ImmutableList.of(new AgendaView.Waiting("work", failing, Optional.of("failing"), false, false), people(ask), people(mentioned)), reads));
         PullRequest stored = stored(47, false, "clean");
         when(pullRequests.findIdByRepoAndNumber("owner/repo", 47)).thenReturn(Optional.of(stored.id()));
         when(pullRequests.findById(stored.id())).thenReturn(Optional.of(stored));
 
         Home home = reader.home();
-        assertThat(home.cards()).singleElement().satisfies(card -> {
-            assertThat(card.kind()).isEqualTo("mention");
-            assertThat(card.options()).extracting(Option::id).containsExactly("tomorrow");
-            assertThat(card.dismiss().act()).contains(new GotIt(mentioned.ref(), true));
-        });
-        assertThat(home.picks()).extracting(Pick::id).containsExactly("pick:" + ask.ref(), "pick:" + issue.ref(), "pick:" + next.ref());
-        Pick review = home.picks().getFirst();
-        assertThat(review.reason()).isEqualTo("asked");
-        assertThat(review.why()).isEqualTo("You asked for these changes.");
-        assertThat(review.subject().author()).contains("sample-user");
+        assertThat(home.cards()).extracting(Card::id, Card::kind, Card::group).containsExactly(tuple("pick:" + ask.ref(), "reviewAgain", Optional.of("people")),
+                tuple("pick:" + mentioned.ref(), "mention", Optional.of("people")), tuple("pick:" + failing.ref(), "checkFailed", Optional.of("work")));
+        Card review = home.cards().getFirst();
+        assertThat(review.verdict()).isEqualTo("sample-user pushed fixes since your review.");
+        assertThat(review.by()).contains("sample-user");
         assertThat(review.since()).contains(ask.at().orElseThrow().toEpochMilli());
-        assertThat(review.primary().label()).isEqualTo("Re-review");
-        assertThat(review.primary().act()).contains(new CompanionHomeContract.Review("workspace", "owner/repo", 47));
+        assertThat(review.options()).singleElement().satisfies(option -> {
+            assertThat(option.label()).isEqualTo("Re-review");
+            assertThat(option.act()).contains(new CompanionHomeContract.Review("workspace", "owner/repo", 47));
+        });
+        assertThat(review.dismiss().orElseThrow().act()).contains(new GotIt(ask.ref(), true));
+        assertThat(review.later()).extracting(Later::id).containsExactly("later:tomorrow", "later:push", "less");
+        assertThat(review.parts()).extracting(Part::kind, Part::label).containsExactly(tuple("summary", Optional.empty()), tuple("row", Optional.of("Asked by")));
+        assertThat(home.cards().get(1).options()).extracting(Option::id, Option::opens).containsExactly(tuple("open", true));
+        // The user's own pull request is set aside only with Later; its failing checks can hold it until they pass.
+        Card yours = home.cards().getLast();
+        assertThat(yours.dismiss()).isEmpty();
+        assertThat(yours.options()).extracting(Option::id).containsExactly("rerun");
+        assertThat(yours.later()).extracting(Later::id, Later::hint).contains(tuple("later:checks", "failing now"));
+        assertThat(reader.offered("pick:" + ask.ref()).orElseThrow()).extracting(Option::id)
+                .containsExactly("review", "dismiss", "later:tomorrow", "later:push", "less", "ask");
+        assertThat(reader.offered("pick:" + ask.ref()).orElseThrow().get(4).act()).contains(new Mark(ImmutableList.of(ask.ref()), Optional.of(AgendaDay.Mark.LESS)));
+        assertThat(reader.offered("pick:" + ask.ref()).orElseThrow().get(3).act()).contains(new Hold(ask.ref(), "push", Optional.empty()));
+
+        assertThat(home.picks()).extracting(Pick::id).containsExactly("pick:" + issue.ref(), "pick:" + next.ref());
         assertThat(home.picks().getLast().upNext()).isTrue();
         assertThat(reader.offered("pick:" + next.ref()).orElseThrow()).extracting(Option::id).containsExactly("start", "tomorrow", "less", "ask");
-        assertThat(reader.offered("pick:" + next.ref()).orElseThrow().get(2).act()).contains(new Mark(ImmutableList.of(next.ref()), Optional.of(AgendaDay.Mark.LESS)));
         assertThat(home.done()).isEqualTo(1);
         assertThat(home.tomorrow()).isEqualTo(1);
         assertThat(home.yourDay()).isEmpty();
         assertThat(home.work()).extracting(CompanionHomeContract.Handled::kind).containsExactlyInAnyOrder("done", "less");
     }
 
-    /** Someone waits on a queued item, so its pick offers no Less like this, and tells the phone so. */
+    /** What an item's Context opens to is what the Mac stored: the newest words, the commits since the user's review, who reviewed and the checks. */
     @Test
-    void aQueuedPickOffersLessLikeThisAsNotInterested()
+    void aQueueCardsContextHoldsWhatTheMacStored()
+    {
+        AgendaView.Item ask = item("pr:owner/repo#47", "asked", "re_review", AgendaTarget.pull(47, "owner/repo", 47, Optional.of("workspace")), "open", Optional.empty());
+        EventRead read = new EventRead(ask.ref(), NOW, NOW, true, "Retries reads that fail with a transient error.", "riley pushed 2 commits since your review",
+                ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1, Optional.empty());
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(new AgendaView.Waiting("people", ask, Optional.of("pending"), false, false)),
+                ImmutableMap.of(ask.ref(), read)));
+        when(credentials.cachedLogin()).thenReturn(Optional.of("sample-user"));
+        PullRequest pr = new PullRequest(47, "owner/repo", 47, "Retry reads", "riley", "https://github.com/owner/repo/pull/47", NOW.minusSeconds(86400), NOW,
+                PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of("jordan", "sample-user"), null, 40, 4, 0,
+                "open", null, null, true, "clean", null, "retry", null, NOW.minusSeconds(3600), null, null);
+        when(pullRequests.findIdByRepoAndNumber("owner/repo", 47)).thenReturn(Optional.of(47L));
+        when(pullRequests.findById(47L)).thenReturn(Optional.of(pr));
+        PullRequestDetail detail = detail(ImmutableList.of(), 4, ImmutableMap.of("sam", "APPROVED", "sample-user", "CHANGES_REQUESTED"));
+        when(pullService.findPullRequestDetail("owner/repo", 47)).thenReturn(Optional.of(detail));
+        PrActivitySummary said = new PrActivitySummary("commented", Optional.of("riley"), NOW, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of("Capped at 30 s now."), Optional.of("src/main/RetryingReader.java"), OptionalInt.of(57));
+        when(pullService.attention(Optional.empty())).thenReturn(ImmutableList.of(new AttentionPullRequest(pr, "a".repeat(40), null, said, NOW,
+                ImmutableList.of(new PrCommitLine("a1b2c3d4e5", "Retry only on transient errors\n\nMore words", Optional.of("riley"), NOW),
+                        new PrCommitLine("9f8e7d6c5b", "Cap the backoff", Optional.of("riley"), NOW)),
+                ImmutableList.of(), false, null, Optional.empty(), "workspace", null)));
+
+        Card card = reader.home().cards().getFirst();
+        assertThat(card.by()).contains("riley");
+        assertThat(card.facts()).extracting(Fact::text).containsExactly("2 new commits");
+        assertThat(card.later()).extracting(Later::id, Later::hint).contains(tuple("later:checks", "running now"));
+        // The user is left out of who reviewed and who is still asked.
+        assertThat(card.parts()).containsExactly(
+                new Part("summary", Optional.empty(), "Retries reads that fail with a transient error.", ImmutableList.of(), Optional.empty()),
+                new Part("row", Optional.of("Asked by"), "", ImmutableList.of("riley"), Optional.empty()),
+                new Part("quote", Optional.empty(), "Capped at 30 s now.", ImmutableList.of("riley"), Optional.of("RetryingReader.java:57")),
+                new Part("commit", Optional.of("a1b2c3d"), "Retry only on transient errors", ImmutableList.of(), Optional.empty()),
+                new Part("commit", Optional.of("9f8e7d6"), "Cap the backoff", ImmutableList.of(), Optional.empty()),
+                new Part("row", Optional.of("Approved by"), "", ImmutableList.of("sam"), Optional.empty()),
+                new Part("row", Optional.of("Waiting on"), "", ImmutableList.of("jordan"), Optional.empty()),
+                new Part("row", Optional.of("Checks"), "Running", ImmutableList.of(), Optional.empty()));
+    }
+
+    /** An item assigned to the user starts a task from it; Later ends with Not interested, which keeps it out for a year and teaches nothing. */
+    @Test
+    void anAssignedItemStartsATaskAndLaterEndsWithNotInterested()
     {
         AgendaView.Item queued = item("issue:owner/repo#70", "asked", "start", AgendaTarget.issue("owner/repo", 70, "workspace"), "open", Optional.empty());
         AgendaView.Item chosen = item("issue:owner/repo#71", "focus", "start", AgendaTarget.issue("owner/repo", 71, "workspace"), "open", Optional.empty());
-        when(agenda.today(Optional.empty())).thenReturn(new AgendaView("2026-11-10", NOW.minusSeconds(60), ImmutableList.of(chosen), Optional.empty(), Optional.empty(),
-                Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(),
-                ImmutableList.of(new AgendaView.Waiting("people", queued, Optional.empty(), false, false)), ImmutableList.of(), Optional.empty(), false));
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(chosen), ImmutableList.of(people(queued)), ImmutableMap.of()));
 
-        // On a queued item, someone may still wait, so the Mac takes it as Not interested and learns nothing from it.
-        assertThat(reader.home().picks()).extracting(Pick::id, Pick::less).containsExactly(tuple("pick:" + queued.ref(), true), tuple("pick:" + chosen.ref(), true));
-        assertThat(reader.offered("pick:" + queued.ref()).orElseThrow()).extracting(Option::id).containsExactly("start", "tomorrow", "less", "ask");
-        assertThat(reader.offered("pick:" + chosen.ref()).orElseThrow()).extracting(Option::id).containsExactly("start", "tomorrow", "less", "ask");
+        Card card = reader.home().cards().getFirst();
+        assertThat(card.kind()).isEqualTo("assigned");
+        assertThat(card.options()).singleElement().satisfies(option -> {
+            assertThat(option.label()).isEqualTo("Start a task");
+            assertThat(option.act()).contains(new Start(queued.ref(), false));
+        });
+        // An issue has no push or checks to wait for.
+        assertThat(card.later()).extracting(Later::id).containsExactly("later:tomorrow", "less");
+        assertThat(reader.home().picks()).extracting(Pick::id).containsExactly("pick:" + chosen.ref());
     }
 
     @Test
@@ -690,8 +747,8 @@ class TestCompanionHomeReader
         AgendaView.Item next = item("issue:owner/repo#61", "focus", "start", AgendaTarget.issue("owner/repo", 61, "workspace"), "open", Optional.empty());
         EventRead read = new EventRead(reReview.ref(), NOW.minusSeconds(3600), NOW, true, "riley pushed fixes for your review.", "You asked for these changes.",
                 ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1, Optional.empty());
-        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(reReview, next), ImmutableMap.of(reReview.ref(), read)));
-        assertThat(reader.home().picks()).extracting(Pick::id).containsExactly("pick:" + reReview.ref(), "pick:" + next.ref());
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(next), ImmutableList.of(people(reReview)), ImmutableMap.of(reReview.ref(), read)));
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + reReview.ref());
 
         // Running, waiting on the user or blocked, the review shows instead; the ask is neither a card nor a pick, and offers nothing.
         for (RunningTask.Status status : ImmutableList.of(RunningTask.Status.RUNNING, RunningTask.Status.WAITING, RunningTask.Status.BLOCKED)) {
@@ -707,11 +764,11 @@ class TestCompanionHomeReader
 
         // A completed review that started after the ask's newest activity answered it; one from before, or one that failed, did not.
         when(running.current()).thenReturn(ImmutableList.of(review(RunningTask.Status.COMPLETED, NOW.minusSeconds(600))));
-        assertThat(reader.home().picks()).extracting(Pick::id).containsExactly("pick:" + next.ref());
+        assertThat(reader.home().cards()).isEmpty();
         when(running.current()).thenReturn(ImmutableList.of(review(RunningTask.Status.COMPLETED, NOW.minusSeconds(7200))));
-        assertThat(reader.home().picks()).extracting(Pick::id).first().isEqualTo("pick:" + reReview.ref());
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + reReview.ref());
         when(running.current()).thenReturn(ImmutableList.of(review(RunningTask.Status.FAILED, NOW.minusSeconds(600))));
-        assertThat(reader.home().picks()).extracting(Pick::id).first().isEqualTo("pick:" + reReview.ref());
+        assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + reReview.ref());
     }
 
     @Test
@@ -721,17 +778,20 @@ class TestCompanionHomeReader
         AgendaView.Item timed = item("pr:owner/repo#47", "asked", "review", target, "open", Optional.empty());
         EventRead read = new EventRead(timed.ref(), NOW, NOW, true, "riley asks you to review the storage retry change.", "You own the reader.",
                 ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty())), 1, Optional.empty());
-        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(timed), ImmutableMap.of(timed.ref(), read)));
-        assertThat(reader.home().picks().getFirst().since()).contains(timed.at().orElseThrow().toEpochMilli());
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(people(timed)), ImmutableMap.of(timed.ref(), read)));
+        assertThat(reader.home().cards().getFirst().since()).contains(timed.at().orElseThrow().toEpochMilli());
+        assertThat(reader.home().cards().getFirst().kind()).isEqualTo("reviewRequest");
 
         AgendaView.Item untimed = new AgendaView.Item(timed.ref(), "asked", "review", "Manifest reads time out", "riley asked for your review", Optional.empty(),
-                Optional.of("workspace"), target, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "open", true, Optional.empty(), Optional.empty(),
+                Optional.of("workspace"), target, Optional.empty(), Optional.empty(), Optional.of("M"), Optional.empty(), "open", true, Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
-        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(untimed), ImmutableMap.of(untimed.ref(), read)));
-        assertThat(reader.home().picks().getFirst().since()).isEmpty();
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(people(untimed)), ImmutableMap.of(untimed.ref(), read)));
+        assertThat(reader.home().cards().getFirst().since()).isEmpty();
+        // Its size, as its pick would say it.
+        assertThat(reader.home().cards().getFirst().size()).contains("M");
     }
 
-    /** An ask on the user's own pull request that cannot land until it is fixed leads with Fix, never with setting it aside. */
+    /** Changes asked of the user's own pull request that its task can make lead with Fix it, never with setting it aside. */
     @Test
     void anAskBlockingTheUsersOwnPullRequestLeadsWithFix()
     {
@@ -741,13 +801,13 @@ class TestCompanionHomeReader
                 new EventRead.Action(EventRead.Action.Kind.OPEN, Optional.empty()));
         EventRead read = new EventRead(yours.ref(), NOW.minusSeconds(3600), NOW, true, "Adds retries to failed deletes; approved, merge conflict to resolve.",
                 "riley approved but asked you to resolve the merge conflict.", actions, 1, Optional.empty());
-        when(agenda.today(Optional.empty())).thenReturn(new AgendaView("2026-11-10", NOW.minusSeconds(60), ImmutableList.of(), Optional.empty(), Optional.empty(),
-                Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(yours.ref(), read),
-                ImmutableList.of(new AgendaView.Waiting("work", yours, Optional.of("passing"), true, false)), ImmutableList.of(), Optional.empty(), false));
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(new AgendaView.Waiting("work", yours, Optional.of("passing"), true, false)),
+                ImmutableMap.of(yours.ref(), read)));
 
         Card card = reader.home().cards().getFirst();
-        assertThat(card.options()).extracting(Option::id).containsExactly("startTask", "tomorrow");
-        assertThat(card.options().getFirst().label()).isEqualTo("Fix");
+        assertThat(card.kind()).isEqualTo("changesRequested");
+        assertThat(card.options()).extracting(Option::id).containsExactly("startTask", "open");
+        assertThat(card.options().getFirst().label()).isEqualTo("Fix it");
         assertThat(card.options().getFirst().act()).contains(new Fix(yours.ref()));
 
         // The same pull request's conflict needs no card of its own beside it.
@@ -868,7 +928,7 @@ class TestCompanionHomeReader
         AgendaView.Item assigned = item("issue:owner/repo#61", "asked", "start", target, "open", Optional.empty());
         EventRead read = new EventRead(assigned.ref(), NOW.minusSeconds(3600), NOW, true, "The report asks for a retry budget on manifest reads.", "It is assigned to you.",
                 ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.START_TASK, Optional.empty())), 1, Optional.empty());
-        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(assigned), ImmutableMap.of(assigned.ref(), read)));
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(people(assigned)), ImmutableMap.of(assigned.ref(), read)));
         when(running.current()).thenReturn(ImmutableList.of(running(TASK, NOW.minusSeconds(600))));
         assertThat(reader.home().cards()).extracting(Card::id).containsExactly("pick:" + assigned.ref());
 
@@ -898,48 +958,27 @@ class TestCompanionHomeReader
         return detail;
     }
 
+    /** A person's question comes with the reply the read drafted, which posts in the review thread the words came from, else as a comment. */
     @Test
-    void replyInAnOpenReviewThreadCanResolveThatThreadAndOpenItAgain()
+    void aDraftedReplyPostsWhereThePersonAsked()
     {
         AgendaTarget pr = AgendaTarget.pull(7, "owner/repo", 41, Optional.of("workspace"));
         AgendaView.Item ask = item("pr:owner/repo#41", "asked", "reply", pr, "open", Optional.empty());
-        Instant newest = NOW.minusSeconds(3600);
-        EventRead read = new EventRead(ask.ref(), newest, NOW, true, "riley asked whether the retry limit should be configurable.", "It is a question to you.",
+        EventRead read = new EventRead(ask.ref(), NOW.minusSeconds(3600), NOW, true, "riley asked whether the retry limit should be configurable.", "It is a question to you.",
                 ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REPLY, Optional.of("Yes, I’ll read it from storage.retry.max."), Optional.of(881L))), 1,
                 Optional.empty());
-        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(ask), ImmutableMap.of(ask.ref(), read)));
-        PrTimelineComment root = comment(881L, null, NOW.minusSeconds(7200));
-        PrTimelineComment latest = comment(882L, 881L, newest);
-        PrTimelinePayload payload = mock(PrTimelinePayload.class, withSettings().mockMaker(MockMakers.INLINE));
-        when(payload.resolved()).thenReturn(false);
-        when(payload.comments()).thenReturn(ImmutableList.of(root, latest));
-        PrTimelineEvent thread = mock(PrTimelineEvent.class, withSettings().mockMaker(MockMakers.INLINE));
-        when(thread.event()).thenReturn("review_thread");
-        when(thread.payload()).thenReturn(payload);
-        StoredPrDetail detail = mock(StoredPrDetail.class, withSettings().mockMaker(MockMakers.INLINE));
-        when(detail.timeline()).thenReturn(ImmutableList.of(thread));
-        when(details.find(7)).thenReturn(Optional.of(detail));
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(people(ask)), ImmutableMap.of(ask.ref(), read)));
 
         Card reply = reader.home().cards().getFirst();
         assertThat(reply.kind()).isEqualTo("reply");
         assertThat(reply.draft()).contains("Yes, I’ll read it from storage.retry.max.");
-        assertThat(reply.options()).extracting(Option::id).containsExactly("reply", "resolve:881", "tomorrow");
-        assertThat(reply.context()).containsExactly("It is a question to you.");
-        assertThat(reply.options().get(1).act()).contains(new ResolveThread("workspace", "owner/repo", 41, 881, true));
-        // The reply answers in that thread, where riley asked.
-        assertThat(reply.options().get(0).act()).contains(new ReplyInThread("workspace", "owner/repo", 41, 881, Optional.of("Yes, I’ll read it from storage.retry.max.")));
-        // A thread already resolved, or a newest comment elsewhere, offers no resolve.
-        when(payload.resolved()).thenReturn(true);
-        assertThat(reader.home().cards().getFirst().options()).extracting(Option::id).containsExactly("reply", "tomorrow");
-    }
+        assertThat(reply.options()).extracting(Option::id).containsExactly("reply");
+        assertThat(reply.options().getFirst().act()).contains(new ReplyInThread("workspace", "owner/repo", 41, 881, Optional.of("Yes, I’ll read it from storage.retry.max.")));
 
-    private static PrTimelineComment comment(Long remoteId, Long inReplyToId, Instant at)
-    {
-        PrTimelineComment comment = mock(PrTimelineComment.class, withSettings().mockMaker(MockMakers.INLINE));
-        when(comment.remoteId()).thenReturn(remoteId);
-        when(comment.inReplyToId()).thenReturn(inReplyToId);
-        when(comment.timestamp()).thenReturn(at);
-        return comment;
+        EventRead unthreaded = new EventRead(ask.ref(), NOW.minusSeconds(3600), NOW, true, "riley asked whether the retry limit should be configurable.",
+                "It is a question to you.", ImmutableList.of(new EventRead.Action(EventRead.Action.Kind.REPLY, Optional.of("Yes."))), 1, Optional.empty());
+        when(agenda.today(Optional.empty())).thenReturn(day(ImmutableList.of(), ImmutableList.of(people(ask)), ImmutableMap.of(ask.ref(), unthreaded)));
+        assertThat(reader.home().cards().getFirst().options().getFirst().act()).contains(new Pull("comment", "workspace", "owner/repo", 41, Optional.of("Yes.")));
     }
 
     @Test
@@ -1004,7 +1043,7 @@ class TestCompanionHomeReader
         Card news = home.cards().getFirst();
         // Work with nothing to decide is news, which Mark read clears.
         assertThat(news.kind()).isEqualTo("fyi");
-        assertThat(news.dismiss().label()).isEqualTo("Mark read");
+        assertThat(news.dismiss().orElseThrow().label()).isEqualTo("Mark read");
         assertThat(news.subject().ref()).isEqualTo("owner/repo#58");
         assertThat(news.links()).extracting(Subject::kind).containsExactly("task", "jira");
         assertThat(news.links().get(1).ticket()).contains(new Ticket("cloud-1", "10088"));
@@ -1028,14 +1067,16 @@ class TestCompanionHomeReader
     void boundsEveryListAndTheEncodedPayload()
             throws Exception
     {
+        when(agenda.today(Optional.empty())).thenReturn(day(IntStream.range(0, 30).mapToObj(index -> item("issue:owner/repo#" + index, "focus", "start",
+                AgendaTarget.issue("owner/repo", index + 1, "workspace"), "open", Optional.empty())).collect(toImmutableList()), ImmutableMap.of()));
+        assertThat(reader.home().picks()).hasSize(12);
+
         when(notices.alerts()).thenReturn(IntStream.range(0, 40).mapToObj(index -> new AppNotice("failed:" + index, AppNotice.Kind.FAILURE, TASK, "workspace",
                 Optional.of(TURN), Optional.empty(), "\u0001".repeat(3000), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "x".repeat(4000), "owner/repo",
                 "codex", Optional.empty(), NOW, Optional.empty())).collect(toImmutableList()));
-        when(agenda.today(Optional.empty())).thenReturn(day(IntStream.range(0, 30).mapToObj(index -> item("issue:owner/repo#" + index, "focus", "start",
-                AgendaTarget.issue("owner/repo", index + 1, "workspace"), "open", Optional.empty())).collect(toImmutableList()), ImmutableMap.of()));
         Home home = reader.home();
-        assertThat(home.cards()).hasSize(24);
-        assertThat(home.picks()).hasSize(12);
+        // The cards are cut by bytes, not by a count: as many as fit come, after the picks' tail.
+        assertThat(home.cards()).hasSizeBetween(24, 39);
         assertThat(home.cards()).allSatisfy(card -> assertThat(card.verdict().getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(400));
         assertThat(MAPPER.writeValueAsBytes(home).length).isLessThanOrEqualTo(128 * 1024);
         assertThat(MAPPER.writeValueAsString(home)).doesNotContain("\"act\"").doesNotContain("\"answer\"");
@@ -1148,8 +1189,18 @@ class TestCompanionHomeReader
 
     private static AgendaView day(List<AgendaView.Item> items, Map<String, EventRead> reads)
     {
+        return day(items, ImmutableList.of(), reads);
+    }
+
+    private static AgendaView day(List<AgendaView.Item> items, List<AgendaView.Waiting> waiting, Map<String, EventRead> reads)
+    {
         return new AgendaView("2026-11-10", NOW.minusSeconds(60), items, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), reads,
-                ImmutableList.of(), ImmutableList.of(), Optional.empty(), false);
+                waiting, ImmutableList.of(), Optional.empty(), false);
+    }
+
+    private static AgendaView.Waiting people(AgendaView.Item item)
+    {
+        return new AgendaView.Waiting("people", item, Optional.empty(), false, false);
     }
 
     private static AgendaView.Item item(String ref, String reason, String action, AgendaTarget target, String status, Optional<String> upNextOf)

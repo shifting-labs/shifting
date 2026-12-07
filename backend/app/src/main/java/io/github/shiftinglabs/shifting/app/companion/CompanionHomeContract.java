@@ -19,6 +19,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,32 +60,84 @@ public final class CompanionHomeContract
     /**
      * One card of the Decide queue: a decision or ask that needs the user, a result to decide, a next step, or news.
      *
-     * @param kind question, approval, mention, reply, failed, stuck, review, outdated, draft, delivered or fyi; a phone leaves out a card
-     *     whose kind it doesn't know
+     * @param kind question, approval, mention, reply, failed, stuck, review, outdated, draft, delivered or fyi for an agent's card; for an
+     *     item of the Mac's waiting queue reviewRequest, reviewAgain, mention, reply, changesRequested, checkFailed, markReady, readyToMerge,
+     *     yourPull, assigned or fyi; a phone leaves out a card whose kind it doesn't know
      * @param links the other items the card's subject is linked to, its own subject left out
      * @param since when it became the user's, which line 1 counts from; empty when that moment is not known, as no wait beats a wrong one
      * @param options the recommended one first
-     * @param dismiss Dismiss, Got it or Mark read, with what it does on the Mac
+     * @param dismiss Dismiss, Got it or Mark read, with what it does on the Mac; none on the user's own pull request, which only Later sets
+     *     aside
      * @param asked who asks, as the context's Asked by row says it
      * @param draft a drafted reply that its option posts
      * @param review the agent review a review card's findings come from
      * @param thread the Assistant conversation the card's asks go to, once it has one
      * @param pull the size of the pull request the card is about, when the Mac has stored it
+     * @param group people or work for an item of the waiting queue, as the Mac's Decide orders it; none for an agent's card
+     * @param size S, M, L or XL for an item of the waiting queue, as its pick would say it
+     * @param by the login the verdict names, whose face goes before it
+     * @param later when an item of the waiting queue can come back, then Not interested, as the Mac's Later offers them
+     * @param parts what the card's Context opens to, in order
      * @param answer a question card's answer in the phone user's own words, which the phone offers as a text field; never sent
      */
     public record Card(String id, String kind, Subject subject, List<Subject> links, @JsonProperty("taskID") Optional<String> taskId, Optional<Long> deadline,
-            Optional<Long> since, String verdict, Optional<String> command, List<Fact> facts, List<Option> options, Option dismiss, List<String> context,
+            Optional<Long> since, String verdict, Optional<String> command, List<Fact> facts, List<Option> options, Optional<Option> dismiss, List<String> context,
             Optional<String> asked, Optional<String> draft, @JsonProperty("reviewID") Optional<String> review, List<Finding> findings, Optional<String> thread,
-            Optional<PullFacts> pull, @JsonIgnore Optional<Option> answer)
+            Optional<PullFacts> pull, Optional<String> group, Optional<String> size, Optional<String> by, List<Later> later, List<Part> parts,
+            @JsonIgnore Optional<Option> answer)
     {
         public Card
         {
             links = ImmutableList.copyOf(links);
             facts = ImmutableList.copyOf(facts);
             options = ImmutableList.copyOf(options);
+            requireNonNull(dismiss, "dismiss is null");
             context = ImmutableList.copyOf(context);
             findings = ImmutableList.copyOf(findings);
+            requireNonNull(group, "group is null");
+            requireNonNull(size, "size is null");
+            requireNonNull(by, "by is null");
+            later = ImmutableList.copyOf(later);
+            parts = ImmutableList.copyOf(parts);
             requireNonNull(answer, "answer is null");
+        }
+    }
+
+    /**
+     * One way Later sets an item of the waiting queue aside, or Not interested.
+     *
+     * @param hint when it comes back, such as "when new commits are pushed"
+     * @param act what the Mac does on the tap; never sent
+     */
+    public record Later(String id, String label, String hint, String done, @JsonIgnore Act act)
+    {
+        public Later
+        {
+            requireNonNull(act, "act is null");
+        }
+
+        Option option()
+        {
+            return new Option(id, label, done, Optional.empty(), false, Optional.of(act));
+        }
+    }
+
+    /**
+     * One part of a card's Context.
+     *
+     * @param kind summary (what the read made of it), row (a label, the people it names, then its words), quote (someone's words, by
+     *     {@code people}, at {@code place}), commit (a short revision as {@code label} and its message) or check (a failing check's name)
+     * @param people the logins whose faces and names the part shows
+     * @param place where the quoted words are, such as "commit.py:212"
+     */
+    public record Part(String kind, Optional<String> label, String text, List<String> people, Optional<String> place)
+    {
+        public Part
+        {
+            requireNonNull(label, "label is null");
+            requireNonNull(text, "text is null");
+            people = ImmutableList.copyOf(people);
+            requireNonNull(place, "place is null");
         }
     }
 
@@ -269,8 +322,8 @@ public final class CompanionHomeContract
 
     /** What an option does on the Mac. */
     public sealed interface Act
-            permits Decide, Words, StopTurn, Restart, Held, Mark, GotIt, Start, Fix, Review, Pull, ResolveThread, ReplyInThread, RequestReview, Findings, ResumeReview,
-            Hide, Rate, Ask, AskFinding, ResolveFinding {}
+            permits Decide, Words, StopTurn, Restart, Held, Mark, GotIt, Hold, Start, Fix, Review, Pull, ResolveThread, ReplyInThread, RequestReview, Findings,
+            ResumeReview, Hide, Rate, Ask, AskFinding, ResolveFinding {}
 
     /**
      * Answers a task's card.
@@ -317,6 +370,15 @@ public final class CompanionHomeContract
 
     /** Clears a pick with Got it, as the Mac's own does, or takes that back. */
     public record GotIt(String ref, boolean seen)
+            implements Act {}
+
+    /**
+     * Sets an item of the waiting queue aside, as the Mac's Later does.
+     *
+     * @param until tomorrow, push, checks or time
+     * @param time when it comes back, for time
+     */
+    public record Hold(String ref, String until, Optional<Instant> time)
             implements Act {}
 
     /**

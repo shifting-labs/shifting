@@ -53,10 +53,13 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.GotIt
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Handled;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Held;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Hide;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Hold;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Home;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Later;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Mark;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Message;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Option;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Part;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Pick;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Pull;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.PullFacts;
@@ -64,7 +67,6 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Rate;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.ReplyInThread;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.RequestReview;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.ResolveFinding;
-import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.ResolveThread;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Restart;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.ResumeReview;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Review;
@@ -87,7 +89,9 @@ import io.github.shiftinglabs.shifting.app.notices.ResultDigest;
 import io.github.shiftinglabs.shifting.app.notices.ResultDigestService;
 import io.github.shiftinglabs.shifting.app.notices.TaskWatchdog;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
+import io.github.shiftinglabs.shifting.app.service.pr.AttentionPullRequest;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.core.domain.AgendaCalendar;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
@@ -95,6 +99,7 @@ import io.github.shiftinglabs.shifting.core.domain.CachedPrMetadata;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
 import io.github.shiftinglabs.shifting.core.domain.EventRead;
 import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
+import io.github.shiftinglabs.shifting.core.domain.PrActivitySummary;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
@@ -121,6 +126,8 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -159,7 +166,8 @@ public class CompanionHomeReader
 {
     /** The option that asks the Assistant about a card in the phone user's words. */
     static final String ASK = "ask";
-    private static final int CARDS = 24;
+    // Every item of the waiting queue comes; the byte budget trims the tail first.
+    private static final int CARDS = 100;
     private static final int ROWS = 20;
     private static final int PICKS = 12;
     private static final int WORK = 20;
@@ -171,6 +179,11 @@ public class CompanionHomeReader
     private static final int FACTS = 3;
     private static final int OPTIONS = 3;
     private static final int CONTEXT = 6;
+    private static final int PARTS = 12;
+    private static final int PEOPLE = 6;
+    private static final int COMMITS = 5;
+    private static final int CHECKS = 6;
+    private static final Set<String> SIZES = ImmutableSet.of("S", "M", "L", "XL");
     // A question the reviewer has not answered in this long is no longer shown as being answered.
     private static final Duration REPLY_WAIT = Duration.ofMinutes(10);
     private static final Pattern FENCED = Pattern.compile("```[^\\n]*\\n(.*?)\\n?```", Pattern.DOTALL);
@@ -326,9 +339,6 @@ public class CompanionHomeReader
     {
         Instant now = clock.instant();
         AgendaView view = agenda.today(Optional.empty());
-        Set<String> fixable = view.waiting().stream().filter(AgendaView.Waiting::fixable).map(waiting -> waiting.item().ref()).collect(toImmutableSet());
-        // The queue's people and the user's own pull requests come first, as they did among the picks; the phone shows them as picks and cards.
-        List<AgendaView.Item> items = Stream.concat(view.waiting().stream().map(AgendaView.Waiting::item), view.items().stream()).collect(toImmutableList());
         Set<String> hidden = notices.cleared();
         Set<String> held = ImmutableSet.copyOf(view.heldNotices());
         List<AppNotice> current = notices.listed().stream()
@@ -348,46 +358,47 @@ public class CompanionHomeReader
             });
         }
         List<RunningTask> working = running.current();
-        // A reply or a mention whose newest activity was read and needs the user is a card, and leaves the picks; one whose offer is already
-        // under way leaves both, as its running row or its result card says so. Review requests stay picks, as Today asks them of the user.
-        for (AgendaView.Item item : items) {
-            EventRead read = view.reads().get(item.ref());
-            if (item.status().equals("open") && read != null) {
-                if (underWay(item, read, working)) {
-                    carded.add(item.ref());
-                    continue;
-                }
-                if (reviewAsk(item)) {
-                    continue;
-                }
-                carded.add(item.ref());
-                Card card = ask(item, read, fixable.contains(item.ref()));
-                if (!hidden.contains(card.id())) {
-                    keys.put(card.id(), card.id());
-                    cards.add(card);
-                }
+        // Decide holds the Mac's waiting queue as its own Decide does. An item an agent's card already speaks for, or one whose offer an agent is
+        // already at work on, stays out until that card or work is done with it.
+        Set<String> spoken = current.stream().filter(notice -> keys.containsValue(notice.id())).flatMap(notice -> notice.pullRequest().stream())
+                .map(ref -> ref.toLowerCase(Locale.ROOT)).collect(toImmutableSet());
+        Map<String, AttentionPullRequest> attention = view.waiting().isEmpty() ? ImmutableMap.of() : attention();
+        List<Card> queue = new ArrayList<>();
+        for (AgendaView.Waiting waiting : queueOrder(view.waiting())) {
+            AgendaView.Item item = waiting.item();
+            Optional<EventRead> read = Optional.ofNullable(view.reads().get(item.ref()));
+            Optional<String> pull = pullKey(item.target());
+            if (!item.status().equals("open") && !item.status().equals("fyi") || pull.filter(spoken::contains).isPresent()
+                    || read.filter(found -> underWay(item, found, working)).isPresent()) {
+                continue;
+            }
+            carded.add(item.ref());
+            Card card = queued(waiting, read, pull.map(attention::get), view.calendar(), now);
+            if (!hidden.contains(card.id())) {
+                keys.put(card.id(), card.id());
+                queue.add(card);
             }
         }
         for (Card card : needs(now)) {
             Optional<String> pull = numbered(card.id().substring("needs:".length())).map(ref -> AgendaRefs.pull(ref.repo(), ref.number()));
-            // A conflict's card offers only the pull request; its ask card already leads with Fix, so a second card would only repeat it.
+            // A conflict's card offers only the pull request; its queue card already leads with Fix, so a second card would only repeat it.
             if (card.options().isEmpty() && pull.filter(carded::contains).isPresent()) {
                 continue;
             }
-            pull.ifPresent(carded::add);
             if (!hidden.contains(card.id())) {
                 keys.put(card.id(), card.id());
                 cards.add(card);
             }
         }
-        // An id the phone could not echo back has no card there.
-        cards.removeIf(card -> !displayable(card.id()));
-        // The phone orders the queue itself; news goes last so a full queue keeps what needs the user.
-        cards.sort(Comparator.comparing((Card card) -> card.kind().equals("fyi")));
+        // The phone orders Decide itself. Here the agents' cards come first, then people, the user's own work and news, so the byte budget
+        // trims news, then the user's work, before anything an agent waits on.
+        Predicate<Card> news = card -> card.kind().equals("fyi");
+        List<Card> ordered = Stream.of(cards.stream().filter(news.negate()), queue.stream().filter(news.negate()), cards.stream().filter(news), queue.stream().filter(news))
+                .flatMap(each -> each).filter(card -> displayable(card.id())).collect(toImmutableList());
         Map<String, List<Option>> offered = new LinkedHashMap<>();
         Map<String, Logged> logged = new LinkedHashMap<>();
         List<Card> threaded = new ArrayList<>();
-        for (Card card : cards) {
+        for (Card card : ordered) {
             String key = keys.get(card.id());
             offered.put(card.id(), Stream.concat(offered(card).stream(), Stream.concat(Stream.of(ask(card, key)), findingOptions(card).stream())).collect(toImmutableList()));
             logged.put(card.id(), new Logged(card.verdict(), card.subject().ref(), card.options().stream().map(Option::label).collect(toImmutableList())));
@@ -397,8 +408,12 @@ public class CompanionHomeReader
         List<Row> rows = rows(working, stuckShown);
         rows.forEach(row -> row.stuck().flatMap(Stuck::action).ifPresent(action -> offered.put(row.id(), ImmutableList.of(action))));
 
-        List<AgendaView.Item> listed = items.stream().filter(item -> !item.status().equals("fyi") && !item.status().equals("seen")).collect(toImmutableList());
-        List<Pick> picks = listed.stream().filter(item -> item.status().equals("open") && !carded.contains(item.ref()) && displayable("pick:" + item.ref()))
+        // Today is the Mac's Today: its picks, an open one the queue holds answered there.
+        Set<String> waiting = view.waiting().stream().map(entry -> entry.item().ref()).collect(toImmutableSet());
+        List<AgendaView.Item> listed = view.items().stream()
+                .filter(item -> !item.status().equals("fyi") && !item.status().equals("seen") && !(item.status().equals("open") && waiting.contains(item.ref())))
+                .collect(toImmutableList());
+        List<Pick> picks = listed.stream().filter(item -> item.status().equals("open") && displayable("pick:" + item.ref()))
                 .map(item -> pick(item, view)).collect(toImmutableList());
         for (Pick pick : picks) {
             offered.put(pick.id(), Stream.of(Optional.of(pick.primary()).filter(primary -> primary.act().isPresent()), Optional.of(mark(pick.id(), "tomorrow")),
@@ -478,7 +493,8 @@ public class CompanionHomeReader
 
     private static List<Option> offered(Card card)
     {
-        return Stream.concat(Stream.concat(card.options().stream(), Stream.of(card.dismiss())), card.answer().stream()).collect(toImmutableList());
+        return Stream.of(card.options().stream(), card.dismiss().stream(), card.answer().stream(), card.later().stream().map(Later::option))
+                .flatMap(each -> each).collect(toImmutableList());
     }
 
     // ---- Cards from the task notices -------------------------------------------------------------------------------------------------
@@ -1041,64 +1057,224 @@ public class CompanionHomeReader
         }
     }
 
-    // ---- Cards from today's picks and stored pull requests ----------------------------------------------------------------------------
+    // ---- Cards from the waiting queue and stored pull requests -------------------------------------------------------------------------
 
     /**
-     * An ask whose newest activity says it needs the user: what it says, the steps it suggests, then Keep for tomorrow.
+     * An item of the Mac's waiting queue as its Decide card shows it: a person's ask, the user's own pull request whose next step is theirs,
+     * or what was assigned to them. Its one step, Fix it where the pull request's task can make the fix, Later's choices, and Got it on an
+     * ask, which comes back once someone writes again. Its Context holds what the Mac has stored about it.
      *
-     * @param fixable the user's own pull request cannot land until its development task makes a fix, which then comes first, as the Mac's own Fix does
+     * @param row the pull request as Needs attention stores it: its newest words, commits since the user's review and failing checks
      */
-    private Card ask(AgendaView.Item item, EventRead read, boolean fixable)
+    private Card queued(AgendaView.Waiting waiting, Optional<EventRead> read, Optional<AttentionPullRequest> row, Optional<AgendaCalendar> calendar, Instant now)
     {
+        AgendaView.Item item = waiting.item();
         String id = "pick:" + item.ref();
         AgendaTarget target = item.target();
         boolean pull = target.kind() == AgendaTarget.Kind.PULL && target.workspaceId().isPresent();
-        Optional<EventRead.Action> reply = read.actions().stream().filter(action -> action.kind() == EventRead.Action.Kind.REPLY).findFirst();
-        String kind = reply.isPresent() ? "reply" : "mention";
+        boolean people = waiting.group().equals("people");
+        // A person's question comes with the reply the read drafted, to edit before it posts.
+        Optional<EventRead.Action> reply = read.flatMap(found -> found.actions().stream().filter(action -> action.kind() == EventRead.Action.Kind.REPLY).findFirst())
+                .filter(action -> people && pull && action.text().isPresent());
+        String kind = item.status().equals("fyi") ? "fyi" : queueKind(waiting, reply.isPresent());
         List<Option> options = new ArrayList<>();
-        if (fixable) {
-            options.add(new Option("startTask", "Fix", "Fix started", Optional.empty(), false, Optional.of(new Fix(item.ref()))));
+        reply.map(action -> new Option("reply", "Post reply", "Reply posted", Optional.empty(), false, Optional.of(action.thread()
+                .<Act>map(root -> new ReplyInThread(target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow(), root, action.text()))
+                .orElseGet(() -> new Pull("comment", target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow(), action.text())))))
+                .or(() -> queueStep(item, pull))
+                .ifPresent(options::add);
+        // Failing checks keep Rerun first; changes asked for and a conflict make the fix the step.
+        if (waiting.fixable()) {
+            options.add(item.action().equals("rerun") ? options.size() : 0, new Option("startTask", "Fix it", "Fix started", Optional.empty(), false,
+                    Optional.of(new Fix(item.ref()))));
         }
-        for (EventRead.Action action : read.actions()) {
-            Optional<Option> option = switch (action.kind()) {
-                // A reply posts in the review thread its words came from, or else as a comment on the pull request, as its page's comment box
-                // does; elsewhere the phone opens the subject.
-                case REPLY -> pull ? Optional.of(new Option("reply", "Post reply", "Reply posted", Optional.empty(), false, Optional.of(action.thread()
-                        .<Act>map(root -> new ReplyInThread(target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow(), root,
-                                action.text()))
-                        .orElseGet(() -> new Pull("comment", target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow(),
-                                action.text()))))) : Optional.empty();
-                case REVIEW -> pull ? Optional.of(new Option("review", "Start review", "Review started", Optional.empty(), false,
-                        Optional.of(new Review(target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow())))) : Optional.empty();
-                case START_TASK -> ItemTaskStarter.SOURCES.contains(AgendaRefs.kind(item.ref())) ? Optional.of(new Option("startTask", "Start a task", "Task started",
-                        Optional.empty(), false, Optional.of(new Start(item.ref(), item.action().equals("start"))))) : Optional.empty();
-                // The phone opens the subject from its ref and title.
-                case OPEN -> Optional.empty();
-            };
-            option.filter(found -> options.stream().noneMatch(each -> each.id().equals(found.id()))).ifPresent(options::add);
-        }
-        // A reply in a review thread can instead close the thread, when the stored timeline shows which open thread the newest comment is in.
-        if (pull && reply.isPresent()) {
-            thread(target, read.newest()).ifPresent(root -> options.add(options.isEmpty() ? 0 : 1, new Option("resolve:" + root, "Resolve the thread", "Thread resolved",
-                    Optional.empty(), false, Optional.of(new ResolveThread(target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow(),
-                    root, true)))));
-        }
-        List<Option> shown = new ArrayList<>(options.stream().limit(OPTIONS - 1).toList());
-        shown.add(new Option("tomorrow", "Keep for tomorrow", "Kept for tomorrow", Optional.empty(), false,
-                Optional.of(new Mark(ImmutableList.of(item.ref()), Optional.of(AgendaDay.Mark.TOMORROW)))));
+        Optional<String> verdict = read.map(EventRead::why).filter(why -> !why.isBlank()).or(() -> Optional.of(item.why())).filter(why -> !why.isBlank());
         Subject subject = subject(item);
-        // The phone shows a drafted reply in its own box, where the user can edit the words its option posts.
-        Optional<String> draft = reply.flatMap(EventRead.Action::text).filter(_ -> pull);
-        List<String> context = ImmutableList.of(read.why());
-        // When the ask became the user's; with no such moment known, the card shows no wait.
-        return card(id, kind, subject, subject.taskId(), Optional.empty(), item.at(), read.happening(), Optional.empty(), ImmutableList.of(), shown, context, draft,
-                gotIt(id), Optional.empty());
+        Optional<PullRequest> stored = target.repo().flatMap(repo -> target.number().flatMap(number -> stored(repo, number)));
+        Optional<String> by = named(verdict.orElse(""), Stream.of(row.flatMap(found -> Optional.ofNullable(found.latestActivity())).flatMap(PrActivitySummary::actor),
+                subject.author()).flatMap(Optional::stream).toList());
+        return new Card(id, kind, subject, ImmutableList.of(), Optional.empty(), Optional.empty(), item.at().map(Instant::toEpochMilli), text(verdict.orElse(item.title()), 400),
+                Optional.empty(), queueFacts(kind, row, waiting.checks()), options.stream().limit(OPTIONS).collect(toImmutableList()),
+                item.reason().equals("asked") ? Optional.of(gotIt(id)) : Optional.empty(), ImmutableList.of(), Optional.empty(),
+                reply.flatMap(EventRead.Action::text).map(value -> text(value, 4000)), Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(),
+                Optional.of(people ? "people" : "work"), item.size().filter(SIZES::contains), by, later(item, waiting.checks(), calendar, now),
+                queueParts(kind, people, by, read, row, stored, waiting.checks()), Optional.empty());
     }
 
-    /** A review or re-review someone asked of the user, which Today lists as a pick. */
-    private static boolean reviewAsk(AgendaView.Item item)
+    /** The queue's order on the Mac: people before the user's own work, news last, each the longest waiting first. */
+    private static List<AgendaView.Waiting> queueOrder(List<AgendaView.Waiting> waiting)
     {
-        return item.action().equals("review") || item.action().equals("re_review");
+        return waiting.stream()
+                .sorted(Comparator.comparingInt((AgendaView.Waiting entry) -> entry.item().status().equals("fyi") ? 2 : entry.group().equals("people") ? 0 : 1)
+                        .thenComparing(entry -> entry.item().at().orElse(Instant.MAX)))
+                .collect(toImmutableList());
+    }
+
+    /** What the item is, as the Mac's Decide card names it. */
+    private static String queueKind(AgendaView.Waiting waiting, boolean drafted)
+    {
+        AgendaView.Item item = waiting.item();
+        if (item.action().equals("start")) {
+            return "assigned";
+        }
+        if (waiting.group().equals("people")) {
+            return switch (item.action()) {
+                case "review" -> "reviewRequest";
+                case "re_review" -> "reviewAgain";
+                default -> drafted ? "reply" : "mention";
+            };
+        }
+        return switch (item.action()) {
+            case "rerun" -> "checkFailed";
+            case "merge" -> "readyToMerge";
+            case "mark_ready" -> "markReady";
+            default -> item.reason().equals("asked") ? "changesRequested" : "yourPull";
+        };
+    }
+
+    /** The item's own step, as the Mac's card takes it; anything else opens the item on the phone. */
+    private static Optional<Option> queueStep(AgendaView.Item item, boolean pull)
+    {
+        AgendaTarget target = item.target();
+        Optional<Pull> write = switch (item.action()) {
+            case "rerun", "mark_ready" -> pull ? Optional.of(new Pull(item.action().equals("rerun") ? "rerun" : "markReady", target.workspaceId().orElseThrow(),
+                    target.repo().orElseThrow(), target.number().orElseThrow(), Optional.empty())) : Optional.empty();
+            default -> Optional.empty();
+        };
+        if (write.isPresent()) {
+            boolean rerun = item.action().equals("rerun");
+            return Optional.of(new Option(rerun ? "rerun" : "markReady", rerun ? "Rerun checks" : "Mark ready", rerun ? "Rerunning checks" : "Marked ready", Optional.empty(),
+                    false, write.map(Act.class::cast)));
+        }
+        return Optional.of(switch (item.action()) {
+            case "review", "re_review" -> pull ? new Option("review", item.action().equals("review") ? "Start review" : "Re-review",
+                    item.action().equals("review") ? "Review started" : "Re-review started", Optional.empty(), false,
+                    Optional.of(new Review(target.workspaceId().orElseThrow(), target.repo().orElseThrow(), target.number().orElseThrow()))) : opens("Open");
+            case "start" -> ItemTaskStarter.SOURCES.contains(AgendaRefs.kind(item.ref()))
+                    ? new Option("startTask", "Start a task", "Task started", Optional.empty(), false, Optional.of(new Start(item.ref(), false))) : opens("Open");
+            // The phone merges with its own sign-in, as its pull request page does.
+            case "merge" -> pull ? new Option("merge", "Merge", "Merged", Optional.empty(), true, Optional.empty()) : opens("Open");
+            case "reply", "answer" -> opens("Reply");
+            default -> opens("Open");
+        });
+    }
+
+    /**
+     * When the item can come back, as the Mac's Later offers it: tomorrow; a pull request after its next push, or once its failing or running
+     * checks pass; after the calendar event under way now. Then Not interested, which keeps it out for a year.
+     */
+    private static List<Later> later(AgendaView.Item item, Optional<String> checks, Optional<AgendaCalendar> calendar, Instant now)
+    {
+        String ref = item.ref();
+        boolean pull = item.target().kind() == AgendaTarget.Kind.PULL;
+        List<Later> choices = new ArrayList<>();
+        choices.add(new Later("later:tomorrow", "Tomorrow", "next morning", "Set aside until tomorrow", new Hold(ref, "tomorrow", Optional.empty())));
+        if (pull) {
+            choices.add(new Later("later:push", "Next push", "when new commits are pushed", "Set aside until the next push", new Hold(ref, "push", Optional.empty())));
+        }
+        checks.filter(state -> pull && !state.equals("passing")).ifPresent(state -> choices.add(new Later("later:checks", "Checks pass",
+                state.equals("failing") ? "failing now" : "running now", "Set aside until checks pass", new Hold(ref, "checks", Optional.empty()))));
+        ZoneId zone = ZoneId.systemDefault();
+        LocalTime local = LocalTime.ofInstant(now, zone);
+        calendar.filter(AgendaCalendar::used).stream().flatMap(found -> found.busy().stream())
+                .filter(block -> !local.isBefore(LocalTime.parse(block.from())) && local.isBefore(LocalTime.parse(block.to())))
+                .findFirst()
+                .ifPresent(block -> choices.add(new Later("later:time", "After " + block.to(), "this event ends", "Set aside until " + block.to(),
+                        new Hold(ref, "time", Optional.of(LocalTime.parse(block.to()).atDate(now.atZone(zone).toLocalDate()).atZone(zone).toInstant())))));
+        choices.add(new Later("less", "Not interested", "out for a year", "Not interested", new Mark(ImmutableList.of(ref), Optional.of(AgendaDay.Mark.LESS))));
+        return choices;
+    }
+
+    /** The facts beside the item's words: commits since the user's review, the failing checks, or that every check passes. */
+    private static List<Fact> queueFacts(String kind, Optional<AttentionPullRequest> row, Optional<String> checks)
+    {
+        return switch (kind) {
+            case "reviewAgain" -> row.map(AttentionPullRequest::commitsSinceReview).filter(commits -> !commits.isEmpty())
+                    .map(commits -> ImmutableList.of(new Fact("git-commit-horizontal", plural(commits.size(), "new commit"), "neutral", false))).orElse(ImmutableList.of());
+            case "checkFailed" -> row.map(AttentionPullRequest::failingChecks).orElse(ImmutableList.of()).stream().limit(FACTS)
+                    .map(name -> new Fact("circle-x", text(name, 300), "risk", true)).collect(toImmutableList());
+            case "markReady", "readyToMerge" -> checks.filter("passing"::equals).map(_ -> ImmutableList.of(new Fact("circle-check", "checks pass", "ok", false)))
+                    .orElse(ImmutableList.of());
+            default -> ImmutableList.of();
+        };
+    }
+
+    /**
+     * What the item's Context opens to, all stored: what the read made of it, who asked, the newest words, the commits since the user's
+     * review, the failing checks, who reviewed and who is still asked, and the checks.
+     */
+    private List<Part> queueParts(String kind, boolean people, Optional<String> by, Optional<EventRead> read, Optional<AttentionPullRequest> row,
+            Optional<PullRequest> stored, Optional<String> checks)
+    {
+        Optional<String> viewer = credentials.cachedLogin();
+        Predicate<String> other = login -> LOGIN.matcher(login).matches() && viewer.filter(login::equalsIgnoreCase).isEmpty();
+        List<Part> parts = new ArrayList<>();
+        read.map(found -> found.intent().filter(intent -> !intent.isBlank()).orElse(found.happening())).filter(summary -> !summary.isBlank())
+                .ifPresent(summary -> parts.add(new Part("summary", Optional.empty(), text(summary, 1000), ImmutableList.of(), Optional.empty())));
+        by.filter(_ -> people).ifPresent(login -> parts.add(new Part("row", Optional.of("Asked by"), "", ImmutableList.of(login), Optional.empty())));
+        if (ImmutableSet.of("mention", "reply", "reviewAgain", "changesRequested").contains(kind)) {
+            row.flatMap(found -> Optional.ofNullable(found.latestActivity()))
+                    .filter(activity -> activity.excerpt().filter(words -> !words.isBlank()).isPresent() && activity.actor().filter(other).isPresent())
+                    .ifPresent(activity -> parts.add(new Part("quote", Optional.empty(), text(activity.excerpt().orElseThrow(), 1000),
+                            ImmutableList.of(activity.actor().orElseThrow()), activity.path().map(path -> text(path.substring(path.lastIndexOf('/') + 1)
+                                    + (activity.line().isPresent() ? ":" + activity.line().getAsInt() : ""), 300)))));
+        }
+        if (kind.equals("reviewAgain")) {
+            row.map(AttentionPullRequest::commitsSinceReview).orElse(ImmutableList.of()).stream().limit(COMMITS)
+                    .forEach(commit -> parts.add(new Part("commit", Optional.of(commit.sha().substring(0, Math.min(7, commit.sha().length()))),
+                            text(commit.message().lines().findFirst().orElse(""), 300), ImmutableList.of(), Optional.empty())));
+        }
+        if (kind.equals("checkFailed")) {
+            row.map(AttentionPullRequest::failingChecks).orElse(ImmutableList.of()).stream().limit(CHECKS)
+                    .forEach(name -> parts.add(new Part("check", Optional.empty(), text(name, 300), ImmutableList.of(), Optional.empty())));
+        }
+        stored.ifPresent(pr -> {
+            List<PullRequestDetail.Reviewer> reviewers = pullService.findPullRequestDetail(pr.repo(), pr.number()).map(PullRequestDetail::reviewers).orElse(ImmutableList.of());
+            reviewed(parts, "Approved by", reviewers, "APPROVED", other);
+            reviewed(parts, "Changes asked by", reviewers, "CHANGES_REQUESTED", other);
+            List<String> asked = pr.requestedReviewers().stream().filter(other).limit(PEOPLE).collect(toImmutableList());
+            if (!asked.isEmpty()) {
+                parts.add(new Part("row", Optional.of("Waiting on"), "", asked, Optional.empty()));
+            }
+        });
+        checks.map(state -> switch (state) {
+            case "passing" -> "Pass";
+            case "failing" -> "Failing";
+            default -> "Running";
+        }).ifPresent(state -> parts.add(new Part("row", Optional.of("Checks"), state, ImmutableList.of(), Optional.empty())));
+        return parts.stream().limit(PARTS).collect(toImmutableList());
+    }
+
+    private static void reviewed(List<Part> parts, String label, List<PullRequestDetail.Reviewer> reviewers, String state, Predicate<String> other)
+    {
+        List<String> logins = reviewers.stream().filter(reviewer -> reviewer.login() != null && other.test(reviewer.login())
+                && state.equalsIgnoreCase(String.valueOf(reviewer.state()))).map(PullRequestDetail.Reviewer::login).distinct().limit(PEOPLE).collect(toImmutableList());
+        if (!logins.isEmpty()) {
+            parts.add(new Part("row", Optional.of(label), "", logins, Optional.empty()));
+        }
+    }
+
+    /** The first of these logins the words name, as a whole word, whose face the phone puts before it. */
+    private static Optional<String> named(String words, List<String> logins)
+    {
+        return logins.stream().filter(login -> LOGIN.matcher(login).matches())
+                .filter(login -> Pattern.compile("(?<![\\w-])" + Pattern.quote(login) + "(?![\\w-])", Pattern.CASE_INSENSITIVE).matcher(words).find())
+                .findFirst();
+    }
+
+    /** The stored Needs attention rows, by "owner/repo#41" in lower case. */
+    private Map<String, AttentionPullRequest> attention()
+    {
+        return pullService.attention(Optional.empty()).stream()
+                .collect(ImmutableMap.toImmutableMap(row -> (row.pullRequest().repo() + "#" + row.pullRequest().number()).toLowerCase(Locale.ROOT), row -> row,
+                        (first, _) -> first));
+    }
+
+    /** A pull request's "owner/repo#41" in lower case, as notices and Needs attention name it. */
+    private static Optional<String> pullKey(AgendaTarget target)
+    {
+        return target.kind() == AgendaTarget.Kind.PULL ? target.repo().flatMap(repo -> target.number().map(number -> (repo + "#" + number).toLowerCase(Locale.ROOT)))
+                : Optional.empty();
     }
 
     /**
@@ -1133,18 +1309,6 @@ public class CompanionHomeReader
             case RUNNING, WAITING, BLOCKED -> true;
             case COMPLETED, FAILED, STOPPED -> false;
         };
-    }
-
-    /** The open review thread whose comment the read's newest activity is, by the id of the thread's first comment. */
-    private Optional<Long> thread(AgendaTarget target, Instant newest)
-    {
-        return target.id().filter(id -> id.matches("\\d{1,18}")).map(Long::parseLong).flatMap(details::find).flatMap(detail -> detail.timeline().stream()
-                .filter(event -> event.event().equals("review_thread") && !event.payload().resolved()
-                        && event.payload().comments().stream().anyMatch(comment -> newest.equals(comment.timestamp())))
-                .findFirst())
-                .flatMap(event -> event.payload().comments().stream().filter(comment -> comment.inReplyToId() == null).findFirst()
-                        .or(() -> event.payload().comments().stream().findFirst()))
-                .flatMap(root -> Optional.ofNullable(root.remoteId()));
     }
 
     /** The user's own open pull requests whose branch is behind its base or conflicts with it, as their stored rows say. */
@@ -1520,15 +1684,17 @@ public class CompanionHomeReader
     {
         return new Card(id, kind, subject, ImmutableList.of(), taskId.flatMap(CompanionHomeReader::taskId).map(TaskId::toString), deadline, since.map(Instant::toEpochMilli),
                 text(verdict, 400), command.map(value -> text(value, 4096)), facts.stream().limit(FACTS).collect(toImmutableList()),
-                options.stream().limit(OPTIONS).collect(toImmutableList()), dismiss,
+                options.stream().limit(OPTIONS).collect(toImmutableList()), Optional.of(dismiss),
                 context.stream().filter(line -> !line.isBlank()).limit(CONTEXT).map(line -> text(line, 1000)).collect(toImmutableList()), Optional.empty(),
-                draft.map(value -> text(value, 4000)), Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), answer);
+                draft.map(value -> text(value, 4000)), Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), ImmutableList.of(), ImmutableList.of(), answer);
     }
 
     private static Card linked(Card card, List<Subject> links)
     {
         return new Card(card.id(), card.kind(), card.subject(), links, card.taskId(), card.deadline(), card.since(), card.verdict(), card.command(), card.facts(),
-                card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), card.review(), card.findings(), card.thread(), card.pull(), card.answer());
+                card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), card.review(), card.findings(), card.thread(), card.pull(), card.group(),
+                card.size(), card.by(), card.later(), card.parts(), card.answer());
     }
 
     /** The card's Asked by row: the agent, and the user's own task it asks from. */
@@ -1536,20 +1702,22 @@ public class CompanionHomeReader
     {
         return new Card(card.id(), card.kind(), card.subject(), card.links(), card.taskId(), card.deadline(), card.since(), card.verdict(), card.command(), card.facts(),
                 card.options(), card.dismiss(), card.context(), Optional.of(text(agent + " · " + task, 200)), card.draft(), card.review(), card.findings(), card.thread(),
-                card.pull(), card.answer());
+                card.pull(), card.group(), card.size(), card.by(), card.later(), card.parts(), card.answer());
     }
 
     private static Card reviewing(Card card, String reviewId, List<Finding> findings)
     {
         return new Card(card.id(), card.kind(), card.subject(), card.links(), card.taskId(), card.deadline(), card.since(), card.verdict(), card.command(), card.facts(),
-                card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), Optional.of(reviewId), findings, card.thread(), card.pull(), card.answer());
+                card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), Optional.of(reviewId), findings, card.thread(), card.pull(), card.group(),
+                card.size(), card.by(), card.later(), card.parts(), card.answer());
     }
 
     /** The card as Home sends it: with its Assistant conversation, and the size of the pull request it is about. */
     private Card shown(Card card, Optional<String> thread)
     {
         return new Card(card.id(), card.kind(), card.subject(), card.links(), card.taskId(), card.deadline(), card.since(), card.verdict(), card.command(), card.facts(),
-                card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), card.review(), card.findings(), thread, pullSize(card.subject()), card.answer());
+                card.options(), card.dismiss(), card.context(), card.asked(), card.draft(), card.review(), card.findings(), thread, pullSize(card.subject()), card.group(),
+                card.size(), card.by(), card.later(), card.parts(), card.answer());
     }
 
     /** A pull request's size from its stored metadata, with no remote read; a host that gave no line counts leaves none to show. */

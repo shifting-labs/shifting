@@ -47,6 +47,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Fix;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.GotIt;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Held;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Hide;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Hold;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Mark;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Option;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Pull;
@@ -111,7 +112,7 @@ public class CompanionHomeActions
     private static final Set<String> QUIET = ImmutableSet.of("dismiss", "tomorrow", "less", "keep", "stop");
     private static final String PICK = "pick:";
     // What a pick's own buttons send; the other options on its id are its Decide card's.
-    private static final Set<String> PICK_OPTIONS = ImmutableSet.of("tomorrow", "less", "start", "review", "rerun");
+    private static final Set<String> PICK_OPTIONS = ImmutableSet.of("tomorrow", "later:tomorrow", "less", "start", "review", "rerun");
 
     private final CompanionHomeReader home;
     private final AgentApprovalStore approvals;
@@ -234,6 +235,11 @@ public class CompanionHomeActions
                 checked(() -> value.seen() ? agenda.gotIt(value.ref()) : agenda.undoGotIt(value.ref()), "That pick is no longer on today's list");
                 yield Optional.empty();
             }
+            case Hold value -> {
+                authorize.run();
+                checked(() -> agenda.hold(value.ref(), value.until(), value.time(), Optional.empty()), "That item can no longer be set aside");
+                yield Optional.empty();
+            }
             case Start value -> {
                 authorize.run();
                 // Both refuse before starting anything when the pick is gone or no model is ready; a failure after that needs checking.
@@ -348,7 +354,7 @@ public class CompanionHomeActions
     {
         boolean pick = action.card().startsWith(PICK) && PICK_OPTIONS.contains(action.option());
         Optional<AgendaDay.Mark> mark = switch (action.option()) {
-            case "tomorrow" -> Optional.of(AgendaDay.Mark.TOMORROW);
+            case "tomorrow", "later:tomorrow" -> Optional.of(AgendaDay.Mark.TOMORROW);
             case "less" -> Optional.of(AgendaDay.Mark.LESS);
             default -> Optional.empty();
         };
@@ -357,7 +363,7 @@ public class CompanionHomeActions
         if (pick && action.text().isEmpty() && mark.filter(value -> agenda.setAside(ref, value)).isPresent()
                 && home.home().cards().stream().noneMatch(card -> card.id().equalsIgnoreCase("needs:" + AgendaRefs.id(ref)))) {
             authorize.run();
-            return new Outcome(action.option().equals("tomorrow") ? "Tomorrow" : "Fewer picks like this",
+            return new Outcome(action.option().equals("less") ? "Fewer picks like this" : "Tomorrow",
                     new CompanionRequest.Result("homeAction", action.card(), Optional.empty()), false);
         }
         // A Clear on a card that is gone, cleared or answered on the Mac meanwhile, leaves it gone as the user wanted; nothing more is done.
@@ -373,7 +379,7 @@ public class CompanionHomeActions
     {
         String option = action.option();
         int chosen = card.options().indexOf(label);
-        String tone = option.equals("deny") ? "danger" : QUIET.contains(option) ? "neutral" : "success";
+        String tone = option.equals("deny") ? "danger" : QUIET.contains(option) || option.startsWith("later:") ? "neutral" : "success";
         String outcome = option.startsWith("choice.") || option.equals("answer") ? "Sent: " + action.text().orElse(done.replaceFirst("^Answered: ", "")) : done;
         try {
             decided.record(new HomeDecision(UUID.randomUUID().toString(), action.card(), outcome.length() > 400 ? outcome.substring(0, 400) : outcome, Optional.of(option), tone,
