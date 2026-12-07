@@ -3987,7 +3987,9 @@ async function sharesACardsTalk(): Promise<void> {
     await settle();
     assert(note() === null, `With one agent there is nothing to say about sharing: ${note()}`);
     await step('Next card');
-    assert(askInput(view.host).value === 'Do you agree?' && askWho(view.host) === 'Reviewer' && note() === 'Only my words', `They come back with it: ${askInput(view.host).value} ${note()}`);
+    // The note follows the card's words back in; on a slow machine it draws a moment after them.
+    await until(() => askInput(view.host).value === 'Do you agree?' && askWho(view.host) === 'Reviewer' && note() === 'Only my words',
+      `They come back with it: ${askInput(view.host).value} ${note()}`);
     enter(askInput(view.host));
     await until(() => sent.length === 1 && view.host.querySelector('.card-thread')?.textContent?.includes('Only for the first writer.') === true, 'The reviewer answers');
     assert(sent[0][1] === '@reviewer Do you agree?' && sent[0].length === 5 && view.host.querySelector('.shared-talk__count') === null, `Only the words went: ${JSON.stringify(sent[0])}`);
