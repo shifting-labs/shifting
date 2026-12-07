@@ -6,6 +6,7 @@ app and never ship in it.
 - `app_finishes.py`: reads the finishes of the app's agent tasks from its database, as finish records.
 - `replay.py`: replays the app's read of a finished agent turn, and each policy's decision on it.
 - `label_kit.py`: makes the labelers' pages, and the page on which they settle their differences.
+- `analyze.py`: draws the sample to label, and computes every number the paper reports.
 
 Their output holds the developer's own task history. Write it under `data/`, which Git ignores.
 
@@ -88,3 +89,30 @@ question. The answers stay in the browser, where it allows that, and leave it on
 file; a saved file loads back into the same page. A command's output is left out, and text that looks like a secret,
 such as an access token, is masked. The guide in `GUIDE` is a draft until the paper's appendix fixes it, which must
 happen before the practice round.
+
+## Analysis
+
+```bash
+python3 study/analyze.py --self-test
+python3 study/analyze.py sample data/app-finishes.jsonl data/reads-A.jsonl --set A --size 100 > data/sample-A.jsonl
+python3 study/analyze.py report data/sample-A.jsonl data/reads-A.jsonl labels-L1-test.json labels-L2-test.json \
+    labels-settled-settle.json --finishes data/app-finishes.jsonl > data/results-A.json
+python3 study/analyze.py behavior data/responses-B.jsonl > data/behavior-B.json
+```
+
+`sample` puts each finish in its group by the replay's first run, and draws the items to label as the Method's
+Sample says. `report` gives, for one set:
+
+- the weighted share of each answer, overall and by group (RQ1);
+- each policy's weighted precision and recall, and the full rule against the rule without the read (RQ2);
+- alerts, and finishes that need the developer kept quiet, per 100 finishes, and the full rule against alerting on
+  every finish (RQ3);
+- the answers against each policy's calls, as a table;
+- the labelers' agreement before they settle: kappa on "now", kappa on all three answers, and positive and negative
+  agreement;
+- the read's stability over the runs: the share of items with the same call in every run, and the range of
+  precision and recall;
+- with `--finishes`, how often the replayed call matches the live app's.
+
+Every estimate comes with a 95% percentile interval from 10,000 resamples drawn within each group. `behavior` gives,
+for each group, the Kaplan–Meier median hours to a person's first response and the share answered within a day.

@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""The study's numbers: the labeling sample, the results by research question, and the behavior check.
+
+    python3 study/analyze.py --self-test
+    python3 study/analyze.py sample FINISHES READS --set A --size 100 > data/sample-A.jsonl
+    python3 study/analyze.py report SAMPLE READS FIRST.json SECOND.json SETTLED.json [--finishes FINISHES] > data/results-A.json
+    python3 study/analyze.py behavior RESPONSES > data/behavior-B.json
+
+FINISHES are finish records and READS the replay's output, both JSON lines. The groups come from the replay's first run
+of each finish: delivered, question, flagged, quiet after a read, and quiet without a valid read. `sample` draws the
+items to label: half from the two quiet groups and half split equally among the others, a group with too few giving all
+it has, each item weighted by its group's size over the items drawn from it. `report` takes the three labels files the
+labeling pages save, the two labelers' and the settled one, and gives every estimate the Method names, with 95%
+percentile intervals from bootstrap resamples drawn within each group. RESPONSES, for `behavior`, hold one JSON line
+for each agent event: its group, the hours until a person first answered, and whether one did before the cutoff.
+"""
+
+import argparse
+import json
+import random
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+GROUPS = ("delivered", "question", "flagged", "quiet_read", "quiet_no_read")
+QUIET = ("quiet_read", "quiet_no_read")
+POLICIES = ("every", "no_model", "full")
+LABELS = ("now", "later", "not_at_all")
+RESAMPLES, SEED = 10_000, 1
+
+
+def lines(path):
+    return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def group(kind, read):
+    """A finish's group, from its kind and the replay's first read of it."""
+    if kind in ("delivered", "question"):
+        return kind
+    if read["read"] == "INTERRUPT":
+        return "flagged"
+    return "quiet_read" if read["outcome"] == "ANSWERED" else "quiet_no_read"
+
+
+def allocate(sizes, size):
+    """How many items to draw from each group: half the sample from the quiet groups and half from the others, equal
+    shares within each half; what a group cannot use goes to the others in its half, then to any group."""
+    take = dict.fromkeys(sizes, 0)
+
+    def fill(groups, budget):
+        open_ = [name for name in groups if sizes.get(name, 0) > take.get(name, 0)]
+        while budget and open_:
+            share = max(1, budget // len(open_))
+            for name in list(open_):
+                add = min(share, sizes[name] - take[name], budget)
+                take[name] += add
+                budget -= add
+                if take[name] == sizes[name]:
+                    open_.remove(name)
+                if not budget:
+                    break
+        return budget
+
+    half = size // 2
+    left = fill(QUIET, half) + fill([name for name in GROUPS if name not in QUIET], size - half)
+    fill(GROUPS, left)
+    return take
+
+
+def sample(finishes, reads, which, size, seed=SEED):
+    """The items to label from one set, each with its group and weight."""
+    first = {read["id"]: read for read in reads if read["run"] == 1}
+    members = defaultdict(list)
+    for finish in finishes:
+        if finish["set"] == which and finish["id"] in first:
+            members[group(finish["kind"], first[finish["id"]])].append(finish["id"])
+    take = allocate({name: len(ids) for name, ids in members.items()}, size)
+    rng = random.Random(seed)
+    drawn = []
+    for name in GROUPS:
+        for item in sorted(rng.sample(sorted(members[name]), take.get(name, 0))):
+            drawn.append({"id": item, "set": which, "group": name, "weight": len(members[name]) / take[name]})
+    return drawn
+
+
+# Estimates
+
+def alerts(decision):
+    return decision != "PASSIVE"
+
+
+def estimates(items):
+    """The weighted estimates for one list of labeled items: each has a weight, its final label and each policy's call."""
+    total = sum(item["weight"] for item in items)
+    now = sum(item["weight"] for item in items if item["label"] == "now")
+    out = {"share": {label: sum(item["weight"] for item in items if item["label"] == label) / total for label in LABELS} if total else {}}
+    for policy in POLICIES:
+        alerted = sum(item["weight"] for item in items if alerts(item["calls"][policy]))
+        hit = sum(item["weight"] for item in items if alerts(item["calls"][policy]) and item["label"] == "now")
+        missed = sum(item["weight"] for item in items if not alerts(item["calls"][policy]) and item["label"] == "now")
+        out[policy] = {"precision": hit / alerted if alerted else None, "recall": hit / now if now else None,
+                       "alerts_per_100": 100 * alerted / total if total else None, "needed_quiet_per_100": 100 * missed / total if total else None}
+    for name, (a, b) in {"full_minus_no_model": ("full", "no_model"), "full_minus_every": ("full", "every")}.items():
+        out[name] = {measure: None if out[a][measure] is None or out[b][measure] is None else out[a][measure] - out[b][measure] for measure in out[a]}
+    return out
+
+
+def kappa(pairs):
+    """Cohen's kappa of two labelers' answers, as (first, second) pairs."""
+    n = len(pairs)
+    if not n:
+        return None
+    observed = sum(a == b for a, b in pairs) / n
+    first, second = Counter(a for a, _ in pairs), Counter(b for _, b in pairs)
+    expected = sum(first[name] * second[name] for name in set(first) | set(second)) / n / n
+    return None if expected == 1 else (observed - expected) / (1 - expected)
+
+
+def agreement(pairs):
+    """Agreement on whether the answer is "now": kappa, and positive and negative agreement."""
+    binary = [(a == "now", b == "now") for a, b in pairs]
+    both, neither = sum(a and b for a, b in binary), sum(not a and not b for a, b in binary)
+    split = len(binary) - both - neither
+    return {"kappa_now": kappa(binary), "kappa_three": kappa(pairs), "positive": 2 * both / (2 * both + split) if both + split else None,
+            "negative": 2 * neither / (2 * neither + split) if neither + split else None, "n": len(pairs)}
+
+
+def quantile(values, share):
+    ordered = sorted(value for value in values if value is not None)
+    if not ordered:
+        return None
+    place = share * (len(ordered) - 1)
+    low = int(place)
+    return ordered[low] + (ordered[min(low + 1, len(ordered) - 1)] - ordered[low]) * (place - low)
+
+
+def intervals(point, draws):
+    """Each number of `point` with the 2.5th and 97.5th percentiles of the same number over the draws."""
+    if isinstance(point, dict):
+        return {key: intervals(value, [draw[key] for draw in draws]) for key, value in point.items()}
+    return {"value": point, "low": quantile(draws, 0.025), "high": quantile(draws, 0.975)}
+
+
+def bootstrap(items, measure, resamples, seed):
+    """`measure` of the items, with its interval from resamples drawn within each group."""
+    rng = random.Random(seed)
+    by_group = defaultdict(list)
+    for item in items:
+        by_group[item["group"]].append(item)
+    draws = [measure([rng.choice(members) for members in by_group.values() for _ in members]) for _ in range(resamples)]
+    return intervals(measure(items), draws)
+
+
+def live_call(finish):
+    """The live app's call on a finish under its rule: its latest read that stood, PASSIVE without one."""
+    if finish["kind"] == "question":
+        return "INTERRUPT"
+    if finish["kind"] == "delivered":
+        return "ANNOUNCE"
+    stood = [read for read in finish.get("live", []) if read.get("state") in ("PUBLISHED", "QUIET")]
+    return "INTERRUPT" if stood and stood[-1].get("delivery") == "INTERRUPT" else "PASSIVE" if stood else None
+
+
+def report(drawn, reads, first, second, settled, finishes=(), resamples=RESAMPLES, seed=SEED):
+    by_run = defaultdict(dict)
+    for read in reads:
+        by_run[read["run"]][read["id"]] = read
+    labeled = [item for item in drawn if item["id"] in settled]
+    items = [{**item, "label": settled[item["id"]], "calls": by_run[1][item["id"]]["decisions"]} for item in labeled]
+    out = {"items": len(items), "by_group": dict(Counter(item["group"] for item in items)), "unlabeled": len(drawn) - len(items)}
+    out["estimates"] = bootstrap(items, estimates, resamples, seed)
+    out["share_by_group"] = {name: estimates([item for item in items if item["group"] == name])["share"] for name in GROUPS
+                             if any(item["group"] == name for item in items)}
+    out["table"] = {policy: {label: dict(Counter(item["calls"][policy] for item in items if item["label"] == label)) for label in LABELS} for policy in POLICIES}
+    pairs = [{**item, "pair": (first[item["id"]], second[item["id"]])} for item in drawn if item["id"] in first and item["id"] in second]
+    out["agreement"] = bootstrap(pairs, lambda chosen: agreement([item["pair"] for item in chosen]), resamples, seed)
+    runs = sorted(run for run in by_run if all(item["id"] in by_run[run] for item in items))
+    if len(runs) > 1:
+        calls = [[by_run[run][item["id"]]["decisions"]["full"] for run in runs] for item in items]
+        per_run = [estimates([{**item, "calls": by_run[run][item["id"]]["decisions"]} for item in items])["full"] for run in runs]
+        out["stability"] = {"runs": len(runs), "same_call_share": sum(len(set(call)) == 1 for call in calls) / len(calls) if calls else None,
+                            **{f"{measure}_range": [min(one[measure] for one in per_run), max(one[measure] for one in per_run)] for measure in ("precision", "recall")
+                               if all(one[measure] is not None for one in per_run)}}
+    live = [(finish, live_call(finish)) for finish in finishes if finish["id"] in by_run[1] and finish["kind"] == "other"]
+    compared = [(finish, call) for finish, call in live if call]
+    if compared:
+        same = lambda chosen: sum(by_run[1][finish["id"]]["decisions"]["full"] == call for finish, call in chosen) / len(chosen) if chosen else None
+        inbox = [(finish, call) for finish, call in compared if finish["live"] and [read for read in finish["live"] if read.get("state") in ("PUBLISHED", "QUIET")][-1].get("inbox")]
+        out["replay_vs_live"] = {"compared": len(compared), "same_call": same(compared), "inbox_compared": len(inbox), "inbox_same_call": same(inbox),
+                                 "unread_live": sum(1 for _, call in live if call is None)}
+    return out
+
+
+# The behavior check
+
+def kaplan_meier(times):
+    """The product-limit curve of (hours, answered) pairs, as (hours, share not yet answered) at each answer."""
+    curve, left = [], 1.0
+    for hour in sorted({hours for hours, answered in times if answered}):
+        at_risk = sum(1 for hours, _ in times if hours >= hour)
+        left *= 1 - sum(1 for hours, answered in times if hours == hour and answered) / at_risk
+        curve.append((hour, left))
+    return curve
+
+
+def behavior(responses):
+    out = {}
+    for name in sorted({one["group"] for one in responses}):
+        times = [(one["hours"], one["answered"]) for one in responses if one["group"] == name]
+        curve = kaplan_meier(times)
+        day = [left for hour, left in curve if hour <= 24]
+        out[name] = {"events": len(times), "answered": sum(answered for _, answered in times),
+                     "median_hours": next((hour for hour, left in curve if left <= 0.5), None), "answered_within_a_day": 1 - (day[-1] if day else 1.0)}
+    return out
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("command", nargs="?", choices=("sample", "report", "behavior"))
+    parser.add_argument("files", nargs="*")
+    parser.add_argument("--set", dest="which", default="A")
+    parser.add_argument("--size", type=int, default=100)
+    parser.add_argument("--finishes", help="report: the finish records, to compare replayed calls with live ones")
+    parser.add_argument("--resamples", type=int, default=RESAMPLES)
+    parser.add_argument("--seed", type=int, default=SEED)
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args(argv)
+    if args.self_test:
+        return self_test()
+    if args.command == "sample" and len(args.files) == 2:
+        for item in sample(lines(args.files[0]), lines(args.files[1]), args.which, args.size, args.seed):
+            print(json.dumps(item))
+    elif args.command == "report" and len(args.files) == 5:
+        labels = [{key: value["label"] for key, value in json.loads(Path(path).read_text(encoding="utf-8"))["answers"].items()} for path in args.files[2:]]
+        out = report(lines(args.files[0]), lines(args.files[1]), *labels, lines(args.finishes) if args.finishes else (), args.resamples, args.seed)
+        print(json.dumps(out, indent=1))
+    elif args.command == "behavior" and len(args.files) == 1:
+        print(json.dumps(behavior(lines(args.files[0])), indent=1))
+    else:
+        parser.error("see the usage at the top of this file")
+    return 0
+
+
+def self_test():
+    close = lambda a, b: abs(a - b) < 1e-9
+
+    # Groups and the sample
+    assert group("delivered", {"read": "INTERRUPT"}) == "delivered" and group("other", {"read": "INTERRUPT", "outcome": "ANSWERED"}) == "flagged"
+    assert group("other", {"read": "PASSIVE", "outcome": "ANSWERED"}) == "quiet_read" and group("other", {"read": "PASSIVE", "outcome": "FAILED"}) == "quiet_no_read"
+    assert allocate({"delivered": 50, "question": 50, "flagged": 50, "quiet_read": 50, "quiet_no_read": 50}, 100) == {
+        "delivered": 17, "question": 17, "flagged": 16, "quiet_read": 25, "quiet_no_read": 25}
+    assert allocate({"delivered": 50, "flagged": 3, "quiet_read": 400, "quiet_no_read": 10}, 100) == {"delivered": 47, "flagged": 3, "quiet_read": 40, "quiet_no_read": 10}
+    assert allocate({"delivered": 5, "quiet_read": 6}, 100) == {"delivered": 5, "quiet_read": 6}
+    finishes = [{"id": f"f{n}", "set": "A", "kind": "other"} for n in range(40)] + [{"id": "d0", "set": "A", "kind": "delivered"}, {"id": "x", "set": "dev", "kind": "other"}]
+    reads = [{"id": f"f{n}", "run": 1, "read": "INTERRUPT" if n < 4 else "PASSIVE", "outcome": "ANSWERED"} for n in range(40)]
+    reads += [{"id": "d0", "run": 1, "read": "PASSIVE", "outcome": "ANSWERED"}, {"id": "x", "run": 1, "read": "PASSIVE", "outcome": "ANSWERED"}]
+    drawn = sample(finishes, reads, "A", 10)
+    assert Counter(item["group"] for item in drawn) == {"quiet_read": 5, "flagged": 4, "delivered": 1} and all(item["id"] != "x" for item in drawn)
+    assert [item["weight"] for item in drawn if item["group"] == "quiet_read"] == [36 / 5] * 5 and drawn == sample(finishes, reads, "A", 10)
+
+    # Weighted estimates, worked by hand: two groups, weights 1 and 3
+    calls = lambda every, no_model, full: {"every": every, "no_model": no_model, "full": full}
+    items = [{"group": "flagged", "weight": 1, "label": "now", "calls": calls("INTERRUPT", "PASSIVE", "INTERRUPT")},
+             {"group": "flagged", "weight": 1, "label": "later", "calls": calls("INTERRUPT", "PASSIVE", "INTERRUPT")},
+             {"group": "quiet_read", "weight": 3, "label": "now", "calls": calls("ANNOUNCE", "PASSIVE", "PASSIVE")},
+             {"group": "quiet_read", "weight": 3, "label": "not_at_all", "calls": calls("ANNOUNCE", "PASSIVE", "PASSIVE")}]
+    found = estimates(items)
+    assert close(found["share"]["now"], 4 / 8) and close(found["full"]["precision"], 1 / 2) and close(found["full"]["recall"], 1 / 4)
+    assert close(found["every"]["alerts_per_100"], 100) and close(found["full"]["alerts_per_100"], 25) and close(found["full"]["needed_quiet_per_100"], 37.5)
+    assert found["no_model"]["precision"] is None and close(found["no_model"]["needed_quiet_per_100"], 50)
+    assert close(found["full_minus_every"]["alerts_per_100"], -75) and close(found["full_minus_no_model"]["recall"], 1 / 4)
+
+    # Agreement: a textbook case, kappa = (0.7 - 0.5) / 0.5 = 0.4
+    pairs = [("now", "now")] * 35 + [("now", "later")] * 15 + [("later", "now")] * 15 + [("later", "later")] * 35
+    assert close(kappa(pairs), 0.4) and kappa([("now", "now")] * 3) is None
+    agreed = agreement(pairs)
+    assert close(agreed["kappa_now"], 0.4) and close(agreed["positive"], 0.7) and close(agreed["negative"], 0.7)
+    assert quantile([1, 2, 3, 4], 0.5) == 2.5 and quantile([None, 5], 0.975) == 5
+
+    # The report, end to end
+    drawn = [{"id": item, "set": "A", "group": name, "weight": weight} for item, name, weight in
+             (("a", "flagged", 1), ("b", "flagged", 1), ("c", "quiet_read", 3), ("d", "quiet_read", 3))]
+    decisions = {"a": calls("INTERRUPT", "PASSIVE", "INTERRUPT"), "b": calls("INTERRUPT", "PASSIVE", "INTERRUPT"),
+                 "c": calls("ANNOUNCE", "PASSIVE", "PASSIVE"), "d": calls("ANNOUNCE", "PASSIVE", "PASSIVE")}
+    reads = [{"id": item, "run": run, "decisions": decisions[item] if (run, item) != (2, "a") else calls("ANNOUNCE", "PASSIVE", "PASSIVE")}
+             for item in decisions for run in (1, 2, 3)]
+    settled = {"a": "now", "b": "later", "c": "now", "d": "not_at_all"}
+    finishes = [{"id": "c", "kind": "other", "live": [{"state": "SUPERSEDED", "delivery": "INTERRUPT"}, {"state": "QUIET", "delivery": "PASSIVE", "inbox": True}]},
+                {"id": "a", "kind": "other", "live": [{"state": "PUBLISHED", "delivery": "PASSIVE", "inbox": False}]}, {"id": "b", "kind": "other", "live": []}]
+    out = report(drawn, reads, {"a": "now", "b": "now", "c": "now", "d": "later"}, {"a": "now", "b": "later", "c": "now", "d": "later"}, settled, finishes, 200, 7)
+    assert out["items"] == 4 and close(out["estimates"]["full"]["recall"]["value"], 1 / 4) and out["estimates"]["full"]["recall"]["low"] <= 1 / 4
+    assert out["table"]["full"]["now"] == {"INTERRUPT": 1, "PASSIVE": 1} and close(out["agreement"]["kappa_three"]["value"], kappa([("now", "now"), ("now", "later"), ("now", "now"), ("later", "later")]))
+    assert out["stability"]["runs"] == 3 and close(out["stability"]["same_call_share"], 3 / 4) and out["stability"]["recall_range"] == [0.0, 0.25]
+    assert out["replay_vs_live"] == {"compared": 2, "same_call": 0.5, "inbox_compared": 1, "inbox_same_call": 1.0, "unread_live": 1}
+
+    # Kaplan-Meier: answered at 1 h and 3 h, one censored at 2 h, one never: 3/4 left after 1 h, 3/8 after 3 h
+    curve = kaplan_meier([(1, True), (2, False), (3, True), (30, False)])
+    assert [(hour, round(left, 4)) for hour, left in curve] == [(1, 0.75), (3, 0.375)]
+    checked = behavior([{"group": "quiet", "hours": hours, "answered": answered} for hours, answered in ((1, True), (2, False), (3, True), (30, False))])
+    assert checked["quiet"]["median_hours"] == 3 and close(checked["quiet"]["answered_within_a_day"], 0.625) and checked["quiet"]["answered"] == 2
+    print("self-test passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
