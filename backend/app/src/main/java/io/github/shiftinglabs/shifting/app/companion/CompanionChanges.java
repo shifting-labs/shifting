@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.companion;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventListener;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantListener;
 import org.springframework.boot.web.context.WebServerGracefulShutdownLifecycle;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
@@ -31,7 +32,7 @@ import java.util.List;
  */
 @Component
 public class CompanionChanges
-        implements AgentEventListener, SmartLifecycle
+        implements AgentEventListener, AssistantListener, SmartLifecycle
 {
     /** Each field is the version at which that kind last changed; a value differing from the caller's last one means "look again". */
     public record Changes(long version, long tasks, long requests) {}
@@ -47,6 +48,13 @@ public class CompanionChanges
 
     @Override
     public void appended(TaskId taskId)
+    {
+        changed(Kind.TASKS);
+    }
+
+    /** The Assistant's conversations count as tasks: a phone watching one reads it again. */
+    @Override
+    public void conversationChanged()
     {
         changed(Kind.TASKS);
     }

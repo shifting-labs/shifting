@@ -180,6 +180,7 @@ public class AssistantService
     private final WorkspaceStore workspaces;
     private final LaneAgents agents;
     private final ObjectMapper mapper;
+    private final List<AssistantListener> listeners;
     private final Clock clock;
     private final Path folders;
     private final ExecutorService executor;
@@ -190,7 +191,7 @@ public class AssistantService
     AssistantService(AssistantStore store, AssistantReader reader, AssistantActions actions, AssistantShow show, AssistantRows rows, AssistantWork work,
             AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, AgentSkillService skills, BriefRules standards,
             WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents, AgentProperties properties, ObjectMapper mapper,
-            Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
+            List<AssistantListener> listeners, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -207,6 +208,7 @@ public class AssistantService
         this.setup = requireNonNull(setup, "setup is null");
         this.agents = requireNonNull(agents, "agents is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
+        this.listeners = ImmutableList.copyOf(listeners);
         this.clock = requireNonNull(clock, "clock is null");
         this.executor = requireNonNull(executor, "executor is null");
         this.folders = properties.runtimeRoot().toAbsolutePath().normalize().resolve("assistant");
@@ -630,12 +632,20 @@ public class AssistantService
         else {
             store.add(item);
         }
+        changed();
     }
 
     private synchronized void complete(AssistantItem message, AssistantItem outcome)
     {
         store.complete(message.id(), outcome);
         actions.finished(message);
+        changed();
+    }
+
+    /** A phone watching the conversation reads it again. */
+    private void changed()
+    {
+        listeners.forEach(AssistantListener::conversationChanged);
     }
 
     /** Resumes only messages never started. A claimed message may have acted before shutdown, so retain that uncertainty without replay. */
@@ -725,6 +735,7 @@ public class AssistantService
     {
         Run run = new Run(message.id());
         running.put(message.conversationId(), run);
+        changed();
         try {
             executor.execute(() -> {
                 try {
@@ -754,6 +765,7 @@ public class AssistantService
     {
         synchronized (slot) {
             running.remove(conversationId);
+            changed();
             Optional<AssistantItem> message = store.queued().stream().filter(value -> value.conversationId().equals(conversationId)).findFirst();
             if (message.isEmpty() || !setup.preferences().assistantEnabled()) {
                 return;

@@ -91,6 +91,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -153,6 +154,8 @@ class TestAssistantConversation
     private final AgentResourceService resources = mock(AgentResourceService.class);
     // Midday on this machine's clock; each test moves it to the local times it needs.
     private final AtomicReference<Instant> now = new AtomicReference<>(local("2026-10-17T12:00"));
+    /** How often a phone watching a conversation would hear it changed. */
+    private final AtomicInteger changes = new AtomicInteger();
     private final List<String> prompts = new CopyOnWriteArrayList<>();
     private final Queue<CompletableFuture<TurnResult>> results = new ConcurrentLinkedQueue<>();
     // What a turn does before it answers: reading what is running, unless a test acts instead.
@@ -223,7 +226,7 @@ class TestAssistantConversation
         LaneAgents agents = LaneFixtures.lanes(properties, resources, LaneFixtures.lane(LANE, agent));
         setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, mock(ModelCatalogs.class), agents, AgendaFixtures.mapper());
         assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, skills, standards, workspaces, setup, agents,
-                properties, AgendaFixtures.mapper(), clock, executor);
+                properties, AgendaFixtures.mapper(), ImmutableList.of(changes::incrementAndGet), clock, executor);
     }
 
     @AfterEach
@@ -262,6 +265,8 @@ class TestAssistantConversation
         when(skills.userInstructions()).thenReturn(Optional.of("## Branches\nRebase onto main; never merge main into a branch."));
         String first = assistant.send(C1, "what's waiting on me?", ImmutableList.of("approval:a1"), Optional.of("pr:owner/repository#31402"), "key-1");
         waitForReply();
+        // The message, the reply starting, its words and its end each tell a phone watching the conversation.
+        assertThat(changes.get()).isGreaterThanOrEqualTo(4);
         // A conversation goes on past midnight in the same session.
         now.set(local("2026-10-18T00:30"));
         results.add(CompletableFuture.completedFuture(completed("Answer task:t1. task:t12 and ws:ws1 can wait.")));
