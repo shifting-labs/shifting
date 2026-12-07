@@ -53,8 +53,8 @@ jobs:
   iphone:
     name: iPhone app · ${{ matrix.name }}
     runs-on: macos-26
-    # The UI tests take about 140 minutes on a hosted runner (HomeDesignTests 27, AssistantDictationUITests 17, PullRequestUITests 14),
-    # plus about 12 per job to build and boot. Four jobs of about 35 minutes of tests each leave room for a slow runner.
+    # On a hosted runner the UI tests take about 165 minutes, some suites over ten (AssistantTaskSendUITests 14 for three tests), plus
+    # about 7 per job to build. Five jobs of under 40 minutes of tests each leave room for a slow runner.
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -69,10 +69,15 @@ jobs:
               -only-testing:ShiftingUITests/PullRequestUITests -only-testing:ShiftingUITests/TaskDesignTests
               -only-testing:ShiftingUITests/IssuesAndTasksUITests -only-testing:ShiftingUITests/FailedAnswerUITests
               -only-testing:ShiftingUITests/WiFiLinkDesignTests -only-testing:ShiftingUITests/SettingsPresentationUITests
-          - name: Assistant voice and answers
+              -only-testing:ShiftingUITests/AssistantAnswerUITests
+          - name: Assistant voice
             tests: >-
               -only-testing:ShiftingUITests/AssistantDictationUITests -only-testing:ShiftingUITests/AssistantJoinedWordsUITests
-              -only-testing:ShiftingUITests/AssistantLeavingUITests -only-testing:ShiftingUITests/AssistantAnswerUITests
+              -only-testing:ShiftingUITests/AssistantLeavingUITests
+          - name: Assistant tasks
+            tests: >-
+              -only-testing:ShiftingUITests/AssistantTaskSendUITests -only-testing:ShiftingUITests/AssistantNewTaskUITests
+              -only-testing:ShiftingUITests/AssistantTaskTalkUITests
           # Everything else, so a new test class needs no CI change.
           - name: Unit tests and the Assistant
             tests: >-
@@ -81,8 +86,11 @@ jobs:
               -skip-testing:ShiftingUITests/PullRequestUITests -skip-testing:ShiftingUITests/TaskDesignTests
               -skip-testing:ShiftingUITests/IssuesAndTasksUITests -skip-testing:ShiftingUITests/FailedAnswerUITests
               -skip-testing:ShiftingUITests/WiFiLinkDesignTests -skip-testing:ShiftingUITests/SettingsPresentationUITests
+              -skip-testing:ShiftingUITests/AssistantAnswerUITests
               -skip-testing:ShiftingUITests/AssistantDictationUITests -skip-testing:ShiftingUITests/AssistantJoinedWordsUITests
-              -skip-testing:ShiftingUITests/AssistantLeavingUITests -skip-testing:ShiftingUITests/AssistantAnswerUITests
+              -skip-testing:ShiftingUITests/AssistantLeavingUITests
+              -skip-testing:ShiftingUITests/AssistantTaskSendUITests -skip-testing:ShiftingUITests/AssistantNewTaskUITests
+              -skip-testing:ShiftingUITests/AssistantTaskTalkUITests
     steps:
       - uses: actions/checkout@v6
       - name: Build app and tests for the simulator
@@ -107,6 +115,9 @@ jobs:
               target.write(f"SHIFTING_SIMULATOR_ID={phone['udid']}\n")
           PY
       - name: Test iPhone behavior
+        # The UI tests' waits stretch threefold here; each still ends as soon as it is met.
+        env:
+          TEST_RUNNER_SHIFTING_WAIT_SCALE: '3'
         run: >-
           xcodebuild test-without-building
           -project apple/Shifting.xcodeproj -scheme Shifting
