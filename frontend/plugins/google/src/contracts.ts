@@ -58,6 +58,8 @@ export type GoogleBridge = {
   cancelGoogleSignIn: () => Promise<GoogleStatus>;
   dismissGoogleSignIn: () => Promise<GoogleStatus>;
   searchGoogleMail: (profile: string, query: string, pageToken: string) => Promise<GoogleMailPage>;
+  /** The site's logo as a data URL from Google's favicon service, null when it has none. */
+  getGoogleSenderLogo: (domain: string) => Promise<string | null>;
   /** Reads a message and marks it read, as opening it in Gmail does. */
   openGoogleMail: (profile: string, messageId: string) => Promise<GoogleMessage>;
   sendGoogleMail: (profile: string, mail: GoogleOutgoingMail) => Promise<void>;

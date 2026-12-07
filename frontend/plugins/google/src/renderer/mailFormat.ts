@@ -49,6 +49,20 @@ export function fileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+// ponytail: the big personal mail services by name; someone on a smaller one shows that service's logo.
+const PERSONAL = new Set(['gmail.com', 'googlemail.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com', 'msn.com', 'ymail.com', 'proton.me', 'protonmail.com', 'pm.me',
+  'mail.com', 'zoho.com', 'fastmail.com', 'hey.com', 'tutanota.com', 'mail.ru', 'qq.com', 'foxmail.com', '163.com', '126.com', 'yeah.net', 'sina.com', 'naver.com',
+  'hanmail.net']);
+const PERSONAL_ABROAD = /^(yahoo|hotmail|outlook|live|gmx|yandex)\.(com?\.)?[a-z]{2,3}$/;
+const DOMAIN = /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)+$/;
+
+/** The site whose logo stands for a sender; null for someone on a personal mail service, who keeps the person mark. */
+export function senderSite(email: string): string | null {
+  const at = email.lastIndexOf('@');
+  const domain = email.slice(at + 1).toLowerCase();
+  return at > 0 && DOMAIN.test(domain) && !PERSONAL.has(domain) && !PERSONAL_ABROAD.test(domain) ? domain : null;
+}
+
 export const display = (address: GoogleMailAddress) => address.name || address.email;
 export const named = (address: GoogleMailAddress) => address.name ? `${address.name} <${address.email}>` : address.email;
 

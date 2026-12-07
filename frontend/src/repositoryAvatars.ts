@@ -14,23 +14,33 @@
 import { backendBase, sessionToken } from './backendProcess';
 
 const pending = new Map<string, Promise<string | null>>();
+const DOMAIN = /^(?=.{1,253}$)[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)+$/i;
 
 /** Share owner reads across windows and sizes, keeping backend access in Electron main. */
 export async function repositoryAvatar(owner: unknown, refresh: unknown = false): Promise<string | null> {
   if (typeof owner !== 'string' || !/^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(owner)
     || typeof refresh !== 'boolean') throw new Error('Invalid repository avatar request');
-  const login = owner.toLowerCase();
-  const key = `${login}:${refresh}`;
+  return shared(`repositories/${owner.toLowerCase()}`, refresh);
+}
+
+/** A mail sender's site logo, read again once it is a day old; null when the site has none. */
+export async function siteLogo(domain: unknown): Promise<string | null> {
+  if (typeof domain !== 'string' || !DOMAIN.test(domain)) throw new Error('Invalid site logo request');
+  return shared(`sites/${domain.toLowerCase()}`, true);
+}
+
+async function shared(path: string, refresh: boolean): Promise<string | null> {
+  const key = `${path}:${refresh}`;
   const existing = pending.get(key);
   if (existing) return existing;
-  const request = readAvatar(login, refresh);
+  const request = readAvatar(path, refresh);
   pending.set(key, request);
   try { return await request; }
   finally { pending.delete(key); }
 }
 
-async function readAvatar(owner: string, refresh: boolean): Promise<string | null> {
-  const response = await fetch(`${backendBase()}/api/avatars/repositories/${owner}?refresh=${refresh}`, {
+async function readAvatar(path: string, refresh: boolean): Promise<string | null> {
+  const response = await fetch(`${backendBase()}/api/avatars/${path}?refresh=${refresh}`, {
     headers: { 'X-Shifting-Session': sessionToken() }, signal: AbortSignal.timeout(30_000),
   });
   if (response.status === 404) return null;

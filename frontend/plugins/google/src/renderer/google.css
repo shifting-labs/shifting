@@ -24,6 +24,9 @@
 .gw-person.is-20 { width: 20px; height: 20px; } .gw-person.is-20 svg { width: 12px; height: 12px; }
 .gw-person.is-24 { width: 24px; height: 24px; } .gw-person.is-24 svg { width: 14px; height: 14px; }
 .gw-person.is-36 { width: 36px; height: 36px; }
+/* A site's logo sits on a light disc inside a hairline ring, like an agent's logo beside a person. */
+.gw-person.is-logo { background: var(--logo-surface); box-shadow: inset 0 0 0 1px var(--border); }
+.gw-person.is-logo img { width: 62.5%; height: 62.5%; object-fit: contain; }
 .gw-muted { color: var(--muted-foreground); }
 .gw-cap { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .gw-cap svg { width: 14px; height: 14px; }

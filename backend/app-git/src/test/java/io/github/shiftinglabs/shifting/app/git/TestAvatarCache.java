@@ -18,9 +18,11 @@ import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 
 import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -220,6 +222,27 @@ class TestAvatarCache
         AvatarCache cache = new AvatarCache(root, mock(HttpClient.class));
         for (String owner : ImmutableList.of("", "../tokens", "alice/repo", "alice?size=2000", "https://example.com", "a".repeat(40))) {
             assertThatThrownBy(() -> cache.repository(owner, true)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void asksGoogleForTheLogoOfASendersRegistrableDomain()
+            throws Exception
+    {
+        HttpClient client = mock(HttpClient.class);
+        response(client, 200, "image/png", new byte[] {1, 2, 3});
+        AvatarCache cache = new AvatarCache(root, client);
+        assertThat(cache.site("example.co.uk", false)).isEmpty();
+        Path file = cache.site("Mail.Example.co.uk", true).orElseThrow().path();
+        assertThat(cache.site("example.co.uk", false).orElseThrow().path()).isEqualTo(file);
+        ArgumentCaptor<HttpRequest> request = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(client).sendAsync(request.capture(), any());
+        assertThat(request.getValue().uri()).hasToString("https://www.google.com/s2/favicons?sz=64&domain=example.co.uk");
+
+        response(client, 404, "image/png", new byte[] {4});
+        assertThat(cache.site("example.org", true)).isEmpty();
+        for (String domain : ImmutableList.of("", "co.uk", "localhost", "127.0.0.1", "example.com/../x", "example.com&sz=1", "https://example.com")) {
+            assertThatThrownBy(() -> cache.site(domain, true)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 

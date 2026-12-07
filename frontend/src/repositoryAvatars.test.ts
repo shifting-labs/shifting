@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { afterEach, expect, it, vi } from 'vitest';
-import { repositoryAvatar } from './repositoryAvatars';
+import { repositoryAvatar, siteLogo } from './repositoryAvatars';
 
 vi.mock('./backendProcess', () => ({ backendBase: () => 'http://127.0.0.1:12345', sessionToken: () => 'desktop-only-token' }));
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -49,4 +49,16 @@ it('rejects arbitrary URLs, invalid owners and non-image responses', async () =>
   await expect(repositoryAvatar('alice', 'true')).rejects.toThrow('Invalid repository avatar');
   expect(fetch).not.toHaveBeenCalled();
   await expect(repositoryAvatar('alice')).rejects.toThrow('Invalid avatar image type');
+});
+
+it('reads a site logo with refresh and refuses anything but a domain', async () => {
+  const fetch = vi.fn(async () => new Response('logo', { headers: { 'content-type': 'image/png' } }));
+  vi.stubGlobal('fetch', fetch);
+  expect(await siteLogo('Mail.Example.co.uk')).toBe('data:image/png;base64,bG9nbw==');
+  expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:12345/api/avatars/sites/mail.example.co.uk?refresh=true',
+    expect.objectContaining({ headers: { 'X-Shifting-Session': 'desktop-only-token' } }));
+  for (const domain of ['', 'localhost', '../tokens', 'example.com/x', 'example.com?refresh=false', 'https://example.com', 7]) {
+    await expect(siteLogo(domain)).rejects.toThrow('Invalid site logo request');
+  }
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

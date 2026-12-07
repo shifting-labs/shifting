@@ -23,7 +23,7 @@ import { useGoogleHost } from './host';
 import MailComposer, { type SendState } from './MailComposer';
 import MailHtml, { cleanMail } from './MailHtml';
 import { display, draftFor, FILTERS, fileSize, fullTime, gmailLink, listTime, searchQuery, sentBody, type Draft, type DraftKind, type MailFilter } from './mailFormat';
-import PersonMark from './PersonMark';
+import PersonMark, { SenderMark } from './PersonMark';
 import { useGoogle } from './useGoogle';
 
 // Mail stays in memory while Shifting runs, so coming back shows the last page at once and reads it again quietly.
@@ -223,7 +223,7 @@ export default function GmailScreen() {
           {rows.map(row => <li className={`gw-row${row.id === selected ? ' is-on' : ''}`} key={row.id}>
             <button type="button" className="gw-hit" aria-label={`${display(row.from)}, ${row.subject || '(no subject)'}${row.unread ? ', unread' : ''}`}
               aria-current={row.id === selected ? 'true' : undefined} onClick={() => pickRow(row)} />
-            <PersonMark size={32} />
+            <SenderMark email={row.from.email} size={32} />
             <span className="gw-line">{row.unread && <span className="gw-udot" title="Unread" />}
               <span className={`gw-cut gw-grow${row.unread ? ' is-unread' : ''}`}>{display(row.from)}</span>
               <span className="gw-cap" title={fullTime(row.date)}>{listTime(row.date)}</span></span>
@@ -273,7 +273,7 @@ export default function GmailScreen() {
               <h2 className="gw-subject">{message.subject || '(no subject)'}</h2>
               {thread.length > 0 && <Thread rows={thread} onOpen={pickRow} />}
               <div className="gw-sender">
-                <PersonMark size={36} />
+                <SenderMark email={message.from.email} size={36} />
                 <div className="gw-grow gw-min">
                   <div className="gw-line"><span className="gw-cut">{display(message.from)}</span>{message.from.name && <span className="gw-cut gw-muted gw-sm">{message.from.email}</span>}</div>
                   <Recipients message={message} me={account?.email ?? ''} />
@@ -306,7 +306,7 @@ function Thread({ rows, onOpen }: { rows: GoogleMailSummary[]; onOpen: (row: Goo
   const [all, setAll] = useState(false);
   const shown = all || rows.length <= 2 ? rows : [rows[0], rows[rows.length - 1]];
   const row = (item: GoogleMailSummary) => <button type="button" className="gw-thread-row" key={item.id} onClick={() => onOpen(item)}>
-    <PersonMark size={24} /><span className="gw-cut">{display(item.from)}</span><span className="gw-cut gw-muted">{item.snippet}</span>
+    <SenderMark email={item.from.email} size={24} /><span className="gw-cut">{display(item.from)}</span><span className="gw-cut gw-muted">{item.snippet}</span>
     <span className="gw-cap">{listTime(item.date)}</span></button>;
   return <div className="gw-thread">
     {row(shown[0])}

@@ -362,6 +362,11 @@ The connector at the pinned revision returns no profile photos or calendar
 colours, sends no notice to guests when an event is changed or deleted, and
 leaves an administrator's block on Google's own sign-in page.
 
+Gmail shows a sender's site logo in place of a photo. The backend asks Google's
+favicon service for the logo of the sender's registrable domain, keeps it with
+the avatars and reads it again once it is a day old. Senders on the large
+personal mail services, and sites without a logo, keep the plain person mark.
+
 ## Project layout
 
 ```text

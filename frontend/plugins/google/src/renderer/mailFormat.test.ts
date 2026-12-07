@@ -13,7 +13,7 @@
  */
 import { expect, it } from 'vitest';
 import type { GoogleMessage } from '../contracts';
-import { draftFor, fileSize, listTime, searchQuery, sentBody } from './mailFormat';
+import { draftFor, fileSize, listTime, searchQuery, sentBody, senderSite } from './mailFormat';
 
 const message: GoogleMessage = {
   id: 'm1', threadId: 't1', from: { name: 'Riley Park', email: 'riley@example.com' },
@@ -55,4 +55,16 @@ it('writes sizes as Gmail does', () => {
   expect(fileSize(512)).toBe('512 B');
   expect(fileSize(188_416)).toBe('184 KB');
   expect(fileSize(1_258_291)).toBe('1.2 MB');
+});
+
+it('names a sender\'s site unless the address is on a personal mail service', () => {
+  expect(senderSite('alerts@Mail.Example.com')).toBe('mail.example.com');
+  expect(senderSite('notices@library.example.sg')).toBe('library.example.sg');
+  for (const email of ['riley@gmail.com', 'riley@hotmail.co.uk', 'riley@yahoo.com.sg', 'riley@outlook.com', 'riley@qq.com', 'riley@icloud.com']) {
+    expect(senderSite(email)).toBeNull();
+  }
+  expect(senderSite('team@live.example.com')).toBe('live.example.com');
+  for (const email of ['', 'no-at-sign', '@example.com', 'riley@localhost', 'riley@exa mple.com', 'riley@example.com/x']) {
+    expect(senderSite(email)).toBeNull();
+  }
 });

@@ -29,7 +29,7 @@ import { avatarCacheHeaders } from './githubAvatars';
 import { AppUpdater } from './updates/AppUpdater';
 import { ArtifactView } from './artifactView';
 import { parseArtifactPage, parseArtifactRows, parseArtifactView, parseBrief, parseBriefRules, type BriefRulesDto, type BriefSubject } from './artifacts/contracts';
-import { repositoryAvatar } from './repositoryAvatars';
+import { repositoryAvatar, siteLogo } from './repositoryAvatars';
 import { ARTIFACT_NOTICE } from './notices/contracts';
 import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
@@ -2174,6 +2174,7 @@ function registerIpc(): void {
     ipc: ipcMain,
     backend: (endpoint, init) => backendJson(backendBase() + endpoint, init),
     temporary: os.tmpdir(),
+    logo: siteLogo,
     openPath: async file => { await quarantine(file); return shell.openPath(file); },
     saveCopy: async file => {
       const options = { defaultPath: path.join(app.getPath('downloads'), path.basename(file)) };

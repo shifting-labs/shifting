@@ -25,6 +25,7 @@ export function createGoogleBridge(ipcRenderer: Pick<IpcRenderer, 'invoke'>): Go
     dismissGoogleSignIn: () => ipcRenderer.invoke('google:sign-in:dismiss'),
     getGoogleAgentServer: profile => ipcRenderer.invoke('google:agent-server', profile),
     searchGoogleMail: (profile, query, pageToken) => ipcRenderer.invoke('google:mail:search', profile, query, pageToken),
+    getGoogleSenderLogo: domain => ipcRenderer.invoke('google:mail:logo', domain),
     openGoogleMail: (profile, messageId) => ipcRenderer.invoke('google:mail:open', profile, messageId),
     sendGoogleMail: (profile, mail) => ipcRenderer.invoke('google:mail:send', profile, mail),
     archiveGoogleMail: (profile, messageId) => ipcRenderer.invoke('google:mail:archive', profile, messageId),

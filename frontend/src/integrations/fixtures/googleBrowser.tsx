@@ -82,8 +82,9 @@ const ROWS: GoogleMailSummary[] = [
   row('m3', 't3', person('Alexandra Montgomery-Fitzgerald, Platform Infrastructure', 'alexandra@example.com'),
     'Re: Quarterly planning: one shared on-call rotation across the three platform teams, with a proposal for handoffs, paging rules and the escalation ladder', -1),
   row('m4', 't3', SAM, 'Re: Quarterly planning', -3), row('m5', 't3', RILEY, 'Re: Quarterly planning', -4), row('m6', 't3', SAM, 'Quarterly planning', -5),
-  row('m7', 't7', person('', 'CI for owner/repo'), '[owner/repo] Run failed: build on main (a1b2c3d)', -2),
+  row('m7', 't7', person('', 'builds@ci.example.net'), '[owner/repo] Run failed: build on main (a1b2c3d)', -2),
 ];
+const LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const HTML_MAIL: GoogleMessage = {
   id: 'm1', threadId: 't1', from: RILEY, to: [person('Jamie Lee', 'jamie@example.com'), SAM], cc: [], replyTo: [], subject: ROWS[0].subject, date: ROWS[0].date,
   html: '<p onclick="window.parent.hacked = true">Notes from today.</p><img src="https://example.test/tracker.png"><script>window.parent.hacked = true</script>'
@@ -112,6 +113,7 @@ async function mountGmail(page: GoogleMailPage | null = { mail: ROWS, nextPageTo
       if (page === null) return new Promise<GoogleMailPage>(() => undefined);
       return structuredClone(query.includes('from:') ? { mail: [], nextPageToken: null } : page);
     },
+    getGoogleSenderLogo: async site => site === 'ci.example.net' ? LOGO : null,
     openGoogleMail: async (_profile, id) => structuredClone(id === 'm1' ? HTML_MAIL : PLAIN_MAIL),
     starGoogleMail: async (_profile, id, starred) => { calls.push(`star ${id} ${starred}`); },
     archiveGoogleMail: async (_profile, id) => { calls.push(`archive ${id}`); },
@@ -267,7 +269,11 @@ export async function run() {
       assert(document.querySelectorAll('.gw-row').length === ROWS.length && text().includes('No message open'), 'The page lists mail with nothing open');
       assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'Long names and subjects never scroll sideways');
       assert(document.querySelector('.gw-row .is-unread')?.textContent === 'Sam Ortiz', 'Unread mail is marked');
-      assert(document.querySelectorAll('.gw-row img').length === 0 && document.querySelectorAll('.gw-row .gw-person').length === ROWS.length, 'People are never letters');
+      await until(() => document.querySelector('.gw-row .gw-person img') !== null, "A company sender shows its site's logo");
+      const logos = [...document.querySelectorAll('.gw-row')].map(item => item.querySelector('.gw-person img')?.getAttribute('src') ?? null);
+      assert(logos.filter(Boolean).length === 1 && logos.at(-1) === LOGO, 'Only the sender whose site has a logo shows one');
+      assert(document.querySelectorAll('.gw-row .gw-person').length === ROWS.length && !/^[A-Z]$/.test(element('.gw-row .gw-person').textContent ?? ''),
+        'Everyone else keeps the person mark, never a letter');
       rowButton('Release sync').click(); await settle(); await settle();
       const frame = await frameDoc();
       assert(frame.getAttribute('sandbox') === 'allow-same-origin allow-popups allow-popups-to-escape-sandbox', 'The mail cannot run script');

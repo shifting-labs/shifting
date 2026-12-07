@@ -24,9 +24,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Optional;
+
 import static java.util.Objects.requireNonNull;
 
-/** Serves cached avatars, with a separate refresh read for repository owners. */
+/** Serves cached avatars, with separate refresh reads for repository owners and mail senders' sites. */
 @RestController
 @RequestMapping("/api/avatars")
 public class AvatarController
@@ -52,7 +54,18 @@ public class AvatarController
     @GetMapping("/repositories/{owner}")
     public ResponseEntity<Resource> repository(@PathVariable String owner, @RequestParam(defaultValue = "false") boolean refresh)
     {
-        return cache.repository(owner, refresh)
+        return refreshable(cache.repository(owner, refresh));
+    }
+
+    @GetMapping("/sites/{domain}")
+    public ResponseEntity<Resource> site(@PathVariable String domain, @RequestParam(defaultValue = "false") boolean refresh)
+    {
+        return refreshable(cache.site(domain, refresh));
+    }
+
+    private static ResponseEntity<Resource> refreshable(Optional<AvatarCache.CachedAvatar> image)
+    {
+        return image
                 .map(avatar -> ResponseEntity.ok()
                         .cacheControl(CacheControl.noStore())
                         .contentType(avatar.mediaType())

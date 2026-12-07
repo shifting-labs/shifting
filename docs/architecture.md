@@ -1004,7 +1004,10 @@ the app shows what will happen: sending, archiving, starring, marking unread,
 answering invites, and creating, changing or deleting events. A refusal keeps
 Google's own words, and an ended or blocked sign-in marks its account in
 Settings. HTML mail is parsed from the raw message and rendered in a frame that
-runs no script and loads no remote image until the user asks. Attachments land
+runs no script and loads no remote image until the user asks. A sender's mark
+is the logo of its site, which the backend fetches from Google's favicon service
+by the sender's registrable domain and caches with the avatars, so only Google
+sees which sites mail comes from. Attachments land
 in a private temporary folder; the desktop opens only document and image types
 and saves anything else with the quarantine mark macOS checks.
 

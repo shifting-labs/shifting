@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.git;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.hash.Hashing;
+import com.google.common.net.InternetDomainName;
 import com.google.common.util.concurrent.Striped;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,14 +51,14 @@ import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 import static java.util.Objects.requireNonNull;
 
-/** Bounded local file cache for avatars discovered during repository synchronization. */
+/** Bounded local file cache for avatars discovered during repository synchronization and mail senders' site logos. */
 @Component
 public class AvatarCache
 {
     private static final Logger log = LoggerFactory.getLogger(AvatarCache.class);
     private static final Pattern KEY = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern OWNER = Pattern.compile("[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?");
-    private static final Duration REPOSITORY_TTL = Duration.ofDays(1);
+    private static final Duration REFRESH_TTL = Duration.ofDays(1);
     private static final int MAX_BYTES = 5 * 1024 * 1024;
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
     private static final List<ImageType> IMAGE_TYPES = ImmutableList.of(
@@ -125,7 +126,21 @@ public class AvatarCache
     public Optional<CachedAvatar> repository(String owner, boolean refresh)
     {
         checkArgument(owner != null && OWNER.matcher(owner).matches(), "repository owner is invalid");
-        URI source = URI.create("https://github.com/" + owner.toLowerCase(Locale.ROOT) + ".png?size=64");
+        return refreshed(URI.create("https://github.com/" + owner.toLowerCase(Locale.ROOT) + ".png?size=64"), refresh);
+    }
+
+    /**
+     * A site's logo from Google's favicon service, by the domain's registrable part, so mail from mail.example.com
+     * shows example.com's logo. A site without one reads as empty.
+     */
+    public Optional<CachedAvatar> site(String domain, boolean refresh)
+    {
+        checkArgument(domain != null && InternetDomainName.isValid(domain) && InternetDomainName.from(domain).isUnderPublicSuffix(), "site domain is invalid");
+        return refreshed(URI.create("https://www.google.com/s2/favicons?sz=64&domain=" + InternetDomainName.from(domain).topPrivateDomain()), refresh);
+    }
+
+    private Optional<CachedAvatar> refreshed(URI source, boolean refresh)
+    {
         String key = Hashing.sha256().hashString(source.toString(), UTF_8).toString();
         if (!refresh) {
             return find(key);
@@ -143,7 +158,7 @@ public class AvatarCache
     private static boolean expired(CachedAvatar avatar)
     {
         try {
-            return Files.getLastModifiedTime(avatar.path()).toInstant().plus(REPOSITORY_TTL).isBefore(Instant.now());
+            return Files.getLastModifiedTime(avatar.path()).toInstant().plus(REFRESH_TTL).isBefore(Instant.now());
         }
         catch (IOException e) {
             return true;

@@ -1590,7 +1590,8 @@ PRs no longer post to this ticket. Then choose **Start development** again.
 
 Mail and events stay in memory until you quit. Google's connector gives no
 profile photos or calendar colours, and doesn't email guests when you change or
-delete an event.
+delete an event. In place of a photo, mail from a company shows that company's
+site logo; mail from a personal address shows a plain person mark.
 
 ## Take a companion break
 

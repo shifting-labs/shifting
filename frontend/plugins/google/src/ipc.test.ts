@@ -26,9 +26,10 @@ function desktop(backendAnswer: unknown = null) {
   const backend = vi.fn(async () => backendAnswer);
   const openPath = vi.fn(async () => '');
   const saveCopy = vi.fn(async () => true);
+  const logo = vi.fn(async () => 'data:image/png;base64,AQID');
   registerGoogleIpc({ ipc: { handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => { handlers.set(channel, handler); } } as never,
-    backend: backend as unknown as GoogleMainHost['backend'], temporary, openPath, saveCopy });
-  return { handlers, temporary, backend, openPath, saveCopy };
+    backend: backend as unknown as GoogleMainHost['backend'], temporary, logo, openPath, saveCopy });
+  return { handlers, temporary, backend, logo, openPath, saveCopy };
 }
 
 it('sends account actions to that account only', async () => {
@@ -74,4 +75,14 @@ it('sends calendar ids as parameters and refuses ones with spaces', async () => 
   expect(() => handlers.get('google:calendar:delete')?.({}, PROFILE, 'a b', 'e1')).toThrow('Unknown calendar.');
   await handlers.get('google:calendar:reply')?.({}, PROFILE, 'primary', 'e1', 'ACCEPTED');
   expect(backend).toHaveBeenLastCalledWith(`/api/google/accounts/${PROFILE}/events/e1/reply?calendarId=primary`, expect.objectContaining({ method: 'POST', body: '{"reply":"ACCEPTED"}' }));
+});
+
+it('reads a sender\'s site logo through the desktop host, not the Google backend', async () => {
+  const invoke = vi.fn(async () => null);
+  await createGoogleBridge({ invoke }).getGoogleSenderLogo('example.com');
+  expect(invoke).toHaveBeenCalledWith('google:mail:logo', 'example.com');
+  const { handlers, backend, logo } = desktop();
+  await expect(handlers.get('google:mail:logo')?.({}, 'example.com')).resolves.toBe('data:image/png;base64,AQID');
+  expect(logo).toHaveBeenCalledWith('example.com');
+  expect(backend).not.toHaveBeenCalled();
 });

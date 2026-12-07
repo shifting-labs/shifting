@@ -98,6 +98,26 @@ class TestAvatarController
     }
 
     @Test
+    void readsSiteLogosByTheirDottedDomain()
+            throws Exception
+    {
+        Path file = root.resolve("site.png");
+        Files.write(file, new byte[] {1, 2, 3});
+        when(cache.site("mail.example.co.uk", true)).thenReturn(Optional.of(new AvatarCache.CachedAvatar(file, IMAGE_PNG)));
+        when(cache.site("example.org", true)).thenReturn(Optional.empty());
+        when(cache.site("localhost", true)).thenThrow(new IllegalArgumentException("site domain is invalid"));
+
+        mvc.perform(get("/api/avatars/sites/mail.example.co.uk?refresh=true"))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(new byte[] {1, 2, 3}))
+                .andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(get("/api/avatars/sites/example.org?refresh=true"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/avatars/sites/localhost?refresh=true"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void returnsMissingWithoutDownloadingAndRejectsMalformedKeys()
             throws Exception
     {

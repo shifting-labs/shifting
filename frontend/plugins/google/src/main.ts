@@ -21,6 +21,8 @@ export type GoogleMainHost = {
   backend: <T>(path: string, init?: RequestInit) => Promise<T>;
   /** The temporary folder the backend shares with this process; attachments arrive in its shifting-google-attachments folder. */
   temporary: string;
+  /** A site's logo as a data URL, null when it has none. */
+  logo: (domain: unknown) => Promise<string | null>;
   /** Opens a file in its own app; resolves to an error message, empty when it opened. */
   openPath: (file: string) => Promise<string>;
   /** Asks where to save a copy and writes it there; false when the user cancels. */
@@ -48,7 +50,7 @@ export function attachmentFile(file: unknown, temporary: string): string {
   return real;
 }
 
-export function registerGoogleIpc({ ipc, backend, temporary, openPath, saveCopy }: GoogleMainHost): void {
+export function registerGoogleIpc({ ipc, backend, temporary, logo, openPath, saveCopy }: GoogleMainHost): void {
   const mail = (profile: unknown, rest = '') => `/api/google/accounts/${profilePath(profile)}/mail${rest}`;
   const download = async (profile: unknown, messageId: unknown, attachmentId: unknown) => attachmentFile((await backend<{ path: string }>(
     mail(profile, `/${idPath(messageId)}/attachments/${idPath(attachmentId)}/download`), { method: 'POST' })).path, temporary);
@@ -62,6 +64,7 @@ export function registerGoogleIpc({ ipc, backend, temporary, openPath, saveCopy 
   ipc.handle('google:agent-server', (_event, profile: unknown) => backend(`/api/google/accounts/${profilePath(profile)}/agent-server`));
   ipc.handle('google:mail:search', (_event, profile: unknown, query: unknown, pageToken: unknown) =>
     backend(mail(profile, `?${new URLSearchParams({ query: String(query ?? ''), pageToken: String(pageToken ?? '') })}`)));
+  ipc.handle('google:mail:logo', (_event, domain: unknown) => logo(domain));
   ipc.handle('google:mail:open', (_event, profile: unknown, messageId: unknown) => backend(mail(profile, `/${idPath(messageId)}/open`), { method: 'POST' }));
   ipc.handle('google:mail:send', (_event, profile: unknown, outgoing: unknown) => backend(mail(profile), json('POST', outgoing)));
   ipc.handle('google:mail:archive', (_event, profile: unknown, messageId: unknown) => backend(mail(profile, `/${idPath(messageId)}/archive`), { method: 'POST' }));
