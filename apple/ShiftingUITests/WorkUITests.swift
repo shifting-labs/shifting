@@ -154,7 +154,7 @@ extension XCUIElement {
   }
 
   func waitUntilStill() {
-    _ = waitForExistence(timeout: 3)
+    _ = waitForExistence(timeout: 5)
     var last = CGRect.null
     for _ in 0 ..< 20 {
       let now = frame

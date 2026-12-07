@@ -13,6 +13,10 @@
  */
 import XCTest
 
+/// How much longer every wait here may take: CI's hosted runners are several times slower than a Mac, and apple.yml sets
+/// `TEST_RUNNER_SHIFTING_WAIT_SCALE`, which reaches these tests as `SHIFTING_WAIT_SCALE`. A wait still ends as soon as it is met.
+private let waitScale = max(1, Double(ProcessInfo.processInfo.environment["SHIFTING_WAIT_SCALE"] ?? "") ?? 1)
+
 /// XCTest's own waits first look a second in, so each costs a second even for an element that is already there. These shadow them
 /// in this module: they look at once, then every 0.2 seconds, up to the same timeout. They are nonisolated as XCTest's are, so
 /// nonisolated helpers can call them; UI tests run on the main thread.
@@ -38,6 +42,12 @@ extension XCUIElement {
     typeText(words)
   }
 
+  /// Whether this field comes to read `words` within `timeout`: a field can be there a moment before the words it keeps are.
+  @MainActor
+  func waitForValue(_ words: String, timeout: TimeInterval) -> Bool {
+    look("Waiting \(timeout)s for \(description) to read \(words)", timeout) { exists && value as? String == words }
+  }
+
   @MainActor
   private var hasKeyboardFocus: Bool {
     exists && value(forKey: "hasKeyboardFocus") as? Bool == true
@@ -46,7 +56,7 @@ extension XCUIElement {
   @MainActor
   private func look(_ name: String, _ timeout: TimeInterval, until done: () -> Bool) -> Bool {
     XCTContext.runActivity(named: name) { _ in
-      let end = Date.now.addingTimeInterval(timeout)
+      let end = Date.now.addingTimeInterval(timeout * waitScale)
       while !done() {
         guard Date.now < end else { return false }
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: 0.2)

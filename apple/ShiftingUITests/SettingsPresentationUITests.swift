@@ -102,6 +102,8 @@ final class SettingsPresentationUITests: XCTestCase {
     func clear() -> Bool {
       element.exists && element.isHittable && (!areas.exists || element.frame.maxY < areas.frame.minY - 14)
     }
+    // A row a page reads in arrives after the page; swiping before it is there only scrolls past where it will be.
+    _ = element.waitForExistence(timeout: 5)
     for _ in 0 ..< 10 where !clear() {
       app.swipeUp()
     }

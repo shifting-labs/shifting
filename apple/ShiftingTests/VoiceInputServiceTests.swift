@@ -16,18 +16,20 @@ import Foundation
 import Testing
 import UIKit
 
+/// Each service here gets a still clock: its start and finish limits are TalkTests' subject, and on a slow machine the real clock
+/// would trip them in the middle of these tests.
 @MainActor
 struct VoiceInputServiceTests {
   @Test func openingTheComposerDoesNotAskForPermission() {
     let driver = VoiceDriverStub()
-    let service = VoiceInputService(driver: driver)
+    let service = VoiceInputService(driver: driver, clock: StillClock())
     #expect(service.phase == .idle)
     #expect(driver.calls.isEmpty)
   }
 
   @Test func unsupportedRecognitionNeverRequestsPermissionOrFallsBack() async {
     let driver = VoiceDriverStub { $0.supported = false }
-    let service = VoiceInputService(driver: driver)
+    let service = VoiceInputService(driver: driver, clock: StillClock())
     var endings: [VoiceInputService.Ending] = []
     await service.start { endings.append($0) }.value
     #expect(service.phase == .unavailable)
@@ -38,7 +40,7 @@ struct VoiceInputServiceTests {
   @Test(arguments: [true, false])
   func deniedPermissionsNeverOpenTheMicrophone(speechDenied: Bool) async {
     let driver = VoiceDriverStub { $0.speechAllowed = !speechDenied; $0.microphoneAllowed = false }
-    let service = VoiceInputService(driver: driver)
+    let service = VoiceInputService(driver: driver, clock: StillClock())
     var endings: [VoiceInputService.Ending] = []
     await service.start { endings.append($0) }.value
     #expect(service.phase == .unavailable)
@@ -49,7 +51,7 @@ struct VoiceInputServiceTests {
 
   @Test func onlyFinalTextBecomesADraftAndItIsDeliveredOnce() async {
     let driver = VoiceDriverStub()
-    let service = VoiceInputService(driver: driver)
+    let service = VoiceInputService(driver: driver, clock: StillClock())
     var endings: [VoiceInputService.Ending] = []
     await service.start { endings.append($0) }.value
     let receive = driver.receive
@@ -71,7 +73,7 @@ struct VoiceInputServiceTests {
 
   @Test func cancellationDropsPartialsAndCannotAppendToANewDestination() async {
     let driver = VoiceDriverStub()
-    let service = VoiceInputService(driver: driver)
+    let service = VoiceInputService(driver: driver, clock: StillClock())
     var oldEndings: [VoiceInputService.Ending] = []
     var newEndings: [VoiceInputService.Ending] = []
     await service.start { oldEndings.append($0) }.value
@@ -91,7 +93,7 @@ struct VoiceInputServiceTests {
   @Test func backgroundingStopsCaptureAndDiscardsText() async {
     let driver = VoiceDriverStub()
     let notifications = NotificationCenter()
-    let service = VoiceInputService(driver: driver, notifications: notifications)
+    let service = VoiceInputService(driver: driver, notifications: notifications, clock: StillClock())
     var endings: [VoiceInputService.Ending] = []
     await service.start { endings.append($0) }.value
     driver.receive?(.transcript("Incomplete speech", isFinal: false))
@@ -106,7 +108,7 @@ struct VoiceInputServiceTests {
   @Test(arguments: [true, false])
   func cancellationDuringSpeechPermissionDoesNotRequestMicrophonePermission(cancelService: Bool) async {
     let driver = VoiceDriverStub { $0.asks = true; $0.holdsPrompts = true }
-    let service = VoiceInputService(driver: driver)
+    let service = VoiceInputService(driver: driver, clock: StillClock())
     let start = service.start { _ in Issue.record("Cancelled permission ended") }
     await until { driver.isPrompting }
     if cancelService {
@@ -123,7 +125,7 @@ struct VoiceInputServiceTests {
 
   @Test func failedAudioStartupReleasesCaptureAndKeepsTheErrorPrivate() async {
     let driver = VoiceDriverStub { $0.fails = true }
-    let service = VoiceInputService(driver: driver)
+    let service = VoiceInputService(driver: driver, clock: StillClock())
     var endings: [VoiceInputService.Ending] = []
     await service.start { endings.append($0) }.value
     #expect(service.phase == .failed)
@@ -135,7 +137,7 @@ struct VoiceInputServiceTests {
 
   @Test func failedAndOversizedRecognitionNeverPublishesPartials() async {
     let driver = VoiceDriverStub()
-    let service = VoiceInputService(driver: driver)
+    let service = VoiceInputService(driver: driver, clock: StillClock())
     var endings: [VoiceInputService.Ending] = []
     await service.start { endings.append($0) }.value
     driver.receive?(.transcript(String(repeating: "a", count: 16385), isFinal: true))

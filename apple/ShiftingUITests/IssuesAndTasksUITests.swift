@@ -21,7 +21,7 @@ final class IssuesAndTasksUITests: XCTestCase {
       let app = launch(dark: dark)
       let suffix = dark ? "Dark · Large text" : "Light"
       app.showArea("work")
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tap()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tapWhenStill()
       let issue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
       XCTAssertTrue(issue.waitForExistence(timeout: 5))
       capture("Issues · \(suffix)")
