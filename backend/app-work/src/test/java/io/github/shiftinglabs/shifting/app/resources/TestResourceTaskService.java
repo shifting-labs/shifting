@@ -36,11 +36,14 @@ import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.workspace.ManagedWorktreeService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspacePaths;
 import io.github.shiftinglabs.shifting.app.workspace.WorktreeProcesses;
+import io.github.shiftinglabs.shifting.core.domain.PullRequest;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.TaskScreenTime;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
+import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.TaskScreenTimeStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.Test;
@@ -55,9 +58,11 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
+import static io.github.shiftinglabs.shifting.app.review.ReviewTestData.pullRequestReview;
 import static io.github.shiftinglabs.shifting.core.domain.TaskScreenTime.Surface.EDITOR;
 import static io.github.shiftinglabs.shifting.core.domain.TaskScreenTime.Surface.PAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -102,7 +107,7 @@ class TestResourceTaskService
                 new TaskScreenTime(running.id().toString(), TODAY.minusDays(2), EDITOR, 60),
                 new TaskScreenTime(finished.id().toString(), TODAY, PAGE, 30)));
         ManagedWorktreeService worktrees = new ManagedWorktreeService(new WorkspacePaths("/tmp/workspaces"), workspaces, new GitCommandRunner(), mock(WorktreeProcesses.class));
-        ResourceTaskService service = new ResourceTaskService(workspaces, tasks, turns, reader, mock(AgentReviewStore.class), screen, worktrees,
+        ResourceTaskService service = new ResourceTaskService(workspaces, tasks, turns, reader, mock(AgentReviewStore.class), screen, mock(PullRequestStore.class), worktrees,
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
         ResourceTasks result = service.tasks(ZoneOffset.UTC, ResourceTasks.Period.TODAY);
@@ -134,6 +139,36 @@ class TestResourceTaskService
         assertThat(result.days()).extracting(ResourceTasks.Day::day).containsExactlyElementsOf(TODAY.minusDays(6).datesUntil(TODAY.plusDays(1)).toList());
         assertThat(result.days().get(4).seconds()).isEqualTo(60);
         assertThat(result.days().get(6).seconds()).isEqualTo(150);
+    }
+
+    @Test
+    void namesAReviewByThePullRequestItReviews()
+    {
+        AgentTask review = created(TaskId.random(), Optional.of("workspace"), false, "Review owner/repo#42", new AgentLaneId("claude"),
+                new RepositoryIdentity("owner", "repo"), Path.of("/tmp/review"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW.minus(Duration.ofDays(1)));
+        WorkspaceStore workspaces = mock(WorkspaceStore.class);
+        when(workspaces.findAllRetained()).thenReturn(ImmutableList.of(workspace()));
+        AgentTaskStore tasks = mock(AgentTaskStore.class);
+        when(tasks.listByWorkspace("workspace")).thenReturn(ImmutableList.of(review));
+        AgentTurnStore turns = mock(AgentTurnStore.class);
+        when(turns.metricsEndedSince(Instant.parse("2026-12-07T00:00:00Z"))).thenReturn(ImmutableMap.of());
+        RunningTaskReader reader = mock(RunningTaskReader.class);
+        when(reader.current()).thenReturn(ImmutableList.of());
+        AgentReviewStore reviews = mock(AgentReviewStore.class);
+        when(reviews.findReviewByTask(review.id().toString()))
+                .thenReturn(Optional.of(pullRequestReview("review", "workspace", "owner/repo", 42, review.id().toString(), NOW).withPullRequest(42, OptionalLong.of(7), NOW)));
+        PullRequestStore pullRequests = mock(PullRequestStore.class);
+        when(pullRequests.findById(7)).thenReturn(Optional.of(new PullRequest(7, "owner/repo", 42, "Add read support for deletion vectors", "author",
+                "https://github.com/owner/repo/pull/42", NOW, NOW, PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(),
+                PullRequestDetail.CiStatus.PASSING, 0, 0, 0, "open", null, null, true, "clean", NOW, "author/deletion-vectors", null, NOW, null, null)));
+        ManagedWorktreeService worktrees = new ManagedWorktreeService(new WorkspacePaths("/tmp/workspaces"), workspaces, new GitCommandRunner(), mock(WorktreeProcesses.class));
+        ResourceTaskService service = new ResourceTaskService(workspaces, tasks, turns, reader, reviews, mock(TaskScreenTimeStore.class), pullRequests, worktrees,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThat(service.tasks(ZoneOffset.UTC, ResourceTasks.Period.TODAY).tasks()).singleElement().satisfies(task -> {
+            assertThat(task.title()).isEqualTo("Add read support for deletion vectors");
+            assertThat(task.kind()).isEqualTo(RunningTask.Kind.REVIEW);
+        });
     }
 
     private static AgentTask task(String lane, String title)

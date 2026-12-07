@@ -28,9 +28,12 @@ import io.github.shiftinglabs.shifting.app.agent.RunningTask;
 import io.github.shiftinglabs.shifting.app.agent.RunningTaskReader;
 import io.github.shiftinglabs.shifting.app.workspace.ManagedWorktreeService;
 import io.github.shiftinglabs.shifting.app.workspace.WorktreeChanges;
+import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.TaskScreenTime;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
+import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.TaskScreenTimeStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.stereotype.Service;
@@ -71,12 +74,13 @@ public class ResourceTaskService
     private final RunningTaskReader running;
     private final AgentReviewStore reviews;
     private final TaskScreenTimeStore screenTimes;
+    private final PullRequestStore pullRequests;
     private final ManagedWorktreeService worktrees;
     private final Clock clock;
     private final Map<TaskId, Read> changesRead = new ConcurrentHashMap<>();
 
     public ResourceTaskService(WorkspaceStore workspaces, AgentTaskStore tasks, AgentTurnStore turns, RunningTaskReader running, AgentReviewStore reviews,
-            TaskScreenTimeStore screenTimes, ManagedWorktreeService worktrees, Clock clock)
+            TaskScreenTimeStore screenTimes, PullRequestStore pullRequests, ManagedWorktreeService worktrees, Clock clock)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -84,6 +88,7 @@ public class ResourceTaskService
         this.running = requireNonNull(running, "running is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.screenTimes = requireNonNull(screenTimes, "screenTimes is null");
+        this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.worktrees = requireNonNull(worktrees, "worktrees is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -123,13 +128,14 @@ public class ResourceTaskService
             Map<TaskScreenTime.Surface, Long> seconds = screenInPeriod.getOrDefault(id, ImmutableList.of()).stream()
                     .collect(groupingBy(TaskScreenTime::surface, summingLong(TaskScreenTime::seconds)));
             Changes changed = changes.getOrDefault(task.id(), Changes.NONE);
+            Described described = shown.map(found -> new Described(found.kind(), found.title())).orElseGet(() -> describe(task));
             return new ResourceTask(
                     id,
                     item.workspace().id(),
-                    shown.map(RunningTask::title).orElse(task.title()),
+                    described.title(),
                     item.workspace().monitoredRepository().fullName(),
                     RunningTask.agent(task.laneId()),
-                    shown.map(RunningTask::kind).orElseGet(() -> kind(task)),
+                    described.kind(),
                     state(task, shown),
                     ownWorktree(task).map(Object::toString),
                     task.taskWorktree().map(TaskWorktree::taskId).filter(owner -> !owner.equals(task.id())).map(TaskId::toString),
@@ -155,9 +161,16 @@ public class ResourceTaskService
         return new ResourceTasks(rows, days);
     }
 
-    private RunningTask.Kind kind(AgentTask task)
+    /** A review is named by the pull request it reviews, as the running list names it; its stored title only says "Review owner/repo#N". */
+    private Described describe(AgentTask task)
     {
-        return !task.interactive() && reviews.findReviewByTask(task.id().toString()).isPresent() ? RunningTask.Kind.REVIEW : RunningTask.Kind.TASK;
+        Optional<AgentReview> review = task.interactive() ? Optional.empty() : reviews.findReviewByTask(task.id().toString());
+        if (review.isEmpty()) {
+            return new Described(RunningTask.Kind.TASK, task.title());
+        }
+        OptionalLong pullRequestId = review.orElseThrow().pullRequestId();
+        Optional<String> title = pullRequestId.isPresent() ? pullRequests.findById(pullRequestId.getAsLong()).map(PullRequest::title) : Optional.empty();
+        return new Described(RunningTask.Kind.REVIEW, title.orElse(task.title()));
     }
 
     private static ResourceTask.State state(AgentTask task, Optional<RunningTask> shown)
@@ -203,6 +216,8 @@ public class ResourceTaskService
     }
 
     private record Listed(Workspace workspace, AgentTask task) {}
+
+    private record Described(RunningTask.Kind kind, String title) {}
 
     private record Read(Instant at, Changes changes) {}
 
