@@ -30,12 +30,12 @@ The app reads its own version from `frontend/package.json` through
 
 | File                                                      | Field                                   |
 |-----------------------------------------------------------|-----------------------------------------|
-| `frontend/package.json`                                   | `version` and the three `@shifting/*` dependencies |
+| `frontend/package.json`                                   | `version` and the four `@shifting/*` dependencies |
 | `frontend/packages/ui/package.json`                       | `version`                               |
-| `frontend/plugins/{google,jira}/package.json`             | `version` and the `@shifting/ui` dependency |
-| `frontend/package-lock.json`                              | the same fields for the root and the three workspaces |
+| `frontend/plugins/{google,jira,remote}/package.json`      | `version` and the `@shifting/ui` dependency |
+| `frontend/package-lock.json`                              | the same fields for the root and the four workspaces |
 | `backend/pom.xml`                                         | top-level `<version>`                   |
-| every module `pom.xml` under `backend/`                   | parent `<version>`                      |
+| every module `pom.xml` under `backend/` and `remote/`     | parent `<version>`                      |
 
 The `shifting-codej.version` property in `backend/pom.xml` names the agent SDK release from Maven
 Central, which follows the Codex release it runs. A Shifting release leaves it alone.

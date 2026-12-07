@@ -1,7 +1,7 @@
 {
   "name": "shifting",
   "productName": "Shifting",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "description": "GitHub pull requests and local coding agents for macOS",
   "main": ".vite/build/main.js",
   "private": true,
@@ -100,10 +100,10 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "vscode": "npm:@codingame/monaco-vscode-extension-api@33.0.9",
-    "@shifting/ui": "0.5.8",
-    "@shifting/google": "0.5.8",
-    "@shifting/jira": "0.5.8",
-    "@shifting/remote": "0.5.8"
+    "@shifting/ui": "0.5.9",
+    "@shifting/google": "0.5.9",
+    "@shifting/jira": "0.5.9",
+    "@shifting/remote": "0.5.9"
   },
   "workspaces": [
     "packages/*",
