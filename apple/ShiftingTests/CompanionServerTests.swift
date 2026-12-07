@@ -19,7 +19,7 @@ import ShiftingSync
 import Testing
 
 /// The server's side of the phone's connection, scripted by the test.
-private final class ScriptedServer: ServerSocket, @unchecked Sendable {
+final class ScriptedServer: ServerSocket, @unchecked Sendable {
   private let lock = NSLock()
   private var waiting: (@Sendable (Result<String, any Error>) -> Void)?
   private var queued: [Result<String, any Error>] = []
@@ -74,7 +74,7 @@ private final class ScriptedServer: ServerSocket, @unchecked Sendable {
   }
 }
 
-private final class Servers: @unchecked Sendable {
+final class Servers: @unchecked Sendable {
   private let lock = NSLock()
   private var made: [ScriptedServer] = []
 
@@ -90,7 +90,7 @@ private final class Servers: @unchecked Sendable {
 }
 
 @MainActor
-private func eventually(_ condition: () -> Bool) async throws {
+func eventually(_ condition: () -> Bool) async throws {
   let met = await waitUntil { condition() }
   #expect(met)
 }

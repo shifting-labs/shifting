@@ -491,7 +491,9 @@ actor CompanionTransport {
 
   private func startServer(_ settings: ServerSettings, identity: DeviceIdentity, keys: [SealingKeyPair]) {
     let started = ServerLink(host: settings.host, identity: identity, isMac: true, sealing: keys, join: settings.join, pin: settings.pin,
-                             onInput: onInput, onState: { [weak self] _ in Task { await self?.serverChanged() } })
+                             onInput: onInput, onState: { [weak self] _ in Task { await self?.serverChanged() } },
+                             // Electron learns a phone is on the server, and sends it each change while it is.
+                             onReach: { [onInput] _ in onInput() })
     started.trust(serverPeers)
     started.start()
     server = started
@@ -843,8 +845,8 @@ actor CompanionTransport {
     inbox = checkpoint
   }
 
-  /// A linked phone gets status first. With `cloud`, iCloud gets the same signed bytes and the alerts that name them in one request;
-  /// without, only the link does, for a change Electron holds back from iCloud for a few seconds.
+  /// A phone on the link or the server gets status first. With `cloud`, iCloud gets the same signed bytes and the alerts that name
+  /// them in one request; without, only those phones do, for a change Electron holds back from iCloud for a few seconds.
   private func publish(_ projection: SnapshotProjection, source: SourceRevision, name: String, identity: DeviceIdentity,
                        scope: String, cloud: CloudKitConnection?, sleeping: Bool = false) async throws
   {
@@ -852,7 +854,7 @@ actor CompanionTransport {
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     let data = try encoder.encode(projection)
     if cloud == nil {
-      guard data != core.linkedProjection, !link.linkedPhones.isEmpty else { return }
+      guard data != core.linkedProjection, !link.linkedPhones.isEmpty || server?.currentReach.isEmpty == false else { return }
     } else {
       // Status changes wake the phone, so publish only real changes, renewing weekly before the 30-day expiry. A renamed Mac is one:
       // phones name it from this snapshot.
@@ -861,8 +863,12 @@ actor CompanionTransport {
     }
     let now = milliseconds()
     let (signed, expiry) = try LinkCore.signStatus(projection, source: source, name: name, identity: identity, scope: scope, sleeping: sleeping, now: now)
-    // A linked phone has it first; the iCloud copy below is the same signed bytes.
+    // A phone on the link or the server has it first; the iCloud copy below is the same signed bytes.
     link.broadcast(.snapshot(signed))
+    let linked = Set(link.linkedPhones)
+    for phone in server?.currentReach.subtracting(linked) ?? [] {
+      _ = server?.send(.snapshot(signed), to: phone)
+    }
     core.linkedProjection = data
     guard let cloud else { return }
     let document = try CloudDocument(key: CloudDocument.key(.macSnapshot, id: identity.id), kind: .macSnapshot,

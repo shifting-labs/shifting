@@ -1005,7 +1005,7 @@ it('sends a request\'s receipt as soon as the backend says it changed, without a
   expect(count('synchronize')).toBe(1);
 });
 
-it('sends a task change to a linked phone at once and to iCloud ten seconds after the last save, and a new result at once', async () => {
+it.each(['linkedPhones', 'serverPhones'])('sends a task change to a phone in %s at once and to iCloud ten seconds after the last save, and a new result at once', async (route) => {
   vi.useFakeTimers();
   const { host, helper, backend, changes } = commandFixture();
   const normal = backend.getMockImplementation();
@@ -1019,7 +1019,7 @@ it('sends a task change to a linked phone at once and to iCloud ten seconds afte
   backend.mockImplementation(async path => path === '/snapshot' ? { version: 1, tasks, truncated: false, attention, attentionTruncated: false }
     : path === '/receipts' ? { version: 1, receipts: [], truncated: false } : normal(path));
   helper.request.mockImplementation(async operation => operation === 'synchronize'
-    ? { id, status: 'ok', requests: [], contentBytes: 0, linkedPhones: [phoneID] } : { id, status: 'ok' });
+    ? { id, status: 'ok', requests: [], contentBytes: 0, [route]: [phoneID] } : { id, status: 'ok' });
   const announce = announcer(changes);
   let version = 0;
   const taskChanged = () => announce({ version: ++version, tasks: version, requests: 0 });
@@ -1028,7 +1028,7 @@ it('sends a task change to a linked phone at once and to iCloud ten seconds afte
   // The sync just published this status, so the first answer sends nothing.
   await taskChanged();
   expect([count('linkStatus'), count('publishStatus')]).toEqual([0, 0]);
-  // A new step: the linked phone has it now, and iCloud once ten seconds have passed since the sync's save.
+  // A new step: the phone on the link or the server has it now, and iCloud once ten seconds have passed since the sync's save.
   tasks = [task];
   await vi.advanceTimersByTimeAsync(2_000);
   await taskChanged();
@@ -1308,18 +1308,18 @@ describe('fast iCloud checks while the phone is active', () => {
     expect(count('cloudCheck')).toBe(5);
   });
 
-  it('skips the fast checks while the phone is linked, and checks again once it is not', async () => {
+  it.each(['linkedPhones', 'serverPhones'])('skips the fast checks while the phone is in %s, and checks again once it is not', async (route) => {
     vi.useFakeTimers();
     let linked = true;
     const { host, helper, count } = quickFixture(() => ({ id, status: 'ok', changed: false }), () => [signed]);
     const answer = helper.request.getMockImplementation();
     if (!answer) throw new Error('Missing helper fixture.');
     helper.request.mockImplementation(async (operation, body) => operation === 'synchronize' || operation === 'linkInbox'
-      ? { ...await answer(operation, body), linkedPhones: linked ? [phoneID] : [] } : answer(operation, body));
+      ? { ...await answer(operation, body), [route]: linked ? [phoneID] : [] } : answer(operation, body));
     await host.start();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(count('cloudCheck')).toBe(0);
-    // The phone leaving the link tells the Mac, as the helper's link hint does.
+    // The phone leaving tells the Mac, as the helper's link hint does.
     linked = false;
     host.linkHint();
     await vi.advanceTimersByTimeAsync(31_000);

@@ -118,7 +118,7 @@ final class CompanionSyncService {
   let outbox: RemoteOutbox
   /// The same-Wi-Fi link while the app is open; iCloud stays the record and the fallback.
   let link = CompanionLink()
-  let server = CompanionServer()
+  let server: CompanionServer
   /// The Remote server each paired Mac names, from its own signed note in iCloud.
   private(set) var serverAddresses: [UUID: ServerAddress] = [:]
   private(set) var pending: [PendingPairing] = []
@@ -247,9 +247,11 @@ final class CompanionSyncService {
        publicIdentity: @escaping @Sendable () async throws -> DevicePublicIdentity? = { try DeviceIdentityStore(role: .phone).loadPublicIdentity() },
        sealing: @escaping @Sendable () async throws -> [SealingKeyPair] = { try DeviceIdentityStore(role: .phone).sealingKeys() },
        hosting: HostingAccounts? = nil, askForSignIn: (@MainActor @Sendable (UUID, HostingAccount.Provider) async -> Bool)? = nil,
+       serverSocket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
        clock: @escaping @MainActor () -> Date = { .now })
   {
     self.isEnabled = isEnabled
+    server = CompanionServer(socket: serverSocket)
     self.clock = clock
     self.hosting = hosting ?? HostingAccounts(defaults: defaults)
     self.askForSignIn = askForSignIn
@@ -278,22 +280,22 @@ final class CompanionSyncService {
     !pending.isEmpty || !paired.isEmpty
   }
 
-  /// Every active paired Mac is on the link, which brings its status and receipts as they change, so iCloud has less to add.
-  /// Macs this phone reaches directly now, by the Wi-Fi link or their server. Requests and reads go that way; a Mac's status
-  /// still comes by the link and iCloud only.
+  /// Macs this phone reaches directly now, by the Wi-Fi link or their server. Requests and reads go that way, and each Mac sends
+  /// its status as it changes.
   var directMacs: Set<UUID> {
     link.linkedMacs.union(server.reachableMacs)
   }
 
-  var allMacsLinked: Bool {
+  /// Every active paired Mac is reached directly, which brings its status and receipts as they change, so iCloud has less to add.
+  var allMacsDirect: Bool {
     let active = paired.filter { $0.grant.status == .active }.map(\.id)
-    return !active.isEmpty && link.linkedMacs.isSuperset(of: active)
+    return !active.isEmpty && directMacs.isSuperset(of: active)
   }
 
-  /// iCloud is refreshed less often, and its pushes wait, only while every Mac is linked and nothing failed: a shown failure
-  /// is checked again within the minute, as without the link.
+  /// iCloud is refreshed less often, and its pushes wait, only while every Mac is reached directly and nothing failed: a shown
+  /// failure is checked again within the minute, as without the link.
   var refreshesLessOften: Bool {
-    allMacsLinked && message == nil
+    allMacsDirect && message == nil
   }
 
   func discoverPairingMacs(store: AppStore) async {
@@ -415,14 +417,15 @@ final class CompanionSyncService {
     Set(outbox.visibleEntries.compactMap { entry in entry.receipt.map { "\(entry.id)-\($0.revision)" } })
   }
 
-  /// Tells each paired Mac off the link that the app is open, at most every 2 minutes, so it looks at its inbox more often and saves
-  /// fresh status at once; a Mac on the link knows already. A mark that fails is tried again on the next call.
+  /// Tells each paired Mac this phone doesn't reach directly that the app is open, at most every 2 minutes, so it looks at its inbox
+  /// more often and saves fresh status at once; a Mac on the link or its server knows already. A mark that fails is tried again on
+  /// the next call.
   func markSession(now: Date = .now) async {
     guard isEnabled else { return }
     let active = paired.filter { $0.grant.status == .active }
     let cloud = connection()
     await cloud.share(devices: 1 + active.count)
-    for entry in active where !link.linkedMacs.contains(entry.id) && now.timeIntervalSince(marked[entry.id] ?? .distantPast) >= SessionMark.renewal - 10 {
+    for entry in active where !directMacs.contains(entry.id) && now.timeIntervalSince(marked[entry.id] ?? .distantPast) >= SessionMark.renewal - 10 {
       do {
         let mark = try SessionMark.document(phoneID: entry.grant.phoneID, macID: entry.id, macCount: active.count, now: now)
         try await CloudBudget.$priority.withValue(.marks) { try await cloud.putDocument(mark, accountScope: entry.grant.accountScope) }
@@ -517,7 +520,7 @@ final class CompanionSyncService {
           try await refresh(entry, documents: documents.get(), phone: phone, scope: scope, generation: current, store: store)
         } catch {
           try checkGeneration(current)
-          let linked = link.linkedMacs.contains(entry.id)
+          let linked = directMacs.contains(entry.id)
           if error as? PairingError == .expired || error as? PairingError == .revoked {
             removeSnapshot(entry.id)
           } else {
@@ -527,8 +530,8 @@ final class CompanionSyncService {
             message = "\(entry.grant.macName) isn't confirming this iPhone. If its iPhone access settings don't list this iPhone, forget that Mac here and pair again."
             noteFailure(error, during: "refresh", linked: linked, shown: true)
           } else if asked || snapshots[entry.id] == nil && !linked && lasting(error) {
-            // A record that didn't check out is iCloud trailing or racing the link, not a pairing problem. A linked Mac's reads and
-            // requests go over the link, so iCloud trailing it is nothing the user needs to hear about.
+            // A record that didn't check out is iCloud trailing or racing the link, not a pairing problem. A directly reached Mac's
+            // reads and requests go that way, so iCloud trailing it is nothing the user needs to hear about.
             message = error as? PairingError == .invalidData
               ? "What iCloud has for \(entry.grant.macName) didn't check out. Shifting reads it again on the next refresh." : Self.safeMessage(error)
             noteFailure(error, during: "refresh", linked: linked, shown: true)
@@ -609,9 +612,9 @@ final class CompanionSyncService {
         if let savedScope, accountVerified {
           store.activateRecent(scope: savedScope)
         }
-        // An expired sign-in renews only in Settings, so retrying never clears it. With every Mac on the link, its data comes that
-        // way, so a refresh no one asked for fails quietly even before a snapshot.
-        let shown = asked || error as? CloudKitConnectionError == .signInNeeded || snapshots.isEmpty && !allMacsLinked && lasting(error)
+        // An expired sign-in renews only in Settings, so retrying never clears it. With every Mac reached directly, its data comes
+        // that way, so a refresh no one asked for fails quietly even before a snapshot.
+        let shown = asked || error as? CloudKitConnectionError == .signInNeeded || snapshots.isEmpty && !allMacsDirect && lasting(error)
         if shown {
           message = if error as? CloudKitConnectionError == .temporarilyUnavailable, let seconds = await connection().retryAfterSeconds() {
             Self.waitMessage(seconds)
@@ -619,7 +622,7 @@ final class CompanionSyncService {
             Self.safeMessage(error)
           }
         }
-        noteFailure(error, during: "refresh", linked: allMacsLinked, shown: shown)
+        noteFailure(error, during: "refresh", linked: allMacsDirect, shown: shown)
       }
       failedInARow += 1
       return .failed

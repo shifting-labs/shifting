@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import CloudKit
+import CryptoKit
 import Foundation
 import os
 @testable import Shifting
@@ -463,7 +464,7 @@ struct CompanionSyncServiceTests {
     #expect(Feed(store: store, sync: service, now: hourLater).macs.map(\.online) == [false])
   }
 
-  @Test func allMacsAreLinkedOnlyWhileEveryActiveMacIsOnTheLink() async throws {
+  @Test func allMacsAreDirectOnlyWhileEveryActiveMacIsOnTheLink() async throws {
     let f = try SyncFixture()
     defer { f.clean() }
     let service = f.service()
@@ -471,20 +472,20 @@ struct CompanionSyncServiceTests {
     let claim = try await f.pair(service, store: store)
     try await f.publish(claim: claim)
     await service.refresh(store: store)
-    #expect(!service.allMacsLinked)
+    #expect(!service.allMacsDirect)
     let grant = try #require(service.paired.first).grant
     let channel = AnsweringMac(mac: f.mac, link: service.link)
     service.link.start(grants: [grant], phone: f.phone, browse: false)
     service.link.attach(channel, to: f.mac.id)
     service.link.opened(channel, to: f.mac.id, certificate: channel.certificate)
     try channel.handshake(grant: grant)
-    #expect(service.allMacsLinked && service.refreshesLessOften)
+    #expect(service.allMacsDirect && service.refreshesLessOften)
     // A failure shown on screen is checked again within the minute, even while linked.
     await f.cloud.failReads(true)
     await service.refresh(store: store, asked: true)
-    #expect(service.message != nil && service.allMacsLinked && !service.refreshesLessOften)
+    #expect(service.message != nil && service.allMacsDirect && !service.refreshesLessOften)
     service.link.stop()
-    #expect(!service.allMacsLinked)
+    #expect(!service.allMacsDirect)
   }
 
   @Test func aSendWhileICloudAsksToWaitStillGoesToALinkedMac() async throws {
@@ -555,7 +556,7 @@ struct CompanionSyncServiceTests {
     service.link.attach(channel, to: f.mac.id)
     service.link.opened(channel, to: f.mac.id, certificate: channel.certificate)
     try channel.handshake(grant: grant)
-    #expect(service.allMacsLinked)
+    #expect(service.allMacsDirect)
     await f.cloud.failReads(true, with: .connectionFailed)
     #expect(await service.refresh(store: store) == .failed)
     #expect(service.message == nil)
@@ -1585,6 +1586,42 @@ struct CompanionSyncServiceTests {
     #expect(await fixture.cloud.removedKeys == [key])
   }
 
+  /// A Mac this phone reaches through its server counts like one on the link: it sends its status as it changes, so iCloud is
+  /// refreshed less often and the Mac gets no session mark. Asleep, it's off the server and gets one.
+  @Test func aMacOnItsServerCountsLikeOneOnTheLink() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let servers = Servers()
+    let service = fixture.service(servers: servers)
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    let grant = try #require(service.paired.first).grant
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    let macSealing = P256.KeyAgreement.PrivateKey()
+    service.server.start([fixture.mac.id: ServerAddress(macID: fixture.mac.id, host: "shifting.example.com", pin: nil, issuedAt: now, expiresAt: now + 86_400_000)],
+                         grants: [grant], phone: fixture.phone, sealing: [SealingKeyPair(key: .init(), createdAt: .now)])
+    try await eventually { servers.all.count == 1 }
+    let server = servers.all[0]
+    try server.deliver(.challenge(nonce: Data(repeating: 7, count: 32)))
+    let note = try SealingKey(deviceID: fixture.mac.id, key: macSealing.publicKey.derRepresentation, issuedAt: now, expiresAt: now + 86_400_000)
+      .signed(by: fixture.mac)
+    try server.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note],
+                                peers: [.init(deviceID: fixture.mac.id, state: .connected, since: now)], admin: false))
+    try await eventually { service.allMacsDirect }
+    #expect(service.refreshesLessOften)
+    let key = CloudDocument.key(.sessionMark, id: fixture.phone.id)
+    await service.markSession()
+    #expect(try await fixture.cloud.document(for: key, macID: fixture.mac.id, accountScope: fixture.scope) == nil)
+
+    try server.deliver(.presence(.init(deviceID: fixture.mac.id, state: .asleep, since: now + 1000)))
+    try await eventually { !service.allMacsDirect }
+    await service.markSession()
+    #expect(try await fixture.cloud.document(for: key, macID: fixture.mac.id, accountScope: fixture.scope) != nil)
+    service.server.stop()
+  }
+
   /// A receipt that came with a push means pushes arrive, so a send then looks only a few times; one a look found first means they
   /// don't.
   @Test func receiptsThatComeWithPushesMakeASendsLooksFewer() async throws {
@@ -2087,11 +2124,12 @@ private struct SyncFixture {
     Date(milliseconds: now + 3_600_000)
   }
 
-  func service(clock: TestClock? = nil) -> CompanionSyncService {
+  func service(clock: TestClock? = nil, servers: Servers? = nil) -> CompanionSyncService {
     let cloud = cloud
     let phone = phone
     return CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: cache, viewsDirectory: views, outboxFile: outboxFile, failureLog: failureLog,
-                                makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity }, clock: { clock?.now ?? .now })
+                                makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity },
+                                serverSocket: { _, _ in servers?.make() ?? ScriptedServer() }, clock: { clock?.now ?? .now })
   }
 
   /// The Macs' presence mark, as one that marks every minute leaves it.

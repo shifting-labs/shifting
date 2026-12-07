@@ -292,11 +292,16 @@ export class CompanionHost {
     if (this.now() + this.lookInterval() < this.lookDue) this.scheduleLook();
   }
 
+  /** A phone on the link or the server sends its work that way and gets each status change at once. */
+  private directPhones(): boolean {
+    return this.linkedPhones.size > 0 || this.serverPhones.size > 0;
+  }
+
   private look(): void {
     this.lookTimer = undefined;
     this.lookDue = Number.POSITIVE_INFINITY;
-    // A linked phone sends its work by the link; looks resume when it leaves.
-    const looked = this.pairingOpen() ? this.synchronize() : !this.fullSyncDue() && this.linkedPhones.size === 0 ? this.checkCloud() : Promise.resolve();
+    // Looks resume when the last direct phone leaves.
+    const looked = this.pairingOpen() ? this.synchronize() : !this.fullSyncDue() && !this.directPhones() ? this.checkCloud() : Promise.resolve();
     void looked.finally(() => { if (this.lookTimer === undefined) this.scheduleLook(); });
   }
 
@@ -368,8 +373,8 @@ export class CompanionHost {
     this.statusTimer.unref();
   }
 
-  /** New decisions, results and stops go to iCloud at once with their alerts; other changes go to a linked phone at once and to iCloud
-   * once their gap is over. */
+  /** New decisions, results and stops go to iCloud at once with their alerts; other changes go to a phone on the link or the server
+   * at once and to iCloud once their gap is over. */
   private async sendStatus(): Promise<void> {
     this.statusCheckedAt = this.now();
     const generation = this.generation;
@@ -397,7 +402,7 @@ export class CompanionHost {
       this.trailingStatus = undefined;
       return;
     }
-    if (this.linkedPhones.size > 0 && json !== this.linked) {
+    if (this.directPhones() && json !== this.linked) {
       await this.host.helper.request('linkStatus', { state, snapshot, source });
       if (this.current(generation)) this.linked = json;
     }
