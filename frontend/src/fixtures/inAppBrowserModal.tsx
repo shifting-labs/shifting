@@ -39,7 +39,7 @@ function mount() {
     unmountInAppBrowser: async (id: string) => { if (surface === id) surface = null; },
     setInAppBrowserBounds: async () => { boundsUpdates++; },
     onFindResult: () => () => {},
-    onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, onInAppBrowserFill: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {},
+    onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, onInAppBrowserFill: () => () => {}, onInAppBrowserAsk: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {},
     stopFindInPage: async () => undefined,
     findInPage: async () => { searches++; },
   } });
@@ -52,7 +52,7 @@ function mount() {
       pinned: false, name: null, favicon: null, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1,
     };
     flushSync(() => view.root.render(<>
-      <InAppBrowser tab={tab} tabs={[]} spaces={[{ id: 'default', name: 'Work' }]} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack} />
+      <InAppBrowser tab={tab} tabs={[]} spaces={[{ id: 'default', name: 'Work' }]} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack} onAsk={{ assistant: () => {}, task: () => {} }} />
       {breakShown && <FocusBreakScreen companion="chubby-cat" remainingSeconds={60} durationSeconds={60} exiting={false} onLocked={() => {}} onExited={() => {}} onDismiss={() => { breakShown = false; render(currentTab); }} />}
     </>));
   };

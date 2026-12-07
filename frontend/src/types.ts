@@ -2572,6 +2572,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** A name and password, a saved sign-in after Touch ID, or nothing to cancel. */
   answerLogin: (id: string, answer: { username: string; password: string; save: boolean } | { loginId: string } | null) => Promise<void>;
   continueWithCertificate: (id: string) => Promise<void>;
+  /** The text selected on the page, for Ask. */
+  getPageSelection: (id: string) => Promise<string>;
+  /** "Ask about this" from a page's right-click menu: its selected text or a link. */
+  onInAppBrowserAsk: (callback: (ask: { tabId: string; quote: string; link: string | null }) => void) => () => void;
   /** The saved names for the page's site, to pick one to fill. */
   getPageLogins: (id: string) => Promise<SavedLogin[]>;
   fillPassword: (id: string, loginId: string) => Promise<void>;

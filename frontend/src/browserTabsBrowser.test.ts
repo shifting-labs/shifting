@@ -148,6 +148,9 @@ it('protects real page drafts, searches native page content and creates empty pa
             await new Promise(resolve => setTimeout(resolve, 50));
             if (attempt === 39) throw new Error('Timed out waiting for the hovered link address');
           }
+          // Ask quotes the selected text, read in an isolated world.
+          await linkContents.executeJavaScript("getSelection().selectAllChildren(document.querySelector('a')); true");
+          assert.equal(await tabs.selection(linkPage), 'Release notes');
           tabs.close(linkPage);
           await until(() => !tabs.getState().tabs.some(tab => tab.id === linkPage), 'closing the links page');
           // A click on a github.com pull request link goes to Shifting's page; the web page stays where it was.

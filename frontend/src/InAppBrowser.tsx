@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Ellipsis, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Ellipsis, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, X } from 'lucide-react';
 import { WindowControls } from './AppSidebar';
 import { readBrowserDisplayMode } from './browserPreferences';
 import type { BrowserSpace, InAppBrowserTab } from './types';
@@ -25,6 +25,7 @@ import PageMenu from './PageMenu';
 import { PermissionBar, SiteButton, SitePanel } from './SitePanel';
 import { FillList, PasswordBar } from './WebPasswords';
 import { CertificateWarning, PasskeyPicker, SiteSignIn } from './PageDialogs';
+import { AskPanel } from './AskPanel';
 import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads';
 import { zoomLabel } from './zoomSteps';
 import { useFocusBreakSurface } from './focus/background';
@@ -39,6 +40,8 @@ type Props = {
   error: string | null;
   onError: (message: string | null) => void;
   onBack: () => void;
+  /** Ask about this page: the Assistant answers the message, or a task starts with it drafted. */
+  onAsk: { assistant: (message: string) => void; task: (draft: string) => void };
 };
 
 function CopyLink({ url }: { url: string }) {
@@ -60,7 +63,7 @@ function coveredByModal(slot: HTMLElement | null): boolean {
     .some(dialog => !dialog.contains(slot) && !browser?.contains(dialog) && dialog.checkVisibility());
 }
 
-export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpanded, error, onError, onBack }: Props) {
+export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpanded, error, onError, onBack, onAsk }: Props) {
   // One space needs no mark; with more, the page's own sign-ins are worth knowing.
   const space = spaces.length > 1 ? spaces.find(other => other.id === tab.spaceId) : undefined;
   useFocusBreakSurface(JSON.stringify([tab.id, tab.url, tab.loading]));
@@ -86,14 +89,18 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   const [siteOpen, setSiteOpen] = useState(false);
   const [fillOpen, setFillOpen] = useState(false);
+  const [asking, setAsking] = useState<{ quote: string; link: string | null } | null>(null);
+  const closeAsk = useCallback(() => setAsking(null), []);
   const closeFill = useCallback(() => setFillOpen(false), []);
   const closeSite = useCallback(() => setSiteOpen(false), []);
   const closeDownloads = useCallback(() => setDownloadsOpen(false), []);
   const browserSettings = () => { onBack(); window.location.hash = '#/settings/personal/browser'; };
   const closeMenu = useCallback(() => setMenu(false), []);
-  useEffect(() => { closeMenu(); closeSite(); closeFill(); }, [tabId, closeMenu, closeSite, closeFill]);
+  useEffect(() => { closeMenu(); closeSite(); closeFill(); closeAsk(); }, [tabId, closeMenu, closeSite, closeFill, closeAsk]);
+  useEffect(() => window.bridge.onInAppBrowserAsk(ask => { if (ask.tabId === tabId) setAsking({ quote: ask.quote, link: ask.link }); }), [tabId]);
+  const openAsk = () => { void window.bridge.getPageSelection(tabId).catch(() => '').then(quote => setAsking({ quote, link: null })); };
   useEffect(() => window.bridge.onInAppBrowserFill(id => { if (id === tabId) setFillOpen(true); }), [tabId]);
-  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
+  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || asking !== null || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
   useEffect(() => {
     if (!covered) {
       setFrozen(null);
@@ -221,6 +228,12 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
           aria-pressed={tab.pinned} aria-label={tab.pinned ? 'Unpin page' : 'Pin page'}>
           <Pin size={15} />{tab.pinned ? 'Pinned' : 'Pin'}
         </button>
+        {tab.url && <span className="inapp-browser__menu">
+          <button type="button" className={`inapp-browser__ask${asking ? ' is-open' : ''}`} aria-label="Ask about this page" aria-expanded={asking !== null}
+            title="Ask about this page" onClick={() => { if (asking) closeAsk(); else openAsk(); }}><Sparkles size={14} aria-hidden="true" /><span>Ask</span></button>
+          {asking && <AskPanel tab={tab} quote={asking.quote} link={asking.link} onClose={closeAsk}
+            onAssistant={message => { closeAsk(); onAsk.assistant(message); }} onTask={draft => { closeAsk(); onAsk.task(draft); }} />}
+        </span>}
         {(downloads.length > 0 || downloadsOpen) && <span className="inapp-browser__menu">
           <DownloadsButton downloads={downloads} open={downloadsOpen} onToggle={() => setDownloadsOpen(open => !open)} />
           {downloadsOpen && <DownloadsPanel downloads={downloads} run={run} onClose={closeDownloads} onSettings={browserSettings} />}

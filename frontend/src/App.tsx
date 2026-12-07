@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import AppSidebar, { type AppPage } from './AppSidebar';
 import AssistantPanel from './assistant/AssistantPanel';
-import { onOpenAssistant, screenRef, type AssistantRequest } from './assistant/model';
+import { onOpenAssistant, openAssistant, screenRef, type AssistantRequest } from './assistant/model';
 import BrowserRail from './BrowserRail';
 import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
@@ -655,6 +655,20 @@ function AppContent() {
     setComposerFocus({ route, workspaceId });
   }, [navigateTo]);
 
+  // Ask about a web page as a task: the composer opens in the last workspace used with the question drafted.
+  const startTaskWithDraft = useCallback(async (draft: string) => {
+    const ids = await window.bridge.listWorkspaces().then(list => list.map(item => item.id)).catch((): string[] => []);
+    const workspaceId = ids.find(id => id === lastWorkspace()) ?? ids[0];
+    if (workspaceId === undefined) {
+      setBrowserError('Add a workspace first to start a task.');
+      return;
+    }
+    const route = workspaceRoute(workspaceId, 'tasks');
+    setMcpLaunch({ workspaceId, serverId: null, draft });
+    navigateTo(route, 'push');
+    setComposerFocus({ route, workspaceId });
+  }, [navigateTo]);
+
   const openTaskComposer = useCallback((workspaceId: string | null) => {
     const activeTasks = [...document.querySelectorAll<HTMLButtonElement>('[data-task-list="active"]')]
       .find(button => button.checkVisibility() && !button.closest('[inert]:not(.app-surfaces)'));
@@ -977,7 +991,11 @@ function AppContent() {
         onNewTask={() => openTaskComposer(taskSwitcher.workspaceId)} onDismiss={() => setTaskSwitcher(null)} />}
       </div>
       {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} fullScreen={fullScreen} railExpanded={railExpanded}
-        error={browserError} onError={setBrowserError} onBack={backToApp} />}
+        error={browserError} onError={setBrowserError} onBack={backToApp}
+        onAsk={{
+          assistant: message => { backToApp(); openAssistant({ message, fresh: true }); },
+          task: draft => { backToApp(); void startTaskWithDraft(draft); },
+        }} />}
       <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} raised={onHome && dockRaised} beneath={onHome && layers.length > 0 && !dockRaised} chatEnabled={assistantAvailable} notices={notices}
         request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => { if (onHome) setDockOpen(false); else setAssistantOpen(false); }}
         onPage={openPage} onOpenDetail={openTarget} onOpened={() => setPageComposerFocus(true)} />

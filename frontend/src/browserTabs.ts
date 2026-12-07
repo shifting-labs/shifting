@@ -78,6 +78,11 @@ type SavedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon
 /** A closed page and its back history, kept so ⇧⌘T can bring it back. */
 type ClosedPage = Pick<InAppBrowserTab, 'title' | 'name' | 'favicon' | 'spaceId'> & Electron.RestoreOptions & { index: number };
 
+/** The most of a page's selected text Ask quotes. */
+const QUOTE_LIMIT = 2_000;
+/** An isolated world of Shifting's own, apart from the sign-in preload's. */
+const QUOTE_WORLD = 1_001;
+
 /** How many closed pages ⇧⌘T can bring back, newest first. */
 const CLOSED_PAGES = 10;
 
@@ -606,6 +611,14 @@ export class BrowserTabs {
     session.registerPreloadScript({ type: 'frame', id: 'shifting-sign-in', filePath: path.join(__dirname, 'webPagePreload.js') });
   }
 
+  /** The text selected on the page, for Ask; read in an isolated world so the page can't change the answer's shape. */
+  async selection(id: string): Promise<string> {
+    const contents = this.requireTab(id).view?.webContents;
+    if (!contents || contents.isDestroyed()) return '';
+    const text: unknown = await contents.executeJavaScriptInIsolatedWorld(QUOTE_WORLD, [{ code: 'String(getSelection() ?? "")' }]).catch(() => '');
+    return typeof text === 'string' ? text.trim().slice(0, QUOTE_LIMIT) : '';
+  }
+
   /** Shows the History page, reusing an open one. */
   openHistory(): void {
     this.restore();
@@ -994,6 +1007,14 @@ export class BrowserTabs {
       case 'paste': return contents.paste();
       case 'search': return this.addTab(search, false, tab.state.spaceId);
       case 'look-up': return contents.showDefinitionForSelection();
+      case 'ask':
+      case 'ask-link': {
+        const window = this.window();
+        if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
+        window.webContents.focus();
+        window.webContents.send('inapp:ask', { tabId: tab.state.id, quote: kind === 'ask' ? on.selectionText.trim().slice(0, QUOTE_LIMIT) : '', link: kind === 'ask-link' ? on.linkURL : null });
+        return;
+      }
       case 'spell': return contents.replaceMisspelling(value);
       case 'add-word': return void contents.session.addWordToSpellCheckerDictionary(on.misspelledWord);
       case 'back': return this.back(tab.state.id);
@@ -1415,6 +1436,7 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:forward', (event, id: string) => { trusted(event); tabs.forward(id); });
   ipcMain.handle('inapp:reload', (event, id: string) => { trusted(event); tabs.reload(id); });
   ipcMain.handle('inapp:stop', (event, id: string) => { trusted(event); tabs.stop(id); });
+  ipcMain.handle('inapp:selection', (event, id: string) => { trusted(event); return tabs.selection(id); });
   ipcMain.handle('inapp:passkey', (event, id: string, credentialId: unknown) => { trusted(event); tabs.answerPasskey(id, credentialId); });
   ipcMain.handle('inapp:login', (event, id: string, answer: unknown) => { trusted(event); tabs.answerLogin(id, answer); });
   ipcMain.handle('inapp:cert:continue', (event, id: string) => { trusted(event); tabs.continueWithCertificate(id); });

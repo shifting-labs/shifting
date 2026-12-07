@@ -1058,6 +1058,11 @@ a warning instead of loading; **Go back** leaves, and **Continue** under
 **Details** trusts that one certificate for that site until you quit, with the
 address marked Not secure.
 
+**Ask** in the toolbar, or **Ask about this** when you right-click selected text
+or a link, sends the page's title and address, with the text or link quoted, and
+your question to the Assistant, or drafts it as a new task in your last
+workspace. Nothing else from the page is sent.
+
 While a page is in front, the usual browser keys work on it: **⌘L** for the
 address, **⌘T** and **⌘W** to open and close a page, **⌘R** to reload it,
 **⌘[** and **⌘]** to go back and forward, **⌃Tab** for the next page and

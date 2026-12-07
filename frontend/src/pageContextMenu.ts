@@ -42,7 +42,7 @@ export function contextMenuEntries(on: ClickedOn, place: { spaces: BrowserSpace[
       { label: 'Copy link as Markdown', action: 'copy-link-markdown' },
       ...(place.browsers.length > 0 ? [{ label: 'Open link in', action: 'browsers', submenu: place.browsers.map(browser => ({ label: browser.name, action: `open-link-browser:${browser.path}` })) }] : []),
       { label: 'Save link as…', action: 'save-link' },
-    ]);
+    ], [{ label: 'Ask about this link', action: 'ask-link' }]);
   }
   if (on.mediaType === 'image' && web(on.srcURL)) {
     groups.push([{ label: 'Copy image', action: 'copy-image' }, { label: 'Save image as…', action: 'save-image' }, { label: 'Copy image address', action: 'copy-image-address' }]);
@@ -65,7 +65,7 @@ export function contextMenuEntries(on: ClickedOn, place: { spaces: BrowserSpace[
       { label: 'Copy', action: 'copy' },
       { label: `Search Google for ${quoted(on.selectionText)}`, action: 'search' },
       { label: `Look up ${quoted(on.selectionText)}`, action: 'look-up' },
-    ]);
+    ], [{ label: 'Ask about this', action: 'ask' }]);
   }
   if (groups.length === 0) {
     groups.push([{ label: 'Back', action: 'back' }, { label: 'Forward', action: 'forward' }, { label: 'Reload', action: 'reload' }], [{ label: 'Print…', action: 'print' }]);
