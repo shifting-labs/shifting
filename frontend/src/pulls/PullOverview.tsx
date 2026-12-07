@@ -20,6 +20,7 @@ import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { TaskDiscussionDto } from '../agents/discussions/contracts';
+import { PullSplitMarks } from '../agents/LinkedWorkspaceWork';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { parseUnifiedDiff } from '../diffParse';
 import { openWebLink } from '../githubReference';
@@ -188,6 +189,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
             <CopyLinkButton value={detail.headRef ?? pr.headRef ?? ''} label="head branch" />
           </span>
         </div>
+        <PullSplitMarks workspaceId={workspaceId} repo={detail.repo} number={detail.number} />
       </section>
 
       <Separator className="my-5" />

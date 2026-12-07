@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { ChevronRight, ListTodo } from 'lucide-react';
+import { ChevronRight, CornerDownRight, Hourglass, ListTodo } from 'lucide-react';
 import { Fragment } from 'react';
 import type { AgendaTargetDto, PullRequestDto, WaitingDto } from '../types';
 import { CardHead } from './HomeCard';
@@ -21,6 +21,8 @@ import { useCardAsk } from './askInCard';
 import { nextStep, type OwnStep } from './ownSteps';
 import { pickKey } from './today';
 import { WORK_LANES, workPrStatus, type WorkItem } from './work';
+import { useLinkedWorkAcross } from '../agents/LinkedWorkspaceWork';
+import { pullSplitMarks } from '../agents/splitMarks';
 
 const ORDER = ['progress', 'review', 'needs', 'ready'] as const;
 
@@ -44,7 +46,13 @@ export type StepPhase = 'idle' | 'held' | 'done';
 const PER_STAGE = 4;
 
 /** One line of the card: an item, where it lives and its state, then its next step and the one thing to do now. */
-type Row = { key: string; target: AgendaTargetDto; label: string; title: string; pull: Pick<PullRequestDto, 'state' | 'draft'> | null; next: string; entry: WaitingDto | null };
+type Row = {
+  key: string; target: AgendaTargetDto; label: string; title: string; pull: Pick<PullRequestDto, 'state' | 'draft'> | null; next: string; entry: WaitingDto | null;
+  /** A fix's pull request on the line under the one it unblocks. */
+  sub?: true;
+  /** Its next words say what it waits on. */
+  waits?: true;
+};
 
 const same = (one: string | null, other: string | null) => one !== null && other !== null && one.toLowerCase() === other.toLowerCase();
 
@@ -70,6 +78,38 @@ function stageRows(work: readonly WorkItem[], steps: readonly WaitingDto[], stat
 }
 
 /**
+ * A fix split from a task moves to the line under the pull request it unblocks, in that one's stage, and that one says what it waits on
+ * unless the user has a step of their own there.
+ */
+export function chainRows(rows: Record<(typeof ORDER)[number], Row[]>, links: Parameters<typeof pullSplitMarks>[0]): Record<(typeof ORDER)[number], Row[]> {
+  const pullOf = (row: Row) => row.target.kind === 'PULL' && row.target.repo !== null && row.target.number !== null ? { repo: row.target.repo, number: row.target.number } : null;
+  const all = ORDER.flatMap(lane => rows[lane]);
+  const marks = new Map(all.map(row => {
+    const pull = pullOf(row);
+    return [row.key, pull === null ? [] : pullSplitMarks(links, pull.repo, pull.number)] as const;
+  }));
+  const under = new Map<string, Row[]>();
+  for (const row of all) {
+    const unblocks = marks.get(row.key)?.find(mark => mark.kind === 'unblocks')?.pull ?? null;
+    const parent = unblocks === null ? undefined : all.find(other => {
+      const pull = pullOf(other);
+      return other !== row && pull !== null && pull.number === unblocks.number && same(pull.repo, unblocks.repo);
+    });
+    if (parent !== undefined) under.set(parent.key, [...under.get(parent.key) ?? [], row]);
+  }
+  const moved = new Set([...under.values()].flat().map(row => row.key));
+  const chained: Record<(typeof ORDER)[number], Row[]> = { progress: [], review: [], needs: [], ready: [] };
+  for (const lane of ORDER) {
+    for (const row of rows[lane].filter(each => !moved.has(each.key))) {
+      const waits = marks.get(row.key)?.find(mark => mark.kind === 'waits-on');
+      chained[lane].push(waits === undefined || row.entry !== null ? row : { ...row, next: `${waits.text}; continues when it merges`, waits: true });
+      chained[lane].push(...(under.get(row.key) ?? []).map(fix => ({ ...fix, sub: true as const })));
+    }
+  }
+  return chained;
+}
+
+/**
  * My work: how the user's work stands by stage, then each stage's work, a line each with its next step and the one thing to do now. A step
  * of their own pull request runs five seconds after its click, with Undo in its place until then. Show all my work lists everything.
  */
@@ -92,20 +132,23 @@ export default function MyWorkCard({ work, steps, phase, reload, onRun, onUndo, 
     const pr = work.flatMap(item => item.prs).find(each => each.repo.toLowerCase() === repo?.toLowerCase() && each.number === number);
     return pr === undefined ? entry.item.why : workPrStatus(pr).text;
   };
-  const rows = stageRows(work, steps, statusOf);
+  const links = useLinkedWorkAcross(work.flatMap(item => item.prs.flatMap(pr => pr.workspaceId === null ? [] : [pr.workspaceId])));
+  const rows = chainRows(stageRows(work, steps, statusOf), links);
   const line = (row: Row) => {
     const { entry } = row;
     const key = entry === null ? row.key : `wait:${entry.item.ref}`;
     const step = entry === null ? null : nextStep(entry, row.label, reload);
     const now = phase(key);
     return (
-      <div key={row.key} role="listitem" className={`home-work__item${entry !== null ? ' home-work__step' : ''}`}>
+      <div key={row.key} role="listitem" className={`home-work__item${entry !== null ? ' home-work__step' : ''}${row.sub ? ' is-sub' : ''}`}>
         <span className="home-work__head">
+          {row.sub && <CornerDownRight size={14} className="home-work__sub-mark" aria-label="Unblocks the line above" />}
           <ItemState target={row.target} pull={row.pull} withWord={false} />
           {row.label !== '' && <ItemKey target={row.target} text={row.label} />}
           <button type="button" className="home-work__title" title={`${row.title}${row.label === '' ? '' : ` · ${row.label}`}`} onClick={() => onOpen(row.target)}>{row.title}</button>
         </span>
-        <span className="home-work__why">{now === 'held' && step !== null ? step.words.pending : row.next}</span>
+        <span className="home-work__why">{now === 'held' && step !== null ? step.words.pending
+          : row.waits ? <span className="home-work__wait"><Hourglass aria-hidden="true" />{row.next}</span> : row.next}</span>
         {step === null ? (
           <Button variant="ghost" size="sm" type="button" title={`Open ${row.label || row.title}`} onClick={() => onOpen(row.target)}>Open</Button>
         ) : entry !== null && (

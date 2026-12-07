@@ -14,7 +14,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { RecentRowDto } from '../types';
-import { Row } from './RecentPage';
+import { Row, splitLine } from './RecentPage';
+import { split } from '../agents/fixtures/splitLink';
 
 const row: RecentRowDto = {
   id: 'pr:owner/repository#30835@2026-08-28',
@@ -127,5 +128,19 @@ describe('a stream row', () => {
     const markup = render({ open: true, row: { ...row, snippet: null, textId: null } });
     expect(markup).not.toContain('rc-wrote');
     expect(markup).not.toContain('aria-expanded');
+  });
+});
+
+describe('a split on a stream row', () => {
+  it('names the link on the line under the title and offers Pin on a task', () => {
+    const task: RecentRowDto = { ...row, id: 'task:fix@1', type: 'TASK', itemKey: 'task:fix', number: null, title: 'Fix time-zone parsing', workspaceId: 'ws',
+      reason: 'READ', reasonLabel: 'Read', pullRequest: null };
+    expect(splitLine([split], task)).toBe('split from Add date filters to export');
+    expect(splitLine([split], { ...task, itemKey: 'task:parent' })).toBe('waits on Fix time-zone parsing (#915)');
+    expect(splitLine([split], { ...row, number: 915 })).toBe('unblocks #812');
+    expect(splitLine([], task)).toBeNull();
+    const markup = renderToStaticMarkup(<Row row={task} change={undefined} link={splitLine([split], task)} open={false} onToggle={() => {}} onOpen={() => {}} />);
+    expect(markup).toContain('split from Add date filters to export');
+    expect(markup).toContain('aria-label="Pin Fix time-zone parsing"');
   });
 });

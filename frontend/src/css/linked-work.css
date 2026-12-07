@@ -78,3 +78,17 @@
 .fold-text__body { min-width: 0; overflow-wrap: anywhere; }
 .fold-text__body.is-folded { max-height: 64px; overflow: hidden; mask-image: linear-gradient(#000 45%, transparent); }
 .fold-text__body > :first-child { margin-top: 0; }
+
+/* A pull request's place in a split, under its branches: Waits on #915, or Unblocks #812. */
+.pr-split { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; color: var(--muted-foreground); font-size: 14px; }
+.pr-split__mark { display: inline-flex; align-items: center; gap: 6px; }
+.pr-split__mark > svg { width: 14px; height: 14px; }
+.pr-split__mark.is-waits-on > svg { color: var(--warning-text); }
+.pr-split__pull { padding: 0; border: 0; background: none; color: var(--brand-text); font: inherit; cursor: pointer; }
+.pr-split__pull:hover { text-decoration: underline; }
+.pr-split__then { color: var(--muted-foreground); font-size: 12px; }
+.pr-split__then::before { content: '·'; margin-right: 6px; }
+/* Home's My work: a fix's pull request on the line under the one it unblocks. */
+.home-work__sub-mark { flex: none; color: var(--muted-foreground); }
+.home-work__wait { display: inline-flex; align-items: center; gap: 4px; }
+.home-work__wait > svg { width: 12px; height: 12px; color: var(--warning-text); }

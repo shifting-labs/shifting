@@ -19,6 +19,9 @@ import Avatar from '../Avatar';
 import { getCached } from '../dataCache';
 import { ATTENTION_SEED } from '../home/attention';
 import { PullRequestStateIcon } from '../pulls/PullRequestStateIcon';
+import PinButton from '../home/PinButton';
+import { useLinkedWorkAcross } from '../agents/LinkedWorkspaceWork';
+import { pullSplitMarks, taskSplitMarks } from '../agents/splitMarks';
 import type {
   RecentChangeDto,
   RecentItemType,
@@ -80,6 +83,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
   const [narrow, setNarrow] = useState('');
   const [query, setQuery] = useState('');
   const [days, setDays] = useState<LoadedDay[]>([]);
+  const links = useLinkedWorkAcross(days.flatMap(group => group.rows.flatMap(row => row.workspaceId === null ? [] : [row.workspaceId])));
   const [retentionDays, setRetentionDays] = useState(RETENTION_DAYS);
   const [cursor, setCursor] = useState<string | null>(null);
   const [ended, setEnded] = useState(false);
@@ -336,6 +340,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
                     key={row.id}
                     row={row}
                     change={changes[row.itemKey]}
+                    link={splitLine(links, row)}
                     me={me}
                     open={expanded === row.id}
                     onToggle={() => setExpanded(current => (current === row.id ? null : row.id))}
@@ -363,9 +368,19 @@ export default function RecentPage({ active = true, onOpenRow }: {
   );
 }
 
-export function Row({ row, change, me = null, open, onToggle, onOpen }: {
+/** A task's or pull request's place in a split, on its Recent line: rows stay in time order, so the line names the link instead. */
+export function splitLine(links: Parameters<typeof taskSplitMarks>[0], row: Pick<RecentRowDto, 'type' | 'itemKey' | 'repo' | 'number'>): string | null {
+  const taskId = row.type === 'TASK' ? /^task:(.+)$/.exec(row.itemKey)?.[1] : undefined;
+  const marks = taskId !== undefined ? taskSplitMarks(links, taskId)
+    : row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null ? pullSplitMarks(links, row.repo, row.number) : [];
+  return marks.length === 0 ? null : marks.map(mark => mark.text.charAt(0).toLowerCase() + mark.text.slice(1)).join(' · ');
+}
+
+export function Row({ row, change, link = null, me = null, open, onToggle, onOpen }: {
   row: RecentRowDto;
   change: RecentChangeDto | undefined;
+  /** Its place in a split, when it has one. */
+  link?: string | null;
   me?: UserProfileDto | null;
   open: boolean;
   onToggle: () => void;
@@ -385,7 +400,8 @@ export function Row({ row, change, me = null, open, onToggle, onOpen }: {
   const [ticket, site] = row.type === 'JIRA' ? (row.subtitle ?? '').split(' · ') : [];
   const key = row.number !== null ? `${repo?.name ?? ''}#${row.number}` : ticket || null;
   const where = row.type === 'JIRA' ? site || null : row.type === 'TASK' ? row.repo ?? row.subtitle : row.repo;
-  const meta = [where, change?.summary].filter(Boolean).join(' · ');
+  const meta = [where, link, change?.summary].filter(Boolean).join(' · ');
+  const taskId = row.type === 'TASK' ? /^task:(.+)$/.exec(row.itemKey)?.[1] : undefined;
   const person = row.mine ? { login: me?.login ?? null, avatarUrl: me?.avatarUrl ?? null, name: 'you' }
     : author === null ? null : { login: author, avatarUrl: null, name: author };
   // There is only something to expand into when the user wrote something here.
@@ -428,6 +444,9 @@ export function Row({ row, change, me = null, open, onToggle, onOpen }: {
         </span>
         <span className="rc-row__tail">
           <span className="rc-row__actions">
+            {/* Pin puts a task back in the sidebar, whatever its age. */}
+            {taskId !== undefined && row.workspaceId !== null && <PinButton item={{ key: `task:${taskId}`, title: row.title, reference: 'Task',
+              target: { kind: 'task', workspaceId: row.workspaceId, taskId } }} />}
             <Button variant="outline" size="xs" type="button" onClick={event => {
               event.stopPropagation();
               copy('link', row.htmlUrl ?? '');

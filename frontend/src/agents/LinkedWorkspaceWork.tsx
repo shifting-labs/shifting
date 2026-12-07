@@ -19,6 +19,7 @@ import { relativeTime } from '@shifting/ui/relativeTime';
 import { zoomReference } from '../githubReference';
 import type { LinkedWorkspaceWorkDto } from '../types';
 import { LaunchFields, launchReady, useLaunchChoice } from './StartDevelopmentDialog';
+import { pullSplitMarks, type SplitMark } from './splitMarks';
 import { settingsRoute } from '../settings/routes';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
 import RepoAvatar from '../RepoAvatar';
@@ -70,6 +71,46 @@ export function useLinkedWorkspaceWork(workspaceId?: string, taskId?: string) {
     return () => { active = false; clearTimeout(timer); window.removeEventListener(LINKED_WORK_CHANGED, refresh); };
   }, [workspaceId, taskId]);
   return { links, incoming, error };
+}
+
+/**
+ * Linked work in every workspace a page shows, for the PR page, Home and Recent. It reads when the workspaces change and when a card's
+ * own action changes a link; a workspace whose read fails counts as having none.
+ */
+export function useLinkedWorkAcross(workspaceIds: readonly string[]): LinkedWorkspaceWorkDto[] {
+  const key = [...new Set(workspaceIds)].sort().join('\n');
+  const [links, setLinks] = useState<LinkedWorkspaceWorkDto[]>([]);
+  useEffect(() => {
+    const ids = key === '' ? [] : key.split('\n');
+    let active = true;
+    const read = async () => {
+      const lists = await Promise.all(ids.map(id => Promise.resolve().then(() => window.bridge.getLinkedWorkspaceWork(id))
+        .catch((): LinkedWorkspaceWorkDto[] => [])));
+      if (active) setLinks(lists.flat());
+    };
+    const refresh = () => { void read(); };
+    refresh();
+    window.addEventListener(LINKED_WORK_CHANGED, refresh);
+    return () => { active = false; window.removeEventListener(LINKED_WORK_CHANGED, refresh); };
+  }, [key]);
+  return links;
+}
+
+/** The PR page's split row for this pull request, read from the workspace that watches it. */
+export function PullSplitMarks({ workspaceId, repo, number }: { workspaceId?: string; repo: string; number: number }) {
+  const links = useLinkedWorkAcross(workspaceId === undefined ? [] : [workspaceId]);
+  return <SplitMarksRow marks={pullSplitMarks(links, repo, number)} />;
+}
+
+/** Under a pull request's branches: what it waits on, or which pull request its merge lets continue, each opening over this page. */
+export function SplitMarksRow({ marks }: { marks: SplitMark[] }) {
+  if (marks.length === 0) return null;
+  return <div className="pr-split">{marks.map(mark => <span key={mark.text} className={`pr-split__mark is-${mark.kind}`}>
+    {mark.kind === 'waits-on' ? <Hourglass aria-hidden="true" /> : <GitBranchPlus aria-hidden="true" />}
+    {mark.pull === null ? mark.text : <>{mark.text.replace(/#\d+$/, '')}<button type="button" className="pr-split__pull" title={`Open #${mark.pull.number} · Esc returns`}
+      onClick={() => { if (mark.pull !== null) zoomReference({ kind: 'pull', repo: mark.pull.repo, number: mark.pull.number }); }}>#{mark.pull.number}</button></>}
+    {mark.kind === 'waits-on' && <span className="pr-split__then">continues when it merges</span>}
+  </span>)}</div>;
 }
 
 const LIVE = new Set(['STARTING', 'RUNNING', 'STOPPING']);
