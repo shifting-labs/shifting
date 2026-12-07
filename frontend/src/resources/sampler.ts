@@ -73,6 +73,18 @@ export function commandLabel(args: string, max = 60): string {
   return label.length > max ? `${label.slice(0, max - 1)}…` : label;
 }
 
+/**
+ * The command a shell wrapper runs: Claude Code's Bash tool sends `zsh -c source <snapshot> … && eval '<command>'`, and
+ * Codex sends `bash -lc <command>`. A leading `cd <dir> &&` goes too, since the task's worktree is known.
+ */
+export function innerCommand(args: string): string {
+  const shell = /^(?:\S*\/)?(?:ba|z)?sh\s+-l?c\s+([\s\S]*)$/.exec(args.trim());
+  if (!shell) return args;
+  const evaluated = /&& eval '((?:[^']|'"'"')*)'/.exec(shell[1]);
+  const script = evaluated ? evaluated[1].replace(/'"'"'/g, "'") : shell[1].replace(/^(['"])([\s\S]*)\1$/, '$2');
+  return script.replace(/^cd\s+\S+\s*&&\s*/, '');
+}
+
 function programName(command: string): string {
   return command.split('/').pop() ?? command;
 }
@@ -84,7 +96,7 @@ export function processName(part: Owner['part'], command: string, args: string |
   if (part === 'editor') return program === 'java' ? 'Java language server' : 'Editor';
   if (program === 'claude') return 'Claude Code';
   if (program === 'codex') return 'Codex';
-  return args ? commandLabel(args) : program;
+  return args ? commandLabel(innerCommand(args)) : program;
 }
 
 type Totals = { cpu: number; memoryBytes: number };

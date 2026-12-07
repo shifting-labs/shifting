@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { attribute, commandLabel, commandPids, parsePs, summarize, type Owner } from './sampler';
+import { attribute, commandLabel, commandPids, innerCommand, parsePs, summarize, type Owner } from './sampler';
 
 const PS = `
     1     0   0.0   9000 /sbin/launchd
@@ -83,6 +83,16 @@ describe('the resource sampler', () => {
   it('asks for command lines only for the commands an agent runs', () => {
     expect(commandPids(parsePs(PS), roots, 't1')).toEqual([301]);
     expect(commandPids(parsePs(PS), roots, 't2')).toEqual([]);
+  });
+
+  it('names the command a shell wrapper runs', () => {
+    const claude = `/bin/zsh -c source /Users/someone/.claude/shell-snapshots/snapshot-zsh-1.sh 2>/dev/null || true && builtin setopt NO_EQUALS && eval 'cd /w/task && mvn -pl core verify -Dtest='"'"'TestA'"'"'' \\< /dev/null && pwd -P >| /tmp/cwd`;
+    expect(innerCommand(claude)).toBe("mvn -pl core verify -Dtest='TestA'");
+    expect(innerCommand("bash -lc 'npm test -- invoices'")).toBe('npm test -- invoices');
+    expect(innerCommand('/opt/homebrew/bin/mvn verify')).toBe('/opt/homebrew/bin/mvn verify');
+    expect(innerCommand('ssh -c aes128-ctr host')).toBe('ssh -c aes128-ctr host');
+    const summary = summarize(parsePs(PS), roots, 4, new Map([[301, claude]]));
+    expect(summary.tasks.t1.processes[0].name).toBe("mvn -pl core verify -Dtest='TestA'");
   });
 
   it('labels commands briefly and hides secret-looking values', () => {
