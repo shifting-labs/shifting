@@ -37,6 +37,7 @@ import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
 import { registerGoogleIpc } from '@shifting/google/main';
+import { registerRemoteIpc } from '@shifting/remote/main';
 import { BrowserTabs, browserPreferences, limitBrowserPermissions, registerBrowserTabIpc, turnOnPasskeys } from './browserTabs';
 import { registerFocusBreakBackground } from './focusBreakBackground';
 import { randomUUID } from 'node:crypto';
@@ -2186,6 +2187,7 @@ function registerIpc(): void {
     },
   });
   registerJiraIpc({ ipc: ipcMain, backend: (path, init) => backendJson(`${backendBase()}${path}`, init) });
+  registerRemoteIpc({ ipc: ipcMain, helper: (operation, payload) => companionHelper.request(operation, payload) });
   ipcMain.handle('jira:issue:local-child', (_event, location: JiraLocation, id: string, title: string, description: string) => {
     const path = `/api/jira/connections/${encodeURIComponent(location.connectionId)}/sites/${encodeURIComponent(location.cloudId)}/issues/${encodeURIComponent(location.issueId)}/local-children`;
     return backendJson(`${backendBase()}${path}`, jsonInit('POST', { id, title, description })).then(parseWorkItem);

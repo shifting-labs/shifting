@@ -316,7 +316,7 @@
 
 .setw-row-value { color: var(--muted-foreground); }
 
-.setw-phone-tile {
+.setw-phone-tile, .setw-tile {
   width: 30px;
   height: 30px;
   border-radius: var(--radius-md);
@@ -991,13 +991,23 @@
   font-weight: 500;
 }
 
-:root :is(.setw-avatar, .setw-phone-tile) {
+:root :is(.setw-avatar, .setw-phone-tile, .setw-tile) {
   border-radius: var(--radius-sm);
   background: var(--muted);
   color: var(--foreground);
 }
 
-:root .setw-phone-tile { width: 32px; height: 32px; border: 1px solid var(--border); }
+:root :is(.setw-phone-tile, .setw-tile) { width: 32px; height: 32px; border: 1px solid var(--border); }
+
+/* A row's tile, tinted when its state needs attention, as on Remote server. */
+:root .setw-tile.is-good { border-color: transparent; background: color-mix(in oklab, var(--success-text) 10%, transparent); color: var(--success-text); }
+:root .setw-tile.is-warning { border-color: transparent; background: var(--warning-subtle); color: var(--warning-text); }
+:root .setw-tile.is-bad { border-color: transparent; background: var(--destructive-subtle); color: var(--destructive); }
+
+/* What's wrong with a field, under its title. */
+.setw-note { display: flex; align-items: flex-start; gap: 6px; }
+.setw-note > svg { flex: none; margin-top: 1.5px; }
+:root .setw-note.is-bad { color: var(--destructive-text); }
 
 /* ── Switch, segmented control and days ───────────────────────────────────── */
 
@@ -1092,6 +1102,8 @@
 }
 
 /* The rule above is as specific as its most specific choice, an input:not(…); :root twice ties it, so a text box keeps its rows. */
+:root:root .setw-input.is-invalid { border-color: var(--destructive); box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent); }
+
 :root:root :is(textarea.setw-input, .setw-dialog-body textarea) {
   height: auto;
   min-height: 64px;

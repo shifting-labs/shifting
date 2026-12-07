@@ -16,6 +16,7 @@
 export type SettingsSection =
   | 'general'
   | 'remote-access'
+  | 'remote-server'
   | 'appearance'
   | 'browser'
   | 'shortcuts'
@@ -67,6 +68,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   },
   { section: 'appearance', group: 'Personal', label: 'Appearance', slug: 'appearance', rows: ['Theme'] },
   { section: 'remote-access', group: 'Personal', label: 'iPhone access', slug: 'iphone', rows: ['Remote access', 'iCloud', 'Pair an iPhone', 'Paired iPhones', 'Mac name'] },
+  { section: 'remote-server', group: 'Personal', label: 'Remote server', slug: 'remote', rows: ['Server address', 'Your email', 'Setup line', 'Requests', 'Members', 'Copy address'] },
   { section: 'browser', group: 'Personal', label: 'Browser', slug: 'browser', rows: ['Full screen behavior', 'Zoom'] },
   { section: 'shortcuts', group: 'Personal', label: 'Keyboard shortcuts', slug: 'shortcuts', rows: ['Navigation', 'Home', 'Workspaces', 'Circles', 'Recent', 'Pull requests', 'Assistant', 'Find', 'Task overview', 'Editor', 'Jira', 'Mail'] },
   {

@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { createJiraBridge } from '@shifting/jira/preload';
+import { createRemoteBridge } from '@shifting/remote/preload';
 import { ipcInvoke, subscribe } from './ipc';
 import { createGoogleBridge } from '@shifting/google/preload';
 import type { IdeDesktopBridge } from './ide/contracts';
@@ -80,6 +81,7 @@ const bridge: Bridge = {
   onAssistantOpenCard: callback => subscribe('assistant:open-card', callback),
   ...createGoogleBridge({ invoke: ipcInvoke }),
   ...createJiraBridge({ invoke: ipcInvoke }),
+  ...createRemoteBridge({ invoke: ipcInvoke }),
   createLocalJiraChild: invoke('jira:issue:local-child'),
   savePat: invoke('pat:save'),
   hasPat: invoke('pat:has'),

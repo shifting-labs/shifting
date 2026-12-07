@@ -17,15 +17,19 @@ import { companionID } from './contracts';
 
 export const FRAME_BYTES = 512 * 1024;
 export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishStatus' | 'publishReceipts' | 'publishReadResult'
-  | 'publishSources' | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult' | 'linkStatus';
-// The same-Wi-Fi link never calls iCloud, so an iCloud cooldown doesn't hold it.
-const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult', 'linkStatus'];
+  | 'publishSources' | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult' | 'linkStatus'
+  | 'configureServer' | 'serverStatus' | 'serverRetry' | 'serverDecide';
+// The same-Wi-Fi link and the Remote server never call iCloud, so an iCloud cooldown doesn't hold them.
+const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult', 'linkStatus', 'configureServer', 'serverStatus', 'serverRetry',
+  'serverDecide'];
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean;
   linkedPhones?: unknown; reachedPhones?: unknown; localNetworkDenied?: boolean; changed?: boolean;
   /** Phones whose app is open, by their session marks in this Mac's inbox. */
-  sessions?: number };
+  sessions?: number;
+  /** The Remote server this Mac uses, as `@shifting/remote` reads it. */
+  server?: unknown };
 
 export class HelperFailure extends Error {
   constructor(message: string, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }

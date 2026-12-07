@@ -22,6 +22,7 @@ import type { NoticeSnapshot } from './notices/contracts';
 import type { DigestRequest } from './assistant/results';
 import type { RunningTask } from './agents/runningTaskModel';
 import type { GoogleBridge } from '@shifting/google/contracts';
+import type { RemoteBridge } from '@shifting/remote/contracts';
 import type { JiraBridge, JiraSourceRequest, JiraTaskSource } from './jira/contracts';
 import type { TeamActivityQuery, TeamActivitySnapshot, TeamCircleInput, TeamCreateInput, TeamDirectory, TeamMemberInput } from './teams/types';
 import { AgentEventEnvelope } from './agents/events';
@@ -2209,7 +2210,7 @@ export type RecentDraftRequest = {
 /** New words for a comment, by how they say it. `LIKE_YOU` is as the user writes on that repository. */
 export type CommentWordChoice = { style: 'LIKE_YOU' | 'SHORTER' | 'CLEARER'; text: string };
 
-export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & ArtifactBridge & VoiceBridge & CompanionBridge & {
+export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge & ArtifactBridge & VoiceBridge & CompanionBridge & {
   readAppUpdate: () => Promise<import('./updates/contracts').AppUpdateState>;
   installAppUpdate: () => Promise<void>;
   onAppUpdate: (callback: (state: import('./updates/contracts').AppUpdateState) => void) => () => void;

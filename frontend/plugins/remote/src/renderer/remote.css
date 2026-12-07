@@ -1,0 +1,51 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* Remote server settings: the card parts come from settings-window.css, set to the approved design's denser measures. */
+:root:root .remote-page > h1 { margin-bottom: 22px; letter-spacing: -0.3px; }
+:root:root .remote-page .setw-card { margin-bottom: 28px; box-shadow: none; }
+:root:root .remote-page .setw-row { gap: 14px; padding: 12px 16px; }
+:root:root .remote-page .setw-row-title { line-height: 20px; }
+:root:root .remote-page :is(.setw-row-sub, .setw-foot-row > span) { margin-top: 2px; font-size: 12px; line-height: 16px; }
+:root:root .remote-page .setw-foot-row > span { margin-top: 0; }
+:root:root .remote-page .setw-card-foot { background: var(--fill); }
+:root:root .remote-page .setw-foot-row { gap: 10px; padding: 10px 16px; }
+/* Beats the app's 32 px above a section that follows a card. */
+:root:root:root .remote-page .setw-section { margin: 0 0 10px 2px; font-size: 14px; line-height: 20px; letter-spacing: normal; }
+.remote-page .setw-row-main { overflow-wrap: anywhere; }
+.remote-page .setw-input { width: 300px; max-width: 100%; }
+:root:root .setw-input.remote-address { font-family: var(--font-mono); font-size: 13px; line-height: 20px; }
+.remote-address::placeholder { font-family: var(--font-sans); font-size: 14px; }
+
+/* Read aloud between the two Macs, so it reads large. */
+.remote-code {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+:root .setw-link.remote-guide { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 0; font-size: 12px; }
+
+/* Its removal questions, as the design draws them. */
+:root:root .setw-dialog:has(.remote-text) { border: 0; border-radius: var(--radius-xl); box-shadow: var(--shadow-xl); }
+:root:root .setw-dialog:has(.remote-text) .setw-dialog-head { padding: 16px 18px; border-bottom: 1px solid var(--border); font-size: 16px; line-height: 20px; }
+:root:root .setw-dialog:has(.remote-text) .setw-dialog-body { padding: 16px 18px 18px; }
+:root:root .setw-dialog:has(.remote-text) .setw-dialog-foot { padding: 12px 18px; border-top: 1px solid var(--border); background: var(--fill); }
+.setw-dialog-body .remote-text { margin: 0; }
+.setw-dialog-body .remote-text + .remote-text { margin-top: 8px; }
+.remote-quiet { color: var(--muted-foreground); }

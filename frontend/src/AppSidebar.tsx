@@ -15,7 +15,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BookMarked, Bot, Calendar, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, GitBranch, Globe, History, House, KeyRound,
   Keyboard, LayoutDashboard, LayoutGrid, ListChecks, Mail, PanelLeft, ScrollText, Search, Settings, SquareCheck,
-  Pin, Plug, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, Users,
+  Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, Users,
 } from 'lucide-react';
 import UsageMeter from './usage/UsageMeter';
 import UpdateButton from './updates/UpdateButton';
@@ -51,6 +51,7 @@ export type SettingsNav = {
 const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
   general: <Settings size={16} strokeWidth={1.7} aria-hidden="true" />,
   'remote-access': <Smartphone size={16} strokeWidth={1.7} aria-hidden="true" />,
+  'remote-server': <Server size={16} strokeWidth={1.7} aria-hidden="true" />,
   appearance: <Sun size={16} strokeWidth={1.7} aria-hidden="true" />,
   browser: <Globe size={16} strokeWidth={1.7} aria-hidden="true" />,
   shortcuts: <Keyboard size={16} strokeWidth={1.7} aria-hidden="true" />,

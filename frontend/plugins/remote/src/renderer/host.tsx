@@ -1,0 +1,39 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
+import type { RemoteBridge } from '../contracts';
+
+export type RemoteHost = {
+  bridge: RemoteBridge;
+  /** This Mac's name as iPhone access keeps it; the server shows it to its admin. */
+  macName: () => Promise<string | null>;
+  /** Opens Settings → iPhone access, which a paused server waits on. */
+  openIPhoneAccess: () => void;
+  openExternal: (url: string) => Promise<void>;
+  /** The settings window's dialog, so removing asks first the way other settings do. */
+  Dialog: ComponentType<{ title: string; children: ReactNode; confirmLabel: string; danger?: boolean; onConfirm: () => void; onCancel: () => void }>;
+};
+
+const Host = createContext<RemoteHost | null>(null);
+
+export function RemoteHostProvider({ host, children }: { host: RemoteHost; children: ReactNode }) {
+  return <Host.Provider value={host}>{children}</Host.Provider>;
+}
+
+export function useRemoteHost(): RemoteHost {
+  const host = useContext(Host);
+  if (host === null) throw new Error('Remote server settings require their desktop host.');
+  return host;
+}
