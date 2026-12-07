@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto';
 import type { InAppBrowserState, InAppBrowserTab, RecentWebPage } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
 import { BrowserZoom, nextZoom } from './browserZoom';
+import { LinkStatus } from './linkStatus';
 import { writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { faviconUrl, normalizeWebAddress } from './webAddress';
@@ -201,6 +202,7 @@ export class BrowserTabs {
   private closed: ClosedPage[] = [];
   private readonly spaces = new BrowserSpaces(() => path.join(path.dirname(this.storagePath()), 'browser-spaces.json'));
   private lastSpaceId: string | null = null;
+  private readonly linkStatus = new LinkStatus();
   /** The window went full screen for a page's video, so it leaves full screen with it. */
   private pageMadeFullScreen = false;
   private readonly zoom = new BrowserZoom(() => path.join(path.dirname(this.storagePath()), 'browser-zoom.json'));
@@ -709,6 +711,7 @@ export class BrowserTabs {
   private detach(): void {
     const view = this.attached;
     this.attached = null;
+    this.linkStatus.hide();
     const window = this.window();
     if (view) {
       view.setVisible(false);
@@ -783,6 +786,11 @@ export class BrowserTabs {
     contents.on('did-start-loading', update);
     contents.on('did-stop-loading', update);
     contents.on('page-title-updated', update);
+    contents.on('update-target-url', (_event, url) => {
+      const window = this.window();
+      if (!url || !current() || this.attached !== view || !window || window.isDestroyed() || tab.fullScreen) return this.linkStatus.hide();
+      this.linkStatus.show(window, view.getBounds(), url);
+    });
     contents.on('page-favicon-updated', (_event, urls) => {
       if (!current()) return;
       tab.state.favicon = urls.map(faviconUrl).find(url => url !== null) ?? null;

@@ -53,8 +53,11 @@ it('protects real page drafts, searches native page content and creates empty pa
           const browserSession = session.fromPartition('persist:inapp-browser');
           const pdf = '%PDF-1.4\\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj '
             + '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\\ntrailer<</Root 1 0 R>>\\n%%EOF';
+          const links = '<!doctype html><title>Links</title><a href="https://fixture.test/release%20notes" '
+            + 'style="position:absolute;left:300px;top:200px;font-size:40px">Release notes</a>';
           browserSession.protocol.handle('https', request => request.url.endsWith('.pdf')
             ? new Response(pdf, { headers: { 'content-type': 'application/pdf' } })
+            : request.url.endsWith('/links') ? new Response(links, { headers: { 'content-type': 'text/html' } })
             : new Response('<!doctype html><title>Draft page</title><h1>Needle</h1><p>Another Needle</p><textarea id="draft"></textarea>',
               { headers: { 'content-type': 'text/html' } }));
           let downloads = 0;
@@ -125,6 +128,21 @@ it('protects real page drafts, searches native page content and creates empty pa
           assert.equal(prompts, 3);
           assert.equal(tabs.getState().activeTabId, null);
           assert.equal(tabs.getState().tabs[0].id, first);
+          // Hovering a link shows where it goes in a small view at the bottom of the page.
+          tabs.newPage();
+          const linkPage = tabs.getState().activeTabId;
+          await tabs.navigate(linkPage, 'https://fixture.test/links');
+          tabs.mount(linkPage, { x: 0, y: 80, width: 900, height: 600 });
+          const linkContents = await until(() => webContents.getAllWebContents().find(entry => entry.getURL() === 'https://fixture.test/links' && !entry.isLoading()), 'the links page');
+          for (let attempt = 0; attempt < 40; attempt++) {
+            linkContents.sendInputEvent({ type: 'mouseMove', x: 320 + (attempt % 2), y: 220 });
+            const status = webContents.getAllWebContents().find(entry => entry.getURL().startsWith('data:text/html;charset=utf-8,'));
+            if (status && !status.isLoading() && await status.executeJavaScript("document.querySelector('span').textContent") === 'https://fixture.test/release notes') break;
+            await new Promise(resolve => setTimeout(resolve, 50));
+            if (attempt === 39) throw new Error('Timed out waiting for the hovered link address');
+          }
+          tabs.close(linkPage);
+          await until(() => !tabs.getState().tabs.some(tab => tab.id === linkPage), 'closing the links page');
           // A PDF link shows in the page instead of downloading.
           tabs.newPage();
           const pdfPage = tabs.getState().activeTabId;
