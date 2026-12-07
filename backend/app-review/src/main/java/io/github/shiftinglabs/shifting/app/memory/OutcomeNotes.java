@@ -25,8 +25,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -37,6 +39,7 @@ import static java.util.Objects.requireNonNull;
 public class OutcomeNotes
 {
     private static final String HIDDEN = "workspace.outcomes.hidden.";
+    private static final String UNRATED = "findings:unrated:";
     private static final int MAXIMUM_KEY = 512;
     private static final int MAXIMUM_HIDDEN = 500;
     private static final TypeReference<List<String>> KEYS = new TypeReference<>() {};
@@ -63,13 +66,23 @@ public class OutcomeNotes
     {
         return settings.get(HIDDEN + workspaceId).map(json -> {
             try {
-                return ImmutableSet.copyOf(mapper.readValue(json, KEYS));
+                return mapper.readValue(json, KEYS).stream().flatMap(OutcomeNotes::current).collect(toImmutableSet());
             }
             catch (JsonProcessingException failure) {
                 log.warn("The hidden outcome notes of workspace {} could not be read; every note shows", workspaceId, failure);
                 return ImmutableSet.<String>of();
             }
         }).orElse(ImmutableSet.of());
+    }
+
+    /** 0.5.8 counted every finding without a severity as unrated; a note hidden there stays hidden in each group that took its place. */
+    private static Stream<String> current(String key)
+    {
+        if (!key.startsWith(UNRATED)) {
+            return Stream.of(key);
+        }
+        String kind = key.substring(UNRATED.length());
+        return Stream.of(FindingOutcomes.SUGGESTION, FindingOutcomes.NIT, FindingOutcomes.QUESTION).map(group -> "findings:" + group + ":" + kind);
     }
 
     /** Hides a note the user says is wrong, or shows it again. */

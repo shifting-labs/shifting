@@ -149,6 +149,21 @@ class TestFindingOutcomes
         assertThatThrownBy(() -> notes.hide("workspace", "x".repeat(513), true)).isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void aNoteHiddenBeforeUnratedFindingsWereSplitStaysHiddenInEachGroup()
+    {
+        InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
+        // What 0.5.8 saved when the user hid the note on findings without a severity.
+        settings.put("workspace.outcomes.hidden.workspace", "[\"findings:unrated:CHANGE\",\"findings:low:KEEP\"]");
+        OutcomeNotes upgraded = new OutcomeNotes(settings, new ObjectMapper());
+
+        assertThat(upgraded.hidden("workspace"))
+                .containsExactlyInAnyOrder("findings:suggestion:CHANGE", "findings:nit:CHANGE", "findings:question:CHANGE", "findings:low:KEEP");
+
+        upgraded.hide("workspace", "findings:nit:CHANGE", false);
+        assertThat(upgraded.hidden("workspace")).containsExactlyInAnyOrder("findings:suggestion:CHANGE", "findings:question:CHANGE", "findings:low:KEEP");
+    }
+
     @SafeVarargs
     private static List<ReviewFinding> findings(List<ReviewFinding>... groups)
     {
