@@ -429,7 +429,7 @@ final class PullRequestUITests: XCTestCase {
     for way in ["close", "role", "page", "app", "stay"] {
       for (voice, sign) in [("late", "Transcribing"), ("ready", "What needs me")] {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-sample", "--ui-screen", "pr-147", "--ui-voice", voice, "-talkDelay", "<integer>7</integer>"]
+        app.launchArguments = ["--ui-sample", "--ui-screen", "pr-147", "--ui-voice", voice, "-talkDelay", "<integer>7</integer>"] + XCUIApplication.heldTimers
         app.launch()
         let name = "\(way), \(sign)"
         let developer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Developer")).firstMatch
@@ -452,7 +452,9 @@ final class PullRequestUITests: XCTestCase {
         default: break
         }
         let discarded = app.staticTexts["Recording discarded"].waitForExistence(timeout: 5)
-        let tried = app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 16)
+        // What it heard would go now, its countdown over: at once where it stayed, else never.
+        app.endTimers()
+        let tried = app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: way == "stay" ? 10 : 2)
         results[name] = "\(discarded ? "discarded" : "-") · \(tried ? "tried" : "-")"
         app.terminate()
       }

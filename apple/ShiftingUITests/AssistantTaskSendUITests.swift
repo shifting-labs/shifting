@@ -35,13 +35,18 @@ final class AssistantTaskSendUITests: AssistantTestCase {
     var results: [String: String] = [:]
     for (scenario, label) in taskFields {
       for sends in ["slow", "fails"] {
-        let app = openTaskField(scenario, label, delay: 12, more: ["--assistant-ui-sends", sends])
+        let app = openTaskField(scenario, label, delay: 12, more: ["--assistant-ui-sends", sends] + XCUIApplication.heldTimers)
         type("Typed words", app, label)
         sendFromField(app, label)
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(app.buttons["holdToTalk"].firstMatch.waitForNonExistence(timeout: 2), "\(label) \(sends)")
         let early = sent(app)
-        _ = waits(14) { false }
+        // The send goes or fails as it would have.
+        app.endTimers()
+        if sends == "slow" {
+          _ = waits(10) { !sent(app).isEmpty }
+        }
+        app.afterTimers()
         results["\(label), \(sends)"] = "sent [\(early)] · then \(app.buttons["holdToTalk"].exists ? "open" : "closed"), sent [\(sent(app))]"
         app.terminate()
       }

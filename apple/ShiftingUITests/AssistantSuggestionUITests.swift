@@ -20,7 +20,7 @@ final class AssistantSuggestionUITests: AssistantTestCase {
   @MainActor
   func testASuggestionTappedTwiceGoesOnce() {
     continueAfterFailure = false
-    var app = openTaskField("continue", "Continue this work", delay: 12, more: ["--assistant-ui-sends", "slow"])
+    var app = openTaskField("continue", "Continue this work", delay: 12, more: ["--assistant-ui-sends", "slow"] + XCUIApplication.heldTimers)
     let suggestion = app.buttons["Add tests"].firstMatch
     XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
     showTaskButtons(app, "Continue this work")
@@ -29,8 +29,9 @@ final class AssistantSuggestionUITests: AssistantTestCase {
     middle.tap()
     XCTAssertTrue(suggestion.exists)
     XCTAssertEqual(sent(app), "", "both taps before the first was sent")
-    XCTAssertTrue(waits(20) { !sent(app).isEmpty })
-    _ = waits(12) { false }
+    app.endTimers()
+    XCTAssertTrue(waits(10) { !sent(app).isEmpty })
+    app.afterTimers()
     XCTAssertEqual(sent(app), "Add tests")
     app.buttons["Continue this work"].firstMatch.tapWhenStill()
     XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
@@ -38,6 +39,7 @@ final class AssistantSuggestionUITests: AssistantTestCase {
     XCTAssertTrue(waits(20) { sent(app) == "Add tests | Add tests" }, sent(app))
     app.terminate()
 
+    // On real time: a second try is caught on its way after the first failed.
     app = openTaskField("continue", "Continue this work", delay: 12, more: ["--assistant-ui-sends", "fails"])
     let again = app.buttons["Add tests"].firstMatch
     XCTAssertTrue(again.waitForExistence(timeout: 5))
@@ -104,7 +106,8 @@ final class AssistantSuggestionUITests: AssistantTestCase {
     for (way, words) in [("typed", "Typed words"), ("dictated", "What needs me"), ("suggestion", "Add tests")] {
       for sends in ["slow", "fails"] {
         let name = "\(way), \(sends)"
-        let app = openTaskField("continue", "Continue this work", delay: 3, more: ["--assistant-ui-sends", sends])
+        // A dictated message is caught on its way once its countdown ended by itself, so it runs on real time.
+        let app = openTaskField("continue", "Continue this work", delay: 3, more: ["--assistant-ui-sends", sends] + (way == "dictated" ? [] : XCUIApplication.heldTimers))
         let other = app.buttons["Update the docs"].firstMatch
         XCTAssertTrue(other.waitForExistence(timeout: 5), name)
         switch way {
@@ -121,7 +124,13 @@ final class AssistantSuggestionUITests: AssistantTestCase {
         XCTAssertTrue(waits(3) { taskWords(app).value as? String != words }, "\(name): on its way")
         let during = other.isEnabled ? "on" : "off"
         tapMiddle(other)
-        _ = waits(14) { false }
+        if way == "dictated" {
+          _ = waits(14) { false }
+        } else {
+          app.endTimers()
+          _ = waits(10) { !app.buttons["holdToTalk"].exists || (try? taskWords(app).snapshot())?.value as? String == words }
+          app.afterTimers()
+        }
         var after = "closed"
         if app.buttons["holdToTalk"].exists {
           after = "\(taskWords(app).value as? String ?? ""), \(other.isEnabled ? "on" : "off")"

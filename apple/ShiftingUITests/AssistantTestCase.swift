@@ -11,7 +11,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import notify
 import XCTest
 
 /// What the Assistant's UI tests share: their fields, their sample apps, and how they talk, type and send. It has no tests of
@@ -33,11 +32,11 @@ class AssistantTestCase: XCTestCase {
       for (way, words) in sendWays {
         let name = "\(label), \(way)"
         let held = UUID().uuidString
-        // Long enough for XCTest, which looks about once a second, to see the countdown.
-        let app = openTaskField(scenario, label, delay: 3, more: ["--assistant-ui-sends", sends, "--assistant-ui-release", held])
+        let app = openTaskField(scenario, label, delay: 3, more: ["--assistant-ui-sends", sends, "--assistant-ui-release", held] + XCUIApplication.heldTimers)
         if way.hasPrefix("dictated") {
           holdInTaskField(app, label)
           XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 10), name)
+          app.endTimers()
           XCTAssertTrue(waits(5) { !app.staticTexts[words].exists && taskWords(app).exists }, "\(name): its countdown ended")
         } else {
           type("Typed words", app, label)
@@ -57,24 +56,16 @@ class AssistantTestCase: XCTestCase {
         let open = app.buttons["holdToTalk"].exists
         let back = open && taskWords(app).value as? String == words
         let during = "\(open ? "open" : "closed")\(back ? " with its words" : ""), sent [\(sent(app))]"
-        release(held)
+        letGo(held)
         // Until it went and its field closed, or it failed and its words are back; then a moment more for anything after that.
         _ = waits(10) { !app.buttons["holdToTalk"].exists || (try? taskWords(app).snapshot())?.value as? String == words }
-        _ = waits(3) { false }
+        app.afterTimers()
         let after = app.buttons["holdToTalk"].exists ? taskWords(app).value as? String ?? "" : "closed"
         results[name] = "\(during) · then \(after), sent [\(sent(app))]"
         app.terminate()
       }
     }
     return results
-  }
-
-  /// Lets go the messages a launch with `--assistant-ui-release <name>` holds on their way.
-  func release(_ name: String) {
-    var token: Int32 = 0
-    notify_register_check(name, &token)
-    notify_set_state(token, 1)
-    notify_cancel(token)
   }
 
   /// What every way of sending comes to, for its words.
@@ -88,17 +79,17 @@ class AssistantTestCase: XCTestCase {
     return all
   }
 
-  /// What Guide and Continue each sent after `leave`, with words counting down, past where their countdowns would have ended.
+  /// What Guide and Continue each sent after `leave`, with words counting down, once their countdowns would have ended.
   @MainActor
   func heardThenLeft(_ leave: (XCUIApplication) -> Void) -> [String: String] {
     continueAfterFailure = false
     var results: [String: String] = [:]
     for (scenario, label) in taskFields {
-      let app = openTaskField(scenario, label, delay: 8)
+      let app = openTaskField(scenario, label, delay: 8, more: XCUIApplication.heldTimers)
       holdInTaskField(app, label)
       XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), label)
       leave(app)
-      _ = waits(14) { false }
+      app.afterTimers()
       results[label] = sent(app)
       app.terminate()
     }

@@ -30,7 +30,7 @@ final class AssistantLeavingUITests: AssistantTestCase {
       for way in ways {
         for (voice, sign) in [("late", "Transcribing"), ("ready", "What needs me")] {
           let field = talkFields.first { $0.name == name } ?? taskPage
-          let app = openField(field, delay: 9, voice: voice)
+          let app = openField(field, voice: voice, more: XCUIApplication.heldTimers)
           holdToTalk(app, field)
           XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), "\(name), \(way), \(sign)")
           switch way {
@@ -45,7 +45,9 @@ final class AssistantLeavingUITests: AssistantTestCase {
           }
           let said = app.staticTexts["Recording discarded"]
           let once = said.waitForExistence(timeout: 6) && said.waitForNonExistence(timeout: 6)
-          let again = said.waitForExistence(timeout: 12)
+          // Nothing heard, nor its countdown, says it again once their time is past.
+          app.endTimers()
+          let again = said.waitForExistence(timeout: 2)
           results["\(name), \(way), \(sign)"] = "\(once && !again ? "said once" : "not said once") · sent [\(sent(app))]"
           app.terminate()
         }

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import notify
 import XCTest
 
 /// How much longer every wait here may take: CI's hosted runners are several times slower than a Mac, and apple.yml sets
@@ -69,5 +70,39 @@ extension XCUIElement {
       }
       return true
     }
+  }
+}
+
+/// Lets go what a launch holds for the Darwin notification `name`: the messages on their way with `--assistant-ui-release <name>`,
+/// or the timers of `XCUIApplication.heldTimers`.
+func letGo(_ name: String) {
+  var token: Int32 = 0
+  notify_register_check(name, &token)
+  notify_set_state(token, 1)
+  notify_cancel(token)
+}
+
+/// Timers held for a test: launched with `XCUIApplication.heldTimers`, the app's dictation countdown and its fixture's slow sends wait
+/// for `endTimers()` instead of their time, and its stand-in microphone's late words come by then at the latest (`--ui-clock` in the
+/// app). A test then has as long as it needs to act while they run, and checks what follows them without sitting through their length.
+extension XCUIApplication {
+  /// Launch arguments that hold this launch's timers; a new name each time, so one launch's ending isn't another's.
+  static var heldTimers: [String] {
+    ["--ui-clock", UUID().uuidString]
+  }
+
+  /// Ends every timer this launch holds, now and from then on, as if their time had passed.
+  func endTimers() {
+    guard let index = launchArguments.firstIndex(of: "--ui-clock"), launchArguments.indices.contains(index + 1) else {
+      return XCTFail("Launched without held timers")
+    }
+    letGo(launchArguments[index + 1])
+  }
+
+  /// Ends the timers, then gives what they bring a moment to show: a send, or the proof that none comes.
+  @MainActor
+  func afterTimers() {
+    endTimers()
+    _ = XCTWaiter.wait(for: [XCTestExpectation(description: "What the timers bring shows")], timeout: 2 * waitScale)
   }
 }

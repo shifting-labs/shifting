@@ -13,7 +13,8 @@
  */
 import XCTest
 
-/// Dictation in each field: as before in an empty one, sliding away, and staying until the countdown sends.
+/// Dictation in each field: as before in an empty one, sliding away, and staying until the countdown sends. Their timers are held
+/// until the test ends them, so the test has time to act while words count down, and sees what comes after without waiting it out.
 final class AssistantDictationUITests: AssistantTestCase {
   /// In a field with nothing typed, dictation is as before: Don't send drops it, Edit puts it in the field, and its own Send, Answer or
   /// Start sends it once, before its countdown would.
@@ -23,12 +24,16 @@ final class AssistantDictationUITests: AssistantTestCase {
     var results: [String: String] = [:]
     for field in talkFields {
       for step in ["Don’t send", "Edit", field.now] {
-        let app = openField(field, delay: 8)
+        let app = openField(field, more: XCUIApplication.heldTimers)
         holdToTalk(app, field)
         XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), "\(field.name) \(step)")
         XCTAssertFalse(app.buttons["sendTyped"].exists, "\(field.name) \(step)")
         app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", step, "sendTyped")).firstMatch.tapWhenStill()
-        _ = waits(12) { false }
+        if step == field.now {
+          _ = waits(10) { !sent(app).isEmpty }
+        }
+        // Past where the countdown would have ended.
+        app.afterTimers()
         let words = step == "Edit" ? fieldWords(app, field).value as? String ?? "" : "-"
         results["\(field.name), \(step)"] = "\(words) · sent [\(sent(app))]"
         app.terminate()
@@ -49,10 +54,10 @@ final class AssistantDictationUITests: AssistantTestCase {
     continueAfterFailure = false
     var results: [String: String] = [:]
     for field in talkFields {
-      let app = openField(field)
+      let app = openField(field, more: XCUIApplication.heldTimers)
       enterWords(app, field, "Typed words")
       holdToTalk(app, field, slide: CGVector(dx: 0, dy: -260))
-      _ = waits(6) { false }
+      app.afterTimers()
       results[field.name] = "\(fieldWords(app, field).value as? String ?? "") · sent [\(sent(app))]"
       app.terminate()
     }
@@ -68,7 +73,7 @@ final class AssistantDictationUITests: AssistantTestCase {
     for (name, change) in [("Home", "nothing"), ("Home", "tabs"), ("Chat", "keyboard"), ("Home", "chat list"), ("Chat", "nothing"), ("Task page", "nothing")] {
       let field = talkFields.first { $0.name == name } ?? taskPage
       // The other field is a question's own words, which only a chat's card takes: there it's opened first, and its keyboard closed.
-      let app = openField(change == "keyboard" ? talkFields.first { $0.name == "Own words" } ?? field : field, delay: 14)
+      let app = openField(change == "keyboard" ? talkFields.first { $0.name == "Own words" } ?? field : field, more: XCUIApplication.heldTimers)
       if change == "keyboard" {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.hideKeyboard()
@@ -94,8 +99,10 @@ final class AssistantDictationUITests: AssistantTestCase {
         XCTAssertTrue(app.buttons["New chat"].waitForExistence(timeout: 5))
       default: break
       }
-      _ = waits(20) { !sent(app).isEmpty }
-      _ = waits(5) { false }
+      // The countdown ends only now, after every change.
+      app.endTimers()
+      _ = waits(10) { !sent(app).isEmpty }
+      app.afterTimers()
       results["\(name), \(change)"] = "[\(sent(app))]\(app.staticTexts["Recording discarded"].exists ? " and discarded" : "")"
       app.terminate()
     }

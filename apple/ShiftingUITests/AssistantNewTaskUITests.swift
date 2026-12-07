@@ -20,7 +20,7 @@ final class AssistantNewTaskUITests: AssistantTestCase {
   @MainActor
   func testDictatedWordsJoinTheTitleInStart() {
     continueAfterFailure = false
-    let app = launch(["--ui-sample", "--ui-voice", "ready", "-talkDelay", "<integer>3</integer>"])
+    let app = launch(["--ui-sample", "--ui-voice", "ready", "-talkDelay", "<integer>3</integer>"] + XCUIApplication.heldTimers)
     app.showArea("work")
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tapWhenStill()
     let issue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
@@ -37,11 +37,12 @@ final class AssistantNewTaskUITests: AssistantTestCase {
     let item = shown.label
     let finger = app.buttons["holdToTalk"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .slow, thenHoldForDuration: 0.4)
-    _ = waits(5) { false }
+    app.afterTimers()
     XCTAssertEqual(prompt.value as? String, title, "slid away")
     finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
     XCTAssertTrue(waits(5) { prompt.value as? String == "\(title) What needs me" }, prompt.value as? String ?? "")
-    XCTAssertFalse(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 7), "Started by itself")
+    // Its timers ended already, so a countdown would have gone at once.
+    XCTAssertFalse(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 2), "Started by itself")
     XCTAssertEqual(prompt.value as? String, "\(title) What needs me")
     XCTAssertEqual(shown.label, item)
     start.tap()
@@ -58,7 +59,7 @@ final class AssistantNewTaskUITests: AssistantTestCase {
     var results: [String: String] = [:]
     for way in ["outside", "swipe", "repository", "repository and back"] {
       for (voice, sign) in [("late", "Transcribing"), ("ready", "What needs me")] {
-        let app = openField(newTask, delay: 10, voice: voice)
+        let app = openField(newTask, voice: voice, more: XCUIApplication.heldTimers)
         holdToTalk(app, newTask)
         XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), "\(way), \(sign)")
         switch way {
@@ -76,7 +77,7 @@ final class AssistantNewTaskUITests: AssistantTestCase {
         if ["outside", "swipe"].contains(way) {
           XCTAssertTrue(app.buttons[newTask.send].waitForNonExistence(timeout: 5), "\(way), \(sign): still open")
         }
-        _ = waits(18) { false }
+        app.afterTimers()
         results["\(way), \(sign)"] = sent(app)
         app.terminate()
       }
@@ -93,7 +94,7 @@ final class AssistantNewTaskUITests: AssistantTestCase {
     var results: [String: String] = [:]
     for place in ["New task", "Home", "Start"] {
       for (voice, sign) in [("late", "Transcribing"), ("ready", "What needs me")] {
-        let app = launch(["--ui-sample", "--ui-voice", voice, "-talkDelay", "<integer>12</integer>"])
+        let app = launch(["--ui-sample", "--ui-voice", voice, "-talkDelay", "<integer>12</integer>"] + XCUIApplication.heldTimers)
         let name = "\(place), \(sign)"
         XCTAssertTrue(homeField(app).waitForExistence(timeout: 15), name)
         var finger = homeField(app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -132,7 +133,8 @@ final class AssistantNewTaskUITests: AssistantTestCase {
             .tapWhenStill()
         default: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         }
-        let tried = app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 22)
+        app.endTimers()
+        let tried = app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 2)
         var words = ""
         if place == "Home" {
           XCTAssertEqual(homeField(app).placeholderValue, "Ask Travel Mac", name)

@@ -13,7 +13,8 @@
  */
 import XCTest
 
-/// Dictated words joining typed ones in every field: after a command, up to a Mac's longest message, and as drawn.
+/// Dictated words joining typed ones in every field: after a command, up to a Mac's longest message, and as drawn. Timers are held
+/// until the test ends them, so a check that no countdown sends the words doesn't wait one out.
 final class AssistantJoinedWordsUITests: AssistantTestCase {
   /// In every field, dictated words go after typed ones. They wait, past any countdown, and one tap on the field's own button sends
   /// them all as one real saved request.
@@ -22,12 +23,13 @@ final class AssistantJoinedWordsUITests: AssistantTestCase {
     continueAfterFailure = false
     var results: [String: String] = [:]
     for field in talkFields {
-      let app = openField(field)
+      let app = openField(field, more: XCUIApplication.heldTimers)
       enterWords(app, field, "Typed words")
       holdToTalk(app, field)
       _ = waits(5) { fieldWords(app, field).exists && fieldWords(app, field).value as? String != "Typed words" }
       let joined = fieldWords(app, field).exists ? fieldWords(app, field).value as? String ?? "" : "no field"
-      _ = waits(8) { false }
+      // Past any countdown.
+      app.afterTimers()
       let waiting = sent(app)
       let kept = fieldWords(app, field).exists ? fieldWords(app, field).value as? String ?? "" : "no field"
       showFieldButtons(app, field)
@@ -36,7 +38,7 @@ final class AssistantJoinedWordsUITests: AssistantTestCase {
         button.tap()
       }
       _ = waits(10) { !sent(app).isEmpty }
-      _ = waits(6) { false }
+      app.afterTimers()
       results[field.name] = "\(joined) · \(kept) · waiting [\(waiting)] · sent [\(sent(app))]"
       app.terminate()
     }
@@ -54,13 +56,13 @@ final class AssistantJoinedWordsUITests: AssistantTestCase {
     var results: [String: String] = [:]
     for (name, command) in cases {
       let field = try XCTUnwrap(talkFields.first { $0.name == name })
-      let app = openField(field)
+      let app = openField(field, more: XCUIApplication.heldTimers)
       enterWords(app, field, command)
       holdToTalk(app, field)
       let all = "\(command) What needs me"
       _ = waits(5) { fieldWords(app, field).value as? String == all }
       // Past any countdown.
-      _ = waits(7) { false }
+      app.afterTimers()
       let kept = fieldWords(app, field).value as? String ?? ""
       let waiting = sent(app)
       if command == "@repo-" {
@@ -70,7 +72,7 @@ final class AssistantJoinedWordsUITests: AssistantTestCase {
       XCTAssertTrue(button.waitForExistence(timeout: 3), "\(name) \(command)")
       button.tap()
       _ = waits(10) { !sent(app).isEmpty }
-      _ = waits(5) { false }
+      app.afterTimers()
       results["\(name), \(command)"] = kept == all && waiting.isEmpty && sent(app) == all ? "as it reads, once" : "[\(kept)] waiting [\(waiting)] sent [\(sent(app))]"
       app.terminate()
     }
@@ -90,7 +92,8 @@ final class AssistantJoinedWordsUITests: AssistantTestCase {
       let field = try XCTUnwrap(talkFields.first { $0.name == (name == "Home" ? "Home" : "Chat") })
       for extra in name == "Guiding" ? [1] : [-1, 0, 1] {
         // Its "too long" line stays: with this many letters in the field, each look takes seconds on a busy machine.
-        let app = openField(field, more: ["--ui-typed", "\(room + extra)", "--ui-toasts-stay"] + (name == "Guiding" ? ["--assistant-ui-replying"] : []))
+        let app = openField(field, more: ["--ui-typed", "\(room + extra)", "--ui-toasts-stay"] + (name == "Guiding" ? ["--assistant-ui-replying"] : [])
+          + XCUIApplication.heldTimers)
         XCTAssertTrue(waits(10) { (fieldWords(app, field).value as? String)?.count == room + extra }, "\(name) \(extra): the letters are there")
         // Send is named for what it does, once the chat's read says whether a reply runs.
         XCTAssertTrue(waits(20) { app.buttons["sendTyped"].firstMatch.label == (name == "Guiding" ? "Guide this reply" : "Send") }, name)
@@ -98,7 +101,7 @@ final class AssistantJoinedWordsUITests: AssistantTestCase {
         // Once the dictation is over its field is back, with the line if they didn't fit; the field's letters aren't read meanwhile.
         _ = waits(15) { fieldWords(app, field).exists }
         let long = app.staticTexts["This dictation is too long. Try a shorter message."].exists
-        _ = waits(7) { false }
+        app.afterTimers()
         let words = fieldWords(app, field).value as? String ?? ""
         let letters = words.prefix { $0 == "a" }.count
         results["\(name) \(extra)"] = "\(letters)+\(words.dropFirst(letters)) · \(long ? "too long" : "fits") · sent [\(sent(app))]"

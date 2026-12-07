@@ -47,7 +47,7 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
     continueAfterFailure = false
     var results: [String: String] = [:]
     for (scenario, label) in taskFields {
-      let app = openTaskField(scenario, label, delay: 10)
+      let app = openTaskField(scenario, label, delay: 10, more: XCUIApplication.heldTimers)
       type("Typed words", app, label)
       holdInTaskField(app, label)
       let discarded = app.staticTexts["Recording discarded"]
@@ -58,7 +58,7 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
         continue
       }
       // Past where a countdown would have ended.
-      _ = waits(16) { false }
+      app.afterTimers()
       let alone = sent(app)
       let send = app.buttons["sendTyped"].firstMatch
       if send.exists {
@@ -66,7 +66,7 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
         send.doubleTap()
       }
       _ = waits(10) { !sent(app).isEmpty }
-      _ = waits(14) { false }
+      app.afterTimers()
       results[label] = "by itself [\(alone)] · then [\(sent(app))]"
       app.terminate()
     }
@@ -84,7 +84,7 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
       for sends in ["slow", "fails"] {
         // Its send is held until what was said meanwhile has been looked at, however long that takes.
         let held = UUID().uuidString
-        let app = openTaskField(scenario, label, delay: 12, more: ["--assistant-ui-sends", sends, "--assistant-ui-release", held])
+        let app = openTaskField(scenario, label, delay: 12, more: ["--assistant-ui-sends", sends, "--assistant-ui-release", held] + XCUIApplication.heldTimers)
         type("Typed words", app, label)
         // With the keyboard up, the chat's message covers Hold to talk.
         app.hideKeyboard()
@@ -96,9 +96,10 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
         holdInTaskField(app, label)
         XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), "\(label) \(sends): heard before the send is over")
         XCTAssertEqual(sent(app), "", "\(label) \(sends): heard before the send is over")
-        release(held)
-        // Past the send, and past where the countdown would have ended and its own send too.
-        _ = waits(28) { false }
+        letGo(held)
+        // Past the send, then past where the countdown would have ended and its own send too.
+        _ = waits(10) { !app.buttons["holdToTalk"].exists || (try? taskWords(app).snapshot())?.value as? String == "Typed words" }
+        app.afterTimers()
         let open = app.buttons["holdToTalk"].exists
         results["\(label), \(sends)"] = "\(sent(app)) · \(open ? taskWords(app).value as? String ?? "" : "closed")"
         app.terminate()

@@ -108,7 +108,8 @@ final class AssistantUITests: AssistantTestCase {
     for name in ["Guide", "Continue", "Chat", "Task page", "Home", "Own words"] {
       for sends in ["slow", "fails"] {
         let key = "\(name), \(sends)"
-        let app = openForSendKey(name, ["--assistant-ui-sends", sends])
+        // Each send stays on its way until its timer is ended.
+        let app = openForSendKey(name, ["--assistant-ui-sends", sends] + XCUIApplication.heldTimers)
         func box() -> XCUIElement {
           ["Guide", "Continue", "Own words"].contains(name) ? taskWords(app) : homeField(app)
         }
@@ -127,7 +128,10 @@ final class AssistantUITests: AssistantTestCase {
           app.keyboards.buttons["Send"].firstMatch.tap()
         }
         let early = sent(app)
-        _ = waits(16) { false }
+        // It goes, or fails and its words are back; then a moment more for anything after that.
+        app.endTimers()
+        _ = waits(10) { sends == "slow" ? !sent(app).isEmpty : name == "Own words" || shows() == words }
+        app.afterTimers()
         if name == "Own words", sends == "fails" {
           openOwnWords(app, key)
         }

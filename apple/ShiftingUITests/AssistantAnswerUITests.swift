@@ -74,8 +74,8 @@ final class AssistantAnswerUITests: AssistantTestCase {
     continueAfterFailure = false
     for option in [true, false] {
       let name = option ? "option" : "context"
-      // Long enough to choose first on a busy machine.
-      let app = launch(["--ui-sample", "--ui-task", "waitQuestion", "--ui-link", "asleep", "--ui-voice", "ready", "-talkDelay", "<integer>12</integer>"])
+      let app = launch(["--ui-sample", "--ui-task", "waitQuestion", "--ui-link", "asleep", "--ui-voice", "ready", "-talkDelay", "<integer>12</integer>"]
+        + XCUIApplication.heldTimers)
       let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
       XCTAssertTrue(context.waitForExistence(timeout: 10), name)
       context.tapWhenStill()
@@ -97,7 +97,8 @@ final class AssistantAnswerUITests: AssistantTestCase {
       XCTAssertTrue(answered.waitForExistence(timeout: 5), name)
       // Past the end of the countdown.
       let sent = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "What needs me")).firstMatch
-      XCTAssertFalse(sent.waitForExistence(timeout: 14), name)
+      app.endTimers()
+      XCTAssertFalse(sent.waitForExistence(timeout: 2), name)
       XCTAssertTrue(answered.exists, name)
       app.terminate()
     }
@@ -108,14 +109,14 @@ final class AssistantAnswerUITests: AssistantTestCase {
   func testAnOptionIsTheOnlyAnswerWhileOwnWordsWait() throws {
     continueAfterFailure = false
     let field = try XCTUnwrap(talkFields.first { $0.name == "Own words" })
-    let app = openField(field, delay: 12)
+    let app = openField(field, more: XCUIApplication.heldTimers)
     holdToTalk(app, field)
     XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10))
     // The recommended option reads ", recommended" after its words.
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Only the 4 recent tables")).firstMatch.tapWhenStill()
     XCTAssertTrue(waits(10) { !sent(app).isEmpty })
     // Past the end of the countdown.
-    _ = waits(18) { false }
+    app.afterTimers()
     XCTAssertEqual(sent(app), "choice.0")
   }
 
