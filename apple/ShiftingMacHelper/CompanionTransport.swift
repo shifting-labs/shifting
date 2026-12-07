@@ -67,6 +67,7 @@ actor CompanionTransport {
   private var serving: Bool?
   private var serverPeers: [ServerLink.Peer] = []
   private var serverSealingCreatedAt: Date?
+  private var directPath = "link"
   /// What iCloud tells this Mac's phones about its server; unknown until a turn after the helper starts.
   private var sharedServer = SharedServer.unknown
   /// The checks and memory every direct path to a phone shares.
@@ -205,7 +206,7 @@ actor CompanionTransport {
       case let .linkReceipts(state, receipts):
         let (identity, scope) = try await validateLink(state)
         try core.sendReceipts(receipts, state: state, identity: identity, scope: scope, send: { direct($0, to: $1) },
-                              answeredAfter: { logAnswer($0, by: "link") })
+                              answeredAfter: { logAnswer($0, by: directPath) })
       case let .linkStatus(state, snapshot, source):
         let (identity, scope) = try await validateLink(state)
         guard state.grants.contains(where: { $0.status == .active }), let name = state.macName, source == publishedSource else {
@@ -217,7 +218,7 @@ actor CompanionTransport {
         if let interest = try core.sendReadResult(result, state: state, identity: identity, scope: scope, publishedSource: publishedSource,
                                                   send: { direct($0, to: $1) })
         {
-          logRead(interest, by: "link")
+          logRead(interest, by: directPath)
         }
       case let .configureServer(host, fingerprint, setupCode, email, name):
         try await configureServer(host: host, fingerprint: fingerprint, setupCode: setupCode, email: email, name: name)
@@ -429,9 +430,14 @@ actor CompanionTransport {
     link.serve(LinkAuthority(mac: identity, grants: state.grants.filter { $0.status == .active && $0.expiresAt > now }))
   }
 
-  /// A frame for a phone goes by the link when the phone is on it, else by the server.
+  /// A frame for a phone goes by the link when the phone is on it, else by the server; `directPath` says which, for the timing log.
   private func direct(_ message: LinkMessage, to phone: UUID) -> Bool {
-    link.send(message, to: phone) || server?.send(message, to: phone) == true
+    if link.send(message, to: phone) {
+      directPath = "link"
+      return true
+    }
+    directPath = "server"
+    return server?.send(message, to: phone) == true
   }
 
   /// Keeps the server path running while iPhone access is on, trusting the phones the active grants name; a weekly new sealing
