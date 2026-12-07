@@ -496,12 +496,12 @@ struct RunningCard: View {
       HStack {
         QuietButton(label: String(localized: "View conversation")) { actions.openTask(row.row.taskID, mac: row.mac) }
         Spacer(minLength: 0)
-        if failed, let failure {
+        if failed, let failure, let dismiss = failure.card.dismiss {
           // Dismiss here holds like any other, and the card closes with its task's Failed card.
-          QuietButton(label: failure.card.dismiss.label) {
+          QuietButton(label: dismiss.label) {
             let look = HomeHold.look("dismiss")
-            actions.hold(HomeHold(key: failure.id, mac: failure.mac.id, subject: .card(failure.card), option: failure.card.dismiss.id, control: "dismiss",
-                                  present: HomeHold.present(failure.card.dismiss), past: failure.card.dismiss.done, icon: look.icon, hue: look.hue, text: nil, findings: nil,
+            actions.hold(HomeHold(key: failure.id, mac: failure.mac.id, subject: .card(failure.card), option: dismiss.id, control: "dismiss",
+                                  present: HomeHold.present(dismiss), past: dismiss.done, icon: look.icon, hue: look.hue, text: nil, findings: nil,
                                   startedAt: .now))
             memory.openTasks[row.id] = nil
           }

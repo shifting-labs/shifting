@@ -58,7 +58,7 @@ extension ReadAssistantHome {
         // Own words: a Mac takes them on some questions only, and Home doesn't say which.
         return .unknown
       }
-      guard option == card.dismiss.id || card.options.contains(where: { $0.id == option }) else { return .changed }
+      guard card.choices.contains(where: { $0.id == option }) else { return .changed }
       // A review's Post sends only the findings the user chose, so one of them must still be open.
       if option == "postFindings", !findings.isEmpty, !card.findings.contains(where: { findings.contains($0.label) && $0.postable && !$0.resolved }) {
         return .changed
@@ -134,8 +134,8 @@ extension FoldedLine {
     case let .held(hold, _):
       return hold
     case let .waiting(card):
-      let option = card.phase.option ?? card.card.dismiss.id
-      let chosen = (card.card.options + [card.card.dismiss]).first { $0.id == option }
+      let option = card.phase.option ?? card.card.dismiss?.id ?? ""
+      let chosen = card.card.choices.first { $0.id == option }
       return Self.saved(key: card.id, mac: card.mac, subject: .card(card.card), option: option, answer: card.answer,
                         words: chosen.map { (HomeHold.present($0), HomeHold.past($0, kind: card.card.kind)) })
     case let .waitingPick(pick):

@@ -32,7 +32,7 @@ struct ReadAssistantHome: Decodable, Equatable, Sendable {
   func validate() throws {
     try ReadBounds.time(generatedAt)
     guard version == 2, day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil, (0 ... 100).contains(done), (0 ... 100).contains(tomorrow) else { throw PairingError.invalidData }
-    try ReadBounds.count(cards, 24)
+    try ReadBounds.count(cards, 100)
     try ReadBounds.count(picks, 12)
     try ReadBounds.count(rows, 20)
     try ReadBounds.count(work, 20)
@@ -272,7 +272,15 @@ struct HomePull: Decodable, Hashable, Sendable {
 }
 
 struct HomeCard: Decodable, Hashable, Sendable {
-  enum Kind: String, Decodable, Sendable { case question, approval, mention, reply, failed, stuck, review, outdated, draft, delivered, fyi }
+  /// An agent's card, or an item of the Mac's waiting queue: a person's ask, the user's own pull request, or what was assigned to them.
+  enum Kind: String, Decodable, Sendable {
+    case question, approval, mention, reply, failed, stuck, review, outdated, draft, delivered, fyi
+    case reviewRequest, reviewAgain, changesRequested, checkFailed, markReady, readyToMerge, yourPull, assigned
+  }
+
+  /// Where an item of the waiting queue stands in the Mac's Decide: people waiting on the user, or the user's own work.
+  enum Group: String, Decodable, Sendable { case people, work }
+
   let id: String
   let kind: Kind
   let subject: HomeSubject
@@ -286,8 +294,8 @@ struct HomeCard: Decodable, Hashable, Sendable {
   let command: String?
   let facts: [HomeFact]
   let options: [HomeOption]
-  /// Dismiss, Got it or Mark read.
-  let dismiss: HomeOption
+  /// Dismiss, Got it or Mark read; none on the user's own pull request, which only Later sets aside.
+  let dismiss: HomeOption?
   let context: [String]
   /// The context's Asked by row.
   let asked: String?
@@ -298,10 +306,25 @@ struct HomeCard: Decodable, Hashable, Sendable {
   let thread: String?
   /// The size of the pull request the card is about, when its Mac has it stored; an older Mac sends none.
   var pull: HomePull?
+  /// People or the user's own work, for an item of the waiting queue; none on an agent's card.
+  var group: Group?
+  /// S, M, L or XL, for an item of the waiting queue.
+  var size: String?
+  /// The login the verdict names, whose face goes before it.
+  var by: String?
+  /// When Later can bring an item of the waiting queue back, then Not interested; an older Mac sends none.
+  var later: [HomeLater]?
+  /// What the card's Context opens to; an older Mac sends none.
+  var parts: [HomePart]?
 
   /// The first option is the one the Mac recommends, unless it only sets the card aside, as when Keep for tomorrow is all a card offers.
   var recommended: Int? {
     options.isEmpty || options[0].id == "tomorrow" ? nil : 0
+  }
+
+  /// Every option the card offers: its own, Dismiss, and Later's choices.
+  var choices: [HomeOption] {
+    options + [dismiss].compactMap(\.self) + (later ?? []).map(\.option)
   }
 
   func validate() throws {
@@ -309,7 +332,18 @@ struct HomeCard: Decodable, Hashable, Sendable {
     try subject.validate()
     try ReadBounds.count(links, 6)
     try links.forEach { try $0.validate() }
-    try dismiss.validate()
+    try dismiss?.validate()
+    try ReadBounds.count(later ?? [], 5)
+    try (later ?? []).forEach { try $0.validate() }
+    try ReadBounds.unique(options.map(\.id) + (later ?? []).map(\.id))
+    try ReadBounds.count(parts ?? [], 12)
+    try (parts ?? []).forEach { try $0.validate() }
+    if let by {
+      try HomePart.login(by)
+    }
+    if let size {
+      guard ["S", "M", "L", "XL"].contains(size) else { throw PairingError.invalidData }
+    }
     if let taskID {
       guard UUID(uuidString: taskID) != nil else { throw PairingError.invalidData }
     }
@@ -334,6 +368,50 @@ struct HomeCard: Decodable, Hashable, Sendable {
     }
     try facts.forEach { try $0.validate() }
     try options.forEach { try $0.validate() }
+  }
+}
+
+/// One way Later sets an item of the waiting queue aside, such as until its next push, or Not interested.
+struct HomeLater: Decodable, Hashable, Sendable {
+  let id: String
+  let label: String
+  /// When it comes back, such as "when new commits are pushed".
+  let hint: String
+  let done: String
+
+  var option: HomeOption {
+    HomeOption(id: id, label: label, done: done, confirm: nil, opens: false)
+  }
+
+  func validate() throws {
+    try option.validate()
+    try ReadBounds.text(hint, 200)
+  }
+}
+
+/// One part of a card's Context: what the Mac's read made of it, a labelled row with its people, someone's words, a commit, or a
+/// failing check.
+struct HomePart: Decodable, Hashable, Sendable {
+  enum Kind: String, Decodable, Sendable { case summary, row, quote, commit, check }
+  let kind: Kind
+  /// A row's label, or a commit's short revision.
+  let label: String?
+  let text: String
+  /// The logins whose faces and names the part shows.
+  let people: [String]
+  /// Where quoted words are, such as "commit.py:212".
+  let place: String?
+
+  func validate() throws {
+    try ReadBounds.text(label ?? "", 200)
+    try ReadBounds.text(text, 1000)
+    try ReadBounds.count(people, 6)
+    try people.forEach { try Self.login($0) }
+    try ReadBounds.text(place ?? "", 300)
+  }
+
+  static func login(_ value: String) throws {
+    guard value.range(of: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$", options: .regularExpression) != nil else { throw PairingError.invalidData }
   }
 }
 

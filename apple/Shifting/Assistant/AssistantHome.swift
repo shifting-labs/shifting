@@ -348,7 +348,7 @@ struct HomeActions {
   /// The words of what a hold chose, for the notice when it can't reach its Mac.
   private static func choice(_ hold: HomeHold) -> String? {
     switch hold.subject {
-    case let .card(card): card.options.first { $0.id == hold.option }?.label ?? (card.dismiss.id == hold.option ? card.dismiss.label : nil)
+    case let .card(card): card.choices.first { $0.id == hold.option }?.label
     case let .pick(pick): pick.primary.id == hold.option ? pick.primary.label : nil
     }
   }

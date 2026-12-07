@@ -21,7 +21,7 @@ struct HomeReadContractTests {
   @Test func theRelaysHomeReadDecodesWithEveryPart() throws {
     let home = try Self.decode(Self.relayHome)
     #expect(home.cards.map(\.kind) == [.approval, .review])
-    #expect(home.cards[0].options.map(\.id) == ["allowOnce"] && home.cards[0].dismiss.id == "dismiss" && home.cards[0].links.first?.kind == .jira)
+    #expect(home.cards[0].options.map(\.id) == ["allowOnce"] && home.cards[0].dismiss?.id == "dismiss" && home.cards[0].links.first?.kind == .jira)
     #expect(home.cards[1].findings.first?.suggestion == "delay = min(delay, 19)" && home.cards[1].reviewID == "review")
     #expect(home.picks.first?.reason == .asked && home.picks.first?.primary.label == "Re-review" && home.picks.first?.less == true)
     #expect(home.yourDay?.verdict == "1 finished." && home.rows.first?.stuck?.action?.id == "stop")
@@ -105,6 +105,44 @@ struct HomeReadContractTests {
     let mac = MacBadge(id: UUID(), name: "Studio Mac", icon: "monitor", colorIndex: 0, online: true, needsUpdate: false, lastContact: .now)
     let cards = home.cards.reversed().map { HomeModel.Card(mac: mac, card: $0, answer: nil, phase: .idle) }
     #expect(cards.sorted(by: Feed.decideOrder).map(\.card.id) == ["decision:d8d2cb88-1636-48bd-8221-e45d0d3fdf9e", "result:review"])
+  }
+
+  /// Each item of the Mac's waiting queue reads as its own kind, with the person its words name, Later's choices and its Context; the
+  /// user's own pull request has no Dismiss.
+  @Test func theWaitingQueueReadsWithItsPeopleLaterAndContext() throws {
+    let cards = try SampleHome.queue(now: .now).map { try JSONDecoder().decode(HomeCard.self, from: JSONSerialization.data(withJSONObject: $0.card)) }
+    try cards.forEach { try $0.validate() }
+    #expect(cards.map(\.kind) == [.reviewRequest, .reviewAgain, .assigned, .changesRequested, .checkFailed, .markReady, .readyToMerge])
+    #expect(cards.map(\.group) == [.people, .people, .people, .work, .work, .work, .work])
+    let request = cards[0]
+    #expect(request.by == "riley" && request.dismiss?.label == "Got it")
+    #expect(request.later?.map(\.id) == ["later:tomorrow", "later:push", "later:checks", "later:time", "less"])
+    #expect(request.choices.map(\.id) == ["review", "dismiss", "later:tomorrow", "later:push", "later:checks", "later:time", "less"])
+    #expect(request.parts?.map(\.kind) == [.summary, .row, .row, .row] && request.parts?[1].people == ["riley"])
+    #expect(cards[1].parts?.map(\.kind) == [.row, .quote, .commit, .commit, .commit] && cards[1].parts?[1].place == "RetryingReader.java:57")
+    #expect(cards[4].dismiss == nil && cards[4].options.map(\.id) == ["rerun", "startTask"])
+    // A Later id the Mac couldn't take, or a person's name that can't be a login, leaves the card out.
+    var json = try #require(SampleHome.queue(now: .now).first).card
+    json["later"] = [["id": "later push", "label": "Next push", "hint": "when new commits are pushed", "done": "Set aside"]]
+    #expect(throws: (any Error).self) { try JSONDecoder().decode(HomeCard.self, from: JSONSerialization.data(withJSONObject: json)).validate() }
+    json = try #require(SampleHome.queue(now: .now).first).card
+    json["by"] = "riley smith"
+    #expect(throws: (any Error).self) { try JSONDecoder().decode(HomeCard.self, from: JSONSerialization.data(withJSONObject: json)).validate() }
+  }
+
+  /// Decide follows the Mac's order: people, the longest waiting first, then the agents' cards, then the user's own work, then news;
+  /// and the soonest deadline comes right behind the first card, so it never waits behind the queue.
+  @Test func decideFollowsTheMacsOrderAndTheSoonestDeadlineComesSecond() {
+    let mac = MacBadge(id: UUID(), name: "Studio Mac", icon: "monitor", colorIndex: 0, online: true, needsUpdate: false, lastContact: .now)
+    let queued = ["mr1", "cf1", "ra1", "rr1"].compactMap { SampleHome.queued($0, now: .now) }
+    let agents = ["fy1", "f1", "ap1"].compactMap { SampleHome.card($0, now: .now) }
+    #expect(queued.count == 4 && agents.count == 3)
+    let cards = (queued + agents).map { HomeModel.Card(mac: mac, card: $0, answer: nil, phase: .idle) }
+    #expect(Feed.deadlineNext(cards.sorted(by: Feed.decideOrder)).map(\.card.id)
+      == ["pick:pr:owner/repo#142", "decision:ap1", "pick:pr:owner/repo#118", "result:f1", "pick:pr:owner/repo#103", "pick:pr:owner/repo#97", "result:fy1"])
+    // A first card with the deadline stays first.
+    let timedFirst = cards.filter { $0.card.id == "decision:ap1" || $0.card.id == "result:f1" }
+    #expect(Feed.deadlineNext(timedFirst.sorted(by: Feed.decideOrder)).map(\.card.id) == ["decision:ap1", "result:f1"])
   }
 
   private static func decode(_ json: String) throws -> ReadAssistantHome {

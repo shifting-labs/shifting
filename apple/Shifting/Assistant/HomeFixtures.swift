@@ -157,17 +157,17 @@
             memory.swipeMoved = true
             try? await Task.sleep(for: .seconds(1))
             memory.swipeMoved = false
-          } else if let mention = SampleHome.card("mn1", now: now) {
+          } else if let mention = SampleHome.card("mn1", now: now), let dismiss = mention.dismiss {
             memory.holds = [HomeHold(key: "\(studio)/\(mention.id)", mac: SampleData.studio, subject: .card(mention), option: "dismiss", control: "dismiss",
-                                     present: HomeHold.present(mention.dismiss), past: mention.dismiss.done, icon: "eye-off", hue: .grey, text: nil, findings: nil,
+                                     present: HomeHold.present(dismiss), past: dismiss.done, icon: "eye-off", hue: .grey, text: nil, findings: nil,
                                      startedAt: .now)]
           }
         }
       case "sw3":
         // Let go past the threshold: the Mention's row counts down with 4 s left, and the next card is the head.
-        if let mention = SampleHome.card("mn1", now: now) {
+        if let mention = SampleHome.card("mn1", now: now), let dismiss = mention.dismiss {
           memory.holds = [HomeHold(key: "\(studio)/\(mention.id)", mac: SampleData.studio, subject: .card(mention), option: "dismiss", control: HomeHold.swipe,
-                                   present: HomeHold.present(mention.dismiss), past: mention.dismiss.done, icon: "eye-off", hue: .grey, text: nil, findings: nil,
+                                   present: HomeHold.present(dismiss), past: dismiss.done, icon: "eye-off", hue: .grey, text: nil, findings: nil,
                                    startedAt: now.addingTimeInterval(-1))]
         }
       case "taskOpen":
@@ -254,6 +254,7 @@
         VStack(alignment: .leading, spacing: 10) {
           switch key {
           case "decide": decide(actions)
+          case "queue": queue(actions)
           case "hold": hold(actions)
           case "sending": sending(actions)
           case "today": today()
@@ -293,6 +294,23 @@
           QueueCard(source: .decision(card), actions: actions, contextOpen: entry.0?.hasPrefix("Context opened") == true,
                     pullOpen: entry.0?.hasPrefix("Pull request · description opened") == true)
         }
+      }
+    }
+
+    /// Each item of the waiting queue as its card draws it: Context opened on the first two, then Later's sheet.
+    static let queueKeys = ["rr1", "ra1", "as1", "cr1", "cf1", "mr1", "mg1"]
+
+    @ViewBuilder private func queue(_ actions: HomeActions) -> some View {
+      ForEach(Array(Self.queueKeys.enumerated()), id: \.offset) { index, key in
+        if let card = SampleHome.queued(key, now: .now) {
+          QueueCard(source: .decision(HomeModel.Card(mac: CatalogData.mac(index + 1), card: card, answer: nil, phase: .idle)), actions: actions,
+                    contextOpen: index < 2)
+        }
+      }
+      caption("Later")
+      if let card = SampleHome.queued("rr1", now: .now) {
+        LaterSheet(card: card) { _ in }.frame(height: 420).background(Slate.background)
+          .overlay { RoundedRectangle(cornerRadius: Slate.cardRadius).strokeBorder(Slate.border, lineWidth: 1) }
       }
     }
 

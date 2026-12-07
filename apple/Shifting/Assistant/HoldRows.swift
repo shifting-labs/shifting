@@ -257,7 +257,7 @@ struct FoldedRow: View {
   private func chosen(_ action: HomeHold) -> String? {
     switch action.subject {
     case let .card(card):
-      (card.options + [card.dismiss] + (memory.kept[action.key]?.card.options ?? [])).first { $0.id == action.option }?.label
+      (card.choices + (memory.kept[action.key]?.card.options ?? [])).first { $0.id == action.option }?.label
     case let .pick(pick):
       switch action.option {
       case pick.primary.id: pick.primary.label

@@ -523,7 +523,8 @@ extension Feed {
       cards.append(item)
     }
     cards.sort(by: Self.decideOrder)
-    cards = onePerItem(cards, key: { Self.sharedKey($0.card.subject, taskID: $0.card.taskID, id: $0.card.id) }, mac: \.mac, busy: { $0.phase != .idle }, readAt: readAt)
+    cards = Self.deadlineNext(onePerItem(cards, key: { Self.sharedKey($0.card.subject, taskID: $0.card.taskID, id: $0.card.id) }, mac: \.mac,
+                                         busy: { $0.phase != .idle }, readAt: readAt))
     let listed = reads.flatMap { mac, home in
       home.picks.compactMap { pick -> HomeModel.Item<HomePick>? in
         let answer = store.isPreview ? nil : latestAnswer(mac: mac, card: pick.id)
@@ -581,14 +582,33 @@ extension Feed {
   }
 
   /// Where a card waits in Decide: 0 the timed asks, 1 other people's asks, 2 results to decide, 3 next steps, 4 news.
+  /// As the Mac's Decide orders it: people waiting on the user, then the agents' cards, then the user's own work, then news.
   nonisolated static func group(_ card: HomeCard) -> Int {
-    switch card.kind {
-    case .question, .approval: card.deadline == nil ? 1 : 0
-    case .mention, .reply: 1
-    case .failed, .stuck, .review, .outdated, .draft: 2
-    case .delivered: 3
-    case .fyi: 4
+    if card.kind == .fyi {
+      return 9
     }
+    switch card.group {
+    case .people: return 0
+    case .work: return 8
+    case nil: break
+    }
+    return switch card.kind {
+    case .question, .approval: card.deadline == nil ? 2 : 1
+    case .mention, .reply: 2
+    case .failed, .stuck, .review, .outdated, .draft: 3
+    case .delivered: 4
+    default: 7
+    }
+  }
+
+  /// The card with the soonest deadline right behind the first, as the Mac's Decide puts it, so a decision that runs out never waits
+  /// behind the whole queue.
+  nonisolated static func deadlineNext(_ cards: [HomeModel.Card]) -> [HomeModel.Card] {
+    let timed = cards.indices.dropFirst().compactMap { index in cards[index].card.deadline.map { (index, $0) } }
+    guard let soonest = timed.min(by: { $0.1 < $1.1 })?.0, soonest > 1 else { return cards }
+    var moved = cards
+    moved.insert(moved.remove(at: soonest), at: 1)
+    return moved
   }
 
   /// By group; timed asks with the least time left first, the rest oldest first.

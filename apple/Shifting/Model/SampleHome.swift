@@ -104,19 +104,78 @@ enum SampleHome {
   // MARK: Cards
 
   private static func card(_ id: String, _ kind: String, subject: JSON, links: [JSON] = [], task: Int? = nil, deadline: TimeInterval? = nil, wait: TimeInterval? = nil,
-                           verdict: String, command: String? = nil, facts: [(String, String, String, Bool)] = [], options: [JSON] = [], dismiss: JSON = dismiss,
+                           verdict: String, command: String? = nil, facts: [(String, String, String, Bool)] = [], options: [JSON] = [], dismiss: Any = dismiss,
                            context: [String] = [], asked: String? = nil, draft: String? = nil, findings: [JSON] = [],
-                           pull: (commits: Int?, files: Int?, additions: Int, deletions: Int)? = nil, now: Date) -> JSON
+                           pull: (commits: Int?, files: Int?, additions: Int, deletions: Int)? = nil, group: String? = nil, size: String? = nil, by: String? = nil, later: [JSON] = [],
+                           parts: [JSON] = [], now: Date) -> JSON
   {
-    let size: Any = pull.map { ["commits": $0.commits.map { $0 as Any } ?? NSNull(), "files": $0.files.map { $0 as Any } ?? NSNull(), "additions": $0.additions,
-                                "deletions": $0.deletions] as JSON } ?? NSNull()
+    let counts: Any = pull.map { ["commits": $0.commits.map { $0 as Any } ?? NSNull(), "files": $0.files.map { $0 as Any } ?? NSNull(), "additions": $0.additions,
+                                  "deletions": $0.deletions] as JSON } ?? NSNull()
     return
       ["id": id, "kind": kind, "subject": subject, "links": links, "taskID": task.map { SampleData.id($0) } ?? NSNull(),
        "deadline": deadline.map { SampleData.ms(now.addingTimeInterval($0)) } ?? NSNull(),
        "since": (deadline.map { now.addingTimeInterval($0 - 900) } ?? wait.map { now.addingTimeInterval(-$0) }).map(SampleData.ms) ?? NSNull(),
        "verdict": verdict, "command": command ?? NSNull(), "facts": facts.map { ["icon": $0.0, "text": $0.1, "tone": $0.2, "mono": $0.3] }, "options": options,
        "dismiss": dismiss, "context": context, "asked": asked ?? NSNull(), "draft": draft ?? NSNull(), "reviewID": findings.isEmpty ? NSNull() : "review-612" as Any,
-       "findings": findings, "thread": NSNull(), "pull": size]
+       "findings": findings, "thread": NSNull(), "pull": counts, "group": group ?? NSNull(), "size": size ?? NSNull(), "by": by ?? NSNull(), "later": later, "parts": parts]
+  }
+
+  private static func later(_ id: String, _ label: String, _ hint: String, _ done: String) -> JSON {
+    ["id": id, "label": label, "hint": hint, "done": done]
+  }
+
+  private static func part(_ kind: String, _ label: String?, _ text: String, people: [String] = [], place: String? = nil) -> JSON {
+    ["kind": kind, "label": label ?? NSNull(), "text": text, "people": people, "place": place ?? NSNull()]
+  }
+
+  /// Items of the Mac's waiting queue, one of each kind the design draws, in its Decide order: people, then the user's own work.
+  static func queue(now: Date) -> [(key: String, card: [String: Any])] {
+    let tomorrow = later("later:tomorrow", "Tomorrow", "next morning", "Set aside until tomorrow")
+    let push = later("later:push", "Next push", "when new commits are pushed", "Set aside until the next push")
+    let less = later("less", "Not interested", "out for a year", "Not interested")
+    let after = later("later:time", "After 15:30", "this event ends", "Set aside until 15:30")
+    let rr1 = card("pick:pr:owner/repo#142", "reviewRequest", subject: pull("owner/repo#142", "Cache table statistics across queries so repeated scans skip the metastore",
+                                                                            author: "riley"),
+                   wait: 7 * day, verdict: "riley asked for your review 7 days ago", options: [option("review", "Start review", "Review started")], dismiss: gotIt,
+                   pull: (4, 12, 310, 42), group: "people", size: "M", by: "riley",
+                   later: [tomorrow, push, later("later:checks", "Checks pass", "running now", "Set aside until checks pass"), after, less],
+                   parts: [part("summary", nil, "Adds a cache of table statistics that lives for one query session. It is off by default; entries expire after 5 minutes or on a new snapshot."),
+                           part("row", "Asked by", "", people: ["riley"]), part("row", "Approved by", "", people: ["sam"]), part("row", "Checks", "Running")], now: now)
+    let ra1 = card("pick:pr:owner/repo#118", "reviewAgain", subject: pull("owner/repo#118", "Retry storage reads with jittered backoff", author: "jordan"), wait: 2 * day,
+                   verdict: "jordan pushed 3 commits since your review", facts: [("git-commit-horizontal", "3 new commits", "neutral", false)],
+                   options: [option("review", "Re-review", "Re-review started")], dismiss: gotIt, pull: (9, 4, 86, 12), group: "people", size: "S", by: "jordan", later: [tomorrow, push, less],
+                   parts: [part("row", "Asked by", "", people: ["jordan"]), part("quote", nil, "Done: the backoff is capped at 30 s now.", people: ["jordan"], place: "RetryingReader.java:57"),
+                           part("commit", "a1b2c3d", "Retry only on transient errors"), part("commit", "9f8e7d6", "Cap the backoff at 30 s"),
+                           part("commit", "4c5d6e7", "Test the jitter range")], now: now)
+    let as1 = card("pick:issue:owner/repo#70", "assigned", subject: issue("owner/repo#70", "Manifest reads time out on large tables", author: "morgan"), wait: 3 * day,
+                   verdict: "morgan assigned it to you", options: [option("startTask", "Start a task", "Task started")], dismiss: gotIt, group: "people", by: "morgan",
+                   later: [tomorrow, less], parts: [part("summary", nil, "Reads of tables with over 30k manifests time out after 60 s on the coordinator.")], now: now)
+    let cr1 = card("pick:pr:owner/repo#94", "changesRequested", subject: pull("owner/repo#94", "Split the commit log by table", author: "alex"), wait: day,
+                   verdict: "riley asked for 2 changes", options: [option("startTask", "Fix it", "Fix started"), option("open", "Reply", "Opened", opens: true)], dismiss: gotIt,
+                   pull: (5, 7, 190, 64), group: "work", size: "M", by: "riley", later: [tomorrow, push, less],
+                   parts: [part("quote", nil, "Split this by table before writing, or one slow table blocks the rest.", people: ["riley"], place: "CommitLog.java:140"),
+                           part("row", "Changes asked by", "", people: ["riley"])], now: now)
+    let cf1 = card("pick:pr:owner/repo#97", "checkFailed", subject: pull("owner/repo#97", "Add snapshot_id to the manifests table", author: "alex"), wait: 5 * hour,
+                   verdict: "2 checks failed after your last push",
+                   facts: [("circle-x", "integration-tests (ubuntu-latest, java 25)", "risk", true), ("circle-x", "lint", "risk", true)],
+                   options: [option("rerun", "Rerun checks", "Rerunning checks"), option("startTask", "Fix it", "Fix started")], dismiss: NSNull(), pull: (6, 9, 214, 37),
+                   group: "work", size: "M", later: [tomorrow, push, later("later:checks", "Checks pass", "failing now", "Set aside until checks pass"), less],
+                   parts: [part("check", nil, "integration-tests (ubuntu-latest, java 25)"), part("check", nil, "lint"), part("row", "Checks", "Failing")], now: now)
+    let mr1 = card("pick:pr:owner/repo#103", "markReady", subject: pull("owner/repo#103", "Speed up manifest reads on large tables", author: "alex", state: "draft"),
+                   wait: 2 * day, verdict: "Checks pass and nobody has been asked to review yet", facts: [("circle-check", "checks pass", "ok", false)],
+                   options: [option("markReady", "Mark ready", "Marked ready")], dismiss: NSNull(), pull: (6, 8, 402, 95), group: "work", size: "L", later: [tomorrow, push, less],
+                   parts: [part("row", "Checks", "Pass")], now: now)
+    let mg1 = card("pick:pr:owner/repo#88", "readyToMerge", subject: pull("owner/repo#88", "Document the S3-compatible storage setup", author: "alex"), wait: day,
+                   verdict: "sam approved it and every check passes", facts: [("circle-check", "checks pass", "ok", false)],
+                   options: [option("merge", "Merge", "Merged", opens: true)], dismiss: NSNull(), pull: (2, 3, 58, 4), group: "work", size: "S", by: "sam", later: [tomorrow, push, less],
+                   parts: [part("row", "Approved by", "", people: ["sam"]), part("row", "Checks", "Pass")], now: now)
+    return [("rr1", rr1), ("ra1", ra1), ("as1", as1), ("cr1", cr1), ("cf1", cf1), ("mr1", mr1), ("mg1", mg1)]
+  }
+
+  /// One queued item's card, decoded as the phone reads it.
+  static func queued(_ key: String, now: Date) -> HomeCard? {
+    guard let json = queue(now: now).first(where: { $0.key == key })?.card, let data = try? JSONSerialization.data(withJSONObject: json) else { return nil }
+    return try? JSONDecoder().decode(HomeCard.self, from: data)
   }
 
   private static func finding(_ id: String, _ severity: String, _ place: String, _ title: String, _ body: String, suggestion: String? = nil,

@@ -28,6 +28,14 @@ extension HomeCard.Kind {
     case .draft: String(localized: "Draft ready")
     case .delivered: String(localized: "Delivered")
     case .fyi: String(localized: "FYI")
+    case .reviewRequest: String(localized: "Review request")
+    case .reviewAgain: String(localized: "Review again")
+    case .changesRequested: String(localized: "Changes requested")
+    case .checkFailed: String(localized: "Check failed")
+    case .markReady: String(localized: "Draft ready")
+    case .readyToMerge: String(localized: "Ready to merge")
+    case .yourPull: String(localized: "Your pull request")
+    case .assigned: String(localized: "Assigned to you")
     }
   }
 
@@ -44,25 +52,33 @@ extension HomeCard.Kind {
     case .draft: "git-pull-request-draft"
     case .delivered: "package-check"
     case .fyi: "info"
+    case .reviewRequest: "eye"
+    case .reviewAgain: "refresh-cw"
+    case .changesRequested: "file-diff"
+    case .checkFailed: "circle-x"
+    case .markReady: "git-pull-request-draft"
+    case .readyToMerge: "git-merge"
+    case .yourPull: "git-pull-request"
+    case .assigned: "circle-dot"
     }
   }
 
   var hue: Hue {
     switch self {
-    case .question, .mention, .reply, .review: .blue
+    case .question, .mention, .reply, .review, .reviewRequest, .reviewAgain, .assigned: .blue
     case .approval: .accent
-    case .failed: .red
-    case .stuck, .outdated: .amber
-    case .draft, .delivered: .green
+    case .failed, .checkFailed: .red
+    case .stuck, .outdated, .changesRequested: .amber
+    case .draft, .delivered, .markReady, .readyToMerge, .yourPull: .green
     case .fyi: .grey
     }
   }
 
-  /// Its icon on home: neutral, unless something failed, is stuck or is out of date.
+  /// Its icon on home: neutral, unless something failed, is stuck, is out of date or has changes asked of it.
   var tint: Color {
     switch self {
-    case .failed: Slate.destructive
-    case .stuck, .outdated: Slate.warningText
+    case .failed, .checkFailed: Slate.destructive
+    case .stuck, .outdated, .changesRequested: Slate.warningText
     default: Slate.foreground
     }
   }

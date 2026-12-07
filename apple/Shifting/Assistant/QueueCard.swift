@@ -35,6 +35,8 @@ struct QueueCard: View {
   @State private var pullOpen = false
   /// The pull request's whole description is open in its sheet.
   @State private var pullSheet = false
+  /// Later's choices are open in their sheet.
+  @State private var laterOpen = false
   @State private var commandOpen = false
   @State private var confirming: String?
   @State private var lit = false
@@ -173,13 +175,16 @@ struct QueueCard: View {
       if let card, !card.findings.isEmpty {
         FindingsList(card: card, key: key, mac: mac, actions: actions)
       }
-      if let card, pull(card) != nil || !card.context.isEmpty || card.asked != nil {
+      if issue || card.map({ pull($0) != nil || ContextRow.shows($0) }) == true {
         // Two 44-point rows, one under the other.
         VStack(alignment: .leading, spacing: 0) {
-          if let pull = pull(card) {
+          if let card, let pull = pull(card) {
             PullFacts(subject: card.subject, pull: pull, mac: mac, open: $pullOpen) { pullSheet = true }
           }
-          if !card.context.isEmpty || card.asked != nil {
+          if issue {
+            IssueFacts(subject: subject, mac: mac, open: $pullOpen) { actions.open(subject, mac: mac) }
+          }
+          if let card, ContextRow.shows(card) {
             ContextRow(card: card, open: $contextOpen) { task in actions.openTask(task, mac: mac) }
           }
         }
@@ -191,7 +196,7 @@ struct QueueCard: View {
         }
         .dimmed(holding != nil)
       }
-      if let card, card.options.count > 1, memory.asking?.key != key {
+      if let card, card.options.count > 1, memory.asking?.key != key, !queued {
         options(card)
       }
       VStack(alignment: .leading, spacing: 0) {
@@ -208,6 +213,14 @@ struct QueueCard: View {
         PullDescriptionSheet(card: card, pull: pull, mac: mac) { actions.open(card.subject, mac: mac) } choose: { tap($0, control: "o\($0.id)") }
       }
     }
+    .sheet(isPresented: $laterOpen) {
+      if let card {
+        LaterSheet(card: card) { option in
+          laterOpen = false
+          start(option, control: "blater")
+        }
+      }
+    }
     .task(id: memory.highlighted == key) {
       guard memory.highlighted == key else { return }
       lit = true
@@ -216,6 +229,11 @@ struct QueueCard: View {
       withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { lit = false }
       memory.highlighted = nil
     }
+  }
+
+  /// An issue the iPhone can read itself, whose Description opens under its own row.
+  private var issue: Bool {
+    subject.kind == .issue && subject.workspaceID != nil && subject.number != nil
   }
 
   /// The pull request's size, on a card about one.
@@ -244,7 +262,7 @@ struct QueueCard: View {
       }
       .fixedSize()
       SubjectKey(subject: subject) { actions.open(subject, mac: mac) }
-      if let size = pick?.size {
+      if let size = pick?.size ?? card?.size {
         SlateBadge(text: size, kind: .secondary).fixedSize().accessibilityLabel(String(localized: "Size \(size)"))
       }
       if let card, card.kind.timed, let deadline = card.deadline {
@@ -279,9 +297,15 @@ struct QueueCard: View {
     }
     let verdict = card?.verdict ?? pick?.why ?? ""
     if !verdict.isEmpty {
-      Text(verdict).slateText(.muted).foregroundStyle(title == nil ? Slate.foreground : Slate.mutedForeground)
-        .lineLimit(pick != nil ? 1 : typeSize.isAccessibilitySize ? 4 : 2)
-        .frame(maxWidth: .infinity, alignment: .leading)
+      // The person the words start with shows their face before their name.
+      HStack(alignment: .firstTextBaseline, spacing: 4) {
+        if let by = card?.by, verdict.lowercased().hasPrefix(by.lowercased()) {
+          Avatar(repository: subject.repository, login: by, size: 16).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+        }
+        Text(verdict).slateText(.muted).foregroundStyle(title == nil ? Slate.foreground : Slate.mutedForeground)
+          .lineLimit(pick != nil ? 1 : typeSize.isAccessibilitySize ? 4 : 2)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
     }
   }
 
@@ -364,20 +388,28 @@ struct QueueCard: View {
     }
   }
 
-  /// Question and Approval need an answer, so they have no ✕.
+  /// Question and Approval need an answer, so they have no ✕, nor does the user's own pull request, which only Later sets aside.
   private var dismissable: Bool {
-    card.map { !$0.kind.timed } ?? false
+    card.map { !$0.kind.timed && $0.dismiss != nil } ?? false
   }
 
-  /// What a swipe does: what the ✕ does, or a pick's Tomorrow; never a card's own answer, post, merge or start. `go` takes whether a
-  /// swipe ends with it, as VoiceOver's action doesn't, and returns whether its hold started.
+  /// An item of the Mac's waiting queue: a person's ask, the user's own pull request, or what was assigned to them.
+  private var queued: Bool {
+    card?.group != nil
+  }
+
+  /// What a swipe does: what the ✕ does, or Tomorrow on a pick or a queued item with no ✕; never a card's own answer, post, merge or
+  /// start. `go` takes whether a swipe ends with it, as VoiceOver's action doesn't, and returns whether its hold started.
   private var swipeAction: (label: String, icon: String, go: (Bool) -> Bool)? {
     if pick != nil {
       let tomorrow = HomeOption(id: "tomorrow", label: String(localized: "Tomorrow"), done: String(localized: "Tomorrow"), confirm: nil, opens: false)
       return (tomorrow.label, "sunrise", { start(tomorrow, control: HomeHold.swipe, present: String(localized: "Setting aside"), endsSwipe: $0) })
     }
-    guard dismissable, let card else { return nil }
-    return (card.dismiss.label, HomeHold.look(card.dismiss).icon, { start(card.dismiss, control: HomeHold.swipe, endsSwipe: $0) })
+    if !dismissable, let tomorrow = card?.later?.first(where: { $0.id == "later:tomorrow" })?.option {
+      return (tomorrow.label, "sunrise", { start(tomorrow, control: HomeHold.swipe, endsSwipe: $0) })
+    }
+    guard dismissable, let dismiss = card?.dismiss else { return nil }
+    return (dismiss.label, HomeHold.look(dismiss).icon, { start(dismiss, control: HomeHold.swipe, endsSwipe: $0) })
   }
 
   /// Either way, from 6 points in from the card's edge; never while the composer is in a card or while this card's action counts
@@ -446,13 +478,13 @@ struct QueueCard: View {
 
   /// Dismiss, Got it or Mark read as an X beside the Ask pill; while it holds, Undo and the count.
   @ViewBuilder private var dismissButton: some View {
-    if dismissable, let card {
+    if dismissable, let dismiss = card?.dismiss {
       let held = holding?.control == "dismiss"
       Button {
         if held {
           actions.undo(key)
         } else if holding == nil {
-          start(card.dismiss, control: "dismiss")
+          start(dismiss, control: "dismiss")
         }
       } label: {
         if held, let hold = holding {
@@ -467,7 +499,7 @@ struct QueueCard: View {
       .buttonStyle(SlateButtonStyle(kind: .ghost, icon: true))
       .padding(.trailing, held ? 0 : -12)
       .opacity(holding != nil && !held ? 0.4 : 1)
-      .accessibilityLabel(held ? String(localized: "Undo \(card.dismiss.label)") : card.dismiss.label)
+      .accessibilityLabel(held ? String(localized: "Undo \(dismiss.label)") : dismiss.label)
     }
   }
 
@@ -509,6 +541,23 @@ struct QueueCard: View {
     }
     guard let card else { return [] }
     var buttons: [FooterButton.Model] = []
+    // An item of the waiting queue: Later, then its other steps, then its own step filled, last.
+    if queued {
+      if !(card.later ?? []).isEmpty {
+        buttons.append(FooterButton.Model(control: "blater", label: String(localized: "Later"), icon: "alarm-clock", aria: String(localized: "Later"),
+                                          kind: .secondary) { laterOpen = true })
+      }
+      for option in card.options.dropFirst() {
+        buttons.append(FooterButton.Model(control: "o\(option.id)", label: option.label, icon: option.id == "startTask" ? "wrench" : nil, aria: option.label,
+                                          kind: .secondary) { tap(option, control: "o\(option.id)") })
+      }
+      if let step = card.options.first {
+        buttons.append(FooterButton.Model(control: "o\(step.id)", label: step.label, icon: nil, aria: step.label, kind: .primary) {
+          tap(step, control: "o\(step.id)")
+        })
+      }
+      return buttons
+    }
     if let post = card.options.first(where: { $0.id == "postFindings" }) {
       let count = memory.reviewCount(key: key, card: card)
       for option in card.options where option.id != "postFindings" {
@@ -549,7 +598,8 @@ struct QueueCard: View {
 
   /// The quiet row's link: the review, the task's conversation, or the pull request.
   private var quietLink: (String, () -> Void)? {
-    guard let card else { return nil }
+    // An item of the waiting queue opens from its key on line 1, as the design draws it.
+    guard let card, !queued else { return nil }
     if card.kind == .review {
       return (String(localized: "Open review"), { actions.open(card.subject, mac: mac) })
     }
@@ -582,11 +632,11 @@ extension HomeHold {
     case "deny": String(localized: "Denying")
     case "dismiss": option.label == String(localized: "Mark read") ? String(localized: "Marking read")
       : option.label == String(localized: "Got it") ? String(localized: "Clearing") : String(localized: "Dismissing")
-    case "tomorrow": String(localized: "Setting aside")
+    case "tomorrow", "less": String(localized: "Setting aside")
     case "restart": String(localized: "Restarting")
     case "stop": String(localized: "Stopping")
     case "merge": String(localized: "Merging")
-    default: String(localized: "Sending: \(option.label)")
+    default: option.id.hasPrefix("later:") ? String(localized: "Setting aside") : String(localized: "Sending: \(option.label)")
     }
   }
 
@@ -612,7 +662,10 @@ extension HomeHold {
 
   /// The folded line's tile: Got it and Mark read take a check, Dismiss an eye.
   static func look(_ option: HomeOption) -> (icon: String, hue: Hue) {
-    option.id == "dismiss" && option.label != String(localized: "Dismiss") ? ("check", .grey) : look(option.id)
+    if option.id == "less", option.label == String(localized: "Not interested") {
+      return ("circle-minus", .grey)
+    }
+    return option.id == "dismiss" && option.label != String(localized: "Dismiss") ? ("check", .grey) : look(option.id)
   }
 
   /// The folded line's tile.
@@ -629,7 +682,7 @@ extension HomeHold {
     case "postFindings": ("message-square", .green)
     case "markReady": ("check", .green)
     case "review", "rereview", "start", "startTask", "fixChecks", "fixFindings": ("play", .blue)
-    default: option.hasPrefix("requestReview:") ? ("user-check", .green) : ("check", .green)
+    default: option.hasPrefix("later:") ? ("alarm-clock", .grey) : option.hasPrefix("requestReview:") ? ("user-check", .green) : ("check", .green)
     }
   }
 }
@@ -745,13 +798,32 @@ struct ContextRow: View {
   @Binding var open: Bool
   let conversation: (String) -> Void
 
+  /// Whether the card has anything for its Context to open to.
+  static func shows(_ card: HomeCard) -> Bool {
+    !card.context.isEmpty || card.asked != nil || !(card.parts ?? []).isEmpty
+  }
+
+  /// What the folded row shows of it: the first line, or the first part's words.
+  private var preview: String {
+    card.context.first ?? card.asked ?? (card.parts ?? []).first.map { part in
+      switch part.kind {
+      case .quote: part.people.first.map { "\($0): \(part.text)" } ?? part.text
+      // "Approved by sam", or "Checks: Pass".
+      case .row: part.people.isEmpty ? [part.label, part.text].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ": ")
+        : ([part.label].compactMap(\.self) + part.people).joined(separator: " ")
+      case .commit: "\(part.label ?? "") \(part.text)"
+      case .summary, .check: part.text
+      }
+    } ?? ""
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Button { withAnimation(.easeOut(duration: 0.16)) { open.toggle() } } label: {
         HStack(spacing: 8) {
           DesignIcon("chevron-right", size: 16).foregroundStyle(Slate.mutedForeground).rotationEffect(.degrees(open ? 90 : 0))
           Text("Context").font(SlateText.ui.font).fixedSize()
-          Text(open ? "" : card.context.first ?? card.asked ?? "").foregroundStyle(Slate.mutedForeground).lineLimit(1).truncationMode(.tail)
+          Text(open ? "" : preview).foregroundStyle(Slate.mutedForeground).lineLimit(1).truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
           Text(open ? String(localized: "Hide") : String(localized: "Read")).font(SlateText.ui.font).fixedSize()
         }
@@ -765,6 +837,9 @@ struct ContextRow: View {
           // Every line it needs, whatever height it's offered: Context says what the work is, so it is never cut.
           ForEach(Array(card.context.enumerated()), id: \.offset) { _, line in
             Text(line).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+          }
+          ForEach(Array((card.parts ?? []).enumerated()), id: \.offset) { _, part in
+            ContextPart(part: part, repository: card.subject.repository)
           }
           if let asked = card.asked {
             HStack(alignment: .firstTextBaseline, spacing: 12) {

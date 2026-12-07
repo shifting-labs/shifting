@@ -172,7 +172,9 @@ struct AssistantCard: View {
       .slateCaption()
       .layoutPriority(-1)
       Spacer(minLength: 0)
-      QuietButton(label: card.dismiss.label) { answer(card.dismiss.id) }.padding(.trailing, -16)
+      if let dismiss = card.dismiss {
+        QuietButton(label: dismiss.label) { answer(dismiss.id) }.padding(.trailing, -16)
+      }
     }
     .padding(.vertical, -8)
   }
@@ -216,14 +218,14 @@ struct AssistantCard: View {
     // Words dictated here would still be sent, as a second answer.
     talk.end(ownWordsTarget)
     contextOpen = false
-    let option = card.options.first { $0.id == id } ?? (id == card.dismiss.id ? card.dismiss : nil)
+    let option = card.choices.first { $0.id == id }
     actions.answer(item, option: id, label: option?.label ?? text ?? id, text: text)
   }
 
   // MARK: Receipts
 
   private func receipt(_ phase: CardPhase) -> some View {
-    let option = card.options.first { $0.id == phase.option } ?? (phase.option == card.dismiss.id ? card.dismiss : nil)
+    let option = card.choices.first { $0.id == phase.option }
     let done = option?.done ?? String(localized: "Answered")
     let short = "\(card.kind.label) · \(card.subject.ref)"
     let mac = item.mac.name
@@ -246,8 +248,8 @@ struct AssistantCard: View {
     return ReceiptRow(icon: "circle-alert", hue: .red, text: failedText(phase), sub: sub, action: remedy == .dismiss ? String(localized: "Dismiss") : String(localized: "Retry")) {
       switch remedy {
       case .dismiss: Task { await actions.dismissFailure(key: item.id, mac: item.mac, item: card.id) }
-      case .resend: actions.resend(key: item.id, mac: item.mac, item: card.id, option: phase.option ?? card.dismiss.id)
-      case .retry: answer(phase.option ?? card.dismiss.id, text: item.answer.flatMap(\.homeText))
+      case .resend: actions.resend(key: item.id, mac: item.mac, item: card.id, option: phase.option ?? card.dismiss?.id ?? "")
+      case .retry: answer(phase.option ?? card.dismiss?.id ?? "", text: item.answer.flatMap(\.homeText))
       }
     }
   }
