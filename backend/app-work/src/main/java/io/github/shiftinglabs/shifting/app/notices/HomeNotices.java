@@ -15,6 +15,8 @@ package io.github.shiftinglabs.shifting.app.notices;
 
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -44,6 +46,7 @@ import static java.util.Objects.requireNonNull;
 public class HomeNotices
 {
     static final String CLEARED = "home.cleared:";
+    static final String EARLIER_PHONE_CLEARED = "companion.home.hidden:";
     // Clearing a quiet notice must not hide a later serious one with the same id.
     static final String PASSIVE = "passive:";
     private static final Duration RECENT = Duration.ofHours(24);
@@ -64,6 +67,16 @@ public class HomeNotices
         this.notices = requireNonNull(notices, "notices is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.clock = requireNonNull(clock, "clock is null");
+    }
+
+    /** 0.5.8 kept the cards a phone cleared under keys of their own; they become Home's marks, with their time, so they stay cleared. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void keepEarlierPhoneClears()
+    {
+        for (String key : settings.keys(EARLIER_PHONE_CLEARED)) {
+            settings.get(key).ifPresent(value -> settings.put(CLEARED + key.substring(EARLIER_PHONE_CLEARED.length()), value.lines().findFirst().orElse("0")));
+            settings.delete(key);
+        }
     }
 
     public List<AppNotice> listed()

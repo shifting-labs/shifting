@@ -62,6 +62,25 @@ class TestHomeNotices
     }
 
     @Test
+    void cardsA058PhoneClearedStayClearedUntilTheirWeekEnds()
+    {
+        AppNoticeService notices = mock(AppNoticeService.class);
+        InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
+        HomeNotices home = new HomeNotices(notices, settings, Clock.fixed(NOW, ZoneOffset.UTC));
+        when(notices.alerts()).thenReturn(ImmutableList.of());
+        // What 0.5.8 saved: the time the phone cleared the card, then the lines it remembered about it.
+        settings.put("companion.home.hidden:result:task-1", NOW.minus(Duration.ofDays(2)).toEpochMilli() + "\nSummary");
+        settings.put("companion.home.hidden:notice:question:2", Long.toString(NOW.minus(Duration.ofDays(9)).toEpochMilli()));
+
+        home.keepEarlierPhoneClears();
+
+        assertThat(home.cleared()).containsExactlyInAnyOrder("result:task-1", "notice:question:2");
+        assertThat(settings.keys("companion.home.hidden:")).isEmpty();
+        home.clear("needs:owner/repo#41", Optional.empty());
+        assertThat(home.cleared()).containsExactlyInAnyOrder("result:task-1", "needs:owner/repo#41");
+    }
+
+    @Test
     void aTaskKeepsWhatWaitsOnTheUserUntilSomethingNewerDoesNot()
     {
         AppNotice approval = notice("approval:1", AppNotice.Kind.APPROVAL, "task-1", NOW.minusSeconds(300), AssistantReport.Delivery.INTERRUPT);
