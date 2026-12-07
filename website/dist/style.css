@@ -2,19 +2,21 @@
 @import url("https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&display=swap");
 :root {
   color-scheme: dark;
-  --paper: #000000;
-  --soft: #181818;
-  --raised: #1f1f1f;
-  --panel: #272727;
-  --line: #272727;
-  --line-strong: #313131;
-  --ink: #ffffff;
-  --muted: #9b9b9b;
-  /* The logo's violet, held under 80% saturation so it sits with the neutrals. */
-  --accent: #8652e0;
-  --accent-hover: #7438dc;
-  --accent-text: #c5a8f0;
-  --shadow: 0 24px 64px #000000b3;
+  /* Dark surfaces tinted toward the accent's hue, so the page and its panels read as one. */
+  --paper: oklch(0.155 0.03 277);
+  --soft: oklch(0.18 0.035 277);
+  --raised: oklch(0.2 0.04 277);
+  --panel: oklch(0.23 0.04 277);
+  --line: oklch(1 0 0 / 12%);
+  --line-strong: oklch(1 0 0 / 18%);
+  --ink: oklch(0.97 0 0);
+  --muted: oklch(0.72 0.02 277);
+  /* One blue accent: filled for the call to action, lighter for links, labels and focus. */
+  --accent: oklch(0.56 0.21 277);
+  --accent-hover: oklch(0.5 0.21 277);
+  --accent-text: oklch(0.78 0.12 277);
+  --glow: oklch(0.6 0.21 277 / 28%);
+  --shadow: 0 24px 64px oklch(0 0 0 / 70%);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -90,7 +92,7 @@ p {
   padding: 8px 8px 8px 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #181818b8;
+  background: oklch(0.18 0.035 277 / 72%);
   backdrop-filter: blur(12px);
 }
 .brand {
@@ -191,6 +193,7 @@ p {
 .primary {
   background: var(--accent);
   color: var(--ink);
+  box-shadow: 0 8px 24px -8px var(--glow);
 }
 .primary:hover {
   background: var(--accent-hover);
@@ -264,6 +267,8 @@ p {
   border-inline: 1px solid var(--line);
 }
 .hero {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: 1.6fr 1fr;
   align-items: end;
@@ -278,11 +283,23 @@ p {
   font-weight: 500;
   letter-spacing: -0.04em;
 }
-/* Hero headings carry the page's only gradient: left to right, text only. */
+/* The accent's glow sits behind the hero's right side. */
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -40px;
+  right: 0;
+  width: 70%;
+  height: 520px;
+  background: radial-gradient(closest-side, var(--glow), transparent);
+  pointer-events: none;
+}
+/* Hero headings carry a gradient on their text: left to right. */
 .hero h1,
 .design-hero h1 {
   width: fit-content;
-  background: linear-gradient(90deg, #ffffff, #9b9b9b);
+  background: linear-gradient(90deg, var(--ink), var(--muted));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -962,7 +979,8 @@ p {
     --line-strong: #d4d4d8;
     --ink: #000000;
     --muted: #52525b;
-    --accent-text: #6d3fc0;
+    --accent-text: oklch(0.45 0.18 277);
+    --glow: transparent;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

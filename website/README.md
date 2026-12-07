@@ -22,9 +22,11 @@ a sentence or less. Framed bands separate the sections, and screenshots sit on
 flat gray panels. Put feature details in the guides, not on the landing page.
 Every page's header links the paper.
 
-Keep the visual system closed. Backgrounds are flat and come from the dark
-values at the top of `style.css`; hero headings carry the only gradient, on
-their text. The logo's violet is the one accent. Font sizes use the Tailwind
+Keep the visual system closed. The dark values at the top of `style.css` are
+tinted toward one blue accent, filled for the call to action and lighter for
+links, labels and focus. The primary button
+and the landing hero carry the accent's soft glow, and hero headings a gradient
+on their text. The logo keeps its own violet. Font sizes use the Tailwind
 type scale with its paired line heights, and spacing uses 0, 2, 4, 8, 12, 16,
 24, 32, 40, 48, 64, 80, or 96 pixels. Motion uses the shared `--ease` curve,
 300 ms for color and 700 ms for the one-time section rise in `reveal.js`,
