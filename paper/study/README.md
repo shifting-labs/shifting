@@ -5,6 +5,7 @@ app and never ship in it.
 
 - `app_finishes.py`: reads the finishes of the app's agent tasks from its database, as finish records.
 - `replay.py`: replays the app's read of a finished agent turn, and each policy's decision on it.
+- `label_kit.py`: makes the labelers' pages, and the page on which they settle their differences.
 
 Their output holds the developer's own task history. Write it under `data/`, which Git ignores.
 
@@ -72,3 +73,18 @@ policy's decision (`ANNOUNCE`, `INTERRUPT` or `PASSIVE`):
   app read through another agent is replayed through Claude Code too.
 
 Replaying finishes the app also read live shows how often the two calls agree.
+
+## Labeling
+
+```bash
+python3 study/label_kit.py --self-test
+python3 study/label_kit.py make data/sample.jsonl --labeler L1 --round practice --out data/kit-L1-practice.html
+python3 study/label_kit.py settle data/sample.jsonl labels-L1-test.json labels-L2-test.json --out data/settle.html
+```
+
+Each labeler gets one HTML file that works offline in any browser. It shows each record up to its finish, never the
+read, the rule's call, the card's line or anything later, in an order of its own for each labeler, and asks the one
+question. The answers stay in the browser, where it allows that, and leave it only when the labeler saves them as a
+file; a saved file loads back into the same page. A command's output is left out, and text that looks like a secret,
+such as an access token, is masked. The guide in `GUIDE` is a draft until the paper's appendix fixes it, which must
+happen before the practice round.
