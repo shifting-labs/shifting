@@ -79,9 +79,15 @@ const mic = () => host.querySelector<HTMLButtonElement>('[aria-label="Dictate (h
 const key = (input: HTMLTextAreaElement, type: 'keydown' | 'keyup', init: KeyboardEventInit) =>
   input.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
 const rightOption = { key: 'Alt', code: 'AltRight', altKey: true };
-const send = async (event: DictationEvent) => {
+/**
+ * Delivers one helper event and returns the strip as that event drew it. A countdown the test holds still shows the real
+ * clock's seconds, and those can run out over one settle on a slow runner.
+ */
+const send = async (event: DictationEvent): Promise<string> => {
   flushSync(() => emit(event));
+  const shown = strip();
   await settle();
+  return shown;
 };
 const escape = (input: HTMLTextAreaElement) => key(input, 'keydown', { key: 'Escape', code: 'Escape' });
 // The default countdown is 3 seconds; tests hold its timer and run it, so the quiet before it shows is the only real wait.
@@ -301,8 +307,8 @@ export function run() {
         key(input, 'keyup', rightOption);
         await until(() => calls.includes('stop d16'), 'Letting go stops listening');
         await send({ id: 'd16', type: 'finishing' });
-        await send({ id: 'd16', type: 'done', text: 'Add a test.' });
-        await until(() => strip().includes('Sending in 3'), `A countdown shows once the words are in the draft: ${strip()}`);
+        const shown = await send({ id: 'd16', type: 'done', text: 'Add a test.' });
+        assert(shown.includes('Sending in 3'), `A countdown shows once the words are in the draft: ${shown}`);
         assert(input.value === `${DRAFT} Add a test.` && sent === 0, 'The words wait in the draft');
         assert(timers.tick() === 1, 'One countdown runs');
         await until(() => sent === 1 && strip() === '', 'Then Send is pressed and the strip closes');
@@ -314,8 +320,7 @@ export function run() {
         await until(() => strip().includes('release to stop'), 'Dictation starts again');
         key(input, 'keyup', rightOption);
         await until(() => calls.includes('stop d17'), 'Letting go stops it');
-        await send({ id: 'd17', type: 'done', text: 'Add a test.' });
-        await until(() => strip().includes('Sending in'), 'Its countdown shows');
+        assert((await send({ id: 'd17', type: 'done', text: 'Add a test.' })).includes('Sending in'), 'Its countdown shows');
         escape(input);
         await settle();
         assert(strip() === '' && escapes === 0 && timers.tick() === 0, 'Esc stops the countdown at the composer');
