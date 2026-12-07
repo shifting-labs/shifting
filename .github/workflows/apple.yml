@@ -53,18 +53,36 @@ jobs:
   iphone:
     name: iPhone app · ${{ matrix.name }}
     runs-on: macos-26
-    # One job ran past 45 minutes with every test: about 14 to build and boot, then 34 of UI tests.
-    # Two halves of about 17 minutes each leave room for a slow runner.
+    # The UI tests take about 140 minutes on a hosted runner (HomeDesignTests 27, AssistantDictationUITests 17, PullRequestUITests 14),
+    # plus about 12 per job to build and boot. Four jobs of about 35 minutes of tests each leave room for a slow runner.
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Home and pull requests
-            tests: -only-testing:ShiftingUITests/HomeDesignTests -only-testing:ShiftingUITests/PullRequestUITests
+          - name: Home and work
+            tests: >-
+              -only-testing:ShiftingUITests/HomeDesignTests -only-testing:ShiftingUITests/WorkUITests
+              -only-testing:ShiftingUITests/CompanionNavigationTests -only-testing:ShiftingUITests/FinishedUITests
+          - name: Pull requests and tasks
+            tests: >-
+              -only-testing:ShiftingUITests/PullRequestUITests -only-testing:ShiftingUITests/TaskDesignTests
+              -only-testing:ShiftingUITests/IssuesAndTasksUITests -only-testing:ShiftingUITests/FailedAnswerUITests
+              -only-testing:ShiftingUITests/WiFiLinkDesignTests -only-testing:ShiftingUITests/SettingsPresentationUITests
+          - name: Assistant voice and answers
+            tests: >-
+              -only-testing:ShiftingUITests/AssistantDictationUITests -only-testing:ShiftingUITests/AssistantJoinedWordsUITests
+              -only-testing:ShiftingUITests/AssistantLeavingUITests -only-testing:ShiftingUITests/AssistantAnswerUITests
           # Everything else, so a new test class needs no CI change.
-          - name: Unit tests and other screens
-            tests: -skip-testing:ShiftingUITests/HomeDesignTests -skip-testing:ShiftingUITests/PullRequestUITests
+          - name: Unit tests and the Assistant
+            tests: >-
+              -skip-testing:ShiftingUITests/HomeDesignTests -skip-testing:ShiftingUITests/WorkUITests
+              -skip-testing:ShiftingUITests/CompanionNavigationTests -skip-testing:ShiftingUITests/FinishedUITests
+              -skip-testing:ShiftingUITests/PullRequestUITests -skip-testing:ShiftingUITests/TaskDesignTests
+              -skip-testing:ShiftingUITests/IssuesAndTasksUITests -skip-testing:ShiftingUITests/FailedAnswerUITests
+              -skip-testing:ShiftingUITests/WiFiLinkDesignTests -skip-testing:ShiftingUITests/SettingsPresentationUITests
+              -skip-testing:ShiftingUITests/AssistantDictationUITests -skip-testing:ShiftingUITests/AssistantJoinedWordsUITests
+              -skip-testing:ShiftingUITests/AssistantLeavingUITests -skip-testing:ShiftingUITests/AssistantAnswerUITests
     steps:
       - uses: actions/checkout@v6
       - name: Build app and tests for the simulator
