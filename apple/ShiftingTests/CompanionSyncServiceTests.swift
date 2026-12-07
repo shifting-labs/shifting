@@ -443,11 +443,14 @@ struct CompanionSyncServiceTests {
     service.link.stop()
   }
 
+  /// On the link a Mac is online whatever its last check-in. Off it, it was there a moment ago, so it reads offline only once it has
+  /// been quiet as long as any Mac may be.
   @Test func aMacOnTheLinkIsOnlineWhateverItsLastCheckIn() async throws {
     let f = try SyncFixture()
     defer { f.clean() }
     let hourLater = f.hourLater
-    let service = f.service(clock: TestClock(hourLater))
+    let clock = TestClock(hourLater)
+    let service = f.service(clock: clock)
     let store = f.store()
     let claim = try await f.pair(service, store: store)
     try await f.publish(claim: claim)
@@ -461,7 +464,10 @@ struct CompanionSyncServiceTests {
     try channel.handshake(grant: grant)
     #expect(Feed(store: store, sync: service, now: hourLater).macs.map(\.online) == [true])
     service.link.stop()
-    #expect(Feed(store: store, sync: service, now: hourLater).macs.map(\.online) == [false])
+    #expect(Feed(store: store, sync: service, now: hourLater).macs.map(\.online) == [true])
+    clock.now = hourLater + 600
+    await service.refresh(store: store)
+    #expect(Feed(store: store, sync: service, now: clock.now).macs.map(\.online) == [false])
   }
 
   @Test func allMacsAreDirectOnlyWhileEveryActiveMacIsOnTheLink() async throws {
@@ -1619,6 +1625,43 @@ struct CompanionSyncServiceTests {
     try await eventually { !service.allMacsDirect }
     await service.markSession()
     #expect(try await fixture.cloud.document(for: key, macID: fixture.mac.id, accountScope: fixture.scope) != nil)
+    service.server.stop()
+  }
+
+  /// A Mac marks nothing in iCloud while this phone reaches it directly. When it leaves its server, the moment it left counts as
+  /// its last contact, not its old mark, so the phone doesn't call it offline until it has been quiet as long as any Mac may be.
+  @Test func aMacThatJustLeftItsServerIsNotOffline() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let clock = TestClock(fixture.hourLater)
+    let servers = Servers()
+    let service = fixture.service(clock: clock, servers: servers)
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    let grant = try #require(service.paired.first).grant
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    service.server.start([fixture.mac.id: ServerAddress(macID: fixture.mac.id, host: "shifting.example.com", pin: nil, issuedAt: now, expiresAt: now + 86_400_000)],
+                         grants: [grant], phone: fixture.phone, sealing: [SealingKeyPair(key: .init(), createdAt: .now)])
+    try await eventually { servers.all.count == 1 }
+    let server = servers.all[0]
+    try server.deliver(.challenge(nonce: Data(repeating: 7, count: 32)))
+    let note = try SealingKey(deviceID: fixture.mac.id, key: P256.KeyAgreement.PrivateKey().publicKey.derRepresentation, issuedAt: now,
+                              expiresAt: now + 86_400_000).signed(by: fixture.mac)
+    try server.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note],
+                                peers: [.init(deviceID: fixture.mac.id, state: .connected, since: now)], admin: false))
+    try await eventually { service.allMacsDirect }
+    await fixture.mark(at: clock.now - 240)
+
+    try server.deliver(.presence(.init(deviceID: fixture.mac.id, state: .away, since: now + 1000)))
+    try await eventually { !service.allMacsDirect }
+    await service.refresh(store: store)
+    let left = try #require(Feed(store: store, sync: service, now: clock.now).macs.first)
+    #expect(left.online && left.lastContact == clock.now)
+    clock.now += 240
+    await service.refresh(store: store)
+    #expect(Feed(store: store, sync: service, now: clock.now).macs.map(\.online) == [false])
     service.server.stop()
   }
 

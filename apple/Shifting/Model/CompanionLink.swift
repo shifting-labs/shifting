@@ -50,6 +50,9 @@ final class CompanionLink {
   private(set) var isDenied = false
   /// Macs whose welcome checked out; sends to them go by the link.
   private(set) var linkedMacs: Set<UUID> = []
+  /// When each Mac last left the link: it was there until then.
+  @ObservationIgnored private(set) var leftAt: [UUID: Date] = [:]
+  @ObservationIgnored private let clock: @MainActor () -> Date
   /// Paired Macs Bonjour shows on this network now.
   private(set) var foundMacs: Set<UUID> = []
   /// The user said Continue to the Local Network explainer, after pairing or on a Mac's page. Until then the app never looks for
@@ -80,8 +83,9 @@ final class CompanionLink {
 
   static let askedKey = "linkAsked"
 
-  init(defaults: UserDefaults = .standard) {
+  init(defaults: UserDefaults = .standard, clock: @escaping @MainActor () -> Date = { .now }) {
     self.defaults = defaults
+    self.clock = clock
     isAsked = defaults.bool(forKey: Self.askedKey)
   }
 
@@ -321,7 +325,9 @@ final class CompanionLink {
 
   private func drop(_ macID: UUID) {
     links.removeValue(forKey: macID)?.channel.cancel()
-    linkedMacs.remove(macID)
+    if linkedMacs.remove(macID) != nil {
+      leftAt[macID] = clock()
+    }
   }
 
   private func look() {

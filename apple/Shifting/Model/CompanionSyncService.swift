@@ -117,7 +117,7 @@ final class CompanionSyncService {
   let reads: CompanionReadService
   let outbox: RemoteOutbox
   /// The same-Wi-Fi link while the app is open; iCloud stays the record and the fallback.
-  let link = CompanionLink()
+  let link: CompanionLink
   let server: CompanionServer
   /// The Remote server each paired Mac names, from its own signed note in iCloud.
   private(set) var serverAddresses: [UUID: ServerAddress] = [:]
@@ -251,7 +251,8 @@ final class CompanionSyncService {
        clock: @escaping @MainActor () -> Date = { .now })
   {
     self.isEnabled = isEnabled
-    server = CompanionServer(socket: serverSocket)
+    link = CompanionLink(clock: clock)
+    server = CompanionServer(socket: serverSocket, clock: clock)
     self.clock = clock
     self.hosting = hosting ?? HostingAccounts(defaults: defaults)
     self.askForSignIn = askForSignIn
@@ -284,6 +285,12 @@ final class CompanionSyncService {
   /// its status as it changes.
   var directMacs: Set<UUID> {
     link.linkedMacs.union(server.reachableMacs)
+  }
+
+  /// When a Mac last left this phone's direct reach. It was there until then, though it marks nothing in iCloud while a phone
+  /// reaches it directly.
+  func leftDirectAt(_ macID: UUID) -> Date? {
+    [link.leftAt[macID], server.leftAt[macID]].compactMap(\.self).max()
   }
 
   /// Every active paired Mac is reached directly, which brings its status and receipts as they change, so iCloud has less to add.

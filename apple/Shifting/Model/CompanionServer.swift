@@ -45,9 +45,15 @@ final class CompanionServer {
   @ObservationIgnored private var posts: [UUID: CheckedContinuation<Bool, Never>] = [:]
   /// The server each paired Mac names, by the address's key.
   @ObservationIgnored private var macServers: [UUID: String] = [:]
+  /// When each Mac last left this phone's reach through its server: it was there until then.
+  @ObservationIgnored private(set) var leftAt: [UUID: Date] = [:]
+  @ObservationIgnored private let clock: @MainActor () -> Date
 
-  init(socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) }) {
+  init(socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
+       clock: @escaping @MainActor () -> Date = { .now })
+  {
     self.socket = socket
+    self.clock = clock
   }
 
   /// Connects to the servers the paired Macs name, or follows a change in which Macs or servers there are.
@@ -103,7 +109,7 @@ final class CompanionServer {
     links = [:]
     reach = [:]
     connected = [:]
-    reachableMacs = []
+    reachable([])
     if !presence.isEmpty {
       presence = [:]
       publishPresence()
@@ -182,11 +188,19 @@ final class CompanionServer {
   private func reached(_ key: String, _ macs: Set<UUID>) {
     guard links[key] != nil else { return }
     reach[key] = macs
-    reachableMacs = reach.values.reduce(into: []) { $0.formUnion($1) }
+    reachable(reach.values.reduce(into: []) { $0.formUnion($1) })
     // A Mac the server just said is away answers nothing: its waiting requests go by iCloud now.
     for (id, waiting) in answers where !reachableMacs.contains(waiting.mac) {
       answer(id, with: nil)
     }
+  }
+
+  private func reachable(_ macs: Set<UUID>) {
+    let now = clock()
+    for mac in reachableMacs.subtracting(macs) {
+      leftAt[mac] = now
+    }
+    reachableMacs = macs
   }
 
   private func saw(_ key: String, _ current: [UUID: ServerFrame.Presence]) {

@@ -118,13 +118,15 @@ final class Feed {
   // MARK: Macs
 
   lazy var macs: [MacBadge] = store.macs.enumerated().map { index, mac in
-    MacBadge(id: mac.id, name: mac.name, icon: MacBadge.icon(model: store.macFacts[mac.id]?.model), colorIndex: index,
-             online: isOnline(mac), needsUpdate: sync.macNeedsUpdate(mac.id), lastContact: mac.lastContact)
+    // A Mac this phone reached directly a moment ago was there then, however old its last iCloud mark.
+    let contact = max(mac.lastContact, sync.leftDirectAt(mac.id) ?? .distantPast)
+    return MacBadge(id: mac.id, name: mac.name, icon: MacBadge.icon(model: store.macFacts[mac.id]?.model), colorIndex: index,
+                    online: isOnline(mac, contact: contact), needsUpdate: sync.macNeedsUpdate(mac.id), lastContact: contact)
   }
 
   /// False only once a recent look for this Mac's mark found it had already been quiet for too long. Until one does, an old mark
   /// says only that the app was away, or its reads failed. The one rule every screen's offline comes from.
-  private func isOnline(_ mac: CompanionMac) -> Bool {
+  private func isOnline(_ mac: CompanionMac, contact: Date) -> Bool {
     // A Mac on the link or its server is plainly there.
     if store.isPreview || sync.directMacs.contains(mac.id) {
       return true
@@ -133,7 +135,7 @@ final class Feed {
     // A Mac that said it was going to sleep needs no look.
     let quietUntil = store.sleeping[mac.id] != nil ? now : check.flatMap { Self.isRecent($0.at, now: now) ? $0.at : nil }
     guard let quietUntil else { return true }
-    return quietUntil.timeIntervalSince(mac.lastContact) < MacBadge.awakeWindow(everyMinute: check?.mark?.everyMinute == true)
+    return quietUntil.timeIntervalSince(contact) < MacBadge.awakeWindow(everyMinute: check?.mark?.everyMinute == true)
   }
 
   /// What this iPhone learned five minutes ago or more says nothing of a Mac now.
