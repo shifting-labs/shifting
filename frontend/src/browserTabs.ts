@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { app, BrowserWindow, clipboard, dialog, ipcMain, session as sessions, WebContentsView, type IpcMainInvokeEvent, type Rectangle, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session as sessions, WebContentsView, type IpcMainInvokeEvent, type Rectangle, type Session, type WebContents } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -19,6 +19,9 @@ import type { InAppBrowserState, InAppBrowserTab, RecentWebPage } from './types'
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
 import { BrowserZoom, nextZoom } from './browserZoom';
 import { LinkStatus } from './linkStatus';
+import { openInOtherBrowser, otherBrowsers } from './otherBrowsers';
+import { contextMenuEntries, type MenuEntry } from './pageContextMenu';
+import { markdownLink } from './markdownLink';
 import { writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { faviconUrl, normalizeWebAddress } from './webAddress';
@@ -636,7 +639,38 @@ export class BrowserTabs {
       case 'zoom-reset': return this.setZoom(tab.state.id, 'reset');
       case 'print': return this.print(tab.state.id);
       case 'inspect': return contents?.openDevTools({ mode: 'detach' });
-      case 'copy-link': if (tab.state.url) clipboard.writeText(tab.committedUrl || tab.state.url);
+      case 'copy-link': if (tab.state.url) void clipboard.writeText(tab.committedUrl || tab.state.url);
+    }
+  }
+
+  private runMenu(action: string, tab: Tab, on: Electron.ContextMenuParams): void {
+    const contents = tab.view?.webContents;
+    if (!contents || contents.isDestroyed()) return;
+    const [kind, value = ''] = action.split(/:(.*)/s);
+    const search = `https://www.google.com/search?q=${encodeURIComponent(on.selectionText.trim())}`;
+    switch (kind) {
+      case 'open-link': return this.addTab(on.linkURL, false, tab.state.spaceId);
+      case 'open-link-background': return this.addTab(on.linkURL, true, tab.state.spaceId);
+      case 'open-link-space': return this.open(on.linkURL, value);
+      case 'open-link-browser': return void openInOtherBrowser(on.linkURL, value).catch(error => console.warn('Unable to open the link elsewhere', error));
+      case 'copy-link': return void clipboard.writeText(on.linkURL);
+      case 'copy-link-markdown': return void clipboard.writeText(markdownLink(on.linkText, on.linkURL));
+      case 'save-link': return contents.downloadURL(on.linkURL);
+      case 'copy-image': return contents.copyImageAt(on.x, on.y);
+      case 'save-image': return contents.downloadURL(on.srcURL);
+      case 'copy-image-address': return void clipboard.writeText(on.srcURL);
+      case 'copy': return contents.copy();
+      case 'cut': return contents.cut();
+      case 'paste': return contents.paste();
+      case 'search': return this.addTab(search, false, tab.state.spaceId);
+      case 'look-up': return contents.showDefinitionForSelection();
+      case 'spell': return contents.replaceMisspelling(value);
+      case 'add-word': return void contents.session.addWordToSpellCheckerDictionary(on.misspelledWord);
+      case 'back': return this.back(tab.state.id);
+      case 'forward': return this.forward(tab.state.id);
+      case 'reload': return this.reload(tab.state.id);
+      case 'print': return this.print(tab.state.id);
+      case 'inspect': return contents.inspectElement(on.x, on.y);
     }
   }
 
@@ -829,6 +863,16 @@ export class BrowserTabs {
     contents.on('did-start-loading', update);
     contents.on('did-stop-loading', update);
     contents.on('page-title-updated', update);
+    contents.on('context-menu', (_event, params) => {
+      if (!current()) return;
+      const entries = contextMenuEntries(params, { spaces: this.spaces.list(), spaceId: tab.state.spaceId, browsers: otherBrowsers() });
+      const item = (entry: MenuEntry): Electron.MenuItemConstructorOptions => entry === 'separator' ? { type: 'separator' } : {
+        label: entry.label, enabled: entry.enabled ?? true,
+        ...(entry.submenu ? { submenu: entry.submenu.map(item) } : { click: () => this.runMenu(entry.action, tab, params) }),
+      };
+      const window = this.window();
+      Menu.buildFromTemplate(entries.map(item)).popup(window && !window.isDestroyed() ? { window } : {});
+    });
     contents.on('update-target-url', (_event, url) => {
       const window = this.window();
       if (!url || !current() || this.attached !== view || !window || window.isDestroyed() || tab.fullScreen) return this.linkStatus.hide();

@@ -1017,7 +1017,10 @@ zoom shows there too; click it to go back to your default, which you set under
 page menu (**⋯**) holds the rest: copy the page as a Markdown link, pop it out
 into its own window, open it in another space or your default browser, zoom,
 find, print or save as PDF, reopen a closed page, History and Browser
-settings. PDF links open in the page.
+settings. PDF links open in the page. Right-click a link, an image, selected
+text or a text field for what you can do with it, such as opening a link in the
+background or in another space, copying it as a Markdown link, saving an
+image, searching Google for the selection, or fixing a misspelled word.
 
 While a page is in front, the usual browser keys work on it: **⌘L** for the
 address, **⌘T** and **⌘W** to open and close a page, **⌘R** to reload it,

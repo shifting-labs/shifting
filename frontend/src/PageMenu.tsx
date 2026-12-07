@@ -16,12 +16,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { SpaceTile } from './BrowserRail';
 import type { BrowserSpace, InAppBrowserTab } from './types';
+import { markdownLink } from './markdownLink';
 import { zoomLabel } from './zoomSteps';
-
-/** A Markdown link whose title can't break out of its brackets. */
-export function markdownLink(title: string, url: string): string {
-  return `[${(title || url).replace(/[[\]\\]/g, match => `\\${match}`)}](${url.replace(/[()]/g, match => encodeURIComponent(match))})`;
-}
 
 function Item({ icon, label, keys, disabled, onSelect }: { icon: ReactNode; label: ReactNode; keys?: string; disabled?: boolean; onSelect: () => void }) {
   return <button type="button" role="menuitem" className="page-menu__item" disabled={disabled} onClick={onSelect}>

@@ -21,7 +21,7 @@ import { BrowserTabs, browserBounds, pageKey, pullRequestLink, registerBrowserTa
 
 const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
-  configureWebAuthn: vi.fn(), cleared: [] as string[], copied: [] as string[],
+  configureWebAuthn: vi.fn(), cleared: [] as string[], copied: [] as string[], menus: [] as Electron.MenuItemConstructorOptions[][],
   /** Keeps a page's first load from finishing while it is set. */
   hold: null as Promise<void> | null,
 }));
@@ -30,6 +30,7 @@ vi.mock('electron', async () => {
   return {
     app: { getApplicationNameForProtocol: electron.appForProtocol, configureWebAuthn: electron.configureWebAuthn },
     clipboard: { writeText: (text: string) => { electron.copied.push(text); } },
+    Menu: { buildFromTemplate: (template: Electron.MenuItemConstructorOptions[]) => { electron.menus.push(template); return { popup: vi.fn() }; } },
     BrowserWindow: { fromWebContents: (): null => null, getFocusedWindow: (): null => null },
     dialog: { showMessageBox: electron.showMessageBox, showMessageBoxSync: electron.showMessageBoxSync },
     ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => electron.handlers.set(channel, handler) },
@@ -72,7 +73,7 @@ vi.mock('electron', async () => {
           this.webContents.emit('destroyed');
         }),
         reload: vi.fn(), reloadIgnoringCache: vi.fn(), openDevTools: vi.fn(), focus: vi.fn(), setWindowOpenHandler: vi.fn(), findInPage: vi.fn(), stopFindInPage: vi.fn(), setAudioMuted: vi.fn(),
-        setZoomFactor: vi.fn(), print: vi.fn(),
+        setZoomFactor: vi.fn(), print: vi.fn(), downloadURL: vi.fn(), copy: vi.fn(), inspectElement: vi.fn(),
         capturePage: vi.fn(async () => ({ isEmpty: () => this.webContents.url === '', toDataURL: () => 'data:image/png;base64,AAAA' })),
       });
       setVisible = vi.fn();
@@ -112,6 +113,7 @@ beforeEach(() => {
   electron.hold = null;
   electron.cleared.length = 0;
   electron.copied.length = 0;
+  electron.menus.length = 0;
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-browser-test-'));
   file = path.join(directory, 'browser-tabs.json');
   sender = { mainFrame: {}, send: vi.fn(), focus: vi.fn(), getZoomFactor: vi.fn().mockReturnValue(1), isDestroyed: () => false };
@@ -1115,4 +1117,22 @@ it('sends pull request links to the app, unless a page was opened to show GitHub
   expect(onGitHub.preventDefault).not.toHaveBeenCalled();
   await tabs.navigate(id, 'https://github.com/o/r/pull/8', true);
   expect(tabs.getState().tabs.find(tab => tab.id === id)?.url).toBe('https://github.com/o/r/pull/8');
+});
+
+it('right-clicks into a menu for what was clicked, and runs what is picked', () => {
+  open('https://example.com/');
+  const contents = view(0).webContents as unknown as EventEmitter & { downloadURL: ReturnType<typeof vi.fn>; inspectElement: ReturnType<typeof vi.fn> };
+  const params = { linkURL: 'https://example.com/next', linkText: 'Next [1]', srcURL: '', mediaType: 'none', selectionText: '', isEditable: false,
+    misspelledWord: '', dictionarySuggestions: [], editFlags: {}, x: 10, y: 20 };
+  contents.emit('context-menu', {}, params);
+  const pick = (label: string) => (electron.menus.at(-1)?.find(entry => entry.label === label)?.click as () => void)();
+  pick('Copy link as Markdown');
+  expect(electron.copied).toEqual(['[Next \\[1\\]](https://example.com/next)']);
+  pick('Save link as…');
+  expect(contents.downloadURL).toHaveBeenCalledWith('https://example.com/next');
+  pick('Open link in background');
+  expect(tabs.getState().tabs.map(tab => tab.url)).toEqual(['https://example.com/', 'https://example.com/next']);
+  expect(tabs.getState().activeTabId).toBe(tabs.getState().tabs[0].id);
+  pick('Inspect');
+  expect(contents.inspectElement).toHaveBeenCalledWith(10, 20);
 });
