@@ -7,6 +7,7 @@ Developers?*, in ACM's `acmart` class (`sigconf`).
 - `references.bib`: every reference, each with a DOI or an arXiv ID.
 - `figures/`: figures, drawn in TikZ.
 - `scripts/check_refs.py`: checks each reference against Crossref and arXiv.
+- `study/`: the study's tools, in Python ([study/README.md](study/README.md)).
 
 ## Build
 

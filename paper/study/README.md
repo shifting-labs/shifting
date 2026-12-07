@@ -1,0 +1,55 @@
+# The study's tools
+
+The tools behind the paper's study, in Python 3.9 or newer with the standard library only. They run beside the
+app and never ship in it.
+
+- `replay.py`: replays the app's read of a finished agent turn, and each policy's decision on it.
+
+## Finish records
+
+The tools pass finishes as JSON lines, one object for each finish:
+
+| Field | What it holds |
+| --- | --- |
+| `id` | A unique name, such as `A:<turn id>` or `B:<owner>/<repo>#<number>:<event>`. |
+| `kind` | `delivered`, `question`, `ask` or `other`. |
+| `line` | The card's line, which the read gets as App facts. |
+| `context` | The request the read answers; an inbox read's own when left out. |
+| `state` | The card's state; `RESULT_READY` when left out. |
+| `pull_request` | `null`, or `repo`, `number`, `state`, `mergeable`, `checks`, `review` and `requested_reviewers` as they stood at the finish. A `null` field is not known. |
+| `rule_actions` | Actions rules took, each with `ruleId`, `ruleName`, `ruleVersion`, `outcome` and `detail`. |
+| `events` | The task's events up to the finish, oldest first, each with `seq` and `type`. |
+
+The read uses six types of event: `user` (`words`), `agent` (`text`), `readiness` (`ready`, `message`),
+`command` (`argv`, `state`, `exit`), `approval` (`outcome`, `rules`) and `lifecycle` (`phase`, `message`). It
+leaves other types out, as the app does.
+
+## Replay
+
+```bash
+python3 study/replay.py --self-test
+python3 study/replay.py finishes.jsonl --input-only
+python3 study/replay.py finishes.jsonl --model MODEL --instructions SHA256 --runs 3 > reads.jsonl
+```
+
+`--input-only` prints the input each read would get and calls no model. A replay writes one line for each run of
+each finish: the read's `outcome` (`ANSWERED`, `UNREADABLE`, `FAILED`, or `NOT_READ` for a question or an ask),
+its `attention`, `handBack` and `nextStep`, the model's whole answer, `read` (`INTERRUPT` or `PASSIVE`), and each
+policy's decision (`ANNOUNCE`, `INTERRUPT` or `PASSIVE`):
+
+- `every`: quiet finishes off. Every finish tells the developer once, and one the read flags asks them.
+- `no_model`: only delivered work and questions reach the developer.
+- `full`: the app's rule, which adds the finishes the read flags.
+
+## How the replay stays the app's read
+
+- It takes the read's instructions and the inbox request from the app's source. It runs only when the
+  instructions' SHA-256 equals the hash given, which the app keeps on each read.
+- It copies the app's input, its checks of the answer and its decision rule. `MIRRORED` lists the lines of the
+  app's code it copies, and the replay stops when one of them is gone.
+- It calls Claude Code with the options the app gives a read: no tools, none of the person's settings or servers,
+  no slash commands and no child agents, in an empty folder. Unlike the app, it saves no session, has no host
+  server, and sends the instructions alone, without any notes the app's agent library adds to them. A finish the
+  app read through another agent is replayed through Claude Code too.
+
+Replaying finishes the app also read live shows how often the two calls agree.
