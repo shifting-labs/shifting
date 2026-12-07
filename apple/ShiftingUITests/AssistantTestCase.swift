@@ -129,7 +129,7 @@ class AssistantTestCase: XCTestCase {
     if field.name == "Own words" {
       // In its conversation, as Home's cards don't take own words.
       let app = openTaskField(field.scenario, nil, delay: delay, voice: voice, more: more)
-      let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+      let context = chatContext(app)
       XCTAssertTrue(context.waitForExistence(timeout: 20), field.name)
       context.tapWhenStill()
       // At the largest text the opened Context leaves it under the page's top bar, which reaches about 60 points below its Back
@@ -234,7 +234,7 @@ class AssistantTestCase: XCTestCase {
     chat.tapWhenStill()
     guard let label else {
       // A waiting task's question has no Guide: its card's Context, which opens its own words, says the chat is there.
-      let ready = scenario == "question" ? app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch : app.buttons["Guide"].firstMatch
+      let ready = scenario == "question" ? chatContext(app) : app.buttons["Guide"].firstMatch
       XCTAssertTrue(ready.waitForExistence(timeout: 20), scenario)
       return app
     }
@@ -298,11 +298,17 @@ class AssistantTestCase: XCTestCase {
     return app
   }
 
+  /// The Context of the question's card in its chat. Home's card has one too, ending in Read, until the opening chat covers it.
+  @MainActor
+  func chatContext(_ app: XCUIApplication) -> XCUIElement {
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT label ENDSWITH %@", "Context", ", Read")).firstMatch
+  }
+
   /// Opens own words in its question's Context.
   @MainActor
   func openOwnWords(_ app: XCUIApplication, _ label: String) {
     let open = app.buttons["Answer in your own words"].firstMatch
-    let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+    let context = chatContext(app)
     XCTAssertTrue(context.waitForExistence(timeout: 20), label)
     if !open.exists {
       context.tapWhenStill()
