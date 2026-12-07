@@ -275,6 +275,10 @@ final class CompanionSyncService {
     if let data = defaults.data(forKey: "keptRepositories"), let saved = try? JSONDecoder().decode([UUID: KeptList].self, from: data) {
       kept = saved.filter { id, _ in paired.contains { $0.id == id } }
     }
+    // Each Mac's last server, so the app reaches it as soon as the account checks out, not after iCloud's answer about the Mac.
+    if let data = defaults.data(forKey: "macServers"), let saved = try? JSONDecoder().decode([UUID: ServerAddress].self, from: data) {
+      serverAddresses = saved.filter { id, address in address.macID == id && address.expiresAt > Self.now && paired.contains { $0.id == id } }
+    }
   }
 
   var hasLinks: Bool {
@@ -1044,6 +1048,12 @@ final class CompanionSyncService {
     saveKept()
   }
 
+  private func saveServers() {
+    if let data = try? JSONEncoder().encode(serverAddresses.filter { id, _ in paired.contains { $0.id == id } }) {
+      defaults.set(data, forKey: "macServers")
+    }
+  }
+
   private func saveKept() {
     if let data = try? JSONEncoder().encode(kept.filter { id, _ in paired.contains { $0.id == id } }) {
       defaults.set(data, forKey: "keptRepositories")
@@ -1536,6 +1546,7 @@ final class CompanionSyncService {
     let address = documents[CloudDocument.key(.remoteServer, id: entry.id)].flatMap { Self.serverAddress($0, mac: mac) }
     if serverAddresses[entry.id] != address {
       serverAddresses[entry.id] = address
+      saveServers()
       server.follow(serverAddresses, grants: paired.map(\.grant))
     }
     try await synchronizeSources(grant: grant, store: store, generation: current, prefetched: documents)
@@ -1824,6 +1835,7 @@ final class CompanionSyncService {
       defaults.set(data, forKey: "companionPairings")
     }
     saveKept()
+    saveServers()
     // The notification service checks a Mac's status against these keys; with none, its notifications stay "Mac · kind".
     let active = paired.filter { $0.grant.status == .active }
     if isEnabled, let scope = savedScope, !active.isEmpty {

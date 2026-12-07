@@ -96,6 +96,23 @@ struct CompanionSyncServiceTests {
     return state
   }
 
+  /// The app keeps each Mac's last server, so a launch reaches it before iCloud answers about the Mac; a forgotten Mac's goes.
+  @Test func aMacsServerIsKeptForTheNextLaunch() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    let address = ServerAddress(macID: f.mac.id, host: "shifting.example.com", pin: nil, issuedAt: f.now, expiresAt: f.now + 86_400_000)
+    try await f.cloud.set(CloudDocument(key: CloudDocument.key(.remoteServer, id: f.mac.id), kind: .remoteServer, macID: f.mac.id,
+                                        expiresAt: Date(milliseconds: address.expiresAt), payload: address.signed(by: f.mac).encoded()))
+    await service.refresh(store: store)
+    #expect(f.service().serverAddresses == [f.mac.id: address])
+    service.forget(f.mac.id, store: store)
+    #expect(f.service().serverAddresses.isEmpty)
+  }
+
   /// The app may start its connections before any refresh names a server, and its loop then waits a minute. A server a later
   /// refresh names, whichever refresh it is, is reached at once while the app is open, and not after it leaves.
   @Test func aServerARefreshNamesIsReachedAtOnce() async throws {
