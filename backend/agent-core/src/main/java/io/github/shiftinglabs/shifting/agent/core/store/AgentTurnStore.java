@@ -112,4 +112,7 @@ public interface AgentTurnStore
 
     /** What every turn that ended at or after {@code since} used, across all tasks. */
     List<EndedTurnUsage> endedSince(Instant since);
+
+    /** Each task's metrics of the turns that ended at or after {@code since}. */
+    Map<TaskId, List<AgentMetrics>> metricsEndedSince(Instant since);
 }

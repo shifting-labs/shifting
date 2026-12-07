@@ -426,6 +426,25 @@ class TestManagedWorktreeService
     }
 
     @Test
+    void countsOnlyTheTasksCommitsThatAreOnNoRemote()
+            throws IOException
+    {
+        TaskWorktree worktree = service.provision(command(TaskId.random()));
+        assertThat(service.unpushedCommits(worktree)).hasValue(0);
+        Files.writeString(worktree.canonicalWorktree().resolve("change.txt"), "change\n");
+        run(worktree.canonicalWorktree(), "add", "change.txt");
+        run(worktree.canonicalWorktree(), "commit", "-m", "Change");
+        Files.writeString(worktree.canonicalWorktree().resolve("more.txt"), "more\n");
+        run(worktree.canonicalWorktree(), "add", "more.txt");
+        run(worktree.canonicalWorktree(), "commit", "-m", "More");
+        assertThat(service.unpushedCommits(worktree)).hasValue(2);
+        run(worktree.canonicalWorktree(), "update-ref", "refs/remotes/origin/pushed", "HEAD~1");
+        assertThat(service.unpushedCommits(worktree)).hasValue(1);
+        service.cleanup(worktree);
+        assertThat(service.unpushedCommits(worktree)).isEmpty();
+    }
+
+    @Test
     void openGitOperationBlocksCleanup()
             throws IOException
     {

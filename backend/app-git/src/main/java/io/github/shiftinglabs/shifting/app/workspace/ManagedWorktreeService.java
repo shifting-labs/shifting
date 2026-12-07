@@ -41,6 +41,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -153,6 +154,19 @@ public final class ManagedWorktreeService
         Workspace workspace = requireWorkspace(worktree.workspaceId());
         verifyPhysicalRepository(workspace, worktree.physicalRepository());
         return inspectVerified(workspace, verifyManagedRepository(workspace), worktree);
+    }
+
+    /** Commits the task made that are on no remote, which a moved-away worktree would take with it; empty when Git cannot tell. */
+    public OptionalLong unpushedCommits(TaskWorktree worktree)
+    {
+        requireNonNull(worktree, "worktree is null");
+        try {
+            Result count = git.run(ownedCheckout(worktree), "rev-list", "--count", "HEAD", "--not", worktree.startCommit(), "--remotes");
+            return count.successful() && !count.truncated() ? OptionalLong.of(Long.parseLong(count.output().strip())) : OptionalLong.empty();
+        }
+        catch (RuntimeException unreadable) {
+            return OptionalLong.empty();
+        }
     }
 
     @Override

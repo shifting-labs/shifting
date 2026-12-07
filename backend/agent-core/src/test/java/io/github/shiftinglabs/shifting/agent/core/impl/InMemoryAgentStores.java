@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.agent.core.impl;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.core.AgentApproval;
 import io.github.shiftinglabs.shifting.agent.core.AgentConflictException;
@@ -61,6 +62,8 @@ import java.util.function.Supplier;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.mapping;
 
 final class InMemoryAgentStores
         implements AgentTaskStore, AgentTurnStore, AgentApprovalStore, AgentEventOutboxStore, AgentUnitOfWork, QueuedInputStore, SteerDeliveryStore
@@ -346,6 +349,14 @@ final class InMemoryAgentStores
     public synchronized Map<TaskId, List<AgentMetrics>> metricsForTasks(Set<TaskId> taskIds)
     {
         return taskIds.stream().collect(toImmutableMap(id -> id, id -> list(id).stream().map(AgentTurn::metrics).collect(toImmutableList())));
+    }
+
+    @Override
+    public synchronized Map<TaskId, List<AgentMetrics>> metricsEndedSince(Instant since)
+    {
+        return ImmutableMap.copyOf(turns.values().stream()
+                .filter(turn -> turn.endedAt().filter(ended -> !ended.isBefore(since)).isPresent())
+                .collect(groupingBy(AgentTurn::taskId, mapping(AgentTurn::metrics, toImmutableList()))));
     }
 
     @Override

@@ -67,6 +67,9 @@ public interface AgentTurnJpaRepository
     @Query("SELECT turn.taskId AS taskId, turn.metrics AS metrics FROM AgentTurnEntity turn WHERE turn.taskId IN :ids")
     List<TaskMetrics> findMetricsForTasks(@Param("ids") Set<String> ids);
 
+    @Query("SELECT turn.taskId AS taskId, turn.metrics AS metrics FROM AgentTurnEntity turn WHERE turn.endedAt >= :since")
+    List<TaskMetrics> findMetricsEndedSince(@Param("since") Instant since);
+
     interface EndedTurn
     {
         Instant getEndedAt();

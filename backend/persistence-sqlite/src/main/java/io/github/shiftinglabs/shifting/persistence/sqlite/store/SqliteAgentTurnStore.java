@@ -164,4 +164,12 @@ public class SqliteAgentTurnStore
                 })
                 .collect(toImmutableList());
     }
+
+    @Override
+    public Map<TaskId, List<AgentMetrics>> metricsEndedSince(Instant since)
+    {
+        requireNonNull(since, "since is null");
+        return ImmutableMap.copyOf(repository.findMetricsEndedSince(since).stream()
+                .collect(groupingBy(row -> TaskId.valueOf(row.getTaskId()), mapping(row -> row.getMetrics().toDomain(), toImmutableList()))));
+    }
 }
