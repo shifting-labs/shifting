@@ -1280,9 +1280,36 @@ it leaves this task's branch. The new task goes no further than this task's
 automation, and its card and pull request show under **Started from here**,
 marked **Same repo**.
 
-The sidebar’s **Working** section keeps active tasks visible. Finished tasks
-stay there for eight hours after work ends, then disappear from the sidebar.
+When an agent finds work outside its task, such as a bug on the default branch
+that its pull request needs fixed first, it suggests a task instead of starting
+one. The card shows the request, the agent that would take it, and whether this
+task waits for it. **Edit request** changes the request, **Not now** folds the
+card to one line, and **Start task** starts it. Nothing runs before you click.
+
+To finish a task only after the fix lands, say so, as in "start a task to fix
+it on main; when that merges, rebase and finish this PR". The task then waits.
+A row above the composer says what it waits on, with **Continue now** and
+**Stop waiting**, and the top bar shows **Waiting on a fix**. When the fix's
+pull request merges, the task runs again by itself: it rebases onto the default
+branch and continues. Shifting sees the merge when it next reads that pull
+request, within about half an hour, or at once when you open it. A fix that
+closes without merging only ends the wait. A task that waits is not archived
+while it is idle. The two pull requests say **Waits on** and **Unblocks**, My
+work lists the fix under the pull request it unblocks, and Recent names the
+link on each line.
+
+The sidebar’s **Working** section keeps active tasks visible. A row shows the
+task's state and time, then its model and its pull request, issue or Jira
+ticket by number. A task split from another sits under it. Finished tasks stay
+for eight hours after work ends, then leave the sidebar; a task and the tasks
+split from it share that time and leave together. Finished tasks under a task
+fold into one line, and the count beside a task folds everything under it.
 They remain available in **Tasks**.
+
+A row's **…** menu pins, renames, folds, marks complete or archives the task.
+The **Working** heading's menu archives every finished task at once. To keep an
+older task in the sidebar, pin it from its title menu or from **Recent**: a
+pinned task keeps its row, with the tasks split from it, under **Pinned**.
 
 <a id="delivery-and-ci"></a>
 
