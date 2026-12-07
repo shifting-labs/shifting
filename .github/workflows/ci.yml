@@ -27,8 +27,9 @@ concurrency:
 jobs:
   backend:
     name: Backend · ${{ matrix.name }}
-    # Linux runners start at once and have more cores; the few macOS calls in the backend are injected or run only on a user's action.
-    runs-on: ubuntu-latest
+    # Linux runners start at once and have more cores. The first group stays on macOS: its process-tree recovery tests read macOS
+    # process groups, and Google Workspace's tests its Keychain.
+    runs-on: ${{ matrix.os }}
     # The app group, the longest, has about 4.5 minutes of tests; a slow runner has taken twice that.
     timeout-minutes: 25
     strategy:
@@ -38,11 +39,14 @@ jobs:
         include:
           # Every module not in the groups below, so a new module needs no CI change.
           - name: core, agent, persistence, plugins, app-base to app-git
+            os: macos-latest
             modules: '!:app-review,!:app-delivery,!:app-work,!:app'
           - name: app-review, app-delivery, app-work
+            os: ubuntu-latest
             modules: ':app-review,:app-delivery,:app-work'
             upstream: ':app-review,:app-delivery,:app-work,!:app-review,!:app-delivery,!:app-work'
           - name: app
+            os: ubuntu-latest
             modules: ':app'
             upstream: ':app,!:app'
     steps:
