@@ -390,6 +390,7 @@ personal mail services, and sites without a logo, keep the plain person mark.
 │   ├── packages/ui/  # Shared host-independent UI primitives
 │   └── src/          # Main process, IPC bridge, Home, PR, and Settings UI
 ├── docs/             # Product design and system architecture
+├── paper/            # Research paper: LaTeX source and reference check
 ├── website/          # Static product website, documentation, and design overview
 └── dev.sh
 ```
