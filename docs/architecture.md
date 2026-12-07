@@ -32,6 +32,18 @@ Electron `WebContentsView`; external web sessions stay separate from the
 application's privileged bridge and backend credentials. Release builds keep
 the browser's passkeys in the app's own Touch ID keychain group, which the
 release's provisioning profile grants; Electron keeps them per browser session.
+Each named sign-in space is a browser session of its own.
+
+Web pages get one preload of Shifting's, for saved passwords, in Electron's
+isolated world and only in the top frame: the page's scripts can't see or call
+it. It reports a sign-in form's name and password when the form is sent, and
+fills the ones main sends. Main acts only on a message from a page's own top
+frame on https, takes the site from that frame rather than from the message,
+and fills only a page on exactly the saved site after Touch ID. Passwords are
+encrypted one by one with Electron's safe storage, whose key lives in the macOS
+Keychain, in a file only the user can read, beside the browser's other files;
+the app's renderer never receives one except to show it in Settings after Touch
+ID.
 
 Packaged apps own their Java runtime alongside the backend JAR. The release
 build creates it from JDK 25 for the target Mac architecture, and Electron

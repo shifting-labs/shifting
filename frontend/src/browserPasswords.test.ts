@@ -1,0 +1,64 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+vi.mock('electron', () => ({ safeStorage: {} }));
+import { BrowserPasswords, type Cipher } from './browserPasswords';
+
+// Reverses the text, so a test can see a stored password is not the plain one.
+const cipher: Cipher = { available: () => true, encrypt: text => `enc:${[...text].reverse().join('')}`, decrypt: data => [...data.slice(4)].reverse().join('') };
+let file: string;
+beforeEach(() => { file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-passwords-')), 'passwords.json'); });
+afterEach(() => { fs.rmSync(path.dirname(file), { recursive: true, force: true }); });
+
+it('saves https sign-ins encrypted, compares a new sign-in with them, and updates a changed password', () => {
+  const passwords = new BrowserPasswords(() => file, cipher);
+  passwords.save('https://wiki.example.com/login', 'dev@example.com', 'first');
+  expect(fs.readFileSync(file, 'utf8')).not.toContain('first');
+  expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+  expect(passwords.match('https://wiki.example.com', 'dev@example.com', 'first')).toBe('same');
+  expect(passwords.match('https://wiki.example.com', 'dev@example.com', 'second')).toBe('changed');
+  expect(passwords.match('https://wiki.example.com', 'other', 'first')).toBe('new');
+  passwords.save('https://wiki.example.com', 'dev@example.com', 'second');
+  const [login] = passwords.list();
+  expect(passwords.list()).toHaveLength(1);
+  expect(new BrowserPasswords(() => file, cipher).password(login.id)).toBe('second');
+  expect(login).not.toHaveProperty('password');
+  expect(() => passwords.save('http://intranet.example.com', 'dev', 'x')).toThrow('Passwords are kept only for https sites.');
+  expect(() => new BrowserPasswords(() => file, { ...cipher, available: () => false }).save('https://a.example.com', 'dev', 'x')).toThrow('Keychain');
+});
+
+it('edits, removes, remembers sites never to save, and imports without duplicates', () => {
+  const passwords = new BrowserPasswords(() => file, cipher);
+  passwords.save('https://a.example.com', 'one', 'p1');
+  passwords.save('https://a.example.com', 'two', 'p2');
+  const [one, two] = passwords.list();
+  expect(() => passwords.edit(two.id, 'one', '')).toThrow('This site already has a sign-in with that name.');
+  passwords.edit(two.id, 'three', '');
+  expect(passwords.password(two.id)).toBe('p2');
+  passwords.remove(one.id);
+  expect(passwords.forOrigin('https://a.example.com').map(login => login.username)).toEqual(['three']);
+  passwords.setNever('https://b.example.com/x', true);
+  expect([passwords.isNever('https://b.example.com'), passwords.never()]).toEqual([true, ['https://b.example.com']]);
+  passwords.save('https://b.example.com', 'dev', 'p');
+  expect(passwords.isNever('https://b.example.com')).toBe(false);
+  expect(passwords.import([{ origin: 'https://a.example.com', username: 'three', password: 'x' }, { origin: 'https://c.example.com', username: 'dev', password: 'c' },
+    { origin: 'https://c.example.com', username: 'dev', password: 'again' }])).toEqual({ added: 1, skipped: 2 });
+  passwords.setOffers(false);
+  expect(new BrowserPasswords(() => file, cipher).offers()).toBe(false);
+  expect(() => passwords.remove(one.id)).toThrow('This sign-in is no longer saved.');
+});

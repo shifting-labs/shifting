@@ -22,6 +22,7 @@ import { DefaultBrowserCard } from './DefaultBrowserCard';
 import { DownloadsCard } from './DownloadsCard';
 import { SitePermissionsCard } from './SitePermissionsCard';
 import { HistoryDataCard } from './HistoryDataCard';
+import { PasswordsCard, PasswordsPage } from './PasswordsPages';
 import { ZOOM_STEPS, zoomLabel } from '../zoomSteps';
 import { Segmented, SelectPill, SettingsCard, SettingsRow, TimePill, Toggle } from './primitives';
 
@@ -166,12 +167,21 @@ export function BrowserPage() {
     void window.bridge.getDefaultPageZoom().then(level => { if (current) setZoom(level); }, () => {});
     return () => { current = false; };
   }, []);
+  // Passwords is a page under Browser: #/settings/personal/browser/passwords.
+  const [hash, setHash] = useState(window.location.hash);
+  useEffect(() => {
+    const changed = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
+  if (hash.split('?')[0].endsWith('/browser/passwords')) return <PasswordsPage />;
 
   return (
     <div className="setw-page">
       <h1>Browser</h1>
       <DefaultBrowserCard />
       <BrowserSpacesCard />
+      <PasswordsCard />
       <SitePermissionsCard />
       <DownloadsCard />
       <div className="setw-section"><span className="setw-section-title">Pages</span></div>

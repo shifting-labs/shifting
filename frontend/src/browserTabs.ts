@@ -11,13 +11,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session as sessions, WebContentsView, type IpcMainInvokeEvent, type Rectangle, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session as sessions, systemPreferences, WebContentsView, type IpcMainInvokeEvent, type Rectangle, type Session, type WebContents } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { InAppBrowserState, InAppBrowserTab, PermissionChoice, RecentWebPage, SitePermission, SiteSettings } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
 import { BrowserDownloads } from './browserDownloads';
+import { BrowserPasswords, type SavedLogin } from './browserPasswords';
+import { importedLogins } from './passwordCsv';
 import { ASKED, BrowserPermissions, originOf } from './browserPermissions';
 import { BrowserZoom, nextZoom } from './browserZoom';
 import { LinkStatus } from './linkStatus';
@@ -51,7 +53,7 @@ export function pullRequestLink(url: string): boolean {
 }
 
 /** What a key does to the page in front; see the Keyboard shortcuts page. */
-export type PageKey = 'find' | 'address' | 'new' | 'close' | 'reload' | 'hard-reload' | 'back' | 'forward' | 'next' | 'previous'
+export type PageKey = 'fill' | 'find' | 'address' | 'new' | 'close' | 'reload' | 'hard-reload' | 'back' | 'forward' | 'next' | 'previous'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'print' | 'inspect' | 'copy-link' | `page-${number}`;
 
 /** The page key an input means, by physical key so ⌥ and keyboard layouts don't change it. */
@@ -61,7 +63,7 @@ export function pageKey(input: Pick<Electron.Input, 'type' | 'code' | 'meta' | '
   if (control && !meta && !alt && code === 'Tab') return shift ? 'previous' : 'next';
   if ((meta || control) && !alt && !shift && code === 'KeyF') return 'find';
   if (!meta || control) return null;
-  if (alt) return !shift && code === 'KeyI' ? 'inspect' : null;
+  if (alt) return shift ? null : code === 'KeyI' ? 'inspect' : code === 'Backslash' ? 'fill' : null;
   if (shift) return code === 'KeyC' ? 'copy-link' : code === 'KeyR' ? 'hard-reload' : code === 'Equal' ? 'zoom-in' : null;
   const digit = /^Digit([0-9])$/.exec(code)?.[1];
   if (digit === '0') return 'zoom-reset';
@@ -247,6 +249,10 @@ export class BrowserTabs {
   private readonly zoom = new BrowserZoom(() => path.join(path.dirname(this.storagePath()), 'browser-zoom.json'));
 
   private readonly permissions = new BrowserPermissions(() => path.join(path.dirname(this.storagePath()), 'browser-permissions.json'));
+  readonly passwords = new BrowserPasswords(() => path.join(path.dirname(this.storagePath()), 'browser-passwords.json'));
+  /** A sign-in a page just sent, waiting for the save bar's answer; its password stays in main. */
+  private readonly offers = new Map<string, { origin: string; username: string; password: string }>();
+  private readonly preloaded = new WeakSet<Session>();
   /** A page's open question, answered by its bar. */
   private readonly asking = new Map<string, (allowed: boolean) => void>();
   /** "Allow this time": until the page closes or leaves the site. */
@@ -413,6 +419,103 @@ export class BrowserTabs {
     if (origin === null) throw new Error('Only web pages have site data.');
     await sessions.fromPartition(partitionOf(tab.state.spaceId)).clearStorageData({ origin });
     this.reload(id);
+  }
+
+  /** A page sent a sign-in form. Only its own top frame on https counts, whatever the message says. */
+  signedIn(event: Electron.IpcMainEvent, data: unknown): void {
+    const tab = this.tabOf(event.sender);
+    const origin = event.senderFrame && event.senderFrame === event.sender.mainFrame ? originOf(event.senderFrame.url) : null;
+    const { username, password } = data && typeof data === 'object' ? data as Record<string, unknown> : {};
+    if (!tab || origin === null || !origin.startsWith('https:') || typeof username !== 'string' || typeof password !== 'string' || !password) return;
+    if (!this.passwords.offers() || this.passwords.isNever(origin)) return;
+    const match = this.passwords.match(origin, username, password);
+    if (match === 'same') {
+      const login = this.passwords.forOrigin(origin).find(saved => saved.username === username);
+      if (login) this.passwords.used(login.id);
+      return;
+    }
+    this.offers.set(tab.state.id, { origin, username, password });
+    tab.state.passwordOffer = { origin, username, update: match === 'changed' };
+    this.emit();
+  }
+
+  /** The save bar's answer: save (with the name as edited), never for this site, or not now. */
+  answerPassword(id: string, choice: unknown, username?: unknown): void {
+    const tab = this.requireTab(id);
+    const offer = this.offers.get(id);
+    this.offers.delete(id);
+    tab.state.passwordOffer = null;
+    if (offer && choice === 'save') this.passwords.save(offer.origin, typeof username === 'string' ? username : offer.username, offer.password);
+    if (offer && choice === 'never') this.passwords.setNever(offer.origin, true);
+    this.countLogins(tab);
+    this.emit();
+  }
+
+  /** The saved names for the page's own site, without their passwords. */
+  pageLogins(id: string): SavedLogin[] {
+    const origin = originOf(this.requireTab(id).committedUrl);
+    return origin?.startsWith('https:') ? this.passwords.forOrigin(origin) : [];
+  }
+
+  /** Fills a saved sign-in into the page after Touch ID, only on exactly the site it was saved for. */
+  async fill(id: string, loginId: unknown): Promise<void> {
+    const tab = this.requireTab(id);
+    const login = this.passwords.list().find(saved => saved.id === loginId);
+    const contents = tab.view?.webContents;
+    if (!login || !contents || contents.isDestroyed() || originOf(contents.getURL()) !== login.origin) throw new Error('This sign-in is for another site.');
+    await this.touchId(`fill your password for ${new URL(login.origin).host}`, false);
+    if (contents.isDestroyed() || originOf(contents.getURL()) !== login.origin) return;
+    contents.send('browser:fill', { username: login.username, password: this.passwords.password(login.id) });
+    this.passwords.used(login.id);
+  }
+
+  /** Shows a saved password in Settings, after Touch ID. */
+  async revealPassword(loginId: unknown): Promise<string> {
+    const login = this.passwords.list().find(saved => saved.id === loginId);
+    if (!login) throw new Error('This sign-in is no longer saved.');
+    await this.touchId(`show your password for ${new URL(login.origin).host}`, true);
+    return this.passwords.password(login.id);
+  }
+
+  async copyPassword(loginId: unknown): Promise<void> {
+    await clipboard.writeText(await this.revealPassword(loginId));
+  }
+
+  /** Reads a Chrome or Apple Passwords export the user picks. */
+  async importPasswords(): Promise<{ added: number; skipped: number } | null> {
+    const window = this.window();
+    const options: Electron.OpenDialogOptions = { properties: ['openFile'], filters: [{ name: 'Passwords', extensions: ['csv'] }], buttonLabel: 'Import' };
+    const picked = await (window && !window.isDestroyed() ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
+    if (picked.canceled || !picked.filePaths[0]) return null;
+    const { logins, skipped } = importedLogins(fs.readFileSync(picked.filePaths[0], 'utf8'));
+    const result = this.passwords.import(logins);
+    for (const tab of this.tabs.values()) this.countLogins(tab);
+    this.emit();
+    return { added: result.added, skipped: result.skipped + skipped };
+  }
+
+  /**
+   * Touch ID before a password leaves the store. Electron can ask only for Touch ID, not the Mac's password: without
+   * it, filling goes ahead, and showing or copying a password is refused.
+   */
+  private async touchId(reason: string, required: boolean): Promise<void> {
+    if (!systemPreferences.canPromptTouchID()) {
+      if (required) throw new Error('This Mac has no Touch ID, so Shifting can\'t show saved passwords.');
+      return;
+    }
+    await systemPreferences.promptTouchID(reason);
+  }
+
+  private countLogins(tab: Tab): void {
+    const origin = originOf(tab.committedUrl);
+    tab.state.logins = origin?.startsWith('https:') ? this.passwords.forOrigin(origin).length : 0;
+  }
+
+  /** Every space's pages get the sign-in preload, in Electron's isolated world. */
+  private preloadSignIns(session: Session): void {
+    if (this.preloaded.has(session)) return;
+    this.preloaded.add(session);
+    session.registerPreloadScript({ type: 'frame', id: 'shifting-sign-in', filePath: path.join(__dirname, 'webPagePreload.js') });
   }
 
   /** Shows the History page, reusing an open one. */
@@ -618,6 +721,7 @@ export class BrowserTabs {
     this.tabs.delete(tab.state.id);
     this.asking.get(tab.state.id)?.(false);
     this.allowedOnce.delete(tab.state.id);
+    this.offers.delete(tab.state.id);
     if (tab.reopen) {
       this.closed.push(tab.reopen);
       if (this.closed.length > CLOSED_PAGES) this.closed.shift();
@@ -747,9 +851,10 @@ export class BrowserTabs {
     switch (key) {
       case 'find':
       case 'address':
+      case 'fill':
         if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
         window.webContents.focus();
-        window.webContents.send(key === 'find' ? 'inapp:find' : 'inapp:address', tab.state.id);
+        window.webContents.send(`inapp:${key}`, tab.state.id);
         return;
       case 'new': return this.newPage(tab.state.spaceId);
       case 'close': return this.close(tab.state.id);
@@ -946,6 +1051,7 @@ export class BrowserTabs {
     const contents = view.webContents;
     limitBrowserPermissions(contents.session);
     this.downloads.watch(contents.session);
+    this.preloadSignIns(contents.session);
     const current = () => this.tabs.get(tab.state.id) === tab && tab.view === view;
     const update = () => {
       if (!current() || contents.isDestroyed()) return;
@@ -984,6 +1090,7 @@ export class BrowserTabs {
         // Pages that declare no icon link never raise page-favicon-updated, so ask for the site default.
         tab.state.favicon ??= faviconUrl(new URL('/favicon.ico', url).href);
         this.applyZoom(tab);
+        this.countLogins(tab);
       }
       update();
     };
@@ -1196,6 +1303,19 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:forward', (event, id: string) => { trusted(event); tabs.forward(id); });
   ipcMain.handle('inapp:reload', (event, id: string) => { trusted(event); tabs.reload(id); });
   ipcMain.handle('inapp:stop', (event, id: string) => { trusted(event); tabs.stop(id); });
+  // Pages report a sent sign-in form; the sender is checked inside, since any page can send this.
+  ipcMain.on('browser:sign-in', (event, data: unknown) => tabs.signedIn(event, data));
+  ipcMain.handle('inapp:password:answer', (event, id: string, choice: unknown, username: unknown) => { trusted(event); tabs.answerPassword(id, choice, username); });
+  ipcMain.handle('inapp:password:logins', (event, id: string) => { trusted(event); return tabs.pageLogins(id); });
+  ipcMain.handle('inapp:password:fill', (event, id: string, loginId: unknown) => { trusted(event); return tabs.fill(id, loginId); });
+  ipcMain.handle('passwords:list', event => { trusted(event); return { logins: tabs.passwords.list(), never: tabs.passwords.never(), offers: tabs.passwords.offers() }; });
+  ipcMain.handle('passwords:reveal', (event, id: unknown) => { trusted(event); return tabs.revealPassword(id); });
+  ipcMain.handle('passwords:copy', (event, id: unknown) => { trusted(event); return tabs.copyPassword(id); });
+  ipcMain.handle('passwords:edit', (event, id: unknown, username: unknown, password: unknown) => { trusted(event); tabs.passwords.edit(id, username, password); });
+  ipcMain.handle('passwords:remove', (event, id: unknown) => { trusted(event); tabs.passwords.remove(id); });
+  ipcMain.handle('passwords:never:remove', (event, origin: unknown) => { trusted(event); tabs.passwords.setNever(origin, false); });
+  ipcMain.handle('passwords:offers', (event, offers: unknown) => { trusted(event); tabs.passwords.setOffers(offers); });
+  ipcMain.handle('passwords:import', event => { trusted(event); return tabs.importPasswords(); });
   ipcMain.handle('inapp:permission:answer', (event, id: string, choice: unknown) => { trusted(event); tabs.answerPermission(id, choice); });
   ipcMain.handle('inapp:site', (event, origin: unknown) => { trusted(event); return tabs.sitePermissions(origin); });
   ipcMain.handle('inapp:site:set', (event, origin: unknown, permission: unknown, choice: unknown) => { trusted(event); tabs.setSitePermission(origin, permission, choice); });

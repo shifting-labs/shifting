@@ -1,0 +1,173 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import { safeStorage } from 'electron';
+import type { ImportedLogin } from './passwordCsv';
+import { writePrivateJson } from './privateFile';
+import type { SavedLogin } from './types';
+
+export type { SavedLogin };
+
+/** Encrypts each password apart; in the app, with the key Electron keeps in the macOS Keychain. */
+export type Cipher = { available(): boolean; encrypt(text: string): string; decrypt(data: string): string };
+
+export const keychainCipher: Cipher = {
+  available: () => safeStorage.isEncryptionAvailable(),
+  encrypt: text => safeStorage.encryptString(text).toString('base64'),
+  decrypt: data => safeStorage.decryptString(Buffer.from(data, 'base64')),
+};
+
+type Stored = SavedLogin & { password: string };
+type Saved = { offer: boolean; logins: Stored[]; never: string[] };
+
+/** A sign-in compared with the saved ones for its site: the same, a new password for a saved name, or new. */
+export type Match = 'same' | 'changed' | 'new';
+
+function httpsOrigin(value: unknown): string {
+  try {
+    const url = new URL(String(value));
+    if (url.protocol === 'https:') return url.origin;
+  }
+  catch { /* Not an address. */ }
+  throw new Error('Passwords are kept only for https sites.');
+}
+
+/** Sign-ins saved in Shifting, shared by every space. Passwords leave this store only for Touch ID-approved uses. */
+export class BrowserPasswords {
+  private saved: Saved | null = null;
+
+  constructor(private readonly file: () => string, private readonly cipher: Cipher = keychainCipher) {}
+
+  list(): SavedLogin[] {
+    return this.read().logins.map(({ password: _, ...login }) => login)
+      .sort((left, right) => left.origin.localeCompare(right.origin) || left.username.localeCompare(right.username));
+  }
+
+  forOrigin(origin: string): SavedLogin[] {
+    return this.list().filter(login => login.origin === origin);
+  }
+
+  match(origin: string, username: string, password: string): Match {
+    const login = this.read().logins.find(saved => saved.origin === origin && saved.username === username);
+    if (!login) return 'new';
+    return this.cipher.decrypt(login.password) === password ? 'same' : 'changed';
+  }
+
+  /** Saves a new sign-in, or a new password for a saved name. */
+  save(origin: unknown, username: unknown, password: unknown): void {
+    const site = httpsOrigin(origin);
+    if (typeof username !== 'string' || typeof password !== 'string' || !password) throw new Error('A sign-in needs a password.');
+    if (!this.cipher.available()) throw new Error('macOS Keychain encryption is unavailable, so the password was not saved.');
+    const now = new Date().toISOString();
+    const existing = this.read().logins.find(login => login.origin === site && login.username === username);
+    const login: Stored = { id: existing?.id ?? randomUUID(), origin: site, username, password: this.cipher.encrypt(password), savedAt: now, usedAt: existing?.usedAt ?? null };
+    this.write({ ...this.read(), logins: [...this.read().logins.filter(other => other !== existing), login], never: this.read().never.filter(other => other !== site) });
+  }
+
+  password(id: string): string {
+    return this.cipher.decrypt(this.require(id).password);
+  }
+
+  /** Changes a saved name or password; an empty password keeps the old one. */
+  edit(id: unknown, username: unknown, password: unknown): void {
+    const login = this.require(id);
+    if (typeof username !== 'string' || typeof password !== 'string') throw new Error('Invalid sign-in.');
+    if (this.read().logins.some(other => other !== login && other.origin === login.origin && other.username === username)) {
+      throw new Error('This site already has a sign-in with that name.');
+    }
+    const updated = { ...login, username, password: password ? this.cipher.encrypt(password) : login.password };
+    this.write({ ...this.read(), logins: this.read().logins.map(other => other === login ? updated : other) });
+  }
+
+  used(id: string): void {
+    const login = this.require(id);
+    this.write({ ...this.read(), logins: this.read().logins.map(other => other === login ? { ...login, usedAt: new Date().toISOString() } : other) });
+  }
+
+  remove(id: unknown): void {
+    const login = this.require(id);
+    this.write({ ...this.read(), logins: this.read().logins.filter(other => other !== login) });
+  }
+
+  offers(): boolean {
+    return this.read().offer;
+  }
+
+  setOffers(offer: unknown): void {
+    if (typeof offer !== 'boolean') throw new Error('Invalid choice.');
+    this.write({ ...this.read(), offer });
+  }
+
+  never(): string[] {
+    return [...this.read().never].sort();
+  }
+
+  isNever(origin: string): boolean {
+    return this.read().never.includes(origin);
+  }
+
+  setNever(origin: unknown, never: boolean): void {
+    const site = httpsOrigin(origin);
+    const others = this.read().never.filter(other => other !== site);
+    this.write({ ...this.read(), never: never ? [...others, site] : others });
+  }
+
+  /** Adds sign-ins from an export; one already saved under the same site and name is skipped. */
+  import(logins: ImportedLogin[]): { added: number; skipped: number } {
+    if (!this.cipher.available()) throw new Error('macOS Keychain encryption is unavailable, so nothing was imported.');
+    const now = new Date().toISOString();
+    const known = new Set(this.read().logins.map(login => `${login.origin} ${login.username}`));
+    const added: Stored[] = [];
+    for (const login of logins) {
+      const key = `${login.origin} ${login.username}`;
+      if (known.has(key)) continue;
+      known.add(key);
+      added.push({ id: randomUUID(), origin: login.origin, username: login.username, password: this.cipher.encrypt(login.password), savedAt: now, usedAt: null });
+    }
+    this.write({ ...this.read(), logins: [...this.read().logins, ...added] });
+    return { added: added.length, skipped: logins.length - added.length };
+  }
+
+  private require(id: unknown): Stored {
+    const login = this.read().logins.find(saved => saved.id === id);
+    if (!login) throw new Error('This sign-in is no longer saved.');
+    return login;
+  }
+
+  private read(): Saved {
+    if (this.saved) return this.saved;
+    try {
+      const value = JSON.parse(fs.readFileSync(this.file(), 'utf8')) as Record<string, unknown>;
+      const logins = (Array.isArray(value.logins) ? value.logins : []).flatMap((item: unknown) => {
+        const login = item && typeof item === 'object' ? item as Record<string, unknown> : {};
+        const { id, origin, username, password, savedAt, usedAt } = login;
+        if (typeof id !== 'string' || typeof origin !== 'string' || typeof username !== 'string' || typeof password !== 'string' || typeof savedAt !== 'string') return [];
+        return [{ id, origin, username, password, savedAt, usedAt: typeof usedAt === 'string' ? usedAt : null }];
+      });
+      const never = (Array.isArray(value.never) ? value.never : []).filter((origin: unknown): origin is string => typeof origin === 'string');
+      this.saved = { offer: value.offer !== false, logins, never };
+    }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to read saved passwords', error);
+      this.saved = { offer: true, logins: [], never: [] };
+    }
+    return this.saved;
+  }
+
+  private write(next: Saved): void {
+    writePrivateJson(this.file(), next);
+    this.saved = next;
+  }
+}

@@ -397,6 +397,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       getDefaultBrowser: async () => ({ isDefault: false, canSet: false }),
       getDownloadSettings: async () => ({ folder: '/Users/someone/Downloads', ask: false }),
       listSiteSettings: async () => [],
+      listPasswords: async () => ({ logins: [], never: [], offers: true }),
       getAppPreferences: async () => ({ theme: 'SYSTEM' as const, taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60 }),
       getModelSettings: async id => scoped(id),
       getWorkspaceSettings: async id => workspaceSettings.get(id) ?? { agents: saved.agents, commitsTarget: { remote: 'origin', branch: 'main', overridden: false } },

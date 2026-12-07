@@ -688,7 +688,14 @@ export type InAppBrowserTab = InAppNavState & {
   zoom: number;
   /** The page is asking for a permission, shown as a bar until answered. */
   ask?: { permission: SitePermission; origin: string } | null;
+  /** How many sign-ins are saved for the page's own site. */
+  logins?: number;
+  /** A sign-in the page just sent, offered for saving; its password stays in main. */
+  passwordOffer?: { origin: string; username: string; update: boolean } | null;
 };
+
+/** A saved sign-in as the app sees it: never its password. */
+export type SavedLogin = { id: string; origin: string; username: string; savedAt: string; usedAt: string | null };
 
 /** A permission a site asks for, which the user answers per site. */
 export type SitePermission = 'notifications' | 'geolocation';
@@ -2551,6 +2558,22 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   inAppStop: (id: string) => Promise<void>;
   /** Answers the page's permission bar: allow for the site, allow this time, block for the site, or close it. */
   answerSitePermission: (id: string, choice: 'allow' | 'once' | 'block' | 'dismiss') => Promise<void>;
+  answerPasswordOffer: (id: string, choice: 'save' | 'never' | 'dismiss', username?: string) => Promise<void>;
+  /** The saved names for the page's site, to pick one to fill. */
+  getPageLogins: (id: string) => Promise<SavedLogin[]>;
+  fillPassword: (id: string, loginId: string) => Promise<void>;
+  /** ⌥⌘\ in a page: the fill list opens. */
+  onInAppBrowserFill: (callback: (id: string) => void) => () => void;
+  listPasswords: () => Promise<{ logins: SavedLogin[]; never: string[]; offers: boolean }>;
+  revealPassword: (id: string) => Promise<string>;
+  copyPassword: (id: string) => Promise<void>;
+  /** An empty password keeps the saved one. */
+  editPassword: (id: string, username: string, password: string) => Promise<void>;
+  removePassword: (id: string) => Promise<void>;
+  removeNeverSite: (origin: string) => Promise<void>;
+  setOfferPasswords: (offers: boolean) => Promise<void>;
+  /** Null when the file picker is cancelled. */
+  importPasswords: () => Promise<{ added: number; skipped: number } | null>;
   getSitePermissions: (origin: string) => Promise<Record<SitePermission, PermissionChoice>>;
   setSitePermission: (origin: string, permission: SitePermission, choice: PermissionChoice) => Promise<void>;
   listSiteSettings: () => Promise<SiteSettings[]>;

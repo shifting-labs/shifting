@@ -37,6 +37,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   let findRequested: (id: string) => void = () => {};
   let addressRequested: (id: string) => void = () => {};
   let downloadsChanged: (list: WebDownload[]) => void = () => {};
+  let fillRequested: (id: string) => void = () => {};
   let found: (result: FindResult) => void = () => {};
   const searches: Parameters<Bridge['findInPage']>[] = [];
   const stopped: (string | undefined)[] = [];
@@ -71,6 +72,10 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     showWebDownload: async id => { actions.push(`show ${id}`); },
     getDownloadSettings: async () => ({ folder: '/Users/someone/Downloads', ask: false }),
     answerSitePermission: async (id, choice) => { actions.push(`answer ${id} ${choice}`); },
+    answerPasswordOffer: async (id, choice, username) => { actions.push(`password ${id} ${choice} ${username ?? ''}`); },
+    getPageLogins: async () => [{ id: 'l1', origin: 'https://sso.example.com', username: 'dev@example.com', savedAt: '2026-11-30T10:00:00Z', usedAt: null }],
+    fillPassword: async (id, loginId) => { actions.push(`fill ${id} ${loginId}`); },
+    onInAppBrowserFill: listener => { fillRequested = listener; return () => { fillRequested = () => {}; }; },
     getSitePermissions: async () => ({ notifications: 'allow', geolocation: 'ask' }),
     setSitePermission: async (origin, permission, choice) => { actions.push(`site ${origin} ${permission} ${choice}`); },
     onFindResult: listener => { found = listener; return () => { found = () => {}; }; },
@@ -96,6 +101,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     requestFind: (id: string) => findRequested(id),
     requestAddress: (id: string) => addressRequested(id),
     setDownloads: (list: WebDownload[]) => downloadsChanged(list),
+    requestFill: (id: string) => fillRequested(id),
     found: (result: FindResult) => found(result),
     bounds: () => bounds,
     mounted: () => mounted,
@@ -436,7 +442,32 @@ async function sitePermissions() {
   finally { plain.dispose(); }
 }
 
+async function passwords() {
+  const browser = mount({ ...page, url: 'https://sso.example.com/sign-in', logins: 1, passwordOffer: { origin: 'https://sso.example.com', username: 'dev', update: false } });
+  try {
+    await until(() => document.querySelector('[aria-label="Save your password for sso.example.com?"]') !== null && browser.mounted(), 'A sign-in offers to save it, with the page live');
+    assert(element('.inapp-browser__bar-secret').textContent === '••••••••', 'The password stays hidden');
+    changeInput(element<HTMLInputElement>('.inapp-browser__bar input[aria-label="Name"]'), 'dev@example.com');
+    await settle();
+    button('Save').click();
+    await until(() => browser.actions.includes('password docs save dev@example.com'), 'Save keeps the name as edited');
+    browser.render({ ...page, url: 'https://sso.example.com/sign-in', logins: 1, passwordOffer: { origin: 'https://sso.example.com', username: 'dev', update: true } });
+    await until(() => document.querySelector('[aria-label="Update your password for sso.example.com?"]') !== null, 'A changed password offers Update');
+    assert(!document.body.textContent?.includes('Never for this site'), 'Update has no Never');
+    browser.render({ ...page, url: 'https://sso.example.com/sign-in', logins: 1, passwordOffer: null });
+    button('Fill a saved password').click();
+    await until(() => document.querySelector('.fill-list__login') !== null && !browser.mounted(), 'The key lists the site\'s sign-ins over a picture of the page');
+    assert(element('.fill-list').textContent?.includes('Touch ID before filling') === true, 'The list says Touch ID comes first');
+    element<HTMLButtonElement>('.fill-list__login').click();
+    await until(() => browser.actions.includes('fill docs l1') && browser.mounted(), 'Picking a sign-in fills it and brings the page back');
+    browser.requestFill(page.id);
+    await until(() => document.querySelector('.fill-list') !== null, '⌥⌘\\ opens the list');
+  }
+  finally { browser.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['A sign-in offers to save it in a bar, a changed one offers Update, and the key fills a saved one', passwords],
   ['A site\'s question is a bar that pushes the page down; the site button shows and changes its answers', sitePermissions],
   ['The downloads button shows progress; its panel opens, cancels, retries, shows and opens files over a picture of the page', downloadsPanel],
   ['The address bar suggests open pages, history and a search, with the page pictured beneath; a loading page offers Stop', suggestions],

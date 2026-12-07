@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Ellipsis, Globe, Link, Maximize2, Minimize2, Pin, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Ellipsis, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, X } from 'lucide-react';
 import { WindowControls } from './AppSidebar';
 import { readBrowserDisplayMode } from './browserPreferences';
 import type { BrowserSpace, InAppBrowserTab } from './types';
@@ -23,6 +23,7 @@ import WebAddressForm from './WebAddressForm';
 import FindBar from './FindBar';
 import PageMenu from './PageMenu';
 import { PermissionBar, SiteButton, SitePanel } from './SitePanel';
+import { FillList, PasswordBar } from './WebPasswords';
 import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads';
 import { zoomLabel } from './zoomSteps';
 import { useFocusBreakSurface } from './focus/background';
@@ -83,12 +84,15 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
   const downloads = useWebDownloads();
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   const [siteOpen, setSiteOpen] = useState(false);
+  const [fillOpen, setFillOpen] = useState(false);
+  const closeFill = useCallback(() => setFillOpen(false), []);
   const closeSite = useCallback(() => setSiteOpen(false), []);
   const closeDownloads = useCallback(() => setDownloadsOpen(false), []);
   const browserSettings = () => { onBack(); window.location.hash = '#/settings/personal/browser'; };
   const closeMenu = useCallback(() => setMenu(false), []);
-  useEffect(() => { closeMenu(); closeSite(); }, [tabId, closeMenu, closeSite]);
-  const covered = menu || suggesting || downloadsOpen || siteOpen;
+  useEffect(() => { closeMenu(); closeSite(); closeFill(); }, [tabId, closeMenu, closeSite, closeFill]);
+  useEffect(() => window.bridge.onInAppBrowserFill(id => { if (id === tabId) setFillOpen(true); }), [tabId]);
+  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen;
   useEffect(() => {
     if (!covered) {
       setFrozen(null);
@@ -202,6 +206,11 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
           </> : undefined}>
           {tab.url && tab.zoom !== 1 && <button type="button" className="web-address__zoom" title={`Zoom ${zoomLabel(tab.zoom)}. Click to reset.`}
             aria-label={`Zoom ${zoomLabel(tab.zoom)}, reset`} onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'reset'))}>{zoomLabel(tab.zoom)}</button>}
+          {(tab.logins ?? 0) > 0 && <span className="web-address__fill">
+            <button type="button" className={`web-address__tool${fillOpen ? ' is-open' : ''}`} aria-label="Fill a saved password" aria-expanded={fillOpen}
+              title="Fill a saved password (⌥⌘\\)" onClick={() => setFillOpen(open => !open)}><KeyRound size={14} /></button>
+            {fillOpen && <FillList tab={tab} run={run} onClose={closeFill} onManage={() => { onBack(); window.location.hash = '#/settings/personal/browser/passwords'; }} />}
+          </span>}
           {tab.url && <CopyLink url={tab.url} />}
         </WebAddressForm>
         <button type="button" className={`inapp-browser__open-external${tab.pinned ? ' is-pinned' : ''}`}
@@ -230,6 +239,7 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
       </div>
       {tab.loading && <span className="inapp-browser__progress" aria-hidden="true" />}
       <PermissionBar tab={tab} run={run} />
+      <PasswordBar tab={tab} run={run} />
       <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} openRequest={findRequest} />
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
       <div className="inapp-browser__slot" ref={slotRef}>

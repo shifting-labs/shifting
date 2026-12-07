@@ -15,6 +15,7 @@ import { flushSync } from 'react-dom';
 import BrowserRail from '../BrowserRail';
 import { BrowserSpacesCard } from '../settings/BrowserSpacesCard';
 import { DefaultBrowserCard } from '../settings/DefaultBrowserCard';
+import { PasswordsPage } from '../settings/PasswordsPages';
 import type { Bridge, BrowserSpace, InAppBrowserState, InAppBrowserTab } from '../types';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
@@ -213,7 +214,45 @@ async function defaultBrowser() {
   finally { dev.dispose(); }
 }
 
+async function passwordsSettings() {
+  const fixture = createFixtureRoot();
+  const calls: string[] = [];
+  let saved = {
+    logins: [{ id: 'l1', origin: 'https://wiki.example.com', username: 'dev@example.com', savedAt: '2026-11-30T10:00:00Z', usedAt: null },
+      { id: 'l2', origin: 'https://sso.example.com', username: 'admin@example.com', savedAt: '2026-10-12T10:00:00Z', usedAt: null }],
+    never: ['https://intranet.example.com'], offers: true,
+  };
+  window.bridge = {
+    listPasswords: async () => saved,
+    revealPassword: async id => { calls.push(`reveal ${id}`); return 'hunter2'; },
+    copyPassword: async id => { calls.push(`copy ${id}`); },
+    editPassword: async (id, username, password) => { calls.push(`edit ${id} ${username} ${password}`); },
+    removePassword: async id => { calls.push(`remove ${id}`); saved = { ...saved, logins: saved.logins.filter(login => login.id !== id) }; },
+    removeNeverSite: async origin => { calls.push(`never ${origin}`); saved = { ...saved, never: [] }; },
+  } satisfies Partial<Bridge> as unknown as Bridge;
+  flushSync(() => fixture.root.render(<PasswordsPage />));
+  try {
+    await until(() => document.querySelectorAll('.setw-row').length === 3, 'The page lists sign-ins and sites never saved');
+    button('Show the password for wiki.example.com').click();
+    await until(() => document.body.textContent?.includes('hunter2') === true, 'Show reveals the password after Touch ID');
+    button('Hide the password for wiki.example.com').click();
+    await until(() => !document.body.textContent?.includes('hunter2'), 'Hide covers it again');
+    button('Copy the password for sso.example.com').click();
+    changeInput(element<HTMLInputElement>('[aria-label="Search passwords"]'), 'ADMIN');
+    await until(() => document.querySelectorAll('.setw-card')[0].querySelectorAll('.setw-row').length === 1, 'Search matches names');
+    button('Delete the sign-in for sso.example.com').click();
+    await until(() => document.querySelector('.setw-dialog') !== null, 'Delete asks first');
+    button('Delete').click();
+    await until(() => calls.includes('remove l2'), 'Delete removes the sign-in');
+    button('Remove').click();
+    await until(() => calls.includes('never https://intranet.example.com'), 'A site can be offered again');
+    assert(calls.slice(0, 2).join() === 'reveal l1,copy l2', `Show and copy go through main: ${calls.join()}`);
+  }
+  finally { fixture.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['Settings lists saved passwords, shows and copies them through main, deletes one and forgets a never-saved site', passwordsSettings],
   ['Settings makes Shifting the default browser, only in the installed app', defaultBrowser],
   ['With two spaces, the rail groups pages by space and keeps a page in its space', spacesInRail],
   ['Settings adds, picks and deletes sign-in spaces', spacesSettings],

@@ -108,6 +108,24 @@
 .inapp-browser__bar > svg { color: var(--muted-foreground); }
 .inapp-browser__bar-text { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .inapp-browser__bar-sub { color: var(--muted-foreground); font-size: 11px; }
+.inapp-browser__bar-name { width: 200px; height: 28px; }
+.inapp-browser__bar-secret { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); color: var(--muted-foreground); letter-spacing: 1px; }
+.web-address__fill { position: relative; display: inline-flex; }
+.web-address__tool.is-open { background: var(--fill); color: var(--foreground); }
+.fill-list {
+  position: absolute; top: calc(100% + 10px); right: -40px; z-index: 40; display: flex; flex-direction: column; width: 300px; padding: 4px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-lg);
+}
+.fill-list__head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 4px; font-size: 13px; font-weight: 600; }
+.fill-list__login { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--radius-sm); text-align: left; }
+.fill-list__login:hover { background: var(--fill); }
+.fill-list__avatar { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--muted); font-size: 11px; font-weight: 600; }
+.fill-list__text { display: flex; flex-direction: column; font-size: 13px; }
+.fill-list__sub, .fill-list__empty { color: var(--muted-foreground); font-size: 11px; }
+.fill-list__empty { margin: 4px 8px; }
+.fill-list__foot { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 8px 8px 2px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11px; }
+.fill-list__manage { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: var(--radius-sm); font-size: 12px; }
+.fill-list__manage:hover { background: var(--fill); }
 .web-address__extras { position: absolute; right: 4px; display: flex; align-items: center; gap: 2px; }
 .web-address__tool, .web-address__zoom {
   display: inline-flex; align-items: center; justify-content: center; height: 22px; min-width: 22px; padding: 0 4px;

@@ -28,6 +28,9 @@ it('protects real page drafts, searches native page content and creates empty pa
   try {
     await build({ entryPoints: [resolve('src/browserTabs.ts')], outfile: join(directory, 'browserTabs.cjs'), bundle: true,
       platform: 'node', format: 'cjs', external: ['electron'], logLevel: 'silent' });
+    // The page preload sits beside the browser code, as in the app's build folder.
+    await build({ entryPoints: [resolve('src/webPagePreload.ts')], outfile: join(directory, 'webPagePreload.js'), bundle: true,
+      platform: 'node', format: 'cjs', external: ['electron'], logLevel: 'silent' });
     const script = join(directory, 'main.cjs');
     await writeFile(script, `
       const { app, BrowserWindow, dialog, session, webContents } = require('electron');
@@ -59,6 +62,8 @@ it('protects real page drafts, searches native page content and creates empty pa
             ? new Response(pdf, { headers: { 'content-type': 'application/pdf' } })
             : request.url.endsWith('/file.bin') ? new Response('hello', { headers: { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="report.bin"' } })
             : request.url.endsWith('/links') ? new Response(links, { headers: { 'content-type': 'text/html' } })
+            : request.url.includes('/sign-in') ? new Response('<!doctype html><title>Sign in</title><form><input id="user" type="email"><input id="pass" type="password">'
+              + '<button type="submit">Sign in</button></form>', { headers: { 'content-type': 'text/html' } })
             : new Response('<!doctype html><title>Draft page</title><h1>Needle</h1><p>Another Needle</p><textarea id="draft"></textarea>',
               { headers: { 'content-type': 'text/html' } }));
           const downloadsFolder = ${JSON.stringify(join(directory, 'downloads'))};
@@ -172,6 +177,21 @@ it('protects real page drafts, searches native page content and creates empty pa
           await until(() => popup.isDestroyed(), 'the sign-in window closing itself');
           tabs.close(opener);
           await until(() => !tabs.getState().tabs.some(tab => tab.id === opener), 'closing the opener page');
+          // The page preload reports a sent sign-in form from the top frame, and fills one when told.
+          require('electron').ipcMain.on('browser:sign-in', (event, data) => tabs.signedIn(event, data));
+          tabs.newPage();
+          const signInPage = tabs.getState().activeTabId;
+          await tabs.navigate(signInPage, 'https://fixture.test/sign-in');
+          const signIn = () => webContents.getAllWebContents().find(entry => entry.getURL().startsWith('https://fixture.test/sign-in') && !entry.isLoading());
+          const form = await until(signIn, 'the sign-in page');
+          await form.executeJavaScript("document.querySelector('#user').value = 'dev@example.com'; document.querySelector('#pass').value = 'secret'; document.querySelector('button').click(); true", true);
+          await until(() => tabs.getState().tabs.find(tab => tab.id === signInPage)?.passwordOffer?.username === 'dev@example.com', 'the offer to save the password');
+          assert.equal(await form.executeJavaScript('typeof require + typeof window.ipcRenderer'), 'undefinedundefined');
+          tabs.answerPassword(signInPage, 'dismiss');
+          const filled = await until(signIn, 'the sign-in page after sending');
+          filled.send('browser:fill', { username: 'filled@example.com', password: 'p4ss' });
+          await until(async () => await filled.executeJavaScript("document.querySelector('#user').value + ' ' + document.querySelector('#pass').value") === 'filled@example.com p4ss', 'the filled form');
+          tabs.close(signInPage);
           // A page asking to show notifications waits for the bar's answer.
           tabs.newPage();
           const askingPage = tabs.getState().activeTabId;

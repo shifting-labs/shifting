@@ -52,6 +52,7 @@ const SCOPED_SHORTCUTS: { title: string; rows: { label: string; keys: string; de
     { label: 'Copy the page link', keys: '⇧⌘C' },
     { label: 'Print or save as PDF', keys: '⌘P' },
     { label: 'Inspect the page', keys: '⌥⌘I' },
+    { label: 'Fill a saved password', keys: '⌥⌘\\', detail: 'On a site with saved sign-ins; Touch ID comes first.' },
     { label: 'Reopen the last closed page', keys: '⇧⌘T', detail: 'With its back history. Works anywhere in Shifting.' },
     { label: 'Show history', keys: '⌘Y', detail: 'The pages of the last 30 days. Works anywhere in Shifting.' },
     { label: 'Move a page up / down', keys: '⌥↑ / ⌥↓', detail: 'On a page in the Web pages column. You can also drag it, or drag it into Pinned.' },

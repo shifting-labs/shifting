@@ -21,7 +21,7 @@ import { BrowserTabs, browserBounds, pageKey, pullRequestLink, registerBrowserTa
 
 const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
-  configureWebAuthn: vi.fn(), cleared: [] as string[], copied: [] as string[], menus: [] as Electron.MenuItemConstructorOptions[][],
+  configureWebAuthn: vi.fn(), cleared: [] as string[], copied: [] as string[], touchId: true, promptTouchID: vi.fn(async () => {}), menus: [] as Electron.MenuItemConstructorOptions[][],
   /** Keeps a page's first load from finishing while it is set. */
   hold: null as Promise<void> | null,
 }));
@@ -30,10 +30,12 @@ vi.mock('electron', async () => {
   return {
     app: { getApplicationNameForProtocol: electron.appForProtocol, configureWebAuthn: electron.configureWebAuthn },
     clipboard: { writeText: (text: string) => { electron.copied.push(text); } },
+    safeStorage: { isEncryptionAvailable: () => true, encryptString: (text: string) => Buffer.from(`k${text}`), decryptString: (data: Buffer) => data.toString().slice(1) },
+    systemPreferences: { canPromptTouchID: () => electron.touchId, promptTouchID: electron.promptTouchID },
     Menu: { buildFromTemplate: (template: Electron.MenuItemConstructorOptions[]) => { electron.menus.push(template); return { popup: vi.fn() }; } },
     BrowserWindow: { fromWebContents: (): null => null, getFocusedWindow: (): null => null },
     dialog: { showMessageBox: electron.showMessageBox, showMessageBoxSync: electron.showMessageBoxSync },
-    ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => electron.handlers.set(channel, handler) },
+    ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => electron.handlers.set(channel, handler), on: vi.fn() },
     session: { fromPartition: (partition: string) => ({
       clearStorageData: async (options?: { origin?: string }) => { electron.cleared.push(`storage ${partition}${options?.origin ? ` ${options.origin}` : ''}`); },
       clearCache: async () => { electron.cleared.push(`cache ${partition}`); },
@@ -41,7 +43,8 @@ vi.mock('electron', async () => {
     WebContentsView: class {
       webContents = Object.assign(new EventEmitter(), {
         url: '', title: '', destroyed: false, preventUnload: false, formValue: '', scrollY: 0, history: [] as Electron.NavigationEntry[],
-        session: Object.assign(new EventEmitter(), { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn() }),
+        session: Object.assign(new EventEmitter(), { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), registerPreloadScript: vi.fn() }),
+        mainFrame: {}, send: vi.fn(),
         isDestroyed: () => this.webContents.destroyed,
         getURL: () => this.webContents.url,
         getTitle: () => this.webContents.title,
@@ -113,6 +116,8 @@ beforeEach(() => {
   electron.hold = null;
   electron.cleared.length = 0;
   electron.copied.length = 0;
+  electron.touchId = true;
+  electron.promptTouchID.mockReset().mockResolvedValue(undefined);
   electron.menus.length = 0;
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-browser-test-'));
   file = path.join(directory, 'browser-tabs.json');
@@ -1036,7 +1041,8 @@ it('reads page keys by the physical key', () => {
     pageKey(key('KeyL')), pageKey(key('KeyW')), pageKey(key('KeyR', { meta: true, shift: true })), pageKey(key('BracketLeft')),
     pageKey(key('Tab', { control: true })), pageKey(key('Tab', { control: true, shift: true })), pageKey(key('Digit3')), pageKey(key('Digit0')),
     pageKey(key('Equal', { meta: true, shift: true })), pageKey(key('KeyI', { meta: true, alt: true })), pageKey(key('KeyC', { meta: true, shift: true })),
-  ]).toEqual(['address', 'close', 'hard-reload', 'back', 'next', 'previous', 'page-3', 'zoom-reset', 'zoom-in', 'inspect', 'copy-link']);
+    pageKey(key('Backslash', { meta: true, alt: true })),
+  ]).toEqual(['address', 'close', 'hard-reload', 'back', 'next', 'previous', 'page-3', 'zoom-reset', 'zoom-in', 'inspect', 'copy-link', 'fill']);
   expect([pageKey(key('KeyL', {})), pageKey(key('KeyJ')), pageKey(key('KeyT', { meta: true, shift: true })), pageKey({ ...key('KeyW'), type: 'keyUp' })])
     .toEqual([null, null, null, null]);
 });
@@ -1197,4 +1203,49 @@ it('signs out of one site in the page\'s space and reloads it', async () => {
   expect(view(0).webContents.reload).toHaveBeenCalledOnce();
   tabs.newPage();
   await expect(tabs.clearSiteData(tabs.getState().activeTabId as string)).rejects.toThrow('Only web pages have site data.');
+});
+
+it('offers to save a sign-in from a page\'s own https top frame, then fills it there after Touch ID', async () => {
+  const id = open('https://wiki.example.com/login');
+  const contents = view(0).webContents as unknown as EventEmitter & { mainFrame: object; send: ReturnType<typeof vi.fn>; session: { registerPreloadScript: ReturnType<typeof vi.fn> } };
+  expect(contents.session.registerPreloadScript).toHaveBeenCalledWith(expect.objectContaining({ type: 'frame', filePath: expect.stringMatching(/webPagePreload\.js$/) }));
+  const send = (frame: object, url: string, data: unknown) => tabs.signedIn({ sender: contents, senderFrame: Object.assign(frame, { url }) } as unknown as Electron.IpcMainEvent, data);
+  send({}, 'https://wiki.example.com/login', { username: 'dev', password: 'secret' });
+  send(contents.mainFrame, 'http://wiki.example.com/login', { username: 'dev', password: 'secret' });
+  send(contents.mainFrame, 'https://wiki.example.com/login', { username: 'dev', password: '' });
+  expect(tabs.getState().tabs[0].passwordOffer).toBeUndefined();
+  send(contents.mainFrame, 'https://wiki.example.com/login', { username: 'dev', password: 'secret' });
+  expect(tabs.getState().tabs[0].passwordOffer).toEqual({ origin: 'https://wiki.example.com', username: 'dev', update: false });
+  tabs.answerPassword(id, 'save', 'dev@example.com');
+  expect(tabs.getState().tabs[0]).toMatchObject({ passwordOffer: null, logins: 1 });
+  send(contents.mainFrame, 'https://wiki.example.com/login', { username: 'dev@example.com', password: 'secret' });
+  expect(tabs.getState().tabs[0].passwordOffer).toBeNull();
+  send(contents.mainFrame, 'https://wiki.example.com/login', { username: 'dev@example.com', password: 'changed' });
+  expect(tabs.getState().tabs[0].passwordOffer?.update).toBe(true);
+  tabs.answerPassword(id, 'dismiss');
+  const [login] = tabs.pageLogins(id);
+  expect(login).toMatchObject({ origin: 'https://wiki.example.com', username: 'dev@example.com' });
+  await tabs.fill(id, login.id);
+  expect(electron.promptTouchID).toHaveBeenCalledWith('fill your password for wiki.example.com');
+  expect(contents.send).toHaveBeenCalledWith('browser:fill', { username: 'dev@example.com', password: 'secret' });
+  await tabs.navigate(id, 'https://other.example.com/');
+  await expect(tabs.fill(id, login.id)).rejects.toThrow('This sign-in is for another site.');
+  expect(await tabs.revealPassword(login.id)).toBe('secret');
+  electron.touchId = false;
+  await expect(tabs.revealPassword(login.id)).rejects.toThrow('This Mac has no Touch ID');
+});
+
+it('never offers for a site marked never, or with saving turned off', () => {
+  const id = open('https://wiki.example.com/');
+  const contents = view(0).webContents as unknown as EventEmitter & { mainFrame: object };
+  const send = () => tabs.signedIn({ sender: contents, senderFrame: Object.assign(contents.mainFrame, { url: 'https://wiki.example.com/' }) } as unknown as Electron.IpcMainEvent,
+    { username: 'dev', password: 'secret' });
+  send();
+  tabs.answerPassword(id, 'never');
+  send();
+  expect(tabs.getState().tabs[0].passwordOffer).toBeNull();
+  tabs.passwords.setNever('https://wiki.example.com', false);
+  tabs.passwords.setOffers(false);
+  send();
+  expect(tabs.getState().tabs[0].passwordOffer).toBeNull();
 });

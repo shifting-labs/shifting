@@ -1039,6 +1039,18 @@ Site permissions** lists every site with its own answers or zoom. **Clear
 browsing data**, in History or Settings, clears history from a time you pick,
 and site data and cached files for all time; saved passwords and passkeys stay.
 
+After you sign in on a site, a bar offers to save the password: **Save**,
+**Never for this site** or **Not now**; a changed password offers **Update**.
+Next time, the key in the address bar, or **⌥⌘\\**, lists the site's saved
+sign-ins; pick one and it fills after Touch ID, on exactly the site it was saved
+for. Saved passwords are shared by every space and kept in Shifting, encrypted
+with a key in your Keychain; Shifting can't read the passwords in iCloud
+Keychain or Chrome. To bring them over, export a CSV from Chrome or Apple
+Passwords, choose **Settings → Browser → Import CSV…**, then delete the file.
+**Manage** lists every sign-in to search, show or copy (after Touch ID), edit
+or delete. On a Mac without Touch ID, saved passwords still fill, but Settings
+can't show or copy them.
+
 While a page is in front, the usual browser keys work on it: **⌘L** for the
 address, **⌘T** and **⌘W** to open and close a page, **⌘R** to reload it,
 **⌘[** and **⌘]** to go back and forward, **⌃Tab** for the next page and

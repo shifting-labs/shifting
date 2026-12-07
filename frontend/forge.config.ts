@@ -126,6 +126,8 @@ const config: ForgeConfig = {
         },
         { entry: 'src/idePreload.ts', config: 'vite.main.config.ts', target: 'preload' },
         { entry: 'src/noticePreload.ts', config: 'vite.main.config.ts', target: 'preload' },
+        // Runs in every web page, in the isolated world, for saved passwords.
+        { entry: 'src/webPagePreload.ts', config: 'vite.main.config.ts', target: 'preload' },
       ],
       renderer: [
         { name: 'ide_window', config: 'vite.ide.config.ts' },
