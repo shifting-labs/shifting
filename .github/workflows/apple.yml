@@ -54,7 +54,7 @@ jobs:
     name: iPhone app · ${{ matrix.name }}
     runs-on: macos-26
     # On a hosted runner the UI tests take about 165 minutes, some suites over ten (AssistantTaskSendUITests 14 for three tests), plus
-    # about 7 per job to build. Five jobs of under 40 minutes of tests each; a slow runner has taken 60, so the limit is 80.
+    # about 7 per job to build. Six jobs of under 45 minutes of tests each; a slow runner has taken 60, so the limit is 80.
     timeout-minutes: 80
     strategy:
       fail-fast: false
@@ -73,6 +73,9 @@ jobs:
           - name: Assistant voice
             tests: >-
               -only-testing:ShiftingUITests/AssistantDictationUITests -only-testing:ShiftingUITests/AssistantJoinedWordsUITests
+          # Its 26 launches alone take about half an hour.
+          - name: Leaving while talking
+            tests: >-
               -only-testing:ShiftingUITests/AssistantLeavingUITests
           - name: Assistant tasks
             tests: >-
