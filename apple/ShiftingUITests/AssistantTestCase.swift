@@ -306,17 +306,25 @@ class AssistantTestCase: XCTestCase {
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT label ENDSWITH %@", "Context", ", Read")).firstMatch
   }
 
-  /// Opens own words in its question's Context.
+  /// Opens own words in its question's Context. A card still coming back from a failed answer can be drawn again, closed, after a
+  /// tap opened it: Context is opened, by its own state, until its button or its open field shows.
   @MainActor
   func openOwnWords(_ app: XCUIApplication, _ label: String) {
     let open = app.buttons["Answer in your own words"].firstMatch
+    let talk = app.buttons["holdToTalk"].firstMatch
     let context = chatContext(app)
     XCTAssertTrue(context.waitForExistence(timeout: 20), label)
-    if !open.exists {
-      context.tapWhenStill()
+    for _ in 0 ..< 3 where !open.exists && !talk.exists {
+      context.waitUntilStill()
+      if context.value as? String != "Expanded" {
+        context.tap()
+      }
+      _ = waits(5) { open.exists || talk.exists }
     }
-    open.tapWhenStill()
-    XCTAssertTrue(app.buttons["holdToTalk"].firstMatch.waitForExistence(timeout: 5), label)
+    if !talk.exists {
+      open.tapWhenStill()
+    }
+    XCTAssertTrue(talk.waitForExistence(timeout: 5), label)
   }
 
   /// Closes the keyboard, which the chat's message would keep over Guide's or Continue's buttons, and taps the field's Send.
