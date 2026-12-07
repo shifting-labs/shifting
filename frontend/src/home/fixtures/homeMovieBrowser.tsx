@@ -222,7 +222,11 @@ async function* home(): AsyncGenerator<number> {
   const described = fold.querySelector<HTMLElement>('.home-fold__description > .pr-card');
   assert(described?.textContent?.includes('caches them') === true, 'The opened fold shows the description');
   await wait(300);
-  described.scrollIntoView({ block: 'nearest' });
+  // Opening it brings it into view: all of it, above the card's pinned buttons.
+  const buttons = host.querySelector<HTMLElement>('.upfront-pick__foot')?.getBoundingClientRect();
+  assert(buttons !== undefined && described.getBoundingClientRect().bottom <= buttons.top + 1 && described.getBoundingClientRect().top >= 0,
+    `The opened description shows whole above the buttons: ${Math.round(described.getBoundingClientRect().top)}-${Math.round(described.getBoundingClientRect().bottom)} `
+      + `over ${Math.round(buttons?.top ?? 0)}`);
   const [card, body] = [described.getBoundingClientRect(), fold.querySelector<HTMLElement>('.home-fold__body')?.getBoundingClientRect()];
   assert(described.matches('article.pr-card.pr-description') && described.querySelector('.pr-card__header') !== null && body !== undefined
     && Math.abs(card.left - body.left) < 40 && card.width > body.width - 40,

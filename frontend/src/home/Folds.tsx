@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Chevron } from '../Chevron';
 import { useFold } from './foldState';
 
@@ -36,10 +36,17 @@ export function Fold({ item, name, label, count, hint, children }: {
 }) {
   const [open, setOpen] = useFold(item, name);
   const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  // Only a click reveals: a fold that was open when the card came back stays where Home is.
+  const reveal = useRef(false);
+  useEffect(() => {
+    if (open && reveal.current) box.current?.scrollIntoView({ block: 'nearest' });
+    reveal.current = false;
+  }, [open]);
   if (count === 0) return null;
   return (
-    <div className={`home-fold${open ? ' is-open' : ''}`}>
-      <button type="button" className="home-fold__row" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+    <div ref={box} className={`home-fold${open ? ' is-open' : ''}`}>
+      <button type="button" className="home-fold__row" aria-expanded={open} aria-controls={id} onClick={() => { reveal.current = !open; setOpen(!open); }}>
         <Chevron open={open} size={14} />
         <span className="home-fold__label">{label}{count !== undefined && <span className="home-fold__count">{count}</span>}</span>
         {hint !== undefined && hint !== null && hint !== '' && <span className="home-fold__hint">{hint}</span>}
