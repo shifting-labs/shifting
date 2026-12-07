@@ -66,8 +66,8 @@
             >
               <img
                 src="assets/app-assistant.jpg"
-                width="1680"
-                height="1175"
+                width="1681"
+                height="1383"
                 alt="The Assistant over the page, with the pull request on screen, an answer, action receipts, and a card asking to allow a command."
               />
             </a>
@@ -114,19 +114,28 @@
             </ol>
             <p>
               On Home, the Assistant sits beside the page, and you write in
-              Home's own message box. Each message opens its conversation in a
-              window over Home; with <strong>Async</strong> on, it runs in the
-              background instead. <strong>My work</strong>,
-              <strong>Running</strong>, <strong>Lately</strong>, and
-              <strong>Growth</strong> under the box pick the panel's view, the
-              pin keeps it there, and ⌘J folds or unfolds the panel. The
-              panel's <strong>Assistant</strong> tab lists what it did for you
-              this week. Running tasks show as pills under the box; click one
-              for its details. What waits on you is in <strong>Decide</strong>,
-              in Home's <a href="guide-get-started.html#workspaces">Up front</a>
-              window, one card at a time, and each action there waits five
-              seconds with <strong>Undo</strong>. A card's
-              <strong>Ask about this…</strong> moves the message box into it.
+              Home's own message box, under the card. The button at Home's top
+              right or ⌘J opens and closes the panel; its tabs are
+              <strong>My work</strong> and <strong>Finished</strong>. Running
+              tasks show under the box, one line each with what the task does
+              and how long it has run. Click a line for its newest steps, and
+              <strong>Open</strong> for all of it. What waits on you is in
+              <strong>Decide</strong> on
+              <a href="guide-get-started.html#workspaces">Home</a>, one card at
+              a time, and each action there waits five seconds with
+              <strong>Undo</strong>.
+            </p>
+            <p>
+              Home's message box asks about the card above it, as its
+              <strong>About</strong> tag says. Choose who answers: the
+              <strong>Assistant</strong>, or the card's
+              <strong>Reviewer</strong> or <strong>Dev agent</strong> where it
+              has one. The answer shows in the card, and the card's buttons stay
+              in place. To start a conversation that isn't about the card, click
+              the <strong>×</strong> on its <strong>About</strong> tag, or press
+              <strong>⌘N</strong>; <strong>Back to the cards</strong> or
+              <strong>Esc</strong> leaves it. The options button at the left of
+              the box can run new conversations in the background.
             </p>
             <p>You can also ask it to:</p>
             <ul>
@@ -169,7 +178,8 @@
               <strong>Denied</strong>, or <strong>Answered</strong>; it does not
               mean the work is done. Each work card updates in place, and its
               findings and evidence stay in the conversation after its notice
-              is cleared. Choose <strong>Rules</strong> in the message box to
+              is cleared. Choose <strong>Rules</strong> in the message box, or in
+              its options on Home, to
               <a href="guide-agents.html#rules">inspect and activate your rules</a>,
               or type <strong>@rules</strong> to have the Assistant suggest new ones.
             </p>
@@ -177,7 +187,9 @@
             <ul>
               <li><strong>Work delivered</strong> — it opened or updated a pull
                 request, or a review reached its verdict. You get one alert; the
-                card leads with what was delivered.</li>
+                card leads with what was delivered, then what changed, what its
+                run shows was <strong>Checked</strong>, and what was <strong>Not
+                checked</strong>.</li>
               <li><strong>Question</strong> — it asked you something, or the
                 Assistant read the finish and found something only you can do,
                 such as a choice or a go-ahead. The card says why it stopped.
@@ -363,17 +375,18 @@
               message, so it needs none of the switches above.
             </p>
             <p>
-              To talk to an agent yourself, start the message with
-              <strong>@dev</strong> or <strong>@reviewer</strong> in the composer of
-              a pull request's or a task's card on Home, where <strong>@</strong>
-              lists them, or in ⌘J while that pull request or task is open. The
+              To talk to an agent yourself, choose it in Home's message box
+              under a pull request's or a task's card, or start the message with
+              <strong>@dev</strong> or <strong>@reviewer</strong>;
+              <strong>@</strong> lists the ones the card has. You can also name
+              one in ⌘J while that pull request or task is open. The
               Assistant's model doesn't read the message:
             </p>
             <ul>
               <li>On your own pull request, <strong>@dev</strong> goes to its development task and <strong>@reviewer</strong> to its agent review. On someone else's, only <strong>@reviewer</strong>.</li>
               <li>On a task with no pull request, only <strong>@dev</strong>, to that task.</li>
-              <li>A busy agent takes your words after its current turn. With no open review, <strong>@reviewer</strong> starts one with your words as its focus; once the task has ended, <strong>@dev</strong> starts the next one. The card's thread says where they went.</li>
-              <li>The card stays while you wait, and the dev agent's answer shows under your words when its turn ends. Every card about the same pull request or task shares one thread, so the card the answer raises shows them too.</li>
+              <li>A busy agent takes your words after its current turn. With no open review, <strong>@reviewer</strong> starts one with your words as its focus; once the task has ended, <strong>@dev</strong> starts the next one, and the card's thread says so.</li>
+              <li>The card stays while you wait. The thread says which agent is working, and its answer shows under your words when its turn ends. Every card about the same pull request or task shares one thread, so the card the answer raises shows them too.</li>
             </ul>
             <p>
               To point at a pull request, issue, Jira ticket or work item, type

@@ -39,7 +39,7 @@ five seconds to undo.
 How the Assistant keeps your working context, picks what comes next, and shows
 what finished work gained.
 
-[![Home's Up front window sends a reply, answers an agent's question, and merges a pull request one card at a time, then starts Today's next pick](website/dist/assets/app-home.webp)](https://shifting-labs.github.io/shifting/guide-assistant.html)
+[![Home's Decide card sends a reply, answers an agent's question, and merges a pull request one card at a time, then starts Today's next pick](website/dist/assets/app-home.webp)](https://shifting-labs.github.io/shifting/guide-assistant.html)
 
 ## Shifting for iPhone.
 

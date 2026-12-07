@@ -341,7 +341,7 @@ own pull requests' next steps wait in **Decide** instead.
   pick. Focus picks come from the busiest areas of your repositories, and the
   sheet offers those areas for pinning.
 
-### Lately, Growth and recaps
+### Week, Growth and recaps
 
 - Home's **Week** tab shows **This week**, or **Last week** on a week's first
   look: where most of your work went, then **Where the week went**, a bar for
@@ -400,8 +400,7 @@ progress, and what is next. The report opens beside the week. Change anything
 in **Edit**; your changes save as you type. **Copy as Markdown** copies what you
 see, and nothing is sent anywhere. **Write again** drafts it fresh, and asks
 first when you changed it. Each week keeps its report: **Report** opens it
-again, and Month marks the weeks that have one. Lately's week card has the same
-**Write report** button.
+again, and Month marks the weeks that have one.
 
 <a id="assistant"></a>
 

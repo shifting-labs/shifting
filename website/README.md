@@ -99,12 +99,11 @@ strip shows the words as heard and the countdown starting.
 `app-home.webp` and its reduced-motion still `app-home.jpg` show the
 Assistant's band loop on Home. They come from
 `src/home/homeMovieBrowser.test.ts`: from `frontend/`, run it with
-`SHIFTING_HOME_MOVIE_FRAMES=<folder>` through `npx vitest run`. Up front's
-Decide shows a pull request's description on its chip's hover card, then sends
-a drafted reply, answers an agent's question, and merges the
-user's approved pull request, one card at a time and each after its five
-seconds with Undo; Today then offers the next pick, and Start puts its task
-under the message box. Encode the frames in order as an animated WebP at their
+`SHIFTING_HOME_MOVIE_FRAMES=<folder>` through `npx vitest run`. Decide opens a
+pull request's description, then sends a drafted reply, answers an agent's
+question, and merges the user's approved pull request, one card at a time and
+each after its five seconds with Undo; Today then offers the next pick, and
+Start marks it as started. Encode the frames in order as an animated WebP at their
 full 2200 × 1400 size, with each frame's hold and quality 70, for example
 Pillow's `save_all` with `duration` and `method=6`. The still is the first
 frame as a JPEG.

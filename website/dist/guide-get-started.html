@@ -84,8 +84,8 @@
                 like, an agent.
               </li>
               <li>
-                For GitHub, choose <strong>Home → Repos you watch → +
-                Watch</strong> and pick a repository. For GitLab, follow
+                For GitHub, choose <strong>Workspaces → New
+                workspace</strong> and pick a repository. For GitLab, follow
                 <a href="#gitlab">Work with GitLab</a>.
               </li>
               <li>
@@ -145,74 +145,92 @@
           <section id="workspaces">
             <h2>Home and workspaces</h2>
             <p>
-              Home puts what waits on you first. <strong>Up front</strong>, the
-              window at the top, has three tabs: <strong>Decide</strong>,
-              <strong>Today</strong>, and <strong>Finished</strong>. Under it
-              are a row with <strong>My work</strong>, <strong>Running</strong>
-              while tasks run, <strong>Lately</strong>, and
-              <strong>Growth</strong>, and, with the Assistant on, its message
-              box and your running tasks. <strong>Needs attention</strong>, <strong>Repos you
-              watch</strong>, and <strong>Circles</strong> follow. A workspace
-              holds a repository’s tasks, PRs, work items, commits, and memory.
+              Home puts what waits on you first, one card at a time. The tabs
+              above the card are <strong>Decide</strong>, <strong>Today</strong>,
+              <strong>My work</strong>, <strong>Updates</strong>, and
+              <strong>Week</strong>; the card keeps its size and place as you
+              switch. With the Assistant on, its message box is under the card
+              and your running tasks are under that, one line each. The button
+              at the top right opens the
+              <a href="guide-assistant.html#assistant">Assistant’s panel</a>,
+              which starts closed, with <strong>My work</strong> and
+              <strong>Finished</strong>. A workspace holds a repository’s tasks,
+              PRs, work items, commits, and memory.
             </p>
             <ul>
               <li>
                 <strong>Decide</strong> shows what waits on you, one card at a
-                time: people first, then the agents’ cards, then your own pull
-                requests, then <strong>FYI</strong> lines that ask nothing and
-                send no alert. Each card says what the pull request does and
-                why, then why it needs you;
-                on a review request, <strong>Review</strong> or
-                <strong>Re-review</strong> starts Shifting’s review. A pull
-                request’s card puts its repository’s avatar beside its number
-                and the files, lines and commits it changes under its title;
-                its chip shows the author, and the description when you hover
-                it. An agent’s card shows the agent’s logo. Every step
-                waits five seconds with <strong>Undo</strong> before it runs.
-                <strong>Hold</strong> brings an item back tomorrow, after the
-                next push, once checks pass, or after your current calendar
-                event; <strong>Got it</strong> clears an ask until someone
-                writes again; <strong>Not interested</strong> (the minus sign)
-                keeps a pull request out for a year. A pull request nobody has
-                touched for 60 days doesn’t come up at all.
+                time: people and the issues or Jira tickets assigned to you
+                first, then the agents’ cards, then your own pull requests, then
+                <strong>FYI</strong> lines that ask nothing and send no alert.
+                Beside the tabs is where the open card stands, such as
+                <strong>1 of 3</strong>, with arrows to the previous and next
+                card. Each card shows the item’s state, where it lives, its key
+                and title, then its own facts; a pull request’s
+                <strong>Description</strong>, <strong>Comments</strong>,
+                <strong>Conversations</strong>, and <strong>Files</strong> fold
+                under them, a row each. On a review request,
+                <strong>Review</strong> or <strong>Re-review</strong> starts
+                Shifting’s review. An issue or ticket assigned to you shows as
+                <strong>Assigned to you</strong>; <strong>Start</strong> starts
+                work on it. An agent’s card shows the agent’s logo. Every step
+                waits five seconds, with <strong>Undo</strong> beside the tabs.
+                <strong>Later</strong> brings an item back tomorrow or after
+                your current calendar event, and a pull request also after the
+                next push or once checks pass. When someone asked you for
+                something, <strong>Dismiss</strong> clears it until something
+                new happens on it. <strong>Not interested</strong>, behind
+                <strong>…</strong>, keeps an item out for a year. A pull
+                request, issue, or ticket nobody has touched for 60 days doesn’t
+                come up at all.
               </li>
               <li>
                 On your own pull request, Decide offers its next step, such as
-                <strong>Rerun checks</strong>, <strong>Fix</strong>, which hands
-                the work to the pull request’s task, <strong>Merge</strong>, or
-                <strong>Mark ready</strong>. A step that brings you no gain
+                <strong>Rerun checks</strong>, <strong>Fix it</strong>, which
+                hands the work to the pull request’s task, <strong>Merge</strong>,
+                or <strong>Mark ready</strong>. A step that brings you no gain
                 carries a <strong>Chore</strong> mark; hover it to see how it
                 can leave your hands. A person’s question can come with a
-                drafted reply to edit, then <strong>Send reply</strong>.
+                drafted reply to edit, then <strong>Send reply</strong>. It says
+                <strong>AI draft</strong> until you change it, and nothing is
+                posted until you send it.
               </li>
               <li>
                 <strong>Today</strong> suggests what to work on, as described
-                below. <strong>Finished</strong> lists what you handled today
-                and decided in the last 24 hours.
+                below. <strong>Finished</strong>, in the panel, lists what you
+                handled today and decided in the last 24 hours.
               </li>
               <li>
                 <strong>My work</strong> sorts your issues, tickets, tasks, and
                 PRs into <strong>In progress</strong>, <strong>In
                 review</strong>, <strong>Needs you</strong>, and <strong>Ready
-                to merge</strong>. Click it to open the board in the Assistant’s
-                panel; a ready card can <strong>Merge · no conflicts</strong>.
+                to merge</strong>. Its card says what waits on you and counts
+                each stage, then lists each stage’s work, up to four, with one
+                button each; on your own pull requests that button takes the
+                step, such as <strong>Merge</strong> or <strong>Fix it</strong>.
                 Open issues you opened anywhere on GitHub, updated in the last
-                30 days, wait in <strong>In review</strong>. <strong>All my
-                work</strong> lists everything, including finished work.
+                30 days, wait in <strong>In review</strong>. <strong>Show all my
+                work</strong> opens <strong>All my work</strong>, which lists
+                everything, including finished work; a ready card there can
+                <strong>Merge · no conflicts</strong>.
               </li>
               <li>
-                <strong>Needs attention</strong> shows review requests,
-                re-reviews, and mentions, five at a time. What came since you
-                last looked is on top with a dot; <strong>more</strong> shows
-                the next ones. A new review request or mention also shows a
-                macOS notification. <strong>Snooze</strong> hides one until the
-                time you pick.
+                <strong>Updates</strong> shows what moved on the items that
+                involve you: review requests, re-reviews, mentions, and open PRs
+                whose description says they fix an issue you opened. What came
+                since your last visit is first; the newest shows in full, and
+                each other one is a line you can click to open in place. Each
+                one’s <strong>…</strong> pins it to the sidebar, snoozes it until
+                the time you pick, or starts development on an issue. The check
+                beside it marks that one read, and <strong>Mark all
+                read</strong> marks them all, each with five seconds to
+                <strong>Undo</strong>. A new review request or mention also
+                shows a macOS notification.
               </li>
               <li>
-                <strong>Approved by me</strong>, one line under it, counts the
-                open PRs you approved that wait to merge; <strong>Show
-                all</strong> lists them. A new review request brings one back
-                for review.
+                <strong>Approved by me</strong>, one line at the end of Updates,
+                counts the open PRs you approved that wait to merge; click it to
+                list them. A new review request brings one back for review.
               </li>
               <li>
                 Add a workspace as a <strong>Direct clone</strong> or
@@ -222,20 +240,18 @@
             </ul>
             <h3>Plan the day with Today</h3>
             <p>
-              <strong>Today</strong>, in Home’s Up front window, lists the few
-              things worth doing first, each with one reason. Fixed rules pick
-              them from what Shifting already stores, so making the list uses no
-              model. It never writes to GitHub or starts work on its own. What
-              people ask of you and your own pull requests’ next steps wait in
-              <strong>Decide</strong> instead.
+              <strong>Today</strong>, a tab on Home, lists the few things worth
+              doing first, each with one reason. Fixed rules pick them from what
+              Shifting already stores, so making the list uses no model. It
+              never writes to GitHub or starts work on its own. What people ask
+              of you, the issues and Jira tickets assigned to you, and your own
+              pull requests’ next steps wait in <strong>Decide</strong> instead.
             </p>
             <ul>
               <li>
-                <strong>Asked of you</strong> comes first: an issue or Jira
-                ticket assigned to you. Then <strong>Unfinished</strong>: the
-                next ready item of an Epic. Then <strong>Your focus</strong>:
-                open pull requests, and open issues nobody has taken, in the
-                areas you work in most.
+                <strong>Unfinished</strong> comes first: the next ready item of
+                an Epic. Then <strong>Your focus</strong>: open pull requests,
+                and open issues nobody has taken, in the areas you work in most.
               </li>
               <li>
                 At most one <strong>Explore</strong> pick a day: a small change
@@ -246,13 +262,18 @@
                 away from ones you left or asked less of.
               </li>
               <li>
-                Up to five picks, fewer on a busy calendar day, and only
-                <strong>Asked of you</strong> picks on a day off.
+                Up to five picks, fewer on a busy calendar day, and none on a
+                day off. With a calendar connected, a line over the first pick
+                shows your day: what has gone by, your busy times, and each pick
+                in the free time it fills.
               </li>
               <li>
-                One pick shows as a card, with the next two as lines; click a
-                line to bring it up. The card says why it is here and what is
-                new on it. Its button takes the step: <strong>Start</strong>
+                Today is one card: the first pick’s number in the day, its state
+                and key, its title, and why it is here. A pull request’s rows
+                fold under it, as on a Decide card. Under its buttons, the other
+                picks are numbered rows; click one to bring it up.
+                <strong>Done</strong> folds what you finished today. Its first
+                button takes the step: <strong>Start</strong>
                 starts suggested work with your saved automation, and on a pull
                 request in a watched repository, <strong>Review</strong> starts
                 Shifting's review of it. Each step waits five seconds with
@@ -263,9 +284,11 @@
               </li>
               <li>
                 A review pick finishes once you submit a review on GitHub;
-                <strong>Done</strong> finishes a pick yourself, such as a review
-                you read and chose not to post. <strong>Tomorrow</strong> sets a
-                pick aside; <strong>Less like this</strong> shows fewer like it.
+                <strong>Done</strong>, under the card’s <strong>…</strong>,
+                finishes a pick yourself, such as a review you read and chose
+                not to post. <strong>Tomorrow</strong> sets a pick aside;
+                <strong>Less like this</strong>, also under <strong>…</strong>,
+                shows fewer like it.
               </li>
               <li>
                 The list never reorders. When a pick finishes, <strong>Up
@@ -273,7 +296,7 @@
                 counts toward its area, and opening one counts a little.
               </li>
               <li>
-                <strong>Why these</strong> opens <strong>How picks are
+                <strong>Change the plan</strong> opens <strong>How picks are
                 chosen</strong>: the rules, and <strong>Points</strong> with what
                 each fact adds; a pick shows from 30 points. Pin or mute an area
                 there, take back a "less like this", or turn off
@@ -292,15 +315,17 @@
                 repositories, and the sheet offers those areas for pinning.
               </li>
             </ul>
-            <h3>Lately, Growth and recaps</h3>
+            <h3>Week, Growth and recaps</h3>
             <ul>
               <li>
-                <strong>Lately</strong>, from Home’s row, opens on <strong>This
+                Home’s <strong>Week</strong> tab shows <strong>This
                 week</strong>, or <strong>Last week</strong> on a week’s first
-                look. Then it sums up your last 14 days: a short summary, your
-                areas with their share, trend and level, and what waits on you.
-                While you are new it starts from your first action, with
-                <strong>First steps</strong> under it.
+                look: where most of your work went, then <strong>Where the week
+                went</strong>, a bar for each area’s share of what you finished,
+                your two newest medals, and <strong>Learn next</strong> with why.
+                <strong>Write weekly report</strong> drafts the week’s report,
+                which opens from the Calendar, five seconds after the click, with
+                <strong>Undo</strong>.
               </li>
               <li>
                 Finished work counts as effort from 1 to 14: its size, review
@@ -316,8 +341,8 @@
                 <strong>Learned</strong>. Each is effort 1.
               </li>
               <li>
-                <strong>Growth</strong>, from Home’s row or Lately’s header, shows each area's
-                effort week by week. An area is Contributor at 10, Regular at 40,
+                <strong>Growth</strong>, from Week, opens in the panel and shows
+                each area’s effort week by week. An area is Contributor at 10, Regular at 40,
                 and Go-to at 120 once three or more people asked you for reviews
                 there in 90 days. Medals mark firsts and levels, and each names
                 the pull request, issue or task that earned it. Open a medal to
@@ -382,8 +407,7 @@
               is sent anywhere. <strong>Write again</strong> drafts it fresh,
               and asks first when you changed it. Each week keeps its report:
               <strong>Report</strong> opens it again, and Month marks the weeks
-              that have one. Lately’s week card has the same <strong>Write
-              report</strong> button.
+              that have one.
             </p>
           </section>
           <section id="gitlab">
@@ -410,7 +434,7 @@
             </ol>
             <ul>
               <li>
-                <strong>My work</strong> and <strong>Needs attention</strong>
+                Home’s <strong>My work</strong> and <strong>Updates</strong>
                 list your merge requests, and GitLab to-dos arrive as notices.
               </li>
               <li>
