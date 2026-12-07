@@ -177,8 +177,10 @@ final class HomeDesignTests: XCTestCase {
     }
     for words in ["Keep the old column", "Keep the old column, and its index"] {
       tapAboveBar(view(), in: app)
-      let page = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Message, or press and hold to talk")).firstMatch
-      XCTAssertTrue(page.waitForValue(words, timeout: 5), "\(words): \(page.value as? String ?? "")")
+      // Home's own message box has the same label until the page has slid over it: the page's is the one holding the words.
+      let page = app.descendants(matching: .any)
+        .matching(NSPredicate(format: "label == %@ AND value == %@", "Message, or press and hold to talk", words)).firstMatch
+      XCTAssertTrue(page.waitForExistence(timeout: 5), words)
       if words == "Keep the old column" {
         // After the old words, where these go: XCTest's own tap aims at the caret, which is before them in a field not typed in yet.
         page.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
