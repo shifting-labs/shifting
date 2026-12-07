@@ -15,9 +15,10 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session as sessio
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { InAppBrowserState, InAppBrowserTab, RecentWebPage } from './types';
+import type { InAppBrowserState, InAppBrowserTab, PermissionChoice, RecentWebPage, SitePermission, SiteSettings } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
 import { BrowserDownloads } from './browserDownloads';
+import { ASKED, BrowserPermissions, originOf } from './browserPermissions';
 import { BrowserZoom, nextZoom } from './browserZoom';
 import { LinkStatus } from './linkStatus';
 import { openInOtherBrowser, otherBrowsers } from './otherBrowsers';
@@ -97,6 +98,14 @@ function oktaLocalNetwork(permission: string, url: unknown): boolean {
 // Copy buttons and video players need these; neither reaches beyond the page.
 const PAGE_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen']);
 
+/** Decides the permissions a site asks the user for: notifications and location. */
+type Asker = {
+  check(contents: WebContents | null, permission: SitePermission, origin: string): boolean;
+  request(contents: WebContents, permission: SitePermission, origin: string): Promise<boolean>;
+};
+// The browser registers itself; every page session and pop-out window shares the one set of answers.
+let asker: Asker | null = null;
+
 function allowed(permission: string, url: unknown): boolean {
   return PAGE_PERMISSIONS.has(permission) || oktaLocalNetwork(permission, url);
 }
@@ -126,8 +135,15 @@ async function confirmExternal(contents: WebContents | null, externalUrl: unknow
 
 /** Electron grants browser permissions by default; remote pages get only the few that stay inside the page. */
 export function limitBrowserPermissions(session: Session): void {
-  session.setPermissionCheckHandler((_contents, permission, origin) => allowed(permission, origin));
+  session.setPermissionCheckHandler((contents, permission, origin) => {
+    const site = originOf(origin);
+    return allowed(permission, origin) || (ASKED.includes(permission as SitePermission) && site !== null && asker?.check(contents, permission as SitePermission, site) === true);
+  });
   session.setPermissionRequestHandler((contents, permission, callback, details) => {
+    const site = originOf(details.requestingUrl);
+    if (ASKED.includes(permission as SitePermission) && site !== null && asker) {
+      return void asker.request(contents, permission as SitePermission, site).then(callback, () => callback(false));
+    }
     if (permission !== 'openExternal') return callback(allowed(permission, details.requestingUrl));
     const externalUrl = 'externalURL' in details ? details.externalURL : undefined;
     void confirmExternal(contents, externalUrl, details.requestingUrl).then(callback, () => callback(false));
@@ -230,7 +246,89 @@ export class BrowserTabs {
   private pageMadeFullScreen = false;
   private readonly zoom = new BrowserZoom(() => path.join(path.dirname(this.storagePath()), 'browser-zoom.json'));
 
-  constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {}) {}
+  private readonly permissions = new BrowserPermissions(() => path.join(path.dirname(this.storagePath()), 'browser-permissions.json'));
+  /** A page's open question, answered by its bar. */
+  private readonly asking = new Map<string, (allowed: boolean) => void>();
+  /** "Allow this time": until the page closes or leaves the site. */
+  private readonly allowedOnce = new Map<string, Set<string>>();
+
+  constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {}) {
+    asker = {
+      check: (contents, permission, origin) => this.permitted(contents, permission, origin),
+      request: (contents, permission, origin) => this.requestPermission(contents, permission, origin),
+    };
+  }
+
+  private tabOf(contents: WebContents | null): Tab | undefined {
+    return contents ? [...this.tabs.values()].find(tab => tab.view?.webContents === contents) : undefined;
+  }
+
+  private permitted(contents: WebContents | null, permission: SitePermission, origin: string): boolean {
+    const saved = this.permissions.get(origin)[permission];
+    if (saved !== 'ask') return saved === 'allow';
+    const tab = this.tabOf(contents);
+    return tab !== undefined && (this.allowedOnce.get(tab.state.id)?.has(`${permission} ${origin}`) ?? false);
+  }
+
+  /** Asks in a bar under the toolbar; a newer question replaces an older one, which is refused. */
+  private requestPermission(contents: WebContents, permission: SitePermission, origin: string): Promise<boolean> {
+    const saved = this.permissions.get(origin)[permission];
+    const tab = this.tabOf(contents);
+    if (saved !== 'ask' || !tab) return Promise.resolve(saved === 'allow');
+    if (this.permitted(contents, permission, origin)) return Promise.resolve(true);
+    this.asking.get(tab.state.id)?.(false);
+    tab.state.ask = { permission, origin };
+    this.emit();
+    return new Promise(resolve => this.asking.set(tab.state.id, allow => {
+      this.asking.delete(tab.state.id);
+      tab.state.ask = null;
+      this.emit();
+      resolve(allow);
+    }));
+  }
+
+  /** The bar's answer: kept for the site, kept until the page closes, or not kept at all. */
+  answerPermission(id: string, choice: unknown): void {
+    const tab = this.requireTab(id);
+    const ask = tab.state.ask;
+    if (!ask || !['allow', 'once', 'block', 'dismiss'].includes(String(choice))) return;
+    if (choice === 'allow' || choice === 'block') this.permissions.set(ask.origin, ask.permission, choice);
+    if (choice === 'once') {
+      const once = this.allowedOnce.get(id) ?? new Set<string>();
+      once.add(`${ask.permission} ${ask.origin}`);
+      this.allowedOnce.set(id, once);
+    }
+    this.asking.get(id)?.(choice === 'allow' || choice === 'once');
+  }
+
+  sitePermissions(origin: unknown): Record<SitePermission, PermissionChoice> {
+    const site = originOf(origin);
+    if (site === null) throw new Error('Only web pages have site permissions.');
+    return this.permissions.get(site);
+  }
+
+  setSitePermission(origin: unknown, permission: unknown, choice: unknown): void {
+    this.permissions.set(origin, permission, choice);
+  }
+
+  /** Sites with their own answers or zoom, for Settings. */
+  siteSettings(): SiteSettings[] {
+    const sites = new Map(this.permissions.list().map(site => [site.origin, site]));
+    for (const [host, zoom] of Object.entries(this.zoom.sites())) {
+      const origin = `https://${host}`;
+      sites.set(origin, { ...(sites.get(origin) ?? { origin, ...this.permissions.get(origin) }), zoom });
+    }
+    return [...sites.values()].sort((left, right) => left.origin.localeCompare(right.origin));
+  }
+
+  /** Forgets a site's answers and zoom. */
+  resetSite(origin: unknown): void {
+    const site = originOf(origin);
+    if (site === null) throw new Error('Only web pages have site settings.');
+    this.permissions.reset(site);
+    this.zoom.forget(new URL(site).host);
+    for (const tab of this.tabs.values()) this.applyZoom(tab);
+  }
 
   getState(): InAppBrowserState {
     this.restore();
@@ -291,6 +389,30 @@ export class BrowserTabs {
     tab.state.zoom = this.zoom.forSite(contents.getURL());
     contents.setZoomFactor(tab.state.zoom);
     this.emit();
+  }
+
+  /**
+   * Clears history from a time on, and site data and cached files for all time, which is all Electron can clear, in
+   * one space or every space. Saved passwords and passkeys stay.
+   */
+  async clearBrowsingData(request: unknown): Promise<void> {
+    const { since, spaceId, history, siteData, cache } = request && typeof request === 'object' ? request as Record<string, unknown> : {};
+    if ((since !== null && (typeof since !== 'string' || Number.isNaN(Date.parse(since)))) || (spaceId !== null && !this.spaces.has(spaceId))
+      || typeof history !== 'boolean' || typeof siteData !== 'boolean' || typeof cache !== 'boolean') throw new Error('Invalid data to clear.');
+    if (history) this.recent.clear({ since, spaceId } as HistoryRange);
+    const targets = spaceId === null ? this.spaces.list().map(space => space.id) : [spaceId as string];
+    await Promise.all(targets.map(id => sessions.fromPartition(partitionOf(id))).flatMap(session => [
+      ...(siteData ? [session.clearStorageData()] : []), ...(cache ? [session.clearCache()] : []),
+    ]));
+  }
+
+  /** Signs out of the page's site in its space by clearing that site's cookies and storage, then reloads it. */
+  async clearSiteData(id: string): Promise<void> {
+    const tab = this.requireTab(id);
+    const origin = originOf(tab.committedUrl || tab.state.url);
+    if (origin === null) throw new Error('Only web pages have site data.');
+    await sessions.fromPartition(partitionOf(tab.state.spaceId)).clearStorageData({ origin });
+    this.reload(id);
   }
 
   /** Shows the History page, reusing an open one. */
@@ -494,6 +616,8 @@ export class BrowserTabs {
     // Closing the open page returns to the app; the rail is a set of pages, not a tab strip.
     if (this.activeTabId === tab.state.id) this.hide();
     this.tabs.delete(tab.state.id);
+    this.asking.get(tab.state.id)?.(false);
+    this.allowedOnce.delete(tab.state.id);
     if (tab.reopen) {
       this.closed.push(tab.reopen);
       if (this.closed.length > CLOSED_PAGES) this.closed.shift();
@@ -837,6 +961,11 @@ export class BrowserTabs {
     };
     contents.on('did-start-navigation', (_event, url, inPlace, mainFrame) => {
       if (!current() || !mainFrame) return;
+      // A question and an "allow this time" belong to the site the page showed.
+      if (!inPlace && originOf(url) !== originOf(tab.committedUrl)) {
+        this.asking.get(tab.state.id)?.(false);
+        this.allowedOnce.delete(tab.state.id);
+      }
       tab.state.error = null;
       tab.state.loading = true;
       if (!inPlace) tab.state.favicon = null;
@@ -1037,6 +1166,8 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:state', event => { trusted(event); return tabs.getState(); });
   ipcMain.handle('inapp:recent', event => { trusted(event); return tabs.recentPages(); });
   ipcMain.handle('inapp:recent:clear', (event, range: unknown) => { trusted(event); tabs.clearRecentPages(range); });
+  ipcMain.handle('inapp:data:clear', (event, request: unknown) => { trusted(event); return tabs.clearBrowsingData(request); });
+  ipcMain.handle('inapp:site:clear', (event, id: string) => { trusted(event); return tabs.clearSiteData(id); });
   ipcMain.handle('inapp:history', event => { trusted(event); tabs.openHistory(); });
   ipcMain.handle('inapp:capture', (event, id: string) => { trusted(event); return tabs.capture(id); });
   ipcMain.handle('inapp:print', (event, id: string) => { trusted(event); tabs.print(id); });
@@ -1065,6 +1196,11 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:forward', (event, id: string) => { trusted(event); tabs.forward(id); });
   ipcMain.handle('inapp:reload', (event, id: string) => { trusted(event); tabs.reload(id); });
   ipcMain.handle('inapp:stop', (event, id: string) => { trusted(event); tabs.stop(id); });
+  ipcMain.handle('inapp:permission:answer', (event, id: string, choice: unknown) => { trusted(event); tabs.answerPermission(id, choice); });
+  ipcMain.handle('inapp:site', (event, origin: unknown) => { trusted(event); return tabs.sitePermissions(origin); });
+  ipcMain.handle('inapp:site:set', (event, origin: unknown, permission: unknown, choice: unknown) => { trusted(event); tabs.setSitePermission(origin, permission, choice); });
+  ipcMain.handle('inapp:sites', event => { trusted(event); return tabs.siteSettings(); });
+  ipcMain.handle('inapp:site:reset', (event, origin: unknown) => { trusted(event); tabs.resetSite(origin); });
   ipcMain.handle('inapp:downloads', event => { trusted(event); return tabs.downloads.list(); });
   ipcMain.handle('inapp:downloads:cancel', (event, id: string) => { trusted(event); tabs.downloads.cancel(id); });
   ipcMain.handle('inapp:downloads:retry', (event, id: string) => { trusted(event); tabs.downloads.retry(id); });

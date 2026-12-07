@@ -70,12 +70,19 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     openWebDownload: async id => { actions.push(`open file ${id}`); },
     showWebDownload: async id => { actions.push(`show ${id}`); },
     getDownloadSettings: async () => ({ folder: '/Users/someone/Downloads', ask: false }),
+    answerSitePermission: async (id, choice) => { actions.push(`answer ${id} ${choice}`); },
+    getSitePermissions: async () => ({ notifications: 'allow', geolocation: 'ask' }),
+    setSitePermission: async (origin, permission, choice) => { actions.push(`site ${origin} ${permission} ${choice}`); },
     onFindResult: listener => { found = listener; return () => { found = () => {}; }; },
     findInPage: async (...args) => { searches.push(args); },
     stopFindInPage: async id => { stopped.push(id); },
     inAppNavigate: async (id, url) => { navigated.push([id, url]); render({ ...tab, url, title: 'Docs' }); },
     getRecentWebPages: async () => recent,
     clearRecentWebPages: async ({ since, spaceId }) => { actions.push(`clear ${since === null ? 'all' : 'since'} ${spaceId ?? 'every'}`); },
+    clearBrowsingData: async ({ since, spaceId, history, siteData, cache }) => {
+      actions.push(`clear ${since === null ? 'all' : 'since'} ${spaceId ?? 'every'}${history ? ' history' : ''}${siteData ? ' data' : ''}${cache ? ' cache' : ''}`);
+    },
+    clearSiteData: async id => { actions.push(`clear site ${id}`); },
     openInAppHistory: async () => { actions.push('history'); },
     openInAppBrowser: async (url, space) => { actions.push(`open ${url}${space === undefined || space === 'default' ? '' : ` in ${space}`}`); },
     setInAppBrowserTabSpace: async (id, space) => { actions.push(`space ${id} ${space}`); render({ ...tab, spaceId: space }); },
@@ -266,14 +273,18 @@ async function historyPage() {
     assert(browser.actions[0] === 'open https://mail.example.com/ in personal', `A visit opens in its own space: ${browser.actions[0]}`);
     button('Clear history…').click();
     await until(() => document.querySelector('.sh-confirm-dialog') !== null, 'Clear history asks first');
+    assert(!element<HTMLInputElement>('.clear-data__check input').disabled && element<HTMLInputElement>('.clear-data__check input').checked, 'History is ticked');
+    const boxes = [...document.querySelectorAll<HTMLInputElement>('.clear-data__check input')];
+    boxes[2].click();
+    await until(() => element('.sh-confirm-dialog').textContent?.includes('Site data and cached files clear for all time.') === true, 'The dialog says files clear for all time');
     const choose = (group: string, name: string) => [...element(`.sh-confirm-dialog [aria-label="${group}"]`).querySelectorAll('button')]
       .find(choice => choice.textContent?.endsWith(name))?.click();
     choose('From', 'All time');
     choose('In', 'Personal');
     await settle();
-    button('Clear history', element('.sh-confirm-dialog')).click();
+    button('Clear data', element('.sh-confirm-dialog')).click();
     await until(() => browser.actions.length === 2 && document.querySelector('.sh-confirm-dialog') === null, 'Clearing closes the dialog');
-    assert(browser.actions[1] === 'clear all personal', `Clearing sends the range and space: ${browser.actions[1]}`);
+    assert(browser.actions[1] === 'clear all personal history cache', `Clearing sends the range, space and kinds: ${browser.actions[1]}`);
   }
   finally { browser.dispose(); }
 }
@@ -391,7 +402,42 @@ async function downloadsPanel() {
   finally { browser.dispose(); downloads = []; }
 }
 
+async function sitePermissions() {
+  const spaces = [{ id: 'default', name: 'Work' }, { id: 'personal', name: 'Personal' }];
+  const browser = mount({ ...page, url: 'https://chat.example.com/team', ask: { permission: 'notifications', origin: 'https://chat.example.com' } }, [], spaces);
+  try {
+    await until(() => document.querySelector('[role="alertdialog"]') !== null && browser.mounted(), 'The question shows as a bar with the page live');
+    const top = browser.bounds()?.y ?? 0;
+    assert(top >= element('.inapp-browser__bar').getBoundingClientRect().bottom, 'The bar pushes the page down instead of covering it');
+    assert(element('[role="alertdialog"]').textContent?.includes('chat.example.com wants to show notifications') === true, 'The bar names the site and the question');
+    button('Allow this time').click();
+    await until(() => browser.actions.includes('answer docs once'), 'Allow this time answers for this page');
+    browser.render({ ...page, url: 'https://chat.example.com/team', ask: null });
+    await settle();
+    assert(document.querySelector('[role="alertdialog"]') === null, 'The bar goes once answered');
+    button('Site information').click();
+    await until(() => document.querySelector('[role="dialog"][aria-label="Site information"]') !== null, 'The site button opens its panel');
+    await until(() => !browser.mounted(), 'The page is pictured under the panel');
+    const choice = (group: string, value: string) => [...element(`[aria-label="${group}"]`).querySelectorAll<HTMLButtonElement>('button')].find(entry => entry.textContent === value);
+    await until(() => choice('Notifications', 'Allow')?.getAttribute('aria-pressed') === 'true', 'The panel shows the site\'s answers');
+    choice('Location', 'Block')?.click();
+    await until(() => browser.actions.includes('site https://chat.example.com geolocation block'), 'A new answer is kept for the site');
+    assert(element('.site-panel').textContent?.includes('Camera and microphoneAlways blocked') === true, 'Camera and microphone stay blocked');
+    assert(element('.site-panel').textContent?.includes('Work space') === true, 'The panel names the page\'s space');
+    assert(element('.site-panel__clear').textContent?.includes('Signs you out of chat.example.com in the Work space') === true, 'Clearing says what it signs out of');
+    element<HTMLButtonElement>('.site-panel__clear').click();
+    await until(() => browser.actions.includes('clear site docs') && document.querySelector('.site-panel') === null, 'Clear this site\'s data acts and closes the panel');
+  }
+  finally { browser.dispose(); }
+  const plain = mount({ ...page, url: 'http://intranet.example.com/' });
+  try {
+    await until(() => document.querySelector('[aria-label="Not secure: site information"]') !== null, 'A page without https says it is not secure');
+  }
+  finally { plain.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['A site\'s question is a bar that pushes the page down; the site button shows and changes its answers', sitePermissions],
   ['The downloads button shows progress; its panel opens, cancels, retries, shows and opens files over a picture of the page', downloadsPanel],
   ['The address bar suggests open pages, history and a search, with the page pictured beneath; a loading page offers Stop', suggestions],
   ['The page menu freezes the page, closes on Escape, copies, prints, pops out and finds; the address resets zoom', pageMenu],

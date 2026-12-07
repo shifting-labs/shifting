@@ -35,7 +35,7 @@ vi.mock('electron', async () => {
     dialog: { showMessageBox: electron.showMessageBox, showMessageBoxSync: electron.showMessageBoxSync },
     ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => unknown) => electron.handlers.set(channel, handler) },
     session: { fromPartition: (partition: string) => ({
-      clearStorageData: async () => { electron.cleared.push(`storage ${partition}`); },
+      clearStorageData: async (options?: { origin?: string }) => { electron.cleared.push(`storage ${partition}${options?.origin ? ` ${options.origin}` : ''}`); },
       clearCache: async () => { electron.cleared.push(`cache ${partition}`); },
     }) },
     WebContentsView: class {
@@ -1135,4 +1135,66 @@ it('right-clicks into a menu for what was clicked, and runs what is picked', () 
   expect(tabs.getState().activeTabId).toBe(tabs.getState().tabs[0].id);
   pick('Inspect');
   expect(contents.inspectElement).toHaveBeenCalledWith(10, 20);
+});
+
+it('asks for notifications in a bar, and keeps the answer for the site, for the page, or not at all', async () => {
+  const id = open('https://chat.example.com/');
+  const contents = view(0).webContents;
+  const check = contents.session.setPermissionCheckHandler.mock.calls[0][0];
+  const request = contents.session.setPermissionRequestHandler.mock.calls[0][0];
+  const ask = (permission = 'notifications') => new Promise<boolean>(resolve => request(contents, permission, resolve, { requestingUrl: 'https://chat.example.com/team' }));
+  const once = ask();
+  expect(tabs.getState().tabs[0].ask).toEqual({ permission: 'notifications', origin: 'https://chat.example.com' });
+  tabs.answerPermission(id, 'once');
+  expect(await once).toBe(true);
+  expect(tabs.getState().tabs[0].ask).toBeNull();
+  expect(check(contents, 'notifications', 'https://chat.example.com')).toBe(true);
+  expect(await ask()).toBe(true);
+  contents.emit('did-start-navigation', {}, 'https://other.example.com/', false, true);
+  expect(check(contents, 'notifications', 'https://chat.example.com')).toBe(false);
+  const replaced = ask();
+  const location = ask('geolocation');
+  expect(await replaced).toBe(false);
+  tabs.answerPermission(id, 'block');
+  expect(await location).toBe(false);
+  expect(await ask('geolocation')).toBe(false);
+  const kept = ask();
+  tabs.answerPermission(id, 'allow');
+  expect(await kept).toBe(true);
+  expect(tabs.sitePermissions('https://chat.example.com/any')).toEqual({ notifications: 'allow', geolocation: 'block' });
+  expect(check(null, 'notifications', 'https://chat.example.com')).toBe(true);
+  tabs.setZoom(id, 'in');
+  expect(tabs.siteSettings()).toEqual([{ origin: 'https://chat.example.com', notifications: 'allow', geolocation: 'block', zoom: 1.1 }]);
+  tabs.resetSite('https://chat.example.com');
+  expect(tabs.getState().tabs[0].zoom).toBe(1);
+  expect(tabs.siteSettings()).toEqual([]);
+  const closing = ask();
+  tabs.close(id);
+  expect(await closing).toBe(false);
+});
+
+it('clears history from a time on, and site data and cached files for all time, in one space or every space', async () => {
+  vi.useFakeTimers();
+  tabs.addSpace('Personal');
+  const personal = tabs.getState().spaces[1].id;
+  open('https://example.com/kept');
+  vi.advanceTimersByTime(2_000);
+  await tabs.clearBrowsingData({ since: null, spaceId: personal, history: true, siteData: true, cache: false });
+  expect(tabs.recentPages()).toHaveLength(1);
+  expect(electron.cleared).toEqual([`storage persist:inapp-browser-${personal}`]);
+  electron.cleared.length = 0;
+  await tabs.clearBrowsingData({ since: new Date(0).toISOString(), spaceId: null, history: true, siteData: false, cache: true });
+  expect(tabs.recentPages()).toEqual([]);
+  expect(electron.cleared).toEqual(['cache persist:inapp-browser', `cache persist:inapp-browser-${personal}`]);
+  await expect(tabs.clearBrowsingData({ since: 'yesterday', spaceId: null, history: true, siteData: false, cache: false })).rejects.toThrow('Invalid data to clear.');
+  await expect(tabs.clearBrowsingData({ since: null, spaceId: 'gone', history: true, siteData: false, cache: false })).rejects.toThrow('Invalid data to clear.');
+});
+
+it('signs out of one site in the page\'s space and reloads it', async () => {
+  const id = open('https://mail.example.com/inbox');
+  await tabs.clearSiteData(id);
+  expect(electron.cleared).toEqual(['storage persist:inapp-browser https://mail.example.com']);
+  expect(view(0).webContents.reload).toHaveBeenCalledOnce();
+  tabs.newPage();
+  await expect(tabs.clearSiteData(tabs.getState().activeTabId as string)).rejects.toThrow('Only web pages have site data.');
 });

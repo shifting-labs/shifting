@@ -27,9 +27,11 @@ type Props = {
   onSuggesting?: (open: boolean) => void;
   /** Small buttons at the end of the field, such as the zoom level; hidden while an address is typed. */
   children?: ReactNode;
+  /** The site button at the start of the field. */
+  lead?: ReactNode;
 };
 
-export default function WebAddressForm({ url = '', autoFocus = url === '', placeholder = 'Search Google or enter a web address', onNavigate, pages, onSuggesting, children }: Props) {
+export default function WebAddressForm({ url = '', autoFocus = url === '', placeholder = 'Search Google or enter a web address', onNavigate, pages, onSuggesting, children, lead }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const errorId = useId();
   const listId = useId();
@@ -103,6 +105,7 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
   return (
     <div className="web-address">
       <form className="web-address__form" onSubmit={event => { void submit(event); }} aria-label="Open web page">
+        {lead && <span className="web-address__lead">{lead}</span>}
         <input
           ref={input}
           autoFocus={autoFocus}

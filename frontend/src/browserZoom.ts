@@ -62,6 +62,16 @@ export class BrowserZoom {
     catch (error) { console.warn('Unable to save page zoom', error); }
   }
 
+  /** Each site with a zoom of its own, by host. */
+  sites(): Record<string, number> {
+    return { ...this.read().sites };
+  }
+
+  forget(host: string): void {
+    const { [host]: _, ...others } = this.read().sites;
+    this.write({ ...this.read(), sites: others });
+  }
+
   private read(): Saved {
     if (this.saved) return this.saved;
     try {

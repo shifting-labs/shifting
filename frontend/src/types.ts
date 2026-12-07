@@ -686,7 +686,16 @@ export type InAppBrowserTab = InAppNavState & {
   history: boolean;
   /** The page's zoom factor; 1 is 100%. */
   zoom: number;
+  /** The page is asking for a permission, shown as a bar until answered. */
+  ask?: { permission: SitePermission; origin: string } | null;
 };
+
+/** A permission a site asks for, which the user answers per site. */
+export type SitePermission = 'notifications' | 'geolocation';
+export type PermissionChoice = 'ask' | 'allow' | 'block';
+
+/** A site with its own answers or zoom, as Settings lists it. */
+export type SiteSettings = Record<SitePermission, PermissionChoice> & { origin: string; zoom: number | null };
 
 /** A file a web page downloaded while Shifting runs. */
 export type WebDownload = {
@@ -2532,10 +2541,20 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** History of the last 30 days, newest first. */
   getRecentWebPages: () => Promise<RecentWebPage[]>;
   openInAppHistory: () => Promise<void>;
+  /** History from a time on; site data and cached files for all time; in one space or every space. */
+  clearBrowsingData: (request: { since: string | null; spaceId: string | null; history: boolean; siteData: boolean; cache: boolean }) => Promise<void>;
+  /** Signs out of the page's site in its space. */
+  clearSiteData: (id: string) => Promise<void>;
   /** A picture of the page to show while a panel covers it; null when the page draws nothing. */
   captureInAppPage: (id: string) => Promise<string | null>;
   printInAppPage: (id: string) => Promise<void>;
   inAppStop: (id: string) => Promise<void>;
+  /** Answers the page's permission bar: allow for the site, allow this time, block for the site, or close it. */
+  answerSitePermission: (id: string, choice: 'allow' | 'once' | 'block' | 'dismiss') => Promise<void>;
+  getSitePermissions: (origin: string) => Promise<Record<SitePermission, PermissionChoice>>;
+  setSitePermission: (origin: string, permission: SitePermission, choice: PermissionChoice) => Promise<void>;
+  listSiteSettings: () => Promise<SiteSettings[]>;
+  resetSiteSettings: (origin: string) => Promise<void>;
   getWebDownloads: () => Promise<WebDownload[]>;
   onWebDownloads: (callback: (downloads: WebDownload[]) => void) => () => void;
   cancelWebDownload: (id: string) => Promise<void>;

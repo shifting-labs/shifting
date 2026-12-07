@@ -1029,6 +1029,16 @@ it in Finder, cancels one in progress or retries one that failed. Choose
 another folder, or have Shifting ask each time, under **Settings → Browser →
 Downloads**.
 
+When a site asks to show notifications or to know your location, a bar under
+the toolbar asks you: **Allow**, **Allow this time** (until you close the page
+or leave the site) or **Block**. The lock at the start of the address opens the
+site's panel, where you change those answers, see its space and zoom, or
+**Clear this site's data** to sign out of it. Camera and microphone stay
+blocked, so video calls belong in your other browser. **Settings → Browser →
+Site permissions** lists every site with its own answers or zoom. **Clear
+browsing data**, in History or Settings, clears history from a time you pick,
+and site data and cached files for all time; saved passwords and passkeys stay.
+
 While a page is in front, the usual browser keys work on it: **⌘L** for the
 address, **⌘T** and **⌘W** to open and close a page, **⌘R** to reload it,
 **⌘[** and **⌘]** to go back and forward, **⌃Tab** for the next page and

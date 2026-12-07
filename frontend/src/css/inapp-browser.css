@@ -82,6 +82,32 @@
   gap: var(--space-2);
 }
 .web-address__form:has(.web-address__extras) .web-address__input { padding-right: 76px; }
+.web-address__form:has(.web-address__lead) .web-address__input { padding-left: 30px; }
+.web-address__form:has(.web-address__site.is-bad) .web-address__input { padding-left: 96px; }
+.web-address__lead { position: absolute; left: 4px; z-index: 1; display: flex; align-items: center; }
+.web-address__site { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 5px; border-radius: var(--radius-sm); color: var(--muted-foreground); font-size: 11px; }
+.web-address__site:hover, .web-address__site.is-open { background: var(--fill); color: var(--foreground); }
+.web-address__site.is-bad { color: var(--destructive); }
+.site-panel {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; display: flex; flex-direction: column; gap: 2px; width: 320px; padding: 8px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-lg);
+}
+.site-panel__head { display: flex; flex-direction: column; padding: 2px 4px 6px; }
+.site-panel__host { font-size: 13px; font-weight: 600; }
+.site-panel__sub { color: var(--muted-foreground); font-size: 11px; }
+.site-panel__section { padding: 6px 4px 2px; color: var(--muted-foreground); font-size: 11px; }
+.site-panel__row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 4px; font-size: 13px; }
+.site-panel__row > svg { color: var(--muted-foreground); }
+.site-panel__label { flex: 1; }
+.site-panel__link { color: var(--foreground); font-size: 12px; font-weight: 500; }
+.site-panel__clear { display: flex; flex-direction: column; align-items: flex-start; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 13px; text-align: left; }
+.site-panel__clear:hover { background: var(--fill); }
+.site-panel__settings { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 8px 4px 2px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; text-align: left; }
+.site-panel__settings:hover { color: var(--foreground); }
+.inapp-browser__bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--muted); font-size: 13px; }
+.inapp-browser__bar > svg { color: var(--muted-foreground); }
+.inapp-browser__bar-text { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+.inapp-browser__bar-sub { color: var(--muted-foreground); font-size: 11px; }
 .web-address__extras { position: absolute; right: 4px; display: flex; align-items: center; gap: 2px; }
 .web-address__tool, .web-address__zoom {
   display: inline-flex; align-items: center; justify-content: center; height: 22px; min-width: 22px; padding: 0 4px;
@@ -249,9 +275,12 @@
 .web-history__empty { margin: 32px 0; color: var(--muted-foreground); text-align: center; }
 .web-history__day { margin-top: 20px; }
 .web-history__day h2 { margin: 0 0 6px; color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
-.web-history__clear { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
-.web-history__clear p { margin: 0; color: var(--muted-foreground); }
-.web-history__error { color: var(--destructive); }
+.clear-data { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.clear-data__check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+.clear-data__check > input { margin-top: 3px; accent-color: var(--primary); }
+.clear-data__check > span { display: flex; flex-direction: column; }
+.clear-data__sub, .clear-data__note { margin: 0; color: var(--muted-foreground); font-size: 12px; }
+.clear-data__error { margin: 0; color: var(--destructive); }
 .inapp-browser__space { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; height: 28px; padding: 0 6px; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
 .web-recent__head h1 { margin: 0; color: var(--foreground); font-size: 16px; font-weight: 500; }
 .item-row__meta > .web-recent__host { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

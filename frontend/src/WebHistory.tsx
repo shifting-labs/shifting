@@ -16,19 +16,11 @@ import { Search } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { PageIcon, SpaceTile } from './BrowserRail';
 import { ItemRow } from './cards/Card';
-import { ConfirmDialog } from './ConfirmDialog';
+import ClearBrowsingData from './ClearBrowsingData';
 import WebChoices from './WebChoices';
 import type { BrowserSpace, RecentWebPage } from './types';
 
-type Range = 'hour' | 'today' | 'week' | 'all';
 const EVERY_SPACE = 'every';
-
-/** The start of a time range History can clear; null is all time. */
-export function rangeStart(range: Range, now = new Date()): string | null {
-  if (range === 'all') return null;
-  if (range === 'today') return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-  return new Date(now.getTime() - (range === 'hour' ? 3_600_000 : 7 * 86_400_000)).toISOString();
-}
 
 /** Today, Yesterday, or the weekday and date on this Mac's calendar. */
 export function dayLabel(at: string, now = new Date()): string {
@@ -37,31 +29,6 @@ export function dayLabel(at: string, now = new Date()): string {
   if (days === 0) return 'Today';
   if (days === 1) return 'Yesterday';
   return day.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-}
-
-function ClearHistory({ spaces, onDone, onCancel }: { spaces: BrowserSpace[]; onDone: () => void; onCancel: () => void }) {
-  const [range, setRange] = useState<Range>('today');
-  const [space, setSpace] = useState(EVERY_SPACE);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const clear = () => {
-    setBusy(true);
-    void window.bridge.clearRecentWebPages({ since: rangeStart(range), spaceId: space === EVERY_SPACE ? null : space })
-      .then(onDone, cause => { setError(cause instanceof Error ? cause.message : 'Unable to clear history.'); setBusy(false); });
-  };
-  return <ConfirmDialog title="Clear history" confirmLabel="Clear history" destructive busy={busy} onConfirm={clear} onCancel={onCancel}>
-    <div className="web-history__clear">
-      <WebChoices<Range> label="From" value={range} onChange={setRange} options={[
-        { value: 'hour', label: 'Last hour' }, { value: 'today', label: 'Today' }, { value: 'week', label: '7 days' }, { value: 'all', label: 'All time' },
-      ]} />
-      {spaces.length > 1 && <WebChoices label="In" value={space} onChange={setSpace} options={[
-        { value: EVERY_SPACE, label: 'Every space' },
-        ...spaces.map(option => ({ value: option.id, label: <><SpaceTile space={option} spaces={spaces} />{option.name}</> })),
-      ]} />}
-      <p>The pages you visited leave History and the New page. You stay signed in.</p>
-      {error !== null && <p className="web-history__error" role="alert">{error}</p>}
-    </div>
-  </ConfirmDialog>;
 }
 
 /** Shifting's History page: the last 30 days of pages, searchable, by day. */
@@ -124,7 +91,7 @@ export default function WebHistory({ spaces, run }: { spaces: BrowserSpace[]; ru
           </div>
         </section>)}
       </section>
-      {clearing && <ClearHistory spaces={spaces} onCancel={() => setClearing(false)} onDone={() => { setClearing(false); load(); }} />}
+      {clearing && <ClearBrowsingData spaces={spaces} onCancel={() => setClearing(false)} onDone={() => { setClearing(false); load(); }} />}
     </div>
   );
 }

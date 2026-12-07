@@ -24,7 +24,7 @@ import { electronFixtureLifecycle } from './fixtures/electronFixtureLifecycle';
 
 it('protects real page drafts, searches native page content and creates empty pages without loading a website', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'shifting-browser-tabs-'));
-  const timeout = deadline(30_000);
+  const timeout = deadline(60_000);
   try {
     await build({ entryPoints: [resolve('src/browserTabs.ts')], outfile: join(directory, 'browserTabs.cjs'), bundle: true,
       platform: 'node', format: 'cjs', external: ['electron'], logLevel: 'silent' });
@@ -172,6 +172,17 @@ it('protects real page drafts, searches native page content and creates empty pa
           await until(() => popup.isDestroyed(), 'the sign-in window closing itself');
           tabs.close(opener);
           await until(() => !tabs.getState().tabs.some(tab => tab.id === opener), 'closing the opener page');
+          // A page asking to show notifications waits for the bar's answer.
+          tabs.newPage();
+          const askingPage = tabs.getState().activeTabId;
+          await tabs.navigate(askingPage, 'https://fixture.test/notify');
+          const askingContents = await until(() => webContents.getAllWebContents().find(entry => entry.getURL() === 'https://fixture.test/notify' && !entry.isLoading()), 'the page asking');
+          const permission = askingContents.executeJavaScript('Notification.requestPermission()', true);
+          await until(() => tabs.getState().tabs.find(tab => tab.id === askingPage)?.ask?.permission === 'notifications', 'the notifications question');
+          tabs.answerPermission(askingPage, 'once');
+          assert.equal(await permission, 'granted');
+          assert.equal(await askingContents.executeJavaScript('Notification.permission'), 'granted');
+          tabs.close(askingPage);
           // A file downloads into the chosen folder, marked as downloaded from the internet.
           tabs.newPage();
           const downloadPage = tabs.getState().activeTabId;
@@ -238,4 +249,4 @@ it('protects real page drafts, searches native page content and creates empty pa
     expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, recent: true, reopen: true, spaces: true });
   }
   finally { await rm(directory, { recursive: true, force: true }); }
-}, deadline(40_000));
+}, deadline(70_000));

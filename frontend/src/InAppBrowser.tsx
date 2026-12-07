@@ -22,6 +22,7 @@ import WebHistory from './WebHistory';
 import WebAddressForm from './WebAddressForm';
 import FindBar from './FindBar';
 import PageMenu from './PageMenu';
+import { PermissionBar, SiteButton, SitePanel } from './SitePanel';
 import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads';
 import { zoomLabel } from './zoomSteps';
 import { useFocusBreakSurface } from './focus/background';
@@ -81,11 +82,13 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
   const [suggesting, setSuggesting] = useState(false);
   const downloads = useWebDownloads();
   const [downloadsOpen, setDownloadsOpen] = useState(false);
+  const [siteOpen, setSiteOpen] = useState(false);
+  const closeSite = useCallback(() => setSiteOpen(false), []);
   const closeDownloads = useCallback(() => setDownloadsOpen(false), []);
   const browserSettings = () => { onBack(); window.location.hash = '#/settings/personal/browser'; };
   const closeMenu = useCallback(() => setMenu(false), []);
-  useEffect(closeMenu, [tabId, closeMenu]);
-  const covered = menu || suggesting || downloadsOpen;
+  useEffect(() => { closeMenu(); closeSite(); }, [tabId, closeMenu, closeSite]);
+  const covered = menu || suggesting || downloadsOpen || siteOpen;
   useEffect(() => {
     if (!covered) {
       setFrozen(null);
@@ -192,7 +195,11 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
         </span>}
         <WebAddressForm key={tab.id} url={tab.url} autoFocus={!tab.url && !tab.history} placeholder={tab.history ? 'History' : undefined}
           onNavigate={url => window.bridge.inAppNavigate(tab.id, url)} onSuggesting={setSuggesting}
-          pages={{ tabs, currentId: tab.id, onSelect: id => run(window.bridge.selectInAppBrowserTab(id)) }}>
+          pages={{ tabs, currentId: tab.id, onSelect: id => run(window.bridge.selectInAppBrowserTab(id)) }}
+          lead={tab.url ? <>
+            <SiteButton tab={tab} open={siteOpen} onToggle={() => setSiteOpen(open => !open)} />
+            {siteOpen && <SitePanel tab={tab} spaces={spaces} run={run} onClose={closeSite} onSettings={browserSettings} />}
+          </> : undefined}>
           {tab.url && tab.zoom !== 1 && <button type="button" className="web-address__zoom" title={`Zoom ${zoomLabel(tab.zoom)}. Click to reset.`}
             aria-label={`Zoom ${zoomLabel(tab.zoom)}, reset`} onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'reset'))}>{zoomLabel(tab.zoom)}</button>}
           {tab.url && <CopyLink url={tab.url} />}
@@ -222,6 +229,7 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
           title={tab.pinned ? 'Minimize page and keep pin' : 'Close page'} aria-label={tab.pinned ? 'Minimize page' : 'Close page'}><X size={16} /></button>
       </div>
       {tab.loading && <span className="inapp-browser__progress" aria-hidden="true" />}
+      <PermissionBar tab={tab} run={run} />
       <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} openRequest={findRequest} />
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
       <div className="inapp-browser__slot" ref={slotRef}>
