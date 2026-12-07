@@ -19,10 +19,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { readdir, stat, statfs } from 'node:fs/promises';
 import { editorPartition } from '../ide/editorStorage';
-import { parseResourceDisk, parseResourceProcesses, parseResourceTasks, type ResourceDiskDto, type ResourcePeriod } from './contracts';
+import { parseFootprints, parseResourceDisk, parseResourceProcesses, parseResourceTasks, type ResourceDiskDto, type ResourcePeriod } from './contracts';
 import { attribute, commandPids, parsePs, summarize, type Owner, type PsRow, type ResourceNow } from './sampler';
 import { ScreenTimeTracker, TICK_SECONDS, type Focus } from './screenTime';
-import { busiest, cpuSplit, groupApps, parseSysctl, parseVmStat, processLabel, type CpuTimes, type MacNow, type MacSort } from './thisMac';
+import { busiest, cpuSplit, groupApps, memoryOf, parseSysctl, parseVmStat, processLabel, type CpuTimes, type MacNow, type MacSort } from './thisMac';
 
 type ResourceHost = {
   backend: () => string;
@@ -92,16 +92,17 @@ type CpuSample = { at: number; times: CpuTimes[] };
 const CPU_SAMPLE_FRESH_MS = 10_000;
 
 async function readMac(host: ResourceHost, open: MacOpen | null, last: CpuSample | null): Promise<{ now: MacNow; sample: CpuSample }> {
-  const [{ rows, roots }, vmStat, sysctl, volume] = await Promise.all([
+  const [{ rows, roots }, footprints, vmStat, sysctl, volume] = await Promise.all([
     readTable(host),
+    host.json(`${host.backend()}/api/resources/footprints`).then(parseFootprints).catch(() => new Map<number, number>()),
     run('/usr/bin/vm_stat', [], 5_000).catch(() => ''),
     run('/usr/sbin/sysctl', ['kern.memorystatus_vm_pressure_level', 'vm.swapusage'], 5_000).catch(() => ''),
     statfs(os.homedir()).catch(() => null),
   ]);
   const sample = { at: Date.now(), times: os.cpus().map(cpu => cpu.times) };
   const cores = sample.times.length;
-  const grouped = groupApps(rows, new Set(attribute(rows, roots).keys()), cores);
-  const members = open ? busiest(rows, grouped.appOf, open.app, open.sort) : [];
+  const grouped = groupApps(rows, new Set(attribute(rows, roots).keys()), cores, footprints);
+  const members = open ? busiest(rows, grouped.appOf, footprints, open.app, open.sort) : [];
   const args = await readArgs(members.map(row => row.pid));
   const [one, five, fifteen] = os.loadavg();
   return {
@@ -117,7 +118,7 @@ async function readMac(host: ResourceHost, open: MacOpen | null, last: CpuSample
       apps: grouped.apps,
       open: open ? {
         name: open.app,
-        processes: members.map(row => ({ pid: row.pid, name: processLabel(row.command, args.get(row.pid)), cpu: row.cpu / cores, memoryBytes: row.rssKb * 1024 })),
+        processes: members.map(row => ({ pid: row.pid, name: processLabel(row.command, args.get(row.pid)), cpu: row.cpu / cores, memoryBytes: memoryOf(row, footprints) })),
       } : null,
     },
   };

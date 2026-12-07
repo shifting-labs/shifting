@@ -83,6 +83,22 @@ final class TestResourceProcessService
         assertThat(WorkingDirectories.of(Long.MAX_VALUE)).isEmpty();
     }
 
+    @Test
+    void readsMemoryFootprintsOfThisUsersProcesses()
+            throws Exception
+    {
+        Process sleeper = new ProcessBuilder("sleep", "30").start();
+        try {
+            Map<Long, Long> footprints = MemoryFootprints.all();
+            assertThat(footprints).containsKey(sleeper.pid());
+            assertThat(footprints.get(ProcessHandle.current().pid())).isGreaterThan(footprints.get(sleeper.pid())).isGreaterThan(0L);
+        }
+        finally {
+            sleeper.destroy();
+            sleeper.waitFor(5, TimeUnit.SECONDS);
+        }
+    }
+
     private static Path worktree(WorkspacePaths paths, TaskId task)
             throws Exception
     {

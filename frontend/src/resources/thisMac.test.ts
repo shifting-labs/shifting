@@ -13,6 +13,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parsePs } from './sampler';
+import { parseFootprints } from './contracts';
 import { appOf, busiest, cpuSplit, groupApps, loadVerdict, parseSysctl, parseVmStat, processLabel } from './thisMac';
 
 const GB = 1024 ** 3;
@@ -29,6 +30,8 @@ describe('appOf', () => {
     expect(appOf('/Users/someone/Library/Application Support/JetBrains/Daemon/jetbrainsd.app/Contents/MacOS/jetbrainsd', 9)).toEqual({ name: 'jetbrainsd', kind: 'app' });
     expect(appOf('/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app/Contents/MacOS/Simulator', 9)).toEqual({ name: 'Simulator', kind: 'app' });
     expect(appOf('launchd_sim', 9)).toEqual({ name: 'Simulator', kind: 'app' });
+    expect(appOf('/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/XPCServices/com.apple.CoreSimulator.CoreSimulatorService.xpc/Contents/MacOS/'
+      + 'com.apple.CoreSimulator.CoreSimulatorService', 9)).toEqual({ name: 'Simulator', kind: 'app' });
     expect(appOf('/bin/zsh', 9)).toEqual({ name: 'zsh', kind: 'program' });
     expect(appOf('-zsh', 9)).toEqual({ name: 'zsh', kind: 'program' });
     expect(appOf('/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home/bin/java', 9)).toEqual({ name: 'java', kind: 'program' });
@@ -52,12 +55,14 @@ describe('groupApps', () => {
     '  300     1   0.0   6000 /bin/zsh',
     '  301     1   0.0   6000 /bin/zsh',
   ].join('\n'));
-  const { apps, appOf: names } = groupApps(rows, new Set([203, 204]), 16);
+  // Footprints for two processes; the rest fall back to resident size, as other users' daemons do.
+  const footprints = new Map([[101, 500000 * 1024], [104, 300000 * 1024]]);
+  const { apps, appOf: names } = groupApps(rows, new Set([203, 204]), 16, footprints);
   const byName = new Map(apps.map(app => [app.name, app]));
 
   it('counts each process under the app that launchd started its tree from', () => {
     expect(byName.get('Claude')).toMatchObject({ kind: 'app', processes: 5, cpu: 45 / 16 });
-    expect(byName.get('Claude')?.memoryBytes).toBe((400000 + 200000 + 100000 + 50000 + 900000) * 1024);
+    expect(byName.get('Claude')?.memoryBytes).toBe((400000 + 500000 + 100000 + 50000 + 300000) * 1024);
     expect(byName.get('macOS')).toMatchObject({ kind: 'macos', processes: 2, cpu: 12 / 16 });
     expect(byName.get('Terminal')).toMatchObject({ processes: 3 });
     expect(names.get(104)).toBe('Claude');
@@ -70,13 +75,13 @@ describe('groupApps', () => {
 
   it('shows shells left behind by quit apps by their own name, and names programs by memory with counts', () => {
     expect(byName.get('zsh')).toMatchObject({ kind: 'program', processes: 2, sub: 'zsh ×2' });
-    expect(byName.get('Claude')?.sub).toBe('java · Claude · Claude Helper ×2 · zsh');
+    expect(byName.get('Claude')?.sub).toBe('Claude Helper ×2 · Claude · java · zsh');
   });
 
   it('picks an app\'s busiest processes by the sorted column', () => {
-    expect(busiest(rows, names, 'Claude', 'cpu', 2).map(row => row.pid)).toEqual([104, 100]);
-    expect(busiest(rows, names, 'Claude', 'memory', 2).map(row => row.pid)).toEqual([104, 100]);
-    expect(busiest(rows, names, 'Claude', 'cpu').length).toBe(5);
+    expect(busiest(rows, names, footprints, 'Claude', 'cpu', 2).map(row => row.pid)).toEqual([104, 100]);
+    expect(busiest(rows, names, footprints, 'Claude', 'memory', 2).map(row => row.pid)).toEqual([101, 100]);
+    expect(busiest(rows, names, footprints, 'Claude', 'cpu').length).toBe(5);
   });
 });
 
@@ -95,6 +100,11 @@ describe('processLabel', () => {
 });
 
 describe('system reads', () => {
+  it('reads footprints by process id and drops anything else', () => {
+    expect([...parseFootprints({ 12: 4096, '13': 8192, x: 1, 14: -1, 15: 'big' })]).toEqual([[12, 4096], [13, 8192]]);
+    expect(parseFootprints(null).size).toBe(0);
+  });
+
   it('reads memory from vm_stat: apps, wired, compressed, cached and free', () => {
     const memory = parseVmStat([
       'Mach Virtual Memory Statistics: (page size of 16384 bytes)',

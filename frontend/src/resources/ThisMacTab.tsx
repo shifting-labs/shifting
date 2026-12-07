@@ -24,7 +24,7 @@ const SHOWN = 12;
 const COLUMNS: Array<{ key: MacSort; label: string; title: string }> = [
   { key: 'cpu', label: 'CPU', title: 'Share of all cores, now' },
   { key: 'count', label: 'Processes', title: 'Processes it started, its own included' },
-  { key: 'memory', label: 'Memory', title: 'Memory its processes hold; pages they share count in each' },
+  { key: 'memory', label: 'Memory', title: 'Memory its processes hold, counted as Activity Monitor does' },
 ];
 const PRESSURE_TONE = { normal: 'ok', warning: 'warn', critical: 'bad' } as const;
 

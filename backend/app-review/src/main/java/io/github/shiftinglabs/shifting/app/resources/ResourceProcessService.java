@@ -69,6 +69,12 @@ public class ResourceProcessService
         return new ResourceProcesses(ProcessHandle.current().pid(), roots);
     }
 
+    /** Each readable process's memory footprint by process id, for the This Mac tab's per-app memory. */
+    public Map<Long, Long> footprints()
+    {
+        return MemoryFootprints.all();
+    }
+
     /**
      * Gives each editor server to its task, and each other child working in a task's worktree to that task, or to the
      * reviewer that borrows the worktree while it runs a turn and the owner does not.

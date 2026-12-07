@@ -77,6 +77,15 @@ export function parseResourceProcesses(value: unknown): ResourceProcessesDto {
   return { backendPid: number(source.backendPid), roots };
 }
 
+/** Memory footprint bytes by process id; processes the backend may not read are missing. */
+export function parseFootprints(value: unknown): Map<number, number> {
+  const footprints = new Map<number, number>();
+  for (const [pid, bytes] of Object.entries(object(value))) {
+    if (/^\d+$/.test(pid) && typeof bytes === 'number' && Number.isFinite(bytes) && bytes >= 0) footprints.set(Number(pid), bytes);
+  }
+  return footprints;
+}
+
 export function parseResourceDisk(value: unknown): Omit<ResourceDiskDto, 'webCacheBytes' | 'editorStorageBytes'> {
   const source = object(value);
   return {

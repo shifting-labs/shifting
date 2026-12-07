@@ -109,6 +109,12 @@ public class ResourceController
         return processes.processes();
     }
 
+    @GetMapping("/footprints")
+    public Map<Long, Long> footprints()
+    {
+        return processes.footprints();
+    }
+
     /** Disk measured so far; asking keeps a measuring pass going, and starts one when the last is old. */
     @GetMapping("/disk")
     public ResourceDisk disk()

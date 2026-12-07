@@ -48,7 +48,7 @@ function programName(command: string): string {
 /** The app a process that launchd started belongs to, by where its program lives. */
 export function appOf(command: string, pid: number): { name: string; kind: AppKind } {
   if (pid <= 1) return { name: 'macOS', kind: 'macos' };
-  if (/\/CoreSimulator\/|\/Simulator\.app\//.test(command) || programName(command) === 'launchd_sim') return { name: 'Simulator', kind: 'app' };
+  if (/\/CoreSimulator[/.]|\/Simulator\.app\//.test(command) || programName(command) === 'launchd_sim') return { name: 'Simulator', kind: 'app' };
   // The outermost bundle names the app, so helpers inside Google Chrome.app count as Google Chrome. Terminal and Safari
   // live under /System, but in an Applications folder.
   const bundle = /^(.*?)\/([^/]+)\.app(?:\/|$)/.exec(command);
@@ -58,10 +58,18 @@ export function appOf(command: string, pid: number): { name: string; kind: AppKi
 }
 
 /**
+ * A process's memory: its footprint, as Activity Monitor counts it, where the backend could read one. Resident size,
+ * the fallback for other users' daemons, counts pages processes share once per process.
+ */
+export function memoryOf(row: PsRow, footprints: ReadonlyMap<number, number>): number {
+  return footprints.get(row.pid) ?? row.rssKb * 1024;
+}
+
+/**
  * Groups processes by the app that started them: each walks up to the process launchd started. Shifting's own
  * processes, its tasks' agents and editors included, count under Shifting wherever they hang.
  */
-export function groupApps(rows: PsRow[], shifting: ReadonlySet<number>, cores: number): { apps: MacApp[]; appOf: Map<number, string> } {
+export function groupApps(rows: PsRow[], shifting: ReadonlySet<number>, cores: number, footprints: ReadonlyMap<number, number>): { apps: MacApp[]; appOf: Map<number, string> } {
   const byPid = new Map(rows.map(row => [row.pid, row]));
   const names = new Map<number, string>();
   const kinds = new Map<string, AppKind>([[SHIFTING, 'shifting']]);
@@ -91,14 +99,15 @@ export function groupApps(rows: PsRow[], shifting: ReadonlySet<number>, cores: n
     const name = nameOf(row);
     const total = totals.get(name) ?? { cpu: 0, memoryBytes: 0, processes: 0, programs: new Map() };
     totals.set(name, total);
+    const memory = memoryOf(row, footprints);
     total.cpu += row.cpu / cores;
-    total.memoryBytes += row.rssKb * 1024;
+    total.memoryBytes += memory;
     total.processes++;
     // Helper variants such as "Claude Helper (Renderer)" and "(GPU)" share one name in the summary.
     const program = programName(row.command).replace(/ \([^)]*\)$/, '');
     const tally = total.programs.get(program) ?? { count: 0, memoryBytes: 0 };
     tally.count++;
-    tally.memoryBytes += row.rssKb * 1024;
+    tally.memoryBytes += memory;
     total.programs.set(program, tally);
   }
   const apps = [...totals].map(([name, total]): MacApp => ({
@@ -111,9 +120,9 @@ export function groupApps(rows: PsRow[], shifting: ReadonlySet<number>, cores: n
 }
 
 /** The busiest processes of an app, by the column the table sorts on. */
-export function busiest(rows: PsRow[], appOf: Map<number, string>, app: string, sort: MacSort, limit = 5): PsRow[] {
-  const key = (row: PsRow) => sort === 'memory' ? row.rssKb : row.cpu;
-  return rows.filter(row => appOf.get(row.pid) === app).sort((a, b) => key(b) - key(a) || b.rssKb - a.rssKb).slice(0, limit);
+export function busiest(rows: PsRow[], appOf: Map<number, string>, footprints: ReadonlyMap<number, number>, app: string, sort: MacSort, limit = 5): PsRow[] {
+  const key = (row: PsRow) => sort === 'memory' ? memoryOf(row, footprints) : row.cpu;
+  return rows.filter(row => appOf.get(row.pid) === app).sort((a, b) => key(b) - key(a) || memoryOf(b, footprints) - memoryOf(a, footprints)).slice(0, limit);
 }
 
 const JAVA_VALUE_FLAGS = new Set(['-cp', '-classpath', '--class-path', '-p', '--module-path', '--add-opens', '--add-exports', '--add-reads', '--add-modules']);
