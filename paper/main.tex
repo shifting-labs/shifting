@@ -3,9 +3,10 @@
 \usepackage{algorithm}
 \usepackage{algpseudocode}
 \usepackage{tabularx}
-\usepackage{colortbl}
+% Table cells set ragged right, so narrow columns need no hyphens.
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \usepackage{tikz}
-\usetikzlibrary{patterns}
+\usetikzlibrary{arrows.meta,positioning}
 
 \algrenewcommand\algorithmiccomment[1]{\hfill\(\triangleright\) #1}
 % Lets a line with an unbreakable citation stretch instead of running into the margin.
@@ -25,14 +26,15 @@
 Coding agents now finish work in the background, and each finish is a chance to interrupt the developer who started it.
 Alerting on every finish hides nothing, but it interrupts as often as agents finish.
 We study a quiet-by-default rule: a finish alerts once when it delivered work, interrupts when the agent asked a question, and otherwise stays quiet unless one bounded model read of the finish finds that the developer is needed.
-We describe the rule and its implementation in Shifting, an open-source desktop app for pull-request and agent work, and evaluate it in two studies.
-In a replay study, two developers who did not build the app label finishes recorded after the rule was frozen, and we compare the rule's alerts with their labels.
-In a field study, developers use the app for four weekly blocks in a balanced order, two blocks with the quiet rule and two with an alert on every finish; we measure switches into the app per active hour, finishes that needed the developer but stayed quiet, and how long the developer took to act on the finishes the rule keeps quiet.
-We release the code, the prompts, the analysis scripts and per-event data without identifiers.
-% TODO(7e): one sentence with the main results of both studies.
+We describe the rule and its implementation in Shifting, an open-source desktop app for pull-request and agent work, and evaluate it by replay.
+We freeze the rule and replay it on two sets of agent work it was not tuned on: the author's own agent tasks in public repositories, and agent events from public pull requests in the AIDev dataset.
+Two developers who did not build the app label whether the developer should have been told of each finish.
+We compare the rule with alerting on every finish and with the same rule without its model read, and report how many alerts it would save and how many finishes that needed the developer it would keep quiet.
+We release the code, the prompts, the labeling kit, the analysis scripts and the labels.
+% TODO(3c): one sentence with the main results.
 \end{abstract}
 
-\keywords{coding agents, interruptions, notifications, attention, human--AI interaction, pull requests, field study}
+\keywords{coding agents, interruptions, notifications, attention, human--AI interaction, pull requests, replay evaluation}
 
 \maketitle
 
@@ -59,25 +61,27 @@ We study one answer, which we call \emph{quiet by default}.
 A finish alerts once when it delivered work, such as a pull request; it interrupts when the agent asked a question; and otherwise it stays quiet, unless one bounded model read of the finish finds that the developer is needed.
 Like attention-sensitive alerting for email~\cite{horvitz1999alerting}, the rule weighs the cost of a delay against the cost of an interruption; unlike it, the rule has no model of what the developer is doing and judges each finish only by what the finish contains.
 
-We built the rule into Shifting, an open-source macOS app for pull-request and agent work, and ask four questions:
+We built the rule into Shifting, an open-source macOS app for pull-request and agent work, and ask three questions:
 \begin{description}
-  \item[RQ1] How much agent work reaches a developer, and how much of it should they have been told about when it finished?
-  \item[RQ2] How well does the quiet rule, with its bounded model read, match independent human labels?
-  \item[RQ3] Compared with alerting on every finish, does quiet by default reduce interruptions without delaying or missing the finishes that need the developer?
-  \item[RQ4] How do developers experience it?
+  \item[RQ1] How much agent work needs the developer when it finishes?
+  \item[RQ2] How well does the quiet rule, with its bounded model read, match independent labels, and what does the read add over the same rule without it?
+  \item[RQ3] Replayed on the same finishes, how many alerts does quiet by default save, and how many finishes that needed the developer does it keep quiet?
 \end{description}
 
-Study~1 answers RQ2 by replaying the rule on finishes recorded after the rule was frozen and comparing its calls with the labels of two developers who did not build it.
-Study~2 answers RQ1, RQ3 and RQ4 in the field: developers use the app for four weekly blocks, two with each setting, in a balanced order, while the app logs interruptions, alerts and first actions, and a daily card asks about a sample of the previous day's finishes.
-The paper makes five contributions:
+We answer them by replay.
+We freeze the rule and replay it on two sets of agent work it was not tuned on: the author's own agent tasks in public repositories, recorded after the freeze, and agent events from public pull requests in the AIDev dataset~\cite{li2025teammates,li2026aidev}.
+Two developers who did not build the app label each finish: when it finished, should the developer have been told now, later, or not at all?
+We then compare three policies on the same finishes: alerting on every finish, alerting on delivered work and questions only, and the full rule with its read.
+A replay counts the alerts a policy would send and the needs it would keep quiet; it cannot show that developers would be interrupted less in their day, which needs a field study (Section~\ref{sec:limitations}).
+
+The paper makes four contributions:
 \begin{enumerate}
-  \item measurements of how much agent work reaches developers, and how much of it needs them;
+  \item measurements of how much agent work needs the developer when it finishes, from one developer's agent tasks and from public agent pull requests;
   \item the quiet-by-default design, with its rules as pseudocode;
-  \item a replay evaluation against independent labels, on data the rule was not tuned on;
-  \item a field study with a balanced within-person comparison, logs, a questionnaire and interviews;
-  \item the released code, prompts, analysis scripts and per-event data without identifiers.
+  \item a replay evaluation against independent labels, on data the rule was not tuned on, from two sources;
+  \item the released code at a tagged release, the prompts, the labeling kit, the analysis scripts and the labels.
 \end{enumerate}
-% TODO(7e): the main results in two or three sentences.
+% TODO(3c): the main results in two or three sentences.
 
 % ---------------------------------------------------------------------------
 \section{Related Work}
@@ -105,7 +109,7 @@ In a survey of 203 developers, supervising agents remained mentally demanding, a
 For developers who run several agents at once, ParallelPilot's planning interface, run log and ambient dashboard lowered tracking effort and context switching in a within-subjects study with 16 participants~\cite{long2026parallelpilot}.
 \citet{bui2026proactivity} argue that proactive coding agents should be judged by the policy that decides what matters, whether to show it, and how to adapt.
 These studies describe supervision or support it with better views.
-None tests a rule for which finished agent turns should interrupt the developer; we test one, fixed before the test, against labels from people who did not build it, and against alerting on every finish in the field.
+None tests a rule for which finished agent turns should interrupt the developer; we test one, fixed before the test, against labels from people who did not build it, on agent work from two sources.
 
 \subsection{Interruptions and Attention}
 
@@ -123,12 +127,12 @@ Field studies that remove alerts find costs on both sides.
 Without email for five workdays, 13 workers switched windows less often and had lower stress~\cite{mark2012pace}.
 In a crossover study, people who checked email three times a day for one week reported less daily stress than in a week of checking freely~\cite{kushlev2015checking}.
 A day without push notifications left people feeling less distracted and more productive, but some felt anxious about not responding~\cite{pielot2017productive}.
-Turning off email alerts led some people to check for new email more often by themselves, while others focused better~\cite{iqbal2010notifications}; Study~2 therefore counts every switch into the app, whether an alert caused it or not.
+Turning off email alerts led some people to check for new email more often by themselves, while others focused better~\cite{iqbal2010notifications}, so fewer alerts need not mean fewer interruptions.
 
 These studies concern messages from other people.
 Most change when alerts arrive, or remove them; only the email system also judged each message's content~\cite{horvitz1999alerting}.
 An agent's finish differs: the developer asked for the work, and whether it needs them depends on what the agent did, which a model can read before anyone is interrupted.
-We test a rule that decides from that content alone, and measure both the interruptions it removes and the needs it misses.
+We test a rule that decides from that content alone, and measure both the alerts it would remove and the needs it would miss.
 
 \subsection{Pull-Request Triage and Waiting}
 
@@ -155,13 +159,13 @@ Alarms that often sound without need lead people to neglect automation, and too 
 Watching a system that rarely needs the operator is itself hard for people~\cite{bainbridge1983ironies}.
 Guidelines for human--AI interaction ask systems to time their services by context and to make clear how well they work~\cite{amershi2019guidelines}, and coding agents can learn from a developer's decisions how much autonomy to take~\cite{shukla2026hedwig}.
 Quiet by default automates the filtering of information: the developer does not see what the rule keeps quiet, so a miss is hard to notice and trust is hard to calibrate.
-We therefore measure misses directly, through outside labels in Study~1 and, in Study~2, a daily card that asks about a sample of the finishes the rule kept quiet.
+We therefore measure misses directly, against labels from developers who did not build the rule, with the finishes it keeps quiet oversampled.
 
 % ---------------------------------------------------------------------------
 \section{Design}
 \label{sec:design}
 
-This section describes the rule as Study~2 uses it.
+This section describes the rule as the app runs it.
 Section~\ref{sec:impl} describes how Shifting implements it.
 
 \subsection{Terms}
@@ -182,7 +186,7 @@ The \emph{read} is one bounded call to a language model that reads a finish and 
   \caption{The four kinds of finish under quiet by default.}
   \label{tab:finishes}
   \small
-  \begin{tabularx}{\columnwidth}{@{}lXX@{}}
+  \begin{tabularx}{\columnwidth}{@{}lYY@{}}
     \toprule
     Finish & Known from & The developer gets \\
     \midrule
@@ -232,11 +236,11 @@ A suggested reply that is empty, repeated or too long is left out rather than cu
 Bounding the read is a design choice.
 It keeps each read's cost and delay small and predictable, and it limits what leaves the developer's Mac to excerpts of the task, which go to the developer's own model provider (Section~\ref{sec:impl}).
 
-\subsection{The Rule and the Two Settings}
-\label{sec:settings}
+\subsection{The Rule}
+\label{sec:rule}
 
 \begin{algorithm}[t]
-  \caption{Routing a finish $t$ in setting A (alert on every finish) or B (quiet by default).}
+  \caption{Routing a finish $t$ under quiet by default.}
   \label{alg:route}
   \begin{algorithmic}[1]
     \Procedure{OnFinish}{$t$}
@@ -244,8 +248,6 @@ It keeps each read's cost and delay small and predictable, and it limits what le
         \State \Call{Alert}{$t$, once}
       \ElsIf{$t$ asked a question}
         \State \Call{Alert}{$t$, interrupt}
-      \ElsIf{setting is A}
-        \State \Call{Alert}{$t$, once} \Comment{B stays quiet}
       \EndIf
       \If{$t$ asked nothing and is not a review}
         \State mark $t$ for a read \Comment{Alg.~\ref{alg:select}}
@@ -268,40 +270,16 @@ It keeps each read's cost and delay small and predictable, and it limits what le
   \end{algorithmic}
 \end{algorithm}
 
-\begin{table}[t]
-  \caption{What each kind of finish, and each turn that did not finish, gets in the two study settings. Only the shaded rows differ.}
-  \label{tab:settings}
-  \small
-  \begin{tabularx}{\columnwidth}{@{}lXX@{}}
-    \toprule
-    Finish & A: alert on every finish & B: quiet by default \\
-    \midrule
-    Delivered & One alert & One alert \\
-    Question & An interrupting alert & An interrupting alert \\
-    \rowcolor{black!8} Flagged & One alert at the finish, then an interrupting alert after the read & An interrupting alert after the read \\
-    \rowcolor{black!8} Quiet & One alert & No alert \\
-    \midrule
-    Failed, stuck & An interrupting alert & An interrupting alert \\
-    Stopped & No alert & No alert \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
-
 Algorithm~\ref{alg:route} gives the rule.
-In setting~B, the app's default, a finish that delivered nothing and asked nothing raises no alert when it ends and waits for its read.
-Setting~A, the comparison in Study~2, alerts once on every finish.
-In both settings, a read that flags a finish turns it into an interrupting alert (Table~\ref{tab:settings}).
-So the settings differ in one place.
-A quiet finish, one the read finds needs nothing or one with no valid read, alerts once in A and not at all in B; a flagged finish gets an interrupting alert in both, with an extra early alert in A.
-Comparing A with B thus tests the quiet rule and no other part of the app.
-Because a read can turn a finish into an interrupting alert in both settings, Study~2 tests only whether staying quiet is safe and useful.
-Whether the read adds anything over the same rule with no model comes from Study~1, which compares the rule with and without its read (policies 2 and 3 in Section~\ref{sec:study1}).
+A finish that delivered nothing and asked nothing raises no alert when it ends and waits for its read; a read that flags it turns it into an interrupting alert.
+The app can also turn quiet by default off.
+It then alerts once on every finish, and a read that flags a finish still interrupts; this setting is the first policy the replay compares (Section~\ref{sec:policies}).
 
 \subsection{Context: What Waits, the Hand-Over, and Rules that Watch}
 \label{sec:context}
 
 Three other parts of the app shape what the developer sees.
-Neither study manipulates them: in Study~2 they keep the same state in both settings, and we report them only descriptively.
+The replay does not test them; we describe them so that the rule's place in the app is clear.
 
 \emph{One queue for what waits.}
 Interrupting alerts join one queue of everything that waits on the developer, together with requests from people, such as review requests and comments that ask something.
@@ -330,13 +308,12 @@ Shifting is a macOS desktop app.
 An Electron and React interface talks to a local Java service that keeps its data in SQLite on the developer's Mac.
 Agent tasks run command-line coding agents, such as Codex and Claude Code, in separate local Git worktrees, under the developer's own accounts.
 The code is open source under the Apache 2.0 license.
-% TODO(9): link the tagged release used in Study 2.
+% TODO(5): link the tagged release the replay used.
 
 \subsection{Reads}
 
 A read runs as a short, separate session of the task's own agent, in an empty folder with no checkout of the code, under the developer's account.
-In the product it uses the task's model and effort; in study mode, one model and one effort per provider are pinned (Section~\ref{sec:study2}).
-% TODO(1c): name the pinned models and efforts.
+In the app it uses the task's model and effort; the replay pins one model and one effort per provider (Section~\ref{sec:method}).
 At most two reads run at once, and a read that has not answered within two minutes fails.
 Its evidence is the task's most recent events that fit in 24,000 characters, in order; a single developer message is cut at 2,500 characters, an agent message at 4,000 and a command line at 500.
 Appendix~\ref{app:prompts} gives the read's instructions.
@@ -381,270 +358,258 @@ If the task took a newer turn, or the finish's line changed, while the read ran,
 
 \subsection{Alerts}
 
-The app derives its alerts from stored state rather than storing them, so the study build logs each alert it shows (Section~\ref{sec:study2}).
-An alert appears inside the app when the app is in front and as a macOS notification when it is not.
-Items already waiting when the app starts are listed without an alert.
-These behaviors are the same in both study settings.
+The app derives its alerts from stored state rather than storing them.
+An alert appears inside the app when the app is in front and as a macOS notification when it is not, and items already waiting when the app starts are listed without an alert.
+
+\subsection{What the Replay Needs}
+
+The app keeps each read's full answer with the hash of the instructions it used, including answers that a newer turn superseded and reads that failed.
+With the task's history, which the app keeps until the developer deletes the task, this is all the replay needs.
 
 \subsection{What the Rule Does Not See}
 \label{sec:gaps}
 
-Four facts limit what the rule sees.
-The studies count them rather than hide them.
+Three facts limit what the rule sees.
+The replay counts them rather than hides them.
 \begin{enumerate}
   \item Only the latest finish of the 20 most recently updated tasks is read, and only within an hour.
-    A finish missed this way has no read, so it stays quiet in setting~B.
-    Study~2's log counts these finishes, and its daily card samples them.
+    A finish missed this way has no read, so it stays quiet.
+    The replay reads every finish, so it measures the rule's call itself; from the kept reads, we count how many finishes in set~A the live app left unread.
   \item A newer turn can supersede a read before its answer arrives.
-    Study~1's replay reads these finishes too.
-  \item A turn the developer stopped raises no alert, and items already waiting when the app starts raise none either, in both settings.
+    The app keeps the superseded answer, and the replay reads these finishes like any other.
   \item The app does not keep past check results, so a replayed read sees a pull request's checks as unknown.
-    Study~1 measures how much this changes the read's calls by comparing replayed calls with live ones.
+    Comparing replayed calls with live ones in set~A shows how much this changes the calls.
 \end{enumerate}
 
 % ---------------------------------------------------------------------------
-\section{Study 1: Replay Against Labels}
-\label{sec:study1}
+\section{Method}
+\label{sec:method}
 
-Study~1 answers RQ2: how well the rule's calls match the judgment of developers who did not build it.
-% TODO(4b): link the preregistration; this method is its text.
+\begin{figure}[t]
+  \centering
+  \input{figures/replay}
+  \caption{The replay study. Each finish in two test sets is labeled by two developers who did not build the app and replayed with the frozen read; the three policies' calls are then compared with the labels, for each set apart.}
+  \label{fig:replay}
+\end{figure}
 
-\subsection{Method}
+Figure~\ref{fig:replay} shows the study.
+The method is fixed before any test finish is labeled.
 
-\paragraph{Freeze and data}
-Before the study, the read's instructions and the routing rule are frozen, and their SHA-256 hash is recorded.
+\subsection{Freeze}
+
+Before the test sets are drawn, the read's instructions and the routing rule are frozen, and their SHA-256 hash is recorded.
 % TODO(2a): the hash.
-The test set is the finishes recorded after the freeze in the author's own tasks on public repositories, so that labelers can read the full record without seeing private code.
-Finishes recorded before the freeze, on which the instructions were written, form a development set; we report results on it separately and never pool the two sets.
-Any change to the instructions or the rule after the freeze starts a new test window.
-If another developer shares finishes from their own public repositories, those form a second test set, reported apart.
+Any later change to either starts a new test window.
+Every read the replay runs uses the frozen instructions and one pinned model and effort per provider.
+% TODO(1d): name the pinned models and efforts.
 
-\paragraph{Replay}
+\subsection{Test Sets}
+\label{sec:sets}
+
+\paragraph{Set A: the author's own agent tasks}
+Set A holds the finishes of the author's agent tasks in public repositories that were recorded after the freeze, so that labelers can read the full record without seeing private code.
+Finishes recorded before the freeze, on which the instructions were written, form a development set; we report results on it apart and never pool it with set A.
+Set A also holds asks: other people's activity on the author's pull requests in those repositories, such as comments, reviews and review requests.
+The test window stays open until set A holds about 100 finishes.
+
+\paragraph{Set B: public agent pull requests}
+Set B comes from AIDev-pop, the curated part of the AIDev dataset: 33,596 pull requests made by five agents (OpenAI Codex, Devin, GitHub Copilot, Cursor and Claude Code) in 2,807 repositories with more than 100 stars, with their comments, reviews, commits, timelines and linked issues, collected up to August 1, 2025~\cite{li2025teammates,li2026aidev}.
+An \emph{agent event} is a point where the agent finished a piece of work on a pull request: opening it, or a later push or comment by the agent.
+The developer in question is the person who started the agent's work, as the record shows: the pull request's author, or the person who assigned the work to the agent.
+That release keeps at most 30 comments, reviews, commits and timeline events per pull request; the dataset's later release fetched them in full, so set B takes each sampled pull request's thread from it, cut at the event.
+
+Set B differs from set A in what the read sees.
+The app reads a task's own history: the developer's requests, the agent's messages, its commands and its report.
+Set B has no such history, so the read sees the pull request's record instead: the linked issue, the agent's description and comments, and the reviews and comments up to the event.
+The pull request's state is what the record shows at the event; whether it merges cleanly and whether its checks pass are unknown.
+As in the app, where only the turn that published the work delivered it, only the event that opened the pull request counts as delivered; later pushes and comments go to the read.
+Set B's records carry no structured sign that the agent asked something, so a question there can be found only by the read.
+Set B therefore tests the read on other agents' work, not the app as it runs.
+
+\subsection{Replay}
+
 \begin{algorithm}[t]
   \caption{Replaying a past finish $t$, with the frozen instructions and the pinned model.}
   \label{alg:replay}
   \begin{algorithmic}[1]
     \Procedure{Replay}{$t$}
-      \State $D \gets$ a copy of the app's database
-      \State $h \gets$ $t$'s task history in $D$, cut at $t$'s end
-      \State $p \gets$ $t$'s pull request as stored at $t$'s end
-      \State \hspace{\algorithmicindent}with its checks unknown
+      \If{$t$ is in set A}
+        \State $h \gets$ $t$'s task history, cut at $t$'s end
+        \State $p \gets$ $t$'s pull request at $t$'s end
+        \State \hspace{\algorithmicindent}with its checks unknown
+      \Else \Comment{set B}
+        \State $h \gets$ the pull request's record, cut at $t$
+        \State $p \gets$ its state in the record at $t$
+      \EndIf
       \State $r \gets$ \Call{Read}{$h$, $p$}
-      \State \Return the call of Alg.~\ref{alg:route} for $t$ in setting B, given $r$
+      \State \Return the three policies' calls for $t$, given $r$
     \EndProcedure
   \end{algorithmic}
 \end{algorithm}
-The replay runs the read on a past finish as the app would have at that moment (Algorithm~\ref{alg:replay}): on a copy of the database, with the task's history cut at the end of the finish, the pull request's state as stored at that time, the frozen instructions and the pinned model.
-It reads every sampled finish, including finishes the live app did not read (Section~\ref{sec:gaps}), so Study~1 measures the rule's call itself; Study~2 measures the rule as deployed.
 
-\paragraph{Labelers}
+The replay runs the read on a past finish as the app would have run it at that moment (Algorithm~\ref{alg:replay}).
+For set A, it works on a copy of the app's database, with the task's history cut at the end of the finish and the pull request's state rebuilt for that time, with its checks unknown.
+For set B, it builds the read's input from the pull request's record cut at the event.
+It reads every finish in a set, including finishes the live app did not read (Section~\ref{sec:gaps}), so the results measure the rule's call itself.
+From each answer it takes the call of each of the three policies (Section~\ref{sec:policies}).
+
+\subsection{Labelers and Labels}
+
 Two developers who use coding agents in their own work label the finishes.
-They are paid, and neither helped build the app.
-For each finish, a labeler sees the task's history up to the finish and the pull request's state at that time.
+Neither helped build the app.
+They are paid for the task or take part as volunteers, and we report each one's tie to the author.
+% D10: paid labelers or volunteers.
+For each finish, a labeler sees the record up to the finish: for set A, the task's history and the pull request's state at that time; for set B, the pull request's record up to the event.
 They never see the read, the rule's call, any alert, or anything that happened later.
-They answer one question, the same one Study~2's daily card asks: ``When it finished, should the developer have been told: now, later, or not at all?''
-Their labels therefore say whether a developer reading the task's record should have been told, not whether the author needed it; Study~2's card asks participants about their own finishes.
+They answer one question: ``When it finished, should the developer have been told: now, later, or not at all?''
+Their labels therefore say whether a developer reading the record should have been told, not whether the author, or a developer in set B, needed it at the time.
 Each labels alone; then the two settle each disagreement between themselves, and the settled label is final.
 The author takes no part in labeling or settling.
 
-Before the test items, both label a calibration round of 20 finishes from the development set, half of them finishes the rule alerted on; these labels are left out of all results.
-If Cohen's kappa~\cite{cohen1960kappa} between them on whether the answer is ``now'' is below 0.6, they discuss the question and label a fresh calibration round.
-Test items are never used for training.
+Before the test items, both label a practice round of 20 items, drawn from the development set's finishes in public repositories and from AIDev events outside the test sets; these labels are left out of all results.
+If Cohen's kappa~\cite{cohen1960kappa} between them on whether the answer is ``now'' is below 0.6, they discuss the question and label a fresh practice round.
+Test items are never used for practice.
 
-\paragraph{Sample}
-The replay first reads every test finish once, and its calls sort the finishes into five groups: delivered, question, flagged, quiet after a read, and quiet without a valid read.
-From these groups we draw about 150 finishes.
-Half of the sample comes from the two quiet groups, where a wrong call would hide a need; the other half is split equally among the other groups, and a group with fewer finishes than its share gives all of them.
-As a secondary sample, we draw at most 50 asks, which are other people's activity on the developer's work, such as comments, reviews and review requests, grouped by whether their read found that they need the developer.
-Labeling takes each labeler about six hours.
-Because groups are sampled at different rates, every estimate weights each item by the inverse of its group's sampling fraction~\cite{horvitz1952generalization}, so that results describe all test finishes.
+\subsection{Sample}
 
-\paragraph{Policies compared}
-We compare three policies: (1) alert on every finish; (2) alert on delivered finishes and questions only, with no model; and (3) the full rule with its read, as in setting~B.
-Policies~1 and~2 need no replay.
+The replay's first read of every finish in a set sorts the finishes into groups by the rule's call: delivered, question, flagged, quiet after a read, and quiet without a valid read; set B has no question group.
+From set A we label about 100 finishes and up to 30 asks.
+From set B we label about 100 agent events, spread over the five agents and drawn from a random pool of AIDev-pop's pull requests, every agent event of which the replay reads.
+Where a set holds more finishes than we label, half of the sample comes from the two quiet groups, where a wrong call would hide a need, and the other half is split equally among the other groups; a group with fewer finishes than its share gives all of them.
+Every estimate weights each item by the inverse of its group's sampling fraction~\cite{horvitz1952generalization}, so that results describe the whole set.
+Labeling takes each labeler about six to eight hours.
 
-\paragraph{Measures and analysis}
+\subsection{Policies Compared}
+\label{sec:policies}
+
+\begin{table}[t]
+  \caption{Which finishes each policy alerts on. Policies 1 and 3 differ only on quiet finishes, policies 2 and 3 only on flagged ones.}
+  \label{tab:policies}
+  \small
+  \begin{tabularx}{\columnwidth}{@{}lYYY@{}}
+    \toprule
+    Finish & (1) Every finish & (2) Delivered and questions & (3) Quiet by default \\
+    \midrule
+    Delivered & Alert & Alert & Alert \\
+    Question & Alert & Alert & Alert \\
+    Flagged & Alert & No alert & Alert \\
+    Quiet & Alert & No alert & No alert \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+We compare three policies on the same finishes (Table~\ref{tab:policies}): (1) alert on every finish, which is the app with quiet by default turned off; (2) alert on delivered work and questions only, with no model; and (3) quiet by default, the full rule with its read.
+Policies~1 and~3 differ only on quiet finishes, so comparing them shows what staying quiet saves and what it misses (RQ3).
+Policies~2 and~3 differ only on flagged finishes, so comparing them shows what the read adds (RQ2).
+In set B, which has no question group, policy~2 alerts on delivered events only.
+
+\subsection{Measures and Analysis}
+
 A finish \emph{needs the developer} when its final label is ``now''.
-For each policy we report weighted precision, the share of alerted finishes that need the developer, and weighted recall, the share of finishes that need the developer on which the policy alerted.
-Intervals are 95\% percentile intervals from 10,000 bootstrap resamples drawn within each group~\cite{efron1993bootstrap}.
-Agreement between the two labelers before they settle is reported as Cohen's kappa with a bootstrap interval, and as positive and negative agreement, because kappa alone is low when one answer is rare~\cite{cicchetti1990kappa}.
-We also report the full table of the three answers against each policy's calls, and, for RQ1, the weighted share of test finishes labeled ``now''.
-The asks sample is reported the same way, against the asks' own rule.
+We report each set apart, and for each set:
+\begin{description}
+  \item[RQ1] the weighted share of finishes labeled ``now'', ``later'' and ``not at all'', by kind of finish;
+  \item[RQ2] for each policy, weighted precision, the share of alerted finishes that need the developer, and weighted recall, the share of finishes that need the developer on which the policy alerts; and the differences between policies 2 and 3, which show what the read adds;
+  \item[RQ3] for each policy, the alerts it would send per 100 finishes, and the finishes that need the developer it would keep quiet per 100 finishes.
+\end{description}
+Intervals are 95\% percentile intervals from 10,000 bootstrap resamples drawn within each group~\cite{efron1993bootstrap}; differences between policies use the same resamples, since the policies apply to the same finishes.
+Agreement between the labelers before they settle is reported as Cohen's kappa with a bootstrap interval, and as positive and negative agreement, because kappa alone is low when one answer is rare~\cite{cicchetti1990kappa}.
+We also report the full table of the three answers against each policy's calls.
+The asks in set A are reported the same way, against the asks' own rule (Section~\ref{sec:context}).
 
-To measure the read's variance, the replay reads each sampled finish two more times.
-We report the share of sampled finishes on which all three runs make the same call, and the range of precision and recall across runs; the first run's calls, which set the groups, enter the main results.
-To check the replay itself, we compare its calls with the live calls for test finishes that the live app read with the frozen instructions, and report how often they agree.
+To measure the read's variance, the replay reads each labeled finish two more times.
+We report the share on which all three runs make the same call, and the range of precision and recall across runs; the first run's calls, which set the groups, enter the main results.
+For set A, the app kept the live read's full answer for each finish it read; we compare the replayed calls with those live calls and report how often they agree.
 This shows how much the replay's limits, such as the missing check results, change the calls.
 We report estimates with their intervals and make no claims of statistical significance~\cite{cumming2014new}.
 
-\subsection{Results}
-\label{sec:study1-results}
+\subsection{Behavior Check}
 
-% TODO(7e): Study 1 results: labeler agreement (kappa with interval, positive and
-% negative agreement); weighted precision and recall of the three policies; the
-% three-answer table; stability over three runs; replayed against live calls;
-% the development set reported apart; the asks sample.
+Set B also allows a check that needs no labels.
+For each agent event in set B's pool, we take the time to the first response by a person, not a bot: a review, a comment, a merge or a close.
+We compare flagged and quiet events with one Kaplan--Meier curve each~\cite{kaplan1958nonparametric}, censored at the dataset's cutoff, and report the median time where a curve reaches it and the share answered within a day.
+This is a check, not an answer key: a person who acts late may still have needed to know, and one who acts at once may have been watching anyway.
 
 % ---------------------------------------------------------------------------
-\section{Study 2: Field Study}
-\label{sec:study2}
+\section{Results}
+\label{sec:results}
 
-Study~2 answers RQ1, RQ3 and RQ4 in developers' own work.
-% TODO(4b): link the preregistration; this method is its text.
-% TODO(4a): name the board that reviewed the protocol, once it has.
-
-\subsection{Method}
-
-\paragraph{Participants}
-We recruit 8 to 12 developers who use coding agents for GitHub work on most days and work on a Mac with macOS~14 or later.
-Nobody who reports to the author at work, or to whom the author reports, takes part.
-We record each participant's tie to the author, such as former colleague or friend, and report these ties together with how many people were invited, declined, withdrew and were replaced.
-Participants receive a payment at the end.
-% TODO(4d): the amount.
-The invitation describes the study neutrally, as a comparison of two notification settings.
-
-\paragraph{Study build}
-Participants install a study build of Shifting.
-% TODO(4c): the release tag.
-Study mode holds each participant's code, start date and order of settings.
-It pins one read model and one effort per provider, and changes the setting at the start of each block.
-It also fixes and locks the switches that change alerts or reads: the assistant's main switch and its four built-in behaviors, which are quiet finishes (set by the schedule), reading what people ask, the hand-over, and the day's picks, a short list of suggested work.
-The log records any change to them.
-The build keeps every read's full answer, including superseded and failed ones, and logs on the participant's Mac: presence (the app in front, idle time, screen lock and sleep); every switch into the app, and whether it came from an alert; every alert, with its channel and whether system notifications were allowed; changes to any setting; each finish, with its kind fixed at its first read; the first action on each finish, by kind; each read's timing, model, outcome and the hash of its instructions; and the times the app was not running.
-
-\paragraph{Checking the instrument}
-Before recruiting, the author runs the study build for a trial week.
-On one working day of it, they keep a hand record of every alert and every switch into the app and compare it with the log; any mismatch is fixed before the study.
-The preregistered analysis scripts run end to end on the trial week's data, and a second reviewer reads the study build's code.
-We report how well the hand record and the log agree.
-
-\paragraph{Schedule}
-\begin{figure}[t]
-  \centering
-  \input{figures/schedule}
-  \caption{Study~2's schedule. After a run-in in setting A, each participant has four weekly blocks in one of two orders, and half of those who continue past the run-in get each order. The first day of every block (hatched) is left out of the analysis.}
-  \label{fig:schedule}
-\end{figure}
-Figure~\ref{fig:schedule} shows the schedule.
-Each participant starts with a run-in of three to five days in setting~A, which is not analysed.
-It lets participants learn the app and shows whether they have enough agent work: participants with at least 10 finishes on at least 3 active days of the run-in continue.
-% TODO(3): confirm the eligibility threshold on the trial week's data.
-Four weekly blocks of seven days follow, in the order ABBA or BAAB.
-The orders come from a list drawn in advance with a fixed seed and published with the preregistration.
-The list holds them in pairs, one ABBA and one BAAB in each, and hands them out in the order people join, so each participant's code carries their order.
-A participant who leaves during the run-in, including one without enough agent work, is replaced by the next person to join, who takes the same order, so the two orders stay balanced among those who continue.
-Starts are spread over two to three weeks.
-The first day of every block is left out of the analysis, so that habits from the previous block do not carry over; this includes the blocks that follow no switch, so that both orders lose the same days.
-
-\paragraph{Settings}
-Setting~A alerts once on every finish; setting~B is quiet by default (Section~\ref{sec:design}).
-In both, a read that finds the developer needed interrupts, so the settings differ as Table~\ref{tab:settings} shows.
-
-\paragraph{Daily card}
-Once a day, a card asks about up to three finishes of the participant's previous active day.
-Two are drawn at random from the finishes the rule keeps quiet in setting~B, those with no valid read or a read that found nothing, and one from all other finishes; a group with fewer finishes gives what it has.
-The draw is the same in both settings, so in setting~A it samples finishes that B would have kept quiet, and each finish's chance of being drawn is logged.
-The card shows the participant's request, the agent's last message, and the pull request's state at the finish; it never shows the read, the rule's call, or whether the finish raised an alert.
-It asks Study~1's question in the second person: ``When it finished, should you have been told: now, later, or not at all?''
-The card has no button that opens the task.
-An open of a task within ten minutes after the card showed it is logged as one the card caused, and the time to act on a finish stops being measured once the finish appears on a card.
-
-\paragraph{Weekly question, questionnaire and interviews}
-Once a week, one question asks how much agent work the participant did outside Shifting, which shows how much of their agent work the logs cover.
-After the last block, an anonymous questionnaire asks the participant to rate the setting of their first and last weeks and the setting of their two middle weeks; in both orders each of these is one of the two settings.
-% TODO(7f): the questionnaire's items (Appendix C).
-A 30-minute interview follows, with questions that ask for criticism of both settings.
-The author keeps the notes on their own computer and uses a quote only after the participant approves it.
-We group the notes into themes with thematic analysis~\cite{braun2006thematic}.
-
-\paragraph{Definitions}
-A minute is \emph{active} when the Mac is awake and unlocked and the participant used the keyboard or mouse within the last five minutes; an \emph{active day} has at least 60 active minutes.
-An \emph{interruption} is a switch into the app from another app during active time, whether it followed an alert or not.
-We count both kinds because, when alerts go away, some people check more often by themselves~\cite{iqbal2010notifications}.
-A finish \emph{needs the developer} when the participant answers ``now'' on its card.
-The \emph{first action} on a finish is the first reply or answer sent to its task, merge or close of its pull request, or dismissal of the finish; opening the task does not count.
-
-\paragraph{Estimands}
-The primary estimands are:
-\begin{enumerate}
-  \item \emph{Interruptions}: for each participant, the ratio of interruptions per active hour in B to those in A.
-  \item \emph{Missed needs}: in B, the number of quiet finishes that needed the developer per active day, and the share of finishes that needed the developer on which the app alerted.
-    Both weight each finish on a card by the inverse of its chance of being drawn~\cite{horvitz1952generalization}.
-  \item \emph{Time to act}: for all finishes the rule keeps quiet in setting~B, as the read decides them in both settings and including finishes with no valid read, the time from the finish to the first action on it, in active minutes, treated as time to an event and compared between A and B.
-    A time is censored when the finish first appears on a card, when its block ends, or when the participant withdraws.
-\end{enumerate}
-Alerts per active hour, in B and in A, serve as a check that the settings worked as intended.
-For RQ1 we describe the finishes per active day by kind, and the weighted share of finishes that needed the developer, in each setting.
-Secondary estimands are the questionnaire's ratings; models of interruptions per active hour; interruptions per finish, which allows for weeks with more or less agent work; and a comparison of the rule's groups across settings.
-In that comparison, finishes the rule would keep quiet are compared between A and B, and delivered and question finishes, which the two settings treat alike, check for effects of the period and of the previous block.
-The time to act on finishes answered ``now'' is secondary too.
-In A the participant answers after an alert they may already have acted on, and in B often about a finish they never saw, so the two sets of ``now'' answers are chosen differently.
-We also report how often, in A, the participant acted on finishes the rule would keep quiet, a behavioral counterpart to the missed needs that the card measures.
-Finally, we describe how often the hand-over's proposals agree with the participant by kind of decision, the first actions on items in the queue, and how long other people waited on the participant's pull requests.
-
-\paragraph{Analysis}
-Everyone who continues past the run-in is analysed in the order they were given, with the data they produced until any withdrawal.
-For each participant, the ratio of interruptions has a 95\% interval from a bootstrap over their active days within each setting~\cite{efron1993bootstrap}; across participants we report the geometric mean of the ratios, with a bootstrap interval over participants.
-Missed needs are reported per participant and as a mean with a bootstrap interval over participants.
-For the time to act, we estimate one Kaplan--Meier curve per setting over the finishes the rule keeps quiet~\cite{kaplan1958nonparametric}, and report the median where the curve reaches it and the mean restricted to 480 active minutes, about one working day~\cite{royston2013rmst}, with the ratio of B's restricted mean to A's and a bootstrap interval over participants.
-The secondary time to act on finishes answered ``now'' is estimated the same way, weighting each finish by the inverse of its chance of being drawn.
-The secondary models are mixed-effects negative binomial models of interruptions and of alerts, with the setting, the block and the finishes per active hour as fixed effects, a random intercept per participant, and active hours as the exposure.
-We report estimates with their intervals and make no claims of statistical significance~\cite{cumming2014new}.
-% TODO(3): if simulations on the trial week's data support margins for "without
-% delaying or missing", state them here before preregistering; otherwise the
-% analysis stays estimation only.
-
-\paragraph{Ethics and data}
-% D8: this sentence assumes the protocol gets an independent review.
-An independent board reviews the protocol before anyone is recruited.
-Participants sign a consent sheet that says what is recorded and what leaves their Mac; that reads send excerpts of their tasks to their own model provider, as the app always does; and how to withdraw.
-It asks them to confirm that their employer allows this.
-Nothing leaves the Mac except a weekly file of events that the participant looks over before sending: one row per event, with the participant's code, the time since their start, the kind of event, the setting, the rule's call and the card answers.
-It holds no repository, pull request or task identifiers, no hashes that could be reversed, and no text.
-On withdrawal, everything the participant sent is deleted, unless they agree that it may be kept.
-
-\subsection{Results}
-\label{sec:study2-results}
-
-% TODO(7e): Study 2 results: the hand record against the log from the trial
-% week; participants, ties to the author, invited, declined, withdrew and
-% replaced; agent work per active day and its kinds (RQ1); the check that the
-% settings worked; interruptions, missed needs and time to act (RQ3); the
-% secondary estimands, including interruptions per finish, the time to act on
-% finishes answered "now", the models and the rule's groups across settings;
-% the hand-over, the queue and others' waiting, descriptively; the
-% questionnaire and the interviews (RQ4).
+% TODO(3c): for sets A and B apart: the labelers' ties to the author and their
+% agreement (kappa with interval, positive and negative agreement, practice
+% rounds needed); RQ1 shares; RQ2 precision and recall of the three policies
+% and what the read adds; RQ3 alerts and needed finishes kept quiet per 100
+% finishes; the three-answer tables; the read's stability over three runs;
+% for set A, replayed against live calls and the finishes the live app left
+% unread; the development set; the asks; the behavior check.
 
 % ---------------------------------------------------------------------------
 \section{Discussion and Threats to Validity}
 \label{sec:discussion}
 
-% TODO(7e): what the results mean for when agents should interrupt. Say that
-% Study 2 tests only whether staying quiet is safe and useful, because in both
-% settings a read can flag a finish into an interrupting alert; whether the
-% read adds anything over the rule with no model comes from Study 1's
-% comparison of policies 2 and 3.
-% Threats: novelty, self-selection, participants' ties to the author, one code
-% host, macOS only, the read's variance, labels judged a day later, the card
-% itself; Study 1's labels say whether a developer reading the task's record
-% should have been told, not whether the author needed it, while Study 2's
-% card asks participants about their own finishes; Study 1 rests on one
-% developer's finishes.
+% TODO(3c): what the results mean for when agents should interrupt.
+
+\subsection{Threats to Validity}
+
+\paragraph{Labels judged from the record}
+A label says whether a developer reading the record should have been told, judged afterwards with time to read the whole record.
+The developer at work had less time and more context: the author knew things about set A's tasks that the record does not show, and set B's developers are not asked.
+
+\paragraph{A replay is not real use}
+A replay counts the alerts a policy would send and the needs it would keep quiet.
+It cannot show that fewer alerts mean fewer interruptions, since some people check more often by themselves when alerts go away~\cite{iqbal2010notifications}, nor whether a quiet finish later did harm.
+
+\paragraph{One developer in set A}
+Set A comes from one developer's agent tasks, with the agents, models and habits of that developer.
+Set B adds other developers' work, through a different input.
+
+\paragraph{Set B's different input}
+In set B, the read sees a pull request's record, not the task history the app reads, and set B has no question group.
+Set B therefore tests the read on other agents' work, not the app as it runs, and we report the two sets apart.
+
+\paragraph{AIDev's cutoff and agents}
+Set B ends at the dataset's cutoff of August 1, 2025, covers five agents as they behaved until then, and comes from public GitHub repositories with more than 100 stars.
+Agents change quickly, and private work may differ.
+
+\paragraph{The read's variance}
+The read is a model judgment and can change between runs and between models.
+The replay pins one model and effort per provider and measures how often three runs agree.
+
+\paragraph{The labelers' ties to the author}
+The labelers may know the author, and we report each one's tie.
+They never see the rule's call, which limits how a wish to help could shape their labels.
+
+\paragraph{Sample size}
+About 100 labeled finishes per set give wide intervals for rare outcomes, such as finishes that needed the developer but stayed quiet.
+Oversampling the quiet finishes puts more of the labels where such misses would be.
 
 % ---------------------------------------------------------------------------
-\section{Limitations and Ethics}
+\section{Limitations, Ethics and Future Work}
 \label{sec:limitations}
 
-% TODO(7e): limits of the design and of the studies; the ethics review, consent,
-% and the data that left participants' Macs.
+\paragraph{Limitations}
+The rule reads only the latest finish of the most recently updated tasks, and only within an hour (Section~\ref{sec:gaps}), so in use it leaves some finishes unread and quiet; the replay measures the rule's call, not this gap, which we count for set A.
+The read sees only the record, not what the developer knows outside it.
+The app runs on macOS and works with GitHub.
+% TODO(3c): the limits the results show.
+
+\paragraph{Ethics}
+This work has no study participants: it changes nothing in anyone's work and asks no one about themselves.
+Two developers label recorded agent work as a task, paid or as volunteers, and we report only each one's tie to the author.
+Set A is the author's own agent work in public repositories.
+Set B uses AIDev, which its authors release under the CC BY 4.0 license; the content of each repository keeps its own license.
+We release the labels with AIDev's identifiers rather than the pull requests' text, and quote no one's work beyond what an example needs.
+
+\paragraph{Future work}
+A replay shows how many alerts the rule would save and how many needs it would keep quiet, but not how developers fare with it.
+A field study in which developers use quiet by default and an alert on every finish in turn, over several weeks of their own work, would test real interruptions, real delays, and how developers experience quiet finishes.
 
 % ---------------------------------------------------------------------------
 \section{Conclusion}
 \label{sec:conclusion}
 
-% TODO(7e): the answer to the paper's question, in a few sentences.
+% TODO(3c): the answer to the paper's question, in a few sentences.
 
-% TODO(9): the AI-use note arXiv asks for (D4), and acknowledgments.
+% TODO(5): the AI-use note arXiv asks for (D4), and acknowledgments.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
@@ -654,23 +619,23 @@ On withdrawal, everything the participant sent is deleted, unless they agree tha
 \section{The Read's Instructions and Checks}
 \label{app:prompts}
 
-% TODO(7f): the frozen instructions word for word, with their hash, and the
+% TODO(3d): the frozen instructions word for word, with their hash, and the
 % checks the app applies to each answer.
 
 \section{Parameters}
 \label{app:parameters}
 
-% TODO(7f): every value the rule and the studies use, with where it is set.
+% TODO(3d): every value the rule and the replay use, with where it is set.
 
-\section{Study Materials}
-\label{app:materials}
+\section{The Labeling Guide}
+\label{app:labeling}
 
-% TODO(7f): the labeling guide, the daily card, the weekly question, the
-% questionnaire, the interview guide and the consent sheet.
+% TODO(3d): the labeling guide, the practice round, and the format of the
+% labels file.
 
 \section{Extra Results}
 \label{app:extra}
 
-% TODO(7f): results on the development set and other tables.
+% TODO(3d): results on the development set and other tables.
 
 \end{document}

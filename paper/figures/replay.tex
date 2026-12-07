@@ -1,0 +1,20 @@
+% The replay study (Figure 1): two test sets, each finish labeled by two
+% developers and replayed with the frozen read, then compared per set.
+\begin{tikzpicture}[font=\footnotesize, >=Stealth, node distance=5mm and 4mm,
+    box/.style={draw, rounded corners=2pt, align=center, inner sep=3pt, text width=3.5cm},
+    wide/.style={box, text width=7.6cm}]
+  \node[box] (a) {Set A: the author's agent tasks in public repositories, after the freeze};
+  \node[box, right=of a] (b) {Set B: agent events in public pull requests from AIDev};
+  \path (a.south) -- (b.south) coordinate[midway] (top);
+  \node[wide, below=of top] (cut) {Each finish's record, cut at the finish};
+  \node[box, below=of cut.south west, anchor=north west] (label) {Two developers who did not build the app: should the developer have been told now, later, or not at all?};
+  \node[box, below=of cut.south east, anchor=north east] (replay) {Replay with the frozen read and a pinned model: each policy's call};
+  \path (label.south) -- (replay.south) coordinate[midway] (bottom);
+  \node[wide, below=of bottom] (compare) {For each set apart: precision and recall, alerts per 100 finishes, and needed finishes kept quiet};
+  \draw[->] (a) -- (a |- cut.north);
+  \draw[->] (b) -- (b |- cut.north);
+  \draw[->] (cut.south -| label) -- (label);
+  \draw[->] (cut.south -| replay) -- (replay);
+  \draw[->] (label) -- (label |- compare.north);
+  \draw[->] (replay) -- (replay |- compare.north);
+\end{tikzpicture}
