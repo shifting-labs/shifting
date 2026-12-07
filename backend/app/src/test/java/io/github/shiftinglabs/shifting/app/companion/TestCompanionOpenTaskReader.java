@@ -91,7 +91,8 @@ class TestCompanionOpenTaskReader
         ImmutableList<AgentTask> open = IntStream.range(0, 25).mapToObj(index -> task("app", true, "Open " + index, 5 + index)).collect(toImmutableList());
         when(tasks.listLive()).thenReturn(ImmutableList.<AgentTask>builder().add(shown, unwatched, workflow, shelved).addAll(open.reverse()).build());
         when(snapshot.current()).thenReturn(ImmutableList.of(new RunningTask(shown.id().toString(), "app", shown.title(), "owner/repo", RunningTask.Kind.TASK,
-                shown.id().toString(), RunningTask.Status.RUNNING, NOW, Optional.empty(), OptionalInt.empty(), Optional.empty(), "Codex")));
+                shown.id().toString(), RunningTask.Status.RUNNING, NOW, Optional.empty(), OptionalInt.empty(), Optional.empty(), "Codex",
+                Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty(), Optional.empty(), false)));
         when(turns.findLatest(anySet())).thenReturn(ImmutableMap.of());
         when(ownership.linkedPullRequests(anyString(), anyList())).thenReturn(ImmutableMap.of());
 

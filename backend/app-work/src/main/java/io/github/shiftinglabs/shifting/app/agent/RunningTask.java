@@ -24,9 +24,26 @@ import java.util.OptionalInt;
  *
  * @param agent the product that runs it, as cards name it
  */
+/**
+ * One sidebar row. {@code expiresAt} is its chain's: a task split from another shares one clock with it. {@code parentId} names the
+ * task it was split from when that one is listed too; {@code endedAt} is when its own last turn ended.
+ */
 public record RunningTask(String id, String workspaceId, String title, String repository, Kind kind, String targetId,
-        Status status, Instant startedAt, Optional<Instant> expiresAt, OptionalInt pullRequestNumber, Optional<String> branch, String agent)
+        Status status, Instant startedAt, Optional<Instant> expiresAt, OptionalInt pullRequestNumber, Optional<String> branch, String agent,
+        Optional<String> parentId, Optional<Instant> endedAt, Optional<String> model, OptionalInt issueNumber, Optional<String> jiraKey, boolean waiting)
 {
+    RunningTask withFacts(Optional<String> model, OptionalInt issueNumber, Optional<String> jiraKey, boolean waiting)
+    {
+        return new RunningTask(id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, branch, agent,
+                parentId, endedAt, model, issueNumber, jiraKey, waiting);
+    }
+
+    RunningTask inChain(Optional<String> parentId, Optional<Instant> expiresAt)
+    {
+        return new RunningTask(id, workspaceId, title, repository, kind, targetId, status, startedAt, expiresAt, pullRequestNumber, branch, agent,
+                parentId, endedAt, model, issueNumber, jiraKey, waiting);
+    }
+
     public static String agent(AgentLaneId lane)
     {
         if (lane.usesAntigravity()) {

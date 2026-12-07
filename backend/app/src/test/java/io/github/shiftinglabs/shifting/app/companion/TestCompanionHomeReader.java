@@ -1153,13 +1153,13 @@ class TestCompanionHomeReader
     private static RunningTask running(String id, Instant startedAt)
     {
         return new RunningTask(id, "workspace", "Add retry budget", "owner/repo", RunningTask.Kind.TASK, id, RunningTask.Status.RUNNING, startedAt, Optional.empty(),
-                OptionalInt.empty(), Optional.empty(), "Codex");
+                OptionalInt.empty(), Optional.empty(), "Codex", Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty(), Optional.empty(), false);
     }
 
     private static RunningTask review(RunningTask.Status status, Instant startedAt)
     {
         return new RunningTask(TASK, "workspace", "Review owner/repo#47", "owner/repo", RunningTask.Kind.REVIEW, "review", status, startedAt, Optional.empty(),
-                OptionalInt.of(47), Optional.empty(), "Codex");
+                OptionalInt.of(47), Optional.empty(), "Codex", Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty(), Optional.empty(), false);
     }
 
     private static ResultDigest.Pull pull(int number, boolean draft, List<ResultDigest.Check> checks)

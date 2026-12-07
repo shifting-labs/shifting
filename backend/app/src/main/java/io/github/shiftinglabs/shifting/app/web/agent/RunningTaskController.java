@@ -13,13 +13,19 @@
  */
 package io.github.shiftinglabs.shifting.app.web.agent;
 
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask;
 import io.github.shiftinglabs.shifting.app.agent.RunningTaskReader;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Optional;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 @RestController
@@ -32,9 +38,13 @@ public class RunningTaskController
         this.tasks = requireNonNull(tasks, "tasks is null");
     }
 
+    /** {@code pinned}: the task ids the sidebar has pinned, returned whatever their age. */
     @GetMapping("/agent/tasks/running")
-    public List<RunningTask> current()
+    public List<RunningTask> current(@RequestParam(required = false) Optional<List<String>> pinned)
     {
-        return tasks.current();
+        List<String> ids = pinned.orElse(ImmutableList.of());
+        checkArgument(ids.size() <= 200, "Too many pinned tasks");
+        ids.forEach(TaskId::valueOf);
+        return tasks.current(ImmutableSet.copyOf(ids));
     }
 }

@@ -100,7 +100,7 @@ class TestResourceTaskService
         RunningTaskReader reader = mock(RunningTaskReader.class);
         when(reader.current()).thenReturn(ImmutableList.of(new RunningTask(running.id().toString(), "workspace", "Fix the flaky retry test in the scheduler",
                 "upstream/repo", RunningTask.Kind.TASK, running.id().toString(), RunningTask.Status.RUNNING, started, Optional.empty(), OptionalInt.empty(),
-                Optional.empty(), "Claude")));
+                Optional.empty(), "Claude", Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty(), Optional.empty(), false)));
         TaskScreenTimeStore screen = mock(TaskScreenTimeStore.class);
         when(screen.since(TODAY.minusDays(6))).thenReturn(ImmutableList.of(
                 new TaskScreenTime(running.id().toString(), TODAY, PAGE, 120),

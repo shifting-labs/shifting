@@ -43,11 +43,16 @@ import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderTurnRef;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask.Kind;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask.Status;
+import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecutionStore;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRunId;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixStore;
+import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.IssueTask;
+import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.JiraIssueTask;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
@@ -59,6 +64,8 @@ import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewRunOverview;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
+import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
+import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,12 +76,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static io.github.shiftinglabs.shifting.app.review.ReviewTestData.pullRequestReview;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -99,7 +108,12 @@ class TestRunningTaskReader
     private final PullRequestStore pullRequests = mock(PullRequestStore.class);
     private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
     private final Clock clock = mock(Clock.class);
-    private final RunningTaskReader reader = new RunningTaskReader(workspaces, tasks, turns, approvals, queues, reviews, cherryPicks, ciFixes, pullRequests, ownership, clock);
+    private final RelatedWorkspaceWork related = mock(RelatedWorkspaceWork.class);
+    private final IssueDevelopmentStore issues = mock(IssueDevelopmentStore.class);
+    private final JiraIssueTaskStore jiraIssues = mock(JiraIssueTaskStore.class);
+    private final ModelSettingsService models = mock(ModelSettingsService.class);
+    private final RunningTaskReader reader = new RunningTaskReader(workspaces, tasks, turns, approvals, queues, reviews, cherryPicks, ciFixes, pullRequests, ownership,
+            related, issues, jiraIssues, models, clock);
 
     @BeforeEach
     void setup()
@@ -341,6 +355,107 @@ class TestRunningTaskReader
         assertThat(RunningTask.agent(new AgentLaneId("deepseek-key-1"))).isEqualTo("DeepSeek");
     }
 
+    @Test
+    void aSplitTaskAndItsSourceShareOneClockAndLeaveTogether()
+    {
+        AgentTask source = task(true);
+        AgentTask fix = task(true);
+        AgentTask other = task(true);
+        // The source's own eight hours ended long ago; its fix still runs.
+        AgentTurn sourceTurn = finished(source, NOW.minus(Duration.ofHours(10)));
+        AgentTurn otherTurn = finished(other, NOW.minus(Duration.ofHours(9)));
+        when(tasks.listByWorkspace("workspace")).thenReturn(ImmutableList.of(source, fix, other));
+        when(related.links("workspace")).thenReturn(ImmutableList.of(link(source, fix, false)));
+        when(turns.findLatest(ImmutableSet.of(source.id(), fix.id(), other.id())))
+                .thenReturn(ImmutableMap.of(source.id(), sourceTurn, fix.id(), turn(fix, NOW.minusSeconds(60)), other.id(), otherTurn));
+
+        assertThat(reader.current()).extracting(RunningTask::id, RunningTask::parentId, RunningTask::expiresAt).containsExactlyInAnyOrder(
+                tuple(source.id().toString(), Optional.empty(), Optional.empty()),
+                tuple(fix.id().toString(), Optional.of(source.id().toString()), Optional.empty()));
+
+        Instant fixEnded = NOW.minus(Duration.ofHours(1));
+        when(turns.findLatest(ImmutableSet.of(source.id(), fix.id(), other.id())))
+                .thenReturn(ImmutableMap.of(source.id(), sourceTurn, fix.id(), finished(fix, fixEnded), other.id(), otherTurn));
+        assertThat(reader.current()).allSatisfy(row -> assertThat(row.expiresAt()).contains(fixEnded.plus(Duration.ofHours(8))))
+                .extracting(RunningTask::id, RunningTask::endedAt)
+                .containsExactlyInAnyOrder(tuple(source.id().toString(), Optional.of(NOW.minus(Duration.ofHours(10)))), tuple(fix.id().toString(), Optional.of(fixEnded)));
+
+        when(clock.instant()).thenReturn(fixEnded.plus(Duration.ofHours(8)));
+        assertThat(reader.current()).isEmpty();
+    }
+
+    @Test
+    void aFinishedSourceStillHeadsItsLiveFix()
+    {
+        // The source stopped two days ago, so its own eight hours are long over.
+        Instant later = NOW.plus(Duration.ofDays(2));
+        when(clock.instant()).thenReturn(later);
+        AgentTask source = task(true).fail("Stopped", NOW, NOW.plus(Duration.ofDays(7)));
+        AgentTask fix = task(true);
+        when(tasks.listByWorkspace("workspace")).thenReturn(ImmutableList.of(source, fix));
+        when(tasks.find(source.id())).thenReturn(Optional.of(source));
+        when(related.links("workspace")).thenReturn(ImmutableList.of(link(source, fix, false)));
+        when(turns.findLatest(ImmutableSet.of(fix.id(), source.id())))
+                .thenReturn(ImmutableMap.of(fix.id(), turn(fix, later.minusSeconds(60)), source.id(), finished(source, NOW)));
+
+        assertThat(reader.current()).extracting(RunningTask::id).containsExactlyInAnyOrder(source.id().toString(), fix.id().toString());
+    }
+
+    @Test
+    void pinnedTasksComeBackWhateverTheirAge()
+    {
+        AgentTask task = task(true);
+        show(task, finished(task, NOW.minus(Duration.ofDays(3))));
+
+        assertThat(reader.current()).isEmpty();
+        assertThat(reader.current(ImmutableSet.of(task.id().toString()))).singleElement()
+                .satisfies(row -> assertThat(row.expiresAt()).contains(NOW.minus(Duration.ofDays(3)).plus(Duration.ofHours(8))));
+    }
+
+    @Test
+    void rowsNameTheModelIssueTicketAndAWaitForAMerge()
+    {
+        AgentTask source = task(true, new AgentTaskDefaults(Optional.of("gpt-5.6-codex"), Optional.empty(), AgentPermissionPolicy.AUTO));
+        AgentTask fix = task(true);
+        when(tasks.listByWorkspace("workspace")).thenReturn(ImmutableList.of(source, fix));
+        when(turns.findLatest(ImmutableSet.of(source.id(), fix.id())))
+                .thenReturn(ImmutableMap.of(source.id(), finished(source, NOW.minusSeconds(60)), fix.id(), turn(fix, NOW.minusSeconds(30))));
+        RelatedWorkspaceWork.Link link = link(source, fix, true);
+        when(related.links("workspace")).thenReturn(ImmutableList.of(link));
+        when(related.waiting("workspace")).thenReturn(ImmutableList.of(link));
+        when(models.modelLabel(new AgentLaneId("codex"), "gpt-5.6-codex")).thenReturn("GPT-5.6 Codex");
+        when(issues.findByTaskId(source.id().toString())).thenReturn(Optional.of(new IssueTask(source.id().toString(), "workspace",
+                new HostedIssueSource("github.com", 31, "upstream/repo", 31, "https://github.com/upstream/repo/issues/31", "Dates before 1970", "", NOW), Optional.empty(), NOW)));
+        when(jiraIssues.findByTaskId(fix.id().toString())).thenReturn(Optional.of(new JiraIssueTask(fix.id().toString(), "workspace",
+                new JiraIssueSource("jira", "cloud", "10007", "DEMO-7", "https://example.atlassian.net/browse/DEMO-7", "Date docs", "", NOW), "Fix it", NOW)));
+
+        Map<String, RunningTask> rows = reader.current().stream().collect(ImmutableMap.toImmutableMap(RunningTask::id, row -> row));
+        assertThat(rows.get(source.id().toString())).satisfies(row -> {
+            assertThat(row.model()).contains("GPT-5.6 Codex");
+            assertThat(row.issueNumber()).hasValue(31);
+            assertThat(row.jiraKey()).isEmpty();
+            assertThat(row.waiting()).isTrue();
+        });
+        assertThat(rows.get(fix.id().toString())).satisfies(row -> {
+            assertThat(row.model()).isEmpty();
+            assertThat(row.jiraKey()).contains("DEMO-7");
+            assertThat(row.waiting()).isFalse();
+        });
+    }
+
+    private static RelatedWorkspaceWork.Link link(AgentTask source, AgentTask fix, boolean waits)
+    {
+        return new RelatedWorkspaceWork.Link(source.id().toString(), "turn", fix.id().toString(),
+                new RelatedWorkspaceWork.Request("split", "workspace", RelatedWorkspaceWork.Purpose.FIX, "Fix dates before 1970", Optional.empty(), Optional.empty()),
+                "upstream/repo", Optional.empty(), new AgentLaneId("codex"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW, Optional.empty(),
+                Optional.empty(), Optional.empty(), waits, Optional.empty());
+    }
+
+    private static AgentTurn finished(AgentTask task, Instant at)
+    {
+        return turn(task, at.minusSeconds(60)).finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), at);
+    }
+
     private void show(AgentTask task, AgentTurn turn)
     {
         when(tasks.listByWorkspace("workspace")).thenReturn(ImmutableList.of(task));
@@ -355,8 +470,13 @@ class TestRunningTaskReader
 
     private static AgentTask task(boolean interactive)
     {
+        return task(interactive, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO));
+    }
+
+    private static AgentTask task(boolean interactive, AgentTaskDefaults defaults)
+    {
         return created(TaskId.random(), Optional.of("workspace"), interactive, "Fix the connector", new AgentLaneId("codex"),
-                new RepositoryIdentity("owner", "repo"), Path.of("/tmp/running-task"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW.minusSeconds(3600));
+                new RepositoryIdentity("owner", "repo"), Path.of("/tmp/running-task"), defaults, NOW.minusSeconds(3600));
     }
 
     private static AgentTurn turn(AgentTask task, Instant at)

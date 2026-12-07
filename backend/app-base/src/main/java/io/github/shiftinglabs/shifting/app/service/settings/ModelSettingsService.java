@@ -504,6 +504,12 @@ public class ModelSettingsService
         return option;
     }
 
+    /** A model's name in its lane's catalog, or its id when the catalog does not list it. */
+    public String modelLabel(AgentLaneId laneId, String model)
+    {
+        return catalog(laneId.value()).map(value -> value.modelLabel(model)).orElse(model);
+    }
+
     private Optional<Catalog> catalog(String configId)
     {
         requireNonNull(configId, "configId is null");

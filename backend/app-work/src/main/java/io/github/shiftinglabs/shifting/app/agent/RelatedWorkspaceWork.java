@@ -461,7 +461,7 @@ public class RelatedWorkspaceWork
         return links(workspaceId).stream().filter(link -> link.sourceTaskId().equals(sourceTaskId) && link.request().operationKey().equals(key)).findFirst();
     }
 
-    private List<Link> links(String workspaceId)
+    List<Link> links(String workspaceId)
     {
         return settings.get(PREFIX + workspaceId).map(json -> {
             try {
