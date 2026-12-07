@@ -19,7 +19,7 @@ import MarkdownBody from '../pulls/MarkdownBody';
 import { AgentMark } from '../agents/AgentMark';
 import { Terminal } from '@xterm/xterm';
 import { followTerminalTheme } from '../terminalSession';
-import { assert, settle } from './harness';
+import { assert, settle, until } from './harness';
 import '../index.css';
 import '../css/agents.css';
 import '../css/epic-view.css';
@@ -114,9 +114,11 @@ function background(element: Element): number[] {
 }
 
 export async function check(dark: boolean) {
+  await until(() => matchMedia('(prefers-color-scheme: dark)').matches === dark, 'Native preference must reach the renderer');
+  // Colors ease into the new scheme, and a slow runner's frames can leave them mid-way after any fixed wait.
+  const transitions = () => document.getAnimations().filter(animation => animation instanceof CSSTransition);
+  for (let running = transitions(); running.length > 0; running = transitions()) await Promise.allSettled(running.map(animation => animation.finished));
   await settle();
-  await new Promise(resolve => setTimeout(resolve, 180));
-  assert(matchMedia('(prefers-color-scheme: dark)').matches === dark, 'Native preference must reach the renderer');
   assert((luminance(background(document.body)) < .1) === dark, 'The canvas must follow the native preference');
   assert(terminal.options.theme?.background === (dark ? '#09090b' : '#ffffff'), 'Terminal colors must follow appearance');
   assert(terminal.buffer.active.getLine(0)?.translateToString().includes('All checks passed') === true, 'Changing theme must retain terminal output');
