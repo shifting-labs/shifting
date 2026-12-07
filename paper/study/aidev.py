@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""Draw set B from AIDev: the agent events of a random pool of public pull requests, as finish records, with each
+event's first response by a person for the behavior check.
+
+    python3 study/aidev.py --self-test
+    data/venv/bin/python study/aidev.py data/aidev/v3 --per-agent 60 --out data/aidev-pool.jsonl --responses data/responses-B.jsonl
+
+DATA holds AIDev's v3 tables (aidev_v3.sha256 lists them with their hashes); reading them needs pyarrow, which the
+study's environment has (README). The pool takes the same number of pull requests from each of the five agents, at
+random with a fixed seed, leaving out those of --exclude, such as the test pool when drawing practice items.
+
+An agent event is a point where the agent finished a piece of work on a pull request. Opening the pull request
+delivered it. Copilot opens its pull request when it starts, so there its first "work finished" event delivered it,
+and later ones are further events. Later comments by the agent's own account are events too, as are Devin's force
+pushes. Events within QUIET minutes of each other are one finish. AIDev keeps no time for a commit, so a commit is no
+event, and Codex and Cursor, which do not comment, have their opening only. Each event's record holds the pull
+request's thread up to the event: its linked issues, its description, comments, reviews and review comments, and the
+timeline events that change its state.
+"""
+
+import argparse
+import json
+import random
+import sys
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import app_finishes  # noqa: E402
+
+CUTOFF = datetime(2025, 8, 1, tzinfo=timezone.utc)  # AIDev's collection ends here
+QUIET = timedelta(minutes=10)
+AGENTS = ("OpenAI_Codex", "Copilot", "Devin", "Cursor", "Claude_Code")
+ACCOUNTS = {"Copilot": {"Copilot", "copilot-swe-agent[bot]"}, "Devin": {"devin-ai-integration[bot]", "Devin AI"}, "Claude_Code": {"claude[bot]"}}
+DEVIN_INTRO = "### 🤖 Devin AI Engineer"  # the note Devin posts as it opens a pull request, part of the opening
+STATE_EVENTS = ("ready_for_review", "convert_to_draft", "review_requested", "merged", "closed", "reopened", "head_ref_force_pushed",
+                "copilot_work_started", "copilot_work_finished", "copilot_work_finished_failure")
+CAP = 30  # v3 keeps at most this many comments, reviews, review comments, commits and timeline events of a pull request
+TABLES = {"pull_request": None, "pr_comments": None, "pr_reviews": None, "pr_timeline": None, "related_issue": None, "issue": None,
+          "pr_review_comments": ["id", "pull_request_review_id", "user", "user_type", "path", "body", "created_at"]}
+
+
+def when(value):
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    return app_finishes.when(value)
+
+
+def bot(login, kind=None):
+    return kind == "Bot" or (login or "").endswith("[bot]")
+
+
+def repo_of(pr):
+    """owner/name, from the pull request's web address."""
+    return "/".join(pr["html_url"].split("/")[3:5])
+
+
+class Tables:
+    """The v3 tables, each row a dict, grouped by pull request."""
+
+    def __init__(self, rows):
+        self.prs = {pr["id"]: pr for pr in rows["pull_request"]}
+        self.by_pr = {name: defaultdict(list) for name in ("pr_comments", "pr_reviews", "pr_timeline", "related_issue")}
+        for name, grouped in self.by_pr.items():
+            for row in rows[name]:
+                grouped[row["pr_id"]].append(row)
+        self.issues = {issue["id"]: issue for issue in rows["issue"]}
+        review_pr = {review["id"]: review["pr_id"] for review in rows["pr_reviews"]}
+        self.review_comments = defaultdict(list)
+        for row in rows["pr_review_comments"]:
+            if row["pull_request_review_id"] in review_pr:
+                self.review_comments[review_pr[row["pull_request_review_id"]]].append(row)
+
+    def capped(self, pr_id):
+        return any(len(grouped[pr_id]) >= CAP for grouped in self.by_pr.values() if grouped is not self.by_pr["related_issue"]) or len(self.review_comments[pr_id]) >= CAP
+
+
+def agent_events(pr, tables):
+    """The finishes on one pull request, in time order, each (time, kind)."""
+    agent, accounts = pr["agent"], ACCOUNTS.get(pr["agent"], set())
+    opened = when(pr["created_at"])
+    timeline = tables.by_pr["pr_timeline"][pr["id"]]
+    if agent == "Copilot":
+        found = sorted(when(row["created_at"]) for row in timeline if row["event"] == "copilot_work_finished" and row["created_at"])
+        found = [(at, "delivered" if n == 0 else "other") for n, at in enumerate(found)]
+    else:
+        found = [(opened, "delivered")]
+        found += [(when(row["created_at"]), "other") for row in tables.by_pr["pr_comments"][pr["id"]]
+                  if row["user"] in accounts and not (row["body"] or "").startswith(DEVIN_INTRO) and when(row["created_at"]) > opened]
+        found += [(when(row["created_at"]), "other") for row in timeline
+                  if row["event"] == "head_ref_force_pushed" and row["actor"] in accounts and row["created_at"] and when(row["created_at"]) > opened]
+    merged = []
+    for at, kind in sorted(found):
+        if merged and at - merged[-1][0] <= QUIET:
+            merged[-1] = (at, merged[-1][1])  # ponytail: one finish ends after QUIET minutes without another event
+        else:
+            merged.append((at, kind))
+    return [(at, kind) for at, kind in merged if at < CUTOFF]
+
+
+def thread(pr, tables):
+    """The pull request's record as timed events, oldest first, in the finish record's event shape."""
+    accounts = ACCOUNTS.get(pr["agent"], set())
+    items = []
+    for link in tables.by_pr["related_issue"][pr["id"]]:
+        issue = tables.issues.get(link["issue_id"])
+        if issue and issue["created_at"]:
+            items.append((when(issue["created_at"]), {"type": "user", "author": issue["user"], "kind": "issue",
+                                                      "words": f"Issue #{issue['number']}: {issue['title']}\n\n{issue['body'] or ''}".strip()}))
+    items.append((when(pr["created_at"]), {"type": "agent", "author": pr["user"], "kind": "description",
+                                            "text": f"Opened pull request #{pr['number']}: {pr['title']}\n\n{pr['body'] or ''}".strip()}))
+    for row in tables.by_pr["pr_comments"][pr["id"]]:
+        if row["user"] in accounts:
+            items.append((when(row["created_at"]), {"type": "agent", "author": row["user"], "kind": "comment", "text": row["body"] or ""}))
+        else:
+            role = "bot" if bot(row["user"], row["user_type"]) else "person"
+            items.append((when(row["created_at"]), {"type": "user", "author": row["user"], "kind": "comment", "role": role,
+                                                    "words": f"{row['user']} commented: {row['body'] or ''}", "body": row["body"] or ""}))
+    for row in tables.by_pr["pr_reviews"][pr["id"]]:
+        if row["submitted_at"] and (row["body"] or row["state"] != "COMMENTED"):
+            role = "bot" if bot(row["user"], row["user_type"]) else "person"
+            items.append((when(row["submitted_at"]), {"type": "user", "author": row["user"], "kind": "review", "state": row["state"], "role": role,
+                                                      "words": f"{row['user']} reviewed ({row['state'].lower().replace('_', ' ')}): {row['body'] or ''}".strip(),
+                                                      "body": f"({row['state'].lower().replace('_', ' ')}) {row['body'] or ''}".strip()}))
+    for row in tables.review_comments[pr["id"]]:
+        role = "bot" if bot(row["user"], row["user_type"]) else "person"
+        items.append((when(row["created_at"]), {"type": "user", "author": row["user"], "kind": "review comment", "role": role,
+                                                "words": f"{row['user']} commented on {row['path']}: {row['body'] or ''}", "body": f"On {row['path']}: {row['body'] or ''}"}))
+    for row in tables.by_pr["pr_timeline"][pr["id"]]:
+        if row["event"] in STATE_EVENTS and row["created_at"]:
+            items.append((when(row["created_at"]), {"type": "lifecycle", "phase": row["event"].upper(), "message": row["actor"] or ""}))
+    items.sort(key=lambda item: item[0])
+    return [{"seq": n + 1, "at": app_finishes.iso(at), **event} for n, (at, event) in enumerate(items)]
+
+
+def state_at(pr, tables, at):
+    """The pull request as it stood at `at`, for the read: merged, closed or open, a draft or not, and the reviews'
+    decision so far; whether it merged cleanly, its checks and who was asked to review are not in the record."""
+    merged, closed = when(pr["merged_at"]), when(pr["closed_at"])
+    state = "merged" if merged and merged <= at else "closed" if closed and closed <= at else "open"
+    changes = sorted((when(row["created_at"]), row["event"]) for row in tables.by_pr["pr_timeline"][pr["id"]]
+                     if row["event"] in ("ready_for_review", "convert_to_draft") and row["created_at"])
+    earlier = [event for stamp, event in changes if stamp <= at]
+    draft = earlier[-1] == "convert_to_draft" if earlier else bool(changes) and changes[0][1] == "ready_for_review"
+    latest = {}
+    for row in sorted((row for row in tables.by_pr["pr_reviews"][pr["id"]] if row["submitted_at"] and when(row["submitted_at"]) <= at
+                       and not bot(row["user"], row["user_type"])), key=lambda row: when(row["submitted_at"])):
+        if row["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            latest[row["user"]] = row["state"]
+    decision = "changes_requested" if "CHANGES_REQUESTED" in latest.values() else "approved" if "APPROVED" in latest.values() else None
+    return {"repo": repo_of(pr), "number": pr["number"], "state": state, "draft": state == "open" and draft, "review": decision}
+
+
+def first_response(pr, tables, at):
+    """Hours from `at` to the first response by a person, not a bot nor the agent: a comment, a review, a review
+    comment, a merge or a close; or the hours to the cutoff, unanswered."""
+    accounts = ACCOUNTS.get(pr["agent"], set())
+    person = lambda login, kind=None: login and login not in accounts and not bot(login, kind)
+    times = [when(row["created_at"]) for row in tables.by_pr["pr_comments"][pr["id"]] if person(row["user"], row["user_type"])]
+    times += [when(row["submitted_at"]) for row in tables.by_pr["pr_reviews"][pr["id"]] if row["submitted_at"] and person(row["user"], row["user_type"])]
+    times += [when(row["created_at"]) for row in tables.review_comments[pr["id"]] if person(row["user"], row["user_type"])]
+    ended = {row["event"]: row["actor"] for row in tables.by_pr["pr_timeline"][pr["id"]] if row["event"] in ("merged", "closed")}
+    # a merged pull request closed by its merge: the merge says who ended it
+    for event, stamp in (("merged", pr["merged_at"]), ("closed", None if pr["merged_at"] else pr["closed_at"])):
+        if stamp and (event not in ended or person(ended[event])):  # a capped timeline may hide who did it: counted as a person
+            times.append(when(stamp))
+    later = sorted(stamp for stamp in times if stamp and at < stamp < CUTOFF)
+    if later:
+        return {"hours": (later[0] - at).total_seconds() / 3600, "answered": True}
+    return {"hours": (CUTOFF - at).total_seconds() / 3600, "answered": False}
+
+
+def developer(pr, tables):
+    """Who started the agent's work, as the record shows: the author of a pull request a person opened, the person who
+    started Copilot's work, and for Devin no one the record names."""
+    if not bot(pr["user"]) and pr["user"] not in ACCOUNTS.get(pr["agent"], set()):
+        return pr["user"]
+    started = [row["actor"] for row in sorted(tables.by_pr["pr_timeline"][pr["id"]], key=lambda row: str(row["created_at"]))
+               if row["event"] == "copilot_work_started" and row["actor"]]
+    return started[0] if started else None
+
+
+def records(pr, tables):
+    """The finish records and behavior rows of one pull request's agent events."""
+    events = thread(pr, tables)
+    out, responses = [], []
+    for n, (at, kind) in enumerate(agent_events(pr, tables)):
+        upto = [event for event in events if when(event["at"]) <= at]
+        said = [event["text"] for event in upto if event["type"] == "agent"]
+        state = state_at(pr, tables, at)
+        line = app_finishes.card_line(pr["title"] or "", state, said[-1] if said else None)
+        facts = {**app_finishes.facts(state), "review": state["review"]}
+        identity = f"aidev:{repo_of(pr)}#{pr['number']}:{n}"
+        out.append({"set": "B", "id": identity, "pr_id": pr["id"], "agent": pr["agent"], "developer": developer(pr, tables), "repo": repo_of(pr),
+                    "title": pr["title"], "at": app_finishes.iso(at), "kind": kind, "line": line, "pull_request": facts, "events": upto,
+                    "capped": tables.capped(pr["id"])})
+        responses.append({"id": identity, **first_response(pr, tables, at)})
+    return out, responses
+
+
+def pool(tables, per_agent, seed, exclude=()):
+    rng = random.Random(seed)
+    chosen = []
+    for agent in AGENTS:
+        candidates = sorted(pr_id for pr_id, pr in tables.prs.items() if pr["agent"] == agent and pr_id not in exclude)
+        chosen += rng.sample(candidates, min(per_agent, len(candidates)))
+    return chosen
+
+
+def read_tables(folder):
+    import pyarrow.parquet as pq  # only here: the self-test needs no pyarrow
+    return {name: pq.read_table(Path(folder) / f"{name}.parquet", columns=columns).to_pylist() for name, columns in TABLES.items()}
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("data", nargs="?", help="the folder of AIDev's v3 tables")
+    parser.add_argument("--per-agent", type=int, default=60, help="pull requests to draw from each agent")
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--exclude", help="finish records whose pull requests to leave out")
+    parser.add_argument("--out", help="where to write the finish records")
+    parser.add_argument("--responses", help="where to write each event's first response by a person")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args(argv)
+    if args.self_test:
+        return self_test()
+    if not (args.data and args.out and args.responses):
+        parser.error("name the data folder, --out and --responses")
+    tables = Tables(read_tables(args.data))
+    exclude = {one["pr_id"] for one in map(json.loads, Path(args.exclude).read_text(encoding="utf-8").splitlines()) if one.get("pr_id")} if args.exclude else set()
+    found, answered = [], []
+    for pr_id in pool(tables, args.per_agent, args.seed, exclude):
+        out, responses = records(tables.prs[pr_id], tables)
+        found += out
+        answered += responses
+    Path(args.out).write_text("".join(json.dumps(one, ensure_ascii=False) + "\n" for one in found), encoding="utf-8")
+    Path(args.responses).write_text("".join(json.dumps(one) + "\n" for one in answered), encoding="utf-8")
+    kinds = Counter((one["agent"], one["kind"]) for one in found)
+    print(f"{len({one['pr_id'] for one in found})} pull requests, {len(found)} events; capped threads: "
+          f"{len({one['pr_id'] for one in found if one['capped']})}", file=sys.stderr)
+    for agent in AGENTS:
+        print(f"  {agent}: delivered {kinds[(agent, 'delivered')]}, other {kinds[(agent, 'other')]}", file=sys.stderr)
+    return 0
+
+
+def self_test():
+    stamp = lambda text: f"2025-06-0{text}Z"
+    rows = {
+        "pull_request": [
+            {"id": 1, "number": 7, "title": "[WIP] Fix the parser", "body": "Plan: fix it.", "agent": "Copilot", "user": "Copilot", "state": "closed",
+             "created_at": stamp("1T10:00:00"), "closed_at": stamp("3T10:00:00"), "merged_at": stamp("3T10:00:00"), "html_url": "https://github.com/o/r/pull/7"},
+            {"id": 2, "number": 9, "title": "Add retry", "body": "Adds a retry.", "agent": "OpenAI_Codex", "user": "dev", "state": "open",
+             "created_at": stamp("2T09:00:00"), "closed_at": None, "merged_at": None, "html_url": "https://github.com/o/s/pull/9"}],
+        "pr_timeline": [
+            {"pr_id": 1, "event": "copilot_work_started", "created_at": stamp("1T10:00:00"), "actor": "maint"},
+            {"pr_id": 1, "event": "copilot_work_finished", "created_at": stamp("1T10:30:00"), "actor": "maint"},
+            {"pr_id": 1, "event": "ready_for_review", "created_at": stamp("1T10:31:00"), "actor": "Copilot"},
+            {"pr_id": 1, "event": "copilot_work_finished", "created_at": stamp("2T12:00:00"), "actor": "maint"},
+            {"pr_id": 1, "event": "copilot_work_finished", "created_at": stamp("2T12:05:00"), "actor": "maint"},
+            {"pr_id": 1, "event": "committed", "created_at": None, "actor": "Copilot"},
+            {"pr_id": 1, "event": "merged", "created_at": stamp("3T10:00:00"), "actor": "mergify[bot]"},
+            {"pr_id": 2, "event": "head_ref_force_pushed", "created_at": stamp("2T10:00:00"), "actor": "dev"}],
+        "pr_comments": [
+            {"pr_id": 1, "id": 11, "user": "maint", "user_type": "User", "created_at": stamp("2T11:00:00"), "body": "Please also handle empty input."},
+            {"pr_id": 1, "id": 12, "user": "Copilot", "user_type": "Bot", "created_at": stamp("2T12:04:00"), "body": "Handled empty input in 3f2a."},
+            {"pr_id": 2, "id": 21, "user": "vercel[bot]", "user_type": "Bot", "created_at": stamp("2T09:05:00"), "body": "Preview ready."}],
+        "pr_reviews": [
+            {"pr_id": 1, "id": 31, "user": "copilot-swe-agent[bot]", "user_type": "Bot", "state": "COMMENTED", "submitted_at": stamp("1T10:30:00"), "body": ""},
+            {"pr_id": 1, "id": 32, "user": "maint", "user_type": "User", "state": "CHANGES_REQUESTED", "submitted_at": stamp("2T11:01:00"), "body": "Needs a test."},
+            {"pr_id": 2, "id": 33, "user": "rev", "user_type": "User", "state": "APPROVED", "submitted_at": stamp("4T09:00:00"), "body": "LGTM"}],
+        "pr_review_comments": [{"id": 41, "pull_request_review_id": 32, "user": "maint", "user_type": "User", "path": "src/p.py", "body": "Here.",
+                                "created_at": stamp("2T11:01:00")}],
+        "related_issue": [{"pr_id": 1, "issue_id": 51, "source": "body"}],
+        "issue": [{"id": 51, "number": 3, "title": "Parser crashes", "body": "On empty input.", "user": "maint", "created_at": stamp("1T09:00:00")}],
+    }
+    tables = Tables(rows)
+    copilot, codex = tables.prs[1], tables.prs[2]
+    assert agent_events(copilot, tables) == [(when(stamp("1T10:30:00")), "delivered"), (when(stamp("2T12:05:00")), "other")]  # 12:00 and 12:05 are one finish
+    assert agent_events(codex, tables) == [(when(stamp("2T09:00:00")), "delivered")]  # the author's force push is no agent event
+    assert developer(copilot, tables) == "maint" and developer(codex, tables) == "dev"
+    found, responses = records(copilot, tables)
+    first, second = found
+    assert first["id"] == "aidev:o/r#7:0" and first["kind"] == "delivered" and first["set"] == "B" and not first["capped"]
+    assert [event.get("kind") or event["phase"] for event in first["events"]] == ["issue", "description", "COPILOT_WORK_STARTED", "COPILOT_WORK_FINISHED"]
+    assert first["pull_request"] == {"repo": "o/r", "number": 7, "state": "open as a draft", "mergeable": None, "checks": None, "review": None, "requested_reviewers": None}
+    assert first["line"] == "“[WIP] Fix the parser”: Draft PR #7. Opened pull request #7: [WIP] Fix the parser Plan: fix it."
+    assert second["pull_request"]["state"] == "open" and second["pull_request"]["review"] == "changes_requested"
+    assert second["line"].endswith("PR #7. Handled empty input in 3f2a.") and second["events"][-1]["phase"] == "COPILOT_WORK_FINISHED"
+    kinds = [(event["type"], event.get("kind")) for event in second["events"]]
+    assert ("user", "review") in kinds and ("user", "review comment") in kinds and ("agent", "comment") in kinds and ("user", "comment") in kinds
+    assert all("copilot-swe-agent" not in json.dumps(event) for event in second["events"])  # an empty agent review is no event
+    assert responses[0] == {"id": "aidev:o/r#7:0", "hours": 24.5, "answered": True}  # the maintainer's comment the next day
+    assert responses[1]["answered"] is False and round(responses[1]["hours"], 2) == round((CUTOFF - when(stamp("2T12:05:00"))).total_seconds() / 3600, 2)
+    codex_found, codex_responses = records(codex, tables)
+    assert codex_responses == [{"id": "aidev:o/s#9:0", "hours": 48.0, "answered": True}]  # the bot's preview is no response; the review two days on is
+    assert [event["words"] for event in codex_found[0]["events"] if event["type"] == "user"] == []  # the bot's comment came after the opening
+    import replay
+    assert "Agent: Opened pull request #7: [WIP] Fix the parser Plan: fix it." in replay.read_input(first, "J")
+    assert "User: maint reviewed (changes requested): Needs a test." in replay.read_input(second, "J")
+    assert pool(tables, 1, 1) == [2, 1] and pool(tables, 1, 1, exclude={1}) == [2]
+    print("self-test passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

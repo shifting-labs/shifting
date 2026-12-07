@@ -59,11 +59,14 @@ def event_html(event):
     kind = event["type"]
     if kind in HIDDEN:
         return None
-    if kind == "user":
-        return f'<div class="ev person"><div class="who">Developer</div><div class="text">{clean(event["words"])}</div></div>'
+    if kind == "user":  # a pull request's record names who wrote each part
+        who = f'{clean(event["author"])} · {clean(event.get("kind", ""))}' if event.get("author") else "Developer"
+        side = " aside" if event.get("role") == "bot" else ""
+        return f'<div class="ev person{side}"><div class="who">{who}</div><div class="text">{clean(event.get("body", event["words"]))}</div></div>'
     if kind == "agent":
+        who = f'{clean(event["author"])} · {clean(event.get("kind", ""))} (the agent)' if event.get("author") else "Agent"
         side = " aside" if event.get("phase") == "PARTIAL" else ""
-        return f'<div class="ev agent{side}"><div class="who">Agent</div><div class="text">{clean(event["text"])}</div></div>'
+        return f'<div class="ev agent{side}"><div class="who">{who}</div><div class="text">{clean(event["text"])}</div></div>'
     if kind == "readiness":
         said = f": {clean(event['message'])}" if event.get("message") else ""
         return f'<div class="ev note">The agent reported its work {"ready to deliver" if event["ready"] else "not ready to deliver"}{said}</div>'
@@ -278,6 +281,8 @@ def self_test():
                          {"seq": 4, "type": "agent", "text": "Tests pass.", "phase": "FINAL"},
                          {"seq": 5, "type": "readiness", "ready": True, "message": "Done"},
                          {"seq": 6, "type": "comment", "author": "octo", "role": "human", "text": "LGTM"},
+                         {"seq": 8, "type": "user", "author": "rev", "kind": "review", "role": "person", "words": "rev reviewed: Fine.", "body": "(approved) Fine."},
+                         {"seq": 9, "type": "user", "author": "ci[bot]", "kind": "comment", "role": "bot", "words": "ci[bot] commented: Green."},
                          {"seq": 7, "type": "tool", "name": "Read", "summary": "src/A.java"}],
               "live": [{"read": {"attention": "DECISION"}}]}
     shown = item_html(record)
@@ -285,6 +290,8 @@ def self_test():
     assert "SECRET-OUTPUT" not in shown and "DECISION" not in shown and "Secret line" not in shown and "usage" not in shown
     assert "$ mvn test" in shown and "exit 0" in shown and "ready to deliver: Done" in shown and "octo · comment" in shown and "Read" in shown
     assert "open as a draft" in shown and "Not known at that time: whether it merged cleanly, its checks, its reviews." in shown
+    assert "rev · review</div>" in shown and "(approved) Fine." in shown and "rev reviewed: Fine." not in shown
+    assert 'class="ev person aside"><div class="who">ci[bot] · comment' in shown and "Developer</div><div class=\"text\">Fix it" in shown
     assert SECRETS.sub("x", "Authorization: Bearer abcdefghijklmnopqrstuvwxyz") == "Authorization: Bearer x" and SECRETS.sub("x", "sk-ant-" + "b" * 30) == "x"
 
     records = [{**record, "id": f"app:t{n}"} for n in range(5)]

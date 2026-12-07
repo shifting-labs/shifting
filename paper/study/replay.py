@@ -43,7 +43,9 @@ POLICIES = ("every", "no_model", "full")
 ATTENTION = ("NONE", "DECISION", "RISK", "REQUESTED_NOTIFICATION")
 NEXT_STEP = ("NONE", "SAFE_CONTINUE")
 HAND_BACK = ("NONE", "PUSH", "CLOSE", "OTHER")
-UNREAD = ("question",)  # a question, or a pause to ask approval, reaches the developer with no read
+# No policy's call on a question, or on delivered work, depends on a read: neither is read. ponytail: the app also reads
+# delivered work, to summarize it; add it here if the summaries are ever studied.
+UNREAD = ("question", "delivered")
 
 # The app's code this file copies, line by line. The replay refuses to run when one of them is gone.
 MIRRORED = {
@@ -310,7 +312,7 @@ def decisions(kind, read):
     """Each policy's call on a finish of an open task (AppNoticeService.read), given the read's delivery or None.
     every: quiet finishes off, so every finish tells the developer once and a flagged one asks them; no_model: only
     delivered work and questions; full: the app's default, with the read."""
-    if kind in UNREAD:
+    if kind == "question":
         return dict.fromkeys(POLICIES, "INTERRUPT")
     if kind == "delivered":
         return dict.fromkeys(POLICIES, "ANNOUNCE")
@@ -498,6 +500,8 @@ def self_test():
         out = replay(finish, 1, "Be brief.", "Say it.", "m1", None, str(failing), "h")
         assert out["outcome"] == "FAILED" and "not signed in" in out["error"] and out["decisions"]["full"] == "PASSIVE"
     assert replay({**finish, "kind": "question"}, 1, "", "", "m1", None)["outcome"] == "NOT_READ"
+    unread = replay({**finish, "kind": "delivered"}, 1, "", "", "m1", None)
+    assert unread["outcome"] == "NOT_READ" and unread["decisions"] == dict.fromkeys(POLICIES, "ANNOUNCE")
 
     # The app's code still says what this file copies
     if (REPOSITORY / FOLLOWING).is_file():

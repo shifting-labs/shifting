@@ -4,7 +4,7 @@
     python3 study/analyze.py --self-test
     python3 study/analyze.py sample FINISHES READS --set A --size 100 > data/sample-A.jsonl
     python3 study/analyze.py report SAMPLE READS FIRST.json SECOND.json SETTLED.json [--finishes FINISHES] > data/results-A.json
-    python3 study/analyze.py behavior RESPONSES > data/behavior-B.json
+    python3 study/analyze.py behavior RESPONSES FINISHES READS > data/behavior-B.json
 
 FINISHES are finish records and READS the replay's output, both JSON lines. The groups come from the replay's first run
 of each finish: delivered, question, flagged, quiet after a read, and quiet without a valid read. `sample` draws the
@@ -12,7 +12,8 @@ items to label: half from the two quiet groups and half split equally among the 
 it has, each item weighted by its group's size over the items drawn from it. `report` takes the three labels files the
 labeling pages save, the two labelers' and the settled one, and gives every estimate the Method names, with 95%
 percentile intervals from bootstrap resamples drawn within each group. RESPONSES, for `behavior`, hold one JSON line
-for each agent event: its group, the hours until a person first answered, and whether one did before the cutoff.
+for each agent event (aidev.py writes them): the hours until a person first answered, and whether one did before the
+cutoff; the events' groups come from FINISHES and READS.
 """
 
 import argparse
@@ -203,6 +204,16 @@ def kaplan_meier(times):
     return curve
 
 
+CURVES = {"flagged": "flagged", "quiet_read": "quiet", "quiet_no_read": "quiet", "delivered": "delivered", "question": "question"}
+
+
+def grouped(responses, finishes, reads):
+    """Each event's response row with its curve: flagged, quiet, or delivered, by the replay's first run."""
+    first = {read["id"]: read for read in reads if read["run"] == 1}
+    kinds = {finish["id"]: finish["kind"] for finish in finishes}
+    return [{**one, "group": CURVES[group(kinds[one["id"]], first[one["id"]])]} for one in responses if one["id"] in first and one["id"] in kinds]
+
+
 def behavior(responses):
     out = {}
     for name in sorted({one["group"] for one in responses}):
@@ -234,8 +245,8 @@ def main(argv):
         labels = [{key: value["label"] for key, value in json.loads(Path(path).read_text(encoding="utf-8"))["answers"].items()} for path in args.files[2:]]
         out = report(lines(args.files[0]), lines(args.files[1]), *labels, lines(args.finishes) if args.finishes else (), args.resamples, args.seed)
         print(json.dumps(out, indent=1))
-    elif args.command == "behavior" and len(args.files) == 1:
-        print(json.dumps(behavior(lines(args.files[0])), indent=1))
+    elif args.command == "behavior" and len(args.files) == 3:
+        print(json.dumps(behavior(grouped(*map(lines, args.files))), indent=1))
     else:
         parser.error("see the usage at the top of this file")
     return 0
@@ -298,6 +309,11 @@ def self_test():
     assert [(hour, round(left, 4)) for hour, left in curve] == [(1, 0.75), (3, 0.375)]
     checked = behavior([{"group": "quiet", "hours": hours, "answered": answered} for hours, answered in ((1, True), (2, False), (3, True), (30, False))])
     assert checked["quiet"]["median_hours"] == 3 and close(checked["quiet"]["answered_within_a_day"], 0.625) and checked["quiet"]["answered"] == 2
+    rows = grouped([{"id": "e1", "hours": 2, "answered": True}, {"id": "e2", "hours": 5, "answered": False}, {"id": "e3", "hours": 1, "answered": True}],
+                   [{"id": "e1", "kind": "other"}, {"id": "e2", "kind": "other"}, {"id": "e3", "kind": "delivered"}],
+                   [{"id": "e1", "run": 1, "read": "INTERRUPT", "outcome": "ANSWERED"}, {"id": "e2", "run": 1, "read": "PASSIVE", "outcome": "FAILED"},
+                    {"id": "e3", "run": 1, "outcome": "NOT_READ", "read": "PASSIVE"}])
+    assert [row["group"] for row in rows] == ["flagged", "quiet", "delivered"]
     print("self-test passed")
     return 0
 
