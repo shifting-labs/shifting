@@ -57,11 +57,13 @@ it('protects real page drafts, searches native page content and creates empty pa
             + 'style="position:absolute;left:300px;top:200px;font-size:40px">Release notes</a>';
           browserSession.protocol.handle('https', request => request.url.endsWith('.pdf')
             ? new Response(pdf, { headers: { 'content-type': 'application/pdf' } })
+            : request.url.endsWith('/file.bin') ? new Response('hello', { headers: { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="report.bin"' } })
             : request.url.endsWith('/links') ? new Response(links, { headers: { 'content-type': 'text/html' } })
             : new Response('<!doctype html><title>Draft page</title><h1>Needle</h1><p>Another Needle</p><textarea id="draft"></textarea>',
               { headers: { 'content-type': 'text/html' } }));
-          let downloads = 0;
-          browserSession.on('will-download', event => { downloads++; event.preventDefault(); });
+          const downloadsFolder = ${JSON.stringify(join(directory, 'downloads'))};
+          require('node:fs').mkdirSync(downloadsFolder);
+          tabs.downloads.update({ folder: downloadsFolder, ask: false });
           const contentsCount = webContents.getAllWebContents().length;
           tabs.newPage();
           const first = tabs.getState().activeTabId;
@@ -170,13 +172,25 @@ it('protects real page drafts, searches native page content and creates empty pa
           await until(() => popup.isDestroyed(), 'the sign-in window closing itself');
           tabs.close(opener);
           await until(() => !tabs.getState().tabs.some(tab => tab.id === opener), 'closing the opener page');
+          // A file downloads into the chosen folder, marked as downloaded from the internet.
+          tabs.newPage();
+          const downloadPage = tabs.getState().activeTabId;
+          await tabs.navigate(downloadPage, 'https://fixture.test/file.bin').catch(() => {});
+          const done = await until(() => tabs.downloads.list().find(entry => entry.state === 'completed'), 'the finished download');
+          assert.equal(done.path, require('node:path').join(downloadsFolder, 'report.bin'));
+          assert.equal(require('node:fs').readFileSync(done.path, 'utf8'), 'hello');
+          const quarantine = () => require('node:child_process').spawnSync('/usr/bin/xattr', ['-p', 'com.apple.quarantine', done.path], { encoding: 'utf8' });
+          await until(() => quarantine().status === 0, 'the downloaded-from-the-internet mark');
+          assert.match(quarantine().stdout, /^0081;[0-9a-f]+;Shifting;/);
+          tabs.close(downloadPage);
           // A PDF link shows in the page instead of downloading.
+          const downloadsBefore = tabs.downloads.list().length;
           tabs.newPage();
           const pdfPage = tabs.getState().activeTabId;
           await tabs.navigate(pdfPage, 'https://fixture.test/report.pdf');
           const pdfContents = await until(() => webContents.getAllWebContents().find(entry => entry.getURL() === 'https://fixture.test/report.pdf' && !entry.isLoading()), 'the PDF page');
           await new Promise(resolve => setTimeout(resolve, 500));
-          assert.equal(downloads, 0);
+          assert.equal(tabs.downloads.list().length, downloadsBefore);
           assert.equal(tabs.getState().tabs.find(tab => tab.id === pdfPage).error, null);
           assert.ok(pdfContents.mainFrame.framesInSubtree.some(frame => frame.url.startsWith('chrome-extension://')), 'the PDF viewer');
           tabs.close(pdfPage);

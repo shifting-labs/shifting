@@ -687,6 +687,21 @@ export type InAppBrowserTab = InAppNavState & {
   zoom: number;
 };
 
+/** A file a web page downloaded while Shifting runs. */
+export type WebDownload = {
+  id: string;
+  filename: string;
+  url: string;
+  /** Where it is saved; empty while Shifting asks where. */
+  path: string;
+  state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
+  received: number;
+  /** Zero when the site doesn't say how big it is. */
+  total: number;
+  perSecond: number;
+  startedAt: string;
+};
+
 /** A named set of sign-ins, such as Work or Personal: its pages share cookies with each other and with no other space. */
 export type BrowserSpace = { id: string; name: string };
 
@@ -2510,6 +2525,16 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   captureInAppPage: (id: string) => Promise<string | null>;
   printInAppPage: (id: string) => Promise<void>;
   inAppStop: (id: string) => Promise<void>;
+  getWebDownloads: () => Promise<WebDownload[]>;
+  onWebDownloads: (callback: (downloads: WebDownload[]) => void) => () => void;
+  cancelWebDownload: (id: string) => Promise<void>;
+  retryWebDownload: (id: string) => Promise<void>;
+  openWebDownload: (id: string) => Promise<void>;
+  showWebDownload: (id: string) => Promise<void>;
+  getDownloadSettings: () => Promise<{ folder: string; ask: boolean }>;
+  setDownloadsAsk: (ask: boolean) => Promise<void>;
+  /** Picks the downloads folder in a macOS sheet; null when cancelled. */
+  chooseDownloadsFolder: () => Promise<string | null>;
   zoomInAppPage: (id: string, direction: 'in' | 'out' | 'reset') => Promise<void>;
   getDefaultPageZoom: () => Promise<number>;
   setDefaultPageZoom: (level: number) => Promise<void>;

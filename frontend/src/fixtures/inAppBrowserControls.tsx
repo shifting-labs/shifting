@@ -13,7 +13,7 @@
  */
 import { flushSync } from 'react-dom';
 import InAppBrowser from '../InAppBrowser';
-import type { Bridge, BrowserSpace, FindResult, InAppBrowserTab, RecentWebPage } from '../types';
+import type { Bridge, BrowserSpace, FindResult, InAppBrowserTab, RecentWebPage, WebDownload } from '../types';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
 import '../index.css';
@@ -25,6 +25,8 @@ const page: InAppBrowserTab = {
 type Bounds = Parameters<Bridge['mountInAppBrowser']>[1];
 /** Pages open beside the one shown, for the address bar's suggestions. */
 let otherTabs: InAppBrowserTab[] = [];
+/** Downloads the browser starts with. */
+let downloads: WebDownload[] = [];
 
 function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: BrowserSpace[] = [{ id: 'default', name: 'Work' }]) {
   const fixture = createFixtureRoot();
@@ -34,6 +36,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   let mounted = false;
   let findRequested: (id: string) => void = () => {};
   let addressRequested: (id: string) => void = () => {};
+  let downloadsChanged: (list: WebDownload[]) => void = () => {};
   let found: (result: FindResult) => void = () => {};
   const searches: Parameters<Bridge['findInPage']>[] = [];
   const stopped: (string | undefined)[] = [];
@@ -60,6 +63,13 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     inAppStop: async id => { actions.push(`stop ${id}`); },
     onInAppBrowserFind: listener => { findRequested = listener; return () => { findRequested = () => {}; }; },
     onInAppBrowserAddress: listener => { addressRequested = listener; return () => { addressRequested = () => {}; }; },
+    getWebDownloads: async () => downloads,
+    onWebDownloads: listener => { downloadsChanged = listener; return () => { downloadsChanged = () => {}; }; },
+    cancelWebDownload: async id => { actions.push(`cancel ${id}`); },
+    retryWebDownload: async id => { actions.push(`retry ${id}`); },
+    openWebDownload: async id => { actions.push(`open file ${id}`); },
+    showWebDownload: async id => { actions.push(`show ${id}`); },
+    getDownloadSettings: async () => ({ folder: '/Users/someone/Downloads', ask: false }),
     onFindResult: listener => { found = listener; return () => { found = () => {}; }; },
     findInPage: async (...args) => { searches.push(args); },
     stopFindInPage: async id => { stopped.push(id); },
@@ -78,6 +88,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     render, dispose: fixture.dispose, searches, stopped, navigated, actions,
     requestFind: (id: string) => findRequested(id),
     requestAddress: (id: string) => addressRequested(id),
+    setDownloads: (list: WebDownload[]) => downloadsChanged(list),
     found: (result: FindResult) => found(result),
     bounds: () => bounds,
     mounted: () => mounted,
@@ -349,7 +360,39 @@ async function suggestions() {
   finally { browser.dispose(); otherTabs = []; }
 }
 
+async function downloadsPanel() {
+  const at = new Date(Date.now() - 3 * 60_000).toISOString();
+  const file = (id: string, filename: string, state: WebDownload['state'], received: number, total: number): WebDownload =>
+    ({ id, filename, url: `https://docs.example.com/${filename}`, path: `/Users/someone/Downloads/${filename}`, state, received, total, perSecond: 2_000_000, startedAt: at });
+  downloads = [file('d1', 'build-logs.zip', 'progressing', 36_000_000, 120_000_000), file('d2', 'release-notes.pdf', 'completed', 21_000_000, 21_000_000),
+    file('d3', 'installer.dmg', 'interrupted', 5_000_000, 90_000_000)];
+  const browser = mount(page);
+  try {
+    await until(() => browser.mounted() && document.querySelector('.inapp-browser__ring') !== null, 'A download in progress fills the ring');
+    button('Downloads').click();
+    await until(() => document.querySelector('[role="dialog"][aria-label="Downloads"]') !== null, 'The downloads panel opens');
+    await until(() => !browser.mounted(), 'The page is pictured under the panel');
+    const status = (name: string) => [...document.querySelectorAll('.downloads-panel__row')].find(row => row.textContent?.includes(name))?.querySelector('.downloads-panel__status')?.textContent;
+    assert(status('build-logs.zip') === '36 MB of 120 MB · 42 s left', `A download says how far it is: ${status('build-logs.zip')}`);
+    assert(status('release-notes.pdf')?.startsWith('21 MB · docs.example.com · ') === true, `A finished one says its size and site: ${status('release-notes.pdf')}`);
+    assert(status('installer.dmg') === 'Failed. Try again.', 'A failed one says so');
+    button('Cancel build-logs.zip').click();
+    button('Retry installer.dmg').click();
+    button('Show release-notes.pdf in Finder').click();
+    [...document.querySelectorAll<HTMLButtonElement>('.downloads-panel__file')].find(entry => entry.textContent?.includes('release-notes.pdf'))?.click();
+    await until(() => browser.actions.length >= 4, 'Each action reaches the browser');
+    assert(browser.actions.slice(-4).join() === 'cancel d1,retry d3,show d2,open file d2', `Downloads act on their file: ${browser.actions.join()}`);
+    assert(element('.downloads-panel__foot').textContent?.startsWith('Saved to Downloads') === true, 'The panel says where files go');
+    browser.setDownloads([file('d1', 'build-logs.zip', 'completed', 120_000_000, 120_000_000)]);
+    await until(() => document.querySelector('.inapp-browser__ring') === null, 'The ring empties when nothing downloads');
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await until(() => document.querySelector('.downloads-panel') === null && browser.mounted() && browser.back() === 0, 'Escape closes the panel and keeps the page');
+  }
+  finally { browser.dispose(); downloads = []; }
+}
+
 export const run = () => runScenarios([
+  ['The downloads button shows progress; its panel opens, cancels, retries, shows and opens files over a picture of the page', downloadsPanel],
   ['The address bar suggests open pages, history and a search, with the page pictured beneath; a loading page offers Stop', suggestions],
   ['The page menu freezes the page, closes on Escape, copies, prints, pops out and finds; the address resets zoom', pageMenu],
   ['History lists 30 days by day, searches, filters by space, opens visits in their space and clears a range', historyPage],

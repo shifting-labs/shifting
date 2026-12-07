@@ -22,6 +22,7 @@ import WebHistory from './WebHistory';
 import WebAddressForm from './WebAddressForm';
 import FindBar from './FindBar';
 import PageMenu from './PageMenu';
+import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads';
 import { zoomLabel } from './zoomSteps';
 import { useFocusBreakSurface } from './focus/background';
 
@@ -78,9 +79,13 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
     void action.catch(cause => onError(cause instanceof Error ? cause.message : 'Unable to update this page.'));
   }, [onError]);
   const [suggesting, setSuggesting] = useState(false);
+  const downloads = useWebDownloads();
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
+  const closeDownloads = useCallback(() => setDownloadsOpen(false), []);
+  const browserSettings = () => { onBack(); window.location.hash = '#/settings/personal/browser'; };
   const closeMenu = useCallback(() => setMenu(false), []);
   useEffect(closeMenu, [tabId, closeMenu]);
-  const covered = menu || suggesting;
+  const covered = menu || suggesting || downloadsOpen;
   useEffect(() => {
     if (!covered) {
       setFrozen(null);
@@ -199,11 +204,15 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
           aria-pressed={tab.pinned} aria-label={tab.pinned ? 'Unpin page' : 'Pin page'}>
           <Pin size={15} />{tab.pinned ? 'Pinned' : 'Pin'}
         </button>
+        {(downloads.length > 0 || downloadsOpen) && <span className="inapp-browser__menu">
+          <DownloadsButton downloads={downloads} open={downloadsOpen} onToggle={() => setDownloadsOpen(open => !open)} />
+          {downloadsOpen && <DownloadsPanel downloads={downloads} run={run} onClose={closeDownloads} onSettings={browserSettings} />}
+        </span>}
         <span className="inapp-browser__menu">
           <button type="button" className={`inapp-browser__nav-btn${menu ? ' is-open' : ''}`} aria-label="Page menu" aria-haspopup="menu" aria-expanded={menu}
             title="Page menu" onClick={() => setMenu(open => !open)}><Ellipsis size={16} /></button>
           {menu && <PageMenu tab={tab} spaces={spaces} run={run} onClose={closeMenu} onFind={() => setFindRequest(count => count + 1)}
-            onSettings={() => { onBack(); window.location.hash = '#/settings/personal/browser'; }} />}
+            onDownloads={() => setDownloadsOpen(true)} onSettings={browserSettings} />}
         </span>
         <button type="button" className="inapp-browser__nav-btn inapp-browser__size" onClick={() => setDisplayMode(zoomed ? 'fullscreen' : 'zoom')}
           title={zoomed ? 'Full screen' : 'Restore zoom view'} aria-label={zoomed ? 'Full screen' : 'Restore zoom view'}>

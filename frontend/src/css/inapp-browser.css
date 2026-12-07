@@ -123,6 +123,28 @@
 .page-menu__label { flex: 1; }
 .page-menu__keys { color: var(--muted-foreground); font-family: inherit; font-size: 12px; }
 .page-menu__sep { height: 1px; margin: 4px 6px; background: var(--border); }
+.inapp-browser__downloads { position: relative; }
+.inapp-browser__ring { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); transform: rotate(-90deg); pointer-events: none; }
+.inapp-browser__ring circle { fill: none; stroke: var(--info); stroke-width: 2; stroke-linecap: round; }
+.downloads-panel {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; display: flex; flex-direction: column; width: 340px; padding: 4px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-lg);
+}
+.downloads-panel__head { padding: 8px 8px 4px; font-size: 13px; font-weight: 600; }
+.downloads-panel__empty { margin: 8px; color: var(--muted-foreground); font-size: 12px; }
+.downloads-panel__list { margin: 0; padding: 0; list-style: none; max-height: 320px; overflow-y: auto; }
+.downloads-panel__row { display: flex; align-items: center; gap: 4px; border-radius: var(--radius-sm); }
+.downloads-panel__row:hover { background: var(--fill); }
+.downloads-panel__file { position: relative; display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; padding: 6px 8px; text-align: left; }
+.downloads-panel__file:disabled { cursor: default; opacity: 1; }
+.downloads-panel__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.downloads-panel__status { color: var(--muted-foreground); font-size: 11px; }
+.downloads-panel__row.is-interrupted .downloads-panel__status { color: var(--destructive); }
+.downloads-panel__bar { position: absolute; left: 8px; bottom: 2px; height: 2px; max-width: calc(100% - 16px); border-radius: 1px; background: var(--info); }
+.downloads-panel__tool { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin-right: 4px; border-radius: var(--radius-sm); color: var(--muted-foreground); }
+.downloads-panel__tool:hover { background: var(--background); color: var(--foreground); }
+.downloads-panel__foot { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; padding: 8px 8px 4px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; }
+.downloads-panel__change { color: var(--foreground); font-size: 12px; font-weight: 500; }
 .page-menu__heading { padding: 6px 8px 2px 32px; color: var(--muted-foreground); font-size: 11px; }
 .page-menu__zoom { display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px 0 32px; font-size: 13px; }
 .page-menu__step { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius-sm); }

@@ -70,7 +70,7 @@ function mountBrowser(capture: (tabId: string | null, url: string, loading: bool
     captureFocusBreakBackground: () => capture(nativeTab, currentUrl, loadingPage),
     mountInAppBrowser: async (id: string) => { nativeTab = id; },
     unmountInAppBrowser: async (id: string) => { if (nativeTab === id) nativeTab = null; }, setInAppBrowserBounds: async () => {},
-    onFindResult: () => () => {}, onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, stopFindInPage: async () => {},
+    onFindResult: () => () => {}, onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {}, stopFindInPage: async () => {},
   } });
   function BrowserPage() {
     const [tabId, setTabId] = useState<string | null>('first');

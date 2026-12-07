@@ -1022,6 +1022,13 @@ text or a text field for what you can do with it, such as opening a link in the
 background or in another space, copying it as a Markdown link, saving an
 image, searching Google for the selection, or fixing a misspelled word.
 
+Files you download go to your Downloads folder, marked as downloaded from the
+internet so macOS checks them before they first open. The download button in
+the toolbar fills while a file arrives; its list opens a finished file, shows
+it in Finder, cancels one in progress or retries one that failed. Choose
+another folder, or have Shifting ask each time, under **Settings → Browser →
+Downloads**.
+
 While a page is in front, the usual browser keys work on it: **⌘L** for the
 address, **⌘T** and **⌘W** to open and close a page, **⌘R** to reload it,
 **⌘[** and **⌘]** to go back and forward, **⌃Tab** for the next page and

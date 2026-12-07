@@ -17,6 +17,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { InAppBrowserState, InAppBrowserTab, RecentWebPage } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
+import { BrowserDownloads } from './browserDownloads';
 import { BrowserZoom, nextZoom } from './browserZoom';
 import { LinkStatus } from './linkStatus';
 import { openInOtherBrowser, otherBrowsers } from './otherBrowsers';
@@ -221,6 +222,10 @@ export class BrowserTabs {
   private readonly spaces = new BrowserSpaces(() => path.join(path.dirname(this.storagePath()), 'browser-spaces.json'));
   private lastSpaceId: string | null = null;
   private readonly linkStatus = new LinkStatus();
+  readonly downloads = new BrowserDownloads(() => path.join(path.dirname(this.storagePath()), 'browser-downloads.json'), list => {
+    const window = this.window();
+    if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('inapp:downloads', list);
+  });
   /** The window went full screen for a page's video, so it leaves full screen with it. */
   private pageMadeFullScreen = false;
   private readonly zoom = new BrowserZoom(() => path.join(path.dirname(this.storagePath()), 'browser-zoom.json'));
@@ -643,6 +648,12 @@ export class BrowserTabs {
     }
   }
 
+  /** Save Link As and Save Image As always ask where. */
+  private saveAs(contents: WebContents, url: string): void {
+    this.downloads.askFor(url);
+    contents.downloadURL(url);
+  }
+
   private runMenu(action: string, tab: Tab, on: Electron.ContextMenuParams): void {
     const contents = tab.view?.webContents;
     if (!contents || contents.isDestroyed()) return;
@@ -655,9 +666,9 @@ export class BrowserTabs {
       case 'open-link-browser': return void openInOtherBrowser(on.linkURL, value).catch(error => console.warn('Unable to open the link elsewhere', error));
       case 'copy-link': return void clipboard.writeText(on.linkURL);
       case 'copy-link-markdown': return void clipboard.writeText(markdownLink(on.linkText, on.linkURL));
-      case 'save-link': return contents.downloadURL(on.linkURL);
+      case 'save-link': return this.saveAs(contents, on.linkURL);
       case 'copy-image': return contents.copyImageAt(on.x, on.y);
-      case 'save-image': return contents.downloadURL(on.srcURL);
+      case 'save-image': return this.saveAs(contents, on.srcURL);
       case 'copy-image-address': return void clipboard.writeText(on.srcURL);
       case 'copy': return contents.copy();
       case 'cut': return contents.cut();
@@ -810,6 +821,7 @@ export class BrowserTabs {
     view.setBackgroundColor('#00000000');
     const contents = view.webContents;
     limitBrowserPermissions(contents.session);
+    this.downloads.watch(contents.session);
     const current = () => this.tabs.get(tab.state.id) === tab && tab.view === view;
     const update = () => {
       if (!current() || contents.isDestroyed()) return;
@@ -1053,5 +1065,26 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:forward', (event, id: string) => { trusted(event); tabs.forward(id); });
   ipcMain.handle('inapp:reload', (event, id: string) => { trusted(event); tabs.reload(id); });
   ipcMain.handle('inapp:stop', (event, id: string) => { trusted(event); tabs.stop(id); });
+  ipcMain.handle('inapp:downloads', event => { trusted(event); return tabs.downloads.list(); });
+  ipcMain.handle('inapp:downloads:cancel', (event, id: string) => { trusted(event); tabs.downloads.cancel(id); });
+  ipcMain.handle('inapp:downloads:retry', (event, id: string) => { trusted(event); tabs.downloads.retry(id); });
+  ipcMain.handle('inapp:downloads:open', (event, id: string) => { trusted(event); return tabs.downloads.open(id); });
+  ipcMain.handle('inapp:downloads:show', (event, id: string) => { trusted(event); tabs.downloads.show(id); });
+  ipcMain.handle('inapp:downloads:settings', event => { trusted(event); return tabs.downloads.settings(); });
+  ipcMain.handle('inapp:downloads:ask', (event, ask: unknown) => {
+    trusted(event);
+    if (typeof ask !== 'boolean') throw new Error('Invalid choice.');
+    tabs.downloads.update({ ask });
+  });
+  ipcMain.handle('inapp:downloads:folder', event => {
+    trusted(event);
+    const current = window();
+    const options: Electron.OpenDialogOptions = { properties: ['openDirectory', 'createDirectory'], defaultPath: tabs.downloads.settings().folder, buttonLabel: 'Save Here' };
+    return (current ? dialog.showOpenDialog(current, options) : dialog.showOpenDialog(options)).then(picked => {
+      if (picked.canceled || !picked.filePaths[0]) return null;
+      tabs.downloads.update({ folder: picked.filePaths[0] });
+      return picked.filePaths[0];
+    });
+  });
   ipcMain.handle('inapp:navigate', (event, id: string, url: unknown, web: unknown) => { trusted(event); return tabs.navigate(id, url, web); });
 }

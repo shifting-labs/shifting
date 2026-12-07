@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Clock, Copy, ExternalLink, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, Search, Settings } from 'lucide-react';
+import { Clock, Copy, Download, ExternalLink, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, Search, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { SpaceTile } from './BrowserRail';
@@ -28,11 +28,12 @@ function Item({ icon, label, keys, disabled, onSelect }: { icon: ReactNode; labe
 }
 
 /** The page menu (⋯): actions for the page that don't need a toolbar button of their own. */
-export default function PageMenu({ tab, spaces, run, onFind, onSettings, onClose }: {
+export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSettings, onClose }: {
   tab: InAppBrowserTab;
   spaces: BrowserSpace[];
   run: (action: Promise<void>) => void;
   onFind: () => void;
+  onDownloads: () => void;
   onSettings: () => void;
   onClose: () => void;
 }) {
@@ -77,6 +78,7 @@ export default function PageMenu({ tab, spaces, run, onFind, onSettings, onClose
     <div className="page-menu__sep" role="separator" />
     <Item icon={<RotateCcw size={14} />} label="Reopen closed page" keys="⇧⌘T" onSelect={pick(() => window.bridge.reopenClosedInAppPage())} />
     <Item icon={<Clock size={14} />} label="History" keys="⌘Y" onSelect={pick(() => window.bridge.openInAppHistory())} />
+    <Item icon={<Download size={14} />} label="Downloads" onSelect={() => { onClose(); onDownloads(); }} />
     <Item icon={<Settings size={14} />} label="Browser settings" onSelect={() => { onClose(); onSettings(); }} />
   </div>;
 }
