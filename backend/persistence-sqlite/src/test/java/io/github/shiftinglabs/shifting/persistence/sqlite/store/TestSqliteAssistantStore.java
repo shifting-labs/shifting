@@ -25,6 +25,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantDraft;
 import io.github.shiftinglabs.shifting.core.domain.AssistantFollow;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
 import io.github.shiftinglabs.shifting.core.domain.AssistantList;
+import io.github.shiftinglabs.shifting.core.domain.AssistantRead;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.domain.AssistantRuleAction;
@@ -500,6 +501,31 @@ class TestSqliteAssistantStore
                 AssistantAssessment.State.QUIET));
         assertThat(follows.result("task-1", "finished:turn-1", "PR #5 · checks passing")).map(AssistantAssessment::id).contains("read-2");
         assertThat(follows.result("task-1", "finished:turn-1", "PR #5 · checks running")).map(AssistantAssessment::id).contains("read-1");
+    }
+
+    @Test
+    void aFinishReadSurvivesReloadAndAJobSavedWithoutOneHasNone()
+            throws Exception
+    {
+        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, "finished:turn-1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty());
+        AssistantAssessment queued = new AssistantAssessment("read-1", Optional.empty(), "task-1", "turn-1", AT, "PR #5 · checks pass", report, "", true, false,
+                AssistantAssessment.State.QUEUED);
+        AssistantRead decided = AssistantRead.answered(AT.plusSeconds(9), Optional.of("sonnet"), AssistantRead.Attention.DECISION, AssistantRead.HandBack.PUSH);
+        AssistantRead failed = AssistantRead.unanswered(AT.plusSeconds(9), Optional.empty(), AssistantRead.Outcome.FAILED);
+        follows.save(queued.assessed(report, AssistantAssessment.State.PUBLISHED, Optional.of(decided)));
+        follows.save(new AssistantAssessment("read-2", Optional.empty(), "task-2", "turn-2", AT, "Result ready", report, "", true, false, AssistantAssessment.State.QUEUED)
+                .assessed(report, AssistantAssessment.State.QUIET, Optional.of(failed)));
+        entities.flush();
+        entities.clear();
+
+        assertThat(follows.assessment("read-1").orElseThrow().read()).contains(decided);
+        assertThat(follows.assessment("read-2").orElseThrow().read()).contains(failed);
+
+        // A job whose stored value has no read at all, as one saved while it waited, reads back without one.
+        ObjectNode stored = JsonColumns.mapper().valueToTree(queued);
+        stored.remove("read");
+        assertThat(JsonColumns.mapper().treeToValue(stored, AssistantAssessment.class).read()).isEmpty();
     }
 
     @Test

@@ -48,6 +48,7 @@ import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.domain.AssistantAssessment;
 import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantFollow;
+import io.github.shiftinglabs.shifting.core.domain.AssistantRead;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
@@ -285,6 +286,8 @@ class TestAssistantFollowing
             assertThat(job.state()).isEqualTo(AssistantAssessment.State.PUBLISHED);
             assertThat(job.report().delivery()).isEqualTo(AssistantReport.Delivery.INTERRUPT);
             assertThat(job.report().options()).containsExactly("Update the description", "Leave it", "Open the pull request");
+            // The read is kept as the model gave it, with the model the task names, apart from the delivery the app made of it.
+            assertThat(job.read()).contains(AssistantRead.answered(NOW, Optional.of("sonnet"), AssistantRead.Attention.DECISION, AssistantRead.HandBack.NONE));
         });
 
         // Nothing is read again until a turn, a task or a pull request changes.
@@ -396,6 +399,22 @@ class TestAssistantFollowing
         following.poll(conversations::add);
         queued.removeFirst().run();
         assertThat(conversations.items(CONVERSATION).getFirst().report().orElseThrow().assessment()).isEmpty();
+        assertThat(follows.jobs.values()).singleElement().satisfies(job -> assertThat(job.read())
+                .contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"), AssistantRead.Outcome.UNREADABLE)));
+    }
+
+    @Test
+    void keepsAFailedReadApartFromAnAnswerThatLeavesNothing()
+    {
+        following.poll(conversations::add);
+        when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("The Assistant could not read the result"));
+        queued.removeFirst().run();
+        // Both deliver quietly; only the kept read says this one never answered.
+        assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
+            assertThat(job.state()).isEqualTo(AssistantAssessment.State.QUIET);
+            assertThat(job.report().delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE);
+            assertThat(job.read()).contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"), AssistantRead.Outcome.FAILED));
+        });
     }
 
     @Test
@@ -408,7 +427,12 @@ class TestAssistantFollowing
         });
         queued.removeFirst().run();
         assertThat(conversations.items(CONVERSATION)).isEmpty();
-        assertThat(follows.jobs.values()).singleElement().extracting(AssistantAssessment::state).isEqualTo(AssistantAssessment.State.SUPERSEDED);
+        // The stale answer is not shown, but what the read found about the finish is kept.
+        assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
+            assertThat(job.state()).isEqualTo(AssistantAssessment.State.SUPERSEDED);
+            assertThat(job.read()).contains(AssistantRead.answered(NOW, Optional.of("sonnet"), AssistantRead.Attention.REQUESTED_NOTIFICATION,
+                    AssistantRead.HandBack.NONE));
+        });
         following.poll(conversations::add);
         assertThat(queued).hasSize(1);
     }

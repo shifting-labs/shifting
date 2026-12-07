@@ -24,9 +24,13 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.checkOptionalTe
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
-/** A recoverable, read-only assessment for a chat or the Assistant inbox. Its ID is the idempotent publication key. */
+/**
+ * A recoverable, read-only assessment for a chat or the Assistant inbox. Its ID is the idempotent publication key.
+ *
+ * @param read the model's answer as it gave it, once the job was read
+ */
 public record AssistantAssessment(String id, Optional<String> conversationId, String taskId, String fingerprint, Instant at, String sourceLine,
-        AssistantReport report, String context, boolean interpret, boolean requested, State state)
+        AssistantReport report, String context, boolean interpret, boolean requested, State state, Optional<AssistantRead> read)
 {
     public enum State { QUEUED, PUBLISHED, QUIET, SUPERSEDED }
 
@@ -41,6 +45,13 @@ public record AssistantAssessment(String id, Optional<String> conversationId, St
         requireNonNull(report, "report is null");
         requireNonNull(context, "context is null");
         requireNonNull(state, "state is null");
+        requireNonNull(read, "read is null");
+    }
+
+    public AssistantAssessment(String id, Optional<String> conversationId, String taskId, String fingerprint, Instant at, String sourceLine,
+            AssistantReport report, String context, boolean interpret, boolean requested, State state)
+    {
+        this(id, conversationId, taskId, fingerprint, at, sourceLine, report, context, interpret, requested, state, Optional.empty());
     }
 
     public AssistantAssessment(String id, String conversationId, String taskId, String fingerprint, AssistantItem item, String context,
@@ -64,7 +75,12 @@ public record AssistantAssessment(String id, Optional<String> conversationId, St
 
     public AssistantAssessment assessed(AssistantReport result, State resultState)
     {
-        return new AssistantAssessment(id, conversationId, taskId, fingerprint, at, sourceLine, result, context, interpret, requested, resultState);
+        return assessed(result, resultState, read);
+    }
+
+    public AssistantAssessment assessed(AssistantReport result, State resultState, Optional<AssistantRead> resultRead)
+    {
+        return new AssistantAssessment(id, conversationId, taskId, fingerprint, at, sourceLine, result, context, interpret, requested, resultState, resultRead);
     }
 
     public boolean ruleReceipt()

@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
 import io.github.shiftinglabs.shifting.core.domain.AssistantAssessment;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
+import io.github.shiftinglabs.shifting.core.domain.AssistantRead;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 
 import java.io.IOException;
@@ -41,9 +42,11 @@ final class AssistantAssessmentDeserializer
         return stored.item().map(item -> new AssistantAssessment(stored.id(), stored.conversationId().orElseThrow(), stored.taskId(), stored.fingerprint(), item,
                         stored.context(), stored.interpret(), stored.requested(), stored.state()))
                 .orElseGet(() -> new AssistantAssessment(stored.id(), stored.conversationId(), stored.taskId(), stored.fingerprint(), stored.at().orElseThrow(),
-                        stored.sourceLine().orElseThrow(), stored.report().orElseThrow(), stored.context(), stored.interpret(), stored.requested(), stored.state()));
+                        stored.sourceLine().orElseThrow(), stored.report().orElseThrow(), stored.context(), stored.interpret(), stored.requested(), stored.state(),
+                        stored.read()));
     }
 
     private record Stored(String id, Optional<String> conversationId, String taskId, String fingerprint, Optional<AssistantItem> item, Optional<Instant> at,
-            Optional<String> sourceLine, Optional<AssistantReport> report, String context, boolean interpret, boolean requested, AssistantAssessment.State state) {}
+            Optional<String> sourceLine, Optional<AssistantReport> report, String context, boolean interpret, boolean requested, AssistantAssessment.State state,
+            Optional<AssistantRead> read) {}
 }

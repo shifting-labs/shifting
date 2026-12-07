@@ -46,6 +46,9 @@ import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantAssessment;
 import io.github.shiftinglabs.shifting.core.domain.AssistantFollow;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
+import io.github.shiftinglabs.shifting.core.domain.AssistantRead;
+import io.github.shiftinglabs.shifting.core.domain.AssistantRead.Attention;
+import io.github.shiftinglabs.shifting.core.domain.AssistantRead.HandBack;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.domain.AssistantRuleAction;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
@@ -454,11 +457,11 @@ class AssistantFollowing
             try {
                 executor.execute(() -> {
                     try {
-                        Optional<Interpretation> text = Optional.empty();
+                        Optional<Reading> reading = Optional.empty();
                         if (fresh(job)) {
-                            text = assess(job);
+                            reading = Optional.of(assess(job));
                         }
-                        complete(job, text, publish);
+                        complete(job, reading, publish);
                     }
                     catch (RuntimeException failure) {
                         log.warn("Could not interpret assistant result {}", job.id(), failure);
@@ -479,7 +482,7 @@ class AssistantFollowing
         }
     }
 
-    private Optional<Interpretation> assess(AssistantAssessment job)
+    private Reading assess(AssistantAssessment job)
     {
         Optional<ReviewRun> review = reviewResult(job);
         AgentTask task = tasks.find(TaskId.valueOf(job.taskId())).orElseThrow();
@@ -493,19 +496,27 @@ class AssistantFollowing
         // A review's pull request waits on the user's own review, so only a development task's pull request settles what its turn left.
         String pullRequest = review.isPresent() ? "" : ownership.linkedPullRequest(task).map(pr -> "\nPull request facts (as last synced): " + pullRequestFacts(pr))
                 .orElse("");
-        String answered = textOnly.answer(lane, model, effort,
-                "User request or activated rule: " + clip(job.context(), 4000) + "\nApp facts: " + job.sourceLine() + "\nCard state: " + job.report().state()
-                        + pullRequest
-                        + "\nRule actions already recorded (bounded): " + clip(resultReport(job).ruleActions().toString(), 8000)
-                        + "\nRetained evidence (bounded, not a complete transcript):\n" + evidence,
-                INSTRUCTIONS, "The Assistant could not read the result", Duration.ofMinutes(2));
+        String answered;
+        try {
+            answered = textOnly.answer(lane, model, effort,
+                    "User request or activated rule: " + clip(job.context(), 4000) + "\nApp facts: " + job.sourceLine() + "\nCard state: " + job.report().state()
+                            + pullRequest
+                            + "\nRule actions already recorded (bounded): " + clip(resultReport(job).ruleActions().toString(), 8000)
+                            + "\nRetained evidence (bounded, not a complete transcript):\n" + evidence,
+                    INSTRUCTIONS, "The Assistant could not read the result", Duration.ofMinutes(2));
+        }
+        catch (RuntimeException failure) {
+            log.warn("Could not interpret assistant result {}", job.id(), failure);
+            return new Reading(Optional.empty(), AssistantRead.unanswered(clock.instant(), model, AssistantRead.Outcome.FAILED));
+        }
         try {
             // Claude wraps its JSON in a Markdown code fence, as every other model answer read here allows.
-            return Optional.of(mapper.readValue(unfence(answered), Interpretation.class));
+            Interpretation answer = mapper.readValue(unfence(answered), Interpretation.class);
+            return new Reading(Optional.of(answer), AssistantRead.answered(clock.instant(), model, answer.attention(), answer.handBack()));
         }
         catch (JsonProcessingException invalid) {
             log.warn("Could not read the Assistant's assessment of task {}: {}", job.taskId(), invalid.getOriginalMessage());
-            return Optional.empty();
+            return new Reading(Optional.empty(), AssistantRead.unanswered(clock.instant(), model, AssistantRead.Outcome.UNREADABLE));
         }
     }
 
@@ -606,27 +617,30 @@ class AssistantFollowing
                 || current(job.taskId()).filter(snapshot -> snapshot.fingerprint().equals(job.fingerprint())).isPresent());
     }
 
-    private void complete(AssistantAssessment job, Optional<Interpretation> assessment, Consumer<AssistantItem> publish)
+    private void complete(AssistantAssessment job, Optional<Reading> reading, Consumer<AssistantItem> publish)
     {
         // Continuation can prepare a worktree or provider. It must never hold the shared polling/request monitor.
         if (!completing.add(job.id())) {
             return;
         }
         try {
-            finish(job, assessment, publish);
+            finish(job, reading, publish);
         }
         finally {
             completing.remove(job.id());
         }
     }
 
-    private void finish(AssistantAssessment job, Optional<Interpretation> assessment, Consumer<AssistantItem> publish)
+    private void finish(AssistantAssessment job, Optional<Reading> reading, Consumer<AssistantItem> publish)
     {
         if (follows.assessment(job.id()).filter(saved -> saved.state() == AssistantAssessment.State.QUEUED).isEmpty()) {
             return;
         }
+        Optional<Interpretation> assessment = reading.flatMap(Reading::answer);
+        Optional<AssistantRead> read = reading.map(Reading::read);
+        // A newer turn makes the answer stale for the card, but it is still what the read found about this finish, so it is kept.
         if (!fresh(job)) {
-            follows.save(job.ended(AssistantAssessment.State.SUPERSEDED));
+            follows.save(job.assessed(job.report(), AssistantAssessment.State.SUPERSEDED, read));
             return;
         }
         AssistantReport report = resultReport(job);
@@ -640,7 +654,7 @@ class AssistantFollowing
                 AssistantReport progress = new AssistantReport(AssistantReport.State.PROGRESS, report.noticeId(), report.target(), report.sourceTurnId(),
                         Optional.of("Finishing the remaining local verification or repair within your request."), report.evidence(), report.ruleActions(),
                         Optional.of("CONTINUED"));
-                AssistantAssessment continued = job.assessed(progress, AssistantAssessment.State.SUPERSEDED);
+                AssistantAssessment continued = job.assessed(progress, AssistantAssessment.State.SUPERSEDED, read);
                 publish.accept(continued.item());
                 follows.save(continued);
                 log.info("Assistant result {} continued quietly for task {}", job.id(), job.taskId());
@@ -653,7 +667,7 @@ class AssistantFollowing
             }
         }
         if (!fresh(job)) {
-            follows.save(job.ended(AssistantAssessment.State.SUPERSEDED));
+            follows.save(job.assessed(job.report(), AssistantAssessment.State.SUPERSEDED, read));
             return;
         }
         if (assessment.isPresent()) {
@@ -683,7 +697,7 @@ class AssistantFollowing
                     "The Assistant could not assess this result; open the saved work for details.");
         }
         AssistantAssessment completed = job.assessed(report, report.delivery() == AssistantReport.Delivery.PASSIVE && job.interpret() && !job.requested()
-                ? AssistantAssessment.State.QUIET : AssistantAssessment.State.PUBLISHED);
+                ? AssistantAssessment.State.QUIET : AssistantAssessment.State.PUBLISHED, read);
         if (completed.conversationId().isPresent()) {
             publish.accept(completed.item());
         }
@@ -724,11 +738,10 @@ class AssistantFollowing
         }
     }
 
-    private enum Attention { NONE, DECISION, RISK, REQUESTED_NOTIFICATION }
-
     private enum NextStep { NONE, SAFE_CONTINUE }
 
-    private enum HandBack { NONE, PUSH, CLOSE, OTHER }
+    /** A read that ran: the answer the app acts on, when the model gave a valid one, and the read as it happened. */
+    private record Reading(Optional<Interpretation> answer, AssistantRead read) {}
 
     /** The assessor's answer; an answer without handBack left nothing to the user. */
     private record Interpretation(String summary, List<String> options, Attention attention, String reason, NextStep nextStep, HandBack handBack, List<String> checked,
