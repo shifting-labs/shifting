@@ -42,7 +42,10 @@ private struct ReviewOnPage: View {
 struct FindingSkipTests {
   /// A finding isn't drawn again when the page around it is but it hasn't changed: each piece of a pull request arriving drew every
   /// finding again, and measured its text field again, about 450 ms with 16 findings on the phone.
+  /// SwiftUI asks `==` only once it has worked out how to compare the view type, on a slow background queue behind the app's own
+  /// views; until then every update draws each finding again, for seconds after launch here. The scheme's tests work it out at once.
   @Test func anUnchangedFindingIsNotDrawnAgain() async throws {
+    try #require(ProcessInfo.processInfo.environment["AG_ASYNC_LAYOUTS"] == "0", "Run with the Shifting scheme, which sets AG_ASYNC_LAYOUTS=0")
     let reads = SampleData.pullRequestReads(now: .now)
     let review = try #require(reads.compactMap { _, data -> ReadData? in
       if case let .pullRequestReview(value) = data, value.findings.count >= 3 {
