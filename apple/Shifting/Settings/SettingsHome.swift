@@ -87,6 +87,8 @@ struct SettingsHome: View {
           }
         }
         let facts = LinkFacts(store: store, sync: sync)
+        // A Mac on your server answers right away, so the slow-iCloud note is only for Macs that aren't.
+        let slowMacs = facts.isDenied && feed.macs.contains { facts.route($0.id) != .server }
         if !feed.macs.isEmpty || store.isPreview {
           GroupedSection {
             link(.usage) {
@@ -96,7 +98,7 @@ struct SettingsHome: View {
           }
         }
         GroupedSection(header: String(localized: "Macs"),
-                       footer: facts.isDenied && !feed.macs.isEmpty ? String(localized: "Local Network is off for Shifting, so your Macs are reached through iCloud and taps take a few seconds. Turn it on in iOS Settings › Shifting › Local Network.") : nil,
+                       footer: slowMacs ? String(localized: "Local Network is off for Shifting, so your Macs are reached through iCloud and taps take a few seconds. Turn it on in iOS Settings › Shifting › Local Network.") : nil,
                        big: true)
         {
           ForEach(feed.macs) { mac in
@@ -119,7 +121,7 @@ struct SettingsHome: View {
           }
           .accessibilityIdentifier("pairMac")
         }
-        if facts.isDenied, !feed.macs.isEmpty {
+        if slowMacs {
           GroupedSection {
             Button { OpenSettingsButton.open() } label: {
               GroupedRow(title: String(localized: "Open Settings"), chevron: true) { IconTile(icon: "settings") }
