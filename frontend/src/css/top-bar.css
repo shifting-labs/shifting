@@ -47,12 +47,14 @@ button.tb-title:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(i
 .tb-state.is-connecting, .tb-state.is-closing, .tb-state.is-completed { color: var(--foreground); background: var(--muted); }
 .tb-state.is-failed, .tb-state.is-blocked { color: var(--destructive); background: var(--destructive-subtle); }
 /* Split marks: this task waits on a fix, the tasks it split off, or the task it was split from. */
-.tb-split { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 230px; height: 20px; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: 9999px; background: var(--muted); color: var(--foreground); font: inherit; font-size: 12px; line-height: 1; }
+.tb-split { display: inline-flex; flex: none; min-width: 0; max-width: 230px; height: 20px; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: 9999px; background: var(--muted); color: var(--foreground); font: inherit; font-size: 12px; line-height: 1; }
 button.tb-split { cursor: pointer; }
 button.tb-split:hover { background: var(--accent); }
 .tb-split > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tb-split > svg { flex: none; width: 12px; height: 12px; stroke-width: 2; }
 .tb-split.is-waiting { color: var(--warning-text); background: var(--warning-subtle); }
+/* Only the source's name can be long; it gives way before the other marks do. */
+.tb-split.is-from { flex: 0 1 auto; }
 .tb-state__spin { animation: sh-spin 1.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .tb-state__spin { animation: none; } }
 

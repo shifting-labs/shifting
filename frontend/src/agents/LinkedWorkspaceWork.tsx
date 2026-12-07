@@ -288,7 +288,7 @@ function SplitChoice({ work, busy, run, onDecline }: {
   });
   return <>
     {editing ? <textarea className="linked-card__edit" aria-label="Request" rows={5} value={question} onChange={event => setQuestion(event.target.value)} />
-      : <FoldText className="linked-card__body">{question}</FoldText>}
+      : <FoldText className="linked-card__ask">{question}</FoldText>}
     <div className="linked-card__choices">
       <span>From the default branch</span>
       <LaunchFields {...choice} fieldClassName="linked-card__field" />
@@ -346,10 +346,10 @@ export function SplitChips({ taskId, links, incoming, onShowSplits }: {
 }) {
   const splits = links.filter(work => work.sourceTaskId === taskId && work.kind === 'SAME' && work.targetTaskId !== null);
   return <>
-    {splits.some(work => work.waiting) && <span className="tb-split is-waiting"><Hourglass aria-hidden="true" />Waiting on a fix</span>}
+    {splits.some(work => work.waiting) && <span className="tb-split is-waiting"><Hourglass aria-hidden="true" /><span>Waiting on a fix</span></span>}
     {splits.length > 0 && <button type="button" className="tb-split" aria-label={`${splits.length} ${splits.length === 1 ? 'task' : 'tasks'} split from this one`}
       title="Tasks split from this one" onClick={onShowSplits}><GitBranchPlus aria-hidden="true" />{splits.length}</button>}
-    {incoming !== null && incoming.kind === 'SAME' && <button type="button" className="tb-split"
+    {incoming !== null && incoming.kind === 'SAME' && <button type="button" className="tb-split is-from"
       title={`Open the task this was split from · Esc returns${incoming.waits ? ` · it continues when this task’s pull request merges` : ''}`}
       onClick={() => zoomReference({ kind: 'task', workspaceId: incoming.sourceWorkspaceId, taskId: incoming.sourceTaskId, from: incoming.targetTitle })}>
       <CornerUpLeft aria-hidden="true" /><span>From {incoming.sourceTitle}</span>
