@@ -40,6 +40,7 @@ import { registerGoogleIpc } from '@shifting/google/main';
 import { registerRemoteIpc } from '@shifting/remote/main';
 import { BrowserTabs, browserPreferences, limitBrowserPermissions, registerBrowserTabIpc, turnOnPasskeys } from './browserTabs';
 import { registerFocusBreakBackground } from './focusBreakBackground';
+import { registerResourceIpc } from './resources/ipc';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { notificationBody, notificationTitle, notificationVersion, parsePrNotificationState, pendingPrNotifications, type PrNotificationState } from './prNotifications';
@@ -161,6 +162,7 @@ app.commandLine.appendSwitch('js-flags', '--max-old-space-size=1024');
 app.commandLine.appendSwitch('disk-cache-size', String(512 * 1024 * 1024));
 
 let mainWindow: BrowserWindow | null = null;
+let resourceIpc: { stop(): Promise<void> } | null = null;
 let prNotificationState: PrNotificationState | null = null;
 let prNotificationTimer: ReturnType<typeof setInterval> | undefined;
 let backendRecoveryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2438,6 +2440,7 @@ function registerIpc(): void {
   });
   registerBrowserTabIpc(browserTabs, () => mainWindow);
   registerFocusBreakBackground(() => mainWindow);
+  resourceIpc = registerResourceIpc({ backend: backendBase, json: backendJson, window: () => mainWindow, editors: ideViews, terminals: codeTerminals, pages: browserTabs });
   appNotices.register();
   // ⌥Space from any app opens the ⌘J Assistant, bringing Shifting forward first; while Shifting is in front it is ⌘J. It stays off while
   // another app, such as another assistant, holds the key.
@@ -2538,6 +2541,8 @@ function stopDesktopServices(): void {
 }
 app.on('before-quit', () => {
   appUpdater.stop();
+  // Best effort: the last minute of your-time goes out while the backend is still up.
+  void resourceIpc?.stop();
   stopDesktopServices();
   ideViews.dispose();
   killBackend();

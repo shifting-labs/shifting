@@ -32,6 +32,7 @@ export function parseTerminalLaunch(value: unknown): TerminalLaunch {
 
 /** The part of a node-pty process a terminal uses, so a test can stand in for one. */
 export interface TerminalProcess {
+  readonly pid?: number;
   onData(listener: (data: string) => void): unknown;
   onExit(listener: (event: { exitCode: number }) => void): unknown;
   write(data: string): void;
@@ -137,6 +138,11 @@ export class CodeTerminals {
   /** A silent shell or pending launch still owns work; inactivity cannot prove its processes stopped. */
   hasLive(sender?: TerminalSender): boolean {
     return [...this.terminals.values(), ...this.opening.values()].some(terminal => sender === undefined || terminal.sender === sender);
+  }
+
+  /** Each live terminal's shell process, by the host it belongs to, such as `task:<id>`. */
+  processes(): Array<{ hostKey: string; pid: number }> {
+    return [...this.terminals.values()].flatMap(terminal => terminal.process.pid === undefined ? [] : [{ hostKey: terminal.hostKey, pid: terminal.process.pid }]);
   }
 
   stopAll(): void {

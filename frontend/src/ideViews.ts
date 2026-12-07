@@ -553,6 +553,26 @@ export class IdeViews {
     });
   }
 
+  /** Each open editor's renderer process, by the task whose worktree it shows. */
+  processIds(): Array<{ taskId: string; pid: number }> {
+    return [...this.editors.values()].filter(editor => !editor.contents.isDestroyed()).map(editor => ({ taskId: editor.connection.taskId, pid: editor.contents.getOSProcessId() }));
+  }
+
+  /** The task whose editor is in front of the user: showing, uncovered, in the focused window. */
+  visibleTask(): string | null {
+    const window = this.window();
+    if (!window || window.isDestroyed() || !window.isFocused()) return null;
+    return [...this.editors.values()].find(editor => editor.visible && !editor.covered && !editor.contents.isDestroyed())?.connection.taskId ?? null;
+  }
+
+  /** Closes a task's editors, unless one holds unsaved work or is busy, which only the editor itself may settle. */
+  async closeTask(taskId: string): Promise<boolean> {
+    const editors = [...this.editors.values()].filter(editor => editor.connection.taskId === taskId);
+    if (editors.some(editor => editor.busy || editor.unsaved.files.length > 0 || editor.unsaved.drafts > 0)) return false;
+    await Promise.all(editors.map(editor => this.close(editor.id)));
+    return true;
+  }
+
   async close(id: string): Promise<void> {
     const editor = this.editors.get(id);
     if (!editor) return;

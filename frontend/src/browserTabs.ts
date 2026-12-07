@@ -150,6 +150,11 @@ export function browserBounds(value: unknown, window: BrowserWindow): Rectangle 
 /** Live page ownership stays in main; mounting only presents an existing tab. */
 export class BrowserTabs {
   private tabs = new Map<string, Tab>();
+
+  /** Each open page's renderer process. */
+  processIds(): number[] {
+    return [...this.tabs.values()].flatMap(tab => tab.view && !tab.view.webContents.isDestroyed() ? [tab.view.webContents.getOSProcessId()] : []);
+  }
   private restored = false;
   private activeTabId: string | null = null;
   private surface: { id: string; bounds: Rectangle; allowFocusRestore: boolean } | null = null;

@@ -12,6 +12,8 @@
  * limitations under the License.
  */
 
+import type { ResourceDiskDto, ResourcePeriod, ResourceTasksDto } from './resources/contracts';
+import type { ResourceNow } from './resources/sampler';
 import type * as agentContracts from './agents/contracts';
 import type { ArtifactBridge } from './artifacts/contracts';
 import type { FocusBreakBackground } from './focus/contracts';
@@ -2554,6 +2556,20 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getUsageAccounts: () => Promise<UsageAccountDto[]>;
   getProviderUsage: (accountId: string) => Promise<ProviderUsageDto>;
   getTokenUsage: (zone: string) => Promise<TokenUsageDto>;
+  /** CPU and memory now; `detailTaskId` names the task whose commands' full names are wanted. */
+  getResourcesNow: (detailTaskId: string | null) => Promise<ResourceNow>;
+  getResourceDisk: () => Promise<ResourceDiskDto>;
+  /** Measures disk again on the next read, after a clean-up. */
+  refreshResourceDisk: () => Promise<void>;
+  getResourceTasks: (zone: string, period: ResourcePeriod) => Promise<ResourceTasksDto>;
+  reportResourceFocus: (focus: { taskId: string; surface: 'PAGE' | 'TERMINAL' } | null) => Promise<void>;
+  /** False when the editor holds unsaved work and stays open. */
+  closeTaskEditor: (taskId: string) => Promise<boolean>;
+  clearWebCache: () => Promise<void>;
+  showWorktree: (folder: string) => Promise<void>;
+  trashTaskWorktree: (taskId: string) => Promise<void>;
+  /** How many tasks' editor caches were cleared. */
+  clearEditorData: () => Promise<number>;
   getModelSettings: (workspaceId?: string) => Promise<ModelSettingsDto>;
   refreshModelSettings: (force?: boolean, workspaceId?: string) => Promise<ModelSettingsDto>;
   setAgentModel: (
