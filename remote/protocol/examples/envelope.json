@@ -1,9 +1,10 @@
 {
+  "collapse" : "status",
   "expiresAt" : 2000086400000,
-  "from" : "E5D84653-C3E1-48E6-AE9F-DF130F475CF3",
+  "from" : "4DA45C0E-5226-4677-BE38-A8F27063D600",
   "id" : "0B9D2F6E-3C1A-4E7B-8F20-5D6C7A8B9E01",
   "sealed" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQik2hHjljyY36M7omEU1dPMb3074Pibql582hK93Hl6akobBeKTnZt+9dsGwCP+nXB/Q5fCVj+atks+o5wobDoKuoAFeCauy8unEpCrj74OwS/E01cU+Qx0XRbSo9xJ9ITP//+KVK2Q7oH2ugE6K",
-  "to" : "4DA45C0E-5226-4677-BE38-A8F27063D600",
+  "to" : "E5D84653-C3E1-48E6-AE9F-DF130F475CF3",
   "type" : "envelope",
   "wake" : "none"
 }

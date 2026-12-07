@@ -21,12 +21,13 @@ import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
-import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Away;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CloseCode;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Delivered;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Full;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
@@ -64,7 +65,6 @@ import java.security.interfaces.ECPublicKey;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,8 +81,9 @@ import static java.util.Objects.requireNonNull;
  * Each device's one connection. A new connection gets a challenge and has a few seconds to answer with one signed hello, or,
  * for a Mac the server doesn't know yet, with a setup or an ask; an asking Mac waits on its connection for the admin's answer.
  * Once in, a device sends notes and envelopes. The server passes envelopes only between a Mac and the phones its notes let in,
- * and never opens or stores them: a recipient that isn't connected gets nothing, and the sender hears {@code away}. Each device
- * hears where its peers are, connected, asleep or away, when it's welcomed and whenever that changes.
+ * and never opens them. Each one waits in memory until its recipient confirms it, so a device that connects gets what waited, then
+ * {@code caughtUp}, then live envelopes. Each device hears where its peers are, connected, asleep or away, when it's welcomed and
+ * whenever that changes.
  */
 @Component
 public class ServerSocket
@@ -99,6 +100,8 @@ public class ServerSocket
 
     private final RemoteServerProperties properties;
     private final Devices devices;
+    private final Presences presences;
+    private final Mailboxes mailboxes;
     private final Clock clock;
     private final UUID run = UUID.randomUUID();
     private final long startedAt;
@@ -107,7 +110,7 @@ public class ServerSocket
     private final Map<UUID, Connection> admitted = Maps.newConcurrentMap();
     /** Macs waiting on their requests to join, by Mac ID. */
     private final Map<UUID, Connection> asking = Maps.newConcurrentMap();
-    /** Envelopes passed on, by ID, so a resent one goes once and its recipient's {@code received} reaches its sender. */
+    /** Envelopes taken, by ID, so a resent one is kept once and its recipient's {@code received} reaches its sender. */
     private final Map<UUID, Delivery> deliveries = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, false)
     {
         @Override
@@ -116,18 +119,22 @@ public class ServerSocket
             return size() > DELIVERIES;
         }
     });
+    /** Held while a device's presence changes, and {@link #admitted} with it, so its peers hear its changes in the order they happened. */
+    private final Object presenceLock = new Object();
     /**
-     * Where each device is, by ID; one that hasn't connected since the server started is away since then. Guards itself, and
-     * {@link #admitted} with it, so a device's peers hear its changes in the order they happened.
+     * One per recipient, held while an envelope for it is kept and sent or while it catches up, so nothing waiting is skipped or
+     * sent twice. ponytail: never dropped; fine for a personal or team server.
      */
-    private final Map<UUID, Presence> presences = new HashMap<>();
+    private final Map<UUID, Object> mailLocks = Maps.newConcurrentMap();
     /** The roster the admin's Macs have, so they hear only changes. */
     private Roster roster;
 
-    public ServerSocket(RemoteServerProperties properties, Devices devices, Clock clock)
+    public ServerSocket(RemoteServerProperties properties, Devices devices, Presences presences, Mailboxes mailboxes, Clock clock)
     {
         this.properties = requireNonNull(properties, "properties is null");
         this.devices = requireNonNull(devices, "devices is null");
+        this.presences = requireNonNull(presences, "presences is null");
+        this.mailboxes = requireNonNull(mailboxes, "mailboxes is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.startedAt = clock.millis();
     }
@@ -159,6 +166,8 @@ public class ServerSocket
         private volatile long pingedAt;
         private volatile Admitted device;
         private volatile UUID askingFor;
+        /** What waited for it has been sent, so envelopes go to it as they come. */
+        private volatile boolean caughtUp;
 
         Connection(Session session, byte[] nonce, long now, Optional<String> address)
         {
@@ -193,7 +202,7 @@ public class ServerSocket
         }
         if (connection.device != null) {
             UUID id = connection.device.id();
-            synchronized (presences) {
+            synchronized (presenceLock) {
                 // A replaced connection changes nothing, and a Mac that said it was going to sleep stays asleep.
                 if (admitted.remove(id, connection) && presence(id).state() != Presence.State.ASLEEP) {
                     present(id, Presence.State.AWAY);
@@ -262,6 +271,12 @@ public class ServerSocket
         asking.values().forEach(this::settle);
         shareRoster(Optional.empty());
         devices.tidy();
+        mailboxes.tidy(now);
+    }
+
+    private Object mailLock(UUID recipient)
+    {
+        return mailLocks.computeIfAbsent(recipient, ignored -> new Object());
     }
 
     private void hello(Connection connection, String text)
@@ -286,7 +301,7 @@ public class ServerSocket
         connection.device = device;
         Set<UUID> peers = devices.peers(device.id());
         Connection previous;
-        synchronized (presences) {
+        synchronized (presenceLock) {
             previous = admitted.put(device.id(), connection);
             List<Presence> where = peers.stream().map(this::presence).collect(toImmutableList());
             send(connection, new Welcome(PROTOCOL, ImmutableList.of(), run, devices.sealingKeys(peers), where, device.admin()));
@@ -294,6 +309,11 @@ public class ServerSocket
         }
         if (previous != null && previous != connection) {
             close(previous, CloseCode.CONNECTED_ELSEWHERE);
+        }
+        synchronized (mailLock(device.id())) {
+            mailboxes.waiting(device.id(), clock.millis()).forEach(envelope -> send(connection, envelope));
+            send(connection, new CaughtUp());
+            connection.caughtUp = true;
         }
         if (device.admin()) {
             shareRoster(Optional.of(connection));
@@ -471,7 +491,7 @@ public class ServerSocket
     /** The Mac closes its connection next; its phones hear it's asleep now rather than away once that closes. */
     private void asleep(Connection connection, Admitted mac)
     {
-        synchronized (presences) {
+        synchronized (presenceLock) {
             if (admitted.get(mac.id()) == connection) {
                 present(mac.id(), Presence.State.ASLEEP);
             }
@@ -480,18 +500,16 @@ public class ServerSocket
 
     private Presence presence(UUID id)
     {
-        synchronized (presences) {
-            return presences.getOrDefault(id, new Presence(id, Presence.State.AWAY, startedAt));
-        }
+        return presences.find(id).orElseGet(() -> new Presence(id, Presence.State.AWAY, startedAt));
     }
 
-    /** Where a device is from now on, which its connected peers hear; callers hold {@link #presences}. */
+    /** Where a device is from now on, which its connected peers hear; callers hold {@link #presenceLock}. */
     private void present(UUID id, Presence.State state)
     {
         // ponytail: sends to the peers while holding the one lock, so a slow peer holds up others' changes; fine for a personal or
         // team server, per-device locks if it serves many people.
         Presence presence = new Presence(id, state, clock.millis());
-        presences.put(id, presence);
+        presences.save(presence);
         for (UUID peer : devices.peers(id)) {
             Optional.ofNullable(admitted.get(peer)).ifPresent(connection -> send(connection, presence));
         }
@@ -520,27 +538,35 @@ public class ServerSocket
         if (!envelope.from().equals(sender.id()) || envelope.expiresAt() <= clock.millis()) {
             throw new Refused(CloseCode.BAD_FRAME);
         }
-        Delivery known = deliveries.get(envelope.id());
-        if (known != null) {
-            // Passed on once; a resend only hears that the server has it.
-            if (known.from().equals(sender.id())) {
-                send(connection, new Taken(envelope.id()));
-            }
-            return;
-        }
         // Only to the sender's own devices: a Mac's phones, or the Macs that let a phone in.
-        Connection recipient = admitted.get(envelope.to());
-        if (recipient == null || !devices.peers(sender.id()).contains(envelope.to())) {
-            send(connection, new Away(envelope.id()));
+        if (!devices.peers(sender.id()).contains(envelope.to())) {
             return;
         }
-        deliveries.put(envelope.id(), new Delivery(sender.id(), envelope.to()));
-        send(recipient, envelope);
+        synchronized (mailLock(envelope.to())) {
+            Delivery known = deliveries.get(envelope.id());
+            if (known != null) {
+                // Kept once; a resend only hears that the server has it.
+                if (known.from().equals(sender.id())) {
+                    send(connection, new Taken(envelope.id()));
+                }
+                return;
+            }
+            if (!mailboxes.keep(envelope, clock.millis())) {
+                send(connection, new Full(envelope.id()));
+                return;
+            }
+            deliveries.put(envelope.id(), new Delivery(sender.id(), envelope.to()));
+            Connection recipient = admitted.get(envelope.to());
+            if (recipient != null && recipient.caughtUp) {
+                send(recipient, envelope);
+            }
+        }
         send(connection, new Taken(envelope.id()));
     }
 
     private void received(Admitted recipient, Received received)
     {
+        mailboxes.remove(recipient.id(), received.id());
         Delivery delivery = deliveries.get(received.id());
         if (delivery == null || !delivery.to().equals(recipient.id())) {
             return;

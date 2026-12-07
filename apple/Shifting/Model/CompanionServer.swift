@@ -32,6 +32,8 @@ final class CompanionServer {
   @ObservationIgnored var onMessage: ((UUID, LinkMessage) -> Void)?
   /// Where each Mac's server says it is now, whenever that changes; only Macs on a server this phone is connected to.
   @ObservationIgnored var onPresence: (([UUID: ServerFrame.Presence]) -> Void)?
+  /// A server restarted and lost what waited for this phone, so the app reads iCloud again.
+  @ObservationIgnored var onLost: (() -> Void)?
   @ObservationIgnored private var presence: [String: [UUID: ServerFrame.Presence]] = [:]
   @ObservationIgnored private var links: [String: ServerLink] = [:]
   @ObservationIgnored private var reach: [String: Set<UUID>] = [:]
@@ -75,7 +77,12 @@ final class CompanionServer {
                             onState: { [weak self] state in Self.main { self?.changed(key, state: state) } },
                             onMessage: { [weak self] mac, message in Self.main { self?.received(message, from: mac) } },
                             onReach: { [weak self] macs in Self.main { self?.reached(key, macs) } },
-                            onPresence: { [weak self] seen in Self.main { self?.saw(key, seen) } })
+                            onPresence: { [weak self] seen in Self.main { self?.saw(key, seen) } },
+                            onCaughtUp: {
+                              [weak self] lost in if lost {
+                                Self.main { self?.onLost?() }
+                              }
+                            })
       link.trust(server.macs)
       link.start()
       links[key] = link

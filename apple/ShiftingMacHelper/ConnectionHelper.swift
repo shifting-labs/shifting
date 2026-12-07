@@ -23,7 +23,8 @@ struct ConnectionHelper {
   static func main() {
     signal(SIGPIPE, SIG_IGN)
     let output = HelperOutput()
-    let transport = CompanionTransport { Task { try? await output.linkHint() } }
+    let transport = CompanionTransport(onLinkInput: { Task { try? await output.linkHint() } },
+                                       onServerLost: { Task { try? await output.changeHint() } })
     let arguments = Array(CommandLine.arguments.dropFirst())
     if arguments.isEmpty, Bundle.main.object(forInfoDictionaryKey: "ShiftingCloudKitEnabled") as? String == "YES" {
       let application = NSApplication.shared

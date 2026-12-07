@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
@@ -39,7 +40,10 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.Signature;
 import java.security.spec.ECGenParameterSpec;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -50,7 +54,10 @@ import java.util.concurrent.TimeUnit;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
-/** A test Mac or phone: a P-256 pairing key, a WebSocket to the server, and every frame it gets, in order, with presence apart. */
+/**
+ * A test Mac or phone: a P-256 pairing key, a WebSocket to the server, and every frame it gets, in order, with presence and
+ * {@code caughtUp} apart; {@link #log} has them all.
+ */
 final class TestDevice
         implements WebSocket.Listener
 {
@@ -61,6 +68,8 @@ final class TestDevice
     final KeyPair sealing;
     private final BlockingQueue<ServerFrame> frames = new LinkedBlockingQueue<>();
     private final BlockingQueue<Presence> presences = new LinkedBlockingQueue<>();
+    private final BlockingQueue<CaughtUp> caughtUps = new LinkedBlockingQueue<>();
+    final List<ServerFrame> log = Collections.synchronizedList(new ArrayList<>());
     private final CompletableFuture<Integer> closed = new CompletableFuture<>();
     private final StringBuilder partial = new StringBuilder();
     private WebSocket socket;
@@ -169,7 +178,13 @@ final class TestDevice
 
     Envelope envelope(UUID id, TestDevice to, byte[] sealed)
     {
-        return new Envelope(id, this.id, to.id, System.currentTimeMillis() + 60_000, ServerFrame.Wake.NONE, sealed);
+        return new Envelope(id, this.id, to.id, System.currentTimeMillis() + 60_000, ServerFrame.Wake.NONE, Optional.empty(), sealed);
+    }
+
+    /** One that a newer one with the same key replaces while it waits. */
+    Envelope envelope(UUID id, TestDevice to, byte[] sealed, String collapse)
+    {
+        return new Envelope(id, this.id, to.id, System.currentTimeMillis() + 60_000, ServerFrame.Wake.NONE, Optional.of(collapse), sealed);
     }
 
     void send(ServerFrame frame)
@@ -219,6 +234,13 @@ final class TestDevice
         return requireNonNull(presences.poll(5, TimeUnit.SECONDS), "no presence within 5 seconds");
     }
 
+    /** Waits for the word that what waited has come. */
+    void caughtUp()
+            throws InterruptedException
+    {
+        requireNonNull(caughtUps.poll(5, TimeUnit.SECONDS), "not caught up within 5 seconds");
+    }
+
     /** Null when no word of a peer arrives within the wait. */
     Presence pollPresence(long milliseconds)
             throws InterruptedException
@@ -255,8 +277,11 @@ final class TestDevice
         partial.append(data);
         if (last) {
             try {
-                switch (MAPPER.readValue(partial.toString(), ServerFrame.class)) {
+                ServerFrame read = MAPPER.readValue(partial.toString(), ServerFrame.class);
+                log.add(read);
+                switch (read) {
                     case Presence presence -> presences.add(presence);
+                    case CaughtUp caughtUp -> caughtUps.add(caughtUp);
                     case ServerFrame frame -> frames.add(frame);
                 }
             }

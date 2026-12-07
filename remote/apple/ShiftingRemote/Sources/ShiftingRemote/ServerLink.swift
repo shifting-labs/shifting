@@ -76,6 +76,7 @@ public final class ServerLink: @unchecked Sendable {
   private let onMessage: @Sendable (UUID, LinkMessage) -> Void
   private let onReach: @Sendable (Set<UUID>) -> Void
   private let onPresence: @Sendable ([UUID: ServerFrame.Presence]) -> Void
+  private let onCaughtUp: @Sendable (Bool) -> Void
   private let queue = DispatchQueue(label: "io.github.shifting-labs.shifting.remote.server")
   private var join: Join?
   /// The server's key hash in hex: the address's fingerprint at first, the whole hash once the server answered on it.
@@ -99,12 +100,16 @@ public final class ServerLink: @unchecked Sendable {
   private var presence: [UUID: ServerFrame.Presence] = [:]
   private var reachable: Set<UUID> = []
   private var published: [UUID: ServerFrame.Presence] = [:]
+  /// The server's run this device last connected in; a new one means the server restarted and lost what waited.
+  private var run: UUID?
+  private var lostRun = false
 
   public init(host: String, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil, pin: String? = nil,
               socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
               onInput: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (State) -> Void = { _ in },
               onMessage: @escaping @Sendable (UUID, LinkMessage) -> Void = { _, _ in }, onReach: @escaping @Sendable (Set<UUID>) -> Void = { _ in },
-              onPresence: @escaping @Sendable ([UUID: ServerFrame.Presence]) -> Void = { _ in })
+              onPresence: @escaping @Sendable ([UUID: ServerFrame.Presence]) -> Void = { _ in },
+              onCaughtUp: @escaping @Sendable (_ lost: Bool) -> Void = { _ in })
   {
     self.host = host
     self.identity = identity
@@ -118,6 +123,7 @@ public final class ServerLink: @unchecked Sendable {
     self.onMessage = onMessage
     self.onReach = onReach
     self.onPresence = onPresence
+    self.onCaughtUp = onCaughtUp
   }
 
   public func start() {
@@ -225,7 +231,14 @@ public final class ServerLink: @unchecked Sendable {
       guard isConnected, let key = peerKeys[peer], let payload = try? message.encoded() else { return false }
       let id = UUID()
       guard let sealed = try? Sealing.seal(payload, to: key, info: Self.envelopeInfo(from: identity.id, to: peer, id: id)) else { return false }
-      write(.envelope(.init(id: id, from: identity.id, to: peer, expiresAt: Self.milliseconds() + 600_000, wake: .none, sealed: sealed)))
+      // A phone that was away gets the newest status only.
+      let collapse: String? = if case .snapshot = message {
+        "status"
+      } else {
+        nil
+      }
+      write(.envelope(.init(id: id, from: identity.id, to: peer, expiresAt: Self.milliseconds() + 600_000, wake: .none, sealed: sealed,
+                            collapse: collapse)))
       // ponytail: outcomes the server never sends wait until the next connection; cap the map if sends grow past a few a minute.
       sentTo[id] = peer
       return true
@@ -310,7 +323,9 @@ public final class ServerLink: @unchecked Sendable {
       }
     case let .roster(current):
       roster = current
-    case let .welcome(_, _, _, keys, peers, admin):
+    case let .welcome(_, _, run, keys, peers, admin):
+      lostRun = self.run.map { $0 != run } ?? false
+      self.run = run
       join = nil
       attempts = 0
       presence = Dictionary(peers.map { ($0.deviceID, $0) }, uniquingKeysWith: { $1 })
@@ -327,8 +342,11 @@ public final class ServerLink: @unchecked Sendable {
     case let .presence(current):
       presence[current.deviceID] = current
       updateReach()
-    // An envelope's outcome; a peer that isn't connected hears so from its presence too.
-    case let .away(id), let .delivered(id):
+    // What waited has come; after a restart nothing did, and the app starts over from iCloud.
+    case .caughtUp:
+      onCaughtUp(lostRun)
+      lostRun = false
+    case let .full(id), let .delivered(id):
       sentTo[id] = nil
     default:
       break

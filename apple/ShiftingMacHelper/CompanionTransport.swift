@@ -67,6 +67,8 @@ actor CompanionTransport {
 
   private let link: LinkServer
   private let onInput: @Sendable () -> Void
+  /// The server restarted and lost what waited for this Mac; Electron looks at iCloud, where phones keep it too.
+  private let onServerLost: @Sendable () -> Void
   /// The Remote server path, while iPhone access is on and a server is set.
   private var server: ServerLink?
   /// iPhone access is on, so a server that is set runs; nil until an iCloud turn after the helper starts says which.
@@ -80,9 +82,10 @@ actor CompanionTransport {
   private var core = LinkCore()
   private let timing = Logger(subsystem: "io.github.shifting-labs.shifting.companion", category: "Timing")
 
-  init(onLinkInput: @escaping @Sendable () -> Void = {}) {
+  init(onLinkInput: @escaping @Sendable () -> Void = {}, onServerLost: @escaping @Sendable () -> Void = {}) {
     link = LinkServer(onInput: onLinkInput)
     onInput = onLinkInput
+    self.onServerLost = onServerLost
   }
 
   func perform(_ request: HelperRequest) async -> HelperResponse {
@@ -493,7 +496,12 @@ actor CompanionTransport {
     let started = ServerLink(host: settings.host, identity: identity, isMac: true, sealing: keys, join: settings.join, pin: settings.pin,
                              onInput: onInput, onState: { [weak self] _ in Task { await self?.serverChanged() } },
                              // Electron learns a phone is on the server, and sends it each change while it is.
-                             onReach: { [onInput] _ in onInput() })
+                             onReach: { [onInput] _ in onInput() },
+                             onCaughtUp: {
+                               [onServerLost] lost in if lost {
+                                 onServerLost()
+                               }
+                             })
     started.trust(serverPeers)
     started.start()
     server = started

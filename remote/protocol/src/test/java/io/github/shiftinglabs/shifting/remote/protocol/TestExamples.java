@@ -55,7 +55,7 @@ class TestExamples
         try (Stream<Path> listed = Files.list(EXAMPLES)) {
             files = listed.filter(path -> !path.getFileName().toString().equals("devices.json")).collect(toImmutableList());
         }
-        assertThat(files).hasSize(19);
+        assertThat(files).hasSize(20);
         for (Path file : files) {
             ServerFrame frame = frame(file);
             JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
@@ -109,6 +109,7 @@ class TestExamples
     {
         String envelope = Files.readString(EXAMPLES.resolve("envelope.json"));
         assertThatThrownBy(() -> MAPPER.readValue(envelope.replace("\"wake\"", "\"more\" : 1,\n  \"wake\""), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(envelope.replace("\"status\"", "\"two words\""), ServerFrame.class)).isInstanceOf(IOException.class);
         assertThatThrownBy(() -> MAPPER.readValue("{\"type\":\"later\"}", ServerFrame.class)).isInstanceOf(IOException.class);
         String setup = Files.readString(EXAMPLES.resolve("setup.json"));
         assertThatThrownBy(() -> MAPPER.readValue(setup.replace("ABCD-EFGH-JKLM-NPQR", "ABCD-EFGH-JKLM-NPQ1"), ServerFrame.class))

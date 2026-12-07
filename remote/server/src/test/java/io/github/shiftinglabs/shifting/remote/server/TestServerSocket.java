@@ -13,12 +13,15 @@
  */
 package io.github.shiftinglabs.shifting.remote.server;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
-import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Away;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Delivered;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Full;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
@@ -68,6 +71,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -211,13 +215,13 @@ class TestServerSocket
         assertThat(phone.next()).isEqualTo(new Taken(id));
         assertThat(mac.poll(300)).isNull();
 
-        // A recipient that isn't connected: the sender hears at once, and uses iCloud.
+        // One for a recipient that isn't connected waits for it in memory.
         TestDevice away = new TestDevice();
         mac.send(mac.member(away, now));
         await(() -> devices.admitted(away.id).isPresent());
-        UUID lost = UUID.randomUUID();
-        mac.send(mac.envelope(lost, away, sealed));
-        assertThat(mac.nextBesidesRoster()).isEqualTo(new Away(lost));
+        UUID waiting = UUID.randomUUID();
+        mac.send(mac.envelope(waiting, away, sealed));
+        assertThat(mac.nextBesidesRoster()).isEqualTo(new Taken(waiting));
 
         // Neither its database nor its log holds any of what was sealed.
         String encoded = Base64.getEncoder().encodeToString(sealed);
@@ -267,6 +271,68 @@ class TestServerSocket
         assertThat(later.greet(HOST).peers()).containsExactly(away);
         later.send(new Asleep());
         assertThat(later.closeCode()).isEqualTo(4400);
+    }
+
+    @Test
+    void aDeviceThatConnectsGetsWhatWaitedThenCatchesUp()
+            throws Exception
+    {
+        long now = System.currentTimeMillis();
+        TestDevice mac = admin();
+        TestDevice phone = new TestDevice();
+        mac.send(mac.member(phone, now));
+        await(() -> devices.admitted(phone.id).isPresent());
+
+        // While the phone is away, the Mac's envelopes wait; a newer status replaces the older one, and a resend is kept once.
+        UUID receipt = UUID.randomUUID();
+        UUID oldStatus = UUID.randomUUID();
+        UUID status = UUID.randomUUID();
+        mac.send(mac.envelope(receipt, phone, "receipt".getBytes(UTF_8)));
+        mac.send(mac.envelope(oldStatus, phone, "old status".getBytes(UTF_8), "status"));
+        mac.send(mac.envelope(status, phone, "status".getBytes(UTF_8), "status"));
+        mac.send(mac.envelope(receipt, phone, "receipt".getBytes(UTF_8)));
+        for (UUID id : ImmutableList.of(receipt, oldStatus, status, receipt)) {
+            assertThat(mac.nextBesidesRoster()).isEqualTo(new Taken(id));
+        }
+
+        // Connecting, it gets them in order, then caughtUp, then live envelopes.
+        phone.connect(port).greet(HOST);
+        phone.caughtUp();
+        assertThat(ids(phone.log)).containsExactly(receipt, status);
+        assertThat(phone.log.getLast()).isInstanceOf(CaughtUp.class);
+        UUID live = UUID.randomUUID();
+        mac.send(mac.envelope(live, phone, "live".getBytes(UTF_8)));
+        assertThat(((Envelope) phone.next()).id()).isEqualTo(receipt);
+        assertThat(((Envelope) phone.next()).id()).isEqualTo(status);
+        assertThat(((Envelope) phone.next()).id()).isEqualTo(live);
+
+        // Confirmed, an envelope stops waiting; what wasn't confirmed comes again on the next connection.
+        phone.send(new Received(receipt));
+        assertThat(mac.nextBesidesRoster()).isEqualTo(new Taken(live));
+        assertThat(mac.nextBesidesRoster()).isEqualTo(new Delivered(receipt));
+        phone.close();
+        TestDevice again = phone.twin().connect(port);
+        again.greet(HOST);
+        again.caughtUp();
+        assertThat(ids(again.log)).containsExactly(status, live);
+    }
+
+    @Test
+    void aFullMailboxRefusesTheNextEnvelope()
+            throws Exception
+    {
+        long now = System.currentTimeMillis();
+        TestDevice mac = admin();
+        TestDevice phone = new TestDevice();
+        mac.send(mac.member(phone, now));
+        await(() -> devices.admitted(phone.id).isPresent());
+        for (int index = 0; index < Mailboxes.MOST_ENVELOPES; index++) {
+            mac.send(mac.envelope(UUID.randomUUID(), phone, new byte[] {1}));
+            assertThat(mac.nextBesidesRoster()).isInstanceOf(Taken.class);
+        }
+        UUID refused = UUID.randomUUID();
+        mac.send(mac.envelope(refused, phone, new byte[] {1}));
+        assertThat(mac.nextBesidesRoster()).isEqualTo(new Full(refused));
     }
 
     @Test
@@ -475,12 +541,11 @@ class TestServerSocket
         assertThat(jane.next()).isInstanceOf(Key.class);
         assertThat(admin.poll(300)).isNull();
 
-        UUID toAdmin = UUID.randomUUID();
-        janePhone.send(janePhone.envelope(toAdmin, admin, "sealed".getBytes(UTF_8)));
-        assertThat(janePhone.next()).isEqualTo(new Away(toAdmin));
-        UUID toAdminPhone = UUID.randomUUID();
-        jane.send(jane.envelope(toAdminPhone, adminPhone, "sealed".getBytes(UTF_8)));
-        assertThat(jane.next()).isEqualTo(new Away(toAdminPhone));
+        janePhone.send(janePhone.envelope(UUID.randomUUID(), admin, "sealed".getBytes(UTF_8)));
+        jane.send(jane.envelope(UUID.randomUUID(), adminPhone, "sealed".getBytes(UTF_8)));
+        assertThat(janePhone.poll(300)).isNull();
+        assertThat(jane.poll(300)).isNull();
+        assertThat(admin.poll(300)).isNull();
         assertThat(adminPhone.poll(300)).isNull();
     }
 
@@ -556,6 +621,13 @@ class TestServerSocket
         assertThat(((Welcome) mac.next()).admin()).isFalse();
         admin.roster();
         return mac;
+    }
+
+    private static List<UUID> ids(List<ServerFrame> frames)
+    {
+        synchronized (frames) {
+            return frames.stream().filter(Envelope.class::isInstance).map(frame -> ((Envelope) frame).id()).collect(toImmutableList());
+        }
     }
 
     private String run(String... arguments)

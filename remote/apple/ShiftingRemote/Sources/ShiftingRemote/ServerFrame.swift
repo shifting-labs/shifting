@@ -52,8 +52,10 @@ public enum ServerFrame: Equatable, Sendable {
   case taken(id: UUID)
   /// Server to sender: the recipient confirmed the envelope.
   case delivered(id: UUID)
-  /// Server to sender: the recipient isn't connected, so the sender uses iCloud.
-  case away(id: UUID)
+  /// Server to device, once what waited for it has come: envelopes after this are live.
+  case caughtUp
+  /// Server to sender: what waits for the recipient is at its caps, so the server didn't take the envelope; the sender uses iCloud.
+  case full(id: UUID)
   /// Mac to server, on the way to sleep, just before it closes its connection: its phones show it asleep rather than away.
   case asleep
   /// Server to device, whenever one of its peers connects, goes to sleep or goes away.
@@ -64,7 +66,8 @@ public enum ServerFrame: Equatable, Sendable {
   public static let protocolVersion = 1
   public static let maximumEnvelopeBytes = 4 * 1024 * 1024
 
-  /// What one device sealed for another; the server reads only this header.
+  /// What one device sealed for another; the server reads only this header. While it waits for its recipient, a newer envelope
+  /// from the same sender with the same `collapse` key replaces it, as a Mac's status does.
   public struct Envelope: Codable, Equatable, Sendable {
     public let id: UUID
     public let from: UUID
@@ -72,14 +75,16 @@ public enum ServerFrame: Equatable, Sendable {
     public let expiresAt: Int64
     public let wake: Wake
     public let sealed: Data
+    public let collapse: String?
 
-    public init(id: UUID, from: UUID, to: UUID, expiresAt: Int64, wake: Wake, sealed: Data) {
+    public init(id: UUID, from: UUID, to: UUID, expiresAt: Int64, wake: Wake, sealed: Data, collapse: String? = nil) {
       self.id = id
       self.from = from
       self.to = to
       self.expiresAt = expiresAt
       self.wake = wake
       self.sealed = sealed
+      self.collapse = collapse
     }
   }
 
@@ -169,7 +174,8 @@ extension ServerFrame: Codable {
     case "received": self = try .received(id: values.decode(UUID.self, forKey: .id))
     case "taken": self = try .taken(id: values.decode(UUID.self, forKey: .id))
     case "delivered": self = try .delivered(id: values.decode(UUID.self, forKey: .id))
-    case "away": self = try .away(id: values.decode(UUID.self, forKey: .id))
+    case "caughtUp": self = .caughtUp
+    case "full": self = try .full(id: values.decode(UUID.self, forKey: .id))
     case "asleep": self = .asleep
     case "presence": self = try .presence(Presence(from: decoder))
     default: self = .unknown(type)
@@ -234,7 +240,8 @@ extension ServerFrame: Codable {
     case let .received(id): try Self.encode("received", id: id, into: &values)
     case let .taken(id): try Self.encode("taken", id: id, into: &values)
     case let .delivered(id): try Self.encode("delivered", id: id, into: &values)
-    case let .away(id): try Self.encode("away", id: id, into: &values)
+    case .caughtUp: try values.encode("caughtUp", forKey: .type)
+    case let .full(id): try Self.encode("full", id: id, into: &values)
     case .asleep: try values.encode("asleep", forKey: .type)
     case let .presence(presence):
       try values.encode("presence", forKey: .type)

@@ -505,9 +505,60 @@ private final class Heard: @unchecked Sendable {
   try socket.deliver(.envelope(.init(id: id, from: mac.id, to: phone.id, expiresAt: Int64.max, wake: .none, sealed: sealed)))
   try await eventually { heard.all.count == 1 && socket.sent.contains(.received(id: id)) }
   #expect(heard.all.first?.0 == mac.id && heard.all.first?.1 == receipt)
+  // The Mac's status goes out with its collapse key, so a newer one replaces it while it waits.
+  let status = try LinkMessage.snapshot(mac.sign(payload: Data("{}".utf8), purpose: .remoteReceipt))
+  #expect(link.send(status, to: mac.id) && link.send(request, to: mac.id))
+  try await eventually { socket.sent.count {
+    if case .envelope = $0 {
+      true
+    } else {
+      false
+    }
+  } == 3 }
+  let collapses = socket.sent.compactMap {
+    if case let .envelope(envelope) = $0 {
+      envelope.collapse ?? "-"
+    } else {
+      nil
+    }
+  }
+  #expect(collapses == ["-", "status", "-"])
   // Dropped, nothing is reachable or known until it's back.
   socket.end(code: 1006)
   try await eventually { heard.reachable.isEmpty && heard.presence.isEmpty }
+}
+
+private final class Catchups: @unchecked Sendable {
+  private let lock = NSLock()
+  private var lost: [Bool] = []
+
+  var all: [Bool] {
+    lock.withLock { lost }
+  }
+
+  func add(_ value: Bool) {
+    lock.withLock { lost.append(value) }
+  }
+}
+
+@Test func aNewRunAfterCatchingUpMeansWhatWaitedIsLost() async throws {
+  let sockets = Sockets()
+  let caught = Catchups()
+  let link = ServerLink(host: host, identity: DeviceIdentity(), isMac: false, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                        socket: { sockets.make($0, $1) }, onCaughtUp: { caught.add($0) })
+  link.start()
+  let first = UUID()
+  for (index, run) in [first, first, UUID()].enumerated() {
+    try await eventually { sockets.all.count == index + 1 }
+    try sockets.all[index].deliver(.challenge(nonce: nonce))
+    try sockets.all[index].deliver(.welcome(protocolVersion: 1, features: [], run: run, keys: [], peers: [], admin: false))
+    try sockets.all[index].deliver(.caughtUp)
+    try await eventually { caught.all.count == index + 1 }
+    sockets.all[index].end(code: 1006)
+  }
+  // The first connection and one in the same run lose nothing; one in a new run does.
+  #expect(caught.all == [false, false, true])
+  link.stop()
 }
 
 @Test func aMacSaysItsAsleepAndClosesUntilItWakes() async throws {

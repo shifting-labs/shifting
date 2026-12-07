@@ -53,7 +53,8 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ServerFrame.Received.class, name = "received"),
         @JsonSubTypes.Type(value = ServerFrame.Taken.class, name = "taken"),
         @JsonSubTypes.Type(value = ServerFrame.Delivered.class, name = "delivered"),
-        @JsonSubTypes.Type(value = ServerFrame.Away.class, name = "away"),
+        @JsonSubTypes.Type(value = ServerFrame.CaughtUp.class, name = "caughtUp"),
+        @JsonSubTypes.Type(value = ServerFrame.Full.class, name = "full"),
         @JsonSubTypes.Type(value = ServerFrame.Asleep.class, name = "asleep"),
         @JsonSubTypes.Type(value = ServerFrame.Presence.class, name = "presence")})
 public sealed interface ServerFrame
@@ -65,6 +66,7 @@ public sealed interface ServerFrame
     Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+");
     Pattern MAC_NAME = Pattern.compile("[^\\p{Cc}]{1,64}");
     Pattern FEATURE = Pattern.compile("[a-z0-9-]{1,40}");
+    Pattern COLLAPSE = Pattern.compile("[A-Za-z0-9:._-]{1,64}");
 
     /** Server to device, first: sign this 32-byte nonce in a hello within 5 seconds. */
     record Challenge(byte[] nonce)
@@ -249,8 +251,12 @@ public sealed interface ServerFrame
         }
     }
 
-    /** What one device sealed for another; the server reads only this header. */
-    record Envelope(UUID id, UUID from, UUID to, long expiresAt, Wake wake, byte[] sealed)
+    /**
+     * What one device sealed for another; the server reads only this header. While it waits for its recipient, a newer envelope
+     * from the same sender with the same {@code collapse} key replaces it, as a Mac's status does.
+     */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Envelope(UUID id, UUID from, UUID to, long expiresAt, Wake wake, Optional<String> collapse, byte[] sealed)
             implements ServerFrame
     {
         public Envelope
@@ -260,6 +266,7 @@ public sealed interface ServerFrame
             requireNonNull(to, "to is null");
             checkArgument(expiresAt > 0, "Invalid envelope expiry");
             requireNonNull(wake, "wake is null");
+            checkArgument(requireNonNull(collapse, "collapse is null").map(key -> COLLAPSE.matcher(key).matches()).orElse(true), "Invalid collapse key");
             checkArgument(sealed != null && sealed.length > 0 && sealed.length <= MAX_ENVELOPE_BYTES, "Invalid sealed envelope");
         }
     }
@@ -294,11 +301,15 @@ public sealed interface ServerFrame
         }
     }
 
-    /** Server to sender: the recipient isn't connected, so the sender uses iCloud. */
-    record Away(UUID id)
+    /** Server to device, once what waited for it has come: envelopes after this are live. */
+    record CaughtUp()
+            implements ServerFrame {}
+
+    /** Server to sender: what waits for the recipient is at its caps, so the server didn't take the envelope; the sender uses iCloud. */
+    record Full(UUID id)
             implements ServerFrame
     {
-        public Away
+        public Full
         {
             requireNonNull(id, "id is null");
         }
