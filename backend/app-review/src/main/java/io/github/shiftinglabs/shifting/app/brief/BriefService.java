@@ -38,6 +38,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -53,11 +54,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.config.AsyncConfig.IO_EXECUTOR;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.ellipsize;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.unfence;
 import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.joining;
 
 /**
  * Writes the brief of one piece of work, a pull request or a development task's changes: one Artifacts page that says what the work wants,
@@ -73,6 +76,12 @@ public class BriefService
     private static final int REASON = 200;
     private static final Pattern VERDICT = Pattern.compile("<meta\\b[^>]*\\bname\\s*=\\s*[\"']?verdict[\"']?[^>]*\\bcontent\\s*=\\s*[\"']?(good|not-good)(?=[\"'\\s/>])",
             Pattern.CASE_INSENSITIVE);
+    // The rows and the Not good aside the page rules ask for; a page is short enough for these to stay linear.
+    private static final Pattern FAILING = Pattern.compile("<tr\\b[^>]*\\bclass\\s*=\\s*[\"'][^\"']*\\bis-fail\\b[^\"']*[\"'][^>]*>(.*?)</tr>",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern CELL = Pattern.compile("<t[dh]\\b[^>]*>(.*?)</t[dh]>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern NOT_GOOD = Pattern.compile("<aside\\b[^>]*\\bis-bad\\b[^>]*>(.*?)</aside>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern TAG = Pattern.compile("<[^>]*>");
     static final String VERDICT_MISSING = "the page must state its verdict in its head with <meta name=\"verdict\" content=\"good\"> or content=\"not-good\".";
     static final String INSTRUCTIONS = """
             You write the brief of one piece of work, as one page for Shifting's Artifacts reader, from the facts given. The work is a pull \
@@ -198,7 +207,48 @@ public class BriefService
         return view(workspaceId, work);
     }
 
-    private void compose(String workspaceId, Optional<PullRequestDetail> detail, Optional<AgentTask> task, String key)
+    /**
+     * How a task's work scores against the user's rules: the verdict, and each rule it breaks with its evidence, else the reason the
+     * page gives.
+     */
+    public record Check(ArtifactBrief.Verdict verdict, List<String> failing)
+    {
+        public Check
+        {
+            requireNonNull(verdict, "verdict is null");
+            failing = ImmutableList.copyOf(failing);
+        }
+    }
+
+    /**
+     * Writes a task's brief now, in the caller's thread, for a rule that checks the work its agent called ready; nothing, and no page,
+     * when no rule applies.
+     *
+     * @throws IllegalStateException when its brief is being written already, or the writer fails
+     */
+    public Optional<Check> check(String workspaceId, String taskId)
+    {
+        if (rules.lines(workspaceId).isEmpty()) {
+            return Optional.empty();
+        }
+        AgentTask task = tasks.task(workspaceId, taskId);
+        String key = key(workspaceId, new ArtifactBrief(Optional.of(taskId), Optional.empty(), OptionalInt.empty(), Optional.empty()));
+        checkState(writing.putIfAbsent(key, clock.instant()) == null, "Its brief is being written already");
+        try {
+            failures.remove(key);
+            String html = compose(workspaceId, Optional.empty(), Optional.of(task), key);
+            return verdict(html).map(verdict -> new Check(verdict, failing(html)));
+        }
+        catch (RuntimeException failure) {
+            failures.put(key, ellipsize(Optional.ofNullable(failure.getMessage()).filter(text -> !text.isBlank()).orElse("The brief could not be written"), REASON));
+            throw failure;
+        }
+        finally {
+            writing.remove(key);
+        }
+    }
+
+    private String compose(String workspaceId, Optional<PullRequestDetail> detail, Optional<AgentTask> task, String key)
     {
         AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(workspaceId));
         AgentLaneId lane = new AgentLaneId(model.configId());
@@ -221,7 +271,7 @@ public class BriefService
             if (refused.isEmpty()) {
                 artifacts.saveBrief(workspaceId, title, html, changed.commit(), new ArtifactBrief(task.map(found -> found.id().toString()), detail.map(PullRequestDetail::repo),
                         detail.map(pullRequest -> OptionalInt.of(pullRequest.number())).orElse(OptionalInt.empty()), verdict));
-                return;
+                return html;
             }
         }
         throw new IllegalStateException("The page broke a page rule: " + refused.orElseThrow());
@@ -260,6 +310,23 @@ public class BriefService
             List<ReviewFinding> open = reviews.listFindings(found.id()).stream().filter(finding -> finding.state() == ReviewFinding.State.OPEN).collect(toImmutableList());
             return open.isEmpty() && found.latestCompletedRunId().isEmpty() ? Optional.<List<ReviewFinding>>empty() : Optional.of(open);
         });
+    }
+
+    /** The rules a page says fail, each as "rule: evidence" from its row, else the reason its Not good aside gives. */
+    static List<String> failing(String html)
+    {
+        List<String> rows = FAILING.matcher(html).results().map(row -> CELL.matcher(row.group(1)).results().map(cell -> text(cell.group(1)))
+                .filter(cell -> !cell.isEmpty()).collect(joining(": "))).filter(row -> !row.isEmpty()).collect(toImmutableList());
+        if (!rows.isEmpty()) {
+            return rows;
+        }
+        Matcher reason = NOT_GOOD.matcher(html);
+        return reason.find() ? ImmutableList.of(text(reason.group(1))) : ImmutableList.of();
+    }
+
+    private static String text(String html)
+    {
+        return HtmlUtils.htmlUnescape(TAG.matcher(html).replaceAll(" ")).replaceAll("\\s+", " ").strip();
     }
 
     static Optional<ArtifactBrief.Verdict> verdict(String html)

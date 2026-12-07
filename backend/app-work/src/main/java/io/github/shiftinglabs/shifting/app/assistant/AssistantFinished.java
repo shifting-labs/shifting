@@ -49,6 +49,7 @@ public class AssistantFinished
 {
     private static final String REVIEW = "review:";
     private static final String FIX = "fix:";
+    private static final String CHECK = "check:";
     private static final Map<DelegatedPick.Kind, String> ALLOW = ImmutableMap.of(
             DelegatedPick.Kind.PUSH, "the push",
             DelegatedPick.Kind.PR_DESCRIPTION, "the PR description edit",
@@ -143,10 +144,11 @@ public class AssistantFinished
     {
         boolean review = run.work().filter(work -> work.startsWith(REVIEW)).isPresent();
         boolean fix = run.work().filter(work -> work.startsWith(FIX)).isPresent();
+        boolean check = run.work().filter(work -> work.startsWith(CHECK)).isPresent();
         String rule = run.authorization().map(authorization -> authorization.ruleName()).orElseGet(() -> names.getOrDefault(run.ruleId(), "A rule"));
         String id = run.ruleId() + ":" + run.key();
         if (run.authorization().isPresent()) {
-            return run.outcome().flatMap(outcome -> acted(outcome, review, fix))
+            return run.outcome().flatMap(outcome -> acted(outcome, review, fix, check))
                     .map(did -> item(id, Kind.DONE, rule, "Act", did, run, Optional.empty()));
         }
         return run.suggestion() && run.work().isPresent() && run.skipped().isEmpty()
@@ -159,10 +161,10 @@ public class AssistantFinished
         return new Item(id, kind, rule, level, did, run.title(), Optional.of(run.subject()), run.skipped(), answer, run.occurredAt(), false, false, OptionalLong.empty());
     }
 
-    private static Optional<String> acted(RuleRun.Outcome outcome, boolean review, boolean fix)
+    private static Optional<String> acted(RuleRun.Outcome outcome, boolean review, boolean fix, boolean check)
     {
         return switch (outcome) {
-            case STARTED -> Optional.of(review ? "Started a review" : fix ? "Handed off the chore" : "Started the work");
+            case STARTED -> Optional.of(review ? "Started a review" : fix ? "Handed off the chore" : check ? "Sent it back with the rules it breaks" : "Started the work");
             case RESULT_READY -> Optional.of(review ? "Reviewed it" : "Finished the work");
             case QUEUED -> Optional.of("Queued the merge");
             case MERGED -> Optional.of("Merged");

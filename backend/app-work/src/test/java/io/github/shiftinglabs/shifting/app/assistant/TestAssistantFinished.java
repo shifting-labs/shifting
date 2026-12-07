@@ -118,6 +118,19 @@ class TestAssistantFinished
                 tuple(Kind.DONE, "Hand off chores", "Handed off the chore"));
     }
 
+    @Test
+    void listsATaskSentBackWithTheRulesItBreaksButNotOneThatWasGood()
+    {
+        when(picks.listAfter(any())).thenReturn(ImmutableList.of());
+        RuleAuthorization check = new RuleAuthorization("builtin-check-tasks", "Check finished tasks", 2);
+        runs.save(RuleRun.automatic(check, "task:t-8:rule:2:turn-8", "owner/repo", "Retry uploads", hoursAgo(2)).skip("Good by your rules"));
+        runs.save(RuleRun.automatic(check, "task:t-7:rule:2:turn-7", "owner/repo", "Cache block reads", hoursAgo(1)).started("check:t-7")
+                .finished(RuleRun.Outcome.STARTED));
+
+        assertThat(finished.lastDay()).extracting(AssistantFinished.Item::kind, AssistantFinished.Item::rule, AssistantFinished.Item::did, AssistantFinished.Item::what)
+                .containsExactly(tuple(Kind.DONE, "Check finished tasks", "Sent it back with the rules it breaks", "Cache block reads"));
+    }
+
     private static DelegatedPick pick(String id, AgentTask task, DelegatedPick.Kind kind, DelegatedPick.Pick pick, Map<String, String> answers, boolean acted,
             boolean wrong, Instant at)
     {

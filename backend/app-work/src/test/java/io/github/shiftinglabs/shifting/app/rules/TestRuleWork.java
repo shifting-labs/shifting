@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.rules;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.util.concurrent.MoreExecutors;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
@@ -24,6 +25,7 @@ import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
 import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
+import io.github.shiftinglabs.shifting.agent.core.TaskState;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
@@ -31,6 +33,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agent.PullRequestTaskService;
+import io.github.shiftinglabs.shifting.app.brief.BriefService;
 import io.github.shiftinglabs.shifting.app.merge.AutoMergeService;
 import io.github.shiftinglabs.shifting.app.review.AgentReviewProjection;
 import io.github.shiftinglabs.shifting.app.review.AgentReviewService;
@@ -42,6 +45,7 @@ import io.github.shiftinglabs.shifting.app.service.rules.AgentRuleView;
 import io.github.shiftinglabs.shifting.app.service.rules.InMemoryRuleRunStore;
 import io.github.shiftinglabs.shifting.app.service.rules.RuleText;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
+import io.github.shiftinglabs.shifting.core.domain.ArtifactBrief;
 import io.github.shiftinglabs.shifting.core.domain.AssistantFollow;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
@@ -118,6 +122,15 @@ class TestRuleWork
             ---
             Draft a plan.
             """;
+    private static final String CHECK_RULE = """
+            ---
+            name: Check finished tasks
+            when: task-ready
+            does: check
+            agrees-when: asked-for-changes
+            ---
+            Fix what makes each rule fail, then finish.
+            """;
     private static final String FIX_RULE = """
             ---
             name: Hand off chores
@@ -141,6 +154,9 @@ class TestRuleWork
     private final AssistantFollowStore follows = mock(AssistantFollowStore.class);
     private final PullRequestTaskService pullRequestTasks = mock(PullRequestTaskService.class);
     private final AgentTurnService turnService = mock(AgentTurnService.class);
+    private final AgentTaskStore tasks = mock(AgentTaskStore.class);
+    private final AgentTurnStore turns = mock(AgentTurnStore.class);
+    private final BriefService briefs = mock(BriefService.class);
     private final RuleWork work = work(MoreExecutors.newDirectExecutorService());
     private final RuleRun run = RuleRun.suggested("rule-1", "pr:21:requested:0", "acme/warehouse#21", "Fix the importer", AT).started("review:review-21");
 
@@ -519,6 +535,73 @@ class TestRuleWork
     }
 
     @Test
+    void anActivatedCheckSendsTheTaskBackWithTheRulesItsWorkBreaksTwiceAtMost()
+    {
+        TaskId taskId = new TaskId(UUID.randomUUID());
+        AgentTask task = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(task.state()).thenReturn(TaskState.OPEN);
+        when(task.archivedAt()).thenReturn(Optional.empty());
+        when(task.workspaceId()).thenReturn(Optional.of("ws1"));
+        when(task.version()).thenReturn(3L);
+        when(task.worktreeMutationClaim()).thenReturn(Optional.empty());
+        when(tasks.find(taskId)).thenReturn(Optional.of(task));
+        AgentTurn sent = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(sent.id()).thenReturn(new TurnId(UUID.randomUUID()));
+        when(turnService.start(any(StartAgentTurnCommand.class))).thenReturn(sent);
+        when(briefs.check("ws1", taskId.toString())).thenReturn(Optional.of(new BriefService.Check(ArtifactBrief.Verdict.NOT_GOOD,
+                ImmutableList.of("New behavior and bug fixes come with tests: nothing tests RetryPolicy"))));
+
+        RuleRun first = readyRun(taskId);
+        work.start(view("rule-1", CHECK_RULE), first);
+        ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turnService).start(started.capture());
+        assertThat(started.getValue().message()).isEqualTo("Shifting checked this work against your rules for a good pull request, and it is not good yet. These rules fail:"
+                + "\n- New behavior and bug fixes come with tests: nothing tests RetryPolicy\n\nFix what makes each rule fail, then finish.");
+        assertThat(started.getValue().idempotencyKey()).isEqualTo("rule:rule-1:" + first.key());
+        assertThat(runs.findByRule("rule-1")).containsExactly(first.started("check:" + taskId).finished(RuleRun.Outcome.STARTED));
+
+        // Its next ready work scores Good, so nothing goes back.
+        when(briefs.check("ws1", taskId.toString())).thenReturn(Optional.of(new BriefService.Check(ArtifactBrief.Verdict.GOOD, ImmutableList.of())));
+        RuleRun good = readyRun(taskId);
+        work.start(view("rule-1", CHECK_RULE), good);
+        assertThat(runs.findByRule("rule-1")).contains(good.skip("Good by your rules"));
+
+        when(briefs.check("ws1", taskId.toString())).thenReturn(Optional.of(new BriefService.Check(ArtifactBrief.Verdict.NOT_GOOD, ImmutableList.of("No secrets"))));
+        work.start(view("rule-1", CHECK_RULE), readyRun(taskId));
+        RuleRun third = readyRun(taskId);
+        work.start(view("rule-1", CHECK_RULE), third);
+        assertThat(runs.findByRule("rule-1")).contains(third.skip("Sent back twice already; what still fails is yours"));
+        verify(turnService, times(2)).start(any(StartAgentTurnCommand.class));
+
+        // A task at work again, a closed one, and no rules to judge by send nothing either.
+        RuleRun busy = readyRun(taskId);
+        when(turns.findActive(taskId)).thenReturn(Optional.of(sent));
+        work.start(view("rule-1", CHECK_RULE), busy);
+        when(turns.findActive(taskId)).thenReturn(Optional.empty());
+        when(task.state()).thenReturn(TaskState.COMPLETED);
+        RuleRun closed = readyRun(taskId);
+        work.start(view("rule-1", CHECK_RULE), closed);
+        assertThat(runs.findByRule("rule-1")).contains(busy.skip("The task moved on"), closed.skip("The task is closed"));
+        when(task.state()).thenReturn(TaskState.OPEN);
+        RuleRun unruled = readyRun(new TaskId(UUID.randomUUID()));
+        when(tasks.find(TaskId.valueOf(unruled.key().split(":")[1]))).thenReturn(Optional.of(task));
+        when(briefs.check(eq("ws1"), anyString())).thenReturn(Optional.empty());
+        work.start(view("rule-1", CHECK_RULE), unruled);
+        assertThat(runs.findByRule("rule-1")).contains(unruled.skip("No rules to check it by"));
+        verify(turnService, times(2)).start(any(StartAgentTurnCommand.class));
+    }
+
+    /** An activated check's run for the task's newest ready work, under the key an activated rule's run has, with its version before the turn. */
+    private RuleRun readyRun(TaskId taskId)
+    {
+        AgentTurn ready = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        TurnId turnId = new TurnId(UUID.randomUUID());
+        when(ready.id()).thenReturn(turnId);
+        when(turns.findLatestDevelopmentResults(ImmutableSet.of(taskId))).thenReturn(ImmutableMap.of(taskId, ready));
+        return automatic("task:" + taskId + ":rule:1:" + turnId);
+    }
+
+    @Test
     void aReviewStartsOnlyInAWatchedRepositoryAndSaysWhyItCouldNotStart()
     {
         RuleRun requested = RuleRun.suggested("rule-1", "pr:21:requested:0", "acme/warehouse#21", "Fix the importer", AT);
@@ -535,8 +618,8 @@ class TestRuleWork
 
     private RuleWork work(ExecutorService executor)
     {
-        return new RuleWork(reviewer, reviews, reads, pullRequests, workspaces, starter, mock(AgentTaskStore.class),
-                mock(AgentTurnStore.class), mock(TaskPullRequestOwnership.class), runs, executor, rules, merges, lineOwnership, follows, pullRequestTasks, turnService);
+        return new RuleWork(reviewer, reviews, reads, pullRequests, workspaces, starter, tasks, turns, mock(TaskPullRequestOwnership.class), runs, executor, rules, merges,
+                lineOwnership, follows, pullRequestTasks, turnService, briefs);
     }
 
     private RuleRun automatic(String key)

@@ -1493,10 +1493,11 @@ export type AgentSkillDto = AgentSkillInput & {
   builtIn: boolean;
 };
 
-export type AgentRuleEvent = 'REVIEW_REQUESTED' | 'PULL_REQUEST_UPDATED' | 'ISSUE_ASSIGNED' | 'PULL_REQUEST_BEHIND' | 'PULL_REQUEST_MERGED' | 'PERMISSION_REQUESTED' | 'PULL_REQUEST_READY' | 'CHORE_WAITING';
-export type AgentRuleAction = 'REVIEW' | 'TASK' | 'REBASE' | 'BACKPORT' | 'ALLOW' | 'MERGE' | 'FIX';
+export type AgentRuleEvent = 'REVIEW_REQUESTED' | 'PULL_REQUEST_UPDATED' | 'ISSUE_ASSIGNED' | 'PULL_REQUEST_BEHIND' | 'PULL_REQUEST_MERGED' | 'PERMISSION_REQUESTED' | 'PULL_REQUEST_READY'
+  | 'CHORE_WAITING' | 'TASK_READY';
+export type AgentRuleAction = 'REVIEW' | 'TASK' | 'REBASE' | 'BACKPORT' | 'ALLOW' | 'MERGE' | 'FIX' | 'CHECK';
 export type AgentRuleLevel = 'OFF' | 'WATCH' | 'SUGGEST';
-export type AgentRuleAgreement = 'REVIEWED' | 'STARTED_TASK' | 'UPDATED_BRANCH' | 'OPENED_BACKPORT' | 'ALLOWED' | 'MERGED';
+export type AgentRuleAgreement = 'REVIEWED' | 'STARTED_TASK' | 'UPDATED_BRANCH' | 'OPENED_BACKPORT' | 'ALLOWED' | 'MERGED' | 'ASKED_FOR_CHANGES';
 export type AgentRuleMode = 'OBSERVE' | 'SUGGEST' | 'AUTO';
 
 /** What a rule file says, as the backend reads it. */

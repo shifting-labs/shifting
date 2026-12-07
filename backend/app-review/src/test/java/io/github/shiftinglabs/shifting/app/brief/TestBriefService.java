@@ -215,6 +215,33 @@ class TestBriefService
     }
 
     @Test
+    void checksATasksWorkNowAndSaysWhichRulesItBreaks()
+    {
+        ReviewCodeService.Changes changes = new ReviewCodeService.Changes("retry-uploads", WORKING_HEAD, HEAD, "main", ReviewCodeService.ChangeScope.ALL, Optional.empty(),
+                Optional.empty(), ImmutableList.of(), ImmutableList.of(new DiffFile("src/upload/Backoff.java", "added", 12, 0, "+wait();")), ImmutableList.of(), ImmutableList.of(),
+                ImmutableList.of("src/upload/Backoff.java"), true);
+        when(tasks.task("ws1", TASK_ID)).thenReturn(TASK);
+        when(tasks.read("ws1", TASK, true)).thenReturn(new BriefTasks.Work(TASK, "owner/repo", false, ImmutableList.of(), Optional.of(changes), ImmutableList.of()));
+        String table = PAGE.replace("</main>", "<table class=\"rules\"><tr class=\"is-pass\"><td>No copied code</td><td>none found</td></tr>"
+                + "<tr class=\"is-fail\"><td>New behavior and bug fixes come with tests</td><td><code>Backoff.java</code> has no test &amp; no case</td></tr></table></main>");
+        when(textOnly.answer(any(AgentModelSetting.class), anyString(), eq(BriefService.INSTRUCTIONS), anyString(), any(), eq(TASK_KEY))).thenReturn(table);
+
+        // With the built-in rules off and none of the user's own, the page states no verdict, so there is nothing to check by.
+        assertThat(briefs.check("ws1", TASK_ID)).isEmpty();
+
+        rules.save("ws1", new BriefRules.Rules("No copied code", "", ImmutableList.of()));
+        assertThat(briefs.check("ws1", TASK_ID)).contains(new BriefService.Check(ArtifactBrief.Verdict.NOT_GOOD,
+                ImmutableList.of("New behavior and bug fixes come with tests: Backoff.java has no test & no case")));
+        ArtifactBrief ofTask = new ArtifactBrief(Optional.of(TASK_ID), Optional.empty(), OptionalInt.empty(), Optional.of(ArtifactBrief.Verdict.NOT_GOOD));
+        verify(artifacts).saveBrief("ws1", "Uploads retry three times", table, WORKING_HEAD, ofTask);
+        assertThat(briefs.view("ws1", ofTask).writingSince()).isEmpty();
+
+        // A page that marks no row says why it is not good in its aside instead.
+        when(textOnly.answer(any(AgentModelSetting.class), anyString(), eq(BriefService.INSTRUCTIONS), anyString(), any(), eq(TASK_KEY))).thenReturn(PAGE);
+        assertThat(briefs.check("ws1", TASK_ID)).contains(new BriefService.Check(ArtifactBrief.Verdict.NOT_GOOD, ImmutableList.of("Not good. It copies the retry loop.")));
+    }
+
+    @Test
     void writesATasksBriefFromItsWorkingCopyAndSaysWhyOneWhoseWorkingCopyIsGoneHasNone()
     {
         ArtifactBrief ofTask = new ArtifactBrief(Optional.of(TASK_ID), Optional.empty(), OptionalInt.empty(), Optional.empty());

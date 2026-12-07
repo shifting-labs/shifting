@@ -73,6 +73,7 @@ const BUILT_INS = [
   shipped('builtin-assigned-issues', 'Start on assigned issues', 'ISSUE_ASSIGNED', 'TASK', 'STARTED_TASK'),
   shipped('builtin-merge-when-ready', 'Merge when ready', 'PULL_REQUEST_READY', 'MERGE', 'MERGED'),
   shipped('builtin-hand-off-chores', 'Hand off chores', 'CHORE_WAITING', 'FIX', 'UPDATED_BRANCH'),
+  shipped('builtin-check-tasks', 'Check finished tasks', 'TASK_READY', 'CHECK', 'ASKED_FOR_CHANGES'),
 ];
 
 const PERMISSIONS: AssistantPermissionsDto = {
@@ -365,18 +366,19 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
 
   await check('lists the built-in rules first, each with a drop-down that turns it off and on again', async view => {
     const rows = view.builtIns();
-    assert(rows.length === 9 && rows[0].startsWith('Today’s picksBuilt inEach morning') && rows[1].startsWith('Read what people askBuilt in')
+    assert(rows.length === 10 && rows[0].startsWith('Today’s picksBuilt inEach morning') && rows[1].startsWith('Read what people askBuilt in')
       && rows[2].startsWith('Decide for meBuilt in') && rows[3].startsWith('Pushes') && rows[4].startsWith('Quiet finishesBuilt in')
       && rows[5].includes('Prepare reviewsBuilt inA review is requested from you · prepares a review, drafts only')
       && rows[7].includes('Merge when readyBuilt inYour pull request is approved and checks pass · merges it')
       && rows[8].includes('Hand off choresBuilt inYour pull request has failing checks or a conflict · hands the fix to its task')
-      && ['Prepare reviews', 'Start on assigned issues', 'Merge when ready', 'Hand off chores'].every(name => view.level(`${name} level`) === 'Watch'),
+      && rows[9].includes('Check finished tasksBuilt inA task says its work is ready · sends back what breaks your rules')
+      && ['Prepare reviews', 'Start on assigned issues', 'Merge when ready', 'Hand off chores', 'Check finished tasks'].every(name => view.level(`${name} level`) === 'Watch'),
     `The Assistant's own rules come first, then the rule files: ${rows.join(' | ')}`);
     assert(view.rows().length === 0, `Your own sections list none of them: ${view.rows().join(' | ')}`);
     // Each offers only the levels it can reach: an issue's task never acts, and a merge or a hand-off has nothing to prepare.
     const names = async (label: string) => (await view.options(label)).map(([name]) => name).join('|');
     assert(await names('Start on assigned issues level') === 'Off|Watch|Suggest' && await names('Merge when ready level') === 'Off|Watch|Act'
-      && await names('Hand off chores level') === 'Off|Watch|Act', 'Each rule offers the levels it can reach');
+      && await names('Hand off chores level') === 'Off|Watch|Act' && await names('Check finished tasks level') === 'Off|Watch|Act', 'Each rule offers the levels it can reach');
     await view.pick('Run Quiet finishes', 'Off');
     assert(backend.saved.at(-1)?.quietFinishes === false && backend.saved.at(-1)?.decideForMe === true && view.level('Run Quiet finishes') === 'Off',
       'Turning Quiet finishes off saves only that setting');
@@ -390,6 +392,11 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     const scope = view.dialog()?.querySelector('[aria-label="Authorization scope"]')?.textContent ?? '';
     assert(scope.includes('Authorizes: Sends the fix to your pull request’s task') && scope.includes('The task still asks before it pushes'),
       `Activating the chore hand-off says what it sends and that pushes still ask: ${scope}`);
+    await view.click('Cancel');
+    await view.pick('Check finished tasks level', 'Act');
+    const checks = view.dialog()?.querySelector('[aria-label="Authorization scope"]')?.textContent ?? '';
+    assert(checks.includes('Authorizes: Checks the task’s work against your rules and sends back what fails') && checks.includes('twice at most for each task')
+      && checks.includes('Fix instructions'), `Activating the task check says what it sends back, how often, and that pushes still ask: ${checks}`);
     await view.click('Cancel');
   }, BUILT_INS);
 

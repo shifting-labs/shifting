@@ -31,6 +31,12 @@ describe('Add a rule', () => {
     expect(ruleText({ ...FORM, event: 'PULL_REQUEST_UPDATED', paths: 'src/storage/**, docs/**' })).toContain('paths: [src/storage/**, docs/**]');
   });
 
+  it('writes a check of a task called ready, with the instructions the task is sent back with', () => {
+    expect(ruleText({ ...FORM, event: 'TASK_READY', job: 'CHECK', paths: 'src/**' })).toBe(['---', 'name: Check it against your rules when a task says its work is ready',
+      'when: task-ready', 'does: check', 'agrees-when: asked-for-changes', '---',
+      'Fix what makes each rule fail, then finish. If a rule does not fit this work, say why instead of changing it.'].join('\n'));
+  });
+
   it('reads a list one rule a line, without blanks or repeats', () => {
     expect(ruleLines(' All CI checks pass \n\nAll CI checks pass\nUnder 500 changed lines')).toEqual(['All CI checks pass', 'Under 500 changed lines']);
   });

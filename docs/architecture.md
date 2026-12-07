@@ -946,7 +946,8 @@ read again only after a conversation or workspace changes.
 A brief tells one piece of work to someone who has not followed it: what it
 wants, where it stands, and whether it is good by the user's own rules. The
 work is a pull request, or a development task's changes before they have one.
-Only a click in the Summary of the pull request or of the task writes one. A
+Only a click in the Summary of the pull request or of the task writes one, or
+an activated rule that checks a task's work. A
 pull request's facts are the pull request as stored: the description, the
 timeline with its comments, review threads and reviews, the checks, the stored
 patches within a bound, and the open findings of the user's private agent
@@ -1488,6 +1489,18 @@ it rechecks the chore and sends Fix's words to the pull request's development
 task under the rule's key; the task's push still goes through its approval or
 Decide for me. The run names that task without claiming its results, which
 also come from the user's own turns.
+
+Check finished tasks reads the user's open development tasks whose latest
+result says their agent called the work ready, once for each such turn.
+Watching, a run agrees when the user's own words reach the task afterwards;
+a rule's, an automation's or Decide for me's do not count. It too moves only
+by the user's Activate click. Activated, it rechecks that the task is open,
+idle and still at that turn, writes the task's brief by the user's pull
+request rules in the rule's own thread, and, when the brief says Not good,
+sends the rules it breaks, each with its evidence, to the task under the
+rule's key. One rule sends a task back twice at most, so a rule the work
+cannot meet does not loop; work the brief calls Good, or with no rule on, is
+left as it is.
 
 An automatic private review records its start before invoking the review service.
 An interrupted start becomes an uncertain result rather than replaying silently.

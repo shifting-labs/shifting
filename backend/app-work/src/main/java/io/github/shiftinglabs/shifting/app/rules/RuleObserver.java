@@ -15,9 +15,17 @@ package io.github.shiftinglabs.shifting.app.rules;
 
 import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.agent.core.AgentTask;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
+import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
+import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
+import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfile;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfiles;
+import io.github.shiftinglabs.shifting.app.agent.runtime.ReviewFixTurns;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.memory.GrowthNotes;
 import io.github.shiftinglabs.shifting.app.merge.AutoMergeService;
@@ -126,6 +134,8 @@ public class RuleObserver
     private final WorkspaceHostingService hosting;
     private final GrowthNotes growthNotes;
     private final AreaProfiles areas;
+    private final AgentTaskStore tasks;
+    private final AgentTurnStore turns;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("rule-observer-", 0).factory());
     private final AtomicBoolean checking = new AtomicBoolean();
     private final Set<String> misses = ConcurrentHashMap.newKeySet();
@@ -136,7 +146,7 @@ public class RuleObserver
     public RuleObserver(AgentRuleService rules, RuleRunStore runs, RuleWork work, PullRequestStore pullRequests, PrDiffStore diffs, WorkspaceStore workspaces,
             RepositoryIssueStore issues, IssueDevelopmentStore issueTasks, JiraService jira, JiraIssueTaskStore jiraTasks, BackportChainStore backports,
             CredentialService credentials, Clock clock, PrDetailStore details, PullRequestService reads, RuleLineOwnership lineOwnership, WorkspaceHostingService hosting,
-            GrowthNotes growthNotes, AreaProfiles areas)
+            GrowthNotes growthNotes, AreaProfiles areas, AgentTaskStore tasks, AgentTurnStore turns)
     {
         this.rules = requireNonNull(rules, "rules is null");
         this.runs = requireNonNull(runs, "runs is null");
@@ -157,11 +167,13 @@ public class RuleObserver
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.growthNotes = requireNonNull(growthNotes, "growthNotes is null");
         this.areas = requireNonNull(areas, "areas is null");
+        this.tasks = requireNonNull(tasks, "tasks is null");
+        this.turns = requireNonNull(turns, "turns is null");
     }
 
     /**
      * Something a rule can start from. The key begins with what it is about, "pr:" and the pull request's row, "issue:" and the issue's id
-     * and host, or "jira:" and the ticket's site and id, so a run's agreement can find it again.
+     * and host, "jira:" and the ticket's site and id, or "task:" and the task's id and turn, so a run's agreement can find it again.
      */
     private record Happened(String key, String subject, String title, Instant at, Optional<String> repository, List<String> labels,
             Optional<String> author, OptionalLong pullRequestId) {}
@@ -353,6 +365,7 @@ public class RuleObserver
                     .flatMap(pr -> RuleWork.chore(pr).filter(chore -> viewer(pr).filter(login -> pr.mine(Optional.of(login))).isPresent()).stream()
                             .map(chore -> pullRequest(pr, "chore:" + (chore == AgendaItem.Action.RERUN ? "failing" : "conflict") + ":"
                                     + Optional.ofNullable(pr.headPushedAt()).map(Instant::getEpochSecond).orElse(0L), now))));
+            case TASK_READY -> readyTasks();
             // Provider approvals enter through the same rule registry at their request boundary, rather than polling here.
             case PERMISSION_REQUESTED -> ImmutableList.of();
         };
@@ -400,6 +413,20 @@ public class RuleObserver
         return jira.attention().stream().filter(ticket -> ticket.task().isEmpty())
                 .map(ticket -> new Happened("jira:" + ticket.cloudId() + ":" + ticket.id(), ticket.key(), ticket.title(), now, Optional.empty(),
                         ticket.labels(), Optional.empty(), OptionalLong.empty()));
+    }
+
+    /** The user's development tasks whose latest result says their agent called the work ready, once for each turn that did. */
+    private List<Happened> readyTasks()
+    {
+        List<AgentTask> open = tasks.listLive().stream().filter(task -> task.interactive() && task.archivedAt().isEmpty() && task.workspaceId().isPresent())
+                .collect(toImmutableList());
+        Map<TaskId, AgentTurn> results = open.isEmpty() ? ImmutableMap.of() : turns.findLatestDevelopmentResults(open.stream().map(AgentTask::id).collect(toImmutableSet()));
+        return open.stream().flatMap(task -> Optional.ofNullable(results.get(task.id()))
+                        .filter(turn -> turn.endedAt().isPresent() && turn.developmentResult().filter(DevelopmentResultReport::readyForDelivery).isPresent())
+                        .map(turn -> new Happened("task:" + task.id() + ":" + turn.id(), task.repository().toString(), task.title(), turn.endedAt().orElseThrow(),
+                                Optional.of(task.repository().toString()), ImmutableList.of(), Optional.empty(), OptionalLong.empty()))
+                        .stream())
+                .collect(toImmutableList());
     }
 
     private static boolean startsWork(RuleDefinition rule)
@@ -531,6 +558,10 @@ public class RuleObserver
                     : issueTasks.findTask(key[2], Long.parseLong(key[1])).isPresent();
             case MERGED -> pullRequest(key).filter(pr -> after(pr.mergedAt(), run)).isPresent();
             case ALLOWED -> false;
+            // The user's own words to the task after its agent called the work ready; a rule's, an automation's or Decide for me's are not.
+            case ASKED_FOR_CHANGES -> turns.list(TaskId.valueOf(key[1])).stream().anyMatch(turn -> turn.createdAt().isAfter(run.occurredAt())
+                    && turn.developmentOrigin().isEmpty() && !ReviewFixTurns.isFixTurn(turn) && !turn.idempotencyKey().startsWith("rule:")
+                    && !turn.idempotencyKey().startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX));
         };
     }
 

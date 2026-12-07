@@ -104,6 +104,30 @@ class TestRuleText
     }
 
     @Test
+    void aTaskReadyRuleChecksTheWorkAndAgreesWhenYouAskForChanges()
+    {
+        String check = """
+                ---
+                name: Check finished tasks
+                when: task-ready
+                does: check
+                agrees-when: asked-for-changes
+                within: 2d
+                ---
+                Fix what makes each rule fail, then finish.
+                """;
+        RuleDefinition rule = RuleText.parse(check);
+        assertThat(rule.event()).isEqualTo(RuleDefinition.Event.TASK_READY);
+        assertThat(rule.action()).isEqualTo(RuleDefinition.Action.CHECK);
+        assertThat(rule.agreement()).isEqualTo(RuleDefinition.Agreement.ASKED_FOR_CHANGES);
+        assertThat(rule.withinDays()).isEqualTo(2);
+        // Like a chore's hand-off, it watches until the user activates it, with no Suggest between.
+        assertThat(rule.suggests()).isFalse();
+        assertRefused(check.replace("does: check", "does: review"), "A \"task-ready\" rule can do check, not review");
+        assertRefused(check.replace("within: 2d", "within: 2d\npaths: [src/**]"), "\"paths\" only fits pull request events, not \"task-ready\"");
+    }
+
+    @Test
     void refusesWhatItCannotRunWithASentenceThatSaysWhatToChange()
     {
         assertRefused("name: No dashes", "starts with a line of three dashes");

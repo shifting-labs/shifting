@@ -16,6 +16,14 @@ package io.github.shiftinglabs.shifting.app.rules;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.agent.core.AgentTask;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
+import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
+import io.github.shiftinglabs.shifting.agent.core.TurnId;
+import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
+import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
+import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfile;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfiles;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
@@ -63,7 +71,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import static io.github.shiftinglabs.shifting.core.domain.RuleRun.Verdict.AGREED;
 import static io.github.shiftinglabs.shifting.core.domain.RuleRun.Verdict.DISAGREED;
@@ -103,8 +113,11 @@ class TestRuleObserver
     private final PrDetailStore details = mock(PrDetailStore.class);
     private final GrowthNotes growthNotes = mock(GrowthNotes.class);
     private final AreaProfiles areas = mock(AreaProfiles.class);
+    private final AgentTaskStore tasks = mock(AgentTaskStore.class);
+    private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final RuleObserver observer = new RuleObserver(rules, runs, work, pullRequests, diffs, workspaces, issues, issueTasks, jira, mock(JiraIssueTaskStore.class),
-            mock(BackportChainStore.class), credentials, clock, details, mock(PullRequestService.class), mock(RuleLineOwnership.class), hosting, growthNotes, areas);
+            mock(BackportChainStore.class), credentials, clock, details, mock(PullRequestService.class), mock(RuleLineOwnership.class), hosting, growthNotes, areas, tasks,
+            turns);
 
     @BeforeEach
     void setUp()
@@ -536,6 +549,96 @@ class TestRuleObserver
         }
         rules.moveUp(id);
         return id;
+    }
+
+    @Test
+    void aTaskWhoseAgentCalledItsWorkReadyCountsOncePerTurnAndAgreesWhenYouAskForChanges()
+    {
+        String id = rule("""
+                when: task-ready
+                does: check
+                agrees-when: asked-for-changes
+                """);
+        AgentTask yours = task(true);
+        AgentTask review = task(false);
+        AgentTask held = task(true);
+        when(tasks.listLive()).thenReturn(ImmutableList.of(yours, review, held));
+        AgentTurn ready = turn("composer:1", SAVED.plusSeconds(10), Optional.of(new DevelopmentResultReport(true, Optional.of("Done, with tests."))));
+        AgentTurn reviewed = turn("review:1", SAVED.plusSeconds(10), Optional.of(new DevelopmentResultReport(true, Optional.empty())));
+        AgentTurn asking = turn("composer:2", SAVED.plusSeconds(10), Optional.of(new DevelopmentResultReport(false, Optional.of("Which store should it use?"))));
+        // Built before stubbing: reading a mock's id inside thenReturn would interrupt the stub.
+        Map<TaskId, AgentTurn> results = ImmutableMap.of(yours.id(), ready, review.id(), reviewed, held.id(), asking);
+        when(turns.findLatestDevelopmentResults(any())).thenReturn(results);
+        tick(Duration.ofMinutes(1));
+        tick(Duration.ofMinutes(1));
+        // Only your own development task whose agent called the work ready, once for that turn.
+        assertThat(rules.record(id)).singleElement().satisfies(run -> {
+            assertThat(run.key()).isEqualTo("task:" + yours.id() + ":" + ready.id());
+            assertThat(run.subject()).isEqualTo("acme/warehouse");
+            assertThat(run.title()).isEqualTo("Retry uploads");
+        });
+
+        // A rule's own message to the task is not yours; your own words after the ready work agree.
+        AgentTurn sentByRule = turn("rule:other:task", clock.instant().plusSeconds(1), Optional.empty());
+        when(turns.list(yours.id())).thenReturn(ImmutableList.of(ready, sentByRule));
+        tick(Duration.ofMinutes(1));
+        assertThat(rules.record(id)).singleElement().extracting(RuleRun::verdict).isEqualTo(PENDING);
+        AgentTurn asked = turn("composer:3", clock.instant().plusSeconds(1), Optional.empty());
+        when(turns.list(yours.id())).thenReturn(ImmutableList.of(ready, sentByRule, asked));
+        tick(Duration.ofMinutes(1));
+        assertThat(rules.record(id)).singleElement().extracting(RuleRun::verdict).isEqualTo(AGREED);
+        verify(work, never()).start(any(), any());
+    }
+
+    @Test
+    void anActivatedTaskCheckStartsOnceForEachReadyTurn()
+    {
+        String id = rule("""
+                when: task-ready
+                does: check
+                agrees-when: asked-for-changes
+                """);
+        rules.activate(id, rules.list().getFirst().version());
+        when(work.starting(any())).thenReturn(true);
+        AgentTask yours = task(true);
+        when(tasks.listLive()).thenReturn(ImmutableList.of(yours));
+        AgentTurn ready = turn("composer:1", clock.instant().plusSeconds(10), Optional.of(new DevelopmentResultReport(true, Optional.empty())));
+        Map<TaskId, AgentTurn> results = ImmutableMap.of(yours.id(), ready);
+        when(turns.findLatestDevelopmentResults(any())).thenReturn(results);
+        tick(Duration.ofMinutes(1));
+        tick(Duration.ofMinutes(1));
+
+        // An activated rule's key carries its version before the turn, which the check reads back.
+        assertThat(rules.record(id)).singleElement().satisfies(run -> {
+            assertThat(run.authorization()).isPresent();
+            assertThat(run.key()).isEqualTo("task:" + yours.id() + ":rule:" + rules.list().getFirst().version() + ":" + ready.id());
+        });
+        verify(work, times(1)).start(any(), any());
+    }
+
+    /** A live task in the watched repository: your own development task, or one Shifting runs for itself, such as a review. */
+    private static AgentTask task(boolean interactive)
+    {
+        AgentTask task = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(task.id()).thenReturn(new TaskId(UUID.randomUUID()));
+        when(task.interactive()).thenReturn(interactive);
+        when(task.archivedAt()).thenReturn(Optional.empty());
+        when(task.workspaceId()).thenReturn(Optional.of(WAREHOUSE.id()));
+        when(task.repository()).thenReturn(new RepositoryIdentity("acme", "warehouse"));
+        when(task.title()).thenReturn("Retry uploads");
+        return task;
+    }
+
+    private static AgentTurn turn(String key, Instant at, Optional<DevelopmentResultReport> result)
+    {
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turn.id()).thenReturn(new TurnId(UUID.randomUUID()));
+        when(turn.idempotencyKey()).thenReturn(key);
+        when(turn.createdAt()).thenReturn(at.minusSeconds(5));
+        when(turn.endedAt()).thenReturn(Optional.of(at));
+        when(turn.developmentOrigin()).thenReturn(Optional.empty());
+        when(turn.developmentResult()).thenReturn(result);
+        return turn;
     }
 
     private String rule(String header)

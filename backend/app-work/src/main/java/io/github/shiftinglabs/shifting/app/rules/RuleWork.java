@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.rules;
 
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
@@ -23,6 +24,8 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agenda.QueueFixes;
 import io.github.shiftinglabs.shifting.app.agent.PullRequestTaskService;
+import io.github.shiftinglabs.shifting.app.agent.runtime.TaskInput;
+import io.github.shiftinglabs.shifting.app.brief.BriefService;
 import io.github.shiftinglabs.shifting.app.merge.AutoMergeService;
 import io.github.shiftinglabs.shifting.app.review.AgentReviewService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
@@ -33,6 +36,7 @@ import io.github.shiftinglabs.shifting.app.service.rules.RuleDefinition;
 import io.github.shiftinglabs.shifting.app.utils.ContextText;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.domain.AgendaItem;
+import io.github.shiftinglabs.shifting.core.domain.ArtifactBrief;
 import io.github.shiftinglabs.shifting.core.domain.AssistantFollow;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
@@ -82,11 +86,13 @@ import static io.github.shiftinglabs.shifting.core.domain.RuleRun.Verdict.DISAGR
 import static io.github.shiftinglabs.shifting.core.domain.RuleRun.Verdict.EDITED;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.joining;
 
 /**
  * Starts suggested work and explicitly authorized actions through their existing services. Reviews draft findings, tasks commit locally,
- * activated merge rules carry the user's reviewed scope to the merge boundary, and activated fix rules send a chore to the pull request's
- * task as the queue's Fix does. Suggestion verdicts remain separate from action receipts.
+ * activated merge rules carry the user's reviewed scope to the merge boundary, activated fix rules send a chore to the pull request's
+ * task as the queue's Fix does, and activated check rules send a task back with the user's rules its work breaks. Suggestion verdicts
+ * remain separate from action receipts.
  */
 @Component
 public class RuleWork
@@ -96,6 +102,10 @@ public class RuleWork
     static final String TASK = "task:";
     // The pull request's own task, which also carries the user's turns, so its results are not the rule's to claim.
     static final String FIX = "fix:";
+    // The task a check sent back, whose next turns are its own and the user's.
+    static final String CHECK = "check:";
+    // Times one rule sends a task back before what still fails is left to the user, so a rule the work cannot meet does not loop.
+    static final int CHECK_ROUNDS = 2;
 
     private final AgentReviewService reviewer;
     private final AgentReviewStore reviews;
@@ -114,13 +124,14 @@ public class RuleWork
     private final AssistantFollowStore follows;
     private final PullRequestTaskService pullRequestTasks;
     private final AgentTurnService turnService;
+    private final BriefService briefs;
     // Prevents duplicate dispatch in this process; the durable STARTING receipt prevents replay after an uncertain review start.
     private final Set<String> starting = ConcurrentHashMap.newKeySet();
 
     public RuleWork(AgentReviewService reviewer, AgentReviewStore reviews, PullRequestService reads, PullRequestStore pullRequests, WorkspaceStore workspaces,
             ItemTaskStarter starter, AgentTaskStore tasks, AgentTurnStore turns, TaskPullRequestOwnership ownership, RuleRunStore runs,
             @Qualifier(IO_EXECUTOR) ExecutorService executor, AgentRuleService rules, AutoMergeService merges, RuleLineOwnership lineOwnership, AssistantFollowStore follows,
-            PullRequestTaskService pullRequestTasks, AgentTurnService turnService)
+            PullRequestTaskService pullRequestTasks, AgentTurnService turnService, BriefService briefs)
     {
         this.reviewer = requireNonNull(reviewer, "reviewer is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
@@ -139,6 +150,7 @@ public class RuleWork
         this.follows = requireNonNull(follows, "follows is null");
         this.pullRequestTasks = requireNonNull(pullRequestTasks, "pullRequestTasks is null");
         this.turnService = requireNonNull(turnService, "turnService is null");
+        this.briefs = requireNonNull(briefs, "briefs is null");
     }
 
     /** Starts the run's work away from the scheduler, since it fetches and checks out; the run then names it, or says why it has none. */
@@ -226,6 +238,7 @@ public class RuleWork
                 case TASK -> task(rule, run);
                 case MERGE -> merge(run, Optional.of(rule.rule()), () -> authorized(run));
                 case FIX -> fix(rule, run);
+                case CHECK -> check(rule, run);
                 case ALLOW, REBASE, BACKPORT -> run.skip("This action does not run from a rule event");
             };
         }
@@ -466,6 +479,44 @@ public class RuleWork
         AgentTask task = QueueFixes.send(pullRequestTasks, turnService, workspace.id(), pr.repo(), pr.number(), words.orElseThrow() + "\n\n" + rule.rule().body(),
                 "rule:" + rule.id() + ":" + run.key());
         return run.started(FIX + task.id()).finished(STARTED);
+    }
+
+    /**
+     * Writes the brief of the work a task's agent called ready, and sends the task back with the rules it breaks. Checked again first,
+     * since the task may be closed or at work again by now, and stopped after {@link #CHECK_ROUNDS} sends for the same task.
+     */
+    private RuleRun check(AgentRuleView rule, RuleRun run)
+    {
+        // A task's run is known by "task:<task id>:", the rule's version when activated, and the turn whose result called the work ready.
+        TaskId taskId = TaskId.valueOf(run.key().split(":", 3)[1]);
+        String turnId = run.key().substring(run.key().lastIndexOf(':') + 1);
+        Optional<AgentTask> open = tasks.find(taskId).filter(task -> task.state() == TaskState.OPEN && task.archivedAt().isEmpty() && task.workspaceId().isPresent());
+        if (open.isEmpty()) {
+            return run.skip("The task is closed");
+        }
+        boolean current = turns.findLatestDevelopmentResults(ImmutableSet.of(taskId)).values().stream().anyMatch(turn -> turn.id().toString().equals(turnId));
+        if (turns.findActive(taskId).isPresent() || !current) {
+            return run.skip("The task moved on");
+        }
+        String task = TASK + taskId + ":";
+        if (runs.findByRule(rule.id()).stream().filter(each -> each.key().startsWith(task) && each.work().isPresent()).count() >= CHECK_ROUNDS) {
+            return run.skip("Sent back twice already; what still fails is yours");
+        }
+        AgentTask found = open.orElseThrow();
+        Optional<BriefService.Check> checked = briefs.check(found.workspaceId().orElseThrow(), taskId.toString());
+        if (checked.isEmpty()) {
+            return run.skip("No rules to check it by");
+        }
+        if (checked.orElseThrow().verdict() == ArtifactBrief.Verdict.GOOD) {
+            return run.skip("Good by your rules");
+        }
+        List<String> failing = checked.orElseThrow().failing();
+        String words = "Shifting checked this work against your rules for a good pull request, and it is not good yet."
+                + (failing.isEmpty() ? "" : failing.stream().map(line -> "\n- " + line).collect(joining("", " These rules fail:", ""))) + "\n\n" + rule.rule().body();
+        String sent = "rule:" + rule.id() + ":" + run.key();
+        TaskInput.accepted(turnService, taskId, sent)
+                .orElseGet(() -> TaskInput.send(turnService, taskId, found.version(), words, sent, found.worktreeMutationClaim().isPresent(), Optional.empty()));
+        return run.started(CHECK + taskId).finished(STARTED);
     }
 
     private RuleRun task(AgentRuleView rule, RuleRun run)

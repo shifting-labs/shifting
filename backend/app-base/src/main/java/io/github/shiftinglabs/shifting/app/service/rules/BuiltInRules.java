@@ -32,6 +32,7 @@ final class BuiltInRules
     static final String ASSIGNED_ISSUES = "builtin-assigned-issues";
     static final String MERGE_WHEN_READY = "builtin-merge-when-ready";
     static final String HAND_OFF_CHORES = "builtin-hand-off-chores";
+    static final String CHECK_TASKS = "builtin-check-tasks";
 
     private static final Map<String, String> TEXTS = ImmutableMap.of(
             PREPARE_REVIEWS, """
@@ -70,6 +71,16 @@ final class BuiltInRules
                     agrees-when: updated-branch
                     ---
                     Change only what the fix needs.
+                    """,
+            CHECK_TASKS, """
+                    ---
+                    name: Check finished tasks
+                    when: task-ready
+                    does: check
+                    agrees-when: asked-for-changes
+                    within: 2d
+                    ---
+                    Fix what makes each rule fail, then finish. If a rule does not fit this work, say why instead of changing it.
                     """);
 
     private BuiltInRules() {}

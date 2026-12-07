@@ -1349,7 +1349,7 @@ are Shifting's: to change one, switch it off and add your own.
 A rule for the Assistant only watches at first: it records what it would have
 done, and whether you then did that work yourself.
 
-Shifting comes with eight of them, listed first under **What the Assistant
+Shifting comes with nine of them, listed first under **What the Assistant
 does**, each marked **Built in**. A drop-down on each row turns it **On** or
 **Off**, or, for a rule file, picks its level:
 
@@ -1369,6 +1369,11 @@ does**, each marked **Built in**. A drop-down on each row turns it **On** or
   you choose **Act** and confirm, it sends the chore to the pull request's task as
   **Fix** does; the task still asks before it pushes, unless Decide for me
   allows pushes.
+- **Check finished tasks** also starts at **Watch**: when a development task's
+  agent says its work is ready, it records whether you then asked the task for
+  changes. Once you choose **Act** and confirm, it writes the task's brief by
+  your pull request rules and sends the rules the work breaks back to the
+  task, twice at most for each task. Work that is Good stays as it is.
 
 Where you're growing, as **Memory → Outcomes** lists, a rule that would prepare
 a review or start a task only watches, whatever its level, and its record says

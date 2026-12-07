@@ -105,7 +105,8 @@ class TestAgentRuleService
     void builtInRulesStartObservingAtTheFirstReadAndCanBePausedButNotEditedOrRemoved()
     {
         List<AgentRuleView> shipped = service(SAVED).list();
-        assertThat(shipped).extracting(view -> view.rule().name()).containsExactly("Prepare reviews", "Start on assigned issues", "Merge when ready", "Hand off chores");
+        assertThat(shipped).extracting(view -> view.rule().name())
+                .containsExactly("Prepare reviews", "Start on assigned issues", "Merge when ready", "Hand off chores", "Check finished tasks");
         assertThat(shipped).allSatisfy(view -> {
             assertThat(view.builtIn()).isTrue();
             assertThat(view.mode()).isEqualTo(AgentRule.Mode.OBSERVE);
@@ -119,7 +120,7 @@ class TestAgentRuleService
                 .satisfies(view -> assertThat(view.paused()).isTrue()).extracting(AgentRuleView::recordSince).isEqualTo(SAVED);
         assertThatThrownBy(() -> later.update(BuiltInRules.PREPARE_REVIEWS, STORAGE_REVIEW)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("text is fixed");
         assertThatThrownBy(() -> later.remove(BuiltInRules.PREPARE_REVIEWS)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not removed");
-        assertThat(later.add(STORAGE_REVIEW)).extracting(AgentRuleView::builtIn).containsExactly(false, true, true, true, true);
+        assertThat(later.add(STORAGE_REVIEW)).extracting(AgentRuleView::builtIn).containsExactly(false, true, true, true, true, true);
     }
 
     @Test
@@ -133,6 +134,22 @@ class TestAgentRuleService
 
         AgentRuleView chores = rules.list().stream().filter(view -> view.id().equals(BuiltInRules.HAND_OFF_CHORES)).findFirst().orElseThrow();
         AgentRuleView active = rules.activate(chores.id(), chores.version()).stream().filter(view -> view.id().equals(chores.id())).findFirst().orElseThrow();
+        assertThat(active.mode()).isEqualTo(AgentRule.Mode.AUTO);
+        assertThat(rules.authorization(active.id(), active.version())).isPresent();
+    }
+
+    @Test
+    void checkingFinishedTasksMovesFromWatchToActOnlyByTheUsersClick()
+    {
+        AgentRuleService rules = service(SAVED);
+        rules.list();
+        // Sending a task back is the job itself, so an agreeing record never moves it up to Suggest.
+        answer(BuiltInRules.CHECK_TASKS, 0, 12, AGREED);
+        assertThat(rules.movable()).isEmpty();
+
+        AgentRuleView check = rules.list().stream().filter(view -> view.id().equals(BuiltInRules.CHECK_TASKS)).findFirst().orElseThrow();
+        assertThat(check.rule().event()).isEqualTo(RuleDefinition.Event.TASK_READY);
+        AgentRuleView active = rules.activate(check.id(), check.version()).stream().filter(view -> view.id().equals(check.id())).findFirst().orElseThrow();
         assertThat(active.mode()).isEqualTo(AgentRule.Mode.AUTO);
         assertThat(rules.authorization(active.id(), active.version())).isPresent();
     }

@@ -34,6 +34,7 @@ const RULE_ACTIONS: Record<AgentRuleAction, string> = {
   ALLOW: 'Allows the matching request once',
   MERGE: 'Merges your approved pull request when checks pass',
   FIX: 'Sends the fix to your pull request’s task',
+  CHECK: 'Checks the task’s work against your rules and sends back what fails',
 };
 
 /** What a built-in rule's row says it does, shorter than the Activate dialog's words. */
@@ -42,6 +43,7 @@ const BUILT_IN_DOES: Partial<Record<AgentRuleAction, string>> = {
   TASK: 'starts a task that commits on this Mac',
   MERGE: 'merges it',
   FIX: 'hands the fix to its task',
+  CHECK: 'sends back what breaks your rules',
 };
 
 /** The built-in rules that are Shifting's own behavior rather than rule files, in the order the page lists them. */
@@ -79,6 +81,7 @@ const RULE_AGREEMENTS: Record<AgentRuleAgreement, string> = {
   OPENED_BACKPORT: 'you open its backport',
   ALLOWED: 'you allow the request',
   MERGED: 'you merge the pull request',
+  ASKED_FOR_CHANGES: 'you ask it for changes',
 };
 
 /** A rule's level as its drop-down offers it, with what each means; the same levels Decide for me uses, so every rule reads alike. */
@@ -90,7 +93,7 @@ const LEVELS: Record<RuleLevel, { label: string; means: string }> = {
   AUTO: { label: 'Act', means: 'Does it on its own; you confirm first' },
 };
 /** The actions a rule can be activated for. */
-const ACTIVATABLE: AgentRuleAction[] = ['REVIEW', 'MERGE', 'ALLOW', 'FIX'];
+const ACTIVATABLE: AgentRuleAction[] = ['REVIEW', 'MERGE', 'ALLOW', 'FIX', 'CHECK'];
 const MOVE_UP_RUNS = 10;
 
 /**
@@ -450,7 +453,8 @@ function ActivateRule({ rule, onActivate, onCancel }: { rule: AgentRuleDto; onAc
       <div>Scope: {filters(rule.rule) || 'All matching repositories'}</div>
       <div>Authorizes: {RULE_ACTIONS[rule.rule.action]}</div>
       {rule.rule.body.trim() !== '' && <div className="setw-rule-instructions">
-        <div className="setw-rule-name">{rule.rule.action === 'REVIEW' ? 'Review instructions' : rule.rule.action === 'FIX' ? 'Fix instructions' : 'Notes (not enforced)'}</div>
+        <div className="setw-rule-name">{rule.rule.action === 'REVIEW' ? 'Review instructions' : rule.rule.action === 'FIX' || rule.rule.action === 'CHECK' ? 'Fix instructions'
+          : 'Notes (not enforced)'}</div>
         {rule.rule.body}
       </div>}
       {rule.rule.action !== 'REVIEW' && <div>Only the event and scope shown here control automatic actions. Conditions written in notes are not enforced.</div>}
@@ -458,6 +462,8 @@ function ActivateRule({ rule, onActivate, onCancel }: { rule: AgentRuleDto; onAc
       {rule.rule.action === 'MERGE' && <div>Rechecks ownership, approval, checks and the current head before merging.</div>}
       {rule.rule.action === 'ALLOW' && <div>Allows only the listed operation and exact hosts for each matching request.</div>}
       {rule.rule.action === 'FIX' && <div>Rechecks the chore before sending it. The task still asks before it pushes, unless Decide for me allows pushes.</div>}
+      {rule.rule.action === 'CHECK' && <div>Writes the task’s brief by your pull request rules and sends back the rules it breaks, twice at most for each task.
+        The task still asks before it pushes, unless Decide for me allows pushes.</div>}
     </div>
     <div className="setw-dialog-hint">Matching actions run without another approval card. Their results include this rule’s name. Set it to Off at any time.</div>
   </Dialog>;
