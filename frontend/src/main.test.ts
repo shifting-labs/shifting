@@ -146,7 +146,11 @@ it('imports login-shell tool directories before constructing Gemini setup', asyn
 
 it('denies browser permissions before opening a remote popout', async () => {
   await startMain();
-  await desktop.handlers.get('inapp:popout')?.({}, 'https://example.com/');
+  const { BrowserTabs } = await import('./browserTabs');
+  const page = vi.spyOn(BrowserTabs.prototype, 'page').mockReturnValue({ url: 'https://example.com/', partition: 'persist:inapp-browser' });
+  await desktop.handlers.get('inapp:popout')?.({}, 'page-id');
+  expect(page).toHaveBeenCalledWith('page-id');
+  expect(desktop.popupLoad).toHaveBeenCalledWith('https://example.com/');
   const check = desktop.popupSession.setPermissionCheckHandler.mock.calls[0][0];
   const request = desktop.popupSession.setPermissionRequestHandler.mock.calls[0][0];
   expect(check(null, 'clipboard-read', 'https://example.com', {})).toBe(false);
