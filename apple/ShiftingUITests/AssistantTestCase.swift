@@ -211,13 +211,15 @@ class AssistantTestCase: XCTestCase {
       talk.waitUntilStill()
       finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     }
-    finger.press(forDuration: 1.2, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
-    // A finger that lifts before the microphone is on, as on a busy machine, is told to hold, and nothing else happens: it holds
-    // again, as a person would, beside that line, which sits over a tall field's middle. A message box that talks gives way to its
-    // panel, so one still there didn't start.
+    // On a busy machine the microphone can take seconds to come on, so the hold stretches as the waits do.
+    let hold = 1.2 * waitScale
+    finger.press(forDuration: hold, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+    // A finger that lifts before the microphone is on is told to hold, and nothing else happens: it holds again, as a person would,
+    // beside that line, which sits over a tall field's middle. A message box that talks gives way to its panel, so one still there
+    // didn't start.
     if ["Home", "Chat", "Task page"].contains(field.name), homeField(app).exists, app.staticTexts["Hold to talk"].exists {
       let beside = homeField(app).coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
-      beside.press(forDuration: 1.2, thenDragTo: beside.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+      beside.press(forDuration: hold, thenDragTo: beside.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
     }
   }
 
