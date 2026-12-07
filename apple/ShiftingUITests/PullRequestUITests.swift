@@ -429,7 +429,9 @@ final class PullRequestUITests: XCTestCase {
     for way in ["close", "role", "page", "app", "stay"] {
       for (voice, sign) in [("late", "Transcribing"), ("ready", "What needs me")] {
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-sample", "--ui-screen", "pr-147", "--ui-voice", voice, "-talkDelay", "<integer>7</integer>"] + XCUIApplication.heldTimers
+        // Its lines stay until the next, as a slow look can outlast one.
+        app.launchArguments = ["--ui-sample", "--ui-screen", "pr-147", "--ui-voice", voice, "-talkDelay", "<integer>7</integer>", "--ui-toasts-stay"]
+          + XCUIApplication.heldTimers
         app.launch()
         let name = "\(way), \(sign)"
         let developer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Developer")).firstMatch

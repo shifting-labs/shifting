@@ -98,9 +98,12 @@ final class AssistantJoinedWordsUITests: AssistantTestCase {
         // Send is named for what it does, once the chat's read says whether a reply runs.
         XCTAssertTrue(waits(20) { app.buttons["sendTyped"].firstMatch.label == (name == "Guiding" ? "Guide this reply" : "Send") }, name)
         holdToTalk(app, field)
-        // Once the dictation is over its field is back, with the line if they didn't fit; the field's letters aren't read meanwhile.
+        // Once the dictation is over its field is back, with the line if they didn't fit, else with them after its letters. A look at
+        // the letters takes seconds on a busy machine, so they're read only once the field is back.
+        let tooLong = app.staticTexts["This dictation is too long. Try a shorter message."]
         _ = waits(15) { fieldWords(app, field).exists }
-        let long = app.staticTexts["This dictation is too long. Try a shorter message."].exists
+        _ = waits(15, every: 1) { tooLong.exists || (fieldWords(app, field).value as? String)?.hasSuffix(" What needs me") == true }
+        let long = tooLong.exists
         app.afterTimers()
         let words = fieldWords(app, field).value as? String ?? ""
         let letters = words.prefix { $0 == "a" }.count

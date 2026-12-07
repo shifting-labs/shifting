@@ -29,8 +29,11 @@ final class AssistantDictationUITests: AssistantTestCase {
         XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), "\(field.name) \(step)")
         XCTAssertFalse(app.buttons["sendTyped"].exists, "\(field.name) \(step)")
         app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", step, "sendTyped")).firstMatch.tapWhenStill()
+        // Its outcome, if any, before the countdown's time is past.
         if step == field.now {
           _ = waits(10) { !sent(app).isEmpty }
+        } else if step == "Edit" {
+          _ = fieldWords(app, field).waitForValue("What needs me", timeout: 5)
         }
         // Past where the countdown would have ended.
         app.afterTimers()
@@ -58,6 +61,8 @@ final class AssistantDictationUITests: AssistantTestCase {
       enterWords(app, field, "Typed words")
       holdToTalk(app, field, slide: CGVector(dx: 0, dy: -260))
       app.afterTimers()
+      // Read once the field is back from the recording's panel.
+      _ = fieldWords(app, field).waitForValue("Typed words", timeout: 5)
       results[field.name] = "\(fieldWords(app, field).value as? String ?? "") · sent [\(sent(app))]"
       app.terminate()
     }

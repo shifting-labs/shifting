@@ -16,7 +16,7 @@ import XCTest
 
 /// How much longer every wait here may take: CI's hosted runners are several times slower than a Mac, and apple.yml sets
 /// `TEST_RUNNER_SHIFTING_WAIT_SCALE`, which reaches these tests as `SHIFTING_WAIT_SCALE`. A wait still ends as soon as it is met.
-private let waitScale = max(1, Double(ProcessInfo.processInfo.environment["SHIFTING_WAIT_SCALE"] ?? "") ?? 1)
+let waitScale = max(1, Double(ProcessInfo.processInfo.environment["SHIFTING_WAIT_SCALE"] ?? "") ?? 1)
 
 /// XCTest's own waits first look a second in, so each costs a second even for an element that is already there. These shadow them
 /// in this module: they look at once, then every 0.2 seconds, up to the same timeout. They are nonisolated as XCTest's are, so

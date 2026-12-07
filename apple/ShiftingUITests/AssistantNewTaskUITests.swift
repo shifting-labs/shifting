@@ -94,7 +94,8 @@ final class AssistantNewTaskUITests: AssistantTestCase {
     var results: [String: String] = [:]
     for place in ["New task", "Home", "Start"] {
       for (voice, sign) in [("late", "Transcribing"), ("ready", "What needs me")] {
-        let app = launch(["--ui-sample", "--ui-voice", voice, "-talkDelay", "<integer>12</integer>"] + XCUIApplication.heldTimers)
+        // Its lines stay until the next, as a slow look can outlast one.
+        let app = launch(["--ui-sample", "--ui-voice", voice, "-talkDelay", "<integer>12</integer>", "--ui-toasts-stay"] + XCUIApplication.heldTimers)
         let name = "\(place), \(sign)"
         XCTAssertTrue(homeField(app).waitForExistence(timeout: 15), name)
         var finger = homeField(app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))

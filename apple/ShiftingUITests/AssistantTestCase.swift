@@ -359,9 +359,10 @@ class AssistantTestCase: XCTestCase {
     app.descendants(matching: .any)["assistantUIFixture"].firstMatch.value as? String ?? ""
   }
 
+  /// Whether `done` comes true within `seconds`, scaled as every wait in Waits.swift; it looks every `interval`.
   @MainActor
   func waits(_ seconds: TimeInterval, every interval: TimeInterval = 0.5, until done: () -> Bool) -> Bool {
-    let end = Date.now.addingTimeInterval(seconds)
+    let end = Date.now.addingTimeInterval(seconds * waitScale)
     while !done() {
       guard Date.now < end else { return false }
       _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: interval)
