@@ -312,8 +312,8 @@ The code is open source under the Apache 2.0 license.
 
 \subsection{Reads}
 
-A read runs as a short, separate session of the task's own agent, in an empty folder with no checkout of the code, under the developer's account.
-In the app it uses the task's model and effort; the replay reads every finish through Claude Code with one pinned model and effort (Section~\ref{sec:replay}).
+A read runs as a short, separate session of a coding agent, in an empty folder with no checkout of the code, under the developer's account.
+In the app it uses the agent, model and effort the finished turn kept, or the task's where the turn kept none; the replay reads every finish through Claude Code with one pinned model and effort (Section~\ref{sec:replay}).
 At most two reads run at once, and a read that has not answered within two minutes fails.
 Its evidence is the task's most recent events that fit in 24,000 characters, in order; a single developer message is cut at 2,500 characters, an agent message at 4,000 and a command line at 500.
 Appendix~\ref{app:prompts} gives the read's instructions.
@@ -419,10 +419,8 @@ An \emph{agent event} is a point where the agent finished a piece of work on a p
 Opening the pull request delivered the work, except for Copilot, which opens its pull request as a draft when it starts work: there, the first timeline event that says its work finished delivered it, and each later one is a further event.
 Comments and force pushes by Devin's and Claude Code's own accounts are further events too, apart from the note Devin posts as it opens a pull request.
 The dataset keeps no time for a commit, so a plain push is no event.
-Codex has no account of its own in the record, and we count no events by Cursor's account, so for these two agents the opening is the only event.
-% OPEN(C), the user's choice: Cursor's bot account force-pushes 19 times and
-% comments 12 times on Cursor's pull requests (besides 433 reviews by Cursor's
-% review bot). Counted as events: Cursor joins Devin and Claude Code above.
+Cursor's account counts for its force pushes only: its comments and reviews on Cursor's pull requests all come from Cursor's code-review bot.
+Codex has no account of its own in the record, so its only event is the opening.
 Events less than ten minutes apart count as one, at the time of the last.
 The developer is the person who started the agent's work: the pull request's author when a person opened it, as for almost all of Codex's, Cursor's and Claude Code's.
 Copilot and Devin open their pull requests under their own accounts; for Copilot the record names the person who started its work, and for Devin it names no one.
@@ -497,9 +495,10 @@ Test items are never used for practice.
 
 The finishes of a set fall into groups by the rule's call: delivered work and questions by their kind, and every other finish, by the replay's first read of it, into flagged, quiet after a read, and quiet without a valid read; set B has no question group.
 From set A we label about 100 finishes.
-From set B we label about 100 agent events, drawn from a random pool of AIDev-pop's pull requests with the same number from each agent; the replay reads every event in the pool whose call depends on the read, and we report which agents the labeled events come from.
+From set B we label about 100 agent events, drawn from a random pool of AIDev-pop's pull requests with the same number from each agent; the replay reads every event in the pool whose call depends on the read.
 Where a set holds more finishes than we label, half of the sample comes from the two quiet groups, where a wrong call would hide a need, and the other half is split equally among the other groups; a group with fewer finishes than its share gives all of them.
 Every estimate weights each item by the inverse of its group's sampling fraction~\cite{horvitz1952generalization}, so that results describe the whole set.
+For each set, we report which agents the labeled items come from.
 Labeling takes each labeler about six to eight hours.
 
 \subsection{Policies Compared}
@@ -543,7 +542,7 @@ To measure the read's variance, the replay reads each labeled finish whose call 
 We report the share on which all three runs make the same call, and the range of precision and recall across runs; the first run's calls, which set the groups, enter the main results.
 For set A, the app kept the live read's full answer for each finish it read; for the finishes whose call depends on the read, we compare the replayed calls with those live calls and report how often they agree.
 This shows how much the replay's limits, such as the unknown mergeability, checks and reviews, change the calls.
-We report the finishes the app read through another agent apart, since there the two calls also used different models.
+We report this comparison overall and for each agent the app read through, since a live read may also have used another agent, model or effort than the replay's.
 We report estimates with their intervals and make no claims of statistical significance~\cite{cumming2014new}.
 
 \subsection{Behavior Check}
@@ -563,8 +562,7 @@ This is a check, not an answer key: a person who acts late may still have needed
 % and what the read adds; RQ3 alerts and needed finishes kept quiet per 100
 % finishes; the three-answer tables; the read's stability over three runs;
 % for set A, replayed against live calls and the finishes the live app left
-% unread; the development set; set B's labeled events by agent; the behavior
-% check.
+% unread; the development set; the labeled items by agent; the behavior check.
 
 % ---------------------------------------------------------------------------
 \section{Discussion and Threats to Validity}
@@ -592,14 +590,13 @@ Set B therefore tests the read on other agents' work, not the app as it runs, an
 
 \paragraph{AIDev's cutoff and agents}
 Set B ends at the start of July 30, 2025, covers five agents as they behaved until then, and comes from public GitHub repositories with more than 100 stars.
-Only Copilot's, Devin's and Claude Code's records show events after the opening, so set B tests the read on these three agents' work.
-% OPEN(C): Cursor joins them if its account's pushes and comments count.
+Events after the opening come almost only from Copilot, Devin and Claude Code: Cursor's records hold 13, on 9 of its 1,541 pull requests, and Codex's none, so set B tests the read mostly on these three agents' work.
 Agents change quickly, and private work may differ.
 
 \paragraph{The read's variance}
 The read is a model judgment and can change between runs and between models.
 The replay pins one model and effort and measures how often three runs agree.
-The app reads a task through the task's own agent, while the replay reads every finish with one model, so for finishes the app read through another agent, the comparison with live calls mixes the change of model with the replay's other limits.
+The app reads each finish with the agent, model and effort of its turn or task, while the replay uses one pinned model and effort for every finish; where the two differ, the comparison with live calls mixes that difference with the replay's other limits.
 
 \paragraph{The labelers' ties to the author}
 The labelers may know the author, and we report each one's tie.
