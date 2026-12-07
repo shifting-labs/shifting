@@ -11,7 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import CryptoKit
 import Foundation
+import Security
 
 /// One connection to the server, as text frames and pings, so tests can stand in for the network.
 public protocol ServerSocket: AnyObject, Sendable {
@@ -20,14 +22,21 @@ public protocol ServerSocket: AnyObject, Sendable {
   func ping(_ completion: @escaping @Sendable ((any Error)?) -> Void)
   /// The code the server closed with, as 4403, once the connection has ended.
   var closeCode: Int? { get }
+  /// With a pin, the SHA-256 of the key the server showed, in hex, whether or not it matched.
+  var serverKey: String? { get }
   func close()
 }
 
-/// `URLSessionWebSocketTask` as a `ServerSocket`.
+/// `URLSessionWebSocketTask` as a `ServerSocket`. With a pin, a server on a private address is accepted on its own certificate
+/// only when its key's hash starts with the pin, before anything is sent.
 public final class WebSocketTaskSocket: ServerSocket, @unchecked Sendable {
   private let task: URLSessionWebSocketTask
+  private let check: KeyCheck?
+  private let session: URLSession
 
-  public init(url: URL, session: URLSession = .shared) {
+  public init(url: URL, pin: String? = nil) {
+    check = pin.map(KeyCheck.init(pin:))
+    session = check.map { URLSession(configuration: .ephemeral, delegate: $0, delegateQueue: nil) } ?? .shared
     task = session.webSocketTask(with: url)
     task.maximumMessageSize = 6 * 1024 * 1024
     task.resume()
@@ -55,7 +64,53 @@ public final class WebSocketTaskSocket: ServerSocket, @unchecked Sendable {
     task.closeCode == .invalid ? nil : task.closeCode.rawValue
   }
 
+  public var serverKey: String? {
+    check?.seen
+  }
+
   public func close() {
     task.cancel(with: .normalClosure, reason: nil)
+    if check != nil {
+      session.finishTasksAndInvalidate()
+    }
+  }
+
+  /// The SHA-256 of a certificate's key as X.509 SubjectPublicKeyInfo, in hex, as the server's setup line counts it.
+  public static func keyHash(of certificate: SecCertificate) -> String? {
+    // ponytail: P-256 keys only, as the launch script makes; parse the certificate's own key info if another kind is needed.
+    guard let key = SecCertificateCopyKey(certificate), let raw = SecKeyCopyExternalRepresentation(key, nil) as Data?,
+          let info = try? P256.Signing.PublicKey(x963Representation: raw).derRepresentation else { return nil }
+    return SHA256.hash(data: info).map { String(format: "%02X", $0) }.joined()
+  }
+}
+
+private final class KeyCheck: NSObject, URLSessionDelegate, @unchecked Sendable {
+  private let pin: String
+  private let lock = NSLock()
+  private var key: String?
+
+  init(pin: String) {
+    self.pin = pin
+  }
+
+  var seen: String? {
+    lock.withLock { key }
+  }
+
+  func urlSession(_: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                  completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void)
+  {
+    guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = challenge.protectionSpace.serverTrust,
+          let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first, let hash = WebSocketTaskSocket.keyHash(of: leaf)
+    else {
+      completionHandler(.cancelAuthenticationChallenge, nil)
+      return
+    }
+    lock.withLock { key = hash }
+    if hash.hasPrefix(pin) {
+      completionHandler(.useCredential, URLCredential(trust: trust))
+    } else {
+      completionHandler(.cancelAuthenticationChallenge, nil)
+    }
   }
 }

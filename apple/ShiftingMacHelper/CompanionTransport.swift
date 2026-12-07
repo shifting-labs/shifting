@@ -61,11 +61,12 @@ actor CompanionTransport {
 
   private let link: LinkServer
   private let onInput: @Sendable () -> Void
-  /// The Remote server path, while iPhone access is on and a server is set; its host is kept in this helper's defaults.
+  /// The Remote server path, while iPhone access is on and a server is set.
   private var server: ServerLink?
+  /// iPhone access is on, so a server that is set runs.
+  private var serving = false
   private var serverPeers: [ServerLink.Peer] = []
   private var serverSealingCreatedAt: Date?
-  private static let serverHostKey = "remoteServerHost"
   /// The checks and memory every direct path to a phone shares.
   private var core = LinkCore()
   private let timing = Logger(subsystem: "io.github.shifting-labs.shifting.companion", category: "Timing")
@@ -159,7 +160,7 @@ actor CompanionTransport {
           response.message = note
           presence(&response, authorized: true)
         }
-      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .configureServer, .serverStatus:
+      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .configureServer, .serverStatus, .serverRetry, .serverDecide:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
@@ -216,10 +217,16 @@ actor CompanionTransport {
         {
           logRead(interest, by: "link")
         }
-      case let .configureServer(host, setupCode, email, name):
-        try await configureServer(host: host, setupCode: setupCode, email: email, name: name)
+      case let .configureServer(host, fingerprint, setupCode, email, name):
+        try await configureServer(host: host, fingerprint: fingerprint, setupCode: setupCode, email: email, name: name)
         response.server = serverStatus()
       case .serverStatus:
+        response.server = serverStatus()
+      case .serverRetry:
+        server?.retryNow()
+        response.server = serverStatus()
+      case let .serverDecide(macID, choice):
+        guard let choice = ServerFrame.Choice(rawValue: choice), server?.decide(macID, choice) == true else { throw HelperError.invalidRequest }
         response.server = serverStatus()
       default:
         throw HelperError.invalidRequest
@@ -307,6 +314,7 @@ actor CompanionTransport {
     if state.enabled {
       await serveServer(state, identity: identity)
     } else {
+      serving = false
       stopServer()
     }
     if authorized {
@@ -426,51 +434,92 @@ actor CompanionTransport {
     serverPeers = Dictionary(grouping: state.grants.filter { $0.status == .active && $0.expiresAt > now }, by: \.phoneID).compactMap { phone, grants in
       grants.first.map { ServerLink.Peer(id: phone, publicKey: $0.phonePublicKey, grants: Set(grants.map(\.grantID)), expiresAt: grants.map(\.expiresAt).max() ?? $0.expiresAt) }
     }
-    guard let host = UserDefaults.standard.string(forKey: Self.serverHostKey), let keys = try? await identities.sealingKeys() else { return }
+    serving = true
+    guard let settings = ServerSettings.saved, let keys = try? await identities.sealingKeys() else { return }
     if let server {
       if keys.first?.createdAt != serverSealingCreatedAt {
         server.update(sealing: keys)
       }
+      serverSealingCreatedAt = keys.first?.createdAt
+      server.trust(serverPeers)
     } else {
-      let started = ServerLink(host: host, identity: identity, isMac: true, sealing: keys, onInput: onInput)
-      started.start()
-      server = started
+      startServer(settings, identity: identity, keys: keys)
     }
-    serverSealingCreatedAt = keys.first?.createdAt
-    server?.trust(serverPeers)
   }
 
-  /// A new server, joined by setting up as its admin or by asking, or none: the old connection closes either way.
-  private func configureServer(host: String?, setupCode: String?, email: String?, name: String?) async throws {
-    stopServer()
+  /// A new server, joined by setting up as its admin or by asking, or none: this Mac leaves the old one first. While iPhone
+  /// access is off, the new one waits for it.
+  private func configureServer(host: String?, fingerprint: String?, setupCode: String?, email: String?, name: String?) async throws {
     guard let host, let email, let name else {
-      UserDefaults.standard.removeObject(forKey: Self.serverHostKey)
+      server?.leave()
+      server = nil
+      ServerSettings.saved = nil
       return
     }
-    UserDefaults.standard.set(host, forKey: Self.serverHostKey)
-    let identity = try await identities.loadOrCreate()
-    let keys = try await identities.sealingKeys()
-    let join: ServerLink.Join = setupCode.map { .setup(code: $0, email: email, name: name) } ?? .ask(email: email, name: name, again: true)
-    let started = ServerLink(host: host, identity: identity, isMac: true, sealing: keys, join: join, onInput: onInput)
+    stopServer()
+    let settings = ServerSettings(host: host, pin: fingerprint?.replacingOccurrences(of: "-", with: ""), email: email, name: name,
+                                  join: setupCode.map { .setup(code: $0, email: email, name: name) } ?? .ask(email: email, name: name, again: true))
+    ServerSettings.saved = settings
+    if serving {
+      try await startServer(settings, identity: identities.loadOrCreate(), keys: identities.sealingKeys())
+    }
+  }
+
+  private func startServer(_ settings: ServerSettings, identity: DeviceIdentity, keys: [SealingKeyPair]) {
+    let started = ServerLink(host: settings.host, identity: identity, isMac: true, sealing: keys, join: settings.join, pin: settings.pin,
+                             onInput: onInput, onState: { [weak self] _ in Task { await self?.serverChanged() } })
     started.trust(serverPeers)
     started.start()
     server = started
     serverSealingCreatedAt = keys.first?.createdAt
   }
 
+  /// Keeps the join and the pinned key as they stand, so a restart goes on from there.
+  private func serverChanged() {
+    guard let server, var settings = ServerSettings.saved, settings.host == server.host else { return }
+    let before = settings
+    settings.join = server.currentJoin
+    settings.pin = server.currentPin
+    if settings != before {
+      ServerSettings.saved = settings
+    }
+  }
+
+  /// Stops the server path; what it's set to stays, so it starts again with iPhone access.
   private func stopServer() {
     server?.stop()
     server = nil
   }
 
   private func serverStatus() -> HelperServerStatus? {
-    guard let host = UserDefaults.standard.string(forKey: Self.serverHostKey) else { return nil }
-    return switch server?.currentState ?? .stopped {
-    case .stopped: HelperServerStatus(host: host, state: "stopped")
-    case .connecting: HelperServerStatus(host: host, state: "connecting")
-    case .connected: HelperServerStatus(host: host, state: "connected")
-    case let .refused(code): HelperServerStatus(host: host, state: "refused", code: code)
+    guard let settings = ServerSettings.saved else { return nil }
+    let fingerprint = settings.pin.map { "\($0.prefix(4))-\($0.dropFirst(4).prefix(4))" }
+    let setup = if case .setup = settings.join {
+      true
+    } else {
+      false
     }
+    var status = HelperServerStatus(host: settings.host, fingerprint: fingerprint, email: settings.email, name: settings.name, setup: setup)
+    switch server?.currentState ?? .stopped {
+    case .stopped: break
+    case let .connecting(nextTry):
+      status.state = "connecting"
+      status.nextTryAt = nextTry.map { Int64($0.timeIntervalSince1970 * 1000) }
+    case let .waiting(code, expiresAt):
+      status.state = "waiting"
+      status.requestCode = code
+      status.expiresAt = expiresAt
+    case let .connected(admin):
+      status.state = "connected"
+      status.admin = admin
+      status.roster = admin ? server?.currentRoster : nil
+    case let .answered(answer): status.state = answer.rawValue
+    case .wrongKey: status.state = "wrongKey"
+    case let .refused(code):
+      status.state = "refused"
+      status.closeCode = code
+    }
+    return status
   }
 
   /// About once a minute, from the inbox checks Electron runs every 5 to 20 seconds.
@@ -817,5 +866,22 @@ actor CompanionTransport {
 
   private func date(_ milliseconds: Int64) -> Date {
     Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+  }
+}
+
+/// The Remote server this Mac uses, in the helper's defaults so a restart keeps waiting: its address and the key it pins, who
+/// asks, and the join still under way.
+private struct ServerSettings: Codable, Equatable {
+  var host: String
+  /// The server's key hash in hex: the address's fingerprint at first, the whole hash once the server answered on it.
+  var pin: String?
+  var email: String
+  var name: String
+  /// The setup code or the ask, until the server welcomes this Mac.
+  var join: ServerLink.Join?
+
+  static var saved: ServerSettings? {
+    get { UserDefaults.standard.data(forKey: "remoteServer").flatMap { try? JSONDecoder().decode(ServerSettings.self, from: $0) } }
+    set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "remoteServer") }
   }
 }

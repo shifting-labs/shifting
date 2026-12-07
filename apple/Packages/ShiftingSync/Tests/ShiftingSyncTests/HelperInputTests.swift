@@ -89,28 +89,37 @@ private actor Answers {
   }
 }
 
-/// Electron sets the Remote server with a host as the invite line names it and, once, the code; anything else is refused.
-@Test func serverOperationsTakeAHostAndWhoJoins() throws {
+/// Electron sets the Remote server with an address as the setup line names it, who joins and, for the admin, the code; it
+/// retries and decides with nothing else. Anything more is refused.
+@Test func serverOperationsTakeAnAddressAndWhoJoins() throws {
   func decode(_ json: String) throws -> HelperRequest.Operation {
     try JSONDecoder().decode(HelperRequest.self, from: Data(json.utf8)).operation
   }
-  let id = UUID().uuidString
-  let setup = #"{"host":"shifting.example.com","setupCode":"ABCD-EFGH-JKLM-NPQR","email":"admin@example.com","name":"Studio Mac"}"#
-  guard case let .configureServer(host, setupCode, email, name) = try decode(#"{"id":"\#(id)","operation":"configureServer","payload":\#(setup)}"#)
+  func operation(_ name: String, _ payload: String? = nil) throws -> HelperRequest.Operation {
+    try decode(#"{"id":"\#(UUID())","operation":"\#(name)""# + (payload.map { #","payload":\#($0)}"# } ?? "}"))
+  }
+  let setup = #"{"host":"10.0.4.20","fingerprint":"7F3A-91C2","setupCode":"ABCD-EFGH-JKLM-NPQR","email":"admin@example.com","name":"Studio Mac"}"#
+  guard case let .configureServer(host, fingerprint, setupCode, email, name) = try operation("configureServer", setup) else { throw HelperError.invalidRequest }
+  #expect(host == "10.0.4.20" && fingerprint == "7F3A-91C2" && setupCode == "ABCD-EFGH-JKLM-NPQR" && email == "admin@example.com" && name == "Studio Mac")
+  let mac = UUID()
+  guard case .configureServer("localhost:8443", nil, nil, "jane@example.com", "Jane’s MacBook Pro") =
+    try operation("configureServer", #"{"host":"localhost:8443","email":"jane@example.com","name":"Jane’s MacBook Pro"}"#),
+    case .configureServer(nil, nil, nil, nil, nil) = try operation("configureServer", "{}"),
+    case .serverStatus = try operation("serverStatus"), case .serverRetry = try operation("serverRetry"),
+    case .serverDecide(mac, "remove") = try operation("serverDecide", #"{"macID":"\#(mac)","choice":"remove"}"#)
   else { throw HelperError.invalidRequest }
-  #expect(host == "shifting.example.com" && setupCode == "ABCD-EFGH-JKLM-NPQR" && email == "admin@example.com" && name == "Studio Mac")
-  let ask = #"{"host":"localhost:8443","email":"jane@example.com","name":"Jane’s MacBook Pro"}"#
-  guard case .configureServer("localhost:8443", nil, "jane@example.com", "Jane’s MacBook Pro") = try decode(#"{"id":"\#(id)","operation":"configureServer","payload":\#(ask)}"#),
-        case .configureServer(nil, nil, nil, nil) = try decode(#"{"id":"\#(id)","operation":"configureServer","payload":{}}"#),
-        case .serverStatus = try decode(#"{"id":"\#(id)","operation":"serverStatus"}"#)
-  else { throw HelperError.invalidRequest }
-  #expect(try decode(#"{"id":"\#(id)","operation":"serverStatus"}"#).isLink)
+  #expect(try operation("serverRetry").isLink && operation("serverDecide", #"{"macID":"\#(mac)","choice":"approve"}"#).isLink)
   for payload in [#"{"host":"Shifting.Example.com","email":"a@b","name":"Mac"}"#, #"{"email":"a@b"}"#, #"{"host":"a.example","name":"Mac"}"#,
                   #"{"host":"a.example","email":"a.b","name":"Mac"}"#, #"{"host":"a.example","email":"a@b","name":" "}"#,
                   #"{"host":"a.example","email":"a@b","name":"Mac","setupCode":"ABCD-EFGH-JKLM-NPQ1"}"#,
+                  #"{"host":"a.example","email":"a@b","name":"Mac","fingerprint":"7f3a-91c2"}"#, #"{"fingerprint":"7F3A-91C2"}"#,
                   #"{"host":"a.example","email":"a@b","name":"Mac","more":1}"#]
   {
-    #expect(throws: (any Error).self) { try decode(#"{"id":"\#(id)","operation":"configureServer","payload":\#(payload)}"#) }
+    #expect(throws: (any Error).self) { try operation("configureServer", payload) }
   }
-  #expect(throws: (any Error).self) { try decode(#"{"id":"\#(id)","operation":"serverStatus","payload":{}}"#) }
+  for (name, payload) in [("serverStatus", "{}"), ("serverRetry", "{}"), ("serverDecide", #"{"macID":"\#(mac)","choice":"ban"}"#),
+                          ("serverDecide", #"{"macID":"\#(mac)"}"#), ("serverDecide", #"{"macID":"\#(mac)","choice":"approve","more":1}"#)]
+  {
+    #expect(throws: (any Error).self) { try operation(name, payload) }
+  }
 }

@@ -33,7 +33,7 @@ public enum ServerFrame: Equatable, Sendable {
   /// Mac to server: stop asking, or leave the server.
   case leave
   /// Server to the admin's Mac, on connecting and whenever it changes: the waiting requests and the Macs in.
-  case roster(Roster)
+  case roster(ServerRoster)
   /// Admin's Mac to server: approve or decline a Mac's request, or remove a Mac.
   case decide(macID: UUID, choice: Choice)
   /// Server to device once its hello checks out: the server's run, the sealing-key notes of its own devices, and whether it's the
@@ -96,28 +96,6 @@ public enum ServerFrame: Equatable, Sendable {
     }
   }
 
-  public struct Roster: Codable, Equatable, Sendable {
-    public struct Pending: Codable, Equatable, Sendable {
-      public let macID: UUID
-      public let name: String
-      public let email: String
-      public let code: String
-      public let askedAt: Int64
-      public let expiresAt: Int64
-    }
-
-    public struct Joined: Codable, Equatable, Sendable {
-      public let macID: UUID
-      public let name: String
-      public let email: String
-      public let joinedAt: Int64
-      public let admin: Bool
-    }
-
-    public let requests: [Pending]
-    public let members: [Joined]
-  }
-
   public enum Choice: String, Codable, Sendable {
     case approve, decline, remove
   }
@@ -156,7 +134,7 @@ extension ServerFrame: Codable {
                       again: values.decode(Bool.self, forKey: .again))
     case "request": self = try .request(Request(from: decoder))
     case "leave": self = .leave
-    case "roster": self = try .roster(Roster(from: decoder))
+    case "roster": self = try .roster(ServerRoster(from: decoder))
     case "decide": self = try .decide(macID: values.decode(UUID.self, forKey: .macID), choice: values.decode(Choice.self, forKey: .choice))
     case "welcome":
       self = try .welcome(protocolVersion: values.decode(Int.self, forKey: .protocolVersion), features: values.decode([String].self, forKey: .features),

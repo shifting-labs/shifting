@@ -20,9 +20,25 @@ import ShiftingSync
 /// `LinkInbox`, as the Wi-Fi link's do, until the Mac's turn takes them. All state lives on `queue`.
 public final class ServerLink: @unchecked Sendable {
   public enum State: Equatable, Sendable {
-    case stopped, connecting, connected
+    case stopped
+    /// Opening a connection; after one failed, when the next try starts.
+    case connecting(nextTry: Date?)
+    /// Asked to join: the server's admin hasn't answered the request with this code yet.
+    case waiting(code: String, expiresAt: Int64)
+    case connected(admin: Bool)
+    /// The request was declined, went unanswered for 24 hours, or the admin removed this Mac: final until it asks again.
+    case answered(ServerFrame.Request.State)
+    /// The server's key isn't the one its address names: final.
+    case wrongKey
     /// The server closed with a code that means trying again won't help, as 4403 for a device it doesn't let in.
     case refused(Int)
+
+    var isFinal: Bool {
+      switch self {
+      case .answered, .wrongKey, .refused: true
+      default: false
+      }
+    }
   }
 
   /// A device this one may exchange envelopes with: the other side of an active grant, with its pairing key.
@@ -41,7 +57,7 @@ public final class ServerLink: @unchecked Sendable {
   }
 
   /// How a Mac the server doesn't know yet gets in: the admin's own Mac sets up with the setup line's code; any other Mac asks.
-  public enum Join: Equatable, Sendable {
+  public enum Join: Codable, Equatable, Sendable {
     case setup(code: String, email: String, name: String)
     case ask(email: String, name: String, again: Bool)
   }
@@ -54,11 +70,14 @@ public final class ServerLink: @unchecked Sendable {
   private let identity: DeviceIdentity
   /// A Mac lets its phones in with member notes; a phone only says hello.
   private let isMac: Bool
-  private let socketFor: @Sendable (URL) -> any ServerSocket
+  private let socketFor: @Sendable (URL, String?) -> any ServerSocket
   private let onInput: @Sendable () -> Void
   private let onState: @Sendable (State) -> Void
   private let queue = DispatchQueue(label: "io.github.shifting-labs.shifting.remote.server")
   private var join: Join?
+  /// The server's key hash in hex: the address's fingerprint at first, the whole hash once the server answered on it.
+  private var pin: String?
+  private var roster: ServerRoster?
   private var sealing: [SealingKeyPair]
   private var socket: (any ServerSocket)?
   /// Callbacks from a socket that was replaced are ignored.
@@ -72,8 +91,8 @@ public final class ServerLink: @unchecked Sendable {
   private var membersSentAt: [UUID: Date] = [:]
   private var inbox = LinkInbox()
 
-  public init(host: String, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil,
-              socket: @escaping @Sendable (URL) -> any ServerSocket = { WebSocketTaskSocket(url: $0) },
+  public init(host: String, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil, pin: String? = nil,
+              socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
               onInput: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (State) -> Void = { _ in })
   {
     self.host = host
@@ -81,6 +100,7 @@ public final class ServerLink: @unchecked Sendable {
     self.isMac = isMac
     self.sealing = sealing
     self.join = join
+    self.pin = pin
     socketFor = socket
     self.onInput = onInput
     self.onState = onState
@@ -88,9 +108,7 @@ public final class ServerLink: @unchecked Sendable {
 
   public func start() {
     queue.async { [self] in
-      if case .refused = state {
-        return
-      }
+      guard !state.isFinal else { return }
       connect()
     }
   }
@@ -106,6 +124,52 @@ public final class ServerLink: @unchecked Sendable {
     queue.sync { state }
   }
 
+  /// The join still under way, so a restart goes on with it: nil once welcomed.
+  public var currentJoin: Join? {
+    queue.sync { join }
+  }
+
+  public var currentPin: String? {
+    queue.sync { pin }
+  }
+
+  /// The requests and Macs, on the admin's Mac while it's connected.
+  public var currentRoster: ServerRoster? {
+    queue.sync { roster }
+  }
+
+  /// "Try now": connects at once instead of waiting for the next try.
+  public func retryNow() {
+    queue.async { [self] in
+      guard case .connecting(nextTry: .some) = state else { return }
+      connect()
+    }
+  }
+
+  /// Stops asking, or leaves the server, which then forgets this Mac; then stops.
+  public func leave() {
+    queue.async { [self] in
+      // A joined Mac's socket stays open until `leave` is sent; any other just closes.
+      let leaving = isJoined ? socket : nil
+      if leaving != nil {
+        socket = nil
+      }
+      drop()
+      set(.stopped)
+      guard let leaving, let text = Self.text(.leave) else { return }
+      leaving.send(text) { _ in leaving.close() }
+    }
+  }
+
+  /// The admin's answer to a request, or removing a Mac; false unless this is the admin's Mac and it's connected.
+  public func decide(_ macID: UUID, _ choice: ServerFrame.Choice) -> Bool {
+    queue.sync {
+      guard state == .connected(admin: true) else { return false }
+      write(.decide(macID: macID, choice: choice))
+      return true
+    }
+  }
+
   /// The devices this one may exchange envelopes with now. A Mac's member notes follow: new phones get one, and phones that left
   /// are revoked.
   public func trust(_ current: [Peer]) {
@@ -115,7 +179,7 @@ public final class ServerLink: @unchecked Sendable {
       for id in notes.keys {
         verifyNote(of: id)
       }
-      if state == .connected {
+      if isConnected {
         sendMembers()
       }
     }
@@ -125,7 +189,7 @@ public final class ServerLink: @unchecked Sendable {
   public func update(sealing keys: [SealingKeyPair]) {
     queue.async { [self] in
       sealing = keys
-      if state == .connected {
+      if isConnected {
         sendKey()
       }
     }
@@ -134,7 +198,7 @@ public final class ServerLink: @unchecked Sendable {
   /// Seals one link frame for a peer; false when there is no connection or no sealing key for it yet.
   public func send(_ message: LinkMessage, to peer: UUID) -> Bool {
     queue.sync {
-      guard state == .connected, let key = peerKeys[peer], let payload = try? message.encoded() else { return false }
+      guard isConnected, let key = peerKeys[peer], let payload = try? message.encoded() else { return false }
       let id = UUID()
       guard let sealed = try? Sealing.seal(payload, to: key, info: Self.envelopeInfo(from: identity.id, to: peer, id: id)) else { return false }
       write(.envelope(.init(id: id, from: identity.id, to: peer, expiresAt: Self.milliseconds() + 600_000, wake: .none, sealed: sealed)))
@@ -153,11 +217,12 @@ public final class ServerLink: @unchecked Sendable {
   }
 
   private func connect() {
-    guard socket == nil, let url = URL(string: (Self.isLoopback(host) ? "ws://" : "wss://") + host + "/v1/connect") else { return }
+    // A private address's own TLS is checked against its pin, even on this Mac.
+    guard socket == nil, let url = URL(string: (pin == nil && Self.isLoopback(host) ? "ws://" : "wss://") + host + "/v1/connect") else { return }
     generation += 1
     let current = generation
-    socket = socketFor(url)
-    set(.connecting)
+    socket = socketFor(url, pin)
+    set(.connecting(nextTry: nil))
     receive(current)
   }
 
@@ -172,14 +237,24 @@ public final class ServerLink: @unchecked Sendable {
     guard current == generation, let socket else { return }
     switch result {
     case let .success(text):
+      // The key matched the fingerprint, so the whole hash is pinned from now on.
+      if let pin, let seen = socket.serverKey, seen.count > pin.count, seen.hasPrefix(pin) {
+        self.pin = seen
+      }
       if let frame = try? JSONDecoder().decode(ServerFrame.self, from: Data(text.utf8)) {
         handle(frame)
       }
       receive(current)
     case .failure:
       let code = socket.closeCode
+      let seen = socket.serverKey
       drop()
-      if let code, Self.finalCodes.contains(code) {
+      if case .answered = state {
+        return
+      }
+      if let pin, let seen, !seen.hasPrefix(pin) {
+        set(.wrongKey)
+      } else if let code, Self.finalCodes.contains(code) {
         set(.refused(code))
       } else {
         retry()
@@ -200,10 +275,18 @@ public final class ServerLink: @unchecked Sendable {
         join = .ask(email: email, name: name, again: false)
       case nil: write(.hello(hello))
       }
-    case let .welcome(_, _, _, keys, _):
+    case let .request(request):
+      if request.state != .waiting {
+        set(.answered(request.state))
+      } else if let code = request.code, let expiresAt = request.expiresAt {
+        set(.waiting(code: code, expiresAt: expiresAt))
+      }
+    case let .roster(current):
+      roster = current
+    case let .welcome(_, _, _, keys, admin):
       join = nil
       attempts = 0
-      set(.connected)
+      set(.connected(admin: admin))
       keys.forEach(take(note:))
       membersSentAt.removeAll()
       sendKey()
@@ -283,7 +366,7 @@ public final class ServerLink: @unchecked Sendable {
   }
 
   private func write(_ frame: ServerFrame) {
-    guard let socket, let data = try? JSONEncoder().encode(frame), let text = String(data: data, encoding: .utf8) else { return }
+    guard let socket, let text = Self.text(frame) else { return }
     let current = generation
     socket.send(text) { [weak self] error in
       guard error != nil, let self else { return }
@@ -319,17 +402,33 @@ public final class ServerLink: @unchecked Sendable {
     ping = nil
     socket?.close()
     socket = nil
+    roster = nil
   }
 
   /// Again after 0.5, 1, 2, 4… seconds, at most 30, with jitter.
   private func retry() {
-    set(.connecting)
     let delay = min(30, 0.5 * pow(2, Double(attempts))) * Double.random(in: 0.8 ... 1.2)
+    set(.connecting(nextTry: .now + delay))
     attempts += 1
     let current = generation
     queue.asyncAfter(deadline: .now() + delay) { [weak self] in
-      guard let self, current == generation, state == .connecting else { return }
+      guard let self, current == generation, case .connecting = state else { return }
       connect()
+    }
+  }
+
+  private var isConnected: Bool {
+    if case .connected = state {
+      return true
+    }
+    return false
+  }
+
+  /// Waiting for the admin, or in: the server keeps this Mac until it leaves.
+  private var isJoined: Bool {
+    switch state {
+    case .waiting, .connected: true
+    default: false
     }
   }
 
@@ -337,6 +436,10 @@ public final class ServerLink: @unchecked Sendable {
     guard state != new else { return }
     state = new
     onState(new)
+  }
+
+  private static func text(_ frame: ServerFrame) -> String? {
+    (try? JSONEncoder().encode(frame)).flatMap { String(data: $0, encoding: .utf8) }
   }
 
   private static func isLoopback(_ host: String) -> Bool {

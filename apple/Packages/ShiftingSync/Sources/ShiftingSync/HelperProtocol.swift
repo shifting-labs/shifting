@@ -44,9 +44,13 @@ public struct HelperRequest: Decodable, Sendable {
     /// Status for a linked phone only, between the iCloud saves Electron spaces out.
     case linkStatus(HelperState, SnapshotProjection, SourceRevision)
     /// The Remote server this Mac joins, as whose email and with which name: the admin's own Mac with the setup line's code, any
-    /// other Mac by asking. No host turns the server path off.
-    case configureServer(host: String?, setupCode: String?, email: String?, name: String?)
+    /// other Mac by asking. A private address names its key's fingerprint. No host leaves the server and forgets it.
+    case configureServer(host: String?, fingerprint: String?, setupCode: String?, email: String?, name: String?)
     case serverStatus
+    /// Connect at once instead of waiting for the next try.
+    case serverRetry
+    /// The admin's answer to a Mac's request, or removing a Mac: approve, decline or remove.
+    case serverDecide(macID: UUID, choice: String)
 
     public var isControl: Bool {
       switch self {
@@ -59,7 +63,7 @@ public struct HelperRequest: Decodable, Sendable {
     /// Link and server operations never wait behind an iCloud turn.
     public var isLink: Bool {
       switch self {
-      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .configureServer, .serverStatus: true
+      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .configureServer, .serverStatus, .serverRetry, .serverDecide: true
       default: false
       }
     }
@@ -75,9 +79,9 @@ public struct HelperRequest: Decodable, Sendable {
     guard Set(root.allKeys.map(\.stringValue)).isSubset(of: ["id", "operation", "payload"]) else { throw HelperError.invalidRequest }
     id = try root.decode(UUID.self, forKey: Field("id"))
     let name = try root.decode(String.self, forKey: Field("operation"))
-    if name == "checkConnection" || name == "serverStatus" {
+    if let bare = ["checkConnection": Operation.checkConnection, "serverStatus": .serverStatus, "serverRetry": .serverRetry][name] {
       guard !root.contains(Field("payload")) else { throw HelperError.invalidRequest }
-      operation = name == "checkConnection" ? .checkConnection : .serverStatus
+      operation = bare
       return
     }
     let payload = try root.nestedContainer(keyedBy: Field.self, forKey: Field("payload"))
@@ -130,8 +134,9 @@ public struct HelperRequest: Decodable, Sendable {
       guard keys == ["state"] else { throw HelperError.invalidRequest }
       operation = try .linkInbox(payload.decode(HelperState.self, forKey: Field("state")))
     case "configureServer":
-      guard keys.isSubset(of: ["host", "setupCode", "email", "name"]) else { throw HelperError.invalidRequest }
+      guard keys.isSubset(of: ["host", "fingerprint", "setupCode", "email", "name"]) else { throw HelperError.invalidRequest }
       let host = try payload.decodeIfPresent(String.self, forKey: Field("host"))
+      let fingerprint = try payload.decodeIfPresent(String.self, forKey: Field("fingerprint"))
       let setupCode = try payload.decodeIfPresent(String.self, forKey: Field("setupCode"))
       let email = try payload.decodeIfPresent(String.self, forKey: Field("email"))
       let name = try payload.decodeIfPresent(String.self, forKey: Field("name"))
@@ -142,10 +147,16 @@ public struct HelperRequest: Decodable, Sendable {
         guard let host, host.utf8.count <= 253, host.range(of: #"^[a-z0-9.-]+(:[0-9]{1,5})?$"#, options: .regularExpression) != nil,
               let email, email.count <= 254, email.range(of: #"^[^@\s]+@[^@\s]+$"#, options: .regularExpression) != nil,
               let name, name.range(of: #"^[^\p{Cc}]{1,64}$"#, options: .regularExpression) != nil, !name.allSatisfy(\.isWhitespace),
+              fingerprint.map({ $0.range(of: #"^[0-9A-F]{4}-[0-9A-F]{4}$"#, options: .regularExpression) != nil }) ?? true,
               setupCode.map({ $0.range(of: #"^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$"#, options: .regularExpression) != nil }) ?? true
         else { throw HelperError.invalidRequest }
       }
-      operation = .configureServer(host: host, setupCode: setupCode, email: email, name: name)
+      operation = .configureServer(host: host, fingerprint: fingerprint, setupCode: setupCode, email: email, name: name)
+    case "serverDecide":
+      guard keys == ["macID", "choice"] else { throw HelperError.invalidRequest }
+      let choice = try payload.decode(String.self, forKey: Field("choice"))
+      guard ["approve", "decline", "remove"].contains(choice) else { throw HelperError.invalidRequest }
+      operation = try .serverDecide(macID: payload.decode(UUID.self, forKey: Field("macID")), choice: choice)
     default: throw HelperError.invalidRequest
     }
   }
@@ -310,7 +321,7 @@ public struct HelperResponse: Encodable, Sendable {
   public var changed: Bool?
   /// Phones whose app is open now, by their session marks in this Mac's inbox.
   public var sessions: Int?
-  /// The Remote server this Mac uses and whether it is connected.
+  /// The Remote server this Mac uses, and where joining it stands.
   public var server: HelperServerStatus?
 
   public enum Status: String, Encodable, Sendable { case ok, error, unavailable, invalidRequest, requestTooLarge }
@@ -361,15 +372,54 @@ public struct HelperResponse: Encodable, Sendable {
   }
 }
 
-/// The Remote server a Mac uses: its host, and `connecting`, `connected`, `refused` with the server's close code, or `stopped`.
+/// The Remote server a Mac uses and where joining it stands. `state` is `paused` while iPhone access is off; `connecting`, with
+/// the next try's time after a failure; `waiting` for the admin, with the request's code and expiry; `connected`, with the
+/// admin's roster on the admin's Mac; `declined`, `expired` or `removed`; `wrongKey` when the server's key isn't the
+/// fingerprint's; or `refused` with the server's close code.
 public struct HelperServerStatus: Encodable, Equatable, Sendable {
   public let host: String
-  public let state: String
-  public let code: Int?
+  /// `7F3A-91C2`, for a private address.
+  public let fingerprint: String?
+  public let email: String
+  public let name: String
+  /// Joining as the admin with a setup line, until the server welcomes this Mac.
+  public let setup: Bool
+  public var state = "paused"
+  public var admin: Bool?
+  public var requestCode: String?
+  public var expiresAt: Int64?
+  public var nextTryAt: Int64?
+  public var closeCode: Int?
+  public var roster: ServerRoster?
 
-  public init(host: String, state: String, code: Int? = nil) {
+  public init(host: String, fingerprint: String?, email: String, name: String, setup: Bool) {
     self.host = host
-    self.state = state
-    self.code = code
+    self.fingerprint = fingerprint
+    self.email = email
+    self.name = name
+    self.setup = setup
   }
+}
+
+/// What the admin's Mac hears from its Remote server: the requests waiting for an answer and the Macs in.
+public struct ServerRoster: Codable, Equatable, Sendable {
+  public struct Pending: Codable, Equatable, Sendable {
+    public let macID: UUID
+    public let name: String
+    public let email: String
+    public let code: String
+    public let askedAt: Int64
+    public let expiresAt: Int64
+  }
+
+  public struct Joined: Codable, Equatable, Sendable {
+    public let macID: UUID
+    public let name: String
+    public let email: String
+    public let joinedAt: Int64
+    public let admin: Bool
+  }
+
+  public let requests: [Pending]
+  public let members: [Joined]
 }

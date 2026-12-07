@@ -13,6 +13,7 @@
  */
 import CryptoKit
 import Foundation
+import Security
 import ShiftingRemote
 import ShiftingSync
 import Testing
@@ -24,6 +25,7 @@ private final class FakeSocket: ServerSocket, @unchecked Sendable {
   private var queued: [Result<String, any Error>] = []
   private var written: [ServerFrame] = []
   private var code: Int?
+  private var key: String?
 
   var sent: [ServerFrame] {
     lock.withLock { written }
@@ -31,6 +33,11 @@ private final class FakeSocket: ServerSocket, @unchecked Sendable {
 
   var closeCode: Int? {
     lock.withLock { code }
+  }
+
+  var serverKey: String? {
+    get { lock.withLock { key } }
+    set { lock.withLock { key = newValue } }
   }
 
   func send(_ text: String, completion: @escaping @Sendable ((any Error)?) -> Void) {
@@ -82,14 +89,23 @@ private final class FakeSocket: ServerSocket, @unchecked Sendable {
 private final class Sockets: @unchecked Sendable {
   private let lock = NSLock()
   private var made: [FakeSocket] = []
+  private var pinned: [String?] = []
 
   var all: [FakeSocket] {
     lock.withLock { made }
   }
 
-  func make(_: URL) -> any ServerSocket {
+  /// The pin each socket was opened with.
+  var pins: [String?] {
+    lock.withLock { pinned }
+  }
+
+  func make(_: URL, _ pin: String?) -> any ServerSocket {
     let socket = FakeSocket()
-    lock.withLock { made.append(socket) }
+    lock.withLock {
+      made.append(socket)
+      pinned.append(pin)
+    }
     return socket
   }
 }
@@ -116,7 +132,7 @@ private struct Connected {
 
   init() async throws {
     let sockets = sockets
-    link = ServerLink(host: host, identity: mac, isMac: true, sealing: [macSealing], socket: { sockets.make($0) })
+    link = ServerLink(host: host, identity: mac, isMac: true, sealing: [macSealing], socket: { sockets.make($0, $1) })
     try link.trust([ServerLink.Peer(id: phone.id, publicKey: phone.publicIdentity.publicKey, grants: [grant], expiresAt: Int64.max)])
     link.start()
     try await eventually { sockets.all.count == 1 }
@@ -125,7 +141,7 @@ private struct Connected {
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
     let note = try SealingKey(deviceID: phone.id, key: phoneSealing.publicKey.derRepresentation, issuedAt: now, expiresAt: now + 86_400_000).signed(by: phone)
     try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note], admin: false))
-    try await eventually { link.currentState == .connected }
+    try await eventually { link.currentState == .connected(admin: false) }
   }
 
   var socket: FakeSocket {
@@ -150,7 +166,7 @@ private struct Connected {
   let sockets = Sockets()
   let link = ServerLink(host: host, identity: mac, isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
                         join: .setup(code: "ABCD-EFGH-JKLM-NPQR", email: "admin@example.com", name: "Studio Mac"),
-                        socket: { sockets.make($0) })
+                        socket: { sockets.make($0, $1) })
   link.start()
   try await eventually { sockets.all.count == 1 }
   try sockets.all[0].deliver(.challenge(nonce: nonce))
@@ -162,7 +178,7 @@ private struct Connected {
   #expect(hello.server == host && hello.deviceID == mac.id && hello.nonce == nonce)
 
   try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], admin: false))
-  try await eventually { link.currentState == .connected && sockets.all[0].sent.count == 2 }
+  try await eventually { link.currentState == .connected(admin: false) && sockets.all[0].sent.count == 2 }
   guard case let .key(note) = sockets.all[0].sent[1] else { throw PairingError.invalidData }
   #expect(try SealingKey.open(note, publicKey: mac.publicIdentity.publicKey).deviceID == mac.id)
 
@@ -274,7 +290,7 @@ private struct Connected {
 @Test func anAskStartsANewRequestOnlyTheFirstTime() async throws {
   let sockets = Sockets()
   let link = ServerLink(host: host, identity: DeviceIdentity(), isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
-                        join: .ask(email: "jane@example.com", name: "Studio Mac", again: true), socket: { sockets.make($0) })
+                        join: .ask(email: "jane@example.com", name: "Studio Mac", again: true), socket: { sockets.make($0, $1) })
   link.start()
   try await eventually { sockets.all.count == 1 }
   try sockets.all[0].deliver(.challenge(nonce: nonce))
@@ -287,4 +303,110 @@ private struct Connected {
   try sockets.all[1].deliver(.challenge(nonce: nonce))
   try await eventually { !sockets.all[1].sent.isEmpty }
   guard case .ask(_, _, _, _, false) = sockets.all[1].sent[0] else { throw PairingError.invalidData }
+}
+
+/// A Mac asking with an email, and the server's request frames in reply.
+private func asking(_ sockets: Sockets) async throws -> ServerLink {
+  let link = ServerLink(host: host, identity: DeviceIdentity(), isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                        join: .ask(email: "jane@example.com", name: "Jane’s MacBook Pro", again: true), socket: { sockets.make($0, $1) })
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  try sockets.all[0].deliver(.challenge(nonce: nonce))
+  try sockets.all[0].deliver(.request(.init(state: .waiting, code: "482913", expiresAt: 2_000_086_400_000)))
+  try await eventually { link.currentState == .waiting(code: "482913", expiresAt: 2_000_086_400_000) }
+  return link
+}
+
+@Test func anApprovedMacIsWelcomedOnTheConnectionItWaitsOn() async throws {
+  let sockets = Sockets()
+  let link = try await asking(sockets)
+  #expect(link.currentJoin == .ask(email: "jane@example.com", name: "Jane’s MacBook Pro", again: false))
+  try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], admin: false))
+  try await eventually { link.currentState == .connected(admin: false) }
+  #expect(link.currentJoin == nil && link.currentRoster == nil)
+}
+
+@Test func anAnswerIsFinalAndLeavingTellsTheServer() async throws {
+  let sockets = Sockets()
+  let declined = try await asking(sockets)
+  try sockets.all[0].deliver(.request(.init(state: .declined)))
+  sockets.all[0].end(code: 4403)
+  try await eventually { declined.currentState == .answered(.declined) }
+  try await Task.sleep(for: .milliseconds(800))
+  #expect(declined.currentState == .answered(.declined) && sockets.all.count == 1)
+
+  let others = Sockets()
+  let leaving = try await asking(others)
+  leaving.leave()
+  try await eventually { others.all[0].sent.last == .leave }
+  #expect(leaving.currentState == .stopped)
+}
+
+@Test func theAdminHearsTheRosterAndDecides() async throws {
+  let sockets = Sockets()
+  let link = ServerLink(host: host, identity: DeviceIdentity(), isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                        join: .setup(code: "ABCD-EFGH-JKLM-NPQR", email: "admin@example.com", name: "Studio Mac"), socket: { sockets.make($0, $1) })
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  try sockets.all[0].deliver(.challenge(nonce: nonce))
+  try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], admin: true))
+  let asker = UUID()
+  let roster = try JSONDecoder().decode(ServerRoster.self, from: Data(#"""
+  {"requests":[{"macID":"\#(asker)","name":"Jane’s MacBook Pro","email":"jane@example.com","code":"482913","askedAt":1,"expiresAt":2}],"members":[]}
+  """#.utf8))
+  try sockets.all[0].deliver(.roster(roster))
+  try await eventually { link.currentRoster == roster }
+  #expect(link.currentState == .connected(admin: true) && link.decide(asker, .approve))
+  try await eventually { sockets.all[0].sent.contains(.decide(macID: asker, choice: .approve)) }
+
+  // Only the admin's Mac decides.
+  #expect(try await !Connected().link.decide(asker, .decline))
+}
+
+@Test func aDropShowsTheNextTryAndTryNowConnectsAtOnce() async throws {
+  let connected = try await Connected()
+  connected.socket.end(code: 1006)
+  try await eventually {
+    if case .connecting(.some) = connected.link.currentState {
+      true
+    } else {
+      false
+    }
+  }
+  guard case let .connecting(.some(next)) = connected.link.currentState else { return }
+  #expect(next > .now)
+  // The first try waits at least 0.4 s; Try now connects sooner, and the waiting try then doesn't run.
+  connected.link.retryNow()
+  try await eventually { connected.sockets.all.count == 2 }
+  #expect(Date.now < next)
+  try await Task.sleep(for: .milliseconds(900))
+  #expect(connected.sockets.all.count == 2)
+}
+
+@Test func aPrivateAddressPinsTheWholeHashAndAnotherKeyIsFinal() async throws {
+  let sockets = Sockets()
+  let whole = "7F3A91C2" + String(repeating: "AB", count: 28)
+  let link = ServerLink(host: "10.0.4.20", identity: DeviceIdentity(), isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                        pin: "7F3A91C2", socket: { sockets.make($0, $1) })
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  sockets.all[0].serverKey = whole
+  try sockets.all[0].deliver(.challenge(nonce: nonce))
+  try await eventually { link.currentPin == whole }
+
+  sockets.all[0].end(code: 1006)
+  try await eventually { sockets.all.count == 2 }
+  #expect(sockets.pins == ["7F3A91C2", whole])
+  sockets.all[1].serverKey = "7F3A91C2" + String(repeating: "CD", count: 28)
+  sockets.all[1].end(code: 1006)
+  try await eventually { link.currentState == .wrongKey }
+  try await Task.sleep(for: .milliseconds(800))
+  #expect(sockets.all.count == 2)
+}
+
+@Test func theKeyHashIsTheOneTheSetupLineCounts() throws {
+  // A P-256 certificate; its key's hash as `openssl pkey -pubin -outform DER | shasum -a 256` gives it.
+  let der = try #require(Data(base64Encoded: "MIIBWzCCAQKgAwIBAgIUFU3Umh50Wo1XjDy6tH4T8IP3nsQwCgYIKoZIzj0EAwIwFDESMBAGA1UEAwwJMTAuMC40LjIwMB4XDTI2MTIwNzAwMjE0NloXDTM2MTIwNDAwMjE0NlowFDESMBAGA1UEAwwJMTAuMC40LjIwMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEw2yJDU7jwl6nmFfcxJ9FGwlpsx27ji13Nirodd7DikWUoVgfGWremj/ex5fDRUctoD4HEOH5DJIbqOZY2oJ+o6MyMDAwHQYDVR0OBBYEFGNLGFWsDGNWJioykEgPIlxt6XLUMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDRwAwRAIgMeGRHlyTKM4lA2iIbqlGkwXlqGySUVEDrSQn94NBMlQCIB01Z24tOHm90NCzDJ585ihcmPmOQSgNzZpEMErdFh6N"))
+  let certificate = try #require(SecCertificateCreateWithData(nil, der as CFData))
+  #expect(WebSocketTaskSocket.keyHash(of: certificate) == "9A27B5581A1B338769DA059FE36E8C225BB1AD384BF8A7E6B23B983DCF179BAF")
 }
