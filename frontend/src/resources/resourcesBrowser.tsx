@@ -16,6 +16,7 @@ import { flushSync } from 'react-dom';
 import ResourcesPage from './ResourcesPage';
 import type { ResourceDiskDto, ResourceTaskDto, ResourceTasksDto } from './contracts';
 import type { ResourceNow } from './sampler';
+import type { MacApp, MacNow } from './thisMac';
 import { assert, settle, element, until } from '../fixtures/harness';
 import '../css/base.css';
 
@@ -69,12 +70,33 @@ const NOW: ResourceNow = {
   app: { backend: { name: 'Backend', cpu: 3.6, memoryBytes: 870 * MB }, windows: { name: 'App windows', cpu: 1.9, memoryBytes: 640 * MB }, web: { name: 'Web pages', cpu: 0.8, memoryBytes: 520 * MB } },
 };
 
+const app = (name: string, kind: MacApp['kind'], cpu: number, processes: number, memoryGb: number, sub: string): MacApp => ({ name, kind, cpu, processes, memoryBytes: memoryGb * GB, sub });
+const MAC: MacNow = {
+  cores: 16, load: [843, 875, 499], cpu: { apps: 41, system: 17, idle: 42 },
+  memory: { totalBytes: 128 * GB, appBytes: 86.1 * GB, wiredBytes: 12 * GB, compressedBytes: 1.5 * GB, cachedBytes: 22.3 * GB, freeBytes: 6.1 * GB, availableBytes: 28.4 * GB },
+  pressure: 'normal', swapUsedBytes: 2.1 * GB, disk: { freeBytes: 135 * GB, totalBytes: 994 * GB }, processCount: 2271,
+  apps: [
+    app('macOS', 'macos', 9.8, 612, 8.9, 'WindowServer · kernel_task · diagnosticd ×3 · fseventsd'),
+    app('Claude', 'app', 22.1, 236, 31.4, 'java ×12 · node ×18 · zsh ×46 · Claude Helper ×9 and a long tail of other helper processes that must cut'),
+    app('Simulator', 'app', 6, 38, 2.4, 'SimRenderServer ×2 · SpringBoard · backboardd ×2'),
+    app('Xcode', 'app', 1.9, 12, 3.2, 'xcodebuild · SWBBuildService'),
+    app('Shifting', 'shifting', 1.7, 41, 4.2, 'java · Electron Helper ×8 · claude ×2'),
+    app('Terminal', 'app', 1.6, 14, 0.2, 'top · zsh ×6'),
+    ...Array.from({ length: 9 }, (_, index) => app(`helper-${index}`, 'program', 0.1, 1, 0.05, `helper-${index}`)),
+  ],
+  open: null,
+};
+
 const trashed: string[] = [];
 let stops = 0;
 
 export async function run() {
   window.bridge = {
     getResourcesNow: async () => NOW,
+    getMacNow: async (open: { app: string } | null) => ({ ...MAC, open: open ? { name: open.app, processes: [
+      { pid: 41, name: 'java · mvn -T 2 -pl :payments-core verify', cpu: 3.2, memoryBytes: 1.6 * GB },
+      { pid: 42, name: 'Claude Helper (Renderer)', cpu: 2.3, memoryBytes: 1.9 * GB },
+    ] } : null }),
     getResourceDisk: async () => DISK,
     refreshResourceDisk: async () => undefined,
     getResourceTasks: async () => TASKS,
@@ -89,6 +111,7 @@ export async function run() {
     getAgentRuntimeStopImpact: async () => { stops++; return { generation: 'g1' }; },
     stopAgentRuntime: async () => ({}),
   } as unknown as typeof window.bridge;
+  localStorage.removeItem('shifting.resources-tab');
   const host = document.createElement('div');
   host.style.height = '100vh';
   document.body.style.margin = '0';
@@ -127,7 +150,32 @@ export async function run() {
   [...document.querySelectorAll<HTMLButtonElement>('dialog[open] button')].find(button => button.textContent === 'Move to Trash')?.click();
   await until(() => trashed.length === 1, 'Moving to the Trash did not happen');
   assert(trashed[0] === 't5', 'Only the ticked worktree moves');
-  return { groups: true, details: true, trash: true };
+
+  await showTab('This Mac');
+  const mac = element<HTMLElement>('.rs-page').textContent ?? '';
+  assert(mac.includes('Overloaded') && mac.includes('843') && mac.includes('on 16 cores') && mac.includes('15 min 499'), 'Load is missing');
+  assert(mac.includes('58%') && mac.includes('macOS17%'), 'The CPU split is missing');
+  assert(mac.includes('Pressure normal') && mac.includes('28.4 GB') && mac.includes('available of 128 GB · swap 2.1 GB used'), 'Memory is missing');
+  assert(mac.includes('free of 994 GB'), 'Free disk is missing');
+  const names = () => [...document.querySelectorAll('.rs-ar.rs-row .rs-title')].map(title => title.textContent);
+  assert(names()[0] === 'Claude' && names().length === 12, 'Apps sort by CPU and show twelve at first');
+  assert(names().includes('ShiftingThis app'), 'Shifting is marked as this app');
+  [...document.querySelectorAll<HTMLButtonElement>('.rs-more button')].find(button => button.textContent === 'Show 3 more apps')?.click();
+  await until(() => names().length === 15, 'Show more did not show every app');
+  [...document.querySelectorAll<HTMLButtonElement>('.rs-ar .rs-sort')].find(button => button.textContent === 'Processes')?.click();
+  await until(() => names()[0] === 'macOS', 'Sorting by processes did not reorder');
+  element<HTMLButtonElement>('button[aria-label="Show the busiest processes of Claude"]').click();
+  await until(() => (document.querySelector('.rs-procs')?.textContent ?? '').includes('java · mvn -T 2'), 'The busiest processes never showed');
+  checkLayout();
+  return { groups: true, details: true, trash: true, mac: true };
+}
+
+/** Switches the page's Shifting | This Mac switch and waits for that tab to draw. */
+export async function showTab(label: 'Shifting' | 'This Mac') {
+  [...document.querySelectorAll<HTMLButtonElement>('.rs-tabs button')].find(button => button.textContent === label)?.click();
+  await until(() => document.querySelector(label === 'This Mac' ? '.rs-apps .rs-row' : '.rs-table .rs-row') !== null, `${label} never showed`);
+  await settle();
+  return true;
 }
 
 export function checkLayout() {
@@ -136,7 +184,7 @@ export function checkLayout() {
   for (const card of document.querySelectorAll<HTMLElement>('.rs-card')) {
     assert(card.scrollWidth <= card.clientWidth + 1, 'A card overflows sideways');
   }
-  for (const title of document.querySelectorAll<HTMLElement>('.rs-row .rs-title')) {
+  for (const title of document.querySelectorAll<HTMLElement>('.rs-row .rs-title, .rs-row .rs-sub')) {
     assert(title.getBoundingClientRect().height <= 20, 'A long title wraps instead of cutting');
   }
   return true;

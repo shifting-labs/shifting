@@ -14,8 +14,8 @@
 import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
-it('shows tasks, their details and the clean-up, keeps unpushed work unticked, and fits light, dark and narrow', async () => {
-  const results = await runBrowserFixture<{ groups: boolean; details: boolean; trash: boolean }>({
+it('shows tasks, their details, the clean-up and this Mac, keeps unpushed work unticked, and fits light, dark and narrow', async () => {
+  const results = await runBrowserFixture<{ groups: boolean; details: boolean; trash: boolean; mac: boolean }>({
     prefix: 'shifting-resources-', entry: 'src/resources/resourcesBrowser.tsx', global: 'ResourcesTests', styles: true, width: 1200, height: 1000,
     setup: "require('electron').nativeTheme.themeSource = 'light';",
     body: `const results = await window.webContents.executeJavaScript('ResourcesTests.run()');
@@ -26,7 +26,9 @@ it('shows tasks, their details and the clean-up, keeps unpushed work unticked, a
       window.setSize(700, 1000);
       await untilWidth(700);
       await window.webContents.executeJavaScript('ResourcesTests.checkLayout()');
-      if (process.env.SHIFTING_RESOURCES_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_RESOURCES_CAPTURE + '-narrow.png', (await window.webContents.capturePage()).toPNG());`,
+      if (process.env.SHIFTING_RESOURCES_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_RESOURCES_CAPTURE + '-narrow.png', (await window.webContents.capturePage()).toPNG());
+      await window.webContents.executeJavaScript("ResourcesTests.showTab('Shifting').then(() => ResourcesTests.checkLayout())");
+      if (process.env.SHIFTING_RESOURCES_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_RESOURCES_CAPTURE + '-narrow-shifting.png', (await window.webContents.capturePage()).toPNG());`,
   });
-  expect(results).toMatchObject({ groups: true, details: true, trash: true });
+  expect(results).toMatchObject({ groups: true, details: true, trash: true, mac: true });
 }, deadline(40_000));

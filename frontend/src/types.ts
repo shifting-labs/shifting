@@ -14,6 +14,7 @@
 
 import type { ResourceDiskDto, ResourcePeriod, ResourceTasksDto } from './resources/contracts';
 import type { ResourceNow } from './resources/sampler';
+import type { MacNow, MacSort } from './resources/thisMac';
 import type * as agentContracts from './agents/contracts';
 import type { ArtifactBridge } from './artifacts/contracts';
 import type { FocusBreakBackground } from './focus/contracts';
@@ -2635,6 +2636,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getTokenUsage: (zone: string) => Promise<TokenUsageDto>;
   /** CPU and memory now; `detailTaskId` names the task whose commands' full names are wanted. */
   getResourcesNow: (detailTaskId: string | null) => Promise<ResourceNow>;
+  getMacNow: (open: { app: string; sort: MacSort } | null) => Promise<MacNow>;
   getResourceDisk: () => Promise<ResourceDiskDto>;
   /** Measures disk again on the next read, after a clean-up. */
   refreshResourceDisk: () => Promise<void>;

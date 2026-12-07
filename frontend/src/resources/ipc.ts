@@ -17,11 +17,12 @@ import { app, ipcMain, powerMonitor, session, shell, type BrowserWindow } from '
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, stat, statfs } from 'node:fs/promises';
 import { editorPartition } from '../ide/editorStorage';
 import { parseResourceDisk, parseResourceProcesses, parseResourceTasks, type ResourceDiskDto, type ResourcePeriod } from './contracts';
-import { commandPids, parsePs, summarize, type Owner, type ResourceNow } from './sampler';
+import { attribute, commandPids, parsePs, summarize, type Owner, type PsRow, type ResourceNow } from './sampler';
 import { ScreenTimeTracker, TICK_SECONDS, type Focus } from './screenTime';
+import { busiest, cpuSplit, groupApps, parseSysctl, parseVmStat, processLabel, type CpuTimes, type MacNow, type MacSort } from './thisMac';
 
 type ResourceHost = {
   backend: () => string;
@@ -45,7 +46,8 @@ function run(command: string, args: string[], timeout: number): Promise<string> 
   }));
 }
 
-async function readNow(host: ResourceHost, detailTaskId: string | null): Promise<ResourceNow> {
+/** One `ps` read, with the processes that are Shifting's own parts and its tasks' agents, editors and terminals. */
+async function readTable(host: ResourceHost): Promise<{ rows: PsRow[]; roots: Map<number, Owner> }> {
   const [backend, table] = await Promise.all([
     host.json(`${host.backend()}/api/resources/processes`).then(parseResourceProcesses).catch(() => null),
     run('/bin/ps', ['-A', '-o', 'pid=,ppid=,%cpu=,rss=,comm='], 5_000),
@@ -62,17 +64,69 @@ async function readNow(host: ResourceHost, detailTaskId: string | null): Promise
   for (const terminal of host.terminals.processes()) {
     if (terminal.hostKey.startsWith('task:')) roots.set(terminal.pid, { kind: 'task', taskId: terminal.hostKey.slice('task:'.length), part: 'terminal' });
   }
+  return { rows, roots };
+}
+
+/** Full command lines of a few processes, read only for rows someone opened. */
+async function readArgs(pids: number[]): Promise<Map<number, string>> {
   const args = new Map<number, string>();
-  const pids = detailTaskId ? commandPids(rows, roots, detailTaskId) : [];
-  if (pids.length > 0) {
-    const lines = await run('/bin/ps', ['-o', 'pid=,args=', '-p', pids.join(',')], 5_000).catch(() => '');
-    for (const line of lines.split('\n')) {
-      const match = /^\s*(\d+)\s+(.+)$/.exec(line);
-      if (match) args.set(Number(match[1]), match[2]);
-    }
+  if (pids.length === 0) return args;
+  const lines = await run('/bin/ps', ['-o', 'pid=,args=', '-p', pids.join(',')], 5_000).catch(() => '');
+  for (const line of lines.split('\n')) {
+    const match = /^\s*(\d+)\s+(.+)$/.exec(line);
+    if (match) args.set(Number(match[1]), match[2]);
   }
+  return args;
+}
+
+async function readNow(host: ResourceHost, detailTaskId: string | null): Promise<ResourceNow> {
+  const { rows, roots } = await readTable(host);
+  const args = await readArgs(detailTaskId ? commandPids(rows, roots, detailTaskId) : []);
   const cores = os.cpus().length;
   return { cores, memoryBytes: os.totalmem(), ...summarize(rows, roots, cores, args) };
+}
+
+type MacOpen = { app: string; sort: MacSort };
+type CpuSample = { at: number; times: CpuTimes[] };
+// A sample older than this would average over minutes, so the first read after it shows no split.
+const CPU_SAMPLE_FRESH_MS = 10_000;
+
+async function readMac(host: ResourceHost, open: MacOpen | null, last: CpuSample | null): Promise<{ now: MacNow; sample: CpuSample }> {
+  const [{ rows, roots }, vmStat, sysctl, volume] = await Promise.all([
+    readTable(host),
+    run('/usr/bin/vm_stat', [], 5_000).catch(() => ''),
+    run('/usr/sbin/sysctl', ['kern.memorystatus_vm_pressure_level', 'vm.swapusage'], 5_000).catch(() => ''),
+    statfs(os.homedir()).catch(() => null),
+  ]);
+  const sample = { at: Date.now(), times: os.cpus().map(cpu => cpu.times) };
+  const cores = sample.times.length;
+  const grouped = groupApps(rows, new Set(attribute(rows, roots).keys()), cores);
+  const members = open ? busiest(rows, grouped.appOf, open.app, open.sort) : [];
+  const args = await readArgs(members.map(row => row.pid));
+  const [one, five, fifteen] = os.loadavg();
+  return {
+    sample,
+    now: {
+      cores,
+      load: [one, five, fifteen],
+      cpu: last && sample.at - last.at < CPU_SAMPLE_FRESH_MS ? cpuSplit(last.times, sample.times) : null,
+      memory: parseVmStat(vmStat, os.totalmem()),
+      ...parseSysctl(sysctl),
+      disk: volume ? { freeBytes: volume.bavail * volume.bsize, totalBytes: volume.blocks * volume.bsize } : null,
+      processCount: rows.length,
+      apps: grouped.apps,
+      open: open ? {
+        name: open.app,
+        processes: members.map(row => ({ pid: row.pid, name: processLabel(row.command, args.get(row.pid)), cpu: row.cpu / cores, memoryBytes: row.rssKb * 1024 })),
+      } : null,
+    },
+  };
+}
+
+function parseMacOpen(value: unknown): MacOpen | null {
+  const source = value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
+  return typeof source.app === 'string' && source.app !== '' && (source.sort === 'cpu' || source.sort === 'count' || source.sort === 'memory')
+    ? { app: source.app, sort: source.sort } : null;
 }
 
 /** Sizes of each task's editor window storage, measured at utility priority and kept for half an hour. */
@@ -110,6 +164,8 @@ function parseFocus(value: unknown): Focus {
 
 export function registerResourceIpc(host: ResourceHost): { stop(): Promise<void> } {
   let reading: Promise<ResourceNow> | null = null;
+  let macReading: Promise<MacNow> | null = null;
+  let cpuSample: CpuSample | null = null;
   const storage = new EditorStorage();
   const tracker = new ScreenTimeTracker({
     now: () => new Date(),
@@ -130,6 +186,10 @@ export function registerResourceIpc(host: ResourceHost): { stop(): Promise<void>
   ipcMain.handle('resources:now', (_event, detailTaskId: unknown) => {
     reading ??= readNow(host, typeof detailTaskId === 'string' ? detailTaskId : null).finally(() => { reading = null; });
     return reading;
+  });
+  ipcMain.handle('resources:mac', (_event, open: unknown) => {
+    macReading ??= readMac(host, parseMacOpen(open), cpuSample).then(read => { cpuSample = read.sample; return read.now; }).finally(() => { macReading = null; });
+    return macReading;
   });
   ipcMain.handle('resources:disk', async (): Promise<ResourceDiskDto> => {
     const [disk, webCacheBytes] = await Promise.all([

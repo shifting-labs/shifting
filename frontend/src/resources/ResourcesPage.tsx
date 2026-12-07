@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Braces, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDot, CirclePause, Clock, Code, Cpu, Eye, Folder, FolderOpen, Globe, HardDrive,
   LoaderCircle, MemoryStick, Server, Square, SquareTerminal, Trash2, TriangleAlert, AppWindow, Bot, Terminal,
@@ -23,13 +23,14 @@ import type { ResourceDiskDto, ResourcePeriod, ResourceTaskDto, ResourceTasksDto
 import {
   bytes, cleanups, cost, diskSegments, groupRows, minutes, percent, PERIODS, share, tokens, type Cleanup, type GroupId, type Row, type Sort, type SortKey,
 } from './model';
+import { HISTORY, Spark, usePoll } from './live';
 import type { ResourceNow } from './sampler';
+import ThisMacTab from './ThisMacTab';
 import './resources.css';
 
 const NOW_EVERY_MS = 2_000;
 const TASKS_EVERY_MS = 15_000;
 const DISK_MEASURING_EVERY_MS = 10_000;
-const HISTORY = 60;
 
 type Dialog =
   | { kind: 'worktrees'; items: TrashItem[] }
@@ -47,31 +48,32 @@ const COLUMNS: Array<{ key: SortKey; label: string; title: string; group: 'now' 
   { key: 'cost', label: 'Cost', title: 'At API prices, as the provider reports; your plan may cost less', group: 'period' },
 ];
 
-function visible(): boolean {
-  return document.visibilityState === 'visible';
-}
-
-/** Polls `read` while the page is showing; a read that fails leaves the last value, and nothing piles up behind a slow one. */
-function usePoll<T>(read: () => Promise<T>, every: number | null, onValue: (value: T) => void): void {
-  const latest = useRef({ read, onValue });
-  latest.current = { read, onValue };
-  useEffect(() => {
-    if (every === null) return;
-    let busy = false;
-    let live = true;
-    // The first read runs as the page opens; later ones only while the window is showing it.
-    const tick = (first = false) => {
-      if (busy || !first && !visible()) return;
-      busy = true;
-      void latest.current.read().then(value => { if (live) latest.current.onValue(value); }, () => undefined).finally(() => { busy = false; });
-    };
-    tick(true);
-    const timer = window.setInterval(tick, every);
-    return () => { live = false; window.clearInterval(timer); };
-  }, [every]);
-}
+type Tab = 'shifting' | 'mac';
+const TAB_KEY = 'shifting.resources-tab';
 
 export default function ResourcesPage() {
+  const [tab, setTab] = useState<Tab>(() => { try { return localStorage.getItem(TAB_KEY) === 'mac' ? 'mac' : 'shifting'; } catch { return 'shifting'; } });
+  const pick = (next: Tab) => {
+    setTab(next);
+    try { localStorage.setItem(TAB_KEY, next); } catch { /* remembering is a convenience */ }
+  };
+  return (
+    <div className="rs-page">
+      <header className="rs-head">
+        <h1>Resources</h1>
+        <span className="rs-live" title="Updates every 2 seconds while this page is open"><i />Live</span>
+        <div className="rs-seg rs-tabs" role="group" aria-label="Show">
+          {([['shifting', 'Shifting'], ['mac', 'This Mac']] as const).map(([value, label]) => (
+            <button key={value} type="button" className={`rs-seg__button${tab === value ? ' is-on' : ''}`} aria-pressed={tab === value} onClick={() => pick(value)}>{label}</button>
+          ))}
+        </div>
+      </header>
+      {tab === 'mac' ? <ThisMacTab /> : <ShiftingTab />}
+    </div>
+  );
+}
+
+function ShiftingTab() {
   const [now, setNow] = useState<ResourceNow | null>(null);
   const [cpuHistory, setCpuHistory] = useState<number[]>([]);
   const [memoryHistory, setMemoryHistory] = useState<number[]>([]);
@@ -177,13 +179,8 @@ export default function ResourcesPage() {
   const dayMax = Math.max(1, ...days.map(day => day.seconds));
 
   return (
-    <div className="rs-page">
-      <header className="rs-head">
-        <h1>Resources</h1>
-        <span className="rs-live" title="Updates every 2 seconds while this page is open"><i />Live</span>
-      </header>
-
-      <section className="rs-tiles" aria-label="This Mac now">
+    <>
+      <section className="rs-tiles" aria-label="Shifting now">
         <div className="rs-card rs-tile" title="Shifting's share of all of this Mac's processor cores">
           <div className="rs-tile__head"><Cpu size={14} aria-hidden="true" />CPU</div>
           <div className="rs-tile__value"><b>{total('cpu')}</b><span className="rs-sub">of this Mac</span></div>
@@ -313,7 +310,7 @@ export default function ResourcesPage() {
       {(dialog?.kind === 'worktrees' || dialog?.kind === 'old') && (
         <TrashDialog dialog={dialog} busy={busy} onChange={items => setDialog({ ...dialog, items })} onConfirm={confirm} onCancel={() => setDialog(null)} />
       )}
-    </div>
+    </>
   );
 }
 
@@ -324,21 +321,6 @@ function cleanupIcon(id: Cleanup['id']): ReactNode {
     case 'editor': return <Code size={14} aria-hidden="true" />;
     case 'web': return <Globe size={14} aria-hidden="true" />;
   }
-}
-
-function Spark({ values, top }: { values: number[]; top: number }) {
-  if (values.length < 2) return <svg className="rs-spark" aria-hidden="true" />;
-  const points = values.map((value, index) => `${(index * 120 / (HISTORY - 1)).toFixed(1)} ${(34 - Math.min(value, top) / Math.max(top, 1) * 30).toFixed(1)}`);
-  const offset = 120 - (values.length - 1) * 120 / (HISTORY - 1);
-  const line = `M${points.join('L')}`;
-  return (
-    <svg className="rs-spark" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true">
-      <g transform={`translate(${offset.toFixed(1)} 0)`}>
-        <path className="rs-spark__area" d={`${line}L${((values.length - 1) * 120 / (HISTORY - 1)).toFixed(1)} 36L0 36Z`} />
-        <path className="rs-spark__line" d={line} />
-      </g>
-    </svg>
-  );
 }
 
 function stateIcon(row: Row): { className: string; label: string; icon: ReactNode } {

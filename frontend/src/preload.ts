@@ -368,6 +368,7 @@ const bridge: Bridge = {
   getProviderUsage: invoke('usage:read'),
   getTokenUsage: invoke('usage:tokens'),
   getResourcesNow: invoke('resources:now'),
+  getMacNow: invoke('resources:mac'),
   getResourceDisk: invoke('resources:disk'),
   refreshResourceDisk: invoke('resources:refresh-disk'),
   getResourceTasks: invoke('resources:tasks'),
