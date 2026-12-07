@@ -30,7 +30,10 @@ import { errorMessage } from '../errorMessage';
 import '../css/linked-work.css';
 
 const labels: Record<string, string> = { STARTING: 'Starting', RUNNING: 'Running', STOPPING: 'Stopping', NEEDS_YOU: 'Needs you',
-  FAILED: 'Failed', UNAVAILABLE: 'Unavailable', FINISHED: 'Finished', STOPPED: 'Stopped' };
+  FAILED: 'Failed', UNAVAILABLE: 'Unavailable', FINISHED: 'Finished', STOPPED: 'Stopped', SUGGESTED: 'Suggested', DECLINED: 'Not started' };
+
+/** A card's own action changed a link: every list showing links reads again now rather than at its next poll. */
+const LINKED_WORK_CHANGED = 'shifting:linked-work-changed';
 
 export function useLinkedWorkspaceWork(workspaceId?: string, taskId?: string) {
   const [links, setLinks] = useState<LinkedWorkspaceWorkDto[]>([]);
@@ -47,11 +50,13 @@ export function useLinkedWorkspaceWork(workspaceId?: string, taskId?: string) {
           taskId ? window.bridge.getRelatedWorkspaceRequest(workspaceId, taskId) : Promise.resolve(null)]);
         if (active) { setLinks(next); setIncoming(request); setError(null); }
       } catch (failure) { if (active) setError(errorMessage(failure)); }
-      finally { if (active) timer = setTimeout(poll, 5000); }
+      finally { if (active) { clearTimeout(timer); timer = setTimeout(poll, 5000); } }
     };
     const poll = () => { if (!document.hidden) void read(); else timer = setTimeout(poll, 5000); };
+    const refresh = () => { void read(); };
     void read();
-    return () => { active = false; clearTimeout(timer); };
+    window.addEventListener(LINKED_WORK_CHANGED, refresh);
+    return () => { active = false; clearTimeout(timer); window.removeEventListener(LINKED_WORK_CHANGED, refresh); };
   }, [workspaceId, taskId]);
   return { links, incoming, error };
 }
@@ -106,6 +111,12 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
   const [owner, repo] = work.repository.split('/');
   const taskId = work.targetTaskId;
   const pr = work.pullRequest;
+  // An agent's suggestion: nothing exists until the user's click starts it.
+  const offered = work.state === 'SUGGESTED' || work.state === 'DECLINED';
+  const answer = (action: 'start' | 'decline') => run(async () => {
+    await (action === 'start' ? window.bridge.startLinkedWork : window.bridge.declineLinkedWork)(work.sourceWorkspaceId, work.linkId);
+    window.dispatchEvent(new Event(LINKED_WORK_CHANGED));
+  });
   const result = work.result?.split(/^#{1,6} Commands and limitations\s*$/m, 2);
   const tone = LIVE.has(work.state) ? 'live' : work.state === 'NEEDS_YOU' ? 'warn' : work.state === 'FAILED' ? 'err' : work.state === 'FINISHED' ? 'done' : 'quiet';
   const reason = ENDED.has(work.state) ? work.limitation ?? labels[work.state] : null;
@@ -152,7 +163,8 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
         {prLink}
         <span className="linked-card__pr-facts"><PrStateChip state={pr.state} draft={pr.draft} /><CheckCounts checks={pr.checks} /></span>
       </div>}
-      {pr === null && reason === null && <div className="linked-card__title">{work.targetTitle}</div>}
+      {pr === null && reason === null && (offered ? <FoldText className="linked-card__body">{work.question}</FoldText>
+        : <div className="linked-card__title">{work.targetTitle}</div>)}
       {pr?.body != null && <FoldText className="linked-card__body agt-markdown">{renderMarkdown(pr.body, work.repository)}</FoldText>}
       {result && <div className="linked-card__result">
         <FoldText className="agt-markdown">{renderMarkdown(result[0], work.repository)}</FoldText>
@@ -169,6 +181,11 @@ export function LinkedWorkCard({ work, source = false }: { work: LinkedWorkspace
         {work.state === 'UNAVAILABLE'
           ? <a data-slot="button" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'sh-btn' })} href={settingsRoute('ws-repository', work.sourceWorkspaceId)} onClick={event => event.stopPropagation()}>Open repository settings</a>
           : taskId !== null && <Button variant="outline" size="sm" type="button" className="sh-btn" onClick={quiet(openTask)}>Open task</Button>}
+      </div> : offered ? <div className="linked-card__actions">
+        <span className="linked-card__gap" />
+        {work.state === 'SUGGESTED' && <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy}
+          onClick={quiet(() => void answer('decline'))}>Not now</Button>}
+        <Button size="sm" type="button" className="sh-btn is-primary" disabled={busy} onClick={quiet(() => void answer('start'))}>Start task</Button>
       </div> : <div className="linked-card__actions">
         <button type="button" className="sh-quiet" aria-expanded={requestOpen} title={requestOpen ? 'Hide the request' : 'Show the exact request'}
           onClick={quiet(() => setRequestOpen(value => !value))}>Request<ChevronDown aria-hidden="true" /></button>
@@ -200,6 +217,7 @@ export function LinkedWorkRequest({ work, prompt }: { work: LinkedWorkspaceWorkD
 export function LinkedWorkList({ links, error }: { links: LinkedWorkspaceWorkDto[]; error: string | null }) {
   const groups = [
     { label: 'Needs you', states: ['NEEDS_YOU', 'FAILED', 'UNAVAILABLE'] },
+    { label: 'Suggested', states: ['SUGGESTED', 'DECLINED'] },
     { label: 'Running', states: ['STARTING', 'RUNNING', 'STOPPING'] },
     { label: 'Finished', states: ['FINISHED'] }, { label: 'Stopped', states: ['STOPPED'] },
   ];

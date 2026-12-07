@@ -109,7 +109,8 @@ public class RelatedPullRequests
             items.add(new Item(Relation.THIS, Optional.empty(), pr.repo(), Optional.of(summary(pr)), Optional.empty()));
         });
         for (RelatedWorkspaceWork.View view : work.list(workspaceId)) {
-            if (!view.sourceTaskId().equals(taskId)) {
+            // A suggestion nobody started has no task or pull request to list yet.
+            if (!view.sourceTaskId().equals(taskId) || view.state().equals("SUGGESTED") || view.state().equals("DECLINED")) {
                 continue;
             }
             view.pullRequest().ifPresent(pr -> listed.add(new Ref(view.repository(), pr.number()).key()));

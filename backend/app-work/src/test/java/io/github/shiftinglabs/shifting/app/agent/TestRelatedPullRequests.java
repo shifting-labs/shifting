@@ -84,13 +84,16 @@ class TestRelatedPullRequests
         when(work.list("internal")).thenReturn(ImmutableList.of(
                 view(taskId.toString(), "upstream/engine", "target-1", "UPSTREAM", Optional.of(upstreamPr)),
                 view(taskId.toString(), "acme/engine-analytics", "target-2", "DOWNSTREAM", Optional.empty()),
-                view("someone-else", "acme/other", "target-3", "DEPENDENCY", Optional.empty())));
+                view("someone-else", "acme/other", "target-3", "DEPENDENCY", Optional.empty()),
+                // A suggestion nobody started has no task to list.
+                view(taskId.toString(), "acme/engine-internal", "target-4", "SUGGESTED")));
         var sourcePr = new RelatedWorkspaceWork.LinkedPullRequest(912, "Backport the fix", "open", false, Optional.empty(), Optional.empty());
         RelatedWorkspaceWork.View incoming = view("source-task", "acme/engine-internal", taskId.toString(), "UPSTREAM", Optional.empty());
         when(work.incoming("internal", taskId.toString())).thenReturn(Optional.of(new RelatedWorkspaceWork.View(incoming.sourceWorkspaceId(), "acme/engine-source",
                 incoming.sourceTaskId(), "Backport the fix", incoming.sourceTurnId(), incoming.targetTaskId(), incoming.targetWorkspaceId(), incoming.targetTitle(),
                 incoming.repository(), incoming.kind(), incoming.purpose(), incoming.question(), incoming.revision(), incoming.commit(), incoming.state(),
-                incoming.turnId(), incoming.result(), incoming.limitation(), incoming.createdAt(), false, Optional.of("UPSTREAM"), Optional.of(sourcePr), Optional.empty())));
+                incoming.turnId(), incoming.result(), incoming.limitation(), incoming.createdAt(), false, Optional.of("UPSTREAM"), Optional.of(sourcePr), Optional.empty(),
+                incoming.linkId())));
         when(logs.lastSequence(taskId)).thenReturn(0L);
 
         var items = new RelatedPullRequests(tasks, work, ownership, mock(PullRequestStore.class), mock(PullRequestService.class), logs,
@@ -173,7 +176,14 @@ class TestRelatedPullRequests
     {
         return new RelatedWorkspaceWork.View("internal", "acme/engine-internal", sourceTaskId, "Source", "turn", targetTaskId, "target-workspace",
                 "Target", repository, "FORK", "FIX", "Question", "default branch", Optional.empty(), "RUNNING", Optional.empty(), Optional.empty(),
-                Optional.empty(), Instant.EPOCH, false, Optional.of(direction), Optional.empty(), pullRequest);
+                Optional.empty(), Instant.EPOCH, false, Optional.of(direction), Optional.empty(), pullRequest, targetTaskId);
+    }
+
+    private static RelatedWorkspaceWork.View view(String sourceTaskId, String repository, String linkId, String state)
+    {
+        return new RelatedWorkspaceWork.View("internal", "acme/engine-internal", sourceTaskId, "Source", "turn", null, "internal",
+                "Not started", repository, "SAME", "FIX", "Question", "default branch", Optional.empty(), state, Optional.empty(), Optional.empty(),
+                Optional.empty(), Instant.EPOCH, false, Optional.empty(), Optional.empty(), Optional.empty(), linkId);
     }
 
     private static Answer<List<AgentEventEnvelope>> marked(List<AgentEventEnvelope> log)

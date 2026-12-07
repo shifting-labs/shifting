@@ -14,6 +14,8 @@
 package io.github.shiftinglabs.shifting.app.agent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -495,6 +497,102 @@ class TestRelatedWorkspaceWork
         assertThatThrownBy(() -> bridge.call().apply("""
                 {"action":"START","operationKey":"look","purpose":"INVESTIGATE","question":"Check API behavior","commit":"%s","revision":"v1"}
                 """.formatted(oldCommit))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("related workspace");
+    }
+
+    @Test
+    void suggestedSplitWaitsForTheUsersClickThenStartsOnce()
+    {
+        splitHere();
+        var service = service();
+        var offered = service.suggest(source.id().toString(), sourceTurn.id(), split("offer"));
+        assertThat(offered.state()).isEqualTo("SUGGESTED");
+        assertThat(offered.targetTaskId()).isNull();
+        verify(taskService, never()).createInteractive(any());
+        verify(turnService, never()).start(any());
+
+        // The card outlives the turn that suggested it.
+        when(turns.findActive(source.id())).thenReturn(Optional.empty());
+        assertThat(service.list("warehouse")).singleElement().extracting(RelatedWorkspaceWork.View::state).isEqualTo("SUGGESTED");
+        assertThat(service.decline("warehouse", offered.linkId()).state()).isEqualTo("DECLINED");
+
+        var started = service.startSuggested("warehouse", offered.linkId());
+        assertThat(started.state()).isEqualTo("RUNNING");
+        assertThat(started.targetTaskId()).isEqualTo(offered.linkId());
+        assertThat(taskData.get(TaskId.valueOf(offered.linkId())).workspaceId()).contains("warehouse");
+        assertThat(service.startSuggested("warehouse", offered.linkId()).state()).isEqualTo("RUNNING");
+        verify(taskService, times(1)).createInteractive(any());
+        verify(turnService, times(1)).start(any());
+        assertThatThrownBy(() -> service.decline("warehouse", offered.linkId())).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already started");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void automatedTurnsMaySuggestButNotStart()
+    {
+        splitHere();
+        var generated = accepted(source.id(), "related-work:" + source.id());
+        when(turns.findActive(source.id())).thenReturn(Optional.of(generated));
+        var service = service();
+        ObjectProvider<RelatedWorkspaceWork> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(service);
+        var bridge = new RelatedWorkspaceBridgeResolverImpl(provider, turns, new ObjectMapper().findAndRegisterModules(), mock(ObjectProvider.class))
+                .resolve(source.id().toString()).orElseThrow();
+
+        assertThat(bridge.call().apply("""
+                {"action":"SUGGEST","operationKey":"offer","question":"Fix time-zone parsing on main"}
+                """)).contains("SUGGESTED");
+        assertThatThrownBy(() -> service.start(source.id().toString(), generated.id(), split("now")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("automated turn");
+        verify(turnService, never()).start(any());
+    }
+
+    @Test
+    void suggestionsAreOnlyFixesSplitInTheSameRepository()
+    {
+        assertThatThrownBy(() -> service().suggest(source.id().toString(), sourceTurn.id(),
+                new RelatedWorkspaceWork.Request("upstream", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix it upstream", Optional.empty(), Optional.empty())))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Suggest only");
+    }
+
+    @Test
+    void clickDoesNotStartASuggestionWhoseTaskIsGone()
+    {
+        splitHere();
+        var service = service();
+        var offered = service.suggest(source.id().toString(), sourceTurn.id(), split("offer"));
+        taskData.remove(source.id());
+
+        var view = service.startSuggested("warehouse", offered.linkId());
+        assertThat(view.state()).isEqualTo("SUGGESTED");
+        assertThat(view.limitation()).contains("The source conversation is unavailable");
+        verify(taskService, never()).createInteractive(any());
+    }
+
+    @Test
+    void readsLinksSavedBeforeSuggestions()
+            throws Exception
+    {
+        splitHere();
+        var service = service();
+        service.start(source.id().toString(), sourceTurn.id(), split("saved"));
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        String key = "workspace.linked-work.warehouse";
+        ArrayNode saved = (ArrayNode) mapper.readTree(settings.get(key).orElseThrow());
+        saved.forEach(link -> ((ObjectNode) link).remove(ImmutableList.of("suggestedAt", "declinedAt")));
+        settings.put(key, mapper.writeValueAsString(saved));
+
+        assertThat(service.list("warehouse")).singleElement().extracting(RelatedWorkspaceWork.View::state).isEqualTo("RUNNING");
+    }
+
+    private void splitHere()
+    {
+        source = task(source.id(), "warehouse", source.defaults());
+        taskData.put(source.id(), source);
+    }
+
+    private static RelatedWorkspaceWork.Request split(String key)
+    {
+        return new RelatedWorkspaceWork.Request(key, "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix time-zone parsing on main", Optional.empty(), Optional.empty());
     }
 
     private RelatedWorkspaceWork service()

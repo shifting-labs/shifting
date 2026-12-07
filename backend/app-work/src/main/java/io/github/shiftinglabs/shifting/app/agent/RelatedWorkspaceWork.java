@@ -143,20 +143,30 @@ public class RelatedWorkspaceWork
         }
     }
 
-    /** {@code kind} is empty for work split into its own task in the source's workspace, which is related to nothing. */
+    /**
+     * {@code kind} is empty for work split into its own task in the source's workspace, which is related to nothing. A suggested link
+     * starts nothing until the user's click; {@code declinedAt} is their Not now, which a later click overrides.
+     */
     public record Link(String sourceTaskId, String sourceTurnId, String targetTaskId, Request request, String repository,
-            Optional<WorkspaceRelationships.Kind> kind, AgentLaneId laneId, AgentTaskDefaults defaults, Instant createdAt, Optional<String> failure)
+            Optional<WorkspaceRelationships.Kind> kind, AgentLaneId laneId, AgentTaskDefaults defaults, Instant createdAt, Optional<String> failure,
+            Optional<Instant> suggestedAt, Optional<Instant> declinedAt)
     {
         Link withFailure(Optional<String> failure)
         {
-            return new Link(sourceTaskId, sourceTurnId, targetTaskId, request, repository, kind, laneId, defaults, createdAt, failure);
+            return new Link(sourceTaskId, sourceTurnId, targetTaskId, request, repository, kind, laneId, defaults, createdAt, failure, suggestedAt, declinedAt);
+        }
+
+        Link withDeclinedAt(Optional<Instant> declinedAt)
+        {
+            return new Link(sourceTaskId, sourceTurnId, targetTaskId, request, repository, kind, laneId, defaults, createdAt, failure, suggestedAt, declinedAt);
         }
     }
 
     public record View(String sourceWorkspaceId, String sourceRepository, String sourceTaskId, String sourceTitle, String sourceTurnId, String targetTaskId,
             String targetWorkspaceId, String targetTitle, String repository, String kind, String purpose, String question,
             String revision, Optional<String> commit, String state, Optional<String> turnId, Optional<String> result, Optional<String> limitation,
-            Instant createdAt, boolean archived, Optional<String> direction, Optional<LinkedPullRequest> sourcePullRequest, Optional<LinkedPullRequest> pullRequest) {}
+            Instant createdAt, boolean archived, Optional<String> direction, Optional<LinkedPullRequest> sourcePullRequest, Optional<LinkedPullRequest> pullRequest,
+            String linkId) {}
 
     /** A task's pull request as stored; checks and description come from the stored detail, absent until it was read once. */
     public record LinkedPullRequest(int number, String title, String state, boolean draft, Optional<Checks> checks, Optional<String> body) {}
@@ -190,56 +200,111 @@ public class RelatedWorkspaceWork
         String workspaceId = source.workspaceId().orElseThrow();
         Lock requestLock = requests.get(sourceTaskId + ":" + request.operationKey());
         return withLock(requestLock, () -> {
+            Link link = saveOnce(workspaceId, sourceTaskId, acceptedTurn, request, Optional.empty());
+            return launch(workspaceId, link, () -> requireTurn(sourceTaskId, acceptedTurn, true));
+        });
+    }
+
+    /** Offers a split the user did not ask for: the card starts nothing until the user's own click. */
+    public View suggest(String sourceTaskId, TurnId acceptedTurn, Request request)
+    {
+        AgentTask source = requireTurn(sourceTaskId, acceptedTurn, false);
+        String workspaceId = source.workspaceId().orElseThrow();
+        checkArgument(request.workspaceId().equals(workspaceId) && request.purpose() == Purpose.FIX, "Suggest only a fix split into its own task in this repository");
+        return view(workspaceId, saveOnce(workspaceId, sourceTaskId, acceptedTurn, request, Optional.of(Instant.now())));
+    }
+
+    /** The user's click on a suggested task's card: the authority the agent's suggestion lacked. */
+    public View startSuggested(String workspaceId, String targetTaskId)
+    {
+        Link suggested = suggested(workspaceId, targetTaskId);
+        Lock requestLock = requests.get(suggested.sourceTaskId() + ":" + suggested.request().operationKey());
+        return withLock(requestLock, () -> {
             Link link = WorkspaceOperationLocks.withLock(workspaceId, () -> {
-                Optional<Link> saved = find(workspaceId, sourceTaskId, request.operationKey());
-                if (saved.isPresent()) {
-                    checkArgument(saved.orElseThrow().request().equals(request), "The request changed; choose a new operationKey");
-                    return saved.orElseThrow();
-                }
-                Destination destination = destination(workspaceId, request);
-                var model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(request.workspaceId()));
-                var automation = request.purpose() == Purpose.INVESTIGATE ? INVESTIGATION : withinSource(appSettings.developmentAutomation(), sourceTaskId);
-                var defaults = new AgentTaskDefaults(Optional.of(model.model()), model.effort(), AgentPermissionPolicy.AUTO).withDevelopmentAutomation(automation);
-                Link created = new Link(sourceTaskId, acceptedTurn.toString(), TaskId.random().toString(), request,
-                        destination.repository(), destination.kind(), new AgentLaneId(model.configId()), defaults, Instant.now(), Optional.empty());
-                save(workspaceId, created);
-                return created;
+                Link current = suggested(workspaceId, targetTaskId).withDeclinedAt(Optional.empty());
+                save(workspaceId, current);
+                return current;
             });
-            requireDestination(workspaceId, link);
-            settings.put(SOURCE + link.targetTaskId(), workspaceId);
-            String key = "related-work:" + link.targetTaskId();
-            TaskId target = TaskId.valueOf(link.targetTaskId());
-            if (turns.findByIdempotencyKey(target, key).isPresent()) {
-                if (link.failure().isPresent()) {
-                    save(workspaceId, link.withFailure(Optional.empty()));
-                }
-                return view(workspaceId, link.withFailure(Optional.empty()));
+            return launch(workspaceId, link, () -> eligible(link.sourceTaskId()).orElseThrow(() -> new AgentConflictException("The source conversation is unavailable")));
+        });
+    }
+
+    /** Not now: the card stays, and a later click still starts it. */
+    public View decline(String workspaceId, String targetTaskId)
+    {
+        Link link = WorkspaceOperationLocks.withLock(workspaceId, () -> {
+            Link current = suggested(workspaceId, targetTaskId);
+            checkArgument(turns.findByIdempotencyKey(TaskId.valueOf(targetTaskId), "related-work:" + targetTaskId).isEmpty(), "This task already started");
+            Link declined = current.withDeclinedAt(Optional.of(Instant.now()));
+            save(workspaceId, declined);
+            return declined;
+        });
+        return view(workspaceId, link);
+    }
+
+    private Link suggested(String workspaceId, String targetTaskId)
+    {
+        return links(workspaceId).stream().filter(link -> link.targetTaskId().equals(targetTaskId) && link.suggestedAt().isPresent()).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No suggested task here"));
+    }
+
+    private Link saveOnce(String workspaceId, String sourceTaskId, TurnId acceptedTurn, Request request, Optional<Instant> suggestedAt)
+    {
+        return WorkspaceOperationLocks.withLock(workspaceId, () -> {
+            Optional<Link> saved = find(workspaceId, sourceTaskId, request.operationKey());
+            if (saved.isPresent()) {
+                checkArgument(saved.orElseThrow().request().equals(request), "The request changed; choose a new operationKey");
+                return saved.orElseThrow();
             }
-            try {
-                requireTurn(sourceTaskId, acceptedTurn, true);
-                var destination = requireDestination(workspaceId, link);
-                checkArgument(Files.exists(destination.checkout().resolve(".git")), "Related workspace checkout is unavailable");
-                if (request.commit().isPresent()) {
-                    var local = repositories.requireLocalRepository(request.workspaceId());
-                    String sha = request.commit().orElseThrow();
-                    var resolved = git.run(local.repository(), "rev-parse", "--verify", "--end-of-options", sha + "^{commit}");
-                    checkArgument(resolved.successful() && !resolved.truncated() && resolved.output().strip().equals(sha),
-                            "Investigation commit is unavailable locally; synchronize the related workspace, then retry");
-                }
-                String message = message(link);
-                creator.createRelated(target, request.workspaceId(), message, link.laneId(), link.defaults(), key, request.commit());
-                requireTurn(sourceTaskId, acceptedTurn, true);
-                requireDestination(workspaceId, link);
-                turnService.start(StartAgentTurnCommand.trustedInitialInteractiveTurn(target, message, ImmutableList.of(), key)
-                        .withDevelopmentAutomation(link.defaults().developmentAutomation()));
-                naming.schedule(target, link.laneId(), link.defaults(), message);
+            Destination destination = destination(workspaceId, request);
+            var model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(request.workspaceId()));
+            var automation = request.purpose() == Purpose.INVESTIGATE ? INVESTIGATION : withinSource(appSettings.developmentAutomation(), sourceTaskId);
+            var defaults = new AgentTaskDefaults(Optional.of(model.model()), model.effort(), AgentPermissionPolicy.AUTO).withDevelopmentAutomation(automation);
+            Link created = new Link(sourceTaskId, acceptedTurn.toString(), TaskId.random().toString(), request, destination.repository(), destination.kind(),
+                    new AgentLaneId(model.configId()), defaults, Instant.now(), Optional.empty(), suggestedAt, Optional.empty());
+            save(workspaceId, created);
+            return created;
+        });
+    }
+
+    /** Creates the target task and its first turn once; {@code authorized} is checked again around each step that can wait. */
+    private View launch(String workspaceId, Link link, Runnable authorized)
+    {
+        Request request = link.request();
+        requireDestination(workspaceId, link);
+        settings.put(SOURCE + link.targetTaskId(), workspaceId);
+        String key = "related-work:" + link.targetTaskId();
+        TaskId target = TaskId.valueOf(link.targetTaskId());
+        if (turns.findByIdempotencyKey(target, key).isPresent()) {
+            if (link.failure().isPresent()) {
                 save(workspaceId, link.withFailure(Optional.empty()));
             }
-            catch (RuntimeException failure) {
-                save(workspaceId, link.withFailure(Optional.of(Optional.ofNullable(failure.getMessage()).orElse("Could not start related work"))));
+            return view(workspaceId, link.withFailure(Optional.empty()));
+        }
+        try {
+            authorized.run();
+            var destination = requireDestination(workspaceId, link);
+            checkArgument(Files.exists(destination.checkout().resolve(".git")), "Related workspace checkout is unavailable");
+            if (request.commit().isPresent()) {
+                var local = repositories.requireLocalRepository(request.workspaceId());
+                String sha = request.commit().orElseThrow();
+                var resolved = git.run(local.repository(), "rev-parse", "--verify", "--end-of-options", sha + "^{commit}");
+                checkArgument(resolved.successful() && !resolved.truncated() && resolved.output().strip().equals(sha),
+                        "Investigation commit is unavailable locally; synchronize the related workspace, then retry");
             }
-            return view(workspaceId, find(workspaceId, sourceTaskId, request.operationKey()).orElseThrow());
-        });
+            String message = message(link);
+            creator.createRelated(target, request.workspaceId(), message, link.laneId(), link.defaults(), key, request.commit());
+            authorized.run();
+            requireDestination(workspaceId, link);
+            turnService.start(StartAgentTurnCommand.trustedInitialInteractiveTurn(target, message, ImmutableList.of(), key)
+                    .withDevelopmentAutomation(link.defaults().developmentAutomation()));
+            naming.schedule(target, link.laneId(), link.defaults(), message);
+            save(workspaceId, link.withFailure(Optional.empty()));
+        }
+        catch (RuntimeException failure) {
+            save(workspaceId, link.withFailure(Optional.of(Optional.ofNullable(failure.getMessage()).orElse("Could not start related work"))));
+        }
+        return view(workspaceId, find(workspaceId, link.sourceTaskId(), request.operationKey()).orElseThrow());
     }
 
     public View read(String sourceTaskId, TurnId acceptedTurn, String operationKey)
@@ -337,12 +402,13 @@ public class RelatedWorkspaceWork
             case COMPLETED -> "FINISHED";
             case CANCELLED -> "STOPPED";
             default -> "FAILED";
-        }).orElse(link.failure().isPresent() ? "UNAVAILABLE" : "STARTING");
+        }).orElse(link.suggestedAt().isPresent() ? (link.declinedAt().isPresent() ? "DECLINED" : "SUGGESTED") : (link.failure().isPresent() ? "UNAVAILABLE" : "STARTING"));
         Optional<String> result = turn.filter(value -> value.state() == TurnState.COMPLETED).flatMap(value -> logs.readMarked(value.taskId(), EnumSet.of(LogMark.ANSWER))
                         .reversed().stream().filter(event -> event.turnId().equals(Optional.of(value.id()))).findFirst())
                 .flatMap(AgentEventEnvelope::rootAnswer);
         Optional<String> limitation = link.failure().or(() -> turn.flatMap(AgentTurn::terminalReason));
-        if (turn.isEmpty() && source.flatMap(task -> turns.findActive(task.id()))
+        // A suggestion outlives the turn that made it; only the user's click starts it.
+        if (turn.isEmpty() && link.suggestedAt().isEmpty() && source.flatMap(task -> turns.findActive(task.id()))
                 .filter(value -> value.id().toString().equals(link.sourceTurnId())).isEmpty()) {
             state = "UNAVAILABLE";
             limitation = limitation.or(() -> Optional.of("Requested work is unavailable. Open the source conversation to review or retry."));
@@ -364,7 +430,7 @@ public class RelatedWorkspaceWork
                 turn.map(value -> value.id().toString()), result, limitation, link.createdAt(), source.flatMap(AgentTask::archivedAt).isPresent(),
                 relationships.related(workspaceId).stream().filter(value -> value.workspaceId().equals(link.request().workspaceId())).findFirst()
                         .map(value -> value.position().name()),
-                source.flatMap(this::pullRequest), target.flatMap(this::pullRequest));
+                source.flatMap(this::pullRequest), target.flatMap(this::pullRequest), link.targetTaskId());
     }
 
     private Optional<LinkedPullRequest> pullRequest(AgentTask task)

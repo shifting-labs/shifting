@@ -173,9 +173,10 @@ public final class TaskToolCatalog
             .buildOrThrow(), "action"));
     private static final String CI_EVIDENCE_TOO_LONG = "CI evidence exceeded the tool-response limit; no partial log was returned.";
     private static final String RELATED_WORK_DESCRIPTION =
-            "Start explicitly requested work in a related workspace or split into its own task here, or read the linked conversation's result; root agent only";
+            "Start explicitly requested work in a related workspace or split into its own task here, suggest such a split for the user to start, "
+                    + "or read the linked conversation's result; root agent only";
     private static final String RELATED_WORK_SCHEMA = json(ToolSchemas.object(ImmutableMap.<String, Object>builder()
-            .put("action", ImmutableMap.of("type", "string", "enum", ImmutableList.of("START", "READ", "DISCOVER_BACKPORT", "SAVE_CHAIN", "READ_CHAIN")))
+            .put("action", ImmutableMap.of("type", "string", "enum", ImmutableList.of("START", "SUGGEST", "READ", "DISCOVER_BACKPORT", "SAVE_CHAIN", "READ_CHAIN")))
             .put("operationKey", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
             .put("workspaceId", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 100))
             .put("purpose", ImmutableMap.of("type", "string", "enum", ImmutableList.of("INVESTIGATE", "FIX")))

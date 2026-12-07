@@ -75,6 +75,7 @@ public class RelatedWorkspaceBridgeResolverImpl
                 case DiscoverBackport ignored -> chains.getObject().discover(taskId, turnId);
                 case ReadChain read -> chains.getObject().read(taskId, turnId, read.chainId());
                 case Start start -> services.getObject().start(taskId, turnId, start.request(workspaceId));
+                case Suggest suggest -> services.getObject().suggest(taskId, turnId, suggest.request(workspaceId));
                 case SaveChain save -> chains.getObject().save(taskId, turnId, save.request(taskId));
             };
             return mapper.writeValueAsString(result);
@@ -90,8 +91,9 @@ public class RelatedWorkspaceBridgeResolverImpl
             @JsonSubTypes.Type(value = DiscoverBackport.class, name = "DISCOVER_BACKPORT"),
             @JsonSubTypes.Type(value = ReadChain.class, name = "READ_CHAIN"),
             @JsonSubTypes.Type(value = Start.class, name = "START"),
+            @JsonSubTypes.Type(value = Suggest.class, name = "SUGGEST"),
             @JsonSubTypes.Type(value = SaveChain.class, name = "SAVE_CHAIN")})
-    private sealed interface Request permits Read, DiscoverBackport, ReadChain, Start, SaveChain {}
+    private sealed interface Request permits Read, DiscoverBackport, ReadChain, Start, Suggest, SaveChain {}
 
     private record Read(String operationKey) implements Request
     {
@@ -133,6 +135,20 @@ public class RelatedWorkspaceBridgeResolverImpl
         RelatedWorkspaceWork.Request request(String sourceWorkspaceId)
         {
             return new RelatedWorkspaceWork.Request(operationKey, workspaceId.orElse(sourceWorkspaceId), purpose, question, commit, revision);
+        }
+    }
+
+    /** Always a fix split into its own task here: the only work an agent may offer without being asked. */
+    private record Suggest(String operationKey, String question) implements Request
+    {
+        private Suggest
+        {
+            new RelatedWorkspaceWork.Request(operationKey, "this", RelatedWorkspaceWork.Purpose.FIX, question, Optional.empty(), Optional.empty());
+        }
+
+        RelatedWorkspaceWork.Request request(String sourceWorkspaceId)
+        {
+            return new RelatedWorkspaceWork.Request(operationKey, sourceWorkspaceId, RelatedWorkspaceWork.Purpose.FIX, question, Optional.empty(), Optional.empty());
         }
     }
 

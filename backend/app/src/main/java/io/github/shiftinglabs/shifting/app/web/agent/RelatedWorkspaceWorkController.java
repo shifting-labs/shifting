@@ -49,6 +49,18 @@ public class RelatedWorkspaceWorkController
         return work.list(workspaceId);
     }
 
+    @PostMapping("/linked-work/{targetTaskId}/start")
+    public RelatedWorkspaceWork.View startSuggested(@PathVariable String workspaceId, @PathVariable String targetTaskId)
+    {
+        return work.startSuggested(workspaceId, targetTaskId);
+    }
+
+    @PostMapping("/linked-work/{targetTaskId}/decline")
+    public RelatedWorkspaceWork.View decline(@PathVariable String workspaceId, @PathVariable String targetTaskId)
+    {
+        return work.decline(workspaceId, targetTaskId);
+    }
+
     @GetMapping("/tasks/{taskId}/related-request")
     public Optional<RelatedWorkspaceWork.View> incoming(@PathVariable String workspaceId, @PathVariable String taskId)
     {

@@ -1663,6 +1663,10 @@ function registerIpc(): void {
   }
   ipcMain.handle('workspaces:linked-work', (_event, workspaceId: string) =>
     backendJson(workspaceUrl(workspaceId, `/linked-work`)));
+  for (const action of ['start', 'decline'] as const) {
+    ipcMain.handle(`workspaces:linked-work:${action}`, (_event, workspaceId: string, linkId: string) =>
+      backendJson(workspaceUrl(workspaceId, `/linked-work/${encodeURIComponent(linkId)}/${action}`), { method: 'POST' }));
+  }
   ipcMain.handle('workspaces:related-request', (_event, workspaceId: string, taskId: string) =>
     backendJson(workspaceUrl(workspaceId, `/tasks/${encodeURIComponent(taskId)}/related-request`)));
   ipcMain.handle('workspaces:related-pull-requests', (_event, workspaceId: string, taskId: string) =>

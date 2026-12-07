@@ -1362,6 +1362,8 @@ export type LinkedWorkspaceWorkDto = {
   direction: RelatedWorkspaceDto['position'] | null;
   sourcePullRequest: LinkedPullRequestDto | null;
   pullRequest: LinkedPullRequestDto | null;
+  /** The link's own id: the task it starts, which a suggestion has not created yet. */
+  linkId: string;
 };
 
 /** One pull request around a task, or a linked task that has not opened one yet, and how it relates. */
@@ -2375,6 +2377,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   resumeBackportChain: (workspaceId: string, id: string) => Promise<BackportChainViewDto>;
   getLinkedWorkspaceWork: (workspaceId: string) => Promise<LinkedWorkspaceWorkDto[]>;
   getRelatedWorkspaceRequest: (workspaceId: string, taskId: string) => Promise<LinkedWorkspaceWorkDto | null>;
+  /** Starts a task an agent suggested; the user's click is what lets it run. */
+  startLinkedWork: (workspaceId: string, linkId: string) => Promise<LinkedWorkspaceWorkDto>;
+  declineLinkedWork: (workspaceId: string, linkId: string) => Promise<LinkedWorkspaceWorkDto>;
   getRelatedPullRequests: (workspaceId: string, taskId: string) => Promise<RelatedPullRequestDto[]>;
   /** Links a pull request to a task in Shifting only; nothing is written to GitHub. */
   linkTaskPullRequest: (workspaceId: string, taskId: string, repo: string, number: number) => Promise<RelatedPullRequestDto[]>;
