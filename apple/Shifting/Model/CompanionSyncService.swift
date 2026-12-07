@@ -1533,7 +1533,11 @@ final class CompanionSyncService {
       removeSnapshot(entry.id)
       throw PairingError.revoked
     }
-    serverAddresses[entry.id] = documents[CloudDocument.key(.remoteServer, id: entry.id)].flatMap { Self.serverAddress($0, mac: mac) }
+    let address = documents[CloudDocument.key(.remoteServer, id: entry.id)].flatMap { Self.serverAddress($0, mac: mac) }
+    if serverAddresses[entry.id] != address {
+      serverAddresses[entry.id] = address
+      server.follow(serverAddresses, grants: paired.map(\.grant))
+    }
     try await synchronizeSources(grant: grant, store: store, generation: current, prefetched: documents)
     guard let snapshotDocument = documents[CloudDocument.key(.macSnapshot, id: entry.id)] else {
       removeSnapshot(entry.id)

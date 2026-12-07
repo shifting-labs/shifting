@@ -96,6 +96,34 @@ struct CompanionSyncServiceTests {
     return state
   }
 
+  /// The app may start its connections before any refresh names a server, and its loop then waits a minute. A server a later
+  /// refresh names, whichever refresh it is, is reached at once while the app is open, and not after it leaves.
+  @Test func aServerARefreshNamesIsReachedAtOnce() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let servers = Servers()
+    let service = f.service(servers: servers)
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    await service.refresh(store: store)
+    await service.startLink(store: store)
+    #expect(servers.all.isEmpty)
+    func name(_ host: String) async throws {
+      let address = ServerAddress(macID: f.mac.id, host: host, pin: nil, issuedAt: f.now, expiresAt: f.now + 86_400_000)
+      try await f.cloud.set(CloudDocument(key: CloudDocument.key(.remoteServer, id: f.mac.id), kind: .remoteServer, macID: f.mac.id,
+                                          expiresAt: Date(milliseconds: address.expiresAt), payload: address.signed(by: f.mac).encoded()))
+    }
+    try await name("shifting.example.com")
+    await service.refresh(store: store)
+    try await eventually { servers.all.count == 1 }
+
+    service.server.stop()
+    try await name("other.example.com")
+    await service.refresh(store: store)
+    #expect(servers.all.count == 1)
+  }
+
   /// A Mac names its Remote server in its own signed note; a note another key signed, or none, names nothing.
   @Test func aRefreshTakesTheServerAMacNamesOnlyFromItsOwnKey() async throws {
     let f = try SyncFixture()
@@ -2289,7 +2317,7 @@ private struct SyncFixture {
     let phone = phone
     return CompanionSyncService(isEnabled: true, defaults: defaults, cacheDirectory: cache, viewsDirectory: views, outboxFile: outboxFile, failureLog: failureLog,
                                 makeCloud: { cloud }, identity: { phone }, publicIdentity: { try phone.publicIdentity },
-                                serverSocket: { _, _ in servers?.make() ?? ScriptedServer() }, clock: { clock?.now ?? .now })
+                                sealing: { [SealingKeyPair(key: .init(), createdAt: .now)] }, serverSocket: { _, _ in servers?.make() ?? ScriptedServer() }, clock: { clock?.now ?? .now })
   }
 
   /// The Macs' presence mark, as one that marks every minute leaves it.

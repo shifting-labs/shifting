@@ -48,6 +48,8 @@ final class CompanionServer {
   /// When each Mac last left this phone's reach through its server: it was there until then.
   @ObservationIgnored private(set) var leftAt: [UUID: Date] = [:]
   @ObservationIgnored private let clock: @MainActor () -> Date
+  /// Who this phone is and its sealing keys, from the last start while the app is open; nil once it stops.
+  @ObservationIgnored private var started: (phone: DeviceIdentity, sealing: [SealingKeyPair])?
 
   init(socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
        clock: @escaping @MainActor () -> Date = { .now })
@@ -58,6 +60,7 @@ final class CompanionServer {
 
   /// Connects to the servers the paired Macs name, or follows a change in which Macs or servers there are.
   func start(_ addresses: [UUID: ServerAddress], grants: [PairingGrant], phone: DeviceIdentity, sealing: [SealingKeyPair]) {
+    started = (phone, sealing)
     var peers: [String: (address: ServerAddress, macs: [ServerLink.Peer])] = [:]
     for grant in grants where grant.status == .active && grant.phoneID == phone.id {
       guard let address = addresses[grant.macID] else { continue }
@@ -102,7 +105,14 @@ final class CompanionServer {
   }
 
   /// The app left the foreground: every server connection closes until it's back.
+  /// A refresh read where the Macs' servers are now: while the app is open, they're followed at once, not at the next start.
+  func follow(_ addresses: [UUID: ServerAddress], grants: [PairingGrant]) {
+    guard let started else { return }
+    start(addresses, grants: grants, phone: started.phone, sealing: started.sealing)
+  }
+
   func stop() {
+    started = nil
     for link in links.values {
       link.stop()
     }
