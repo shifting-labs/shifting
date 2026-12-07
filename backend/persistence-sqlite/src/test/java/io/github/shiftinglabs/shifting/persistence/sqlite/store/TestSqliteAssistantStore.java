@@ -511,8 +511,9 @@ class TestSqliteAssistantStore
                 Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty());
         AssistantAssessment queued = new AssistantAssessment("read-1", Optional.empty(), "task-1", "turn-1", AT, "PR #5 · checks pass", report, "", true, false,
                 AssistantAssessment.State.QUEUED);
-        AssistantRead decided = AssistantRead.answered(AT.plusSeconds(9), Optional.of("sonnet"), AssistantRead.Attention.DECISION, AssistantRead.HandBack.PUSH);
-        AssistantRead failed = AssistantRead.unanswered(AT.plusSeconds(9), Optional.empty(), AssistantRead.Outcome.FAILED);
+        AssistantRead decided = AssistantRead.answered(AT.plusSeconds(9), Optional.of("sonnet"), "instructions-hash", AssistantRead.Attention.DECISION,
+                AssistantRead.HandBack.PUSH);
+        AssistantRead failed = AssistantRead.unanswered(AT.plusSeconds(9), Optional.empty(), "instructions-hash", AssistantRead.Outcome.FAILED);
         follows.save(queued.assessed(report, AssistantAssessment.State.PUBLISHED, Optional.of(decided)));
         follows.save(new AssistantAssessment("read-2", Optional.empty(), "task-2", "turn-2", AT, "Result ready", report, "", true, false, AssistantAssessment.State.QUEUED)
                 .assessed(report, AssistantAssessment.State.QUIET, Optional.of(failed)));

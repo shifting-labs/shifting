@@ -287,7 +287,8 @@ class TestAssistantFollowing
             assertThat(job.report().delivery()).isEqualTo(AssistantReport.Delivery.INTERRUPT);
             assertThat(job.report().options()).containsExactly("Update the description", "Leave it", "Open the pull request");
             // The read is kept as the model gave it, with the model the task names, apart from the delivery the app made of it.
-            assertThat(job.read()).contains(AssistantRead.answered(NOW, Optional.of("sonnet"), AssistantRead.Attention.DECISION, AssistantRead.HandBack.NONE));
+            assertThat(job.read()).contains(AssistantRead.answered(NOW, Optional.of("sonnet"), AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Attention.DECISION,
+                    AssistantRead.HandBack.NONE));
         });
 
         // Nothing is read again until a turn, a task or a pull request changes.
@@ -400,7 +401,7 @@ class TestAssistantFollowing
         queued.removeFirst().run();
         assertThat(conversations.items(CONVERSATION).getFirst().report().orElseThrow().assessment()).isEmpty();
         assertThat(follows.jobs.values()).singleElement().satisfies(job -> assertThat(job.read())
-                .contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"), AssistantRead.Outcome.UNREADABLE)));
+                .contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"), AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Outcome.UNREADABLE)));
     }
 
     @Test
@@ -413,7 +414,7 @@ class TestAssistantFollowing
         assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
             assertThat(job.state()).isEqualTo(AssistantAssessment.State.QUIET);
             assertThat(job.report().delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE);
-            assertThat(job.read()).contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"), AssistantRead.Outcome.FAILED));
+            assertThat(job.read()).contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"), AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Outcome.FAILED));
         });
     }
 
@@ -430,7 +431,7 @@ class TestAssistantFollowing
         // The stale answer is not shown, but what the read found about the finish is kept.
         assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
             assertThat(job.state()).isEqualTo(AssistantAssessment.State.SUPERSEDED);
-            assertThat(job.read()).contains(AssistantRead.answered(NOW, Optional.of("sonnet"), AssistantRead.Attention.REQUESTED_NOTIFICATION,
+            assertThat(job.read()).contains(AssistantRead.answered(NOW, Optional.of("sonnet"), AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Attention.REQUESTED_NOTIFICATION,
                     AssistantRead.HandBack.NONE));
         });
         following.poll(conversations::add);

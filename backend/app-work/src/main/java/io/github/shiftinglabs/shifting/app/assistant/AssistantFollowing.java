@@ -17,6 +17,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.hash.Hashing;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventEnvelope;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
 import io.github.shiftinglabs.shifting.agent.core.AgentHistoryPage;
@@ -137,6 +138,8 @@ class AssistantFollowing
             For a rule-created review, use at most three short sentences: what changed, the main finding or risk, and what to inspect.
             Respect the rule's notification intent. A repeated review with no useful change may stay quiet unless every result was requested.
             """;
+    /** Which version of the instructions a read ran with, kept on every read. */
+    static final String READ_INSTRUCTIONS = Hashing.sha256().hashString(INSTRUCTIONS, UTF_8).toString();
 
     /** The request an inbox read answers, for a finished turn no chat follows; it also marks that read as the inbox's own. */
     static final String JUDGE = "Say what this finished turn delivered or why it stopped, whether the user needs to see it now, and what they could send it next.";
@@ -507,16 +510,16 @@ class AssistantFollowing
         }
         catch (RuntimeException failure) {
             log.warn("Could not interpret assistant result {}", job.id(), failure);
-            return new Reading(Optional.empty(), AssistantRead.unanswered(clock.instant(), model, AssistantRead.Outcome.FAILED));
+            return new Reading(Optional.empty(), AssistantRead.unanswered(clock.instant(), model, READ_INSTRUCTIONS, AssistantRead.Outcome.FAILED));
         }
         try {
             // Claude wraps its JSON in a Markdown code fence, as every other model answer read here allows.
             Interpretation answer = mapper.readValue(unfence(answered), Interpretation.class);
-            return new Reading(Optional.of(answer), AssistantRead.answered(clock.instant(), model, answer.attention(), answer.handBack()));
+            return new Reading(Optional.of(answer), AssistantRead.answered(clock.instant(), model, READ_INSTRUCTIONS, answer.attention(), answer.handBack()));
         }
         catch (JsonProcessingException invalid) {
             log.warn("Could not read the Assistant's assessment of task {}: {}", job.taskId(), invalid.getOriginalMessage());
-            return new Reading(Optional.empty(), AssistantRead.unanswered(clock.instant(), model, AssistantRead.Outcome.UNREADABLE));
+            return new Reading(Optional.empty(), AssistantRead.unanswered(clock.instant(), model, READ_INSTRUCTIONS, AssistantRead.Outcome.UNREADABLE));
         }
     }
 
