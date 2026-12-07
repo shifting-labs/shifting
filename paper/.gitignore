@@ -7,3 +7,6 @@
 /main.out
 /main.fls
 /main.fdb_latexmk
+
+# The study tools' output: the developer's own task history
+/study/data/

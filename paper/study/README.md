@@ -3,7 +3,10 @@
 The tools behind the paper's study, in Python 3.9 or newer with the standard library only. They run beside the
 app and never ship in it.
 
+- `app_finishes.py`: reads the finishes of the app's agent tasks from its database, as finish records.
 - `replay.py`: replays the app's read of a finished agent turn, and each policy's decision on it.
+
+Their output holds the developer's own task history. Write it under `data/`, which Git ignores.
 
 ## Finish records
 
@@ -11,8 +14,9 @@ The tools pass finishes as JSON lines, one object for each finish:
 
 | Field | What it holds |
 | --- | --- |
-| `id` | A unique name, such as `A:<turn id>` or `B:<owner>/<repo>#<number>:<event>`. |
-| `kind` | `delivered`, `question`, `ask` or `other`. |
+| `id` | A unique name, such as `app:<turn id>` or `app:approval:<approval id>`. |
+| `set` | `A` for a finish after the freeze, `dev` for one before it. |
+| `kind` | `delivered`, `question` (a question, or a pause to ask approval) or `other`. |
 | `line` | The card's line, which the read gets as App facts. |
 | `context` | The request the read answers; an inbox read's own when left out. |
 | `state` | The card's state; `RESULT_READY` when left out. |
@@ -22,7 +26,22 @@ The tools pass finishes as JSON lines, one object for each finish:
 
 The read uses six types of event: `user` (`words`), `agent` (`text`), `readiness` (`ready`, `message`),
 `command` (`argv`, `state`, `exit`), `approval` (`outcome`, `rules`) and `lifecycle` (`phase`, `message`). It
-leaves other types out, as the app does.
+leaves other types out, as the app does. An event's `bytes` is the size of its line in the app's log: the read
+draws on the newest 1,000 events or 2 MiB of the log, counting every type.
+
+## The app's finishes
+
+```bash
+python3 study/app_finishes.py --self-test
+python3 study/app_finishes.py --data DIR --repo OWNER/NAME --freeze TIME > data/app-finishes.jsonl
+```
+
+`DIR` is the app's data folder or a copy of it. The database opens read-only, and the file can read only the
+columns `READABLE` names. A finish is a turn that completed, with the turns the app runs after it for the same
+request, such as publishing its pull request; an agent's pause to ask approval is a finish too. Each record keeps the
+task's events up to the finish, the card's line as the app built it, the pull request as it stood then, and
+`live`: the app's own reads of that finish. Whether the pull request merged cleanly, its checks and its reviews at
+that time are not kept by the app, so they are unknown.
 
 ## Replay
 
@@ -33,7 +52,7 @@ python3 study/replay.py finishes.jsonl --model MODEL --instructions SHA256 --run
 ```
 
 `--input-only` prints the input each read would get and calls no model. A replay writes one line for each run of
-each finish: the read's `outcome` (`ANSWERED`, `UNREADABLE`, `FAILED`, or `NOT_READ` for a question or an ask),
+each finish: the read's `outcome` (`ANSWERED`, `UNREADABLE`, `FAILED`, or `NOT_READ` for a question),
 its `attention`, `handBack` and `nextStep`, the model's whole answer, `read` (`INTERRUPT` or `PASSIVE`), and each
 policy's decision (`ANNOUNCE`, `INTERRUPT` or `PASSIVE`):
 

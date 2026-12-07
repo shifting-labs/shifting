@@ -31,21 +31,32 @@ from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 APP = "backend/app-work/src/main/java/io/github/shiftinglabs/shifting/app/"
+AGENT = "backend/agent-core/src/main/java/io/github/shiftinglabs/shifting/agent/core/"
 FOLLOWING = APP + "assistant/AssistantFollowing.java"
 NOTICES = APP + "notices/AppNoticeService.java"
 CONTEXT = "backend/app-base/src/main/java/io/github/shiftinglabs/shifting/app/utils/ContextText.java"
 
 EVIDENCE_CHARACTERS = 24_000
+PAGE_EVENTS, PAGE_BYTES = 1000, 2 * 1024 * 1024  # the one page of the task's log the read draws on
 LIMIT = 120  # the seconds assess() gives a read
 POLICIES = ("every", "no_model", "full")
 ATTENTION = ("NONE", "DECISION", "RISK", "REQUESTED_NOTIFICATION")
 NEXT_STEP = ("NONE", "SAFE_CONTINUE")
 HAND_BACK = ("NONE", "PUSH", "CLOSE", "OTHER")
-UNREAD = ("question", "ask")  # an agent's question or a permission ask reaches the developer with no read
+UNREAD = ("question",)  # a question, or a pause to ask approval, reaches the developer with no read
 
 # The app's code this file copies, line by line. The replay refuses to run when one of them is gone.
 MIRRORED = {
+    AGENT + "impl/FileTaskLogStore.java": [
+        "private static final int HISTORY_MAX_EVENTS = 1000;",
+        "private static final int HISTORY_MAX_BYTES = AgentEventEnvelope.MAX_SERIALIZED_BYTES;",
+        "while (events.size() < HISTORY_MAX_EVENTS && (after.isPresent() ? end < completeEnd : start > 0)) {",
+        "if (bytes + record.byteSize() > HISTORY_MAX_BYTES) {",
+        "return toIntExact(end - start - 1);",
+    ],
+    AGENT + "AgentEventEnvelope.java": ["public static final int MAX_SERIALIZED_BYTES = 2 * 1024 * 1024;"],
     FOLLOWING: [
+        "AgentHistoryPage history = logs.readHistory(taskId, OptionalLong.empty(), OptionalLong.empty());",
         "private static final int EVIDENCE_CHARACTERS = 24_000;",
         r'"User request or activated rule: " + clip(job.context(), 4000) + "\nApp facts: " + job.sourceLine() + "\nCard state: " + job.report().state()',
         r'.map(pr -> "\nPull request facts (as last synced): " + pullRequestFacts(pr))',
@@ -157,9 +168,14 @@ def cut(text, most):
     return text[:taken]
 
 
+def one_line(text):
+    """ContextText.oneLine: Java's \\s is ASCII whitespace only."""
+    return re.sub(r"[ \t\n\x0b\f\r]+", " ", strip(text))
+
+
 def clip(text, most):
     """ContextText.clip: the text as one line, cut to `most` units with an ellipsis that counts toward them."""
-    line = re.sub(r"[ \t\n\x0b\f\r]+", " ", strip(text))  # Java's \s is ASCII whitespace only
+    line = one_line(text)
     return line if length(line) <= most else strip_trailing(cut(line, most - 1)) + "…"
 
 
@@ -216,10 +232,22 @@ def event_line(event):
     return ""
 
 
-def evidence(events):
-    """AssistantFollowing.evidence: the newest events that fit, oldest first, each with its sequence number."""
-    text = ""
+def page(events):
+    """The newest page of the task's log, as the read gets it (FileTaskLogStore.readHistory): at most 1,000 events
+    and 2 MiB, counting every event, also those the read leaves out. An event without `bytes` counts none."""
+    taken, used = 0, 0
     for event in reversed(events):
+        if taken == PAGE_EVENTS or used + event.get("bytes", 0) > PAGE_BYTES:
+            break
+        taken += 1
+        used += event.get("bytes", 0)
+    return events[len(events) - taken:]
+
+
+def evidence(events):
+    """AssistantFollowing.evidence: of the page, the newest events that fit, oldest first, each with its number."""
+    text = ""
+    for event in reversed(page(events)):
         line = event_line(event)
         if line:
             if length(text) + length(line) > EVIDENCE_CHARACTERS:
@@ -405,6 +433,10 @@ def self_test():
     long = [{"seq": n, "type": "agent", "text": "x" * 4000} for n in range(1, 8)]
     kept = evidence(long)
     assert kept.startswith("[event 3] ") and kept.count("[event") == 5  # 5 x 4,018 + 4,007 would pass 24,000
+    heavy = [{"seq": n, "type": "user", "words": f"m{n}", "bytes": 700_000} for n in range(1, 5)]
+    assert evidence(heavy) == "[event 3] User: m3\n[event 4] User: m4\n"  # a third would pass 2 MiB
+    many = [{"seq": n, "type": "usage", "bytes": 10} for n in range(1, 1001)] + [{"seq": 1001, "type": "user", "words": "late", "bytes": 10}]
+    assert page([{"seq": 0, "type": "user", "words": "early", "bytes": 10}] + many)[0]["seq"] == 2 and "early" not in evidence([{"seq": 0, "type": "user", "words": "early"}] + many)
 
     # The prompt
     pr = {"repo": "o/r", "number": 7, "state": "open", "mergeable": None, "checks": None, "review": None, "requested_reviewers": 1}
