@@ -63,8 +63,8 @@ actor CompanionTransport {
   private let onInput: @Sendable () -> Void
   /// The Remote server path, while iPhone access is on and a server is set.
   private var server: ServerLink?
-  /// iPhone access is on, so a server that is set runs.
-  private var serving = false
+  /// iPhone access is on, so a server that is set runs; nil until an iCloud turn after the helper starts says which.
+  private var serving: Bool?
   private var serverPeers: [ServerLink.Peer] = []
   private var serverSealingCreatedAt: Date?
   /// The checks and memory every direct path to a phone shares.
@@ -460,7 +460,7 @@ actor CompanionTransport {
     let settings = ServerSettings(host: host, pin: fingerprint?.replacingOccurrences(of: "-", with: ""), email: email, name: name,
                                   join: setupCode.map { .setup(code: $0, email: email, name: name) } ?? .ask(email: email, name: name, again: true))
     ServerSettings.saved = settings
-    if serving {
+    if serving == true {
       try await startServer(settings, identity: identities.loadOrCreate(), keys: identities.sealingKeys())
     }
   }
@@ -501,7 +501,8 @@ actor CompanionTransport {
     }
     var status = HelperServerStatus(host: settings.host, fingerprint: fingerprint, email: settings.email, name: settings.name, setup: setup)
     switch server?.currentState ?? .stopped {
-    case .stopped: break
+    // Just after the helper starts, it doesn't know yet whether iPhone access is on.
+    case .stopped: status.state = serving == false ? "paused" : "connecting"
     case let .connecting(nextTry):
       status.state = "connecting"
       status.nextTryAt = nextTry.map { Int64($0.timeIntervalSince1970 * 1000) }
