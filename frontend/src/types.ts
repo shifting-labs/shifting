@@ -683,6 +683,8 @@ export type InAppBrowserTab = InAppNavState & {
   spaceId: string;
   /** Shifting's History page, shown in place of a web page until an address is opened. */
   history: boolean;
+  /** The page's zoom factor; 1 is 100%. */
+  zoom: number;
 };
 
 /** A named set of sign-ins, such as Work or Personal: its pages share cookies with each other and with no other space. */
@@ -2496,6 +2498,12 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** History of the last 30 days, newest first. */
   getRecentWebPages: () => Promise<RecentWebPage[]>;
   openInAppHistory: () => Promise<void>;
+  /** A picture of the page to show while a panel covers it; null when the page draws nothing. */
+  captureInAppPage: (id: string) => Promise<string | null>;
+  printInAppPage: (id: string) => Promise<void>;
+  zoomInAppPage: (id: string, direction: 'in' | 'out' | 'reset') => Promise<void>;
+  getDefaultPageZoom: () => Promise<number>;
+  setDefaultPageZoom: (level: number) => Promise<void>;
   /** Clears visits since a time (all time when null) in one space (every space when null). */
   clearRecentWebPages: (range: { since: string | null; spaceId: string | null }) => Promise<void>;
   onInAppBrowserState: (callback: (state: InAppBrowserState) => void) => () => void;

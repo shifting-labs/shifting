@@ -33,7 +33,8 @@ function editingElsewhere(target: EventTarget | null, own: HTMLElement | null): 
  * scroller is highlighted and scrolled into view. It only sees rendered text:
  * a collapsed diff file has no rows in the DOM and cannot match.
  */
-export default function FindBar({ browserTabId }: { browserTabId?: string }) {
+/** `openRequest` opens the bar each time it changes, for a Find chosen from a menu. */
+export default function FindBar({ browserTabId, openRequest = 0 }: { browserTabId?: string; openRequest?: number }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [searched, setSearched] = useState('');
@@ -106,6 +107,12 @@ export default function FindBar({ browserTabId }: { browserTabId?: string }) {
   useEffect(() => {
     if (open) inputRef.current?.select();
   }, [open]);
+
+  useEffect(() => {
+    if (openRequest === 0) return;
+    setOpen(true);
+    inputRef.current?.select();
+  }, [openRequest]);
 
   useEffect(() => () => { void window.bridge.stopFindInPage(browserTabId); }, [browserTabId]);
 

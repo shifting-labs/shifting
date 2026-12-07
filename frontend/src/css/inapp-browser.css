@@ -76,10 +76,36 @@
   min-width: 0;
 }
 .web-address__form {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
 }
+.web-address__form:has(.web-address__extras) .web-address__input { padding-right: 76px; }
+.web-address__extras { position: absolute; right: 4px; display: flex; align-items: center; gap: 2px; }
+.web-address__tool, .web-address__zoom {
+  display: inline-flex; align-items: center; justify-content: center; height: 22px; min-width: 22px; padding: 0 4px;
+  border-radius: var(--radius-sm); color: var(--muted-foreground); font-size: 11px;
+}
+.web-address__tool:hover, .web-address__zoom:hover { background: var(--fill); color: var(--foreground); }
+.inapp-browser__menu { position: relative; display: inline-flex; }
+.inapp-browser__nav-btn.is-open { background: var(--fill); color: var(--foreground); }
+.inapp-browser__frozen { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.page-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; display: flex; flex-direction: column; min-width: 248px; padding: 4px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-lg);
+}
+.page-menu__item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--radius-sm); text-align: left; font-size: 13px; }
+.page-menu__item:hover:not(:disabled), .page-menu__item:focus-visible { background: var(--fill); }
+.page-menu__item:disabled { color: var(--muted-foreground); opacity: 0.6; }
+.page-menu__icon { display: inline-flex; width: 16px; justify-content: center; color: var(--muted-foreground); }
+.page-menu__label { flex: 1; }
+.page-menu__keys { color: var(--muted-foreground); font-family: inherit; font-size: 12px; }
+.page-menu__sep { height: 1px; margin: 4px 6px; background: var(--border); }
+.page-menu__zoom { display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px 0 32px; font-size: 13px; }
+.page-menu__step { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius-sm); }
+.page-menu__step:hover:not(:disabled) { background: var(--fill); }
+.page-menu__level { min-width: 40px; text-align: center; color: var(--muted-foreground); font-size: 12px; }
 .web-address__input {
   flex: 1;
   min-width: 0;

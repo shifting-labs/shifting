@@ -393,6 +393,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       getAppVersion: async () => ({ version: '0.4.0' }),
       getInAppBrowserState: async () => ({ tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null }),
       onInAppBrowserState: () => () => {},
+      getDefaultPageZoom: async () => 1,
       getAppPreferences: async () => ({ theme: 'SYSTEM' as const, taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60 }),
       getModelSettings: async id => scoped(id),
       getWorkspaceSettings: async id => workspaceSettings.get(id) ?? { agents: saved.agents, commitsTarget: { remote: 'origin', branch: 'main', overridden: false } },

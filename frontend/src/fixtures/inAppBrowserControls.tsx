@@ -20,7 +20,7 @@ import '../index.css';
 
 const page: InAppBrowserTab = {
   id: 'docs', url: 'https://example.com/docs', title: 'Docs', name: null, favicon: null,
-  pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', history: false,
+  pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1,
 };
 type Bounds = Parameters<Bridge['mountInAppBrowser']>[1];
 
@@ -29,6 +29,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   let tab = initial;
   let back = 0;
   let bounds: Bounds | undefined;
+  let mounted = false;
   let findRequested: (id: string) => void = () => {};
   let found: (result: FindResult) => void = () => {};
   const searches: Parameters<Bridge['findInPage']>[] = [];
@@ -42,9 +43,14 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     flushSync(() => fixture.root.render(<InAppBrowser tab={tab} spaces={spaces} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack} />));
   };
   const bridge = {
-    mountInAppBrowser: async (_id, value) => { bounds = value; },
+    mountInAppBrowser: async (_id, value) => { bounds = value; mounted = true; },
     setInAppBrowserBounds: async (_id, value) => { bounds = value; },
-    unmountInAppBrowser: async () => {},
+    unmountInAppBrowser: async () => { mounted = false; },
+    captureInAppPage: async () => 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
+    zoomInAppPage: async (id, direction) => { actions.push(`zoom ${id} ${direction}`); },
+    printInAppPage: async id => { actions.push(`print ${id}`); },
+    inAppPopOut: async id => { actions.push(`pop out ${id}`); },
+    reopenClosedInAppPage: async () => { actions.push('reopen'); },
     onInAppBrowserFind: listener => { findRequested = listener; return () => { findRequested = () => {}; }; },
     onFindResult: listener => { found = listener; return () => { found = () => {}; }; },
     findInPage: async (...args) => { searches.push(args); },
@@ -65,6 +71,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     requestFind: (id: string) => findRequested(id),
     found: (result: FindResult) => found(result),
     bounds: () => bounds,
+    mounted: () => mounted,
     back: () => back,
   };
 }
@@ -140,7 +147,7 @@ async function blankPage() {
     const address = element<HTMLInputElement>('[aria-label="Web address"]');
     assert(document.activeElement === address && address.value === '', 'A new page focuses an empty address field');
     assert(element('.inapp-browser__slot').textContent?.includes('New page') ?? false, 'A new page has a local start prompt');
-    for (const label of ['Reload', 'Pin page', 'Pop out page', 'Open in default browser']) assert(button(label).disabled, `${label} waits for a web address`);
+    for (const label of ['Reload', 'Pin page']) assert(button(label).disabled, `${label} waits for a web address`);
     changeInput(address, 'example.com/docs');
     await settle();
     element<HTMLFormElement>('[aria-label="Open web page"]').requestSubmit();
@@ -251,7 +258,49 @@ async function historyPage() {
   finally { browser.dispose(); }
 }
 
+async function pageMenu() {
+  const copied: string[] = [];
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+  const spaces = [{ id: 'default', name: 'Work' }, { id: 'personal', name: 'Personal' }];
+  const browser = mount({ ...page, title: 'Docs [beta]', zoom: 1.1 }, [], spaces);
+  try {
+    await until(() => browser.mounted(), 'The page shows');
+    assert(button('Zoom 110%, reset').textContent === '110%', 'A zoomed page shows its zoom in the address');
+    button('Zoom 110%, reset').click();
+    await until(() => browser.actions.includes('zoom docs reset'), 'Clicking the zoom resets it');
+    button('Copy link').click();
+    await until(() => copied[0] === page.url, 'The address copies with one click');
+    await until(() => document.querySelector('[aria-label="Link copied"]') !== null, 'The button says the link is copied');
+    button('Page menu').click();
+    await until(() => document.querySelector('[role="menu"]') !== null, 'The page menu opens');
+    assert(!browser.mounted() && document.querySelector('.inapp-browser__frozen') !== null, 'A picture of the page stands in while the menu covers it');
+    const item = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      .find(entry => entry.querySelector('.page-menu__label')?.textContent?.startsWith(label));
+    assert(item('Open in Personal') !== undefined && item('Open in Work') === undefined, 'The menu opens the page in the other space only');
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await until(() => document.querySelector('[role="menu"]') === null && browser.mounted(), 'Escape closes the menu and brings the live page back');
+    assert(browser.back() === 0, 'Escape on the menu stays in the browser');
+    button('Page menu').click();
+    await until(() => document.querySelector('[role="menu"]') !== null, 'The menu opens again');
+    item('Copy as Markdown link')?.click();
+    await until(() => copied.length === 2, 'The menu copies a Markdown link');
+    assert(copied[1] === '[Docs \\[beta\\]](https://example.com/docs)', `The title can't break the link: ${copied[1]}`);
+    for (const [label, action] of [['Print', 'print docs'], ['Pop out', 'pop out docs'], ['Reopen closed page', 'reopen'], ['Open in Personal', 'open https://example.com/docs in personal']]) {
+      button('Page menu').click();
+      await until(() => item(label) !== undefined, `${label} is in the menu`);
+      item(label)?.click();
+      await until(() => browser.actions.includes(action), `${label} acts on the page`);
+    }
+    button('Page menu').click();
+    await until(() => item('Find in page') !== undefined, 'Find is in the menu');
+    item('Find in page')?.click();
+    await until(() => document.querySelector('[aria-label="Find in page"]') !== null && browser.mounted(), 'Find opens with the page live again');
+  }
+  finally { browser.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['The page menu freezes the page, closes on Escape, copies, prints, pops out and finds; the address resets zoom', pageMenu],
   ['History lists 30 days by day, searches, filters by space, opens visits in their space and clears a range', historyPage],
   ['With two spaces, a New page picks its space and the toolbar names it', spaces],
   ['Browser Find targets its page, stays above the native surface, and handles Escape and tab changes', browserFind],

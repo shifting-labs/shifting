@@ -244,7 +244,7 @@ export async function run(): Promise<{ name: string }[]> {
 
     await go('recent');
     browser = { tabs: [{ id: 'docs', url: 'https://example.com/docs', title: 'Docs', name: null, favicon: null, pinned: false,
-      canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', history: false }], spaces: [{ id: 'default', name: 'Work' }], linksSpace: null, activeTabId: 'docs' };
+      canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1 }], spaces: [{ id: 'default', name: 'Work' }], linksSpace: null, activeTabId: 'docs' };
     browserChanged(browser);
     await until(() => document.querySelector('.inapp-browser') !== null, 'The browser appears over the app');
     const hiddenBefore = browserHidden;

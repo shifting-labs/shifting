@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { typedWebAddress } from './webAddress';
 
 type Props = {
@@ -19,9 +19,11 @@ type Props = {
   autoFocus?: boolean;
   placeholder?: string;
   onNavigate: (url: string) => Promise<void>;
+  /** Small buttons at the end of the field, such as the zoom level; hidden while an address is typed. */
+  children?: ReactNode;
 };
 
-export default function WebAddressForm({ url = '', autoFocus = url === '', placeholder = 'Search Google or enter a web address', onNavigate }: Props) {
+export default function WebAddressForm({ url = '', autoFocus = url === '', placeholder = 'Search Google or enter a web address', onNavigate, children }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const errorId = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -80,6 +82,7 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
             event.currentTarget.blur();
           }}
         />
+        {draft === null && children && <span className="web-address__extras">{children}</span>}
       </form>
       {error && <div className="web-address__error" id={errorId} role="alert">{error}</div>}
     </div>

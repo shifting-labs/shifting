@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ExternalLink, Globe, Maximize2, Minimize2, PanelsTopLeft, Pin, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Ellipsis, Globe, Link, Maximize2, Minimize2, Pin, RotateCw, X } from 'lucide-react';
 import { WindowControls } from './AppSidebar';
 import { readBrowserDisplayMode } from './browserPreferences';
 import type { BrowserSpace, InAppBrowserTab } from './types';
@@ -21,6 +21,8 @@ import NewWebPage from './NewWebPage';
 import WebHistory from './WebHistory';
 import WebAddressForm from './WebAddressForm';
 import FindBar from './FindBar';
+import PageMenu from './PageMenu';
+import { zoomLabel } from './zoomSteps';
 import { useFocusBreakSurface } from './focus/background';
 
 type Props = {
@@ -32,6 +34,19 @@ type Props = {
   onError: (message: string | null) => void;
   onBack: () => void;
 };
+
+function CopyLink({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1_500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return <button type="button" className="web-address__tool" aria-label={copied ? 'Link copied' : 'Copy link'} title="Copy link (⇧⌘C)"
+    onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true), () => {})}>
+    {copied ? <Check size={14} /> : <Link size={14} />}
+  </button>;
+}
 
 function coveredByModal(slot: HTMLElement | null): boolean {
   const browser = slot?.closest('.inapp-browser');
@@ -47,12 +62,26 @@ export default function InAppBrowser({ tab, spaces, fullScreen, railExpanded, er
   const zoomed = displayMode === 'zoom';
   const slotRef = useRef<HTMLDivElement>(null);
   const keepDomFocus = useRef<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  // A picture of the page, shown while a panel covers it: the live page draws above everything Shifting draws.
+  const [frozen, setFrozen] = useState<string | null>(null);
+  const frozenRef = useRef(frozen);
+  frozenRef.current = frozen;
+  const [findRequest, setFindRequest] = useState(0);
+  const isFrozen = frozen !== null;
   const tabId = tab.id;
   const pageError = tab.error;
   const run = useCallback((action: Promise<void>) => {
     onError(null);
     void action.catch(cause => onError(cause instanceof Error ? cause.message : 'Unable to update this page.'));
   }, [onError]);
+  const closeMenu = useCallback(() => { setMenu(false); setFrozen(null); }, []);
+  const openMenu = async () => {
+    const picture = await window.bridge.captureInAppPage(tabId).catch((): null => null);
+    setFrozen(picture ?? '');
+    setMenu(true);
+  };
+  useEffect(closeMenu, [tabId, closeMenu]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -74,7 +103,7 @@ export default function InAppBrowser({ tab, spaces, fullScreen, railExpanded, er
     };
     const report = (cause: unknown) => onError(cause instanceof Error ? cause.message : 'Unable to display this page.');
     const entrance = () => [...document.querySelectorAll('[data-focus-break-entrance]')].find(entrance => entrance.checkVisibility());
-    const isObscured = () => coveredByModal(slot) || entrance() !== undefined;
+    const isObscured = () => frozenRef.current !== null || coveredByModal(slot) || entrance() !== undefined;
     let mounted = false;
     let obscured = false;
     let focusBeforeDetach: Element | null = null;
@@ -118,7 +147,7 @@ export default function InAppBrowser({ tab, spaces, fullScreen, railExpanded, er
       // Detach the native surface; its live page belongs to the tab, not this component.
       void window.bridge.unmountInAppBrowser(tabId).catch(() => {});
     };
-  }, [tabId, pageError, railExpanded, displayMode, onError]);
+  }, [tabId, pageError, railExpanded, displayMode, onError, isFrozen]);
 
   return (
     <div className={`inapp-browser-overlay${zoomed ? ' is-zoomed' : ''}`}>
@@ -141,7 +170,11 @@ export default function InAppBrowser({ tab, spaces, fullScreen, railExpanded, er
           <SpaceTile space={space} spaces={spaces} />{space.name}
         </span>}
         <WebAddressForm key={tab.id} url={tab.url} autoFocus={!tab.url && !tab.history} placeholder={tab.history ? 'History' : undefined}
-          onNavigate={url => window.bridge.inAppNavigate(tab.id, url)} />
+          onNavigate={url => window.bridge.inAppNavigate(tab.id, url)}>
+          {tab.url && tab.zoom !== 1 && <button type="button" className="web-address__zoom" title={`Zoom ${zoomLabel(tab.zoom)}. Click to reset.`}
+            aria-label={`Zoom ${zoomLabel(tab.zoom)}, reset`} onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'reset'))}>{zoomLabel(tab.zoom)}</button>}
+          {tab.url && <CopyLink url={tab.url} />}
+        </WebAddressForm>
         <button type="button" className={`inapp-browser__open-external${tab.pinned ? ' is-pinned' : ''}`}
           disabled={!tab.url}
           onClick={() => run(window.bridge.pinInAppBrowserTab(tab.id, !tab.pinned))}
@@ -149,10 +182,12 @@ export default function InAppBrowser({ tab, spaces, fullScreen, railExpanded, er
           aria-pressed={tab.pinned} aria-label={tab.pinned ? 'Unpin page' : 'Pin page'}>
           <Pin size={15} />{tab.pinned ? 'Pinned' : 'Pin'}
         </button>
-        <button type="button" className="inapp-browser__open-external inapp-browser__popout" onClick={() => run(window.bridge.inAppPopOut(tab.id))}
-          disabled={!tab.url} title="Open this page in its own window" aria-label="Pop out page"><PanelsTopLeft size={16} aria-hidden="true" /><span className="inapp-browser__action-label">Pop out</span></button>
-        <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.openExternal(tab.url))}
-          disabled={!tab.url} title="Open in your default browser" aria-label="Open in default browser"><ExternalLink size={16} /></button>
+        <span className="inapp-browser__menu">
+          <button type="button" className={`inapp-browser__nav-btn${menu ? ' is-open' : ''}`} aria-label="Page menu" aria-haspopup="menu" aria-expanded={menu}
+            title="Page menu" onClick={() => { if (menu) closeMenu(); else void openMenu(); }}><Ellipsis size={16} /></button>
+          {menu && <PageMenu tab={tab} spaces={spaces} run={run} onClose={closeMenu} onFind={() => setFindRequest(count => count + 1)}
+            onSettings={() => { onBack(); window.location.hash = '#/settings/personal/browser'; }} />}
+        </span>
         <button type="button" className="inapp-browser__nav-btn inapp-browser__size" onClick={() => setDisplayMode(zoomed ? 'fullscreen' : 'zoom')}
           title={zoomed ? 'Full screen' : 'Restore zoom view'} aria-label={zoomed ? 'Full screen' : 'Restore zoom view'}>
           {zoomed ? <Maximize2 size={16} /> : <Minimize2 size={16} />}
@@ -160,9 +195,10 @@ export default function InAppBrowser({ tab, spaces, fullScreen, railExpanded, er
         <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.closeInAppBrowserTab(tab.id))}
           title={tab.pinned ? 'Minimize page and keep pin' : 'Close page'} aria-label={tab.pinned ? 'Minimize page' : 'Close page'}><X size={16} /></button>
       </div>
-      <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} />
+      <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} openRequest={findRequest} />
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
       <div className="inapp-browser__slot" ref={slotRef}>
+        {frozen && <img className="inapp-browser__frozen" src={frozen} alt="" />}
         {!tab.url && !tab.history && <NewWebPage key={tab.id} tabId={tab.id} spaceId={tab.spaceId} spaces={spaces} run={run} />}
         {tab.history && <WebHistory key={tab.id} spaces={spaces} run={run} />}
         {tab.error && <div className="inapp-browser__start" role="alert">

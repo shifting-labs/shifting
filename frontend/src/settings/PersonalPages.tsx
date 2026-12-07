@@ -12,12 +12,13 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { OPEN_SETUP } from '../onboarding/setup';
 import { readBrowserDisplayMode, saveBrowserDisplayMode, type BrowserDisplayMode } from '../browserPreferences';
 import type { AppPreferencesDto, AppThemeDto, QuietHoursDto } from '../types';
 import { FocusBreakSettings } from '../focus/FocusBreakSettings';
 import { BrowserSpacesCard } from './BrowserSpacesCard';
+import { ZOOM_STEPS, zoomLabel } from '../zoomSteps';
 import { Segmented, SelectPill, SettingsCard, SettingsRow, TimePill, Toggle } from './primitives';
 
 const RETENTION_DAYS = [3, 7, 14, 30, 90];
@@ -154,6 +155,13 @@ export function AppearancePage({ preferences, error, onChange }: {
 
 export function BrowserPage() {
   const [mode, setMode] = useState(readBrowserDisplayMode);
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [zoomError, setZoomError] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    void window.bridge.getDefaultPageZoom().then(level => { if (current) setZoom(level); }, () => {});
+    return () => { current = false; };
+  }, []);
 
   return (
     <div className="setw-page">
@@ -173,7 +181,17 @@ export function BrowserPage() {
             onChange={next => { saveBrowserDisplayMode(next); setMode(next); }}
           />
         </SettingsRow>
+        {zoom !== null && <SettingsRow title="Page zoom" subtitle="For sites you haven't zoomed yourself. Sites you zoom keep their own size.">
+          <SelectPill ariaLabel="Page zoom" value={String(zoom)} label={zoomLabel(zoom)}
+            options={ZOOM_STEPS.map(level => ({ value: String(level), label: zoomLabel(level) }))}
+            onSelect={value => {
+              setZoomError(null);
+              void window.bridge.setDefaultPageZoom(Number(value)).then(() => setZoom(Number(value)),
+                cause => setZoomError(cause instanceof Error ? cause.message : 'Unable to save the zoom.'));
+            }} />
+        </SettingsRow>}
       </SettingsCard>
+      {zoomError !== null && <div className="setw-error" role="alert">{zoomError}</div>}
       <div className="setw-footnote">Saved on this Mac. Applies when you open the browser.</div>
     </div>
   );

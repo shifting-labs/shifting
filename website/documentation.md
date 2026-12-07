@@ -1006,6 +1006,14 @@ move it, or into the pinned group to pin it; **⌥↑** and **⌥↓** move it t
 playing sound shows a speaker; click it to mute that page. **⌘F** finds text on
 a page. **Back to app** keeps the page open.
 
+The link button at the end of the address copies it. When a page is zoomed, its
+zoom shows there too; click it to go back to your default, which you set under
+**Settings → Browser → Page zoom**. Each site keeps the zoom you give it. The
+page menu (**⋯**) holds the rest: copy the page as a Markdown link, pop it out
+into its own window, open it in another space or your default browser, zoom,
+find, print or save as PDF, reopen a closed page, History and Browser
+settings.
+
 To stay signed in to two accounts on one site, such as a work and a personal
 GitHub account, add a sign-in space in **Settings → Browser → Sign-in spaces**.
 Each space keeps its own sign-ins and site data; the sign-ins you already have

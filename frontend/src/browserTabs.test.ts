@@ -71,6 +71,8 @@ vi.mock('electron', async () => {
           this.webContents.emit('destroyed');
         }),
         reload: vi.fn(), focus: vi.fn(), setWindowOpenHandler: vi.fn(), findInPage: vi.fn(), stopFindInPage: vi.fn(), setAudioMuted: vi.fn(),
+        setZoomFactor: vi.fn(), print: vi.fn(),
+        capturePage: vi.fn(async () => ({ isEmpty: () => this.webContents.url === '', toDataURL: () => 'data:image/png;base64,AAAA' })),
       });
       setVisible = vi.fn();
       setBounds = vi.fn();
@@ -86,7 +88,7 @@ type MockView = {
     loadURL: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn>; reload: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn>;
     findInPage: ReturnType<typeof vi.fn>; stopFindInPage: ReturnType<typeof vi.fn>;
     navigationHistory: { goBack: ReturnType<typeof vi.fn>; restore: ReturnType<typeof vi.fn> };
-    history: Electron.NavigationEntry[]; setAudioMuted: ReturnType<typeof vi.fn>;
+    history: Electron.NavigationEntry[]; setAudioMuted: ReturnType<typeof vi.fn>; setZoomFactor: ReturnType<typeof vi.fn>; print: ReturnType<typeof vi.fn>;
     setWindowOpenHandler: ReturnType<typeof vi.fn>;
     session: EventEmitter & { setPermissionCheckHandler: ReturnType<typeof vi.fn>; setPermissionRequestHandler: ReturnType<typeof vi.fn> };
   };
@@ -976,4 +978,38 @@ it('keeps each visit with its space and forgets a deleted space\'s history', asy
   ]);
   await tabs.removeSpace(personal);
   expect(tabs.recentPages().map(page => page.url)).toEqual(['https://example.com/work']);
+});
+
+it('zooms a site in steps, keeps its level for the next page on that site, and resets to the default', async () => {
+  const id = open('https://docs.example.com/a');
+  expect(tabs.getState().tabs[0].zoom).toBe(1);
+  tabs.setZoom(id, 'in');
+  tabs.setZoom(id, 'in');
+  expect(tabs.getState().tabs[0].zoom).toBe(1.25);
+  expect(view(0).webContents.setZoomFactor).toHaveBeenLastCalledWith(1.25);
+  await tabs.navigate(id, 'https://docs.example.com/b');
+  expect(tabs.getState().tabs[0].zoom).toBe(1.25);
+  await tabs.navigate(id, 'https://other.example.com/');
+  expect(tabs.getState().tabs[0].zoom).toBe(1);
+  view(0).webContents.emit('zoom-changed', {}, 'out');
+  expect(tabs.getState().tabs[0].zoom).toBe(0.9);
+  tabs.setDefaultZoom(1.1);
+  expect(tabs.defaultZoom()).toBe(1.1);
+  tabs.setZoom(id, 'reset');
+  expect(tabs.getState().tabs[0].zoom).toBe(1.1);
+  await tabs.navigate(id, 'https://docs.example.com/c');
+  expect(tabs.getState().tabs[0].zoom).toBe(1.25);
+  expect(JSON.parse(fs.readFileSync(path.join(directory, 'browser-zoom.json'), 'utf8'))).toEqual({ default: 1.1, sites: { 'docs.example.com': 1.25 } });
+  expect(() => tabs.setDefaultZoom(1.05)).toThrow('Pick one of the zoom levels.');
+  expect(() => tabs.setZoom(id, 'sideways')).toThrow('Invalid zoom.');
+});
+
+it('pictures the live page for a panel to cover, and prints it', async () => {
+  tabs.newPage();
+  const blank = tabs.getState().activeTabId as string;
+  expect(await tabs.capture(blank)).toBeNull();
+  const id = open('https://example.com/');
+  expect(await tabs.capture(id)).toBe('data:image/png;base64,AAAA');
+  tabs.print(id);
+  expect(view(0).webContents.print).toHaveBeenCalledOnce();
 });

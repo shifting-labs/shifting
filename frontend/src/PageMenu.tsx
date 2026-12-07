@@ -1,0 +1,76 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { Clock, Copy, ExternalLink, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, Search, Settings } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
+import { SpaceTile } from './BrowserRail';
+import type { BrowserSpace, InAppBrowserTab } from './types';
+import { zoomLabel } from './zoomSteps';
+
+/** A Markdown link whose title can't break out of its brackets. */
+export function markdownLink(title: string, url: string): string {
+  return `[${(title || url).replace(/[[\]\\]/g, match => `\\${match}`)}](${url.replace(/[()]/g, match => encodeURIComponent(match))})`;
+}
+
+function Item({ icon, label, keys, disabled, onSelect }: { icon: ReactNode; label: ReactNode; keys?: string; disabled?: boolean; onSelect: () => void }) {
+  return <button type="button" role="menuitem" className="page-menu__item" disabled={disabled} onClick={onSelect}>
+    <span className="page-menu__icon" aria-hidden="true">{icon}</span>
+    <span className="page-menu__label">{label}</span>
+    {keys && <kbd className="page-menu__keys">{keys}</kbd>}
+  </button>;
+}
+
+/** The page menu (⋯): actions for the page that don't need a toolbar button of their own. */
+export default function PageMenu({ tab, spaces, run, onFind, onSettings, onClose }: {
+  tab: InAppBrowserTab;
+  spaces: BrowserSpace[];
+  run: (action: Promise<void>) => void;
+  onFind: () => void;
+  onSettings: () => void;
+  onClose: () => void;
+}) {
+  const host = usePopoverDismiss<HTMLDivElement>(onClose, true);
+  const web = tab.url !== '';
+  // Each action closes the menu first, so the live page is back before it acts.
+  const pick = (action: () => Promise<void> | void) => () => {
+    onClose();
+    run(Promise.resolve().then(action));
+  };
+  const others = spaces.length > 1 ? spaces.filter(space => space.id !== tab.spaceId) : [];
+  return <div ref={host} className="page-menu" role="menu" aria-label="Page menu">
+    <Item icon={<Copy size={14} />} label="Copy link" keys="⇧⌘C" disabled={!web} onSelect={pick(() => navigator.clipboard.writeText(tab.url))} />
+    <Item icon={<FileText size={14} />} label="Copy as Markdown link" disabled={!web}
+      onSelect={pick(() => navigator.clipboard.writeText(markdownLink(tab.name ?? tab.title, tab.url)))} />
+    <div className="page-menu__sep" role="separator" />
+    <Item icon={<PanelsTopLeft size={14} />} label="Pop out" disabled={!web} onSelect={pick(() => window.bridge.inAppPopOut(tab.id))} />
+    {others.map(space => <Item key={space.id} icon={<SpaceTile space={space} spaces={spaces} />} label={`Open in ${space.name}`} disabled={!web}
+      onSelect={pick(() => window.bridge.openInAppBrowser(tab.url, space.id))} />)}
+    <Item icon={<ExternalLink size={14} />} label="Open in default browser" disabled={!web} onSelect={pick(() => window.bridge.openExternal(tab.url))} />
+    <div className="page-menu__sep" role="separator" />
+    <div className="page-menu__zoom" role="group" aria-label="Zoom">
+      <span className="page-menu__label">Zoom</span>
+      <button type="button" className="page-menu__step" aria-label="Zoom out" title="Zoom out (⌘−)" disabled={!web}
+        onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'out'))}><Minus size={13} /></button>
+      <span className="page-menu__level" aria-live="polite">{zoomLabel(tab.zoom)}</span>
+      <button type="button" className="page-menu__step" aria-label="Zoom in" title="Zoom in (⌘+)" disabled={!web}
+        onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'in'))}><Plus size={13} /></button>
+    </div>
+    <Item icon={<Search size={14} />} label="Find in page" keys="⌘F" disabled={!web} onSelect={() => { onClose(); onFind(); }} />
+    <Item icon={<Printer size={14} />} label="Print…" keys="⌘P" disabled={!web} onSelect={pick(() => window.bridge.printInAppPage(tab.id))} />
+    <div className="page-menu__sep" role="separator" />
+    <Item icon={<RotateCcw size={14} />} label="Reopen closed page" keys="⇧⌘T" onSelect={pick(() => window.bridge.reopenClosedInAppPage())} />
+    <Item icon={<Clock size={14} />} label="History" keys="⌘Y" onSelect={pick(() => window.bridge.openInAppHistory())} />
+    <Item icon={<Settings size={14} />} label="Browser settings" onSelect={() => { onClose(); onSettings(); }} />
+  </div>;
+}

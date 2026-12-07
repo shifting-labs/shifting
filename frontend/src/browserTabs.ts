@@ -17,6 +17,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { InAppBrowserState, InAppBrowserTab, RecentWebPage } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
+import { BrowserZoom, nextZoom } from './browserZoom';
 import { writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { faviconUrl, normalizeWebAddress } from './webAddress';
@@ -172,6 +173,7 @@ export class BrowserTabs {
   private closed: ClosedPage[] = [];
   private readonly spaces = new BrowserSpaces(() => path.join(path.dirname(this.storagePath()), 'browser-spaces.json'));
   private lastSpaceId: string | null = null;
+  private readonly zoom = new BrowserZoom(() => path.join(path.dirname(this.storagePath()), 'browser-zoom.json'));
 
   constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {}) {}
 
@@ -190,6 +192,50 @@ export class BrowserTabs {
       throw new Error('Invalid history range.');
     }
     this.recent.clear({ since, spaceId } as HistoryRange);
+  }
+
+  /** A picture of the live page, shown in its place while a panel covers it; null when nothing is drawn. */
+  async capture(id: string): Promise<string | null> {
+    const contents = this.requireTab(id).view?.webContents;
+    if (!contents || contents.isDestroyed()) return null;
+    const image = await contents.capturePage();
+    return image.isEmpty() ? null : image.toDataURL();
+  }
+
+  /** The macOS print sheet, which also saves as PDF. */
+  print(id: string): void {
+    const contents = this.requireTab(id).view?.webContents;
+    if (contents && !contents.isDestroyed()) contents.print({}, () => {});
+  }
+
+  /** Zooms the page in, out or back to the default; the site keeps the level. */
+  setZoom(id: string, direction: unknown): void {
+    if (direction !== 'in' && direction !== 'out' && direction !== 'reset') throw new Error('Invalid zoom.');
+    const tab = this.requireTab(id);
+    const contents = tab.view?.webContents;
+    if (!contents || contents.isDestroyed() || !tab.state.url) return;
+    const level = direction === 'reset' ? this.zoom.defaultZoom() : nextZoom(tab.state.zoom, direction);
+    this.zoom.setSite(contents.getURL(), level);
+    this.applyZoom(tab);
+  }
+
+  defaultZoom(): number {
+    return this.zoom.defaultZoom();
+  }
+
+  /** The zoom of every site without its own, applied to open pages at once. */
+  setDefaultZoom(level: unknown): void {
+    this.zoom.setDefault(level);
+    for (const tab of this.tabs.values()) this.applyZoom(tab);
+    this.emit();
+  }
+
+  private applyZoom(tab: Tab): void {
+    const contents = tab.view?.webContents;
+    if (!contents || contents.isDestroyed()) return;
+    tab.state.zoom = this.zoom.forSite(contents.getURL());
+    contents.setZoomFactor(tab.state.zoom);
+    this.emit();
   }
 
   /** Shows the History page, reusing an open one. */
@@ -497,7 +543,7 @@ export class BrowserTabs {
 
   private tab(saved: SavedTab): Tab {
     return {
-      state: { ...saved, loading: false, canGoBack: false, canGoForward: false, error: null, audible: false, muted: false, history: false },
+      state: { ...saved, loading: false, canGoBack: false, canGoForward: false, error: null, audible: false, muted: false, history: false, zoom: 1 },
       view: null, loadVersion: 0, committedUrl: saved.url, closing: false,
     };
   }
@@ -628,6 +674,7 @@ export class BrowserTabs {
         tab.committedUrl = url;
         // Pages that declare no icon link never raise page-favicon-updated, so ask for the site default.
         tab.state.favicon ??= faviconUrl(new URL('/favicon.ico', url).href);
+        this.applyZoom(tab);
       }
       update();
     };
@@ -641,6 +688,10 @@ export class BrowserTabs {
       tab.state.favicon = urls.map(faviconUrl).find(url => url !== null) ?? null;
       this.saveQuietly();
       this.emit();
+    });
+    // A pinch or ⌘-scroll zooms the page itself; keep that level for the site.
+    contents.on('zoom-changed', (_event, direction) => {
+      if (current()) this.setZoom(tab.state.id, direction);
     });
     contents.on('audio-state-changed', ({ audible }) => {
       if (!current()) return;
@@ -743,6 +794,11 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:recent', event => { trusted(event); return tabs.recentPages(); });
   ipcMain.handle('inapp:recent:clear', (event, range: unknown) => { trusted(event); tabs.clearRecentPages(range); });
   ipcMain.handle('inapp:history', event => { trusted(event); tabs.openHistory(); });
+  ipcMain.handle('inapp:capture', (event, id: string) => { trusted(event); return tabs.capture(id); });
+  ipcMain.handle('inapp:print', (event, id: string) => { trusted(event); tabs.print(id); });
+  ipcMain.handle('inapp:zoom', (event, id: string, direction: unknown) => { trusted(event); tabs.setZoom(id, direction); });
+  ipcMain.handle('inapp:zoom:default', event => { trusted(event); return tabs.defaultZoom(); });
+  ipcMain.handle('inapp:zoom:default:set', (event, level: unknown) => { trusted(event); tabs.setDefaultZoom(level); });
   ipcMain.handle('inapp:open', (event, url: unknown, space: unknown) => { trusted(event); tabs.open(url, space); });
   ipcMain.handle('inapp:new', (event, space: unknown) => { trusted(event); tabs.newPage(space); });
   ipcMain.handle('inapp:space', (event, id: string, space: unknown) => { trusted(event); tabs.setTabSpace(id, space); });
