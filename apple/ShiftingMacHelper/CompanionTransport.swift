@@ -157,6 +157,10 @@ actor CompanionTransport {
           serveLink(state, identity: identity)
           await serveServer(state, identity: identity)
           var note: String?
+          // A server this Mac just joined reaches its phones within a look, not at the next full sync; unchanged, it writes nothing.
+          try await deferrable("Your iPhones could not be told about the Remote server. It will retry.", to: &note) {
+            try await shareServer(ServerSettings.saved, identity: identity, scope: scope, cloud: cloud)
+          }
           try await deferrable("Task status could not be published. It will retry.", to: &note) {
             try await markPresenceIfDue(identity: identity, scope: scope, cloud: cloud)
           }
