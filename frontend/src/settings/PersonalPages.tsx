@@ -18,6 +18,7 @@ import { readBrowserDisplayMode, saveBrowserDisplayMode, type BrowserDisplayMode
 import type { AppPreferencesDto, AppThemeDto, QuietHoursDto } from '../types';
 import { FocusBreakSettings } from '../focus/FocusBreakSettings';
 import { BrowserSpacesCard } from './BrowserSpacesCard';
+import { DefaultBrowserCard } from './DefaultBrowserCard';
 import { ZOOM_STEPS, zoomLabel } from '../zoomSteps';
 import { Segmented, SelectPill, SettingsCard, SettingsRow, TimePill, Toggle } from './primitives';
 
@@ -166,6 +167,7 @@ export function BrowserPage() {
   return (
     <div className="setw-page">
       <h1>Browser</h1>
+      <DefaultBrowserCard />
       <BrowserSpacesCard />
       <div className="setw-section"><span className="setw-section-title">Pages</span></div>
       <SettingsCard>

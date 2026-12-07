@@ -14,6 +14,7 @@
 import { flushSync } from 'react-dom';
 import BrowserRail from '../BrowserRail';
 import { BrowserSpacesCard } from '../settings/BrowserSpacesCard';
+import { DefaultBrowserCard } from '../settings/DefaultBrowserCard';
 import type { Bridge, BrowserSpace, InAppBrowserState, InAppBrowserTab } from '../types';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
@@ -185,7 +186,35 @@ async function spacesSettings() {
   finally { fixture.dispose(); }
 }
 
+async function defaultBrowser() {
+  const fixture = createFixtureRoot();
+  let state = { isDefault: false, canSet: true };
+  let asked = 0;
+  window.bridge = {
+    getDefaultBrowser: async () => state,
+    makeDefaultBrowser: async () => { asked++; state = { ...state, isDefault: true }; },
+  } satisfies Partial<Bridge> as unknown as Bridge;
+  flushSync(() => fixture.root.render(<DefaultBrowserCard />));
+  try {
+    await until(() => document.querySelector('.setw-row') !== null, 'The default browser row shows');
+    button('Make Shifting the default').click();
+    await until(() => document.body.textContent?.includes('Shifting is your default browser') === true, 'The row shows the new default');
+    assert(asked === 1, 'The button asks macOS once');
+  }
+  finally { fixture.dispose(); }
+  const dev = createFixtureRoot();
+  window.bridge = { getDefaultBrowser: async () => ({ isDefault: false, canSet: false }) } satisfies Partial<Bridge> as unknown as Bridge;
+  flushSync(() => dev.root.render(<DefaultBrowserCard />));
+  try {
+    await until(() => document.querySelector('.setw-row') !== null, 'The row shows in a development build');
+    assert(button('Make Shifting the default').disabled && document.body.textContent?.includes('Works in the installed Shifting app') === true,
+      'A development build can not become the default');
+  }
+  finally { dev.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['Settings makes Shifting the default browser, only in the installed app', defaultBrowser],
   ['With two spaces, the rail groups pages by space and keeps a page in its space', spacesInRail],
   ['Settings adds, picks and deletes sign-in spaces', spacesSettings],
   ['Dragging a page moves it within and between the pinned and open groups', dragPages],

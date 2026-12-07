@@ -1053,6 +1053,10 @@ Shifting; on GitHub that's **Settings → Password and authentication → Add a
 passkey**. When a site has more than one of these passkeys, Shifting asks which
 account to use.
 
+To open links from Slack, Mail, the terminal and other apps here too, choose
+**Settings → Browser → Make Shifting the default** and confirm when macOS asks.
+They open in the space you pick under **Links open in**.
+
 Links you open in Shifting, from a check, an email, an event, Jira or a guide,
 open as a page here. A video call link still opens in your other browser, since
 pages here have no camera or microphone. When a site opens its sign-in in a

@@ -37,6 +37,7 @@ const desktop = vi.hoisted(() => ({
   spawnPty: vi.fn(),
   popupSession: { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn() },
   popupLoad: vi.fn(),
+  setDefaultProtocol: vi.fn(),
 }));
 
 vi.mock('node-pty', () => ({ spawn: desktop.spawnPty }));
@@ -52,6 +53,7 @@ vi.mock('electron', () => ({
     setName: vi.fn(), commandLine: { appendSwitch: vi.fn() }, requestSingleInstanceLock: () => true,
     on: (event: string, listener: () => Promise<void>) => desktop.listeners.set(event, listener),
     getAppPath: () => process.cwd(), getPath: () => '/tmp/shifting-main-test', getVersion: () => 'test', setAboutPanelOptions: vi.fn(),
+    isPackaged: false, isDefaultProtocolClient: () => false, setAsDefaultProtocolClient: desktop.setDefaultProtocol,
   },
   protocol: { registerSchemesAsPrivileged: vi.fn() },
   powerMonitor: { on: vi.fn() },
@@ -1000,4 +1002,20 @@ it.each(['read', 'install'])('denies update %s requests from a renderer outside 
   await startMain();
   expect(() => desktop.handlers.get(`app:update-${action}`)?.({ sender: {}, senderFrame: {} }))
     .toThrow('Updates can only be started from Shifting.');
+});
+
+it('keeps a development build from becoming the default browser', async () => {
+  await startMain();
+  expect(await desktop.handlers.get('browser:default')?.({})).toEqual({ isDefault: false, canSet: false });
+  await expect(Promise.resolve().then(() => desktop.handlers.get('browser:default:set')?.({}))).rejects.toThrow('Only the installed Shifting can be your default browser.');
+  expect(desktop.setDefaultProtocol).not.toHaveBeenCalled();
+});
+
+it('takes the web links macOS hands to Shifting and leaves other schemes alone', async () => {
+  await startMain();
+  for (const url of ['https://example.com/', 'mailto:someone@example.com']) {
+    const event = { preventDefault: vi.fn() };
+    (desktop.listeners.get('open-url') as unknown as (event: { preventDefault: () => void }, url: string) => void)(event, url);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+  }
 });

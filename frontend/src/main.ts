@@ -389,6 +389,28 @@ else {
   });
 }
 
+// Links clicked in other apps, once Shifting is the default browser. One that launches Shifting waits for its window.
+const pendingLinks: string[] = [];
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  if (!/^https?:\/\//i.test(url)) return;
+  pendingLinks.push(url);
+  void openPendingLinks();
+});
+
+// ponytail: a pull request link that launches Shifting can reach the page before it listens; then nothing opens.
+async function openPendingLinks(): Promise<void> {
+  await ensureWindow();
+  if (!mainWindow || mainWindow.isDestroyed() || pendingLinks.length === 0) return;
+  for (const url of pendingLinks.splice(0)) {
+    try { browserTabs.open(url); }
+    catch (error) { console.warn('Unable to open a link from another app', error); }
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
 function iconPath(): string | null {
   const roots = [
     path.join(__dirname, '..', '..', '..', 'build'),
@@ -2449,6 +2471,14 @@ function registerIpc(): void {
 
   ipcMain.handle('external:open', (_event, url: unknown) => openOutside(url));
   ipcMain.handle('external:browsers', () => otherBrowsers());
+  // Only the installed app can be the default: a development build would register the bare Electron runtime.
+  ipcMain.handle('browser:default', () => ({ isDefault: app.isDefaultProtocolClient('https'), canSet: app.isPackaged }));
+  ipcMain.handle('browser:default:set', () => {
+    if (!app.isPackaged) throw new Error('Only the installed Shifting can be your default browser.');
+    // macOS asks the user to confirm the change.
+    app.setAsDefaultProtocolClient('http');
+    app.setAsDefaultProtocolClient('https');
+  });
   ipcMain.handle('external:open-with', (_event, url: unknown, browserPath: unknown) => openInOtherBrowser(url, browserPath));
   registerBrowserTabIpc(browserTabs, () => mainWindow);
   registerFocusBreakBackground(() => mainWindow);
@@ -2512,6 +2542,7 @@ app.on('ready', async () => {
   if (quitting) return;
   startupComplete = true;
   await ensureWindow();
+  void openPendingLinks();
   appUpdater.start();
   if (backendReady) startBackendServices();
   else backendRecoveryTimer = setTimeout(() => { void recoverBackend(); }, 5_000);

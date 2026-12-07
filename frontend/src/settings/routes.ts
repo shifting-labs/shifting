@@ -69,7 +69,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   { section: 'appearance', group: 'Personal', label: 'Appearance', slug: 'appearance', rows: ['Theme'] },
   { section: 'remote-access', group: 'Personal', label: 'iPhone access', slug: 'iphone', rows: ['Remote access', 'iCloud', 'Pair an iPhone', 'Paired iPhones', 'Mac name'] },
   // Remote server ('remote-server') stays out of the list until its live check passes.
-  { section: 'browser', group: 'Personal', label: 'Browser', slug: 'browser', rows: ['Sign-in spaces', 'Links open in', 'Full screen behavior', 'Page zoom'] },
+  { section: 'browser', group: 'Personal', label: 'Browser', slug: 'browser', rows: ['Default web browser', 'Sign-in spaces', 'Links open in', 'Full screen behavior', 'Page zoom'] },
   { section: 'shortcuts', group: 'Personal', label: 'Keyboard shortcuts', slug: 'shortcuts', rows: ['Navigation', 'Home', 'Workspaces', 'Circles', 'Recent', 'Pull requests', 'Assistant', 'Find', 'Task overview', 'Editor', 'Jira', 'Mail'] },
   {
     section: 'models',

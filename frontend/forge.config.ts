@@ -57,6 +57,8 @@ const config: ForgeConfig = {
       // The iPhone helper advertises the same-Wi-Fi link, and macOS asks the app that launched it, so the prompt names Shifting.
       NSLocalNetworkUsageDescription: 'Shifting answers your paired iPhone directly on this network, faster than iCloud.',
       NSBonjourServices: ['_shifting._tcp'],
+      // Claiming web addresses lists Shifting as a default browser in macOS's settings.
+      CFBundleURLTypes: [{ CFBundleURLName: 'Web site URL', CFBundleURLSchemes: ['http', 'https'] }],
     },
   },
   hooks: {

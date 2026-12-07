@@ -2498,6 +2498,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Opens a web address outside Shifting: the default browser, or another one when Shifting is the default. */
   openExternal: (url: string) => Promise<void>;
   listOtherBrowsers: () => Promise<{ name: string; path: string }[]>;
+  /** Whether Shifting opens links from other apps, and whether this build can be made to. */
+  getDefaultBrowser: () => Promise<{ isDefault: boolean; canSet: boolean }>;
+  makeDefaultBrowser: () => Promise<void>;
   openInOtherBrowser: (url: string, browserPath: string) => Promise<void>;
   getInAppBrowserState: () => Promise<InAppBrowserState>;
   /** History of the last 30 days, newest first. */
