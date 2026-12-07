@@ -116,7 +116,7 @@ public class DefaultGoogleMailbox
             Set<String> labels = labels(full);
             List<GoogleAttachment> attachments = attachments(full);
             GoogleMime.Parsed parsed = attachments.stream().mapToLong(GoogleAttachment::size).sum() <= RAW_LIMIT
-                    ? GoogleMime.parse(GoogleData.required(read(session, messageId, "raw"), "raw"))
+                    ? GoogleMime.parse(GoogleData.required(read(session, messageId, "raw"), "raw", WorkspaceConnector.LINE_LIMIT))
                     : new GoogleMime.Parsed(GoogleMime.address(GoogleData.text(full, "from")), addressList(GoogleData.text(full, "to")), ImmutableList.of(),
                             ImmutableList.of(), GoogleData.text(full, "subject"), GoogleMime.date(GoogleData.text(full, "date")), Optional.empty(),
                             GoogleData.text(full, "body"));

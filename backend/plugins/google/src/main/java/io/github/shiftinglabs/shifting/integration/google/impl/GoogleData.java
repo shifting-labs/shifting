@@ -21,21 +21,33 @@ import static com.google.common.base.Preconditions.checkState;
 /** Reads fields from the connector's JSON, refusing values of the wrong type or of unreasonable size. */
 final class GoogleData
 {
+    private static final int FIELD_LIMIT = 1024 * 1024;
+
     private GoogleData() {}
 
     static String required(JsonNode node, String field)
     {
-        String value = text(node, field);
+        return required(node, field, FIELD_LIMIT);
+    }
+
+    static String required(JsonNode node, String field, int limit)
+    {
+        String value = text(node, field, limit);
         checkState(!value.isBlank(), "Google returned incomplete data (%s).", field);
         return value;
     }
 
     static String text(JsonNode node, String field)
     {
+        return text(node, field, FIELD_LIMIT);
+    }
+
+    private static String text(JsonNode node, String field, int limit)
+    {
         JsonNode value = node.path(field);
         checkState(value.isMissingNode() || value.isNull() || value.isTextual(), "Google returned an invalid %s value.", field);
         String text = value.asText("");
-        checkState(text.length() <= 1024 * 1024, "Google returned too much %s data.", field);
+        checkState(text.length() <= limit, "Google returned too much %s data.", field);
         return text;
     }
 

@@ -134,6 +134,18 @@ class TestDefaultGoogleMailbox
     }
 
     @Test
+    void opensMailWhoseRawFormIsOverOneMebibyte()
+            throws Exception
+    {
+        String body = "x".repeat(1024 * 1024);
+        when(session.call(eq("gmail_get"), argThat(args -> "full".equals(args.get("format"))))).thenReturn(json("{\"id\":\"m1\",\"labelIds\":[]}"));
+        when(session.call(eq("gmail_get"), argThat(args -> "raw".equals(args.get("format")))))
+                .thenReturn(json("{\"id\":\"m1\",\"raw\":\"" + TestGoogleMime.raw("Subject: Photos\r\nContent-Type: text/plain\r\n\r\n" + body) + "\"}"));
+
+        assertThat(mailbox.open(profile, "m1").text()).isEqualTo(body);
+    }
+
+    @Test
     void readsLargeMailWithoutItsRawForm()
             throws Exception
     {

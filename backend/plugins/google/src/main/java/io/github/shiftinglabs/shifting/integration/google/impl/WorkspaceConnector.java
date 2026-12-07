@@ -51,6 +51,7 @@ public class WorkspaceConnector
     private static final Set<String> TOOLS = ImmutableSet.of("people_getMe", "gmail_search", "gmail_get", "calendar_list", "calendar_listEvents",
             "gmail_modify", "gmail_send", "gmail_createDraft", "gmail_sendDraft", "gmail_downloadAttachment", "calendar_getEvent", "calendar_createEvent",
             "calendar_updateEvent", "calendar_deleteEvent", "calendar_respondToEvent");
+    static final int LINE_LIMIT = 8 * 1024 * 1024;
     private static final int OUTPUT_LIMIT = 16 * 1024;
     private final ObjectMapper mapper;
     private final Path directory;
@@ -442,7 +443,7 @@ public class WorkspaceConnector
 
         private void read()
         {
-            Utf8LineBuffer lines = new Utf8LineBuffer(8 * 1024 * 1024, line -> {
+            Utf8LineBuffer lines = new Utf8LineBuffer(LINE_LIMIT, line -> {
                 try {
                     JsonNode value = mapper.readTree(line);
                     if (value != null && (value.has("id") || value.path("method").asText().equals("notifications/message")
