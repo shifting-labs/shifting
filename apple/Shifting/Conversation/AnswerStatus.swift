@@ -137,6 +137,7 @@ struct AnswerCard: View {
     case .sending(iCloud: false): String(localized: "Sending to \(macName)")
     case .sending(iCloud: true): String(localized: "Sending through iCloud")
     case .inICloud: String(localized: "In iCloud · waiting for \(macName)")
+    case .onServer: String(localized: "On your server · waiting for \(macName)")
     case .received: String(localized: "\(macName) has it")
     case .working: String(localized: "Agent is on it")
     }
@@ -145,7 +146,7 @@ struct AnswerCard: View {
   /// One clock at a time: in iCloud it counts from the send, so a slow iCloud reads as time passing; at work, from the hand-off.
   @ViewBuilder private func timer(_ stage: TaskDelivery.Stage, delivery: TaskDelivery) -> some View {
     let from: Date? = switch stage {
-    case .inICloud: delivery.sentAt
+    case .inICloud, .onServer: delivery.sentAt
     case .working: delivery.workingAt ?? delivery.receivedAt ?? delivery.sentAt
     default: nil
     }

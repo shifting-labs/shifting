@@ -561,6 +561,77 @@ private final class Catchups: @unchecked Sendable {
   link.stop()
 }
 
+private final class Outcomes: @unchecked Sendable {
+  private let lock = NSLock()
+  private var heard: [Bool] = []
+
+  var all: [Bool] {
+    lock.withLock { heard }
+  }
+
+  func add(_ value: Bool) {
+    lock.withLock { heard.append(value) }
+  }
+}
+
+@Test func whatAMacSendsWaitsUntilDeliveredAndGoesAgainAfterARestart() async throws {
+  let connected = try await Connected()
+  let link = connected.link
+  let run = UUID()
+  try connected.socket.deliver(.welcome(protocolVersion: 1, features: [], run: run, keys: [], peers: [], admin: false))
+  let outcomes = Outcomes()
+  func status(_ index: Int) throws -> LinkMessage {
+    try .snapshot(connected.mac.sign(payload: Data("{\"change\":\(index)}".utf8), purpose: .remoteReceipt))
+  }
+  let receipt = try LinkMessage.receipt(connected.mac.sign(payload: Data("{}".utf8), purpose: .remoteReceipt))
+  let took: @Sendable (Bool) -> Void = { outcomes.add($0) }
+  let first = link.send(receipt, to: connected.phone.id, taken: took)
+  #expect(try first && link.send(status(1), to: connected.phone.id) && link.send(status(2), to: connected.phone.id))
+  func envelopes(_ socket: FakeSocket) -> [ServerFrame.Envelope] {
+    socket.sent.compactMap {
+      if case let .envelope(envelope) = $0 {
+        envelope
+      } else {
+        nil
+      }
+    }
+  }
+  try await eventually { envelopes(connected.socket).count == 3 }
+  let sent = envelopes(connected.socket)
+  // The server took the receipt; the newer status was delivered.
+  try connected.socket.deliver(.taken(id: sent[0].id))
+  try connected.socket.deliver(.delivered(id: sent[2].id))
+  try await eventually { outcomes.all == [true] }
+
+  // Back in the same run, the server still has what waits: nothing goes again.
+  connected.socket.end(code: 1006)
+  try await eventually { connected.sockets.all.count == 2 }
+  let second = connected.sockets.all[1]
+  try second.deliver(.challenge(nonce: nonce))
+  try second.deliver(.welcome(protocolVersion: 1, features: [], run: run, keys: [], peers: [], admin: false))
+  try second.deliver(.caughtUp)
+  try await Task.sleep(for: .milliseconds(200))
+  #expect(envelopes(second).isEmpty)
+
+  // After a restart, the receipt goes again, with its own ID; the delivered status and the one it replaced don't.
+  second.end(code: 1006)
+  try await eventually { connected.sockets.all.count == 3 }
+  let third = connected.sockets.all[2]
+  try third.deliver(.challenge(nonce: nonce))
+  try third.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
+  try third.deliver(.caughtUp)
+  try await eventually { !envelopes(third).isEmpty }
+  try await Task.sleep(for: .milliseconds(200))
+  #expect(envelopes(third).map(\.id) == [sent[0].id])
+
+  // An envelope the server couldn't keep stops waiting, and its sender hears so.
+  let again = link.send(receipt, to: connected.phone.id, taken: took)
+  #expect(again)
+  try await eventually { envelopes(third).count == 2 }
+  try third.deliver(.full(id: envelopes(third)[1].id))
+  try await eventually { outcomes.all == [true, false] }
+}
+
 @Test func aMacSaysItsAsleepAndClosesUntilItWakes() async throws {
   let connected = try await Connected()
   #expect(connected.link.currentReach == [connected.phone.id])

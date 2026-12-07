@@ -94,8 +94,11 @@ public final class ServerLink: @unchecked Sendable {
   private var peerKeys: [UUID: P256.KeyAgreement.PublicKey] = [:]
   private var membersSentAt: [UUID: Date] = [:]
   private var inbox = LinkInbox()
-  /// Which peer each envelope still waiting for its outcome went to.
-  private var sentTo: [UUID: UUID] = [:]
+  /// Envelopes sent and not yet delivered, oldest first. They outlast a connection, so after a new run, whose server lost what
+  /// waited, they go again.
+  private var kept: [ServerFrame.Envelope] = []
+  /// Who waits to hear whether the server took an envelope.
+  private var outcomes: [UUID: @Sendable (Bool) -> Void] = [:]
   /// Where each peer is, as the server says while this device is connected to it.
   private var presence: [UUID: ServerFrame.Presence] = [:]
   private var reachable: Set<UUID> = []
@@ -225,23 +228,40 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
-  /// Seals one link frame for a peer; false when there is no connection or no sealing key for it yet.
-  public func send(_ message: LinkMessage, to peer: UUID) -> Bool {
+  /// Seals one link frame for a peer, which the server keeps until the peer is back if it isn't connected; false when there is no
+  /// connection or no sealing key for it yet. `taken` hears whether the server took it.
+  public func send(_ message: LinkMessage, to peer: UUID, taken: (@Sendable (Bool) -> Void)? = nil) -> Bool {
     queue.sync {
       guard isConnected, let key = peerKeys[peer], let payload = try? message.encoded() else { return false }
       let id = UUID()
       guard let sealed = try? Sealing.seal(payload, to: key, info: Self.envelopeInfo(from: identity.id, to: peer, id: id)) else { return false }
-      // A phone that was away gets the newest status only.
-      let collapse: String? = if case .snapshot = message {
-        "status"
-      } else {
-        nil
-      }
-      write(.envelope(.init(id: id, from: identity.id, to: peer, expiresAt: Self.milliseconds() + 600_000, wake: .none, sealed: sealed,
-                            collapse: collapse)))
-      // ponytail: outcomes the server never sends wait until the next connection; cap the map if sends grow past a few a minute.
-      sentTo[id] = peer
+      let (lifetime, collapse) = Self.waiting(message)
+      let envelope = ServerFrame.Envelope(id: id, from: identity.id, to: peer, expiresAt: Self.milliseconds() + lifetime, wake: .none, sealed: sealed,
+                                          collapse: collapse)
+      keep(envelope)
+      write(.envelope(envelope))
+      outcomes[id] = taken
       return true
+    }
+  }
+
+  /// How long a frame may wait for its peer, and what a newer one replaces: requests, receipts and status wait up to a day, a phone
+  /// that was away gets the newest status only, and reads and their answers go stale in ten minutes.
+  private static func waiting(_ message: LinkMessage) -> (lifetime: Int64, collapse: String?) {
+    switch message {
+    case .snapshot: (86_400_000, "status")
+    case .interest, .projection: (600_000, nil)
+    default: (86_400_000, nil)
+    }
+  }
+
+  private func keep(_ envelope: ServerFrame.Envelope) {
+    let now = Self.milliseconds()
+    kept.removeAll { $0.expiresAt <= now || envelope.collapse != nil && $0.collapse == envelope.collapse && $0.to == envelope.to }
+    kept.append(envelope)
+    // ponytail: past 500 the oldest go, which only a peer away for long with many changes reaches; iCloud has those too.
+    if kept.count > 500 {
+      kept.removeFirst(kept.count - 500)
     }
   }
 
@@ -342,12 +362,23 @@ public final class ServerLink: @unchecked Sendable {
     case let .presence(current):
       presence[current.deviceID] = current
       updateReach()
-    // What waited has come; after a restart nothing did, and the app starts over from iCloud.
+    // What waited has come; after a restart nothing did: what this device sent goes again, and the app starts over from iCloud.
     case .caughtUp:
+      if lostRun {
+        let now = Self.milliseconds()
+        kept.removeAll { $0.expiresAt <= now }
+        kept.forEach { write(.envelope($0)) }
+      }
       onCaughtUp(lostRun)
       lostRun = false
-    case let .full(id), let .delivered(id):
-      sentTo[id] = nil
+    case let .taken(id):
+      outcomes.removeValue(forKey: id)?(true)
+    // The sender uses iCloud.
+    case let .full(id):
+      kept.removeAll { $0.id == id }
+      outcomes.removeValue(forKey: id)?(false)
+    case let .delivered(id):
+      kept.removeAll { $0.id == id }
     default:
       break
     }
@@ -488,8 +519,10 @@ public final class ServerLink: @unchecked Sendable {
     socket?.close()
     socket = nil
     roster = nil
-    sentTo = [:]
     presence = [:]
+    let waiting = outcomes.values
+    outcomes = [:]
+    waiting.forEach { $0(false) }
   }
 
   /// Again after 0.5, 1, 2, 4… seconds, at most 30, with jitter.

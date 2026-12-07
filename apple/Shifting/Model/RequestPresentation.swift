@@ -26,6 +26,9 @@ struct RequestPresentation {
     case .deliveryUnconfirmed:
       title = String(localized: "Delivery unconfirmed")
       detail = String(localized: "The save response was lost. Retrying delivers the same request; it does not create another action.")
+    case .cloudSubmitted where entry.onServer:
+      title = String(localized: "On your server · Waiting for Mac")
+      detail = String(localized: "Your server keeps this request until the Mac is back, and iCloud has it too. The Mac takes it once.")
     case .cloudSubmitted:
       title = String(localized: "In iCloud · Waiting for Mac")
       detail = String(localized: "The destination Mac has not acknowledged this request yet.")

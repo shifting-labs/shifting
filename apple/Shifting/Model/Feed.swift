@@ -86,6 +86,7 @@ struct Delivery: Equatable {
     case .deliveryUnconfirmed: Delivery(icon: "arrow-up", label: String(localized: "Sending"), tone: .neutral)
     case .cloudSubmitted:
       mac.online ? Delivery(icon: "arrow-up", label: String(localized: "Sending"), tone: .neutral)
+        : entry.onServer ? Delivery(icon: "server", label: String(localized: "On your server"), tone: .neutral)
         : Delivery(icon: "hourglass", label: String(localized: "Waiting · \(mac.name)"), tone: .warn)
     case .accepted: Delivery(icon: "check", label: String(localized: "Delivered"), tone: .info)
     case .working: Delivery(icon: "check", label: String(localized: "Working"), tone: .info)

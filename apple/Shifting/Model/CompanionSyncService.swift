@@ -683,6 +683,12 @@ final class CompanionSyncService {
     return { [server] message, id in await server.exchange(message, to: macID, answer: id, timeout: wait) }
   }
 
+  /// For a Mac this phone doesn't reach directly now: its server, if this phone is on it, keeps a request until the Mac is back.
+  private func post(_ macID: UUID) -> (@MainActor (LinkMessage) async -> Bool)? {
+    guard lane(macID) == nil else { return nil }
+    return { @MainActor [server] message in await server.post(message, to: macID) }
+  }
+
   /// While the app is open, looks for each paired Mac on this network; the phone is unlocked then, so its key signs the hello.
   func startLink(store: AppStore) async {
     guard isEnabled, !store.isPreview, accountVerified, paired.contains(where: { $0.grant.status == .active }),
@@ -1228,7 +1234,7 @@ final class CompanionSyncService {
       try await checkSources(grant, store: store, generation: current)
       let id = try outbox.enqueue(operation, grant: grant, phone: phone)
       Task {
-        await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(macID))
+        await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(macID), viaServer: post(macID))
         lookForReceipts()
       }
       return id
@@ -1384,7 +1390,7 @@ final class CompanionSyncService {
     guard let entry = outbox.visibleEntries.first(where: { $0.id == id }), let grant = activeGrant(entry.request.destinationMacID) else { return }
     do {
       try await checkSources(grant, store: store, generation: generation)
-      await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(entry.request.destinationMacID))
+      await outbox.deliver(id, via: connection(), grant: grant, viaLink: lane(entry.request.destinationMacID), viaServer: post(entry.request.destinationMacID))
     } catch {
       message = Self.sendFailure(error, mac: grant.macName, choice: nil)
       noteFailure(error, during: "retry", linked: lane(grant.macID) != nil, shown: true)

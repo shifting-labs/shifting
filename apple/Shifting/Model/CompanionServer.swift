@@ -41,6 +41,10 @@ final class CompanionServer {
   @ObservationIgnored private let socket: @Sendable (URL, String?) -> any ServerSocket
   /// Requests and reads waiting for their answer, by the request ID it carries, with the Mac they went to.
   @ObservationIgnored private var answers: [UUID: (mac: UUID, waiting: CheckedContinuation<SignedPayload?, Never>)] = [:]
+  /// Posts waiting to hear whether the server took them.
+  @ObservationIgnored private var posts: [UUID: CheckedContinuation<Bool, Never>] = [:]
+  /// The server each paired Mac names, by the address's key.
+  @ObservationIgnored private var macServers: [UUID: String] = [:]
 
   init(socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) }) {
     self.socket = socket
@@ -54,6 +58,7 @@ final class CompanionServer {
       let peer = ServerLink.Peer(id: grant.macID, publicKey: grant.macPublicKey, grants: [grant.grantID], expiresAt: grant.expiresAt)
       peers[Self.key(address), default: (address, [])].macs.append(peer)
     }
+    macServers = Dictionary(peers.flatMap { key, server in server.macs.map { ($0.id, key) } }, uniquingKeysWith: { $1 })
     for (key, link) in links where peers[key] == nil {
       link.stop()
       links[key] = nil
@@ -106,6 +111,26 @@ final class CompanionServer {
     sealingCreatedAt = nil
     for id in answers.keys {
       answer(id, with: nil)
+    }
+    for id in posts.keys {
+      finish(id, taken: false)
+    }
+  }
+
+  /// Hands a request to the server of a Mac that isn't connected, which keeps it until the Mac is back; true once the server took
+  /// it. False when this phone isn't on that server or has no sealing key for the Mac yet, or the server doesn't answer in time.
+  func post(_ message: LinkMessage, to macID: UUID, timeout: Duration = .seconds(2)) async -> Bool {
+    guard let key = macServers[macID], connected[key] == true, let link = links[key] else { return false }
+    let id = UUID()
+    return await withCheckedContinuation { continuation in
+      posts[id] = continuation
+      guard link.send(message, to: macID, taken: { [weak self] taken in Self.main { self?.finish(id, taken: taken) } }) else {
+        return finish(id, taken: false)
+      }
+      Task { [weak self] in
+        try? await Task.sleep(for: timeout)
+        self?.finish(id, taken: false)
+      }
     }
   }
 
@@ -166,6 +191,10 @@ final class CompanionServer {
 
   private func publishPresence() {
     onPresence?(presence.values.reduce(into: [:]) { $0.merge($1) { $1 } })
+  }
+
+  private func finish(_ id: UUID, taken: Bool) {
+    posts.removeValue(forKey: id)?.resume(returning: taken)
   }
 
   @discardableResult

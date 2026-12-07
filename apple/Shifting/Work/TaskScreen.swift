@@ -529,6 +529,8 @@ struct TaskDelivery: Equatable {
     case sending(iCloud: Bool)
     /// iCloud has it; the Mac hasn't fetched it yet.
     case inICloud
+    /// The Mac's server has it, and iCloud too, while the Mac isn't connected.
+    case onServer
     /// The Mac has it and is handing it to the agent.
     case received
     /// The agent has it, and no step after it has reached this iPhone yet.
@@ -539,7 +541,7 @@ struct TaskDelivery: Equatable {
       switch self {
       case .onPhone: 0
       case .sending: 1
-      case .inICloud: 2
+      case .inICloud, .onServer: 2
       case .received: 3
       case .working: 4
       }
@@ -567,7 +569,7 @@ struct TaskDelivery: Equatable {
     switch entry.state(now: now) {
     case .localUnsent: stage = .onPhone
     case .deliveryUnconfirmed: stage = .sending(iCloud: entry.throughICloud(linked: linked))
-    case .cloudSubmitted: stage = .inICloud
+    case .cloudSubmitted: stage = entry.onServer ? .onServer : .inICloud
     case .accepted, .working: stage = .received
     case .completed:
       let handed = entry.receipt?.updatedAt ?? 0

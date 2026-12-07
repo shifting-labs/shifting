@@ -1622,6 +1622,63 @@ struct CompanionSyncServiceTests {
     service.server.stop()
   }
 
+  /// To a Mac asleep on its server, a request goes to the server, which keeps it for the Mac, and to iCloud at once; it shows
+  /// "On your server" until the Mac's receipt.
+  @Test func aRequestForAnAsleepMacWaitsOnItsServerAndInICloud() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let servers = Servers()
+    let service = fixture.service(servers: servers)
+    let store = fixture.store()
+    let claim = try await fixture.pair(service, store: store)
+    try await fixture.publish(claim: claim)
+    await service.refresh(store: store)
+    let grant = try #require(service.paired.first).grant
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    let macSealing = P256.KeyAgreement.PrivateKey()
+    service.server.start([fixture.mac.id: ServerAddress(macID: fixture.mac.id, host: "shifting.example.com", pin: nil, issuedAt: now, expiresAt: now + 86_400_000)],
+                         grants: [grant], phone: fixture.phone, sealing: [SealingKeyPair(key: .init(), createdAt: .now)])
+    try await eventually { servers.all.count == 1 }
+    let server = servers.all[0]
+    try server.deliver(.challenge(nonce: Data(repeating: 7, count: 32)))
+    let note = try SealingKey(deviceID: fixture.mac.id, key: macSealing.publicKey.derRepresentation, issuedAt: now, expiresAt: now + 86_400_000)
+      .signed(by: fixture.mac)
+    try server.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note],
+                                peers: [.init(deviceID: fixture.mac.id, state: .asleep, since: now)], admin: false))
+    try await eventually { service.server.connected.values.contains(true) }
+    #expect(!service.directMacs.contains(fixture.mac.id))
+
+    // The server takes the envelope as it comes.
+    let taking = Task { @MainActor in
+      for _ in 0 ..< 200 {
+        if case let .envelope(envelope) = server.sent.last(where: {
+          if case .envelope = $0 {
+            true
+          } else {
+            false
+          }
+        }) {
+          try server.deliver(.taken(id: envelope.id))
+          return envelope
+        }
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      throw PairingError.invalidData
+    }
+    let id = try #require(await service.send(.startTask(workspaceID: "workspace-1", prompt: "Inspect the build"), macID: fixture.mac.id, store: store))
+    let envelope = try await taking.value
+    try await eventually { service.outbox.visibleEntries.first?.delivery == .cloudSubmitted }
+    let entry = try #require(service.outbox.visibleEntries.first)
+    #expect(entry.id == id && entry.onServer)
+    #expect(try await fixture.cloud.document(for: CloudDocument.key(.remoteRequest, id: id), macID: fixture.mac.id, accountScope: fixture.scope) != nil)
+    // It's the request, sealed for the Mac alone.
+    let opened = try Sealing.open(envelope.sealed, with: macSealing, info: ServerLink.envelopeInfo(from: fixture.phone.id, to: fixture.mac.id, id: envelope.id))
+    #expect(try LinkMessage.decode(opened) == .request(entry.signedRequest))
+    #expect(RequestPresentation(entry: entry).title == "On your server · Waiting for Mac")
+    #expect(TaskDelivery(entry, linked: false, turns: [])?.stage == .onServer)
+    service.server.stop()
+  }
+
   /// A receipt that came with a push means pushes arrive, so a send then looks only a few times; one a look found first means they
   /// don't.
   @Test func receiptsThatComeWithPushesMakeASendsLooksFewer() async throws {

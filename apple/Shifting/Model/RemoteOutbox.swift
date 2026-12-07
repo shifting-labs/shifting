@@ -30,6 +30,8 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
   var receipt: RequestReceipt?
   /// When Cancel took it back: hidden, but kept a short while so a receipt from a Mac that already had it still lands.
   var withdrawnAt: Date?
+  /// The Mac's server took it too, for a Mac that wasn't connected: it waits there and in iCloud, and the Mac takes it once.
+  var onServer = false
   var id: UUID {
     request.requestID
   }
@@ -106,12 +108,13 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     return seconds < 60 ? String(localized: "\(Int(seconds.rounded())) s") : String(localized: "\(Int(seconds / 60)) min")
   }
 
-  private enum CodingKeys: String, CodingKey { case signedRequest, macPublicKey, phonePublicKey, delivery, signedReceipt, withdrawnAt }
+  private enum CodingKeys: String, CodingKey { case signedRequest, macPublicKey, phonePublicKey, delivery, signedReceipt, withdrawnAt, onServer }
   init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: CodingKeys.self)
     try self.init(signedRequest: v.decode(SignedPayload.self, forKey: .signedRequest), macPublicKey: v.decode(Data.self, forKey: .macPublicKey),
                   phonePublicKey: v.decode(Data.self, forKey: .phonePublicKey), delivery: v.decode(Delivery.self, forKey: .delivery), signedReceipt: v.decodeIfPresent(SignedPayload.self, forKey: .signedReceipt),
                   withdrawnAt: v.decodeIfPresent(Date.self, forKey: .withdrawnAt))
+    onServer = try v.decodeIfPresent(Bool.self, forKey: .onServer) ?? false
   }
 }
 
@@ -155,6 +158,8 @@ final class RemoteOutbox {
   private(set) var visibleEntries: [OutboxEntry] = []
   private var generation = UUID()
   private var busy: Set<UUID> = []
+  /// Receipts that came by the link or the server while their request was busy, adopted once it isn't.
+  private var held: [UUID: SignedPayload] = [:]
   private var storageReadable = true
   private var reloadOnActivation = true
   private(set) var message: String?
@@ -244,12 +249,13 @@ final class RemoteOutbox {
   /// `viaLink` is the same-Wi-Fi link to the Mac, tried first; its receipt within the link's timeout settles delivery, so the
   /// request never also goes to iCloud. Without one in time the request goes to iCloud as before.
   func deliver(_ requestID: UUID, via cloud: any CompanionCloud, grant: PairingGrant, now: Date = .now,
-               viaLink: (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? = nil) async
+               viaLink: (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? = nil,
+               viaServer: (@MainActor (LinkMessage) async -> Bool)? = nil) async
   {
     guard isEnabled, !busy.contains(requestID), let entry = entries.first(where: { $0.id == requestID }), activeScope == entry.request.accountScope,
           entry.withdrawnAt == nil else { return }
     busy.insert(requestID)
-    defer { busy.remove(requestID) }
+    defer { release([requestID]) }
     let current = generation
     do {
       guard grant.grantID == entry.grantID, grant.status == .active, grant.macID == entry.request.destinationMacID,
@@ -274,6 +280,12 @@ final class RemoteOutbox {
           message = nil
           return
         }
+      }
+      // A Mac that isn't connected gets it from its server when it's back, sooner than from iCloud.
+      if entry.delivery == .localUnsent, let viaServer, await viaServer(.request(entry.signedRequest)) {
+        try check(current)
+        attempted.onServer = true
+        try replace(attempted)
       }
       let document = try CloudDocument(key: CloudDocument.key(.remoteRequest, id: entry.id), kind: .remoteRequest,
                                        macID: entry.request.destinationMacID, expiresAt: entry.request.expiresAt, payload: entry.signedRequest.encoded())
@@ -302,7 +314,7 @@ final class RemoteOutbox {
     let waiting = open.filter { !busy.contains($0.id) }
     guard !waiting.isEmpty else { return waiting.count == open.count }
     busy.formUnion(waiting.map(\.id))
-    defer { busy.subtract(waiting.map(\.id)) }
+    defer { release(waiting.map(\.id)) }
     let keys = waiting.map { CloudDocument.key(.remoteReceipt, id: $0.id) }
     // One request for them all, not one each: an Assistant message's receipt stays open for weeks. A record that can't be read
     // fails the whole request, so then each is read on its own.
@@ -366,7 +378,7 @@ final class RemoteOutbox {
       return
     }
     busy.insert(id)
-    defer { busy.remove(id) }
+    defer { release([id]) }
     let current = generation
     try await cloud.removeDocument(CloudDocument.key(.remoteRequest, id: id), macID: entry.request.destinationMacID, accountScope: entry.request.accountScope,
                                    matchingPayload: nil)
@@ -403,12 +415,26 @@ final class RemoteOutbox {
     try adopt(SignedPayload.decode(document.payload), for: entry, expiresAt: document.expiresAt, now: now)
   }
 
-  /// A receipt the Mac sent over the link after its first answer, such as a request completing. A request busy with iCloud
-  /// gets it from there instead, so the two never race.
+  /// A receipt the Mac sent over the link or its server after its first answer, such as a request completing, or while the
+  /// request's iCloud save was still landing. One for a request busy with iCloud lands once that's done, so the two never race.
   func adoptLinkReceipt(_ signed: SignedPayload, now: Date = .now) {
-    guard isEnabled, let requestID = try? RequestReceipt.decode(signed.payload).requestID, !busy.contains(requestID),
-          let entry = entries.first(where: { $0.id == requestID }), entry.request.accountScope == activeScope else { return }
+    guard isEnabled, let requestID = try? RequestReceipt.decode(signed.payload).requestID else { return }
+    guard !busy.contains(requestID) else {
+      held[requestID] = signed
+      return
+    }
+    guard let entry = entries.first(where: { $0.id == requestID }), entry.request.accountScope == activeScope else { return }
     try? adopt(signed, for: entry, now: now)
+  }
+
+  /// Ends a delivery, a look or a withdrawal; a receipt that came directly meanwhile lands now.
+  private func release(_ ids: [UUID]) {
+    busy.subtract(ids)
+    for id in ids {
+      if let signed = held.removeValue(forKey: id) {
+        adoptLinkReceipt(signed)
+      }
+    }
   }
 
   /// A signed receipt for this entry, from iCloud (whose record carries its expiry) or from the link.
