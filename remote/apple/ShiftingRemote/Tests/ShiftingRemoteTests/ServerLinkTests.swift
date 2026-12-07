@@ -410,3 +410,99 @@ private func asking(_ sockets: Sockets) async throws -> ServerLink {
   let certificate = try #require(SecCertificateCreateWithData(nil, der as CFData))
   #expect(WebSocketTaskSocket.keyHash(of: certificate) == "9A27B5581A1B338769DA059FE36E8C225BB1AD384BF8A7E6B23B983DCF179BAF")
 }
+
+private final class Heard: @unchecked Sendable {
+  private let lock = NSLock()
+  private var messages: [(UUID, LinkMessage)] = []
+  private var reach: Set<UUID> = []
+
+  var all: [(UUID, LinkMessage)] {
+    lock.withLock { messages }
+  }
+
+  var reachable: Set<UUID> {
+    lock.withLock { reach }
+  }
+
+  func message(_ mac: UUID, _ message: LinkMessage) {
+    lock.withLock { messages.append((mac, message)) }
+  }
+
+  func reached(_ macs: Set<UUID>) {
+    lock.withLock { reach = macs }
+  }
+}
+
+@Test func aPhoneHearsItsMacsAnswersAndKnowsWhenItsAway() async throws {
+  let phone = DeviceIdentity()
+  let mac = DeviceIdentity()
+  let macSealing = P256.KeyAgreement.PrivateKey()
+  let phoneSealing = SealingKeyPair(key: .init(), createdAt: .now)
+  let sockets = Sockets()
+  let heard = Heard()
+  let link = ServerLink(host: host, identity: phone, isMac: false, sealing: [phoneSealing], socket: { sockets.make($0, $1) },
+                        onMessage: { heard.message($0, $1) }, onReach: { heard.reached($0) })
+  try link.trust([ServerLink.Peer(id: mac.id, publicKey: mac.publicIdentity.publicKey, grants: [UUID()], expiresAt: Int64.max)])
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  let socket = sockets.all[0]
+  try socket.deliver(.challenge(nonce: nonce))
+  let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+  let note = try SealingKey(deviceID: mac.id, key: macSealing.publicKey.derRepresentation, issuedAt: now, expiresAt: now + 86_400_000).signed(by: mac)
+  try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note], admin: false))
+  try await eventually { heard.reachable == [mac.id] }
+  #expect(!socket.sent.contains {
+    if case .member = $0 {
+      true
+    } else {
+      false
+    }
+  })
+
+  // A request goes sealed to the Mac; the server says the Mac isn't connected, so the phone stops counting on it.
+  let request = try LinkMessage.request(phone.sign(payload: Data("{}".utf8), purpose: .remoteRequest))
+  #expect(link.send(request, to: mac.id))
+  try await eventually { socket.sent.contains {
+    if case .envelope = $0 {
+      true
+    } else {
+      false
+    }
+  } }
+  guard case let .envelope(sent) = socket.sent.first(where: {
+    if case .envelope = $0 {
+      true
+    } else {
+      false
+    }
+  }) else { return }
+  #expect(try LinkMessage.decode(Sealing.open(sent.sealed, with: macSealing, info: ServerLink.envelopeInfo(from: phone.id, to: mac.id, id: sent.id))) == request)
+  try socket.deliver(.away(id: sent.id))
+  try await eventually { heard.reachable.isEmpty && link.currentReach.isEmpty }
+
+  // The Mac connects again: its key note says so. Its receipt reaches the phone.
+  try socket.deliver(.key(note))
+  try await eventually { heard.reachable == [mac.id] }
+  let receipt = try LinkMessage.receipt(mac.sign(payload: Data("{}".utf8), purpose: .remoteReceipt))
+  let id = UUID()
+  let sealed = try Sealing.seal(receipt.encoded(), to: phoneSealing.key.publicKey, info: ServerLink.envelopeInfo(from: mac.id, to: phone.id, id: id))
+  try socket.deliver(.envelope(.init(id: id, from: mac.id, to: phone.id, expiresAt: Int64.max, wake: .none, sealed: sealed)))
+  try await eventually { heard.all.count == 1 && socket.sent.contains(.received(id: id)) }
+  #expect(heard.all.first?.0 == mac.id && heard.all.first?.1 == receipt)
+  // Dropped, nothing is reachable until it's back.
+  socket.end(code: 1006)
+  try await eventually { heard.reachable.isEmpty }
+}
+
+@Test func aPhoneTheServerDoesntLetInYetTriesAgain() async throws {
+  let sockets = Sockets()
+  let link = ServerLink(host: host, identity: DeviceIdentity(), isMac: false, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                        socket: { sockets.make($0, $1) })
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  sockets.all[0].end(code: 4403)
+  // Its Mac's note may not have reached the server yet, so it isn't refused for good.
+  try await eventually { sockets.all.count == 2 }
+  sockets.all[1].end(code: 4426)
+  try await eventually { link.currentState == .refused(4426) }
+}
