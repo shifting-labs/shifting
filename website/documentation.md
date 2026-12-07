@@ -1682,9 +1682,15 @@ send updates.
 
 After the first pairing, choose **Continue** on **Faster on the same Wi-Fi** and allow
 Local Network when iOS asks. On the Mac's Wi-Fi, taps reach it right away;
-elsewhere they go through iCloud and take a few seconds. **Settings** shows how
-the phone reaches each Mac, such as **Wi-Fi link** or **iCloud**; tap a Mac to
-see what to fix.
+elsewhere they go through iCloud and take a few seconds. Under the title of
+**Assistant**, **Work** and each task, the phone shows which Mac it talks to and
+how, such as **Wi-Fi link** or **iCloud**. Tap it to see why each way is or
+isn't in use, then a Mac to see what to fix. **Settings** shows the same for
+each Mac.
+
+Through iCloud, Home's list takes about half a minute to arrive. Meanwhile a
+row says which step it is on, and a list saved hours ago stays, faded, until
+the new one comes.
 
 Allow notifications when the phone asks. On a locked phone a notification names
 only the Mac and the kind, such as **Travel Mac · Approval**; on an unlocked

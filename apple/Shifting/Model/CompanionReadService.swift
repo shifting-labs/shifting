@@ -36,11 +36,20 @@ struct ReadViewState {
   }
 }
 
+/// Where a read's current request is: when it was made, when iCloud had it, and when its Mac's answer came, by this iPhone's clock.
+struct ReadProgress: Equatable {
+  let askedAt: Date
+  var inICloudAt: Date?
+  var answeredAt: Date?
+}
+
 /// Reads are short-lived interests, separate from the durable action outbox.
 @MainActor
 @Observable
 final class CompanionReadService {
   private(set) var states: [ReadAddress: ReadViewState] = [:]
+  /// Each read's request on its way, so a page can say which step its wait is at.
+  private(set) var progress: [ReadAddress: ReadProgress] = [:]
   private var scope: String?
   private var sources: [UUID: SourceRevision] = [:]
   private var generation = UUID()
@@ -94,6 +103,7 @@ final class CompanionReadService {
     nextExpiry = nil
     generation = UUID()
     pending = [:]
+    progress = [:]
     active = []
     busy = []
     touched = [:]
@@ -143,6 +153,7 @@ final class CompanionReadService {
       }
       states.removeValue(forKey: address)
       pending.removeValue(forKey: address)
+      progress.removeValue(forKey: address)
       active.remove(address)
       touched.removeValue(forKey: address)
     }
@@ -256,6 +267,7 @@ final class CompanionReadService {
         let interest = try ReadInterest(grantID: grant.grantID, phoneID: phone.id, destinationMacID: mac.id,
                                         accountScope: grant.accountScope, createdAt: milliseconds, expiresAt: milliseconds + 300_000, query: query)
         pending[address] = try PendingRead(interest: interest, signed: phone.sign(interest: interest), background: background)
+        progress[address] = ReadProgress(askedAt: now)
       } else if !background {
         pending[address]?.background = false
       }
@@ -281,6 +293,7 @@ final class CompanionReadService {
           }
           record.submitted = true
           pending[address] = record
+          progress[address]?.inICloudAt = clock()
           // Its answer can't be there yet; the view looks again in seconds.
           return
         }
@@ -322,6 +335,7 @@ final class CompanionReadService {
       scheduleExpiry(for: states[address])
       record.completedAt = now
       pending[address] = record
+      progress[address]?.answeredAt = clock()
       // Answered by the link while iCloud still holds it: withdrawn there, so the Mac doesn't answer it twice.
       if linked != nil, record.submitted, let bytes = try? record.signed.encoded() {
         try? await cloud.removeDocument(CloudDocument.key(.readInterest, id: id), macID: grant.macID, accountScope: grant.accountScope, matchingPayload: bytes)
@@ -369,6 +383,7 @@ final class CompanionReadService {
   func release(_ query: ReadQuery, macID: UUID, via cloud: any CompanionCloud) async {
     let address = ReadAddress(macID: macID, query: query)
     active.remove(address)
+    progress.removeValue(forKey: address)
     if states[address]?.isWaiting == true {
       states[address]?.isWaiting = false
     }
@@ -492,6 +507,7 @@ final class CompanionReadService {
     guard !background, let (victim, record) = full.filter(\.value.background)
       .min(by: { touched[$0.key, default: .distantPast] < touched[$1.key, default: .distantPast] }) else { return false }
     pending.removeValue(forKey: victim)
+    progress.removeValue(forKey: victim)
     if let id = try? record.interest.cacheID, let bytes = try? record.signed.encoded() {
       let key = CloudDocument.key(.readInterest, id: id)
       let scope = record.interest.accountScope

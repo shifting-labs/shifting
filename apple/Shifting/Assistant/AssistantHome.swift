@@ -23,7 +23,10 @@ struct AssistantHome: View {
   @Environment(Shell.self) private var shell
   @Environment(Overlays.self) private var overlays
   @Environment(HomeMemory.self) private var memory
+  @Environment(\.scenePhase) private var phase
   @State private var destination: UUID?
+  /// When Home last came into view, where a wait for a Mac's list starts its clock.
+  @State private var shownAt = Date.now
   @State private var notificationsOff = false
   /// When a jump to a notification's card started waiting for its Mac to show it.
   @State private var waitingSince: Date?
@@ -37,6 +40,7 @@ struct AssistantHome: View {
         // Not lazy: a tapped notification scrolls to a card, which a lazy stack may not have made yet; every list here is capped.
         VStack(alignment: .leading, spacing: 16) {
           notices
+          HomeWaitRows(shownAt: shownAt)
           if feed.isWaitingForMacs {
             LoadingCards().padding(.top, 8)
           } else if feed.macs.isEmpty {
@@ -59,9 +63,11 @@ struct AssistantHome: View {
                   }
                 }
               }
+              .savedFaded(home.saved && !home.dimmed)
             }
             .opacity(home.dimmed ? 0.55 : 1)
             .grayscale(home.dimmed ? 1 : 0)
+            .environment(\.homeSavedAt, home.saved ? home.savedAt : nil)
           }
         }
         .padding(.horizontal, 16).padding(.bottom, 16)
@@ -70,12 +76,16 @@ struct AssistantHome: View {
       .simultaneousGesture(TapGesture().onEnded { shell.shortcutsOpen = false })
       .foldsAreas(shell)
       .areaBar(background: Slate.background) {
-        TopBar {
+        TopBar(middleHeight: 57) {
           SlateIconButton(icon: "messages-square", label: String(localized: "Chats")) { shell.drawerOpen = true }
         } middle: {
-          NowCapsule(home: home, actions: actions)
+          VStack(spacing: -4) {
+            // Where it sits on every home, level with the buttons; over the line, so a tap at its edge stays its own.
+            NowCapsule(home: home, actions: actions).frame(height: 45).zIndex(1)
+            ConnectionLine(macs: feed.macs)
+          }
         } trailing: {
-          MacButton(feed: feed)
+          EmptyView()
         }
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -96,6 +106,11 @@ struct AssistantHome: View {
         land(home, with: scroller)
       }
       .onChange(of: home.cards.map(\.id)) { land(home, with: scroller) }
+      .onChange(of: phase) { _, phase in
+        if phase == .active {
+          shownAt = .now
+        }
+      }
       .modifier(KeepsEditingFieldVisible(scroller: scroller))
     }
     .background(Slate.background)
@@ -540,36 +555,6 @@ struct Pulse: View {
       DesignIcon(icon, size: size).foregroundStyle(color)
     } else {
       LayerLoop(kind: .pulse(icon: icon), color: color).frame(width: size * min(scale, 1.6), height: size * min(scale, 1.6)).accessibilityHidden(true)
-    }
-  }
-}
-
-/// The header's Mac button: its glyph with a dot, green when normal, amber asleep, red offline. It opens the Mac's page over Home.
-private struct MacButton: View {
-  @Environment(Shell.self) private var shell
-  let feed: Feed
-
-  var body: some View {
-    if let mac = feed.macs.first(where: { feed.macState($0) != .normal }) ?? feed.macs.first {
-      let state = feed.macState(mac)
-      let dot = switch state {
-      case .asleep: Slate.warning
-      case .offline: Slate.destructive
-      case .normal, .stale: Slate.success
-      }
-      // On top of Home, so Back returns here.
-      Button { shell.assistantPath.append(SettingsRoute.mac(mac.id)) } label: {
-        DesignIcon(mac.icon, size: 20)
-          .overlay(alignment: .bottomTrailing) {
-            Circle().fill(dot).frame(width: 7, height: 7)
-              .overlay { Circle().stroke(Slate.background, lineWidth: 2) }
-              .offset(x: 3, y: 1)
-          }
-      }
-      .buttonStyle(SlateButtonStyle(kind: .ghost, icon: true))
-      .accessibilityLabel(mac.name)
-    } else {
-      Color.clear.frame(width: 44, height: 44)
     }
   }
 }

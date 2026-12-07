@@ -98,15 +98,8 @@ struct MacConnection: View {
     }
   }
 
-  /// The server this Mac names and whether this iPhone is connected to it now.
   private var server: (address: String, connected: Bool)? {
-    if store.isPreview {
-      return store.previewServers[mac.id]
-    }
-    return sync.serverAddresses[mac.id].map { address in
-      let key = CompanionServer.key(address)
-      return (key, sync.server.connected[key] == true)
-    }
+    link.server(mac.id)
   }
 
   private var showsChecks: Bool {

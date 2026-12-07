@@ -40,6 +40,21 @@ struct CompanionReadServiceTests {
     #expect(service.state(.catalog, macID: f.mac.id).data != nil)
   }
 
+  /// A read's request says when it was made, when iCloud had it and when its Mac's answer came; a page that leaves forgets it.
+  @Test func aReadRecordsWhereItsRequestIs() async throws {
+    let f = try ReadServiceFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let address = ReadAddress(macID: f.mac.id, query: .catalog)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    #expect(service.progress[address]?.askedAt == f.now && service.progress[address]?.inICloudAt != nil && service.progress[address]?.answeredAt == nil)
+    try await f.publish(status: .ok)
+    await service.load(.catalog, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now)
+    #expect(service.progress[address]?.answeredAt != nil)
+    await service.release(.catalog, macID: f.mac.id, via: f.cloud)
+    #expect(service.progress[address] == nil)
+  }
+
   /// Step details that another build saved leave the disk a day after they were read, as every saved read does, although this
   /// build reads none.
   @Test func savedStepDetailsLeaveTheDiskADayAfterTheyWereRead() throws {

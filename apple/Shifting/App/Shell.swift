@@ -217,16 +217,19 @@ struct ChatRoute: Hashable, Identifiable {
 /// A home's header: what the home puts in the middle, between a leading and a trailing round button. Each side is one round
 /// button's square, empty or not, so the middle and what's below the header sit in the same place on every home.
 struct TopBar<Leading: View, Middle: View, Trailing: View>: View {
+  /// Home's middle holds its capsule over the connection line.
+  var middleHeight: CGFloat = 45
   @ViewBuilder var leading: Leading
   @ViewBuilder var middle: Middle
   @ViewBuilder var trailing: Trailing
 
   var body: some View {
-    HStack(spacing: 8) {
+    // Top-aligned, so a taller middle keeps its first row level with the buttons.
+    HStack(alignment: .top, spacing: 8) {
       // The design's round buttons are 44 points inside a half-point border, so 45 across. A clear square holds the place even
       // when a side is empty, which would otherwise take no room.
       Color.clear.frame(width: 45, height: 45).overlay { leading }
-      Color.clear.frame(height: 45).overlay { middle }
+      Color.clear.frame(height: middleHeight).overlay { middle }
       Color.clear.frame(width: 45, height: 45).overlay { trailing }
     }
     .padding(.horizontal, 12).padding(.top, -Slate.headerLift).padding(.bottom, 4)

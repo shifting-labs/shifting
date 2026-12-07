@@ -387,19 +387,6 @@ final class Feed {
     String(text.split(separator: "\n", omittingEmptySubsequences: true).first ?? Substring(text))
   }
 
-  /// "12 min", "1 h", "3 d": how long ago or how long something has run.
-  /// The design's sync line: Offline, or how old the last update is once it is stale.
-  var syncLine: (icon: String, text: String)? {
-    guard !store.isPreview, sync.isEnabled, !sync.paired.isEmpty else { return nil }
-    if sync.isOffline {
-      return ("wifi-off", String(localized: "Offline"))
-    }
-    if let synced = sync.lastSyncedAt, now.timeIntervalSince(synced) > 120 {
-      return ("clock", String(localized: "Updated \(Feed.ago(synced, now: now))"))
-    }
-    return nil
-  }
-
   /// "25m", "3h", "Yesterday", "Mon": how long ago, as a pull request row shows it.
   nonisolated static func age(_ date: Date, now: Date = .now) -> String {
     let minutes = Int(now.timeIntervalSince(date) / 60)
@@ -430,6 +417,7 @@ final class Feed {
     return date.formatted(date: .omitted, time: .shortened).replacingOccurrences(of: "\u{202F}AM", with: "").replacingOccurrences(of: " AM", with: "")
   }
 
+  /// "12 min", "1 h", "3 d": how long ago or how long something has run.
   nonisolated static func span(_ seconds: TimeInterval) -> String {
     let minutes = max(0, Int(seconds / 60))
     if minutes < 60 {

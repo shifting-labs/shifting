@@ -30,6 +30,7 @@ struct LinkFacts {
   let isOnWiFi: Bool
   let found: Set<UUID>
   private let route: (UUID) -> LinkRoute
+  private let servers: (UUID) -> (address: String, connected: Bool)?
 
   init(store: AppStore, sync: CompanionSyncService) {
     if store.isPreview {
@@ -39,6 +40,8 @@ struct LinkFacts {
       isOnWiFi = preview.isOnWiFi
       found = preview.found
       route = { preview.routes[$0] ?? .iCloud }
+      let previewServers = store.previewServers
+      servers = { previewServers[$0] }
     } else {
       let link = sync.link
       let server = sync.server
@@ -50,7 +53,19 @@ struct LinkFacts {
         let route = link.route(macID)
         return route != .link && server.reachableMacs.contains(macID) ? .server : route
       }
+      let addresses = sync.serverAddresses
+      servers = { macID in
+        addresses[macID].map { address in
+          let key = CompanionServer.key(address)
+          return (key, server.connected[key] == true)
+        }
+      }
     }
+  }
+
+  /// The Remote server a Mac names, and whether this iPhone is connected to it now.
+  func server(_ macID: UUID) -> (address: String, connected: Bool)? {
+    servers(macID)
   }
 
   func route(_ macID: UUID) -> LinkRoute {

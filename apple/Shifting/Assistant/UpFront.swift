@@ -144,6 +144,8 @@ struct UpFront: View {
             .allowsHitTesting(false).accessibilityHidden(true)
         }
       }
+      // The tabs stay, so the saved list can still be looked through.
+      .savedFaded(home.saved && !home.dimmed)
     }
     .id("upfront")
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
@@ -442,10 +444,18 @@ struct UpFront: View {
 
 /// "1 of 4 · 1 done": where the queue stands.
 struct QueueHead: View {
+  @Environment(\.homeSavedAt) private var savedAt
   let text: String
 
   var body: some View {
-    Text(text).slateCaption().monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
+    HStack(spacing: 4) {
+      Text(text).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
+      if let savedAt {
+        DesignIcon("history", size: 12)
+        Text("Saved \(Feed.ago(savedAt))")
+      }
+    }
+    .slateCaption()
   }
 }
 

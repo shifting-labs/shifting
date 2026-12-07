@@ -57,6 +57,34 @@ final class WiFiLinkDesignTests: XCTestCase {
     }
   }
 
+  /// Home waiting on Travel Mac through iCloud: the saved list says when it was saved, the waiting row opens onto its steps, and
+  /// the header's connection line opens the sheet, which says which way each Mac is reached; a failure offers Try again.
+  @MainActor
+  func testHomeSaysWhichWayAndWhereItsWaitIs() {
+    var app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-wait", "waiting", "--ui-saved"]
+    app.launch()
+    let wait = app.buttons.matching(NSPredicate(format: "label == %@", "Waiting for Travel Mac to answer")).firstMatch
+    XCTAssertTrue(wait.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Saved 3 h")).firstMatch.exists)
+    wait.tap()
+    XCTAssertTrue(app.staticTexts["Send the request"].waitForExistence(timeout: 3))
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Through iCloud this takes about 35 s")).firstMatch.exists)
+    let line = app.buttons["connectionLine"].firstMatch
+    XCTAssertTrue(line.label.contains("Studio Mac, Wi-Fi link") && line.label.contains("Travel Mac, iCloud"), line.label)
+    line.tap()
+    XCTAssertTrue(app.staticTexts["Connection"].waitForExistence(timeout: 3))
+    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Answers in about 30 s")).firstMatch.exists)
+    app.terminate()
+
+    app = XCUIApplication()
+    app.launchArguments = ["--ui-sample", "--ui-wait", "failed"]
+    app.launch()
+    XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Couldn’t reach iCloud")).firstMatch.exists)
+    app.terminate()
+  }
+
   /// Not now leaves the phone on iCloud: the Mac's page then offers Turn on.
   @MainActor
   func testTheExplainerOffersContinueAndNotNow() {

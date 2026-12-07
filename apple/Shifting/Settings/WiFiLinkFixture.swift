@@ -14,10 +14,18 @@
 #if DEBUG
   import Foundation
 
-  /// The Wi-Fi link design's states on sample data, from `--ui-link <state>`.
+  /// The Wi-Fi link design's states on sample data, from `--ui-link <state>`; Home's wait for Travel Mac through iCloud from
+  /// `--ui-wait <step>`, and its lists saved hours ago from `--ui-saved`.
   enum WiFiLinkFixture {
     @MainActor static func apply(store: AppStore) {
-      guard store.isPreview, let state = HomeFixture.argument("--ui-link") else { return }
+      guard store.isPreview else { return }
+      let steps: [String: HomeWait.Step] = ["checking": .checking, "sending": .sending, "waiting": .waiting, "reading": .reading, "asleep": .asleep,
+                                            "late": .late, "failed": .failed]
+      if let step = HomeFixture.argument("--ui-wait").flatMap({ steps[$0] }) {
+        store.previewWaits[SampleData.travel] = step
+      }
+      store.previewSavedHome = ProcessInfo.processInfo.arguments.contains("--ui-saved")
+      guard let state = HomeFixture.argument("--ui-link") else { return }
       var link = PreviewLink()
       switch state {
       case "icloud":

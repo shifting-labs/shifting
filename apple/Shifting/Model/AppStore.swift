@@ -351,6 +351,10 @@ final class AppStore {
   var previewLink = PreviewLink()
   /// Sample data's Remote servers, by Mac: the address and whether this iPhone is connected. None unless a fixture sets one.
   var previewServers: [UUID: (address: String, connected: Bool)] = [:]
+  /// Sample data's waits for a Mac's Home through iCloud, by Mac. None unless a fixture sets one.
+  var previewWaits: [UUID: HomeWait.Step] = [:]
+  /// Sample data's Home lists count as saved hours ago, so Home shows them faded. Only a fixture sets it.
+  var previewSavedHome = false
 
   func replaceConnectedSnapshots(_ snapshots: [MacSnapshot], now: Date = .now) {
     guard !isPreview else { return }

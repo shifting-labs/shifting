@@ -33,7 +33,7 @@ enum CardPhase: Equatable {
   }
 }
 
-/// A Mac's state when it isn't the normal one, for the status block's chip and the Mac button's dot.
+/// A Mac's state when it isn't the normal one, for the status block's chip and Home's wait for its list.
 enum MacState: Equatable {
   case normal
   case asleep
@@ -46,6 +46,89 @@ enum MacState: Equatable {
     case .asleep, .offline: true
     case .normal, .stale: false
     }
+  }
+}
+
+/// Home waiting on a Mac's list through iCloud: the step it is at, from when, and how long the steps before it took.
+struct HomeWait: Identifiable, Equatable {
+  enum Step: Equatable {
+    /// The account check and the Mac's checkpoint, before any request.
+    case checking
+    case sending
+    /// iCloud has the request; the Mac hasn't answered.
+    case waiting
+    /// The answer came and is being checked.
+    case reading
+    case asleep
+    /// No answer after `lateAfter`.
+    case late
+    /// iCloud refused, or this iPhone has no network.
+    case failed
+
+    /// A step on the way, which a spinner, a clock and the four steps show; the others say why there is no way yet.
+    var moving: Bool {
+      switch self {
+      case .checking, .sending, .waiting, .reading: true
+      case .asleep, .late, .failed: false
+      }
+    }
+  }
+
+  let mac: MacBadge
+  let step: Step
+  /// When the wait began, for its clock.
+  let since: Date
+  /// How long Check iCloud, Send the request and the Mac's answer took, each nil until it ended.
+  let took: [TimeInterval?]
+  var id: UUID {
+    mac.id
+  }
+
+  /// After this long with no answer the row says so and offers Try again.
+  static let lateAfter: TimeInterval = 120
+
+  /// Where a wait is from its request's progress. The account check right after Home came into view counts toward the clock; a
+  /// request made long after, as when the last one expired, starts it again.
+  static func of(mac: MacBadge, verified: Bool, progress: ReadProgress?, failed: Bool, shownAt: Date, now: Date) -> HomeWait {
+    let since = progress.map { $0.askedAt.timeIntervalSince(shownAt) < 30 ? min(shownAt, $0.askedAt) : $0.askedAt } ?? shownAt
+    let took: [TimeInterval?] = [
+      progress.map { $0.askedAt.timeIntervalSince(since) },
+      progress.flatMap { progress in progress.inICloudAt.map { $0.timeIntervalSince(progress.askedAt) } },
+      progress.flatMap { progress in progress.answeredAt.flatMap { answered in progress.inICloudAt.map { answered.timeIntervalSince($0) } } },
+    ]
+    let step: Step = if failed, progress?.answeredAt == nil {
+      .failed
+    } else if !verified || progress == nil {
+      .checking
+    } else if progress?.answeredAt != nil {
+      .reading
+    } else if now.timeIntervalSince(since) >= lateAfter {
+      .late
+    } else if progress?.inICloudAt != nil {
+      .waiting
+    } else {
+      .sending
+    }
+    return HomeWait(mac: mac, step: step, since: since, took: took)
+  }
+
+  /// Sample data's wait at `step`, as the design draws it: the account check took 1 s and sending 12 s.
+  static func preview(_ step: Step, mac: MacBadge, shownAt: Date, now: Date) -> HomeWait {
+    let into: TimeInterval = switch step {
+    case .checking: 1
+    case .sending: 4
+    case .waiting: 18
+    case .reading: 31
+    case .late: lateAfter
+    case .asleep, .failed: 0
+    }
+    let since = min(shownAt, now.addingTimeInterval(-into))
+    let took: [TimeInterval?] = switch step {
+    case .checking: [nil, nil, nil]
+    case .sending: [1, nil, nil]
+    default: [1, 12, step == .reading ? 18 : nil]
+    }
+    return HomeWait(mac: mac, step: step, since: since, took: took)
   }
 }
 
@@ -94,6 +177,10 @@ struct HomeModel {
   let dimmed: Bool
   /// A Home read has arrived from at least one Mac.
   let loaded: Bool
+  /// No Mac's list is newer than `Feed.mergedFor`, so the newest saved one shows, faded, until a Mac answers.
+  var saved = false
+  /// When the newest of those saved lists was made.
+  var savedAt: Date?
 
   /// One Mac paired and nothing from it yet: its name and "Connected", with no headers and no zeros.
   var firstRun: Bool {
@@ -322,11 +409,47 @@ extension Feed {
     now.timeIntervalSince(Date(timeIntervalSince1970: TimeInterval(home.generatedAt) / 1000)) < mergedFor
   }
 
-  /// Each Mac's Home read while it merges. The sample never refreshes, so it always does.
+  /// Each Mac's Home read while it merges. The sample never refreshes, so it always does, unless a fixture says it is old.
   func homeReads() -> [(MacBadge, ReadAssistantHome)] {
     macs.compactMap { mac in
-      guard case let .assistantHome(value) = sync.reads.state(.assistantHome, macID: mac.id).data, store.isPreview || Self.merges(value, now: now) else { return nil }
+      guard case let .assistantHome(value) = sync.reads.state(.assistantHome, macID: mac.id).data,
+            store.isPreview ? !store.previewSavedHome : Self.merges(value, now: now) else { return nil }
       return (mac, value)
+    }
+  }
+
+  /// Each Mac's Home read as saved, however old, up to the day a read is kept: what Home shows, faded, while none merges.
+  func savedHomeReads() -> [(MacBadge, ReadAssistantHome)] {
+    macs.compactMap { mac in
+      guard case let .assistantHome(value) = sync.reads.state(.assistantHome, macID: mac.id).data else { return nil }
+      return (mac, value)
+    }
+  }
+
+  /// Each Mac Home waits on through iCloud while nothing from it newer than `mergedFor` shows, and where that wait is, from when
+  /// Home came into view. A Mac on the Wi-Fi link or its server answers in under a second, so none waits there; an offline one's
+  /// line says so, and its list waits faded.
+  func homeWaits(shownAt: Date) -> [HomeWait] {
+    if store.isPreview {
+      return macs.compactMap { mac in
+        store.previewWaits[mac.id].map { HomeWait.preview($0, mac: mac, shownAt: shownAt, now: now) }
+      }
+    }
+    let facts = LinkFacts(store: store, sync: sync)
+    return macs.compactMap { mac in
+      let state = sync.reads.state(.assistantHome, macID: mac.id)
+      if case let .assistantHome(value) = state.data, Self.merges(value, now: now) {
+        return nil
+      }
+      let route = facts.route(mac.id)
+      guard !route.isDirect, route != .looking else { return nil }
+      switch macState(mac) {
+      case .asleep: return HomeWait(mac: mac, step: .asleep, since: shownAt, took: [])
+      case .offline: return nil
+      case .normal, .stale: break
+      }
+      return HomeWait.of(mac: mac, verified: sync.accountVerified, progress: sync.reads.progress[ReadAddress(macID: mac.id, query: .assistantHome)],
+                         failed: sync.isOffline || state.message != nil && !state.isWaiting, shownAt: shownAt, now: now)
     }
   }
 
@@ -370,7 +493,10 @@ extension Feed {
   }
 
   func home(memory: HomeMemory) -> HomeModel {
-    let reads = homeReads()
+    let fresh = homeReads()
+    // Nothing from any Mac is fresh: the saved lists show, faded, until one answers.
+    let saved = fresh.isEmpty ? savedHomeReads() : []
+    let reads = fresh.isEmpty ? saved : fresh
     let readAt = Dictionary(reads.map { ($0.0.id, $0.1.generatedAt) }, uniquingKeysWith: max)
     var cards: [HomeModel.Card] = []
     var shown = Set<String>()
@@ -440,7 +566,8 @@ extension Feed {
     }
     return HomeModel(macs: macs, cards: cards, picks: picks, done: reads.reduce(0) { $0 + $1.1.done } - repeats([.done]),
                      tomorrow: reads.reduce(0) { $0 + $1.1.tomorrow } - repeats([.tomorrow, .less]),
-                     yourDay: yourDay, rows: rows, work: work, decisions: decided, dimmed: !macs.isEmpty && offline.count == macs.count, loaded: !reads.isEmpty)
+                     yourDay: yourDay, rows: rows, work: work, decisions: decided, dimmed: !macs.isEmpty && offline.count == macs.count, loaded: !reads.isEmpty,
+                     saved: !saved.isEmpty, savedAt: store.isPreview ? now.addingTimeInterval(-3 * 3600) : saved.map { Date(milliseconds: $0.1.generatedAt) }.max())
   }
 
   /// A decision's card: its Mac's Home card once read, else one made from the signed snapshot.

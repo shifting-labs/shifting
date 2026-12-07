@@ -209,9 +209,6 @@ struct TaskScreen: View {
   @ViewBuilder private func status(_ page: TaskPage, task _: TaskSummary, mac: MacBadge, feed _: Feed) -> some View {
     let (icon, hue, text) = page.status
     CentredWrap(spacing: 8) {
-      if page.feedShowsMacs {
-        Text(mac.name).lineLimit(1)
-      }
       HStack(spacing: 4) {
         Group {
           if page.running, page.stuck == nil, page.offline == nil {
@@ -242,6 +239,7 @@ struct TaskScreen: View {
         .accessibilityLabel(pull.checks.map { String(localized: "Pull request \(pull.repository)#\(pull.number), \($0.passed) of \($0.total) checks pass") }
           ?? String(localized: "Pull request \(pull.repository)#\(pull.number)"))
       }
+      ConnectionLine(macs: [mac], compact: true).fixedSize()
     }
     .slateCaption()
   }
@@ -361,7 +359,6 @@ struct TaskPage {
   let stepsAt: Date?
   /// When its Mac went offline.
   let offline: Date?
-  let feedShowsMacs: Bool
   let addresses: [ReadAddress]
 
   init(task: TaskSummary, feed: Feed, sync: CompanionSyncService, memory: HomeMemory, earlier: [String]) {
@@ -446,7 +443,6 @@ struct TaskPage {
     } else {
       offline = nil
     }
-    feedShowsMacs = feed.macs.count > 1
     var addresses: [ReadAddress] = []
     if let workspace {
       addresses = [.init(macID: task.macID, query: .task(workspaceID: workspace, taskID: task.id)),

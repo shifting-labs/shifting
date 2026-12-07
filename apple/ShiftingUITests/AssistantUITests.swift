@@ -330,8 +330,8 @@ final class AssistantUITests: AssistantTestCase {
     capture("Connected empty home")
   }
 
-  /// A tap away from an empty in-card ask closes it; a task row opened near the composer scrolls until all of its card shows; the
-  /// Mac button's page goes Back to Home.
+  /// A tap away from an empty in-card ask closes it; a task row opened near the composer scrolls until all of its card shows; a
+  /// Mac's page, opened from the header's connection line, goes Back to Home.
   @MainActor
   func testHomeAskClosesOutsideTaskOpensWholeAndMacGoesBackHome() throws {
     continueAfterFailure = false
@@ -375,9 +375,10 @@ final class AssistantUITests: AssistantTestCase {
     for _ in 0 ..< 5 {
       drag(app, from: 0.3, to: 0.65)
     }
-    let mac = { app.buttons.matching(NSPredicate(format: "label == %@", "Studio Mac")).allElementsBoundByIndex.first { $0.isHittable } }
-    XCTAssertTrue(waits(5) { mac() != nil })
-    mac()?.tapWhenStill()
+    app.buttons["connectionLine"].firstMatch.tapWhenStill()
+    let mac = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Studio Mac")).firstMatch
+    XCTAssertTrue(mac.waitForExistence(timeout: 5))
+    mac.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Payments"].waitForExistence(timeout: 5))
     app.buttons["Back"].firstMatch.tapWhenStill()
     XCTAssertTrue(decideTab(app).waitForExistence(timeout: 5))

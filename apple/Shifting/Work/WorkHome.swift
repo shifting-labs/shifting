@@ -27,13 +27,7 @@ struct WorkHome: View {
       VStack(alignment: .leading, spacing: 24) {
         VStack(alignment: .leading, spacing: 12) {
           Text("Work").slateText(.h2).foregroundStyle(Slate.foreground).accessibilityAddTraits(.isHeader)
-          if let line = feed.syncLine {
-            HStack(spacing: 4) {
-              DesignIcon(line.icon, size: 12)
-              Text(line.text)
-            }
-            .slateCaption()
-          }
+          ConnectionLine(macs: store.selectedMacID.map { [feed.mac($0)] } ?? feed.macs)
         }
         ICloudNotice()
         if feed.isWaitingForMacs {
