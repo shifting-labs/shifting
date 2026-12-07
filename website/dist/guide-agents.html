@@ -94,27 +94,31 @@
           </section>
           <section id="mcp-servers">
             <h2>Use an MCP server in a task</h2>
+            <p>Your agents connect to MCP servers themselves: Claude Code, Codex, a DeepSeek key, and Antigravity
+              each use their own connection and their own sign-in.</p>
             <ol>
               <li>Open <strong>Settings → Agents → MCP servers</strong> and choose <strong>Add server</strong>.</li>
-              <li>For a remote server, enter its Streamable HTTP URL and choose browser sign-in, a bearer token,
-                or no authentication. For an application your administrator registered, enter its client ID
-                and, if it allows only one redirect address, a callback port; Settings shows the address to
-                register. For a local server, enter the executable and one argument per line, and put
-                credentials such as a password in environment variables, one <code>NAME=value</code> per line.
-                They are saved encrypted and passed only to that command. Connecting starts the command on your Mac.</li>
-              <li>Choose <strong>All repositories</strong> or <strong>Selected repositories</strong>.
-                An empty selection keeps the server private to Settings. Save the server, then choose
-                <strong>Authenticate</strong> or <strong>Connect</strong> when prompted.</li>
-              <li>Once connected, choose <strong>Use in composer</strong>, or open <strong>MCP</strong> in a
-                new or existing task, or type <code>/mcp</code> there. A server that needs sign-in or failed to
-                connect offers <strong>Sign in</strong> or <strong>Retry</strong> in that list. Select the server
-                for that conversation and send your request with
-                Claude Code, Codex, or a DeepSeek API key. Each tool call shows the server, tool, and arguments
-                for you to approve or deny.</li>
+              <li>For a remote server, choose <strong>Remote URL</strong>, enter its address, and pick how it signs
+                in: <strong>Browser</strong>, <strong>Header token</strong>, or <strong>None</strong>. For an
+                application your administrator registered, open <strong>Advanced</strong> and enter its client ID
+                and callback port; register the addresses shown there. For a server that runs on your Mac, choose
+                <strong>Local command</strong>, enter the command, one argument per line, and any secrets as
+                variables, one <code>NAME=value</code> per line. They are saved encrypted and given only to that
+                command.</li>
+              <li>Choose <strong>All repositories</strong> or <strong>Chosen</strong> ones, then
+                <strong>Add server</strong>.</li>
+              <li>The server's page lists each of your agent accounts. Choose <strong>Sign in</strong> on each one
+                that needs it and finish in your browser; every account signs in once and keeps it. Antigravity
+                can't sign in through a browser, so it uses servers with a header token, no sign-in, or a local
+                command.</li>
+              <li>In a task, open <strong>MCP</strong> in the composer or type <code>/mcp</code>, and tick the
+                server. The list shows what the task's account can use, with <strong>Sign in</strong> where it
+                still needs one. Changes apply from your next message. Tool calls follow the agent's own approval
+                settings, like its other tools.</li>
             </ol>
-            <p>Open <strong>Details</strong> in Settings to see discovered tools, edit repository access,
-              reconnect, or disconnect. Disconnecting keeps the saved credentials. For a browser-authenticated
-              server, <strong>Sign out</strong> clears its saved tokens.</p>
+            <p>On the server's page, <strong>Reconnect</strong> checks an account again, <strong>Sign out</strong>
+              ends its sign-in, and a connected account shows its tools. <strong>Edit</strong> changes the server;
+              <strong>Remove</strong> signs every account out of it and deletes it.</p>
           </section>
           <section id="claude-accounts">
             <h2>Keep Claude Code accounts separate</h2>

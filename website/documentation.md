@@ -1036,28 +1036,30 @@ Keys are stored encrypted on your Mac.
 
 ## Use an MCP server in a task
 
-1. Open **Settings → Agents → MCP servers** and choose **Add server**.
-2. For a remote server, enter its Streamable HTTP URL and choose browser sign-in,
-   a bearer token, or no authentication. For an application your administrator
-   registered, enter its client ID and, if it allows only one redirect address, a
-   callback port; Settings shows the address to register. For a local server,
-   enter the executable and one argument per line, and put credentials such as a
-   password in environment variables, one `NAME=value` per line. They are saved
-   encrypted and passed only to that command. Connecting starts the command on
-   your Mac.
-3. Choose **All repositories** or **Selected repositories**. An empty selection
-   keeps the server private to Settings. Save the server, then choose
-   **Authenticate** or **Connect** when prompted.
-4. Once connected, choose **Use in composer**, or open **MCP** in a new or
-   existing task, or type `/mcp` there. A server that needs sign-in or failed to
-   connect offers **Sign in** or **Retry** in that list. Select the server for
-   that conversation and send your request
-   with Claude Code, Codex, or a DeepSeek API key. Each tool call shows the server,
-   tool, and arguments for you to approve or deny.
+Your agents connect to MCP servers themselves: Claude Code, Codex, a DeepSeek
+key, and Antigravity each use their own connection and their own sign-in.
 
-Open **Details** in Settings to see discovered tools, edit repository access,
-reconnect, or disconnect. Disconnecting keeps the saved credentials. For a
-browser-authenticated server, **Sign out** clears its saved tokens.
+1. Open **Settings → Agents → MCP servers** and choose **Add server**.
+2. For a remote server, choose **Remote URL**, enter its address, and pick how it
+   signs in: **Browser**, **Header token**, or **None**. For an application your
+   administrator registered, open **Advanced** and enter its client ID and
+   callback port; register the addresses shown there. For a server that runs on
+   your Mac, choose **Local command**, enter the command, one argument per line,
+   and any secrets as variables, one `NAME=value` per line. They are saved
+   encrypted and given only to that command.
+3. Choose **All repositories** or **Chosen** ones, then **Add server**.
+4. The server's page lists each of your agent accounts. Choose **Sign in** on
+   each one that needs it and finish in your browser; every account signs in
+   once and keeps it. Antigravity can't sign in through a browser, so it uses
+   servers with a header token, no sign-in, or a local command.
+5. In a task, open **MCP** in the composer or type `/mcp`, and tick the server.
+   The list shows what the task's account can use, with **Sign in** where it
+   still needs one. Changes apply from your next message. Tool calls follow the
+   agent's own approval settings, like its other tools.
+
+On the server's page, **Reconnect** checks an account again, **Sign out** ends
+its sign-in, and a connected account shows its tools. **Edit** changes the
+server; **Remove** signs every account out of it and deletes it.
 
 <a id="claude-accounts"></a>
 

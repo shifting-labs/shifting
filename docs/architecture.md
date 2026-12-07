@@ -981,19 +981,28 @@ existing item. A refusal, such as a repository with issues turned off, leaves th
 item local; an uncertain outcome blocks another create until the user reconciles
 the existing issue or ticket. Only the desktop publishes Jira tickets.
 
-The backend owns user-configured MCP servers, their connections, and tool discovery.
-SQLite stores each server's repository grants and encrypts its OAuth and bearer
-tokens and a local command's environment variables. A local command starts with
-only those variables and the system defaults, never the backend's environment.
-Electron opens the authorization URL in the system browser. The backend
-handles the OAuth callback and refresh. A task stores the IDs its user selected.
-In an interactive task the shared tool catalog offers connected servers within
-that repository's grants as root-only host tools across Claude, Codex, and
-DeepSeek, and names selected servers that have no tools yet. Calls run only in
-turns the user sends, never in Shifting's follow-up turns such as a commit or a
-draft pull request, and each requires a one-time approval. Before dispatch the
-backend checks the current task selection, repository grant, and connection
-revision.
+The backend keeps the user's MCP servers: each one's definition, its repository
+grants, and the secrets an agent cannot hold for itself. SQLite encrypts a
+header token and a local command's environment variables. Agents connect to the
+servers; Shifting does not. A task stores the IDs its user selected, and each
+turn of an interactive task with the automatic permission policy declares the
+selected servers its repository may use to the task's agent through
+shifting-codej. Reviews and restricted turns declare none. Claude Code gets
+them in a private configuration file for that session, Codex as launch settings
+whose secret values travel in its process environment, and Antigravity in its
+session request, so no secret appears on a command line. A selection change
+applies from the next turn.
+
+Each agent account signs in to a server itself and keeps that sign-in in its own
+profile; every Codex home keeps its own, apart from the terminal's Codex. So
+Shifting registers no OAuth client with a server and holds no OAuth token.
+Settings asks every account, side by side, whether it reaches each server, and
+starts an account's own browser sign-in, whose page Electron opens in the system
+browser. It also cancels a waiting sign-in and signs an account out. Removing a
+server signs every account out of it first. Antigravity has no browser sign-in
+of its own, so it uses only servers that need none. Each agent's own reviewer approves
+its MCP calls, as it does its other tools: Claude Code's permission mode, and
+Codex's automatic reviewer.
 
 Google Workspace uses the installed Workspace extension's local MCP server.
 The backend keeps one connector process per signed-in account while it is in
@@ -1014,7 +1023,8 @@ and saves anything else with the quarantine mark macOS checks.
 Each signed-in account is also an MCP server, **Google Workspace · email**, kept
 in step with the accounts, that runs the connector as that account and never
 opens a sign-in window. A task uses it only when the user picks it, like any MCP
-server, with a one-time approval per call. **Ask about this** opens the task
+server; the task's agent starts the connector itself, so every agent can use it.
+**Ask about this** opens the task
 composer of the workspace used last with the email or event named and that
 server picked.
 
