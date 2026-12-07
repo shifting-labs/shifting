@@ -179,7 +179,7 @@ struct RootView: View {
   @ViewBuilder private func tab(_ area: Area, @ViewBuilder content: () -> some View) -> some View {
     let shown = shell.area == area
     if shown || visited.contains(area) {
-      TabKeptAside(shown: shown, content: content())
+      TabKeptAside(shown: shown, phase: scenePhase, content: content())
         .ignoresSafeArea()
         .allowsHitTesting(shown)
         .environment(\.isShownTab, shown)
@@ -195,18 +195,25 @@ struct RootView: View {
 /// and appear again, as tabs do in UIKit; `onOpen` tells that return apart from an opening.
 private struct TabKeptAside<Content: View>: UIViewControllerRepresentable {
   let shown: Bool
+  /// Given rather than taken from the copied environment: iOS doesn't update a tab when only the scene phase changes, so a tab
+  /// made at launch, while the app is inactive, would stay inactive and its views would never read.
+  let phase: ScenePhase
   let content: Content
 
   func makeUIViewController(context: Context) -> TabHolder {
-    TabHolder(host: UIHostingController(rootView: AnyView(content.environment(\.self, context.environment))))
+    TabHolder(host: UIHostingController(rootView: hosted(context)))
   }
 
   func updateUIViewController(_ holder: TabHolder, context: Context) {
     // A hidden tab takes the environment (scene phase, colors, ...) when it shows again.
     if shown {
-      holder.host.rootView = AnyView(content.environment(\.self, context.environment))
+      holder.host.rootView = hosted(context)
     }
     holder.show(shown)
+  }
+
+  private func hosted(_ context: Context) -> AnyView {
+    AnyView(content.environment(\.self, context.environment).environment(\.scenePhase, phase))
   }
 }
 
