@@ -88,7 +88,7 @@ final class FailedAnswerUITests: XCTestCase {
       shot("unanswered-\(dark ? "dark" : "light")")
       app.buttons["Dismiss"].tap()
       XCTAssertTrue(element(app, "“Tomorrow” not sent").waitForNonExistence(timeout: 5))
-      XCTAssertTrue(element(app, pick).exists)
+      XCTAssertTrue(element(app, pick).waitForExistence(timeout: 5))
       app.terminate()
     }
   }

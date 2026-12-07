@@ -49,14 +49,15 @@ final class IssuesAndTasksUITests: XCTestCase {
       let app = launch(dark: dark)
       let suffix = dark ? "Dark · Large text" : "Light"
       app.showArea("work")
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tasks")).firstMatch.tap()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tasks")).firstMatch.tapWhenStill()
       let running = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Retry failed webhook deliveries")).firstMatch
       XCTAssertTrue(app.staticTexts["Upgrade the date library to 4.2"].waitForExistence(timeout: 5))
       capture("Tasks · \(suffix)")
       for _ in 0 ..< 6 where !running.isHittable {
         app.swipeUp()
       }
-      running.tap()
+      // A swipe leaves the list coasting; a tap before it stops lands beside the row.
+      running.tapWhenStill()
       // The task opens as its conversation: your request as a bubble, the running turn's steps, and the composer to steer.
       XCTAssertTrue(app.staticTexts["Retry failed webhook deliveries up to five times with exponential backoff. Keep the existing idempotency key."]
         .waitForExistence(timeout: 5))
