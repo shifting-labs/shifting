@@ -1,3 +1,9 @@
+/* Comes first so each class below adds its own border, color and size over a bare button. */
+:is(.web-address__site, .web-address__tool, .web-address__zoom, .inapp-browser__ask, .page-menu__item, .page-menu__step,
+  .site-panel__link, .site-panel__clear, .site-panel__settings, .fill-list__login, .fill-list__manage, .page-dialog__account,
+  .downloads-panel__file, .downloads-panel__tool, .downloads-panel__change, .web-choices__option) {
+  appearance: none; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
 .inapp-browser-overlay {
   position: fixed;
   inset: 0 0 0 var(--browser-rail-width, 0px);
@@ -197,7 +203,7 @@
 }
 .page-menu__item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--radius-sm); text-align: left; font-size: 13px; }
 .page-menu__item:hover:not(:disabled), .page-menu__item:focus-visible { background: var(--fill); }
-.page-menu__item:disabled { color: var(--muted-foreground); opacity: 0.6; }
+.page-menu__item:disabled, .page-menu__step:disabled { color: var(--muted-foreground); opacity: 0.6; cursor: default; }
 .page-menu__icon { display: inline-flex; width: 16px; justify-content: center; color: var(--muted-foreground); }
 .page-menu__label { flex: 1; }
 .page-menu__keys { color: var(--muted-foreground); font-family: inherit; font-size: 12px; }
@@ -318,6 +324,7 @@
 .inapp-browser__start .web-choices { margin-top: 8px; }
 .web-choices { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--muted); font-size: 12px; }
 .web-choices__label { padding: 0 6px; color: var(--muted-foreground); }
+.site-panel__row .web-choices__label { display: none; }
 .web-choices__option { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: var(--radius-sm); color: var(--muted-foreground); }
 .web-choices__option[aria-pressed="true"] { background: var(--background); color: var(--foreground); box-shadow: var(--shadow-xs); }
 .web-history__tools { display: flex; align-items: center; gap: 12px; margin-top: 16px; }

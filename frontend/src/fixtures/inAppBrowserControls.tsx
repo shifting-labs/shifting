@@ -118,6 +118,11 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   };
 }
 
+/** True when no shown button in the browser keeps the native outset border; each button class must clear it. */
+function bareButtons(): boolean {
+  return [...document.querySelectorAll('.inapp-browser button')].every(entry => entry.getClientRects().length === 0 || getComputedStyle(entry).borderTopStyle !== 'outset');
+}
+
 function key(target: EventTarget, value: string, options: KeyboardEventInit = {}) {
   target.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true, ...options }));
 }
@@ -323,6 +328,7 @@ async function pageMenu() {
     const item = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
       .find(entry => entry.querySelector('.page-menu__label')?.textContent?.startsWith(label));
     assert(item('Open in Personal') !== undefined && item('Open in Work') === undefined, 'The menu opens the page in the other space only');
+    assert(bareButtons(), 'Menu items draw without the native button border');
     (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await until(() => document.querySelector('[role="menu"]') === null && browser.mounted(), 'Escape closes the menu and brings the live page back');
     assert(browser.back() === 0, 'Escape on the menu stays in the browser');
@@ -438,6 +444,8 @@ async function sitePermissions() {
     choice('Location', 'Block')?.click();
     await until(() => browser.actions.includes('site https://chat.example.com geolocation block'), 'A new answer is kept for the site');
     assert(element('.site-panel').textContent?.includes('Camera and microphoneAlways blocked') === true, 'Camera and microphone stay blocked');
+    assert(bareButtons(), 'Site panel buttons draw without the native button border');
+    assert([...document.querySelectorAll('.site-panel .web-choices__label')].every(label => label.getClientRects().length === 0), 'A permission row names itself once');
     assert(element('.site-panel').textContent?.includes('Work space') === true, 'The panel names the page\'s space');
     assert(element('.site-panel__clear').textContent?.includes('Signs you out of chat.example.com in the Work space') === true, 'Clearing says what it signs out of');
     element<HTMLButtonElement>('.site-panel__clear').click();
