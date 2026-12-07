@@ -41,11 +41,15 @@ struct LinkFacts {
       route = { preview.routes[$0] ?? .iCloud }
     } else {
       let link = sync.link
+      let server = sync.server
       isDenied = link.isDenied
       isAsked = link.isAsked
       isOnWiFi = sync.isOnWiFi
       found = link.foundMacs
-      route = { link.route($0) }
+      route = { macID in
+        let route = link.route(macID)
+        return route != .link && server.reachableMacs.contains(macID) ? .server : route
+      }
     }
   }
 
@@ -92,6 +96,7 @@ enum MacReach: Equatable {
     case let .offline(lastSeen): ("wifi-off", String(localized: "Offline · last seen \(Feed.ago(lastSeen, now: now))"), .neutral)
     case .online(.looking): (nil, String(localized: "Online"), .neutral)
     case .online(.link): ("wifi", String(localized: "Wi-Fi link"), .ok)
+    case .online(.server): ("server", String(localized: "On your server"), .ok)
     case .online(.reconnecting), .online(.iCloud):
       ("cloud", denied ? String(localized: "iCloud · Local Network off") : String(localized: "iCloud"), .neutral)
     }

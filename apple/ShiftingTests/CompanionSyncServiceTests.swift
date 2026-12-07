@@ -15,6 +15,7 @@ import CloudKit
 import Foundation
 import os
 @testable import Shifting
+import ShiftingRemote
 import ShiftingSync
 import SwiftUI
 import Testing
@@ -92,6 +93,34 @@ struct CompanionSyncServiceTests {
     }
     #expect(mac.online == !offline && unreachable == offline, "\(state), online \(mac.online), Settings offline \(unreachable)")
     return state
+  }
+
+  /// A Mac names its Remote server in its own signed note; a note another key signed, or none, names nothing.
+  @Test func aRefreshTakesTheServerAMacNamesOnlyFromItsOwnKey() async throws {
+    let f = try SyncFixture()
+    defer { f.clean() }
+    let service = f.service()
+    let store = f.store()
+    let claim = try await f.pair(service, store: store)
+    try await f.publish(claim: claim)
+    let address = ServerAddress(macID: f.mac.id, host: "10.0.4.20:8443", pin: "7F3A91C2", issuedAt: f.now, expiresAt: f.now + 86_400_000)
+    func name(_ address: ServerAddress, signer: DeviceIdentity) async throws {
+      try await f.cloud.set(CloudDocument(key: CloudDocument.key(.remoteServer, id: f.mac.id), kind: .remoteServer, macID: f.mac.id,
+                                          expiresAt: Date(milliseconds: address.expiresAt), payload: address.signed(by: signer).encoded()))
+    }
+    await service.refresh(store: store)
+    #expect(service.serverAddresses.isEmpty)
+    try await name(address, signer: f.mac)
+    await service.refresh(store: store)
+    #expect(service.serverAddresses == [f.mac.id: address])
+    try await name(address, signer: DeviceIdentity())
+    await service.refresh(store: store)
+    #expect(service.serverAddresses.isEmpty)
+    await f.cloud.remove(CloudDocument.key(.remoteServer, id: f.mac.id))
+    try await name(address, signer: f.mac)
+    await service.refresh(store: store)
+    service.forget(f.mac.id, store: store)
+    #expect(service.serverAddresses.isEmpty)
   }
 
   /// A push's, an unlock's and an account check's refresh reads no presence, so it can't turn an old mark into an offline Mac.
@@ -1651,9 +1680,11 @@ struct CompanionSyncServiceTests {
     let secondClaim = try await second.pair(service, store: store, via: first.cloud)
     try await second.publish(claim: secondClaim)
     let keys = { (mac: UUID, grant: UUID) in
-      [CloudDocument.key(.pairingGrant, id: grant), CloudDocument.key(.sourceCheckpoint, id: mac), CloudDocument.key(.macSnapshot, id: mac)]
+      [CloudDocument.key(.pairingGrant, id: grant), CloudDocument.key(.sourceCheckpoint, id: mac), CloudDocument.key(.macSnapshot, id: mac),
+       CloudDocument.key(.remoteServer, id: mac)]
     }
-    for key in keys(second.mac.id, secondClaim.invitationID) {
+    // Neither Mac names a server, so there's no server note to copy; a refresh still asks for one.
+    for key in keys(second.mac.id, secondClaim.invitationID).dropLast() {
       let document = try #require(try await second.cloud.document(for: key, macID: second.mac.id, accountScope: second.scope))
       await first.cloud.set(document)
     }

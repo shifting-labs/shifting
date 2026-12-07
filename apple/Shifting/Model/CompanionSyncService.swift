@@ -15,6 +15,7 @@ import CryptoKit
 import Foundation
 import Observation
 import os
+import ShiftingRemote
 import ShiftingSync
 
 protocol CompanionCloud: Sendable {
@@ -117,6 +118,9 @@ final class CompanionSyncService {
   let outbox: RemoteOutbox
   /// The same-Wi-Fi link while the app is open; iCloud stays the record and the fallback.
   let link = CompanionLink()
+  let server = CompanionServer()
+  /// The Remote server each paired Mac names, from its own signed note in iCloud.
+  private(set) var serverAddresses: [UUID: ServerAddress] = [:]
   private(set) var pending: [PendingPairing] = []
   private(set) var paired: [PairedMac] = []
   var isRefreshing: Bool {
@@ -212,6 +216,7 @@ final class CompanionSyncService {
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let makeCloud: @Sendable () -> any CompanionCloud
   @ObservationIgnored private let identity: @Sendable () async throws -> DeviceIdentity
+  @ObservationIgnored private let sealing: @Sendable () async throws -> [SealingKeyPair]
   @ObservationIgnored private let publicIdentity: @Sendable () async throws -> DevicePublicIdentity?
   /// When this iPhone synced, looked for its Macs and checked their sources; tests move it by hand.
   @ObservationIgnored private let clock: @MainActor () -> Date
@@ -240,6 +245,7 @@ final class CompanionSyncService {
        makeCloud: @escaping @Sendable () -> any CompanionCloud = { CloudKitConnection(retryDefaults: .standard) },
        identity: @escaping @Sendable () async throws -> DeviceIdentity = { try DeviceIdentityStore(role: .phone).loadOrCreate() },
        publicIdentity: @escaping @Sendable () async throws -> DevicePublicIdentity? = { try DeviceIdentityStore(role: .phone).loadPublicIdentity() },
+       sealing: @escaping @Sendable () async throws -> [SealingKeyPair] = { try DeviceIdentityStore(role: .phone).sealingKeys() },
        hosting: HostingAccounts? = nil, askForSignIn: (@MainActor @Sendable (UUID, HostingAccount.Provider) async -> Bool)? = nil,
        clock: @escaping @MainActor () -> Date = { .now })
   {
@@ -255,6 +261,7 @@ final class CompanionSyncService {
     self.makeCloud = makeCloud
     self.identity = identity
     self.publicIdentity = publicIdentity
+    self.sealing = sealing
     if let data = defaults.data(forKey: "companionPairings"), data.count <= 128 * 1024,
        let saved = try? JSONDecoder().decode(SavedPairings.self, from: data), saved.isValid
     {
@@ -272,6 +279,12 @@ final class CompanionSyncService {
   }
 
   /// Every active paired Mac is on the link, which brings its status and receipts as they change, so iCloud has less to add.
+  /// Macs this phone reaches directly now, by the Wi-Fi link or their server. Requests and reads go that way; a Mac's status
+  /// still comes by the link and iCloud only.
+  var directMacs: Set<UUID> {
+    link.linkedMacs.union(server.reachableMacs)
+  }
+
   var allMacsLinked: Bool {
     let active = paired.filter { $0.grant.status == .active }.map(\.id)
     return !active.isEmpty && link.linkedMacs.isSuperset(of: active)
@@ -624,6 +637,7 @@ final class CompanionSyncService {
     cloud = nil
     accountVerified = false
     link.stop()
+    server.stop()
     reads.pause()
     outbox.suspend()
     if !signInKeys.isEmpty {
@@ -658,14 +672,22 @@ final class CompanionSyncService {
   /// for a read: a pull request's review first reads the pull request from GitHub on the Mac, in about two seconds, and the same
   /// answer through iCloud takes 5 to 20.
   private func lane(_ macID: UUID, wait: Duration = .seconds(2)) -> (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? {
-    guard link.linkedMacs.contains(macID) else { return nil }
-    return { [link] message, id in await link.exchange(message, to: macID, answer: id, timeout: wait) }
+    if link.linkedMacs.contains(macID) {
+      return { [link] message, id in await link.exchange(message, to: macID, answer: id, timeout: wait) }
+    }
+    // Then its server; a Mac the server says is away answers nil at once, and the caller uses iCloud.
+    guard server.reachableMacs.contains(macID) else { return nil }
+    return { [server] message, id in await server.exchange(message, to: macID, answer: id, timeout: wait) }
   }
 
   /// While the app is open, looks for each paired Mac on this network; the phone is unlocked then, so its key signs the hello.
   func startLink(store: AppStore) async {
     guard isEnabled, !store.isPreview, accountVerified, paired.contains(where: { $0.grant.status == .active }),
-          let phone = try? await identity() else { return link.stop() }
+          let phone = try? await identity()
+    else {
+      link.stop()
+      return server.stop()
+    }
     // The app left the foreground while the key loaded; the link stays down.
     guard !Task.isCancelled else { return }
     // What a linked Mac sends besides answers: a later receipt, such as a request completing, or a changed snapshot.
@@ -679,6 +701,10 @@ final class CompanionSyncService {
     }
     // Until the user says Continue to the Local Network explainer, the app doesn't look, so iOS doesn't ask.
     link.start(grants: paired.map(\.grant), phone: phone, browse: link.isAsked)
+    // The servers the Macs name need no asking: they're on the internet, not this network.
+    server.onMessage = link.onMessage
+    guard let keys = try? await sealing(), !Task.isCancelled else { return }
+    server.start(serverAddresses, grants: paired.map(\.grant), phone: phone, sealing: keys)
   }
 
   func cancelRefresh() {
@@ -696,6 +722,7 @@ final class CompanionSyncService {
     signInKeys = signInKeys.filter { $0.value.grant.macID != macID }
     paired.removeAll { $0.id == macID }
     kept[macID] = nil
+    serverAddresses[macID] = nil
     store.removeSavedData(macID: macID)
     removeSnapshot(macID)
     showMacs(store: store)
@@ -1423,9 +1450,10 @@ final class CompanionSyncService {
     return check
   }
 
-  /// What a refresh reads from a Mac: its grant to this iPhone, its source checkpoint and its snapshot.
+  /// What a refresh reads from a Mac: its grant to this iPhone, its source checkpoint, its snapshot and the server it names.
   private static func documentKeys(_ entry: PairedMac) -> [String] {
-    [CloudDocument.key(.pairingGrant, id: entry.grant.grantID), CloudDocument.key(.sourceCheckpoint, id: entry.id), CloudDocument.key(.macSnapshot, id: entry.id)]
+    [CloudDocument.key(.pairingGrant, id: entry.grant.grantID), CloudDocument.key(.sourceCheckpoint, id: entry.id), CloudDocument.key(.macSnapshot, id: entry.id),
+     CloudDocument.key(.remoteServer, id: entry.id)]
   }
 
   /// Verifies a Mac's `documents`, as `documentKeys` names them, in order: the grant, the source checkpoint, then the snapshot.
@@ -1452,6 +1480,7 @@ final class CompanionSyncService {
       removeSnapshot(entry.id)
       throw PairingError.revoked
     }
+    serverAddresses[entry.id] = documents[CloudDocument.key(.remoteServer, id: entry.id)].flatMap { Self.serverAddress($0, mac: mac) }
     try await synchronizeSources(grant: grant, store: store, generation: current, prefetched: documents)
     guard let snapshotDocument = documents[CloudDocument.key(.macSnapshot, id: entry.id)] else {
       removeSnapshot(entry.id)
@@ -1459,6 +1488,14 @@ final class CompanionSyncService {
     }
     guard snapshotDocument.kind == .macSnapshot, snapshotDocument.macID == mac.id, snapshotDocument.expiresAt > .now else { throw PairingError.invalidData }
     try adoptSnapshot(SignedPayload.decode(snapshotDocument.payload), from: entry.id, mac: mac, scope: scope, expiresAt: snapshotDocument.expiresAt)
+  }
+
+  /// The server a Mac names, only from its own key and before the note expires.
+  private static func serverAddress(_ document: CloudDocument, mac: DevicePublicIdentity) -> ServerAddress? {
+    guard document.kind == .remoteServer, document.macID == mac.id, document.expiresAt > .now, let signed = try? SignedPayload.decode(document.payload),
+          let address = try? ServerAddress.open(signed, macPublicKey: mac.publicKey), address.macID == mac.id, address.expiresAt > now
+    else { return nil }
+    return address
   }
 
   /// A Mac's signed snapshot, from iCloud (whose record carries its expiry) or pushed over the link: from this Mac's key for this

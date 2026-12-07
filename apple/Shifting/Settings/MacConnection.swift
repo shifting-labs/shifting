@@ -57,12 +57,19 @@ struct MacConnection: View {
         row(String(localized: "Not reachable"), String(localized: "Last reached \(Feed.clock(lastSeen)) · taps wait in iCloud"), tile: ("wifi-off", Slate.foreground))
       case .online(.link):
         row(String(localized: "Wi-Fi link"), String(localized: "Connected now · taps show right away"), tile: ("wifi", Slate.successText))
+      case .online(.server):
+        row(String(localized: "On your server"), String(localized: "Connected now · taps show right away"), tile: ("server", Slate.successText))
       case .online(.looking):
         row(String(localized: "Looking for the Wi-Fi link"), String(localized: "Online · last reached \(last)"), tile: ("loader", Slate.mutedForeground), spinning: true)
       case .online(.reconnecting):
         row(String(localized: "iCloud"), String(localized: "Wi-Fi link lost · reconnecting"), tile: ("cloud", Slate.foreground), reconnecting: true)
       case .needsUpdate, .online(.iCloud):
         row(String(localized: "iCloud"), String(localized: "Last reached \(last) · taps take 5–15 s"), tile: ("cloud", Slate.foreground))
+      }
+      // The server this Mac names, which carries taps when the Wi-Fi link can't.
+      if let server {
+        row(server.address, server.connected ? String(localized: "Remote server · connected") : String(localized: "Remote server · not connected"),
+            tile: ("server", server.connected ? Slate.successText : Slate.foreground))
       }
     }
     if showsChecks {
@@ -84,7 +91,22 @@ struct MacConnection: View {
     if case .asleep = reach {
       note(String(localized: "Taps wait in iCloud and send when the Mac wakes. Notifications still arrive."))
     }
-    note(String(localized: "Away from home, everything goes through iCloud."))
+    if let server {
+      note(String(localized: "Away from home, taps go through \(server.address), and iCloud when it can’t reach \(mac.name)."))
+    } else {
+      note(String(localized: "Away from home, everything goes through iCloud."))
+    }
+  }
+
+  /// The server this Mac names and whether this iPhone is connected to it now.
+  private var server: (address: String, connected: Bool)? {
+    if store.isPreview {
+      return store.previewServers[mac.id]
+    }
+    return sync.serverAddresses[mac.id].map { address in
+      let key = CompanionServer.key(address)
+      return (key, sync.server.connected[key] == true)
+    }
   }
 
   private var showsChecks: Bool {

@@ -149,7 +149,7 @@ struct FoldedRow: View {
       return memory.previewTravel[hold.key]
     }
     return Feed.latestAnswer(in: sync.outbox.visibleEntries, mac: hold.mac, card: hold.item)
-      .map { AnswerTravel($0, linked: LinkFacts(store: store, sync: sync).route(hold.mac) == .link) }
+      .map { AnswerTravel($0, linked: LinkFacts(store: store, sync: sync).route(hold.mac).isDirect) }
   }
 
   /// When a tap still in iCloud turns slow.

@@ -90,8 +90,8 @@ struct ConversationView: View {
     .modifier(ReadPolling(addresses: [address], interval: .seconds(20)))
     // While a reply is on its way, a Mac on the link is asked every two seconds, for up to three minutes: its words were often
     // ready many seconds before the next 20-second look. Through iCloud the 20 seconds stay, as iCloud slows a phone that asks often.
-    .task(id: shown && (awaitingReply || runningReply(read) != nil) && sync.link.linkedMacs.contains(route.macID)) {
-      guard shown, awaitingReply || runningReply(messages) != nil, sync.link.linkedMacs.contains(route.macID) else { return }
+    .task(id: shown && (awaitingReply || runningReply(read) != nil) && sync.directMacs.contains(route.macID)) {
+      guard shown, awaitingReply || runningReply(messages) != nil, sync.directMacs.contains(route.macID) else { return }
       for _ in 0 ..< 90 {
         do { try await Task.sleep(for: .seconds(2)) } catch { return }
         await sync.load(address.query, macID: address.macID, store: store, forceRefresh: true)
@@ -227,7 +227,7 @@ struct ConversationView: View {
   /// line about the newest of them or the reply.
   private func progress(_ feed: Feed, mac: MacBadge) -> ChatProgress {
     let now = max(ticked, .now)
-    let linked = LinkFacts(store: store, sync: sync).route(route.macID) == .link
+    let linked = LinkFacts(store: store, sync: sync).route(route.macID).isDirect
     var sent: [SentMessage] = []
     var stopped: Set<String> = []
     for entry in sync.outbox.visibleEntries.reversed() where entry.request.destinationMacID == route.macID {

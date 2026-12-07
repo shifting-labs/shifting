@@ -132,6 +132,7 @@ struct RootView: View {
         // The link is for the open app only. It closes here, not when the visit's refresh loop ends: a refresh can outlast
         // the app's stay in the background and end during the next visit.
         sync.link.leave()
+        sync.server.stop()
         background?.leave()
         Task { await sync.endSession() }
       }

@@ -48,7 +48,7 @@ struct ReadPolling: ViewModifier {
     repeat {
       try await Task.sleep(for: min(.seconds(1), wait))
     } while ContinuousClock.now < deadline && requested.map({ sync.snapshots[$0.macID]?.publishedAt }) == seen
-      && sync.link.linkedMacs.intersection(macs).isSubset(of: linked)
+      && sync.directMacs.intersection(macs).isSubset(of: linked)
       && (waiting || !requested.contains(where: sync.reads.isInICloud))
   }
 
@@ -74,7 +74,7 @@ struct ReadPolling: ViewModifier {
         }
         while !Task.isCancelled {
           // Taken before the reads, so a link that comes up while they wait in iCloud wakes the pause below.
-          let linked = sync.link.linkedMacs.intersection(macs)
+          let linked = sync.directMacs.intersection(macs)
           // Up to four reads at once, so the last section doesn't wait for every one before it.
           await withTaskGroup(of: Void.self) { group in
             for (index, address) in requested.enumerated() where !Task.isCancelled {

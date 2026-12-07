@@ -784,7 +784,7 @@ struct RequestsPage: View {
       } else {
         GroupedSection {
           ForEach(Array(entries), id: \.id) { entry in
-            let line = Self.line(entry, mac: feed.mac(entry.request.destinationMacID), linked: facts.route(entry.request.destinationMacID) == .link)
+            let line = Self.line(entry, mac: feed.mac(entry.request.destinationMacID), linked: facts.route(entry.request.destinationMacID).isDirect)
             HStack(spacing: 10) {
               TintTile(icon: line.icon, color: line.tone == .neutral ? Slate.foreground : line.tone.slate, spinning: line.spinning)
               VStack(alignment: .leading, spacing: 0) {

@@ -158,7 +158,7 @@ struct TaskScreen: View {
       case let .quiet(icon, text): items.append(.quiet(id: "quiet-\(index)", icon: icon, text: text))
       }
     }
-    let linked = LinkFacts(store: store, sync: sync).route(task.macID) == .link
+    let linked = LinkFacts(store: store, sync: sync).route(task.macID).isDirect
     for entry in page.queued {
       let offline = page.offline != nil || entry.state() == .localUnsent
       // On its way to the Mac's queue: by iCloud that takes seconds, so it says so.
@@ -437,7 +437,7 @@ struct TaskPage {
     if let answer = memory.answer, answer.inPlace, answer.mac == task.macID, let kept = memory.kept[answer.key],
        (kept.card.taskID ?? kept.card.subject.taskID) == task.id, let entry = feed.latestAnswer(mac: mac, card: answer.card)
     {
-      delivery = TaskDelivery(entry, linked: LinkFacts(store: feed.store, sync: sync).route(task.macID) == .link, turns: turns, now: feed.now)
+      delivery = TaskDelivery(entry, linked: LinkFacts(store: feed.store, sync: sync).route(task.macID).isDirect, turns: turns, now: feed.now)
     } else {
       delivery = nil
     }

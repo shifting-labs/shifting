@@ -1,0 +1,159 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import Foundation
+import Observation
+import ShiftingRemote
+import ShiftingSync
+
+/// Each paired Mac's Remote server while the app is open: one connection per server, with that server's Macs as its peers. It carries
+/// the same frames as the Wi-Fi link, sealed for each Mac, so a tap reaches a Mac on its server in under a second; iCloud carries
+/// what it can't, and everything while the app is closed. Macs name their server in iCloud, so there's nothing to type.
+@MainActor
+@Observable
+final class CompanionServer {
+  /// Macs reachable through their server now: this phone is connected to it, has the Mac's sealing key, and the server hasn't
+  /// just said the Mac is away. It says nothing about the Mac being awake; its status does.
+  private(set) var reachableMacs: Set<UUID> = []
+  /// Each server a paired Mac names, by address, and whether this phone is connected to it now.
+  private(set) var connected: [String: Bool] = [:]
+
+  /// A receipt, projection or snapshot a Mac sent over its server.
+  @ObservationIgnored var onMessage: ((UUID, LinkMessage) -> Void)?
+  @ObservationIgnored private var links: [String: ServerLink] = [:]
+  @ObservationIgnored private var reach: [String: Set<UUID>] = [:]
+  @ObservationIgnored private var sealingCreatedAt: Date?
+  @ObservationIgnored private let socket: @Sendable (URL, String?) -> any ServerSocket
+  /// Requests and reads waiting for their answer, by the request ID it carries, with the Mac they went to.
+  @ObservationIgnored private var answers: [UUID: (mac: UUID, waiting: CheckedContinuation<SignedPayload?, Never>)] = [:]
+
+  init(socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) }) {
+    self.socket = socket
+  }
+
+  /// Connects to the servers the paired Macs name, or follows a change in which Macs or servers there are.
+  func start(_ addresses: [UUID: ServerAddress], grants: [PairingGrant], phone: DeviceIdentity, sealing: [SealingKeyPair]) {
+    var peers: [String: (address: ServerAddress, macs: [ServerLink.Peer])] = [:]
+    for grant in grants where grant.status == .active && grant.phoneID == phone.id {
+      guard let address = addresses[grant.macID] else { continue }
+      let peer = ServerLink.Peer(id: grant.macID, publicKey: grant.macPublicKey, grants: [grant.grantID], expiresAt: grant.expiresAt)
+      peers[Self.key(address), default: (address, [])].macs.append(peer)
+    }
+    for (key, link) in links where peers[key] == nil {
+      link.stop()
+      links[key] = nil
+      reach[key] = nil
+      connected[key] = nil
+    }
+    let renewed = sealing.first?.createdAt != sealingCreatedAt
+    sealingCreatedAt = sealing.first?.createdAt
+    for (key, server) in peers {
+      if let link = links[key] {
+        if renewed {
+          link.update(sealing: sealing)
+        }
+        link.trust(server.macs)
+        continue
+      }
+      let link = ServerLink(host: server.address.host, identity: phone, isMac: false, sealing: sealing, pin: server.address.pin, socket: socket,
+                            onState: { [weak self] state in Self.main { self?.changed(key, state: state) } },
+                            onMessage: { [weak self] mac, message in Self.main { self?.received(message, from: mac) } },
+                            onReach: { [weak self] macs in Self.main { self?.reached(key, macs) } })
+      link.trust(server.macs)
+      link.start()
+      links[key] = link
+      connected[key] = false
+    }
+  }
+
+  /// The app left the foreground: every server connection closes until it's back.
+  func stop() {
+    for link in links.values {
+      link.stop()
+    }
+    links = [:]
+    reach = [:]
+    connected = [:]
+    reachableMacs = []
+    sealingCreatedAt = nil
+    for id in answers.keys {
+      answer(id, with: nil)
+    }
+  }
+
+  /// Sends a request or read and waits for the Mac's signed answer carrying `id`: nil when the Mac isn't reachable, is away, or
+  /// doesn't answer in time, and the caller then uses iCloud. The caller still checks the answer against the Mac's key.
+  func exchange(_ message: LinkMessage, to macID: UUID, answer id: UUID, timeout: Duration) async -> SignedPayload? {
+    guard reachableMacs.contains(macID), let (key, _) = reach.first(where: { $0.value.contains(macID) }), links[key]?.send(message, to: macID) == true
+    else { return nil }
+    return await withCheckedContinuation { continuation in
+      answer(id, with: nil)
+      answers[id] = (macID, continuation)
+      Task { [weak self] in
+        try? await Task.sleep(for: timeout)
+        self?.answer(id, with: nil)
+      }
+    }
+  }
+
+  private func changed(_ key: String, state: ServerLink.State) {
+    guard links[key] != nil else { return }
+    connected[key] = if case .connected = state {
+      true
+    } else {
+      false
+    }
+  }
+
+  private func received(_ message: LinkMessage, from macID: UUID) {
+    switch message {
+    case let .receipt(signed):
+      if !answer((try? RequestReceipt.decode(signed.payload))?.requestID, with: signed) {
+        onMessage?(macID, message)
+      }
+    case let .projection(signed):
+      if !answer((try? ReadProjection.decode(signed.payload))?.requestID, with: signed) {
+        onMessage?(macID, message)
+      }
+    case .snapshot: onMessage?(macID, message)
+    default: break
+    }
+  }
+
+  private func reached(_ key: String, _ macs: Set<UUID>) {
+    guard links[key] != nil else { return }
+    reach[key] = macs
+    reachableMacs = reach.values.reduce(into: []) { $0.formUnion($1) }
+    // A Mac the server just said is away answers nothing: its waiting requests go by iCloud now.
+    for (id, waiting) in answers where !reachableMacs.contains(waiting.mac) {
+      answer(id, with: nil)
+    }
+  }
+
+  @discardableResult
+  private func answer(_ id: UUID?, with signed: SignedPayload?) -> Bool {
+    guard let id, let waiting = answers.removeValue(forKey: id) else { return false }
+    waiting.waiting.resume(returning: signed)
+    return true
+  }
+
+  /// The address as people share it, which also tells servers apart.
+  static func key(_ address: ServerAddress) -> String {
+    address.pin.map { "\(address.host) · \($0.prefix(4))-\($0.dropFirst(4).prefix(4))" } ?? address.host
+  }
+
+  /// A server connection's events arrive on its own queue; they're handled on the main actor, in order.
+  private nonisolated static func main(_ work: @escaping @MainActor @Sendable () -> Void) {
+    DispatchQueue.main.async { MainActor.assumeIsolated(work) }
+  }
+}

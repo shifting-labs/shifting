@@ -32,6 +32,13 @@ enum LinkRoute: Equatable {
   /// The link dropped and is trying again; meanwhile a tap goes by iCloud.
   case reconnecting
   case iCloud
+  /// Not on the link, but its Remote server reaches it.
+  case server
+
+  /// A tap goes straight to the Mac, by the link or its server, rather than waiting in iCloud.
+  var isDirect: Bool {
+    self == .link || self == .server
+  }
 }
 
 /// The same-Wi-Fi link to each paired Mac while the app is open. It finds a Mac by its Bonjour tag, opens TLS 1.3, and trusts the

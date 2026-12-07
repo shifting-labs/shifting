@@ -349,6 +349,8 @@ final class AppStore {
   var previewMacStates: [UUID: MacState] = [:]
   /// Sample data's link, since it has no Macs to reach: Studio Mac on the Wi-Fi link, Travel Mac on iCloud.
   var previewLink = PreviewLink()
+  /// Sample data's Remote servers, by Mac: the address and whether this iPhone is connected. None unless a fixture sets one.
+  var previewServers: [UUID: (address: String, connected: Bool)] = [:]
 
   func replaceConnectedSnapshots(_ snapshots: [MacSnapshot], now: Date = .now) {
     guard !isPreview else { return }

@@ -43,6 +43,7 @@ struct ShiftingApp: App {
             delegate.background.cancel()
             delegate.sync.cancelRefresh()
             delegate.sync.link.stop()
+            delegate.sync.server.stop()
           }
         }
     }
