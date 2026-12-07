@@ -20,7 +20,7 @@ import { RecentWebPages } from './recentWebPages';
 let directory: string;
 let file: string;
 const recent = () => new RecentWebPages(() => file);
-const page = (url: string, title = url) => ({ url, title, favicon: null });
+const page = (url: string, title = url, spaceId = 'default') => ({ url, title, favicon: null, spaceId });
 beforeEach(() => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-recent-pages-'));
   file = path.join(directory, 'browser-recent.json');
@@ -28,14 +28,14 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); fs.rmSync(directory, { recursive: true, force: true }); });
 
-it('keeps pages newest first for three days, across restarts, in a private file', () => {
+it('keeps pages newest first for 30 days, across restarts, in a private file', () => {
   const pages = recent();
   pages.add(page('https://example.com/old'));
-  vi.setSystemTime(new Date('2026-01-12T09:00:00Z'));
+  vi.setSystemTime(new Date('2026-02-08T09:00:00Z'));
   pages.add(page('https://example.com/new'));
   expect(fs.statSync(file).mode & 0o777).toBe(0o600);
   expect(recent().list().map(saved => saved.url)).toEqual(['https://example.com/new', 'https://example.com/old']);
-  vi.setSystemTime(new Date('2026-01-13T09:00:00Z'));
+  vi.setSystemTime(new Date('2026-02-10T09:00:00Z'));
   expect(recent().list().map(saved => saved.url)).toEqual(['https://example.com/new']);
   expect(fs.readFileSync(file, 'utf8')).not.toContain('/old');
 });
@@ -52,9 +52,34 @@ it('lists a page once, moving it up with its latest title, and follows sites tha
   pages.add(page('https://mail.example/#inbox/1', 'First message'));
   pages.add(page('https://mail.example/#inbox/2', 'Second message'));
   expect(pages.list()).toHaveLength(4);
-  for (let i = 0; i < 120; i++) pages.add(page(`https://example.com/${i}`));
-  expect(pages.list()).toHaveLength(100);
-  expect(pages.list()[0].url).toBe('https://example.com/119');
+  const capped = new RecentWebPages(() => file, 100);
+  for (let i = 0; i < 120; i++) capped.add(page(`https://example.com/${i}`));
+  expect(capped.list()).toHaveLength(100);
+  expect(capped.list()[0].url).toBe('https://example.com/119');
+});
+
+it('keeps a line per page for each day and each space', () => {
+  const pages = recent();
+  pages.add(page('https://example.com/', 'Home'));
+  pages.add(page('https://example.com/', 'Home', 'personal'));
+  vi.setSystemTime(new Date('2026-01-11T09:00:00Z'));
+  pages.add(page('https://example.com/', 'Home'));
+  pages.add(page('https://example.com/', 'Home'));
+  expect(pages.list().map(saved => [saved.spaceId, saved.visitedAt])).toEqual([
+    ['default', '2026-01-11T09:00:00.000Z'], ['personal', '2026-01-10T09:00:00.000Z'], ['default', '2026-01-10T09:00:00.000Z'],
+  ]);
+});
+
+it('clears the visits since a time, in one space or every space', () => {
+  const pages = recent();
+  pages.add(page('https://example.com/early'));
+  vi.setSystemTime(new Date('2026-01-10T12:00:00Z'));
+  pages.add(page('https://example.com/late'));
+  pages.add(page('https://example.com/other', 'Other', 'personal'));
+  pages.clear({ since: '2026-01-10T11:00:00Z', spaceId: 'default' });
+  expect(pages.list().map(saved => saved.url)).toEqual(['https://example.com/other', 'https://example.com/early']);
+  pages.clear({ since: null, spaceId: 'personal' });
+  expect(recent().list().map(saved => saved.url)).toEqual(['https://example.com/early']);
 });
 
 it.each([
@@ -113,5 +138,5 @@ it('starts empty when the file cannot be read, and skips damaged entries', () =>
   const visitedAt = new Date().toISOString();
   fs.writeFileSync(file, JSON.stringify([null, { url: 'https://example.com/' }, { ...page('https://example.com/when'), visitedAt: 'never' },
     { url: 'https://example.com/ok', title: 'OK', favicon: 'javascript:alert(1)', visitedAt }]));
-  expect(recent().list()).toEqual([{ url: 'https://example.com/ok', title: 'OK', favicon: null, visitedAt }]);
+  expect(recent().list()).toEqual([{ url: 'https://example.com/ok', title: 'OK', favicon: null, visitedAt, spaceId: 'default' }]);
 });

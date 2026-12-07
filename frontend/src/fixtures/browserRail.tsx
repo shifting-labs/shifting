@@ -25,7 +25,7 @@ const PERSONAL: BrowserSpace = { id: 'personal', name: 'Personal' };
 function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, 'audible' | 'muted' | 'spaceId'>> = {}): InAppBrowserTab {
   return {
     id, url: `https://example.com/${id}`, title: `Page ${id}`, name: null, favicon: null, pinned,
-    canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', ...sound,
+    canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', history: false, ...sound,
   };
 }
 

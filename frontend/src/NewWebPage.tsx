@@ -16,18 +16,28 @@ import { useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
 import { PageIcon, SpaceTile } from './BrowserRail';
 import { CardAge, ItemRow } from './cards/Card';
+import WebChoices from './WebChoices';
 import type { BrowserSpace, RecentWebPage } from './types';
 
 const SHOWN = 8;
+const RECENT_MS = 3 * 86_400_000;
+
+/** Each page once, from the last three days of history. */
+function lastThreeDays(history: RecentWebPage[], now = Date.now()): RecentWebPage[] {
+  const seen = new Set<string>();
+  return history.filter(page => {
+    const key = `${page.spaceId} ${page.url}`;
+    if (Date.parse(page.visitedAt) <= now - RECENT_MS || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 /** Before its first address, a New page picks the space whose sign-ins it uses. */
 function SpacePicker({ tabId, spaceId, spaces, run }: { tabId: string; spaceId: string; spaces: BrowserSpace[]; run: (action: Promise<void>) => void }) {
   if (spaces.length < 2) return null;
-  return <div className="web-space-picker" role="group" aria-label="Open in">
-    <span className="web-space-picker__label">Open in</span>
-    {spaces.map(space => <button key={space.id} type="button" className="web-space-picker__space" aria-pressed={space.id === spaceId}
-      onClick={() => run(window.bridge.setInAppBrowserTabSpace(tabId, space.id))}><SpaceTile space={space} spaces={spaces} />{space.name}</button>)}
-  </div>;
+  return <WebChoices label="Open in" value={spaceId} onChange={space => run(window.bridge.setInAppBrowserTabSpace(tabId, space))}
+    options={spaces.map(space => ({ value: space.id, label: <><SpaceTile space={space} spaces={spaces} />{space.name}</> }))} />;
 }
 
 /** A new page offers the pages opened lately; choosing one shows its open page, or opens it in place of the new one. */
@@ -42,12 +52,13 @@ export default function NewWebPage({ tabId, spaceId, spaces, run }: {
 
   useEffect(() => {
     let current = true;
-    window.bridge.getRecentWebPages().catch((): RecentWebPage[] => []).then(next => { if (current) setPages(next); });
+    window.bridge.getRecentWebPages().catch((): RecentWebPage[] => []).then(next => { if (current) setPages(lastThreeDays(next)); });
     return () => { current = false; };
   }, []);
 
-  async function open(url: string) {
-    await window.bridge.openInAppBrowser(url, spaceId);
+  // A page from history opens in the space it was visited in, where its sign-in is.
+  async function open(page: RecentWebPage) {
+    await window.bridge.openInAppBrowser(page.url, page.spaceId);
     await window.bridge.closeInAppBrowserTab(tabId);
   }
 
@@ -64,16 +75,19 @@ export default function NewWebPage({ tabId, spaceId, spaces, run }: {
         <div className="web-recent__head">
           <h1 id="web-recent-title">Last 3 days</h1>
           {picker}
-          <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" title="Forget these pages"
-            onClick={() => run(window.bridge.clearRecentWebPages().then(() => setPages([])))}>Clear</Button>
+          <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" onClick={() => run(window.bridge.openInAppHistory())}>All history</Button>
+          <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" title="Forget the pages of the last 3 days"
+            onClick={() => run(window.bridge.clearRecentWebPages({ since: new Date(Date.now() - RECENT_MS).toISOString(), spaceId: null }).then(() => setPages([])))}>Clear</Button>
         </div>
         <div className="item-list" role="list">
           {(all ? pages : pages.slice(0, SHOWN)).map(page => {
             const host = new URL(page.url).host.replace(/^www\./, '');
             const title = page.title || page.url;
-            return <div role="listitem" key={page.url}>
-              <ItemRow label={`${title}, ${host}`} onOpen={() => run(open(page.url))} icon={<PageIcon tab={page} />}
-                title={title} meta={<span className="web-recent__host" title={page.url}>{host}</span>} age={<CardAge at={page.visitedAt} />} />
+            const pageSpace = spaces.length > 1 ? spaces.find(space => space.id === page.spaceId) : undefined;
+            return <div role="listitem" key={`${page.spaceId} ${page.url}`}>
+              <ItemRow label={`${title}, ${host}`} onOpen={() => run(open(page))} icon={<PageIcon tab={page} />}
+                title={title} meta={<span className="web-recent__host" title={page.url}>{host}</span>} age={<CardAge at={page.visitedAt} />}
+                marks={pageSpace && <SpaceTile space={pageSpace} spaces={spaces} />} />
             </div>;
           })}
         </div>

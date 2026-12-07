@@ -14,7 +14,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { BrowserSpace } from './types';
-import { writePrivateJson } from './recentWebPages';
+import { writePrivateJson } from './privateFile';
 
 /** Its pages use the session every page used before spaces existed, so no one is signed out. */
 export const FIRST_SPACE = 'default';

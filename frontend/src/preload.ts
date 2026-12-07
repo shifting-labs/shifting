@@ -287,6 +287,7 @@ const bridge: Bridge = {
   getInAppBrowserState: invoke('inapp:state'),
   getRecentWebPages: invoke('inapp:recent'),
   clearRecentWebPages: invoke('inapp:recent:clear'),
+  openInAppHistory: invoke('inapp:history'),
   selectInAppBrowserTab: invoke('inapp:select'),
   pinInAppBrowserTab: invoke('inapp:pin'),
   renameInAppBrowserTab: invoke('inapp:rename'),

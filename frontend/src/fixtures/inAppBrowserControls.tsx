@@ -20,7 +20,7 @@ import '../index.css';
 
 const page: InAppBrowserTab = {
   id: 'docs', url: 'https://example.com/docs', title: 'Docs', name: null, favicon: null,
-  pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default',
+  pinned: false, canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', history: false,
 };
 type Bounds = Parameters<Bridge['mountInAppBrowser']>[1];
 
@@ -51,7 +51,8 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     stopFindInPage: async id => { stopped.push(id); },
     inAppNavigate: async (id, url) => { navigated.push([id, url]); render({ ...tab, url, title: 'Docs' }); },
     getRecentWebPages: async () => recent,
-    clearRecentWebPages: async () => { actions.push('clear'); },
+    clearRecentWebPages: async ({ since, spaceId }) => { actions.push(`clear ${since === null ? 'all' : 'since'} ${spaceId ?? 'every'}`); },
+    openInAppHistory: async () => { actions.push('history'); },
     openInAppBrowser: async (url, space) => { actions.push(`open ${url}${space === undefined || space === 'default' ? '' : ` in ${space}`}`); },
     setInAppBrowserTabSpace: async (id, space) => { actions.push(`space ${id} ${space}`); render({ ...tab, spaceId: space }); },
     closeInAppBrowserTab: async id => { actions.push(`close ${id}`); },
@@ -157,7 +158,7 @@ async function blankPage() {
 
 async function recentPages() {
   const recent = Array.from({ length: 10 }, (_, index): RecentWebPage => ({
-    url: `https://www.example.com/page/${index}`, title: index === 1 ? '' : `Page ${index} ${'with a long title '.repeat(12)}`, favicon: null,
+    url: `https://www.example.com/page/${index}`, title: index === 1 ? '' : `Page ${index} ${'with a long title '.repeat(12)}`, favicon: null, spaceId: 'default',
     visitedAt: new Date(Date.now() - index * 7 * 3_600_000).toISOString(),
   }));
   const browser = mount({ ...page, id: 'new', url: '', title: 'New page' }, recent);
@@ -179,14 +180,14 @@ async function recentPages() {
     assert(browser.actions.join() === 'open https://www.example.com/page/9,close new', 'The empty page closes only after the chosen one opens');
     button('Clear').click();
     await until(() => document.querySelector('.web-recent') === null, 'Clear empties the list');
-    assert(browser.actions[2] === 'clear' && (element('.inapp-browser__start').textContent?.includes('New page') ?? false), 'A cleared list returns the start prompt');
+    assert(browser.actions[2] === 'clear since every' && (element('.inapp-browser__start').textContent?.includes('New page') ?? false), 'A cleared list returns the start prompt');
   }
   finally { browser.dispose(); }
 }
 
 async function spaces() {
   const spaces = [{ id: 'default', name: 'Work' }, { id: 'personal', name: 'Personal' }];
-  const recent: RecentWebPage[] = [{ url: 'https://example.com/mail', title: 'Mail', favicon: null, visitedAt: new Date().toISOString() }];
+  const recent: RecentWebPage[] = [{ url: 'https://example.com/mail', title: 'Mail', favicon: null, spaceId: 'personal', visitedAt: new Date().toISOString() }];
   const browser = mount({ ...page, id: 'new', url: '', title: 'New page' }, recent, spaces);
   try {
     // A space's button reads as its name; its letter tile is hidden from screen readers.
@@ -198,7 +199,7 @@ async function spaces() {
     assert(element('.inapp-browser__space').textContent === 'PPersonal', 'The toolbar names the page\'s space');
     element('.web-recent .item-row').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     await until(() => browser.actions.length === 3, 'Choosing a recent page opens it');
-    assert(browser.actions.join() === 'space new personal,open https://example.com/mail in personal,close new', `A recent page opens in the picked space: ${browser.actions.join()}`);
+    assert(browser.actions.join() === 'space new personal,open https://example.com/mail in personal,close new', `A recent page opens in its own space: ${browser.actions.join()}`);
   }
   finally { browser.dispose(); }
   const single = mount(page);
@@ -209,7 +210,49 @@ async function spaces() {
   finally { single.dispose(); }
 }
 
+async function historyPage() {
+  const noon = (daysAgo: number) => { const day = new Date(); day.setDate(day.getDate() - daysAgo); day.setHours(12, 0, 0, 0); return day.toISOString(); };
+  const spaces = [{ id: 'default', name: 'Work' }, { id: 'personal', name: 'Personal' }];
+  const visits: RecentWebPage[] = [
+    { url: 'https://docs.example.com/a', title: 'Release checklist', favicon: null, spaceId: 'default', visitedAt: noon(0) },
+    { url: 'https://mail.example.com/', title: 'Mail', favicon: null, spaceId: 'personal', visitedAt: noon(1) },
+    { url: 'https://docs.example.com/b', title: 'Rollback', favicon: null, spaceId: 'default', visitedAt: noon(5) },
+    { url: 'https://docs.example.com/old', title: 'Old', favicon: null, spaceId: 'default', visitedAt: noon(5) },
+  ];
+  const browser = mount({ ...page, id: 'history', url: '', title: 'History', history: true }, visits, spaces);
+  const titles = () => [...document.querySelectorAll('.web-history .item-row')].map(row => row.getAttribute('aria-label')?.split(',')[0]);
+  try {
+    await until(() => titles().length === 4, 'History lists the visits');
+    const days = [...document.querySelectorAll('.web-history__day')].map(day => day.getAttribute('aria-label'));
+    assert(JSON.stringify(days) === JSON.stringify(['Today', 'Yesterday', new Date(noon(5)).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })]),
+      `Visits group by day: ${days.join()}`);
+    assert(document.activeElement === element('[aria-label="Search history"]'), 'The search box has focus, not the address');
+    assert(element<HTMLInputElement>('[aria-label="Web address"]').placeholder === 'History', 'The address names the page');
+    changeInput(element<HTMLInputElement>('[aria-label="Search history"]'), 'MAIL.example');
+    await until(() => titles().join() === 'Mail', 'Search matches titles and addresses');
+    changeInput(element<HTMLInputElement>('[aria-label="Search history"]'), '');
+    const show = (name: string) => [...element('[aria-label="Show"]').querySelectorAll('button')].find(choice => choice.textContent?.endsWith(name));
+    show('Personal')?.click();
+    await until(() => titles().join() === 'Mail', 'A space shows only its visits');
+    element('.web-history .item-row').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await until(() => browser.actions.length === 1, 'Choosing a visit opens it');
+    assert(browser.actions[0] === 'open https://mail.example.com/ in personal', `A visit opens in its own space: ${browser.actions[0]}`);
+    button('Clear history…').click();
+    await until(() => document.querySelector('.sh-confirm-dialog') !== null, 'Clear history asks first');
+    const choose = (group: string, name: string) => [...element(`.sh-confirm-dialog [aria-label="${group}"]`).querySelectorAll('button')]
+      .find(choice => choice.textContent?.endsWith(name))?.click();
+    choose('From', 'All time');
+    choose('In', 'Personal');
+    await settle();
+    button('Clear history', element('.sh-confirm-dialog')).click();
+    await until(() => browser.actions.length === 2 && document.querySelector('.sh-confirm-dialog') === null, 'Clearing closes the dialog');
+    assert(browser.actions[1] === 'clear all personal', `Clearing sends the range and space: ${browser.actions[1]}`);
+  }
+  finally { browser.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['History lists 30 days by day, searches, filters by space, opens visits in their space and clears a range', historyPage],
   ['With two spaces, a New page picks its space and the toolbar names it', spaces],
   ['Browser Find targets its page, stays above the native surface, and handles Escape and tab changes', browserFind],
   ['New pages focus the address field, search plain words, and enable page controls after navigation', blankPage],

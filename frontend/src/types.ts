@@ -681,13 +681,15 @@ export type InAppBrowserTab = InAppNavState & {
   muted: boolean;
   /** The sign-in space whose session the page uses. */
   spaceId: string;
+  /** Shifting's History page, shown in place of a web page until an address is opened. */
+  history: boolean;
 };
 
 /** A named set of sign-ins, such as Work or Personal: its pages share cookies with each other and with no other space. */
 export type BrowserSpace = { id: string; name: string };
 
-/** A web page opened in the last three days. */
-export type RecentWebPage = Pick<InAppBrowserTab, 'url' | 'title' | 'favicon'> & { visitedAt: string };
+/** A web page visited in the last 30 days: one line per page, space and day. */
+export type RecentWebPage = Pick<InAppBrowserTab, 'url' | 'title' | 'favicon' | 'spaceId'> & { visitedAt: string };
 
 export type InAppBrowserState = {
   tabs: InAppBrowserTab[];
@@ -2491,8 +2493,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   setBrowserLinksSpace: (id: string | null) => Promise<void>;
   openExternal: (url: string) => Promise<void>;
   getInAppBrowserState: () => Promise<InAppBrowserState>;
+  /** History of the last 30 days, newest first. */
   getRecentWebPages: () => Promise<RecentWebPage[]>;
-  clearRecentWebPages: () => Promise<void>;
+  openInAppHistory: () => Promise<void>;
+  /** Clears visits since a time (all time when null) in one space (every space when null). */
+  clearRecentWebPages: (range: { since: string | null; spaceId: string | null }) => Promise<void>;
   onInAppBrowserState: (callback: (state: InAppBrowserState) => void) => () => void;
   onInAppBrowserFind: (callback: (id: string) => void) => () => void;
   selectInAppBrowserTab: (id: string) => Promise<void>;

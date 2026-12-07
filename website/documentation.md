@@ -1018,9 +1018,11 @@ was made in. Deleting a space closes its pages and signs you out of every site
 in it.
 
 **New page** also lists the pages you viewed in the last 3 days. Choose one to
-go back to it; a site you are still signed in to opens signed in. The list
-stays on this Mac and leaves out sign-in pages and addresses that carry a
-one-time code or token. **Clear** empties it.
+go back to it; a site you are still signed in to opens signed in. **Clear**
+forgets those 3 days. **All history** (or **⌘Y**) shows every page of the last
+30 days by day; search it by title or address, and choose **Clear history…**
+to forget the last hour, today, 7 days or all of it. History stays on this Mac
+and leaves out sign-in pages and addresses that carry a one-time code or token.
 
 Sites that support passkeys, such as GitHub, can sign you in with Touch ID.
 The browser keeps its own passkeys on this Mac, so a passkey saved in iCloud

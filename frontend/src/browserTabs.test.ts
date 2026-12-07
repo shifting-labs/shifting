@@ -730,7 +730,8 @@ it('lists a page once it stays in view, never the redirects before it or a page 
   tabs.newPage();
   vi.advanceTimersByTime(2_000);
   expect(visited()).toHaveLength(3);
-  tabs.clearRecentPages();
+  expect(() => tabs.clearRecentPages({ since: 'soon', spaceId: null })).toThrow('Invalid history range.');
+  tabs.clearRecentPages({ since: null, spaceId: null });
   expect(visited()).toEqual([]);
 });
 
@@ -948,4 +949,31 @@ it('opens a link from a page and a reopened page in that page\'s space, and drop
 it('reads a spaces file that is damaged or names no space as one Work space', () => {
   fs.writeFileSync(spacesFile(), JSON.stringify({ spaces: [{ id: '../escape', name: 'Bad' }, { id: 'ok', name: ' ' }], linksSpace: 'ok' }));
   expect(tabs.getState()).toMatchObject({ spaces: [{ id: 'default', name: 'Work' }], linksSpace: null });
+});
+
+it('opens one History page, which becomes a web page once an address opens in it', async () => {
+  tabs.openHistory();
+  const history = tabs.getState().activeTabId as string;
+  expect(tabs.getState().tabs[0]).toMatchObject({ id: history, url: '', title: 'History', history: true });
+  open('https://example.com/');
+  tabs.openHistory();
+  expect(tabs.getState()).toMatchObject({ activeTabId: history, tabs: [{ history: true }, { history: false }] });
+  expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toHaveLength(1);
+  await tabs.navigate(history, 'https://example.com/from-history');
+  expect(tabs.getState().tabs[0]).toMatchObject({ id: history, url: 'https://example.com/from-history', history: false });
+});
+
+it('keeps each visit with its space and forgets a deleted space\'s history', async () => {
+  vi.useFakeTimers();
+  tabs.addSpace('Personal');
+  const personal = tabs.getState().spaces[1].id;
+  open('https://example.com/work');
+  vi.advanceTimersByTime(2_000);
+  tabs.open('https://example.com/personal', personal);
+  vi.advanceTimersByTime(2_000);
+  expect(tabs.recentPages().map(page => [page.url, page.spaceId])).toEqual([
+    ['https://example.com/personal', personal], ['https://example.com/work', 'default'],
+  ]);
+  await tabs.removeSpace(personal);
+  expect(tabs.recentPages().map(page => page.url)).toEqual(['https://example.com/work']);
 });

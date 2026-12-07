@@ -43,6 +43,7 @@ const SCOPED_SHORTCUTS: { title: string; rows: { label: string; keys: string; de
   ] },
   { title: 'Web pages', rows: [
     { label: 'Reopen the last closed page', keys: '⇧⌘T', detail: 'With its back history. Works anywhere in Shifting.' },
+    { label: 'Show history', keys: '⌘Y', detail: 'The pages of the last 30 days. Works anywhere in Shifting.' },
     { label: 'Move a page up / down', keys: '⌥↑ / ⌥↓', detail: 'On a page in the Web pages column. You can also drag it, or drag it into Pinned.' },
   ] },
   { title: 'Code editor', rows: [

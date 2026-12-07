@@ -17,7 +17,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { InAppBrowserState, InAppBrowserTab, RecentWebPage } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
-import { RecentWebPages, safeToKeep, writePrivateJson } from './recentWebPages';
+import { writePrivateJson } from './privateFile';
+import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { faviconUrl, normalizeWebAddress } from './webAddress';
 
 type Tab = { state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout; reopen?: ClosedPage | null };
@@ -183,8 +184,24 @@ export class BrowserTabs {
     return this.recent.list();
   }
 
-  clearRecentPages(): void {
-    this.recent.clear();
+  clearRecentPages(range: unknown): void {
+    const { since, spaceId } = range && typeof range === 'object' ? range as Record<string, unknown> : {};
+    if ((since !== null && (typeof since !== 'string' || Number.isNaN(Date.parse(since)))) || (spaceId !== null && typeof spaceId !== 'string')) {
+      throw new Error('Invalid history range.');
+    }
+    this.recent.clear({ since, spaceId } as HistoryRange);
+  }
+
+  /** Shows the History page, reusing an open one. */
+  openHistory(): void {
+    this.restore();
+    const open = [...this.tabs.values()].find(tab => tab.state.history);
+    if (open) return this.select(open.state.id);
+    const id = randomUUID();
+    const tab = this.tab({ id, url: '', title: 'History', name: null, favicon: null, pinned: false, spaceId: this.space(null) });
+    tab.state.history = true;
+    this.tabs.set(id, tab);
+    this.select(id);
   }
 
   /** Opens a link in the given space, else in the one Settings picks for links, else in the last space used. */
@@ -244,6 +261,8 @@ export class BrowserTabs {
       if (tab.view && !tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     }
     this.closed = this.closed.filter(page => page.spaceId !== spaceId);
+    try { this.recent.clear({ since: null, spaceId }); }
+    catch (error) { console.warn('Unable to forget the space\'s history', error); }
     this.saveQuietly();
     this.emit();
     const removed = sessions.fromPartition(partitionOf(spaceId));
@@ -477,7 +496,10 @@ export class BrowserTabs {
   }
 
   private tab(saved: SavedTab): Tab {
-    return { state: { ...saved, loading: false, canGoBack: false, canGoForward: false, error: null, audible: false, muted: false }, view: null, loadVersion: 0, committedUrl: saved.url, closing: false };
+    return {
+      state: { ...saved, loading: false, canGoBack: false, canGoForward: false, error: null, audible: false, muted: false, history: false },
+      view: null, loadVersion: 0, committedUrl: saved.url, closing: false,
+    };
   }
 
   private restore(): void {
@@ -517,7 +539,7 @@ export class BrowserTabs {
       const contents = tab.view?.webContents;
       if (this.tabs.get(tab.state.id) !== tab || this.activeTabId !== tab.state.id || tab.state.error !== null
         || !contents || contents.isDestroyed() || contents.isLoadingMainFrame()) return;
-      this.recent.add({ url: contents.getURL(), title: tab.state.title, favicon: tab.state.favicon });
+      this.recent.add({ url: contents.getURL(), title: tab.state.title, favicon: tab.state.favicon, spaceId: tab.state.spaceId });
     }, VISIT_MS);
   }
 
@@ -693,6 +715,7 @@ export class BrowserTabs {
 
   private async load(tab: Tab, url: string, history?: Electron.RestoreOptions): Promise<void> {
     const version = ++tab.loadVersion;
+    tab.state.history = false;
     tab.state.error = null;
     tab.state.loading = true;
     tab.state.url = url;
@@ -718,7 +741,8 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   };
   ipcMain.handle('inapp:state', event => { trusted(event); return tabs.getState(); });
   ipcMain.handle('inapp:recent', event => { trusted(event); return tabs.recentPages(); });
-  ipcMain.handle('inapp:recent:clear', event => { trusted(event); tabs.clearRecentPages(); });
+  ipcMain.handle('inapp:recent:clear', (event, range: unknown) => { trusted(event); tabs.clearRecentPages(range); });
+  ipcMain.handle('inapp:history', event => { trusted(event); tabs.openHistory(); });
   ipcMain.handle('inapp:open', (event, url: unknown, space: unknown) => { trusted(event); tabs.open(url, space); });
   ipcMain.handle('inapp:new', (event, space: unknown) => { trusted(event); tabs.newPage(space); });
   ipcMain.handle('inapp:space', (event, id: string, space: unknown) => { trusted(event); tabs.setTabSpace(id, space); });

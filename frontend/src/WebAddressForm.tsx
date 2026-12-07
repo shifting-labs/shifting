@@ -16,10 +16,12 @@ import { typedWebAddress } from './webAddress';
 
 type Props = {
   url?: string;
+  autoFocus?: boolean;
+  placeholder?: string;
   onNavigate: (url: string) => Promise<void>;
 };
 
-export default function WebAddressForm({ url = '', onNavigate }: Props) {
+export default function WebAddressForm({ url = '', autoFocus = url === '', placeholder = 'Search Google or enter a web address', onNavigate }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const errorId = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -56,14 +58,14 @@ export default function WebAddressForm({ url = '', onNavigate }: Props) {
       <form className="web-address__form" onSubmit={event => { void submit(event); }} aria-label="Open web page">
         <input
           ref={input}
-          autoFocus={url === ''}
+          autoFocus={autoFocus}
           className="sh-input web-address__input"
           aria-label="Web address"
           aria-invalid={error !== null}
           aria-describedby={error ? errorId : undefined}
           type="text"
           inputMode="url"
-          placeholder="Search Google or enter a web address"
+          placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
           value={draft ?? url}

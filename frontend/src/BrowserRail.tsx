@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useState, type DragEvent, type KeyboardEvent } from 'react';
-import { Globe, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, Ship, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
+import { Globe, History, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, Ship, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
 import type { BrowserSpace, InAppBrowserState, InAppBrowserTab } from './types';
 
@@ -44,11 +44,11 @@ export function SpaceTile({ space, spaces }: { space: BrowserSpace; spaces: Brow
   </span>;
 }
 
-export function PageIcon({ tab }: { tab: { favicon: string | null; loading?: boolean } }) {
+export function PageIcon({ tab }: { tab: { favicon: string | null; loading?: boolean; history?: boolean } }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   return (
     <span className="browser-rail__icon" aria-hidden="true">
-      {tab.favicon && tab.favicon !== failedUrl
+      {tab.history ? <History size={16} strokeWidth={1.7} /> : tab.favicon && tab.favicon !== failedUrl
         ? <img src={tab.favicon} alt="" referrerPolicy="no-referrer" onError={() => setFailedUrl(tab.favicon)} />
         : <Globe size={16} strokeWidth={1.7} />}
       {tab.loading && <span className="browser-rail__loading" />}
