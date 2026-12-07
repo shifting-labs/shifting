@@ -110,6 +110,9 @@ public class AppNoticeService
     private static final String DECIDE_NOTICE = "decide:";
     // Replies Auto-Review fix holds for the user to check; the app reads the same prefix and answers the card in place.
     private static final String REPLIES_NOTICE = "replies:";
+    // A task's finished turn, as against a rule-created review's result.
+    private static final String FINISHED_NOTICE = "finished:";
+    private static final String QUIET_FINISHES_OFF = "Quiet finishes is off, so every finished turn tells you.";
     /** How much of an agent's own outcome report a finished card carries; the task holds all of it. */
     private static final int REPORTED = 400;
     /** What a review's verdict is read from; its runs carry their whole evidence, so parsing them was most of a rebuild. */
@@ -296,6 +299,8 @@ public class AppNoticeService
     {
         String sourceLine = notice.summaryLine();
         boolean delivered = notice.delivery() == AssistantReport.Delivery.ANNOUNCE;
+        // With quiet finishes off, a finished turn that delivered nothing tells the user once; one the Assistant found needs them still asks them.
+        boolean toldOnce = !delivered && notice.id().startsWith(FINISHED_NOTICE) && !assistant.permissions().quietFinishes();
         Optional<AssistantAssessment> result = follows.result(notice.taskId(), notice.id(), sourceLine);
         if (result.filter(job -> job.state() == AssistantAssessment.State.PUBLISHED || job.state() == AssistantAssessment.State.QUIET).isPresent()) {
             AssistantReport report = result.orElseThrow().report();
@@ -308,17 +313,18 @@ public class AppNoticeService
             if (open && report.delivery() == AssistantReport.Delivery.INTERRUPT && notice.reviewId().isEmpty() && notice.turnId().isPresent()) {
                 return Optional.of(asking(assessed, report));
             }
-            return Optional.of(assessed);
+            return Optional.of(toldOnce ? assessed.delivered(AssistantReport.Delivery.ANNOUNCE, QUIET_FINISHES_OFF) : assessed);
         }
         boolean automaticReview = notice.reviewId().isPresent() && notice.ruleRun().flatMap(RuleRun::authorization).isPresent();
-        if (!delivered && (follows.followsTask(notice.taskId()) || automaticReview)) {
+        if (!delivered && !toldOnce && (follows.followsTask(notice.taskId()) || automaticReview)) {
             AssistantReport source = report(notice);
             AssistantReport pending = new AssistantReport(AssistantReport.State.PROGRESS, source.noticeId(), source.target(), source.sourceTurnId(), Optional.empty(),
                     source.evidence(), source.ruleActions(), Optional.empty())
                     .delivered(AssistantReport.Delivery.PASSIVE, "The result is saved while the Assistant prepares its summary.");
             return Optional.of(notice.withMessage("Reviewing the result in the background").withReport(pending));
         }
-        return Optional.of(notice.withReport(report(notice)));
+        AppNotice told = toldOnce ? notice.delivered(AssistantReport.Delivery.ANNOUNCE, QUIET_FINISHES_OFF) : notice;
+        return Optional.of(told.withReport(report(told)));
     }
 
     /** An ended task's result: it waits on no one, and offers nothing to send the task; delivered work still tells the user once. */
@@ -661,12 +667,13 @@ public class AppNoticeService
         Optional<Verdict> verdict = review.flatMap(this::verdict);
         String message = verdict.map(Verdict::found).or(() -> reported(delivered.map(AppNoticeService::standing), ResultDigestService.workReport(turn, turns)))
                 .orElse("The latest response is ready to read.");
-        AppNotice notice = notice(task, review, overview, Optional.of(turn), "finished:" + turn.id(), AppNotice.Kind.TURN_FINISHED, message, turn.endedAt().orElseThrow(),
-                Optional.empty(), delivered);
+        AppNotice notice = notice(task, review, overview, Optional.of(turn), FINISHED_NOTICE + turn.id(), AppNotice.Kind.TURN_FINISHED, message,
+                turn.endedAt().orElseThrow(), Optional.empty(), delivered);
         if (published || verdict.filter(found -> found.turnIds().contains(turn.id().toString())).isPresent()) {
             return notice.delivered(AssistantReport.Delivery.ANNOUNCE, "The turn delivered its work: a pushed branch, a pull request or a review's verdict.");
         }
-        return assistant.permissions().quietFinishes() ? notice : notice.delivered(AssistantReport.Delivery.ANNOUNCE, "Quiet finishes is off, so every finished turn tells you.");
+        // read() applies quiet finishes, so a read that finds the user needed can ask them whether it is on or off.
+        return notice;
     }
 
     /** The pull request's standing, then the agent's account of the work from its readiness report. */

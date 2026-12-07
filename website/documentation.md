@@ -1359,7 +1359,8 @@ does**, each marked **Built in**. A drop-down on each row turns it **On** or
 - **Decide for me** answers a task's cards as you would, as far as each kind
   goes.
 - **Quiet finishes** keeps a finished turn quiet when it delivered nothing and
-  asks nothing. Off, every finished turn tells you.
+  asks nothing. Off, every finished turn tells you, and one that needs you
+  still asks you.
 - **Prepare reviews**, **Start on assigned issues** and **Merge when ready**
   start at **Watch**, so they only record what they would have done until
   their record earns a move up, as your own rules do.

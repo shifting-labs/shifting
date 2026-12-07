@@ -28,7 +28,7 @@ package io.github.shiftinglabs.shifting.app.assistant;
  * @param readAsks whether it reads new activity that may ask something of the user with the model, says whether it needs them, and drafts
  *         the reply
  * @param quietFinishes whether a finished turn that delivered nothing stays quiet unless its read finds the user must act; off, every
- *         finished turn tells the user
+ *         finished turn tells the user once, and one its read finds needs them still asks them
  */
 public record AssistantPermissions(boolean startTasks, boolean answerTasks, boolean changeWork, boolean markAttention, boolean changePullRequests,
         boolean decideForMe, boolean todayPicks, boolean readAsks, boolean quietFinishes)

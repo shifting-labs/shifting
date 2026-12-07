@@ -724,12 +724,41 @@ class TestAppNoticeService
     }
 
     @Test
-    void withQuietFinishesOffEveryFinishedTurnTellsTheUser()
+    void withQuietFinishesOffEveryFinishedTurnTellsTheUserAndOneThatNeedsThemAsks()
     {
         assistant.save(new AssistantPermissions(false, false, false, false, true, true, true, true, false));
-        show(task, turn().withDevelopmentResult(new DevelopmentResultReport(true, Optional.of("Committed the parser.")))
-                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10)));
-        assertThat(service.current()).singleElement().extracting(AppNotice::delivery).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+        AgentTurn stopped = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("The PR description still shows the first numbers.")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        show(task, stopped);
+        // Before the Assistant's read is in, the finish tells the user once.
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.kind()).isEqualTo(AppNotice.Kind.TURN_FINISHED);
+            assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+        });
+
+        AppNotice notice = service.current().getFirst();
+        AssistantReport read = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())
+                .assessed("The description still shows the first benchmark numbers.").suggesting(ImmutableList.of("Update the description", "Leave it"))
+                .delivered(AssistantReport.Delivery.INTERRUPT, "It stopped for the user's choice.");
+        AssistantAssessment needs = new AssistantAssessment("read", Optional.empty(), task.id().toString(), "fingerprint", NOW, notice.summaryLine(), read, "", true, false,
+                AssistantAssessment.State.PUBLISHED);
+        when(follows.result(task.id().toString(), notice.id(), notice.summaryLine())).thenReturn(Optional.of(needs));
+        // A read that finds the user needed asks them, as it does with quiet finishes on.
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.id()).isEqualTo("question:" + stopped.id());
+            assertThat(alert.kind()).isEqualTo(AppNotice.Kind.QUESTION);
+            assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.INTERRUPT);
+        });
+
+        // A read that finds nothing for the user leaves the finish telling them once.
+        when(follows.result(task.id().toString(), notice.id(), notice.summaryLine()))
+                .thenReturn(Optional.of(needs.assessed(read.delivered(AssistantReport.Delivery.PASSIVE, "Nothing is left for the user."), AssistantAssessment.State.QUIET)));
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.kind()).isEqualTo(AppNotice.Kind.TURN_FINISHED);
+            assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+            assertThat(alert.message()).isEqualTo("The description still shows the first benchmark numbers.");
+        });
     }
 
     @Test
