@@ -48,17 +48,19 @@ that time are not kept by the app, so they are unknown.
 
 ## Public pull requests (set B)
 
-AIDev's v3 release is the curated set the paper describes. Fetch its tables at the release's commit, check them
-against the hashes in `aidev_v3.sha256`, and give pyarrow an environment of its own:
+AIDev's v3 release is the curated set the paper describes. Fetch its tables at the release's commit, and v5's
+timeline table at that release's commit, check them against the hashes in `aidev.sha256`, and give pyarrow an
+environment of its own:
 
 ```bash
-mkdir -p study/data/aidev/v3 && cd study/data/aidev/v3
+mkdir -p study/data/aidev/v3 study/data/aidev/v5 && cd study/data/aidev
 for file in pull_request pr_comments pr_reviews pr_review_comments pr_commits pr_timeline issue related_issue repository user; do
-  curl -fsSL -o "$file.parquet" "https://huggingface.co/datasets/hao-li/AIDev/resolve/3ca0045773097b138b064550dfd6e72229f40bee/$file.parquet"
+  curl -fsSL -o "v3/$file.parquet" "https://huggingface.co/datasets/hao-li/AIDev/resolve/3ca0045773097b138b064550dfd6e72229f40bee/$file.parquet"
 done
-shasum -a 256 -c ../../../aidev_v3.sha256 && cd ../../../..
+curl -fsSL -o v5/pr_timeline.parquet "https://huggingface.co/datasets/hao-li/AIDev/resolve/b37f9fd1613cfec55886105bb76721918d015dc7/pr_timeline.parquet"
+shasum -a 256 -c ../../aidev.sha256 && cd ../../..
 uv venv --python 3.13 study/data/venv && uv pip install --python study/data/venv/bin/python pyarrow==26.0.1
-study/data/venv/bin/python study/aidev.py study/data/aidev/v3 --per-agent 60 --out study/data/aidev-pool.jsonl \
+study/data/venv/bin/python study/aidev.py study/data/aidev --per-agent 60 --out study/data/aidev-pool.jsonl \
     --responses study/data/responses-B.jsonl
 ```
 
@@ -70,9 +72,13 @@ events, comments by the agent's own account and the agent's force pushes are fur
 make one. AIDev keeps no time for a commit, so a commit is no event, and Codex and Cursor, which do not comment, have
 their opening only. Each record holds the thread up to the event, and the pull request's state then, its reviews'
 decision included; whether it merged cleanly and its checks are unknown. The responses file gives, for each event,
-the hours to the first response by a person, not a bot nor the agent, or to the dataset's cutoff when none came.
+the hours to the first response by a person, not a bot nor the agent, or to the cutoff when none came. The cutoff is
+the start of July 30, 2025: v3's pull request table has no merges or closes after that evening, though its other
+tables run a few days longer.
 
-v3 keeps at most 30 items of each kind per pull request. A record whose thread reached that limit says `capped`.
+v3 keeps at most 30 items of each kind per pull request. Where it cut a timeline, the pull request's whole timeline
+comes from v5 instead, up to the cutoff. A record whose thread is still cut, as when v5 lacks the pull request, says
+`capped`.
 
 ## Replay
 

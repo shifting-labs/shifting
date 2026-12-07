@@ -3,11 +3,14 @@
 event's first response by a person for the behavior check.
 
     python3 study/aidev.py --self-test
-    data/venv/bin/python study/aidev.py data/aidev/v3 --per-agent 60 --out data/aidev-pool.jsonl --responses data/responses-B.jsonl
+    study/data/venv/bin/python study/aidev.py study/data/aidev --per-agent 60 --out study/data/aidev-pool.jsonl \
+        --responses study/data/responses-B.jsonl
 
-DATA holds AIDev's v3 tables (aidev_v3.sha256 lists them with their hashes); reading them needs pyarrow, which the
-study's environment has (README). The pool takes the same number of pull requests from each of the five agents, at
-random with a fixed seed, leaving out those of --exclude, such as the test pool when drawing practice items.
+DATA holds AIDev's v3 tables in v3/ and v5's timeline table in v5/ (aidev.sha256 lists them with their hashes);
+reading them needs pyarrow, which the study's environment has (README). v3 keeps at most CAP events of a pull
+request's timeline; where it cut one, v5's whole timeline, up to the cutoff, takes its place. The pool takes the same
+number of pull requests from each of the five agents, at random with a fixed seed, leaving out those of --exclude,
+such as the test pool when drawing practice items.
 
 An agent event is a point where the agent finished a piece of work on a pull request. Opening the pull request
 delivered it. Copilot opens its pull request when it starts, so there its first "work finished" event delivered it,
@@ -29,7 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import app_finishes  # noqa: E402
 
-CUTOFF = datetime(2025, 8, 1, tzinfo=timezone.utc)  # AIDev's collection ends here
+CUTOFF = datetime(2025, 7, 30, tzinfo=timezone.utc)  # v3's pull request table has the merges and closes up to the evening of July 30
 QUIET = timedelta(minutes=10)
 AGENTS = ("OpenAI_Codex", "Copilot", "Devin", "Cursor", "Claude_Code")
 ACCOUNTS = {"Copilot": {"Copilot", "copilot-swe-agent[bot]"}, "Devin": {"devin-ai-integration[bot]", "Devin AI"}, "Claude_Code": {"claude[bot]"}}
@@ -37,8 +40,8 @@ DEVIN_INTRO = "### 🤖 Devin AI Engineer"  # the note Devin posts as it opens a
 STATE_EVENTS = ("ready_for_review", "convert_to_draft", "review_requested", "merged", "closed", "reopened", "head_ref_force_pushed",
                 "copilot_work_started", "copilot_work_finished", "copilot_work_finished_failure")
 CAP = 30  # v3 keeps at most this many comments, reviews, review comments, commits and timeline events of a pull request
-TABLES = {"pull_request": None, "pr_comments": None, "pr_reviews": None, "pr_timeline": None, "related_issue": None, "issue": None,
-          "pr_review_comments": ["id", "pull_request_review_id", "user", "user_type", "path", "body", "created_at"]}
+TABLES = {"pull_request": None, "pr_comments": None, "pr_reviews": None, "pr_timeline": ["pr_id", "event", "created_at", "actor"], "related_issue": None,
+          "issue": None, "pr_review_comments": ["id", "pull_request_review_id", "user", "user_type", "path", "body", "created_at"]}
 
 
 def when(value):
@@ -56,10 +59,24 @@ def repo_of(pr):
     return "/".join(pr["html_url"].split("/")[3:5])
 
 
-class Tables:
-    """The v3 tables, each row a dict, grouped by pull request."""
+def cut(timeline):
+    """The pull requests whose timeline v3 cut at CAP events."""
+    return {pr_id for pr_id, n in Counter(row["pr_id"] for row in timeline).items() if n >= CAP}
 
-    def __init__(self, rows):
+
+def whole_timelines(timeline, later):
+    """v3's timeline rows, each timeline it cut replaced by the whole one in `later` (v5's rows of those pull requests)
+    up to the cutoff; and the pull requests whose timeline is whole now."""
+    whole = cut(timeline) & {row["pr_id"] for row in later}
+    rows = [row for row in timeline if row["pr_id"] not in whole]
+    return rows + [row for row in later if row["pr_id"] in whole and not (row["created_at"] and when(row["created_at"]) >= CUTOFF)], whole
+
+
+class Tables:
+    """The tables, each row a dict, grouped by pull request; `whole` names the pull requests whose timeline v5 made whole."""
+
+    def __init__(self, rows, whole=()):
+        self.whole = set(whole)
         self.prs = {pr["id"]: pr for pr in rows["pull_request"]}
         self.by_pr = {name: defaultdict(list) for name in ("pr_comments", "pr_reviews", "pr_timeline", "related_issue")}
         for name, grouped in self.by_pr.items():
@@ -73,7 +90,9 @@ class Tables:
                 self.review_comments[review_pr[row["pull_request_review_id"]]].append(row)
 
     def capped(self, pr_id):
-        return any(len(grouped[pr_id]) >= CAP for grouped in self.by_pr.values() if grouped is not self.by_pr["related_issue"]) or len(self.review_comments[pr_id]) >= CAP
+        """Whether v3 cut part of the pull request's thread at CAP items of a kind."""
+        kinds = ("pr_comments", "pr_reviews") + (() if pr_id in self.whole else ("pr_timeline",))
+        return any(len(self.by_pr[kind][pr_id]) >= CAP for kind in kinds) or len(self.review_comments[pr_id]) >= CAP
 
 
 def agent_events(pr, tables):
@@ -209,13 +228,18 @@ def pool(tables, per_agent, seed, exclude=()):
 
 
 def read_tables(folder):
+    """v3's tables, with v5's whole timeline of each pull request whose timeline v3 cut; and those pull requests."""
     import pyarrow.parquet as pq  # only here: the self-test needs no pyarrow
-    return {name: pq.read_table(Path(folder) / f"{name}.parquet", columns=columns).to_pylist() for name, columns in TABLES.items()}
+    rows = {name: pq.read_table(Path(folder) / "v3" / f"{name}.parquet", columns=columns).to_pylist() for name, columns in TABLES.items()}
+    later = pq.read_table(Path(folder) / "v5" / "pr_timeline.parquet", columns=TABLES["pr_timeline"],
+                          filters=[("pr_id", "in", sorted(cut(rows["pr_timeline"])))]).to_pylist()
+    rows["pr_timeline"], whole = whole_timelines(rows["pr_timeline"], later)
+    return rows, whole
 
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("data", nargs="?", help="the folder of AIDev's v3 tables")
+    parser.add_argument("data", nargs="?", help="the folder holding AIDev's v3 tables in v3/ and v5's timeline table in v5/")
     parser.add_argument("--per-agent", type=int, default=60, help="pull requests to draw from each agent")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--exclude", help="finish records whose pull requests to leave out")
@@ -227,7 +251,9 @@ def main(argv):
         return self_test()
     if not (args.data and args.out and args.responses):
         parser.error("name the data folder, --out and --responses")
-    tables = Tables(read_tables(args.data))
+    rows, whole = read_tables(args.data)
+    tables = Tables(rows, whole)
+    print(f"timelines made whole from v5: {len(whole)}, still cut: {len(cut(rows['pr_timeline']) - whole)}", file=sys.stderr)
     exclude = {one["pr_id"] for one in map(json.loads, Path(args.exclude).read_text(encoding="utf-8").splitlines()) if one.get("pr_id")} if args.exclude else set()
     found, answered = [], []
     for pr_id in pool(tables, args.per_agent, args.seed, exclude):
@@ -299,6 +325,13 @@ def self_test():
     assert "Agent: Opened pull request #7: [WIP] Fix the parser Plan: fix it." in replay.read_input(first, "J")
     assert "User: maint reviewed (changes requested): Needs a test." in replay.read_input(second, "J")
     assert pool(tables, 1, 1) == [2, 1] and pool(tables, 1, 1, exclude={1}) == [2]
+    cut_off = [{"pr_id": 3, "event": "labeled", "created_at": stamp("1T10:00:00"), "actor": "maint"}] * CAP
+    later = cut_off + [{"pr_id": 3, "event": "merged", "created_at": stamp("5T10:00:00"), "actor": "maint"},
+                       {"pr_id": 3, "event": "closed", "created_at": "2025-09-01T00:00:00Z", "actor": "maint"},
+                       {"pr_id": 2, "event": "closed", "created_at": stamp("5T10:00:00"), "actor": "dev"}]
+    timeline, whole = whole_timelines(rows["pr_timeline"] + cut_off, later)
+    assert whole == {3} and timeline == rows["pr_timeline"] + later[:CAP + 1]  # 2's timeline was whole already; v5's events past the cutoff stay out
+    assert not Tables({**rows, "pr_timeline": timeline}, whole).capped(3) and Tables({**rows, "pr_timeline": timeline}).capped(3)
     print("self-test passed")
     return 0
 
