@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useState, useSyncExternalStore } from 'react';
+import { keptMap } from './keptMap';
 
 /** One wording of a comment, and whose it is: the user's, or the agent's that wrote it. */
 export type Wording = { by: string; text: string };
@@ -29,7 +30,6 @@ export const AI_DRAFT = 'AI draft';
 /** Whose words are in the box, as it says it. */
 export const whoseWords = (by: string): string => by === YOU ? 'Your words' : by === AI_DRAFT ? by : `${by}’s words`;
 
-const KEY = 'shifting.comment-words';
 /** The comments edited last keep their words on this Mac; older ones are let go. */
 const MAX_COMMENTS = 100;
 
@@ -40,60 +40,22 @@ const words = (value: unknown): value is CommentWords => {
     && typeof at === 'number' && Number.isInteger(at) && at >= 0 && at < versions.length && (base === null || typeof base === 'string');
 };
 
+const kept = keptMap('shifting.comment-words', MAX_COMMENTS, words);
+
 /** Reads what is kept; anything malformed is left out on its own. */
-export function parseWords(stored: string | null): Map<string, CommentWords> {
-  try {
-    const entries: unknown = JSON.parse(stored ?? '[]');
-    return new Map((Array.isArray(entries) ? entries : []).filter((entry): entry is [string, CommentWords] =>
-      Array.isArray(entry) && typeof entry[0] === 'string' && words(entry[1])));
-  }
-  catch { return new Map(); }
-}
+export const parseWords = kept.parse;
 
-let kept: Map<string, CommentWords> | null = null;
-let revision = 0;
-const listeners = new Set<() => void>();
+export const keptWords = (key: string): CommentWords | null => kept.get(key) ?? null;
 
-function all(): Map<string, CommentWords> {
-  if (kept === null) {
-    try { kept = parseWords(window.localStorage.getItem(KEY)); }
-    catch { kept = new Map(); }
-  }
-  return kept;
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
-
-export const keptWords = (key: string): CommentWords | null => all().get(key) ?? null;
-
-export const useKeptWords = (key: string): CommentWords | null => useSyncExternalStore(subscribe, () => keptWords(key), () => null);
+export const useKeptWords = (key: string): CommentWords | null => useSyncExternalStore(kept.subscribe, () => keptWords(key), () => null);
 
 /** Goes up each time any comment's words change. */
-export const useWordsRevision = (): number => useSyncExternalStore(subscribe, () => revision, () => 0);
+export const useWordsRevision = (): number => useSyncExternalStore(kept.subscribe, kept.revision, () => 0);
 
-function store(map: Map<string, CommentWords>): void {
-  revision += 1;
-  try { window.localStorage.setItem(KEY, JSON.stringify([...map])); }
-  catch { /* They still hold while the app is open. */ }
-  for (const listener of [...listeners]) listener();
-}
-
-export function keepWords(key: string, next: CommentWords): void {
-  const map = all();
-  // Written last, kept longest.
-  map.delete(key);
-  map.set(key, next);
-  for (const oldest of [...map.keys()].slice(0, Math.max(0, map.size - MAX_COMMENTS))) map.delete(oldest);
-  store(map);
-}
+export const keepWords = (key: string, next: CommentWords): void => kept.set(key, next);
 
 /** Lets go of words that were sent. */
-export function dropWords(key: string): void {
-  if (all().delete(key)) store(all());
-}
+export const dropWords = (key: string): void => kept.delete(key);
 
 /** The comment's words with one more wording in its box. Typing goes on in the user's newest one instead of adding one a keystroke. */
 export function withWording({ versions, at }: CommentWords, next: Wording, base: string | null): CommentWords {
