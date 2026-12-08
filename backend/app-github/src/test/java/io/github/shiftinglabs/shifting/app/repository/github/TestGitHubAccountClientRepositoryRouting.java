@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.repository.github;
 
+import com.google.common.base.Ticker;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.UserProfile;
 import io.github.shiftinglabs.shifting.core.domain.UserRepo;
@@ -25,13 +26,16 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -54,6 +58,33 @@ class TestGitHubAccountClientRepositoryRouting
         server.expect(requestTo("https://api.github.test/repos/owner/repo")).andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
 
         assertThat(client.fetchViewerCanWrite("pat", RepoRef.of("owner", "repo"))).isEqualTo(expected);
+    }
+
+    @Test
+    void pushAccessIsReadOnceEachHalfHourAndAFailedRefreshKeepsTheLastAnswer()
+    {
+        AtomicLong nanos = new AtomicLong();
+        GitHubAccountClient cached = new GitHubAccountClient(restClient, graphQlClient, new Ticker()
+        {
+            @Override
+            public long read()
+            {
+                return nanos.get();
+            }
+        });
+        RepoRef repo = RepoRef.of("owner", "repo");
+        server.expect(requestTo("https://api.github.test/repos/owner/repo")).andRespond(withSuccess("{\"permissions\":{\"push\":true}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.test/repos/owner/repo")).andRespond(withServerError());
+        server.expect(requestTo("https://api.github.test/repos/owner/repo")).andRespond(withSuccess("{\"permissions\":{\"push\":false}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.test/repos/owner/other")).andRespond(withServerError());
+
+        assertThat(cached.fetchViewerCanWrite("pat", repo)).isTrue();
+        assertThat(cached.fetchViewerCanWrite("pat", repo)).isTrue();
+        nanos.addAndGet(Duration.ofMinutes(31).toNanos());
+        assertThat(cached.fetchViewerCanWrite("pat", repo)).isTrue();
+        assertThat(cached.fetchViewerCanWrite("pat", repo)).isFalse();
+        assertThat(cached.fetchViewerCanWrite("pat", RepoRef.of("owner", "other"))).isFalse();
+        server.verify();
     }
 
     @Test

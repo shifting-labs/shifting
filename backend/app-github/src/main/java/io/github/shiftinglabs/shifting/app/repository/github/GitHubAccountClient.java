@@ -14,10 +14,15 @@
 package io.github.shiftinglabs.shifting.app.repository.github;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.common.base.Ticker;
+import com.google.common.cache.CacheBuilder;
+import com.google.common.cache.CacheLoader;
+import com.google.common.cache.LoadingCache;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
+import com.google.common.util.concurrent.UncheckedExecutionException;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.GraphQlResponse;
 import io.github.shiftinglabs.shifting.core.domain.ContributionCalendar;
 import io.github.shiftinglabs.shifting.core.domain.DoneActivity;
@@ -28,6 +33,7 @@ import io.github.shiftinglabs.shifting.core.domain.UserProfile;
 import io.github.shiftinglabs.shifting.core.domain.UserRepo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatusCode;
@@ -36,6 +42,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
@@ -86,14 +93,26 @@ public class GitHubAccountClient
             fragment pull on PullRequest { number title mergedAt author { login } mergedBy { login } repository { nameWithOwner } }
             """;
 
+    // Push access rarely changes, yet every metadata refresh asked for it: a repository read per open pull request per minute.
+    private static final Duration WRITE_ACCESS_FRESHNESS = Duration.ofMinutes(30);
+
     private final RestClient gitHubRestClient;
     private final RestClient graphqlRestClient;
+    private final LoadingCache<WriteAccessKey, Boolean> writeAccess;
 
+    @Autowired
     public GitHubAccountClient(
             RestClient gitHubRestClient,
             @Qualifier("gitHubGraphQLRestClient") RestClient gitHubGraphQLRestClient) {
+        this(gitHubRestClient, gitHubGraphQLRestClient, Ticker.systemTicker());
+    }
+
+    GitHubAccountClient(RestClient gitHubRestClient, RestClient gitHubGraphQLRestClient, Ticker ticker) {
         this.gitHubRestClient = requireNonNull(gitHubRestClient, "gitHubRestClient is null");
         this.graphqlRestClient = requireNonNull(gitHubGraphQLRestClient, "gitHubGraphQLRestClient is null");
+        // A refresh that fails keeps the last answer, so a network blip no longer greys out Merge.
+        this.writeAccess = CacheBuilder.newBuilder().ticker(ticker).maximumSize(1000).refreshAfterWrite(WRITE_ACCESS_FRESHNESS)
+                .build(CacheLoader.from(key -> fetchRepository(key.pat(), key.repo().owner(), key.repo().repo()).map(UserRepo::viewerCanPush).orElse(false)));
     }
 
     public UserProfile fetchUserProfile(String pat) {
@@ -436,14 +455,16 @@ public class GitHubAccountClient
     }
 
     public boolean fetchViewerCanWrite(String pat, RepoRef repo) {
-        // Swallowing errors keeps the merge button greyed-out on any failure (404, rate-limit, scope), which is the safe default.
+        // Before any answer, a failure (rate limit, scope, network) keeps the merge button greyed out, which is the safe default.
         try {
-            return fetchRepository(pat, repo.owner(), repo.repo()).map(UserRepo::viewerCanPush).orElse(false);
+            return writeAccess.getUnchecked(new WriteAccessKey(pat, repo));
         }
-        catch (Exception e) {
+        catch (UncheckedExecutionException e) {
             return false;
         }
     }
+
+    private record WriteAccessKey(String pat, RepoRef repo) {}
 
     public List<UserRepo> searchRepositories(String pat, String query) {
         return translating(
