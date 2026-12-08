@@ -60,6 +60,7 @@ function mount({ front = DOCS, assistantOn = true, ready = true, summaries = [] 
     onInAppBrowserAsk: listener => { askRequested = listener; return () => { askRequested = () => {}; }; },
     onFindResult: () => () => {},
     getPageSelection: async () => QUOTE,
+    getRecentWebPages: async () => [],
     getModelSettings: async () => settings,
     readInAppPage: async (id, withText) => {
       reads.push([id, withText]);
@@ -186,6 +187,15 @@ async function leavesThePageOut() {
     await until(() => document.querySelector('.ask-note') === null, 'Add page text brings This page back');
   }
   finally { browser.dispose(); }
+  const blank = mount({ front: tab('new', '', 'New page') });
+  try {
+    button('Ask about this page').click();
+    await until(() => column() !== null, 'Ask opens on a New page');
+    const summarize = [...document.querySelectorAll<HTMLButtonElement>('.ask-starter')].find(starter => starter.textContent?.startsWith('Summarize this page'));
+    assert(document.querySelector('.ask-chip') === null && summarize?.disabled === true, 'With no page there is nothing to summarize');
+    assert(document.body.textContent?.includes('Open a web page first') === true, 'It says why');
+  }
+  finally { blank.dispose(); }
   for (const [front, note] of [[SSO, 'Sign-in pages are never read'], [tab('pdf', 'https://docs.example.com/notes.pdf', 'notes.pdf'), 'can’t read the text of a PDF'],
     [{ ...CI, error: 'Unable to load this page' }, 'didn’t load']] as const) {
     const other = mount({ front });

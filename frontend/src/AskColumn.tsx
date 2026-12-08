@@ -247,7 +247,7 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
                   try { window.localStorage.setItem(INTRO_KEY, '1'); }
                   catch { /* it shows again next time */ }
                 }} />}
-                {items.length === 0 && !running && <Starters quote={quote} onAsk={text => void submit(text)} />}
+                {items.length === 0 && !running && <Starters page={front !== null} quote={quote} onAsk={text => void submit(text)} />}
                 <Talk items={items} running={running} steps={chat?.steps ?? []} conversation={conversation} tabs={tabs} onLeave={onLeave}
                   onStartTask={onStartTask} onRetry={retry} onSettings={() => settings('models')} />
                 {error !== null && <p className="ask-error" role="alert">{error}</p>}
@@ -365,11 +365,13 @@ function Intro({ onDone }: { onDone: () => void }) {
   </section>;
 }
 
-function Starters({ quote, onAsk }: { quote: string | null; onAsk: (text: string) => void }) {
+function Starters({ page, quote, onAsk }: { page: boolean; quote: string | null; onAsk: (text: string) => void }) {
   return <>
-    <div className="ask-hello"><h2>What do you want to know?</h2><p className="ask-muted">Ask about this page, or type @ to add other open pages.</p></div>
+    <div className="ask-hello"><h2>What do you want to know?</h2>
+      <p className="ask-muted">{page ? 'Ask about this page, or type @ to add other open pages.' : 'Type @ to add open pages to your question.'}</p></div>
     <div className="ask-starters" role="group" aria-label="Starter questions">
-      <button type="button" className="ask-starter" onClick={() => onAsk('Summarize this page')}><FileText size={16} aria-hidden="true" />Summarize this page</button>
+      <button type="button" className="ask-starter" disabled={!page} onClick={() => onAsk('Summarize this page')}><FileText size={16} aria-hidden="true" />
+        <span className="ask-two"><span>Summarize this page</span>{!page && <span className="ask-sub">Open a web page first</span>}</span></button>
       <button type="button" className="ask-starter" disabled={quote === null} onClick={() => onAsk('Explain the selected text')}>
         <Quote size={16} aria-hidden="true" /><span className="ask-two"><span>Explain the selected text</span>
           {quote === null && <span className="ask-sub">Select text on the page first</span>}</span></button>
