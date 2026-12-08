@@ -33,12 +33,16 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushFailed;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Pushed;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Received;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Revoke;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Taken;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Wake;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerHello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerMember;
@@ -76,6 +80,7 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PROTOCOL;
 import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
 import static java.util.Objects.requireNonNull;
+import static java.util.concurrent.CompletableFuture.completedFuture;
 
 /**
  * Each device's one connection. A new connection gets a challenge and has a few seconds to answer with one signed hello, or,
@@ -102,6 +107,7 @@ public class ServerSocket
     private final Devices devices;
     private final Presences presences;
     private final Mailboxes mailboxes;
+    private final Pushes pushes;
     private final Clock clock;
     private final UUID run = UUID.randomUUID();
     private final long startedAt;
@@ -129,12 +135,13 @@ public class ServerSocket
     /** The roster the admin's Macs have, so they hear only changes. */
     private Roster roster;
 
-    public ServerSocket(RemoteServerProperties properties, Devices devices, Presences presences, Mailboxes mailboxes, Clock clock)
+    public ServerSocket(RemoteServerProperties properties, Devices devices, Presences presences, Mailboxes mailboxes, Pushes pushes, Clock clock)
     {
         this.properties = requireNonNull(properties, "properties is null");
         this.devices = requireNonNull(devices, "devices is null");
         this.presences = requireNonNull(presences, "presences is null");
         this.mailboxes = requireNonNull(mailboxes, "mailboxes is null");
+        this.pushes = requireNonNull(pushes, "pushes is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.startedAt = clock.millis();
     }
@@ -435,6 +442,7 @@ public class ServerSocket
             case Leave ignored when sender.role() == Role.MAC -> leave(connection, sender);
             case Asleep ignored when sender.role() == Role.MAC -> asleep(connection, sender);
             case Key key -> key(sender, key);
+            case PushToken token when sender.role() == Role.PHONE -> devices.savePushToken(sender.id(), token);
             case Envelope envelope -> envelope(connection, sender, envelope);
             case Received received -> received(sender, received);
             default -> throw new Refused(CloseCode.BAD_FRAME);
@@ -542,6 +550,10 @@ public class ServerSocket
         if (!devices.peers(sender.id()).contains(envelope.to())) {
             return;
         }
+        if (envelope.wake() == Wake.ALERT) {
+            push(connection, envelope);
+            return;
+        }
         synchronized (mailLock(envelope.to())) {
             Delivery known = deliveries.get(envelope.id());
             if (known != null) {
@@ -562,6 +574,16 @@ public class ServerSocket
             }
         }
         send(connection, new Taken(envelope.id()));
+    }
+
+    /** An alert isn't kept: Apple's push is its delivery, and its sender falls back to iCloud when there's none. */
+    private void push(Connection sender, Envelope envelope)
+    {
+        devices.pushToken(envelope.to())
+                .map(token -> pushes.alert(token, envelope))
+                .orElse(completedFuture(false))
+                .exceptionally(failed -> false)
+                .thenAccept(pushed -> send(sender, pushed ? new Pushed(envelope.id()) : new PushFailed(envelope.id())));
     }
 
     private void received(Admitted recipient, Received received)

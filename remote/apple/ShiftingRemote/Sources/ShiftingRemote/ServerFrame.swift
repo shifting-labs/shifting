@@ -60,6 +60,12 @@ public enum ServerFrame: Equatable, Sendable {
   case asleep
   /// Server to device, whenever one of its peers connects, goes to sleep or goes away.
   case presence(Presence)
+  /// Phone to server, after welcome and whenever iOS gives the phone a new one: how Apple reaches this phone's app.
+  case pushToken(PushToken)
+  /// Server to sender: Apple took the push for an alert envelope.
+  case pushed(id: UUID)
+  /// Server to sender: an alert envelope couldn't be pushed, so the sender uses iCloud.
+  case pushFailed(id: UUID)
   /// A type from a newer server, skipped.
   case unknown(String)
 
@@ -127,9 +133,28 @@ public enum ServerFrame: Equatable, Sendable {
     case approve, decline, remove
   }
 
-  /// Whether the server should wake a closed phone for an envelope it can't deliver.
+  /// How Apple reaches a phone's app; the server keeps it a week, and again each time the phone sends it.
+  public struct PushToken: Codable, Equatable, Sendable {
+    /// A development build reaches Apple's development push service; an App Store build, the production one.
+    public enum Environment: String, Codable, Sendable {
+      case development, production
+    }
+
+    public let token: Data
+    /// The app's bundle ID, which Apple calls the push topic.
+    public let topic: String
+    public let environment: Environment
+
+    public init(token: Data, topic: String, environment: Environment) {
+      self.token = token
+      self.topic = topic
+      self.environment = environment
+    }
+  }
+
+  /// An alert is pushed to the phone through Apple, open or closed, and not kept for later; anything else waits for its device.
   public enum Wake: String, Codable, Sendable {
-    case none, silent, alert
+    case none, alert
   }
 
   /// Why the server closed a connection; after any but `badFrame`, a device doesn't reconnect by itself.
@@ -178,6 +203,9 @@ extension ServerFrame: Codable {
     case "full": self = try .full(id: values.decode(UUID.self, forKey: .id))
     case "asleep": self = .asleep
     case "presence": self = try .presence(Presence(from: decoder))
+    case "pushToken": self = try .pushToken(PushToken(from: decoder))
+    case "pushed": self = try .pushed(id: values.decode(UUID.self, forKey: .id))
+    case "pushFailed": self = try .pushFailed(id: values.decode(UUID.self, forKey: .id))
     default: self = .unknown(type)
     }
   }
@@ -246,6 +274,11 @@ extension ServerFrame: Codable {
     case let .presence(presence):
       try values.encode("presence", forKey: .type)
       try presence.encode(to: encoder)
+    case let .pushToken(token):
+      try values.encode("pushToken", forKey: .type)
+      try token.encode(to: encoder)
+    case let .pushed(id): try Self.encode("pushed", id: id, into: &values)
+    case let .pushFailed(id): try Self.encode("pushFailed", id: id, into: &values)
     case let .unknown(type): try values.encode(type, forKey: .type)
     }
   }

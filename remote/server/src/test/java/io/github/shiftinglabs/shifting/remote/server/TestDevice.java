@@ -181,6 +181,12 @@ final class TestDevice
         return new Envelope(id, this.id, to.id, System.currentTimeMillis() + 60_000, ServerFrame.Wake.NONE, Optional.empty(), sealed);
     }
 
+    /** One the server pushes to the phone through Apple rather than keeping it. */
+    Envelope alert(UUID id, TestDevice to, byte[] sealed)
+    {
+        return new Envelope(id, this.id, to.id, System.currentTimeMillis() + 60_000, ServerFrame.Wake.ALERT, Optional.empty(), sealed);
+    }
+
     /** One that a newer one with the same key replaces while it waits. */
     Envelope envelope(UUID id, TestDevice to, byte[] sealed, String collapse)
     {

@@ -1,0 +1,6 @@
+{
+  "environment" : "development",
+  "token" : "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+  "topic" : "io.github.shifting-labs.shifting.iphone",
+  "type" : "pushToken"
+}

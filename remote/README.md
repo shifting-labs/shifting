@@ -80,7 +80,7 @@ it moves before it moves anything, and turning it off deletes what moved.
 | What you turn on | Where tasks run | What leaves your Mac | Who can read it |
 | --- | --- | --- | --- |
 | Nothing | your Mac | calls to GitHub and your model providers, and your private iCloud | you, and those services |
-| Messages through a server | your Mac | sealed messages, with device IDs, times and sizes, and which ones are status; when the Mac goes to sleep; your email and the Mac's name | the server can't read messages; it sees who talks to whom, and keeps a message in memory for up to a day until its device takes it |
+| Messages through a server | your Mac | sealed messages, with device IDs, times and sizes, and which ones are status or notifications; when the Mac goes to sleep; your email and the Mac's name; your iPhone's push token | the server can't read messages; it sees who talks to whom, keeps a message in memory for up to a day until its device takes it, and keeps the push token a week after your iPhone last connects |
 | Tasks on a server | the server, for the repositories you pick | those repositories' code; the tasks' prompts, steps and results; agent sign-ins; a GitHub token | whoever runs the server |
 | Shifting Client | the server, for everything | everything the app works on; the computer keeps only the client's keys and settings | whoever runs the server |
 

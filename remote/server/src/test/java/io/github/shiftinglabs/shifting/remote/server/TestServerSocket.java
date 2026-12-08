@@ -26,6 +26,9 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushFailed;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Pushed;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Received;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Revoke;
@@ -36,6 +39,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
 import io.github.shiftinglabs.shifting.remote.server.repository.JoinRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MacRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MemberRepository;
+import io.github.shiftinglabs.shifting.remote.server.repository.PushTokenRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SealingKeyRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SetupCodeRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -68,6 +72,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
@@ -75,6 +82,7 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -91,6 +99,7 @@ class TestServerSocket
     private static final String JANE = "jane@example.com";
     private static final String SAM = "sam@example.com";
     private static final Path DATA = temporaryFolder();
+    private static final PushToken TOKEN = new PushToken(new byte[] {1, 2, 3}, "io.github.shifting-labs.shifting.iphone", PushToken.Environment.DEVELOPMENT);
 
     @LocalServerPort
     private int port;
@@ -110,6 +119,10 @@ class TestServerSocket
     private MemberRepository members;
     @Autowired
     private SealingKeyRepository sealingKeys;
+    @Autowired
+    private PushTokenRepository pushTokens;
+    @Autowired
+    private TestPushes pushes;
     @Autowired
     private JdbcTemplate jdbc;
 
@@ -155,14 +168,36 @@ class TestServerSocket
         }
     }
 
+    /** Apple, as far as these tests need it: takes or refuses each push, and remembers which envelopes it was asked to push. */
+    static final class TestPushes
+            implements Pushes
+    {
+        private final AtomicBoolean takes = new AtomicBoolean();
+        private final List<UUID> asked = new CopyOnWriteArrayList<>();
+
+        @Override
+        public CompletableFuture<Boolean> alert(PushToken to, Envelope envelope)
+        {
+            asked.add(envelope.id());
+            return completedFuture(takes.get());
+        }
+    }
+
     @TestConfiguration
-    static class Clocks
+    static class StandIns
     {
         @Bean
         @Primary
         TestClock testClock()
         {
             return new TestClock();
+        }
+
+        @Bean
+        @Primary
+        TestPushes testPushes()
+        {
+            return new TestPushes();
         }
     }
 
@@ -174,12 +209,15 @@ class TestServerSocket
         joins.deleteAllInBatch();
         members.deleteAllInBatch();
         sealingKeys.deleteAllInBatch();
+        pushTokens.deleteAllInBatch();
     }
 
     @AfterEach
     void now()
     {
         clock.ahead.set(0);
+        pushes.takes.set(false);
+        pushes.asked.clear();
     }
 
     @Test
@@ -333,6 +371,79 @@ class TestServerSocket
         UUID refused = UUID.randomUUID();
         mac.send(mac.envelope(refused, phone, new byte[] {1}));
         assertThat(mac.nextBesidesRoster()).isEqualTo(new Full(refused));
+    }
+
+    @Test
+    void aPhonesPushTokenLastsAWeekFromItsLastWordAndGoesWithThePhone()
+            throws Exception
+    {
+        long now = System.currentTimeMillis();
+        TestDevice mac = admin();
+        TestDevice phone = new TestDevice();
+        mac.send(mac.member(phone, now));
+        await(() -> devices.admitted(phone.id).isPresent());
+        phone.connect(port).greet(HOST);
+        phone.send(TOKEN);
+        await(() -> devices.pushToken(phone.id).isPresent());
+        PushToken kept = devices.pushToken(phone.id).orElseThrow();
+        assertThat(kept.token()).isEqualTo(TOKEN.token());
+        assertThat(kept.topic()).isEqualTo(TOKEN.topic());
+        assertThat(kept.environment()).isEqualTo(PushToken.Environment.DEVELOPMENT);
+
+        // Said again six days on, it lasts a week from then; then, unrenewed, it's gone and tidied away.
+        clock.advance(Duration.ofDays(6));
+        devices.savePushToken(phone.id, TOKEN);
+        clock.advance(Duration.ofDays(6));
+        assertThat(devices.pushToken(phone.id)).isPresent();
+        clock.advance(Duration.ofDays(2));
+        assertThat(devices.pushToken(phone.id)).isEmpty();
+        devices.tidy();
+        assertThat(pushTokens.count()).isZero();
+
+        // A removed phone's token goes with it, and a Mac has none to give.
+        devices.savePushToken(phone.id, TOKEN);
+        assertThat(devices.remove(phone.id)).isTrue();
+        assertThat(pushTokens.count()).isZero();
+        mac.send(TOKEN);
+        assertThat(mac.closeCode()).isEqualTo(4400);
+    }
+
+    @Test
+    void anAlertIsPushedThroughAppleAndNeverKept()
+            throws Exception
+    {
+        long now = System.currentTimeMillis();
+        TestDevice mac = admin();
+        TestDevice phone = new TestDevice();
+        mac.send(mac.member(phone, now));
+        await(() -> devices.admitted(phone.id).isPresent());
+
+        // A phone with no token can't be pushed, so its Mac uses iCloud.
+        UUID untokened = UUID.randomUUID();
+        mac.send(mac.alert(untokened, phone, new byte[] {1}));
+        assertThat(mac.nextBesidesRoster()).isEqualTo(new PushFailed(untokened));
+        assertThat(pushes.asked).isEmpty();
+
+        // With its token, Apple's answer decides, whether or not the phone is connected; the alert never reaches it here.
+        phone.connect(port).greet(HOST);
+        phone.send(TOKEN);
+        await(() -> devices.pushToken(phone.id).isPresent());
+        UUID refused = UUID.randomUUID();
+        mac.send(mac.alert(refused, phone, new byte[] {1}));
+        assertThat(mac.nextBesidesRoster()).isEqualTo(new PushFailed(refused));
+        pushes.takes.set(true);
+        UUID pushed = UUID.randomUUID();
+        mac.send(mac.alert(pushed, phone, new byte[] {1}));
+        assertThat(mac.nextBesidesRoster()).isEqualTo(new Pushed(pushed));
+        assertThat(pushes.asked).containsExactly(refused, pushed);
+        assertThat(phone.poll(300)).isNull();
+
+        // Nor does one wait for it later.
+        phone.close();
+        TestDevice back = phone.twin().connect(port);
+        back.greet(HOST);
+        back.caughtUp();
+        assertThat(back.poll(300)).isNull();
     }
 
     @Test

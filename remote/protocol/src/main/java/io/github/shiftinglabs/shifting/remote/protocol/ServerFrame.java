@@ -56,7 +56,10 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ServerFrame.CaughtUp.class, name = "caughtUp"),
         @JsonSubTypes.Type(value = ServerFrame.Full.class, name = "full"),
         @JsonSubTypes.Type(value = ServerFrame.Asleep.class, name = "asleep"),
-        @JsonSubTypes.Type(value = ServerFrame.Presence.class, name = "presence")})
+        @JsonSubTypes.Type(value = ServerFrame.Presence.class, name = "presence"),
+        @JsonSubTypes.Type(value = ServerFrame.PushToken.class, name = "pushToken"),
+        @JsonSubTypes.Type(value = ServerFrame.Pushed.class, name = "pushed"),
+        @JsonSubTypes.Type(value = ServerFrame.PushFailed.class, name = "pushFailed")})
 public sealed interface ServerFrame
 {
     int PROTOCOL = 1;
@@ -67,6 +70,8 @@ public sealed interface ServerFrame
     Pattern MAC_NAME = Pattern.compile("[^\\p{Cc}]{1,64}");
     Pattern FEATURE = Pattern.compile("[a-z0-9-]{1,40}");
     Pattern COLLAPSE = Pattern.compile("[A-Za-z0-9:._-]{1,64}");
+    Pattern PUSH_TOPIC = Pattern.compile("[A-Za-z0-9.-]{1,155}");
+    int MAX_PUSH_TOKEN_BYTES = 100;
 
     /** Server to device, first: sign this 32-byte nonce in a hello within 5 seconds. */
     record Challenge(byte[] nonce)
@@ -341,11 +346,52 @@ public sealed interface ServerFrame
         }
     }
 
-    /** Whether the server should wake a closed phone for an envelope it can't deliver. */
+    /**
+     * Phone to server, after welcome and whenever iOS gives the phone a new one: how Apple reaches this phone's app. Kept a week, and
+     * again each time the phone sends it.
+     */
+    record PushToken(byte[] token, String topic, Environment environment)
+            implements ServerFrame
+    {
+        public PushToken
+        {
+            checkArgument(token != null && token.length > 0 && token.length <= MAX_PUSH_TOKEN_BYTES, "Invalid push token");
+            checkArgument(topic != null && PUSH_TOPIC.matcher(topic).matches(), "Invalid push topic");
+            requireNonNull(environment, "environment is null");
+        }
+
+        /** A development build reaches Apple's development push service; an App Store build, the production one. */
+        public enum Environment
+        {
+            @JsonProperty("development") DEVELOPMENT,
+            @JsonProperty("production") PRODUCTION
+        }
+    }
+
+    /** Server to sender: Apple took the push for an alert envelope. */
+    record Pushed(UUID id)
+            implements ServerFrame
+    {
+        public Pushed
+        {
+            requireNonNull(id, "id is null");
+        }
+    }
+
+    /** Server to sender: an alert envelope couldn't be pushed, so the sender uses iCloud. */
+    record PushFailed(UUID id)
+            implements ServerFrame
+    {
+        public PushFailed
+        {
+            requireNonNull(id, "id is null");
+        }
+    }
+
+    /** An alert is pushed to the phone through Apple, open or closed, and not kept for later; anything else waits for its device. */
     enum Wake
     {
         @JsonProperty("none") NONE,
-        @JsonProperty("silent") SILENT,
         @JsonProperty("alert") ALERT
     }
 

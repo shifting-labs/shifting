@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.remote.server;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerMember;
@@ -22,11 +23,13 @@ import io.github.shiftinglabs.shifting.remote.protocol.SignedPayload;
 import io.github.shiftinglabs.shifting.remote.server.entity.JoinRequestEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.MacEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.MemberEntity;
+import io.github.shiftinglabs.shifting.remote.server.entity.PushTokenEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.SealingKeyEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.SetupCodeEntity;
 import io.github.shiftinglabs.shifting.remote.server.repository.JoinRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MacRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MemberRepository;
+import io.github.shiftinglabs.shifting.remote.server.repository.PushTokenRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SealingKeyRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SetupCodeRepository;
 import org.springframework.stereotype.Service;
@@ -66,6 +69,8 @@ public class Devices
     static final long ANSWERS_KEPT = 7 * 24 * 3_600_000L;
     static final int MOST_WAITING = 20;
     static final int ASKS_PER_ADDRESS_HOUR = 5;
+    /** A phone's push token lasts this long after it last sent it, so a phone that's gone stops getting pushes. */
+    static final long PUSH_TOKEN_KEPT = 7 * 24 * 3_600_000L;
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     private final MacRepository macs;
@@ -73,18 +78,20 @@ public class Devices
     private final JoinRequestRepository joins;
     private final MemberRepository members;
     private final SealingKeyRepository sealingKeys;
+    private final PushTokenRepository pushTokens;
     private final RemoteServerProperties properties;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
     public Devices(MacRepository macs, SetupCodeRepository setupCodes, JoinRequestRepository joins, MemberRepository members, SealingKeyRepository sealingKeys,
-            RemoteServerProperties properties, Clock clock)
+            PushTokenRepository pushTokens, RemoteServerProperties properties, Clock clock)
     {
         this.macs = requireNonNull(macs, "macs is null");
         this.setupCodes = requireNonNull(setupCodes, "setupCodes is null");
         this.joins = requireNonNull(joins, "joins is null");
         this.members = requireNonNull(members, "members is null");
         this.sealingKeys = requireNonNull(sealingKeys, "sealingKeys is null");
+        this.pushTokens = requireNonNull(pushTokens, "pushTokens is null");
         this.properties = requireNonNull(properties, "properties is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -240,11 +247,12 @@ public class Devices
                         .collect(toImmutableList()));
     }
 
-    /** Forgets requests a week past their expiry. */
+    /** Forgets requests a week past their expiry, and push tokens no phone renewed. */
     @Transactional
     public void tidy()
     {
         joins.deleteExpiredBefore(clock.millis() - ANSWERS_KEPT);
+        pushTokens.deleteExpired(clock.millis());
     }
 
     /** An approved or admin's Mac first, else a phone with a current note from any Mac. */
@@ -289,6 +297,21 @@ public class Devices
     public void saveSealingKey(SealingKey note, SignedPayload signed)
     {
         sealingKeys.save(new SealingKeyEntity(note.deviceId(), signed.payload(), signed.signature(), note.expiresAt()));
+    }
+
+    /** A phone's newest push token, kept {@link #PUSH_TOKEN_KEPT} from now. */
+    @Transactional
+    public void savePushToken(UUID phoneId, PushToken token)
+    {
+        pushTokens.save(new PushTokenEntity(phoneId, token, clock.millis() + PUSH_TOKEN_KEPT));
+    }
+
+    /** How Apple reaches this phone's app, while its token lasts. */
+    @Transactional(readOnly = true)
+    public Optional<PushToken> pushToken(UUID phoneId)
+    {
+        long now = clock.millis();
+        return pushTokens.findById(phoneId.toString()).filter(token -> token.getExpiresAt() > now).map(PushTokenEntity::pushToken);
     }
 
     /** The current sealing-key notes of these devices, as they were signed. */
@@ -349,6 +372,7 @@ public class Devices
         if (sealing) {
             sealingKeys.deleteById(deviceId.toString());
         }
+        pushTokens.deleteById(deviceId.toString());
         return mac || notes > 0 || sealing;
     }
 
