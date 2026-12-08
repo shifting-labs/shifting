@@ -18,7 +18,7 @@ import { ArrowLeft, Check, Copy, Ellipsis, ExternalLink, Eye, GitCommitHorizonta
 import Toast from '../Toast';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
-import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { TaskDiscussionDto } from '../agents/discussions/contracts';
 import { PullSplitMarks } from '../agents/LinkedWorkspaceWork';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
@@ -65,6 +65,15 @@ import { mentionCandidates, useMentions, type MentionCandidate } from './useMent
 import { usePrCommentCommand } from './usePrCommentCommand';
 
 type Activity = PullRequestDetailDto['recentActivity'][number];
+
+/**
+ * Home's cards: Reply and Ask privately on a thread open its desk, which posts and resolves with Undo and shows at the thread's end; a
+ * comment carries Home's own ask.
+ */
+export const HomeCardActions = createContext<{
+  desk?: (thread: Activity) => { onOpen: (how: 'reply' | 'ask') => void; slot: ReactNode };
+  ask?: (comment: Activity) => ReactNode;
+} | null>(null);
 const STATE_BADGES = { Open: 'open', Draft: 'draft', Merged: 'merged', Closed: 'closed' } as const;
 // A long branch name clips at its start, set in pulls.css, so its distinctive end stays in view.
 const BRANCH_BADGE = 'block h-7 min-w-0 shrink truncate rounded-md bg-muted px-2 py-0 font-mono text-xs leading-[26px] font-normal';
@@ -473,7 +482,7 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
   );
 }
 
-function TimelineItem({ activities, viewerLogin, privateThreads, pr, headRef, workspaceId, onDetailUpdate, onQuote }: {
+export function TimelineItem({ activities, viewerLogin, privateThreads, pr, headRef, workspaceId, onDetailUpdate, onQuote }: {
   activities: Activity[];
   viewerLogin?: string;
   privateThreads?: PrivateThreads;
@@ -481,7 +490,7 @@ function TimelineItem({ activities, viewerLogin, privateThreads, pr, headRef, wo
   headRef: string | null;
   workspaceId?: string;
   onDetailUpdate: PullDetailUpdater;
-  onQuote: (body: string) => void;
+  onQuote?: (body: string) => void;
 }) {
   const activity = activities[0];
   if (activity.eventType === 'reviewed' && activities.some(item => item.eventType === 'review_thread')) {
@@ -586,8 +595,9 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
   privateThreads?: PrivateThreads;
   pr: PullRequestDto;
   onDetailUpdate: PullDetailUpdater;
-  onQuote: (body: string) => void;
+  onQuote?: (body: string) => void;
 }) {
+  const home = useContext(HomeCardActions);
   const actor = displayActor(activity.actor || 'github');
   const body = activity.body?.trim() ? activity.body : null;
   const [editDraft, setEditDraft] = useState<string | null>(null);
@@ -632,8 +642,9 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
         menu={<>{reaction && <ReactionPicker action={reaction} />}
           {privateThreads !== undefined && threadKey !== null && <PrivateThreadControls threads={privateThreads} threadKey={threadKey}
             own={isViewerComment(activity.actor, viewerLogin)} comment={{ author: actor, body, url: activity.payload.htmlUrl ?? pr.htmlUrl, location: null }} />}
+          {home?.ask?.(activity)}
           <CardActionsMenu actions={{ link: activity.payload.htmlUrl ?? pr.htmlUrl, markdown: body,
-            onQuote: () => onQuote(body), onEdit: canEdit ? () => setEditDraft(body) : undefined }} />
+            onQuote: onQuote && (() => onQuote(body)), onEdit: canEdit ? () => setEditDraft(body) : undefined }} />
         </>}
         reactions={<Reactions reactions={reaction?.reactions ?? activity.payload.reactions} reaction={reaction} />}>
         {editDraft !== null && commentId !== null
@@ -653,7 +664,7 @@ function ReviewGroup({ activities, viewerLogin, privateThreads, pr, workspaceId,
   pr: PullRequestDto;
   workspaceId?: string;
   onDetailUpdate: PullDetailUpdater;
-  onQuote: (body: string) => void;
+  onQuote?: (body: string) => void;
 }) {
   const review = activities[0];
   const actor = displayActor(review.actor || 'github');
@@ -712,6 +723,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   pendingReview?: React.ContextType<typeof PendingReviewComments>;
 }) {
   const bridge = usePullRequestBridge();
+  const desk = useContext(HomeCardActions)?.desk?.(activity);
   const { payload } = activity;
   const hostPending = useContext(PendingReviewComments);
   const pending = pendingReview ?? hostPending;
@@ -832,7 +844,13 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
     discard();
   };
   const discard = () => { setReplying(false); setBody(''); setPreview(false); setError(''); setDrafted(false); };
-  const controls = drafting ? (
+  const controls = desk !== undefined ? <>
+    <footer className="lrc__foot">
+      <button className="lrc__action" type="button" disabled={!rootCommentId} onClick={() => desk.onOpen('reply')}>Reply</button>
+      <button className="lrc__action" type="button" disabled={!rootCommentId} onClick={() => desk.onOpen('ask')}>Ask privately</button>
+    </footer>
+    {desk.slot}
+  </> : drafting ? (
     <footer className="lrc__foot pr-thread-draft" role="status">
       <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={14} aria-hidden="true" /></span> Agent is drafting a reply from your private thread…
     </footer>
@@ -883,7 +901,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
       code={commentedLines.length > 0 && <CodeExcerpt path={payload.path} lines={commentedLines} />} controls={controls}>
       {payload.comments.map(comment => <ThreadComment comment={comment} fallbackUrl={payload.htmlUrl ?? pr.htmlUrl} suggestion={suggestion}
         location={commentLocation} indexLabel={indexLabel}
-        viewerLogin={viewerLogin} pr={pr} onDetailUpdate={onDetailUpdate} onQuote={quoteReply} edit={edit} onEditChange={setEdit}
+        viewerLogin={viewerLogin} pr={pr} onDetailUpdate={onDetailUpdate} onQuote={desk === undefined ? quoteReply : undefined} edit={edit} onEditChange={setEdit}
         privateThreads={privateThreads}
         onDraftReply={rootCommentId === undefined || rootCommentId === null ? undefined
           : thread => { void draftWithAgent(thread, displayActor(comment.actor ?? '')); }}
@@ -909,7 +927,7 @@ function ThreadComment({ comment, fallbackUrl, suggestion, viewerLogin, pr, onDe
   viewerLogin?: string;
   pr: PullRequestDto;
   onDetailUpdate: PullDetailUpdater;
-  onQuote: (body: string) => void;
+  onQuote?: (body: string) => void;
   edit: { commentId: number; draft: string } | null;
   onEditChange: (edit: { commentId: number; draft: string } | null) => void;
 }) {
@@ -947,7 +965,7 @@ function ThreadComment({ comment, fallbackUrl, suggestion, viewerLogin, pr, onDe
         {comment.body && <CardActionsMenu actions={{
           link: comment.htmlUrl ?? fallbackUrl,
           markdown: comment.body,
-          onQuote: () => onQuote(comment.body ?? ''),
+          onQuote: onQuote && (() => onQuote(comment.body ?? '')),
           onEdit: canEdit && commentId !== null ? () => onEditChange({ commentId, draft: comment.body ?? '' }) : undefined,
         }} />}</>}
       reactions={<Reactions reactions={reaction?.reactions ?? comment.reactions} reaction={reaction} />}>
@@ -1152,7 +1170,7 @@ function eventText(activity: Activity, activities: Activity[], headRef: string |
 type CardActions = {
   link: string;
   markdown: string;
-  onQuote: () => void;
+  onQuote?: () => void;
   editLabel?: string;
   onEdit?: () => void;
 };
@@ -1202,7 +1220,8 @@ function CardActionsMenu({ actions }: { actions: CardActions }) {
         }}><Pencil size={16} strokeWidth={1.4} aria-hidden="true" />{actions.editLabel ?? 'Edit'}</button>}
         <button type="button" role="menuitem" onClick={() => { void copy(actions.link); }}><Link size={16} strokeWidth={1.4} aria-hidden="true" />Copy link</button>
         <button type="button" role="menuitem" onClick={() => { void copy(actions.markdown); }}><Copy size={16} strokeWidth={1.5} aria-hidden="true" />Copy Markdown</button>
-        <button type="button" role="menuitem" onClick={() => { actions.onQuote(); setOpen(false); }}><Quote size={16} strokeWidth={1.4} aria-hidden="true" />Quote reply</button>
+        {actions.onQuote && <button type="button" role="menuitem" onClick={() => { actions.onQuote?.(); setOpen(false); }}>
+          <Quote size={16} strokeWidth={1.4} aria-hidden="true" />Quote reply</button>}
       </div>
     </div>
   );

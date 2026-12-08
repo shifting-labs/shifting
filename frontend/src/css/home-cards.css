@@ -698,23 +698,14 @@
 /* Opened in a card, a comment's code shows whole; the card grows instead of the box scrolling. */
 .home-fold .comment-excerpt { max-height: none; }
 
-/* Comments, newest first: who and when, where in the code, the code, then the words; replies fold under them. */
+/* Comments, newest first, in the pull request page's own cards, with a line between one review or comment and the next. */
 .home-comments { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
-.home-comment { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
-.home-comment + .home-comment { padding-top: 16px; border-top: 1px solid var(--border); }
-.home-comment .pr-card__header .ask-line { margin-left: auto; }
-/* A plain line in a card: no band, nothing bold, and it wraps before anything runs past the edge. */
-:root .home-comment .pr-card__header { min-height: 24px; flex-wrap: wrap; gap: 4px 8px; padding: 0; border: 0; border-radius: 0; background: none; }
-:root .home-comment .pr-card__header strong { color: var(--foreground); font-weight: inherit; }
-.home-comment .pr-card__header time { white-space: nowrap; }
-.home-comment__where { min-width: 0; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
-.home-comment__where > span { font-family: var(--font-sans); }
-/* Without the pull request page's padding round its words, the card's own gaps set the spacing. */
-.home-comment .home-comment__body { min-width: 0; padding: 0; font-weight: 400; overflow-wrap: anywhere; }
-.home-comment__tag { display: inline-flex; height: 20px; align-items: center; padding: 0 8px; border: 1px solid var(--border); border-radius: 9999px; color: var(--muted-foreground);
-  font-size: 12px; line-height: 16px; }
-.home-comment__replies { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
-.home-comment__reply { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.home-comments__group + .home-comments__group { padding-top: 16px; border-top: 1px solid var(--border); }
+/* No timeline runs down a card, so its cards and a review's mark start at the edge instead of beside one. */
+.home-comments :is(.lrc, .pr-review-group__marker) { margin-left: 0; }
+/* Nor a line to cover: a review's mark and picture sit on the card's own colour. */
+:root .home-comments .pr-review-group__marker { background: none; box-shadow: none; }
+.home-comments .pr-review-group__summary > .user-avatar-trigger { background: none; }
 
 /* The changed files, a line each: the path wraps rather than scroll sideways. */
 .home-files { display: flex; min-width: 0; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -768,6 +759,7 @@
 .home-desk { display: flex; min-width: 0; flex-direction: column; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg);
   background: var(--background); container: home-desk / inline-size; }
 .home-desk:empty { display: none; }
+.lrc > .home-desk { margin: 0 12px 12px; }
 .comment-row:has(> .home-desk) { flex-wrap: wrap; }
 .comment-row > .home-desk { flex: 1 0 100%; margin: 8px 0 4px; }
 .home-desk .comment-desk { flex: none; }
@@ -783,7 +775,6 @@
   .home-desk .comment-desk__talk { padding: 12px 0 0; border-top: 1px solid var(--border); border-left: 0; }
 }
 .home-desk .comment-desk:not(.is-inline) .comment-desk__talk { padding: 12px 0 0; border-top: 1px solid var(--border); border-left: 0; }
-.home-comment .pr-card__header .home-comment__actions { display: inline-flex; gap: 2px; margin-left: auto; }
 
 /* Why the card came back: a tinted tile, the reason, and what can be done next. */
 .home-fail { display: flex; min-width: 0; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); }

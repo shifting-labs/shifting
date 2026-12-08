@@ -3016,7 +3016,7 @@ const STORED_ROWS = { listWorkspaces: async () => [], findStoredPullRequest: asy
   getWorkspace: async () => ({ hostingServer: { provider: 'GITHUB' } }) };
 
 /** What a thread an open desk answers says, in order: its first comment, then its replies. */
-const threadPosts = (desk: Element | null) => [...desk?.closest('.home-comment')?.querySelectorAll(':scope > .home-comment__body, .home-comment__reply .home-comment__body') ?? []]
+const threadPosts = (desk: Element | null) => [...desk?.closest('.lrc')?.querySelectorAll('.lrc-message__body') ?? []]
   .map(post => post.textContent);
 
 /** What can take the keyboard where the cards are. */
@@ -3448,9 +3448,10 @@ async function offersWordsWithoutChangingTheBox(): Promise<void> {
 
 /**
  * Home with a reply to sam's thread on someone else's pull request, where the user also has a task open, or on the user's own. `host` is
- * what the hosting service has: the stored copy takes it when the pull request is refreshed.
+ * what the hosting service has: the stored copy takes it when the pull request is refreshed. With `rounds`, sam's review started the
+ * thread and riley commented on the pull request since.
  */
-function threadOnHome(number: number, { drafted = true, own = false } = {}) {
+function threadOnHome(number: number, { drafted = true, own = false, rounds = false } = {}) {
   const pull = target('PULL', { repo: 'owner/repository', number });
   const reply: WaitingDto = { ...QUEUE_MENTION, item: { ...QUEUE_MENTION.item, ref: `pr:owner/repository#${number}`, title: 'Answers one thread', target: pull } };
   const at = '2026-10-15T07:00:00Z';
@@ -3458,7 +3459,14 @@ function threadOnHome(number: number, { drafted = true, own = false } = {}) {
   const base = window.bridge;
   const calls = { sent: [] as unknown[][], resolved: [] as unknown[][], refreshed: [] as unknown[][], prepared: 0, asked: [] as unknown[][], developer: [] as unknown[][],
     offered: [] as CommentTalkQuery[], forbidden: [] as string[] };
-  let stored = { thread: commentedThread(number * 10, asked, at), head: 'head-1' };
+  const round = number * 10 + 5;
+  const opened = commentedThread(number * 10, asked, at);
+  const started = { ...opened, payload: { ...opened.payload, comments: opened.payload.comments.map((comment, index) => index === 0 ? { ...comment, reviewId: round } : comment) } };
+  const posts: StoredThread[] = rounds ? [
+    { actor: 'sam', eventType: 'reviewed', timestamp: '2026-10-14T08:00:00Z', body: null, remoteId: round, payload: { ...EMPTY_TIMELINE_PAYLOAD, state: 'COMMENTED' } },
+    { actor: 'riley', eventType: 'commented', timestamp: '2026-10-15T09:00:00Z', body: 'Thanks, both are fixed in the last push.', remoteId: round + 1, payload: EMPTY_TIMELINE_PAYLOAD },
+  ] : [];
+  let stored = { thread: rounds ? started : opened, head: 'head-1' };
   const host = { ...stored };
   const threadId = number * 10;
   const said = (id: string, author: 'USER' | 'AGENT', body: string) => ({ id, author, body, createdAt: new Date().toISOString(), error: null });
@@ -3468,6 +3476,8 @@ function threadOnHome(number: number, { drafted = true, own = false } = {}) {
   const talk = (): SharedMessageDto[] => developing.flatMap(each => each.messages.map(({ id, author, body, createdAt }) => ({ id, author, body, createdAt })));
   const row = { type: 'pr', repo: 'owner/repository', number, pr: { author: own ? 'alex' : 'riley', updatedAt: at, failingChecks: [],
     latestActivity: { event: 'review_thread', actor: 'sam', timestamp: at, excerpt: asked, path: THREAD_PATH, line: 12 } } } as unknown as AttentionItem;
+  // The card reads its stored pull request as it first draws.
+  window.bridge = { ...base, findStoredPullRequest: async () => ({ repo: 'owner/repository', number, headSha: stored.head }) } as unknown as Bridge;
   const view = upFrontFixture({ question: false, waiting: [reply], attention: [row], login: own ? 'alex' : null,
     ...drafted ? { reads: { [reply.item.ref]: { ...MENTION_READ, subject: reply.item.ref, actions: [{ kind: 'REPLY' as const, text: 'Everyone waiting gets the error.', thread: threadId }] } } } : {} });
   view.host.className = 'home-main is-window';
@@ -3476,7 +3486,7 @@ function threadOnHome(number: number, { drafted = true, own = false } = {}) {
   const layered = window.bridge;
   window.bridge = { ...layered,
     findStoredReviewThreads: async () => [stored.thread],
-    findStoredPullRequest: async () => ({ headSha: stored.head }),
+    findStoredComments: async () => posts,
     refreshAllPullRequestDetailByRef: async (...args: unknown[]) => { calls.refreshed.push(args); stored = { ...host }; return {}; },
     // A usual refresh trusts what it read a moment ago, so it can miss what was just written.
     refreshPullRequestDetailByRef: async () => ({}),
@@ -3546,6 +3556,32 @@ function threadOnHome(number: number, { drafted = true, own = false } = {}) {
 }
 
 /**
+ * On Home a thread sits under the review that started it and a comment is its own card, as on the pull request's page, newest first. A
+ * line sets each apart, and nothing is indented for a timeline the card does not draw.
+ */
+async function groupsReviewRoundsOnHome(): Promise<void> {
+  const view = threadOnHome(5951, { rounds: true });
+  try {
+    await until(() => buttonIn(view.host, 'Talk it over') !== undefined, 'The thread can be opened');
+    buttonIn(view.card(), 'Talk it over')?.click();
+    await until(() => view.desk() !== null, 'The thread opens');
+    const groups = [...view.host.querySelectorAll<HTMLElement>('.home-comments > .home-comments__group')];
+    const [comment, round] = groups;
+    const thread = round?.querySelector<HTMLElement>('.pr-review-group > details.lrc');
+    assert(groups.length === 2 && comment.querySelector('.lrc.pr-comment-card')?.textContent?.includes('Thanks, both are fixed in the last push.') === true
+      && round.querySelector('.pr-review-group__summary')?.textContent?.includes('reviewed') === true && thread?.contains(view.desk()) === true,
+      `The comment, then sam's review with the thread it started: ${groups.map(group => group.textContent?.slice(0, 60)).join(' | ')}`);
+    assert(getComputedStyle(comment).borderTopWidth === '0px' && getComputedStyle(round).borderTopWidth === '1px',
+      `A line sets the review apart: ${getComputedStyle(comment).borderTopWidth} ${getComputedStyle(round).borderTopWidth}`);
+    assert(Math.abs(thread.getBoundingClientRect().left - round.getBoundingClientRect().left) < 1
+      && Math.abs((comment.querySelector('.lrc')?.getBoundingClientRect().left ?? -1) - comment.getBoundingClientRect().left) < 1,
+      `The cards start at the edge: ${thread.getBoundingClientRect().left} ${round.getBoundingClientRect().left}`);
+    assert(view.host.querySelector('.home-fold__count')?.textContent === '2', `A review that only started the thread is not a comment of its own: ${view.host.querySelector('.home-fold__count')?.textContent}`);
+  }
+  finally { view.dispose(); }
+}
+
+/**
  * A thread opens in its card's place with everything written in it, its code and the reply, beside a private talk. On someone else's pull
  * request only its reviewer is asked, never a task, even where the user has one. The reply is the same one on both cards.
  */
@@ -3560,12 +3596,12 @@ async function talksAThreadOver(): Promise<void> {
     buttonIn(card(), 'Talk it over')?.click();
     await until(() => threadPosts(desk()).length === 3, 'The thread opens with all it says, its replies too');
     const posts = threadPosts(desk());
-    const thread = desk()?.closest('.home-comment');
+    const thread = desk()?.closest('.lrc');
+    const code = () => thread?.querySelectorAll('.pull-diff-code tr').length;
     assert(posts[0] === 'Does this hold when the cache is empty?' && posts[2] === view.asked && desk()?.getAttribute('aria-label') === 'Review thread'
-      && thread?.querySelector('.home-comment__where')?.textContent?.endsWith('/ConcurrentPartitionedFooterCacheLoader.java · Removed line 86 to line 90') === true
-      && thread.querySelectorAll('.comment-excerpt tr.is-covered').length === 6,
-      `In order, over its code: ${JSON.stringify(posts)} ${desk()?.getAttribute('aria-label')} ${thread?.querySelectorAll('.comment-excerpt tr.is-covered').length}`);
-    const newest = [...thread?.querySelectorAll('.home-comment__reply') ?? []].at(-1)?.getBoundingClientRect();
+      && thread?.querySelector('.lrc__title')?.textContent?.endsWith('/ConcurrentPartitionedFooterCacheLoader.java') === true && code() === 5,
+      `In the pull request page's card, over its code: ${JSON.stringify(posts)} ${desk()?.getAttribute('aria-label')} ${thread?.querySelector('.lrc__title')?.textContent} ${code()}`);
+    const newest = [...thread?.querySelectorAll('.lrc-message') ?? []].at(-1)?.getBoundingClientRect();
     assert(card().contains(desk()) && newest !== undefined && newest.bottom <= (desk()?.getBoundingClientRect().top ?? 0) + 1,
       'It opens in the card, at the end of its thread, under the newest reply');
     const label = () => view.host.querySelector('.comment-words > label')?.textContent;
@@ -5417,7 +5453,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode],
     ['keeps a private talk private', keepsAPrivateTalkPrivate], ['saves edits without replacing others', savesEditsWithoutReplacingOthers],
     ['posts one comment after its Undo', postsOneCommentAfterItsUndo], ['offers words without changing the box', offersWordsWithoutChangingTheBox],
-    ['talks a thread over', talksAThreadOver], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['asks the dev agent about a comment', asksTheDevAgentAboutAComment], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen], ['shows a conversation in place of the cards', showsAConversationInPlaceOfTheCards],
+    ['talks a thread over', talksAThreadOver], ['groups review rounds on Home', groupsReviewRoundsOnHome], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['asks the dev agent about a comment', asksTheDevAgentAboutAComment], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen], ['shows a conversation in place of the cards', showsAConversationInPlaceOfTheCards],
     ['takes actions back newest first', takesActionsBackNewestFirst], ['fills its cards from stored facts', fillsItsCardsFromStoredFacts], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished]]);
@@ -5645,7 +5681,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     preview?.dispose();
     document.body.style.margin = '0';
     document.body.style.background = 'var(--background)';
-    const thread = threadOnHome(name === 'thread-open' ? 5931 : 5941);
+    const thread = threadOnHome(name === 'thread-open' ? 5931 : 5941, { rounds: true });
     preview = thread;
     if (name === 'thread-narrow') thread.host.style.maxWidth = '440px';
     await until(() => buttonIn(thread.host, 'Talk it over') !== undefined, 'The thread can be opened');

@@ -13,14 +13,12 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@shifting/ui/slate';
-import { MessageCircleQuestion, Reply } from 'lucide-react';
-import { CommentExcerpt } from '../pulls/CodeExcerpt';
-import { threadDiff } from '../pulls/commentDiff';
 import MarkdownBody, { markdownBlocks } from '../pulls/MarkdownBody';
-import { CardHeader } from '../pulls/PullOverview';
+import { CardHeader, groupTimelineActivities, HomeCardActions, TimelineItem, useViewer } from '../pulls/PullOverview';
+import type { PullDetailUpdater } from '../pulls/pullDetail';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
-import type { AgendaTargetDto, DiffFileDto } from '../types';
+import type { AgendaTargetDto, DiffFileDto, PullRequestDetailDto, PullRequestDto } from '../types';
 import { Fold, FoldEnd, Folds } from './Folds';
 import { AskLine } from './HomeCard';
 import { routeOf, useStoredBrief } from './RefChips';
@@ -32,8 +30,6 @@ import { setFold, useFold } from './foldState';
 const SHOWN_COMMENTS = 4;
 /** How many changed files show before the rest fold. */
 const SHOWN_FILES = 3;
-/** Past this many replies, a thread draws them only once asked, so a very long one costs nothing until it is read. */
-const MANY_REPLIES = 20;
 
 type Where = { repo: string; number: number; workspaceId?: string; accountId?: number };
 
@@ -81,11 +77,13 @@ function StoredFolds({ item, where, target, threads, talk, onAsk, desk, onDesk }
   const pull = useStoredPullRequest(where.repo, where.number, where.workspaceId, where.accountId);
   const brief = useStoredBrief(where.repo, where.number, where.workspaceId, where.accountId, pull?.updatedAt);
   const comments = useStoredComments(target, pull?.updatedAt);
+  // A review that only started threads heads them; it says nothing of its own.
+  const said = comments.filter(comment => comment.eventType !== 'reviewed' || (comment.body?.trim() ?? '') !== '').length;
   const body = brief?.body.trim() ?? '';
   const onCode = threads.filter(thread => thread.payload.resolved !== true && thread.payload.outdated !== true).length;
   const files = brief?.changedFiles ?? null;
   const lines = pull !== null && pull.additions + pull.deletions > 0 ? pull : null;
-  if (body === '' && threads.length + comments.length === 0 && (talk?.count ?? 0) === 0 && (files ?? 0) === 0) return null;
+  if (body === '' && threads.length + said === 0 && (talk?.count ?? 0) === 0 && (files ?? 0) === 0) return null;
   return (
     <Folds>
       {body !== '' && (
@@ -93,9 +91,11 @@ function StoredFolds({ item, where, target, threads, talk, onAsk, desk, onDesk }
           {() => <Description item={item} where={where} body={body} author={pull?.author ?? null} avatarUrl={pull?.authorAvatarUrl ?? null} createdAt={pull?.createdAt ?? null} />}
         </Fold>
       )}
-      <Fold item={item} name="comments" label="Comments" count={threads.length + comments.length}
+      <Fold item={item} name="comments" label="Comments" count={threads.length + said}
         hint={onCode > 0 ? `${onCode} on code` : undefined}>
-        {() => <Comments item={item} where={where} threads={threads} comments={comments} onAsk={onAsk} desk={desk} onDesk={onDesk} />}
+        {() => <Scoped where={where}>
+          <Comments item={item} where={where} pull={pull} threads={threads} comments={comments} onAsk={onAsk} desk={desk} onDesk={onDesk} />
+        </Scoped>}
       </Fold>
       {talk !== null && (
         <Fold item={item} name="talk" label="Conversations" count={talk.count} hint={talk.last ?? undefined}>
@@ -158,120 +158,88 @@ function Description({ item, where, body, author, avatarUrl, createdAt }: {
   );
 }
 
-type Said = { kind: 'thread'; at: number; thread: StoredThread } | { kind: 'comment'; at: number; comment: StoredThread };
-
 const atOf = (value: string | null | undefined): number => {
   const at = value == null ? NaN : Date.parse(value);
   return Number.isFinite(at) ? at : 0;
 };
 
-/** Newest first: review threads with their code and the comments on the pull request itself; resolved and outdated ones fold apart. */
-function Comments({ item, where, threads, comments, onAsk, desk, onDesk }: {
+/** When something last happened in a group: a thread's newest reply counts, not only when it started. */
+const latest = (group: readonly StoredThread[]): number =>
+  Math.max(...group.map(each => atOf(each.eventType === 'review_thread' ? each.payload.comments.at(-1)?.timestamp ?? each.timestamp : each.timestamp)));
+
+/**
+ * The PR page patches its whole detail after a write; a card holds only the stored threads, so a write patches those until they are read
+ * again.
+ */
+function usePatchedThreads(threads: readonly StoredThread[]): [readonly StoredThread[], PullDetailUpdater] {
+  const [patched, setPatched] = useState<{ from: readonly StoredThread[]; threads: StoredThread[] } | null>(null);
+  const update: PullDetailUpdater = (_repo, _number, change) => setPatched(current => {
+    const recentActivity = current?.from === threads ? current.threads : [...threads];
+    // ponytail: the thread updaters read and write only a detail's activity, so the rest of it is never kept here.
+    const next = change({ recentActivity } as PullRequestDetailDto).recentActivity;
+    return { from: threads, threads: next.filter(each => each.eventType === 'review_thread') };
+  });
+  return [patched?.from === threads ? patched.threads : threads, update];
+}
+
+/**
+ * Newest first, grouped and drawn as the pull request's page draws them: a review with the threads it started, a thread, a comment.
+ * Resolved and outdated threads fold apart.
+ */
+function Comments({ item, where, pull, threads: stored, comments, onAsk, desk, onDesk }: {
   item: string;
   where: Where;
+  pull: PullRequestDto | null;
   threads: readonly StoredThread[];
   comments: readonly StoredThread[];
   onAsk?: (line: string) => void;
 } & Desk) {
+  const [threads, onDetailUpdate] = usePatchedThreads(stored);
+  const viewer = useViewer(true);
   const resolved = threads.filter(thread => thread.payload.resolved === true);
   const outdated = threads.filter(thread => thread.payload.resolved !== true && thread.payload.outdated === true);
-  const current: Said[] = [
-    ...threads.filter(thread => thread.payload.resolved !== true && thread.payload.outdated !== true)
-      .map(thread => ({ kind: 'thread' as const, at: atOf(thread.payload.comments.at(-1)?.timestamp ?? thread.timestamp), thread })),
-    ...comments.map(comment => ({ kind: 'comment' as const, at: atOf(comment.timestamp), comment })),
-  ].sort((one, other) => other.at - one.at);
+  const current = groupTimelineActivities([...comments, ...threads.filter(thread => thread.payload.resolved !== true && thread.payload.outdated !== true)])
+    .toSorted((one, other) => latest(other) - latest(one));
   // The thread with an open desk shows wherever it is: its group opens too.
   useEffect(() => {
     if (desk === null) return;
-    const opened = (thread: StoredThread) => threadStart(thread) === desk;
+    const opened = (thread: StoredThread) => thread.eventType === 'review_thread' && threadStart(thread) === desk;
     if (resolved.some(opened)) setFold(item, 'comments:resolved', true);
     else if (outdated.some(opened)) setFold(item, 'comments:outdated', true);
-    else if (current.slice(SHOWN_COMMENTS).some(each => each.kind === 'thread' && opened(each.thread))) setFold(item, 'comments:earlier', true);
+    else if (current.slice(SHOWN_COMMENTS).some(group => group.some(opened))) setFold(item, 'comments:earlier', true);
   }, [desk, item, resolved, outdated, current]);
-  const thread = (each: StoredThread) => <Thread key={`t:${each.remoteId}`} where={where} thread={each} desk={desk} onDesk={onDesk} />;
-  const said = (each: Said) => each.kind === 'thread' ? thread(each.thread)
-    : <Comment key={`c:${each.comment.remoteId}`} where={where} comment={each.comment} onAsk={onAsk} />;
+  if (pull === null) return null;
+  const actions = {
+    desk: onDesk && ((thread: StoredThread) => ({ onOpen: (how: 'reply' | 'ask') => onDesk(thread, how),
+      slot: desk !== null && desk === threadStart(thread) && <DeskSlot /> })),
+    ask: onAsk && ((comment: StoredThread) => <AskLine label="Ask about this comment" onAsk={() => onAsk(`${comment.actor}: ${comment.body ?? ''}`)} />),
+  };
+  const draw = (group: StoredThread[]) => (
+    <div key={`${group[0].eventType}:${group[0].remoteId}`} className="home-comments__group">
+      <TimelineItem activities={group} pr={pull} viewerLogin={viewer?.login} headRef={pull.headRef} workspaceId={where.workspaceId} onDetailUpdate={onDetailUpdate} />
+    </div>
+  );
   return (
-    <Scoped where={where}>
+    <HomeCardActions.Provider value={actions}>
       <div className="home-comments">
-        {current.slice(0, SHOWN_COMMENTS).map(said)}
+        {current.slice(0, SHOWN_COMMENTS).map(draw)}
         {current.length > SHOWN_COMMENTS && (
           <Fold item={item} name="comments:earlier" label={`${current.length - SHOWN_COMMENTS} earlier ${current.length - SHOWN_COMMENTS === 1 ? 'comment' : 'comments'}`}>
-            {() => current.slice(SHOWN_COMMENTS).map(said)}
+            {() => current.slice(SHOWN_COMMENTS).map(draw)}
           </Fold>
         )}
         {resolved.length > 0 && (
           <Fold item={item} name="comments:resolved" label="Resolved" count={resolved.length}>
-            {() => resolved.map(thread)}
+            {() => resolved.map(thread => draw([thread]))}
           </Fold>
         )}
         {outdated.length > 0 && (
           <Fold item={item} name="comments:outdated" label="Outdated" count={outdated.length} hint="on lines that changed since">
-            {() => outdated.map(thread)}
+            {() => outdated.map(thread => draw([thread]))}
           </Fold>
         )}
       </div>
-    </Scoped>
-  );
-}
-
-/**
- * A review thread: where it is, the code it is on, its first comment, and all its replies under it. Reply and Ask privately open its
- * desk at its end.
- */
-function Thread({ where, thread, desk, onDesk }: { where: Where; thread: StoredThread } & Desk) {
-  const [first, ...replies] = thread.payload.comments;
-  const diff = threadDiff(thread.payload);
-  const path = thread.payload.path;
-  const line = thread.payload.line ?? thread.payload.originalLine;
-  const place = diff !== null ? diff.range : line != null ? `Line ${line}` : 'The whole file';
-  const who = first?.actor ?? thread.actor ?? 'Unknown';
-  const text = first?.body ?? thread.body ?? '';
-  const desked = desk !== null && desk === threadStart(thread);
-  const [asked, setAsked] = useState(false);
-  // The desk answers the whole thread, so a long thread's replies show above it too.
-  const shown = asked || desked || replies.length <= MANY_REPLIES;
-  return (
-    <article className="home-comment" aria-label={`${who} on ${path ?? 'the pull request'}`}>
-      <CardHeader actor={who} avatarUrl={first?.actorAvatarUrl} timestamp={first?.timestamp ?? thread.timestamp}
-        badge={onDesk === undefined ? undefined : <span className="home-comment__actions">
-          <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={() => onDesk(thread, 'reply')}><Reply size={14} aria-hidden="true" />Reply</Button>
-          <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={() => onDesk(thread, 'ask')}>
-            <MessageCircleQuestion size={14} aria-hidden="true" />Ask privately</Button>
-        </span>} />
-      {path !== null && <div className="home-comment__where" title={path}>{path}<span> · {place}</span></div>}
-      {diff !== null && diff.rows.length > 0 && <CommentExcerpt diff={diff} />}
-      {text.trim() !== '' && <MarkdownBody body={text} repository={where.repo} className="home-comment__body" />}
-      {replies.length > 0 && (shown ? (
-        <div className="home-comment__replies">
-          {replies.map(reply => (
-            <div key={reply.remoteId ?? reply.timestamp ?? ''} className="home-comment__reply">
-              <CardHeader actor={reply.actor ?? 'Unknown'} avatarUrl={reply.actorAvatarUrl} avatarSize={20} timestamp={reply.timestamp} />
-              {reply.body != null && reply.body.trim() !== '' && <MarkdownBody body={reply.body} repository={where.repo} className="home-comment__body" />}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <Button variant="ghost" size="sm" type="button" className="upfront-button home-fold__more" onClick={() => setAsked(true)}>
-          Show {replies.length} replies</Button>
-      ))}
-      {desked && <DeskSlot />}
-    </article>
-  );
-}
-
-/** A comment on the pull request itself, or a review that says something. */
-function Comment({ where, comment, onAsk }: { where: Where; comment: StoredThread; onAsk?: (line: string) => void }) {
-  const who = comment.actor ?? 'Unknown';
-  const text = comment.body ?? '';
-  return (
-    <article className="home-comment" aria-label={who}>
-      <CardHeader actor={who} timestamp={comment.timestamp} badge={<>
-        {comment.eventType === 'reviewed' && <span className="home-comment__tag">Review</span>}
-        {onAsk !== undefined && <AskLine label="Ask about this comment" onAsk={() => onAsk(`${who}: ${text}`)} />}
-      </>} />
-      <MarkdownBody body={text} repository={where.repo} className="home-comment__body" />
-    </article>
+    </HomeCardActions.Provider>
   );
 }
 
