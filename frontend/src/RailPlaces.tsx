@@ -12,10 +12,11 @@
  * limitations under the License.
  */
 import { useState, type ReactNode } from 'react';
-import { Activity, Calendar, CalendarDays, History, House, LayoutGrid, ListChecks, Mail, Settings, Users } from 'lucide-react';
+import { Activity, Calendar, CalendarDays, House, LayoutGrid, ListChecks, Mail, Settings, Users } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { GoogleMark } from '@shifting/google/renderer';
-import { NavRow, type AppPage } from './AppSidebar';
+import type { AppPage } from './AppSidebar';
+import { NavRow } from './NavRow';
 import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
 import UsageMeter from './usage/UsageMeter';
 import UpdateButton from './updates/UpdateButton';
@@ -53,7 +54,6 @@ export function RailPlaces(props: PlaceProps & {
       {place(props, 'pulls', 'Pull requests', icon(ListChecks))}
       {place(props, 'workspaces', 'Workspaces', icon(LayoutGrid))}
       {place(props, 'teams', 'Circles', icon(Users))}
-      {place(props, 'recent', 'Recent', icon(History))}
       {place(props, 'calendar', 'Calendar', icon(Calendar))}
       {props.jiraConnected && place(props, 'jira', 'Jira', <JiraIcon size={16} />)}
       {props.googleConnected && <>

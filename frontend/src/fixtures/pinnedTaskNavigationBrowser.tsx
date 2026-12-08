@@ -22,7 +22,7 @@ import { assert, until, element } from './harness';
 import '../css/base.css';
 
 const taskLayer = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Task"]');
-const recent = () => document.querySelector('[aria-label="Recent"][aria-current="page"]');
+const recent = () => window.location.hash === '#/recent' ? document.querySelector('.rc-page h1') : null;
 
 export async function run(): Promise<{ name: string }[]> {
   window.localStorage.clear();

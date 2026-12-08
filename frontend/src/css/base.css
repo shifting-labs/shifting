@@ -871,6 +871,16 @@ samp {
 .app-sidebar__spacer { flex: 1; }
 
 .app-sidebar__pinned { min-height: 0; flex: 0 1 auto; }
+/* The work list's header: the open workspace or "Your work", then New task. */
+.app-sidebar__head { display: flex; align-items: center; gap: 4px; padding-right: 10px; }
+.app-sidebar__head > .app-sidebar__switcher { min-width: 0; flex: 1; }
+.app-sidebar__title { min-width: 0; flex: 1; padding: 8px 16px; }
+.app-sidebar__find { width: auto; font: inherit; text-align: left; cursor: pointer; }
+.app-sidebar__find:hover { border-color: var(--input); }
+.app-sidebar__find > .app-sidebar__label { flex: 1; color: var(--muted-foreground); font-size: 13px; }
+.app-sidebar__find:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.app-sidebar__item > .app-sidebar__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-sidebar__meta { flex: none; margin-left: auto; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
 .app-sidebar__pinned-heading {
   display: flex;
   align-items: center;

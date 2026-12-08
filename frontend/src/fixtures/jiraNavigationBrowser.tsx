@@ -110,7 +110,7 @@ export async function run(): Promise<{ name: string }[]> {
     await settle();
     assert(window.location.hash === '#/recent', 'Native navigation waits until onboarding and startup are complete');
     finishStartup(true);
-    await until(() => jiraButton() !== null && document.querySelector('[aria-label="Recent"][aria-current="page"]') !== null,
+    await until(() => jiraButton() !== null && window.location.hash === '#/recent' && document.querySelector('.app-sidebar__history') !== null,
       'Jira navigation did not settle');
     const back = () => element<HTMLButtonElement>('.app-sidebar [aria-label="Back"]', document, `Back button is present at ${window.location.hash}`);
     const forward = () => element<HTMLButtonElement>('.app-sidebar [aria-label="Forward"]', document, `Forward button is present at ${window.location.hash}`);
@@ -144,7 +144,7 @@ export async function run(): Promise<{ name: string }[]> {
     await at('#/recent', true, false);
 
     const places = [...document.querySelectorAll('[aria-label="Places"] button')].map(button => button.getAttribute('aria-label'));
-    assert(JSON.stringify(places) === JSON.stringify(['Home', 'Pull requests', 'Workspaces', 'Circles', 'Recent', 'Calendar', 'Jira']), 'The places keep their order, Jira last');
+    assert(JSON.stringify(places) === JSON.stringify(['Home', 'Pull requests', 'Workspaces', 'Circles', 'Calendar', 'Jira']), 'The places keep their order, Jira last');
     element<HTMLButtonElement>('[aria-label="Show names"]').click();
     await settle();
     const label = jiraButton()?.querySelector('.app-sidebar__label');
@@ -188,9 +188,9 @@ export async function run(): Promise<{ name: string }[]> {
       await until(() => window.location.hash === hash, `Native navigation did not reach ${hash}`);
       await settle();
     };
-    for (const target of ['home', 'workspaces', 'teams', 'recent', 'pulls'] as const) {
+    for (const target of ['home', 'workspaces', 'teams', 'pulls'] as const) {
       await go(target);
-      const label = target === 'home' ? 'Home' : target === 'workspaces' ? 'Workspaces' : target === 'teams' ? 'Circles' : target === 'recent' ? 'Recent' : 'Pull requests';
+      const label = target === 'home' ? 'Home' : target === 'workspaces' ? 'Workspaces' : target === 'teams' ? 'Circles' : 'Pull requests';
       const item = element<HTMLButtonElement>(`#browser-rail [aria-label="${label}"]`);
       assert(item.getAttribute('aria-current') === 'page', `${label} is selected after its native command`);
       assert(item.title.includes('⌥⌘'), `${label} exposes its shortcut in the folded column`);

@@ -38,7 +38,7 @@ function render(workspace: WorkspaceDto | null, { settings = false }: { settings
       canGoBack={false}
       canGoForward={false}
       onBack={vi.fn()}
-      onForward={vi.fn()}
+      onForward={vi.fn()} onNewTask={vi.fn()} onSearch={vi.fn()} onOpenRecent={vi.fn()} onAllRecent={vi.fn()}
       workspace={workspace}
       settings={settings ? {
         section: 'models',
@@ -89,9 +89,9 @@ describe('workspace bar', () => {
 });
 
 describe('places in the column', () => {
-  it('lists Home, Pull requests, Workspaces, Circles, Recent and Calendar in that order, with Resources and Settings below', () => {
-    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Pull requests', 'Workspaces', 'Circles', 'Recent', 'Calendar']);
-    expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Pull requests', 'Workspaces', 'Circles', 'Recent', 'Calendar']);
+  it('lists Home, Pull requests, Workspaces, Circles and Calendar in that order, with Resources and Settings below', () => {
+    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Pull requests', 'Workspaces', 'Circles', 'Calendar']);
+    expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Pull requests', 'Workspaces', 'Circles', 'Calendar']);
     expect(navLabels(column('home'), 'Tools')).toEqual(['Account usage', 'Resources', 'Settings']);
   });
 
@@ -125,6 +125,14 @@ describe('app sidebar', () => {
   const app = render(null);
   const workspace = render(WORKSPACE);
   const settings = render(null, { settings: true });
+
+  it('heads the work with New task and the search', () => {
+    expect(app).toContain('>Your work</span>');
+    expect(app).toContain('aria-label="New task"');
+    expect(app).toContain('>Search or jump to</span><kbd>⌘K</kbd>');
+    expect(workspace).not.toContain('>Your work</span>');
+    expect(settings).not.toContain('aria-label="New task"');
+  });
 
   it('holds no places of its own', () => {
     for (const markup of [app, workspace, settings]) {

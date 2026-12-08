@@ -860,6 +860,10 @@ function AppContent() {
             onExit: () => { window.location.hash = '#/home'; },
           }}
           workspace={inWorkspace ? workspace : null}
+          onNewTask={() => { if (browserOpen) backToApp(); openTaskComposer(inWorkspace ? workspace.id : null); }}
+          onSearch={() => setPaletteOpen(true)}
+          onOpenRecent={row => { if (browserOpen) backToApp(); openRecentRow(row); }}
+          onAllRecent={() => openPlace('recent')}
         />
         <main className="app-content">
           {githubConnected && (page === 'home' || page === 'work') && (

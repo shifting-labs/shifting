@@ -14,13 +14,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, CircleUser, Globe, KeyRound,
-  Keyboard, LayoutGrid, ListChecks, PanelLeft, ScrollText, Search, Settings, SquareCheck,
+  Keyboard, LayoutGrid, ListChecks, PanelLeft, ScrollText, Search, Settings, SquareCheck, SquarePen,
   Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert,
 } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { GoogleMark } from '@shifting/google/renderer';
 import RepoAvatar, { HostMark, shortWorkspaceName } from './RepoAvatar';
-import type { WorkspaceDto } from './types';
+import type { RecentRowDto, WorkspaceDto } from './types';
+import RecentToday from './recent/RecentToday';
 import { StoredPullRequestIcon } from './pulls/PullRequestStateIcon';
 import { useResizablePane } from './useResizablePane';
 import {
@@ -32,7 +33,8 @@ import {
 import { workspaceRoute } from './workspaces/model';
 import PinButton from './home/PinButton';
 import { openPinned, usePinnedItems } from './home/pinned';
-import { PinnedTaskBranch, pinIsWorking, RunningTaskList, useAllRunningTasks, useRunningTasks, WorkingLabel } from './agents/RunningTasks';
+import { PinnedTaskBranch, pinIsWorking, RunningTaskList, useAllRunningTasks, useRunningTasks } from './agents/RunningTasks';
+import { NavRow, type NavRowProps } from './NavRow';
 
 /** What the sidebar needs to be the settings window's nav. Absent on every other page. */
 export type SettingsNav = {
@@ -86,42 +88,6 @@ export function WindowControls() {
 /** `work` is All my work, which opens from Home and keeps Home marked in the sidebar. */
 export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'gcal' | 'resources' | 'settings';
 
-export type NavRowProps = {
-  label: string;
-  icon: ReactNode;
-  active: boolean;
-  disabled?: boolean;
-  /** Something running behind the row lights its name. */
-  working?: boolean;
-  title?: string;
-  badge?: { count: number; label: string };
-  /** A page inside a group, set in under the group's entry. */
-  sub?: boolean;
-  /** A group's own entry, which folds its pages. */
-  expanded?: boolean;
-  onClick: () => void;
-};
-
-/** Every left-nav row, in the sidebar and in the column beside it, so they share size and markup. */
-export function NavRow({ label, icon, active, disabled, working, title, badge, sub, expanded, onClick }: NavRowProps) {
-  return (
-    <button
-      type="button"
-      className={`app-sidebar__item${active ? ' is-active' : ''}${sub ? ' is-sub' : ''}`}
-      aria-expanded={expanded}
-      aria-label={badge !== undefined ? `${label}, ${badge.label}` : working ? `${label}, working` : label}
-      aria-current={active ? 'page' : undefined}
-      title={title ?? label}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <span aria-hidden="true">{icon}</span>
-      {working ? <WorkingLabel text={label} /> : <span className="app-sidebar__label">{label}</span>}
-      {badge !== undefined && <span className="app-sidebar__badge" aria-hidden="true">{badge.count}</span>}
-      {expanded !== undefined && <span className="app-sidebar__fold" aria-hidden="true">{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>}
-    </button>
-  );
-}
 
 
 export default function AppSidebar({
@@ -130,6 +96,10 @@ export default function AppSidebar({
   onBack,
   onForward,
   workspace,
+  onNewTask,
+  onSearch,
+  onOpenRecent,
+  onAllRecent,
   settings,
 }: {
   canGoBack: boolean;
@@ -137,6 +107,12 @@ export default function AppSidebar({
   onBack: () => void;
   onForward: () => void;
   workspace: WorkspaceDto | null;
+  /** Starts a task, in the open workspace when there is one. */
+  onNewTask: () => void;
+  /** Opens ⌘K's search. */
+  onSearch: () => void;
+  onOpenRecent: (row: RecentRowDto) => void;
+  onAllRecent: () => void;
   /** Present only while settings is open, when the sidebar becomes its category nav. */
   settings?: SettingsNav;
 }) {
@@ -271,7 +247,17 @@ export default function AppSidebar({
       </div>
       {collapsed && historyControls}
       {settingsBody !== null ? settingsBody : <>
-      {workspace !== null && <WorkspaceSwitcher workspace={workspace} />}
+      <div className="app-sidebar__head">
+        {workspace !== null ? <WorkspaceSwitcher workspace={workspace} /> : <span className="app-sidebar__title app-sidebar__label">Your work</span>}
+        <button type="button" className="app-sidebar__toggle" aria-label="New task" title="New task (⇧⌘N)" onClick={onNewTask}>
+          <SquarePen aria-hidden="true" />
+        </button>
+      </div>
+      <button type="button" className="app-sidebar__search app-sidebar__find" title="Search or jump to (⌘K)" onClick={onSearch}>
+        <Search size={13} strokeWidth={2.2} aria-hidden="true" />
+        <span className="app-sidebar__label">Search or jump to</span>
+        <kbd>⌘K</kbd>
+      </button>
       <div className="app-sidebar__task-sections">
       {pinnedItems.length > 0 && <section className="app-sidebar__pinned" aria-label="Pinned">
         <button type="button" className="app-sidebar__pinned-heading" aria-label="Pinned items"
@@ -302,6 +288,7 @@ export default function AppSidebar({
         </nav>}
       </section>}
       <RunningTaskList tasks={runningTasks} pinnedTaskIds={pinnedTaskIds} />
+      <RecentToday workspaceId={workspace?.id ?? null} onOpenRow={onOpenRecent} onAll={onAllRecent} />
       </div>
       </>}
       {!collapsed && (
