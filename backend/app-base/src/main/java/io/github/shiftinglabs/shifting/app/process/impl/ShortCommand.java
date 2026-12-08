@@ -30,11 +30,11 @@ import java.util.concurrent.TimeoutException;
  *
  * <p>Every failure returns an absent result so callers fail closed instead of trusting partial output.
  */
-final class ShortCommand
+public final class ShortCommand
 {
     private ShortCommand() {}
 
-    static Optional<String> run(List<String> command, Duration timeout)
+    public static Optional<String> run(List<String> command, Duration timeout)
     {
         long deadline = System.nanoTime() + timeout.toNanos();
         Process process = null;
