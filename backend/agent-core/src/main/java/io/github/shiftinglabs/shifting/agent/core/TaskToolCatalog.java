@@ -300,35 +300,7 @@ public final class TaskToolCatalog
     private final DraftPullRequestPublisher draftPullRequests;
     private final Function<AgentTask, List<McpServer>> mcpServers;
 
-    public static TaskToolCatalogBuilder builder()
-    {
-        return new TaskToolCatalogBuilder();
-    }
-
-    /** Every bridge a test or a partial setup leaves out finds nothing. */
-    public static class TaskToolCatalogBuilder
-    {
-        private BridgeResolver<ReviewBridge> reviews = BridgeResolver.none();
-        private BridgeResolver<IssueContextBridge> issueContexts = BridgeResolver.none();
-        private BridgeResolver<PullRequestContextBridge> pullRequestContexts = BridgeResolver.none();
-        private BridgeResolver<PullRequestLookupBridge> pullRequestLookups = BridgeResolver.none();
-        private BridgeResolver<WorkItemBridge> workItems = BridgeResolver.none();
-        private BridgeResolver<PullRequestCiBridge> pullRequestChecks = BridgeResolver.none();
-        private CiMemoryReader ciMemory = (taskId, query) -> "";
-        private BridgeResolver<LocalReviewBridge> localReviews = BridgeResolver.none();
-        private BridgeResolver<MemoryBridge> memories = BridgeResolver.none();
-        private BridgeResolver<RelatedWorkspaceBridge> relatedWork = BridgeResolver.none();
-        private BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements = BridgeResolver.none();
-        private BridgeResolver<TaskPublicationBridge> taskPublications = BridgeResolver.none();
-        private BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits = BridgeResolver.none();
-        private BridgeResolver<DevelopmentResultBridge> developments = BridgeResolver.none();
-        private DraftPullRequestPublisher draftPullRequests = DraftPullRequestPublisher.NONE;
-        private Function<AgentTask, List<McpServer>> mcpServers = _ -> ImmutableList.of();
-
-        private TaskToolCatalogBuilder() {}
-    }
-
-    @Builder(builderMethodName = "")
+    @Builder
     private TaskToolCatalog(BridgeResolver<ReviewBridge> reviews, BridgeResolver<IssueContextBridge> issueContexts,
             BridgeResolver<PullRequestContextBridge> pullRequestContexts, BridgeResolver<PullRequestLookupBridge> pullRequestLookups,
             BridgeResolver<WorkItemBridge> workItems,

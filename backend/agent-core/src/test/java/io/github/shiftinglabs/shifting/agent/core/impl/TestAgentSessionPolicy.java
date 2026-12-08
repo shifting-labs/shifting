@@ -20,6 +20,7 @@ import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
+import io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
 import io.github.shiftinglabs.shifting.agent.core.CodeQueryService;
@@ -57,7 +58,7 @@ class TestAgentSessionPolicy
     void selectedMcpServersStayInTheSessionForFollowUpTurns(int contractVersion, @TempDir Path root)
     {
         McpServer docs = new McpServer.Remote("docs", URI.create("https://mcp.example.com/mcp"));
-        TaskToolCatalog tools = TaskToolCatalog.builder().mcpServers(task -> task.defaults().mcpServerIds().isEmpty() ? ImmutableList.of() : ImmutableList.of(docs)).build();
+        TaskToolCatalog tools = AgentTaskFixtures.toolCatalog().mcpServers(task -> task.defaults().mcpServerIds().isEmpty() ? ImmutableList.of() : ImmutableList.of(docs)).build();
         AgentSessionPolicy policy = new AgentSessionPolicy(mock(CodeQueryService.class), _ -> "Instructions", tools, ImmutableMap.of());
         AgentApprovalHandler approvals = mock(AgentApprovalHandler.class);
 
@@ -94,7 +95,7 @@ class TestAgentSessionPolicy
     void antigravityReviewUsesTheAppropriateCheckoutAccess(boolean borrowed, @TempDir Path root)
     {
         Tool finding = Tool.withSchema("review_save_finding", "Record a finding", "{\"type\":\"object\"}", _ -> "ok");
-        TaskToolCatalog tools = TaskToolCatalog.builder().reviews(_ -> Optional.of(new ReviewBridge(ImmutableList.of(finding), "Save findings."))).build();
+        TaskToolCatalog tools = AgentTaskFixtures.toolCatalog().reviews(_ -> Optional.of(new ReviewBridge(ImmutableList.of(finding), "Save findings."))).build();
         AgentSessionPolicy policy = new AgentSessionPolicy(mock(CodeQueryService.class), _ -> "Instructions", tools, ImmutableMap.of());
         for (AgentLaneId lane : ImmutableList.of(ANTIGRAVITY_CLI, new AgentLaneId(AgentLaneId.ANTIGRAVITY_ACCOUNT_PREFIX + "11111111-1111-4111-8111-111111111111"))) {
             TaskId id = TaskId.random();

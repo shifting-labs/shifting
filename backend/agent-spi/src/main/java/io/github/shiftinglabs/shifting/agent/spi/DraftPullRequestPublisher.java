@@ -25,10 +25,6 @@ package io.github.shiftinglabs.shifting.agent.spi;
 @FunctionalInterface
 public interface DraftPullRequestPublisher
 {
-    DraftPullRequestPublisher NONE = (taskId, title, body) -> {
-        throw new IllegalStateException("Draft pull request publication is unavailable");
-    };
-
     /**
      * Publishes the task's verified revision.
      *

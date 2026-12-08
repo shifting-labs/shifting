@@ -24,10 +24,5 @@ import java.util.Optional;
 @FunctionalInterface
 public interface BridgeResolver<B>
 {
-    static <B> BridgeResolver<B> none()
-    {
-        return taskId -> Optional.empty();
-    }
-
     Optional<B> resolve(String taskId);
 }

@@ -41,6 +41,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentRuntimeStopImpact;
 import io.github.shiftinglabs.shifting.agent.core.AgentStorageException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
+import io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskNotFoundException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
@@ -77,7 +78,6 @@ import io.github.shiftinglabs.shifting.agent.core.TaskBranches;
 import io.github.shiftinglabs.shifting.agent.core.TaskCompletion;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
-import io.github.shiftinglabs.shifting.agent.core.TaskToolCatalog;
 import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
 import io.github.shiftinglabs.shifting.agent.core.TemporaryRoots;
 import io.github.shiftinglabs.shifting.agent.core.TitleSource;
@@ -4827,7 +4827,7 @@ class TestDefaultAgentTurnService
                     instructionTasks.add(instructionTask);
                     return managedInstructions.get();
                 },
-                TaskToolCatalog.builder()
+                AgentTaskFixtures.toolCatalog()
                         .reviews(taskId -> reviewTasks.contains(taskId) ? Optional.of(new ReviewBridge(contextlessReviewTasks.contains(taskId) ? ImmutableList.of()
                                 : ImmutableList.of(ReviewTool.of("review_get_context", "Read the review", ImmutableMap.of("type", "object"), arguments -> "diff").forSubagents()),
                                 "Review privately")) : Optional.empty())

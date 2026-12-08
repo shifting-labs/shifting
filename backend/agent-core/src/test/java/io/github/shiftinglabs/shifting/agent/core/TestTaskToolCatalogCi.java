@@ -50,7 +50,7 @@ class TestTaskToolCatalogCi
             reads.add(jobId);
             return jobId.isPresent() ? "failed log" : "No pull request associated yet";
         })));
-        TaskToolCatalog catalog = TaskToolCatalog.builder().pullRequestChecks(taskId -> taskId.equals("task-1") ? current.get() : Optional.empty()).build();
+        TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog().pullRequestChecks(taskId -> taskId.equals("task-1") ? current.get() : Optional.empty()).build();
         TaskToolCatalog.SessionTools offered = catalog.forSession("task-1", ATTENDED, NO_APPROVALS);
 
         assertThat(offered.tools()).extracting(Tool::name).containsExactly(PullRequestCiBridge.TOOL_NAME, PullRequestCiBridge.RAW_TOOL_NAME);
@@ -73,7 +73,7 @@ class TestTaskToolCatalogCi
     {
         List<String> reads = new ArrayList<>();
         String logId = "a".repeat(64);
-        TaskToolCatalog catalog = TaskToolCatalog.builder().pullRequestChecks(taskId -> Optional.of(new PullRequestCiBridge(jobId -> "error excerpt", (id, offset) -> {
+        TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog().pullRequestChecks(taskId -> Optional.of(new PullRequestCiBridge(jobId -> "error excerpt", (id, offset) -> {
             reads.add(id + ":" + offset);
             return "complete raw page";
         }, PullRequestCiBridge.INSTRUCTION, Optional.empty(), Optional.empty()))).build();
@@ -91,7 +91,7 @@ class TestTaskToolCatalogCi
     @Test
     void rejectsScopeOverridesAndInvalidJobIdsBeforeReading()
     {
-        TaskToolCatalog catalog = TaskToolCatalog.builder().pullRequestChecks(taskId -> Optional.of(bridge(jobId -> {
+        TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog().pullRequestChecks(taskId -> Optional.of(bridge(jobId -> {
             throw new AssertionError("Invalid tool arguments reached the CI reader");
         }))).build();
         Tool ci = tool(catalog.forSession("task-1", ATTENDED, NO_APPROVALS), PullRequestCiBridge.TOOL_NAME);
@@ -109,7 +109,7 @@ class TestTaskToolCatalogCi
         BridgeResolver<PullRequestCiBridge> reader = taskId -> {
             throw new AssertionError("This session must not resolve pull-request CI");
         };
-        TaskToolCatalog catalog = TaskToolCatalog.builder().pullRequestChecks(reader).build();
+        TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog().pullRequestChecks(reader).build();
         for (AgentPermissionScope scope : ImmutableList.of(scope(AgentPermissionPolicy.CHERRY_PICK, SessionAccess.FULL, false),
                 scope(AgentPermissionPolicy.AUTO, SessionAccess.FULL, true), scope(AgentPermissionPolicy.AUTO, SessionAccess.TEXT_ONLY, false),
                 scope(AgentPermissionPolicy.AUTO, SessionAccess.READ_ONLY, false), scope(AgentPermissionPolicy.AUTO, SessionAccess.REVIEW_READ_ONLY, false))) {
@@ -120,13 +120,13 @@ class TestTaskToolCatalogCi
     @Test
     void largeCiEvidenceFailsWhole()
     {
-        TaskToolCatalog catalog = TaskToolCatalog.builder().pullRequestChecks(taskId -> Optional.of(bridge(jobId -> {
+        TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog().pullRequestChecks(taskId -> Optional.of(bridge(jobId -> {
             throw new IllegalStateException("known-secret " + "x".repeat(PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH));
         }))).build();
         Tool ci = tool(catalog.forSession("task-1", ATTENDED, NO_APPROVALS), PullRequestCiBridge.TOOL_NAME);
 
         assertThatThrownBy(() -> ci.call("{}")).hasMessage("CI evidence exceeded the tool-response limit; no partial log was returned.");
-        TaskToolCatalog large = TaskToolCatalog.builder().pullRequestChecks(taskId -> Optional.of(bridge(jobId -> "y".repeat(PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH + 1))))
+        TaskToolCatalog large = AgentTaskFixtures.toolCatalog().pullRequestChecks(taskId -> Optional.of(bridge(jobId -> "y".repeat(PullRequestCiBridge.MAXIMUM_OUTPUT_LENGTH + 1))))
                 .build();
         assertThatThrownBy(() -> tool(large.forSession("task-1", ATTENDED, NO_APPROVALS), PullRequestCiBridge.TOOL_NAME).call("{}"))
                 .hasMessage("CI evidence exceeded the tool-response limit; no partial log was returned.");
@@ -137,7 +137,7 @@ class TestTaskToolCatalogCi
             throws Exception
     {
         List<CiDescriptionProposal> proposals = new ArrayList<>();
-        TaskToolCatalog catalog = TaskToolCatalog.builder().pullRequestChecks(taskId -> Optional.of(new PullRequestCiBridge(jobId -> "checks", (logId, offset) -> "raw",
+        TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog().pullRequestChecks(taskId -> Optional.of(new PullRequestCiBridge(jobId -> "checks", (logId, offset) -> "raw",
                 PullRequestCiBridge.INSTRUCTION, Optional.of(proposal -> {
                     proposals.add(proposal);
                     return "Saved";
@@ -158,7 +158,7 @@ class TestTaskToolCatalogCi
             throws Exception
     {
         List<Long> requests = new ArrayList<>();
-        TaskToolCatalog catalog = TaskToolCatalog.builder().pullRequestChecks(taskId -> Optional.of(new PullRequestCiBridge(jobId -> "checks", (logId, offset) -> "raw",
+        TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog().pullRequestChecks(taskId -> Optional.of(new PullRequestCiBridge(jobId -> "checks", (logId, offset) -> "raw",
                 PullRequestCiBridge.INSTRUCTION, Optional.empty(), Optional.of((jobId, reason) -> {
                     requests.add(jobId);
                     return "Assessment saved";
@@ -179,7 +179,7 @@ class TestTaskToolCatalogCi
             throws Exception
     {
         List<String> reads = new ArrayList<>();
-        TaskToolCatalog catalog = TaskToolCatalog.builder().ciMemory((taskId, query) -> {
+        TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog().ciMemory((taskId, query) -> {
             reads.add(taskId + ":" + query.orElse("-"));
             return "history";
         }).build();

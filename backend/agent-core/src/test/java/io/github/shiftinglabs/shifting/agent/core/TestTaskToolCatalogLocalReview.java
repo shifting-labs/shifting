@@ -61,7 +61,7 @@ class TestTaskToolCatalogLocalReview
                 return "a shared talk";
             }),
             LocalReviewBridge.INSTRUCTION + LocalReviewBridge.FINDINGS_INSTRUCTION);
-    private final TaskToolCatalog catalog = TaskToolCatalog.builder()
+    private final TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog()
             .localReviews(taskId -> taskId.equals("task-1") && available.get() ? Optional.of(bridge) : Optional.empty())
             .build();
 

@@ -47,7 +47,7 @@ class TestTaskToolCatalogDevelopment
     void aDevelopmentTurnGetsItsToolsAndTheBridgesInstruction()
     {
         DevelopmentResultBridge bridge = new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty());
-        TaskToolCatalog catalog = TaskToolCatalog.builder().developments(taskId -> taskId.equals("task-1") ? Optional.of(bridge) : Optional.empty()).build();
+        TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog().developments(taskId -> taskId.equals("task-1") ? Optional.of(bridge) : Optional.empty()).build();
         TaskToolCatalog.SessionTools offered = catalog.forSession("task-1", FULL, NO_APPROVALS);
 
         assertThat(offered.tools()).extracting(Tool::name).containsExactly(DevelopmentResultBridge.TOOL_NAME, DevelopmentResultBridge.PUBLISH_TOOL_NAME);
@@ -69,7 +69,7 @@ class TestTaskToolCatalogDevelopment
     {
         AtomicReference<Optional<DevelopmentResultBridge>> active = new AtomicReference<>(Optional.of(
                 new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())));
-        Tool report = tools(TaskToolCatalog.builder().developments(taskId -> active.get()).build()).get(DevelopmentResultBridge.TOOL_NAME);
+        Tool report = tools(AgentTaskFixtures.toolCatalog().developments(taskId -> active.get()).build()).get(DevelopmentResultBridge.TOOL_NAME);
 
         JsonNode schema = json.readTree(report.inputSchema());
         assertThat(schema.path("properties").size()).isEqualTo(3);
@@ -95,7 +95,7 @@ class TestTaskToolCatalogDevelopment
     {
         AtomicReference<String> proposed = new AtomicReference<>();
         AtomicReference<String> activeTurn = new AtomicReference<>("turn-1");
-        TaskToolCatalog catalog = TaskToolCatalog.builder()
+        TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog()
                 .developments(taskId -> Optional.of(new DevelopmentResultBridge(activeTurn.get(), DevelopmentResultBridge.NAMING_INSTRUCTION, false,
                         Optional.of((title, branch) -> {
                             proposed.set(title + " " + branch.orElse("unchanged"));
@@ -128,7 +128,7 @@ class TestTaskToolCatalogDevelopment
             throws Exception
     {
         List<String> published = new ArrayList<>();
-        TaskToolCatalog catalog = TaskToolCatalog.builder()
+        TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog()
                 .developments(taskId -> Optional.of(new DevelopmentResultBridge("turn-1", DevelopmentResultBridge.INSTRUCTION, false, Optional.empty())))
                 .draftPullRequests((taskId, title, body) -> {
                     if (title.equals("Closed window")) {

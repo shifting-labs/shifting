@@ -28,6 +28,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentProcessLaunch;
 import io.github.shiftinglabs.shifting.agent.core.AgentStorageException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
+import io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
 import io.github.shiftinglabs.shifting.agent.core.AutomationLevel;
@@ -47,7 +48,6 @@ import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
 import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskSummary;
-import io.github.shiftinglabs.shifting.agent.core.TaskToolCatalog;
 import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
 import io.github.shiftinglabs.shifting.agent.core.TitleSource;
 import io.github.shiftinglabs.shifting.agent.core.ToolCounters;
@@ -1198,7 +1198,7 @@ class TestSqliteAgentStores
                 runtimeRegistry,
                 (worktree, query) -> "IDE unavailable in this storage test",
                 task -> "",
-                TaskToolCatalog.builder().build(),
+                AgentTaskFixtures.toolCatalog().build(),
                 (task, turn, message) -> message,
                 clock,
                 Duration.ofMinutes(5),

@@ -82,7 +82,7 @@ class TestTaskToolCatalogPublication
                 requested.add(issue);
                 return prepared("Create an issue in owner/repo", "Created owner/repo#9.", said, "create an issue");
             });
-    private final TaskToolCatalog catalog = TaskToolCatalog.builder()
+    private final TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog()
             .reviews(taskId -> taskId.equals("review") ? Optional.of(new ReviewBridge(ImmutableList.of(), "Review privately")) : Optional.empty())
             .pullRequestReplacements(taskId -> Optional.of(replacement))
             .taskPublications(taskId -> Optional.of(publication))
@@ -251,7 +251,7 @@ class TestTaskToolCatalogPublication
     @Test
     void aFailedWriteNamesWhereItStopped()
     {
-        TaskToolCatalog broken = TaskToolCatalog.builder()
+        TaskToolCatalog broken = AgentTaskFixtures.toolCatalog()
                 .pullRequestReplacements(taskId -> Optional.of(new TaskPullRequestReplacementBridge((branch, said) -> {
                     throw new IllegalStateException("The task pull request changed");
                 })))
@@ -277,7 +277,7 @@ class TestTaskToolCatalogPublication
     @Test
     void restrictedReviewAndUnattendedSessionsDoNotReceiveThem()
     {
-        TaskToolCatalog unresolvable = TaskToolCatalog.builder()
+        TaskToolCatalog unresolvable = AgentTaskFixtures.toolCatalog()
                 .pullRequestReplacements(taskId -> {
                     throw new AssertionError("Only an attended task resolves its replacement");
                 })

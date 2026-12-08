@@ -51,7 +51,7 @@ class TestTaskToolCatalog
         return "Accepted source";
     }, IssueContextBridge.INSTRUCTION)));
     private final AtomicReference<Optional<PullRequestContextBridge>> pullRequest = new AtomicReference<>(Optional.empty());
-    private final TaskToolCatalog catalog = TaskToolCatalog.builder()
+    private final TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog()
             .reviews(taskId -> taskId.equals("review") ? Optional.of(new ReviewBridge(ImmutableList.of(), "Review privately")) : Optional.empty())
             .issueContexts(taskId -> taskId.equals("task-1") ? current.get() : Optional.empty())
             .pullRequestContexts(taskId -> taskId.equals("assigned") ? pullRequest.get() : Optional.empty())
@@ -132,7 +132,7 @@ class TestTaskToolCatalog
             throws Exception
     {
         AtomicReference<String> called = new AtomicReference<>();
-        TaskToolCatalog work = TaskToolCatalog.builder().workItems(taskId -> Optional.of(new WorkItemBridge(raw -> {
+        TaskToolCatalog work = AgentTaskFixtures.toolCatalog().workItems(taskId -> Optional.of(new WorkItemBridge(raw -> {
             called.set(raw);
             if (raw.contains("BROKEN")) {
                 throw new IllegalStateException("store is closed");
@@ -164,7 +164,7 @@ class TestTaskToolCatalog
     void relatedWorkStaysWithTheRootAndOutOfReviews()
             throws Exception
     {
-        TaskToolCatalog related = TaskToolCatalog.builder().relatedWork(taskId -> Optional.of(new RelatedWorkspaceBridge(raw -> {
+        TaskToolCatalog related = AgentTaskFixtures.toolCatalog().relatedWork(taskId -> Optional.of(new RelatedWorkspaceBridge(raw -> {
             if (raw.contains("START")) {
                 throw new IllegalArgumentException();
             }
@@ -187,7 +187,7 @@ class TestTaskToolCatalog
             throws Exception
     {
         List<String> calls = new ArrayList<>();
-        TaskToolCatalog memory = TaskToolCatalog.builder().memories(taskId -> Optional.of(new MemoryBridge(arguments -> {
+        TaskToolCatalog memory = AgentTaskFixtures.toolCatalog().memories(taskId -> Optional.of(new MemoryBridge(arguments -> {
             calls.add(arguments);
             return "memory " + arguments;
         }))).build();
@@ -218,7 +218,7 @@ class TestTaskToolCatalog
         Tool read = Tool.withSchema("review_get_context", "Read the review", "{\"type\":\"object\"}", arguments -> context.get()).forSubagents();
         Tool finish = Tool.withSchema("review_finish", "Finish the review", "{\"type\":\"object\"}", arguments -> "finished");
         AtomicReference<Optional<ReviewBridge>> review = new AtomicReference<>(Optional.of(new ReviewBridge(ImmutableList.of(read, finish), "Review privately")));
-        TaskToolCatalog reviews = TaskToolCatalog.builder()
+        TaskToolCatalog reviews = AgentTaskFixtures.toolCatalog()
                 .reviews(taskId -> review.get())
                 .workItems(taskId -> Optional.of(new WorkItemBridge(raw -> "items")))
                 .build();

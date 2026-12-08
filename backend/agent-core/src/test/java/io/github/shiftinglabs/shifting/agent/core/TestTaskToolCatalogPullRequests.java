@@ -72,7 +72,7 @@ class TestTaskToolCatalogPullRequests
         }, request.words().filter("update its description"::equals));
     }, (title, words) -> change("title " + title, words), (draft, words) -> change("draft " + draft, words),
             (reviewers, words) -> change("reviewers " + reviewers, words), (body, words) -> change("comment " + body, words))));
-    private final TaskToolCatalog catalog = TaskToolCatalog.builder()
+    private final TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog()
             .pullRequestLookups(taskId -> lookup.get())
             .pullRequestEdits(taskId -> edit.get())
             .build();
@@ -98,7 +98,7 @@ class TestTaskToolCatalogPullRequests
     @Test
     void reviewsAndRestrictedSessionsCannotResolveEitherCapability()
     {
-        TaskToolCatalog unavailable = TaskToolCatalog.builder()
+        TaskToolCatalog unavailable = AgentTaskFixtures.toolCatalog()
                 .pullRequestLookups(taskId -> {
                     throw new AssertionError("This session cannot look up PRs");
                 })
