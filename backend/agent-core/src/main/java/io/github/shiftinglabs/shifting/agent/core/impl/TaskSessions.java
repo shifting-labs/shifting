@@ -77,7 +77,7 @@ public final class TaskSessions
     /** What a session was opened with, apart from the handlers, which find the task's turn when they are called. */
     public record Key(Path worktree, AgentPermissionScope scope, boolean asksUser, String instructions, List<String> tools, List<McpServer> mcpServers) {}
 
-    static SessionPlan plan(AgentSessionContext context, Map<String, String> environment)
+    static SessionPlan plan(AgentSessionContext context, Map<String, String> environment, Path credentialKey)
     {
         AgentPermissionScope scope = context.scope();
         List<Tool> tools = ImmutableList.<Tool>builder()
@@ -134,6 +134,8 @@ public final class TaskSessions
         }
         scope.writableRoots().forEach(options::writableRoot);
         scope.deniedCommands().forEach(options::denyCommand);
+        // This one key opens every credential Shifting saves; no session, attended or not, has a reason to read it.
+        options.denyRead(credentialKey);
         scope.deniedReads(environment).forEach(path -> options.denyRead(expanded(path, environment)));
         AgentSetup setup = new AgentSetup(scope.unsandboxedCommands(), scope.unixSockets(), scope.reviewerContext(), scope.reviewerRules(), scope.reviewSandboxedCommands());
         Key key = new Key(context.worktree(), scope, context.asksUser(), instructions,

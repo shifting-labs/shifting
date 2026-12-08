@@ -35,10 +35,9 @@ final class TestTaskSessions
             AgentSessionContext context = new AgentSessionContext(Path.of("/work/task-1"), new AgentPermissionScope(AgentPermissionPolicy.AUTO, access, false),
                     (request, timeout) -> new CompletableFuture<>(), Optional.empty(), Optional.empty(), Optional.empty(), "", ImmutableList.of(), false, ImmutableList.of());
 
-            TaskSessions.SessionPlan plan = TaskSessions.plan(context, ImmutableMap.of("HOME", "/Users/someone"));
+            TaskSessions.SessionPlan plan = TaskSessions.plan(context, ImmutableMap.of(), Path.of("/data/credentials.key"));
 
-            assertThat(plan.options().deniedReads()).as(access.name())
-                    .contains(Path.of("/Users/someone" + AgentPermissionScope.CREDENTIAL_KEY.substring(1)));
+            assertThat(plan.options().deniedReads()).as(access.name()).contains(Path.of("/data/credentials.key"));
         }
     }
 }

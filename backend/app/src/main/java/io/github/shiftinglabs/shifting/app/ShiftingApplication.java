@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static java.nio.file.StandardCopyOption.COPY_ATTRIBUTES;
 
@@ -42,9 +43,9 @@ public final class ShiftingApplication
             throws IOException, InterruptedException
     {
         LauncherExitWatch.watchLauncher();
-        // Create the app data directory before Spring Boot initialises SQLite.
-        Path home = Path.of(System.getProperty("user.home"), "Library", "Application Support");
-        Path dbDir = home.resolve("Shifting");
+        // Create the app data directory before Spring Boot initialises SQLite; shifting.data-dir reads the same variable.
+        Path dbDir = Optional.ofNullable(System.getenv("SHIFTING_DATA_DIR")).map(Path::of)
+                .orElseGet(() -> Path.of(System.getProperty("user.home"), "Library", "Application Support", "Shifting"));
         Files.createDirectories(dbDir);
         log.debug("Database directory ready: {}", dbDir);
         // The previous backend drains requests for at most spring.lifecycle.timeout-per-shutdown-phase after a quit.

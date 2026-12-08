@@ -4863,7 +4863,8 @@ class TestDefaultAgentTurnService
                 completion -> developmentListener.orElseThrow().accept(completion),
                 stoppedTask -> stopChildren.accept(stoppedTask),
                 task -> idleWorktreePreparation.apply(task),
-                ImmutableMap.of("HOME", temporaryDirectory.toString()));
+                ImmutableMap.of("HOME", temporaryDirectory.toString()),
+                temporaryDirectory.resolve("credentials.key"));
     }
 
     private static TestLanes lanes(DeterministicAgent... agents)

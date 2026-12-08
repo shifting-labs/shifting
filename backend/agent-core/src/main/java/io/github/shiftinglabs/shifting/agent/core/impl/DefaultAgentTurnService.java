@@ -85,6 +85,7 @@ import io.github.shiftinglabs.shifting.core.domain.Failures;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -158,6 +159,7 @@ public final class DefaultAgentTurnService
     private final UnaryOperator<AgentTask> idleWorktreePreparation;
     /** The backend's own environment, which locates the user's build caches and temporary folders. */
     private final Map<String, String> environment;
+    private final Path credentialKey;
     /**
      * Each turn from its launch until its terminal state is saved, with the log sequence of its first event. A provider
      * event for a turn missing here came too late, and counting a turn's tools reads back no further than its first event.
@@ -238,7 +240,8 @@ public final class DefaultAgentTurnService
             Consumer<DevelopmentTurnCompletion> developmentCompletion,
             Consumer<TaskId> stopChildren,
             UnaryOperator<AgentTask> idleWorktreePreparation,
-            Map<String, String> environment)
+            Map<String, String> environment,
+            Path credentialKey)
     {
         this.taskStore = requireNonNull(taskStore, "taskStore is null");
         this.turnStore = requireNonNull(turnStore, "turnStore is null");
@@ -265,6 +268,7 @@ public final class DefaultAgentTurnService
         this.stopChildren = requireNonNull(stopChildren, "stopChildren is null");
         this.idleWorktreePreparation = requireNonNull(idleWorktreePreparation, "idleWorktreePreparation is null");
         this.environment = ImmutableMap.copyOf(environment);
+        this.credentialKey = requireNonNull(credentialKey, "credentialKey is null");
         this.sessionPolicy = new AgentSessionPolicy(codeQueries, managedInstructions, taskTools, this.environment);
         this.eventRouter = new AgentTurnEventRouter(turnStore, eventService, eventCommitter, metricsService, runtimeRegistry, launchedTurns::containsKey, clock);
         this.retryWait = (delay, retry) -> CompletableFuture.delayedExecutor(delay.toMillis(), TimeUnit.MILLISECONDS, this.queueStarter).execute(retry);
@@ -829,7 +833,7 @@ public final class DefaultAgentTurnService
                 task = requireAcceptedLaunch(turn);
                 existing = runtimeRegistry.session(taskId);
             }
-            TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(task, turn), environment);
+            TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(task, turn), environment, credentialKey);
             Optional<TaskSessions.TaskSession> prepared = prepareExistingSession(task, turn, plan, existing);
             synchronized (runtimeRegistry.taskLock(taskId)) {
                 task = requireAcceptedLaunch(turn);
@@ -2419,7 +2423,7 @@ public final class DefaultAgentTurnService
         }
         AgentTurn turn = turnStore.require(turnId);
         AgentTurnSettings settings = turn.settings().orElseThrow();
-        TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(taskStore.require(taskId), turn), environment);
+        TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(taskStore.require(taskId), turn), environment, credentialKey);
         runtimeRegistry.closeSession(taskId);
         synchronized (runtimeRegistry.taskLock(taskId)) {
             if (!retryAllowed(taskId, turnId, Duration.ZERO)) {

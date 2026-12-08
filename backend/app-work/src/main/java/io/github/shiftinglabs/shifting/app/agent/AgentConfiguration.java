@@ -96,6 +96,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
@@ -270,7 +271,8 @@ public class AgentConfiguration
             BridgeResolver<TaskPublicationBridge> taskPublications,
             BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
             BridgeResolver<DevelopmentResultBridge> developmentResults,
-            @Qualifier(IO_EXECUTOR) Executor ioExecutor)
+            @Qualifier(IO_EXECUTOR) Executor ioExecutor,
+            @Value("${shifting.credentials.key-file}") String credentialKey)
     {
         return new DefaultAgentTurnService(
                 taskStore,
@@ -358,7 +360,8 @@ public class AgentConfiguration
                 },
                 taskId -> ci.getObject().stopWriters(taskId),
                 task -> branches.getObject().recover(task),
-                System.getenv());
+                System.getenv(),
+                Path.of(credentialKey));
     }
 
     @Bean

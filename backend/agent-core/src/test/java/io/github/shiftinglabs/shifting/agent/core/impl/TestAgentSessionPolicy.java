@@ -53,6 +53,8 @@ import static org.mockito.Mockito.mock;
 
 class TestAgentSessionPolicy
 {
+    private static final Path CREDENTIAL_KEY = Path.of("/data/credentials.key");
+
     @ParameterizedTest
     @ValueSource(ints = {1, 3})
     void selectedMcpServersStayInTheSessionForFollowUpTurns(int contractVersion, @TempDir Path root)
@@ -78,15 +80,16 @@ class TestAgentSessionPolicy
         // The agent connects to the server itself, so its subagents keep working beside it.
         assertThat(composer.mcpServers()).containsExactly(docs);
         assertThat(composer.scope().noSubagents()).isFalse();
-        assertThat(TaskSessions.plan(composer, ImmutableMap.of()).options().mcpServers()).containsExactly(docs);
-        assertThat(TaskSessions.plan(composer, ImmutableMap.of()).key()).isNotEqualTo(TaskSessions.plan(beforeSelection, ImmutableMap.of()).key());
+        assertThat(TaskSessions.plan(composer, ImmutableMap.of(), CREDENTIAL_KEY).options().mcpServers()).containsExactly(docs);
+        assertThat(TaskSessions.plan(composer, ImmutableMap.of(), CREDENTIAL_KEY).key()).isNotEqualTo(TaskSessions.plan(beforeSelection, ImmutableMap.of(), CREDENTIAL_KEY).key());
 
         for (DevelopmentTurnOrigin.Kind kind : DevelopmentTurnOrigin.Kind.values()) {
             AgentTurn generated = AgentTurn.accepted(TurnId.random(), id, "generated", settings, Instant.EPOCH)
                     .withDevelopmentOrigin(new DevelopmentTurnOrigin(kind, user.id()));
             AgentSessionContext context = policy.context(selected, generated, approvals);
             // Keeping the servers keeps the session the user's turn opened; the agent's own reviewer decides their calls.
-            assertThat(TaskSessions.plan(context, ImmutableMap.of()).key()).as("session for %s", kind).isEqualTo(TaskSessions.plan(composer, ImmutableMap.of()).key());
+            assertThat(TaskSessions.plan(context, ImmutableMap.of(), CREDENTIAL_KEY).key()).as("session for %s", kind)
+                    .isEqualTo(TaskSessions.plan(composer, ImmutableMap.of(), CREDENTIAL_KEY).key());
         }
     }
 
@@ -107,7 +110,7 @@ class TestAgentSessionPolicy
             AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), AUTO, Duration.ZERO, ImmutableList.of(), Optional.empty(), Optional.empty());
             AgentTurn turn = AgentTurn.accepted(TurnId.random(), id, "user", settings, Instant.EPOCH);
             var context = policy.context(task, turn, mock(AgentApprovalHandler.class));
-            var options = TaskSessions.plan(context, ImmutableMap.of()).options();
+            var options = TaskSessions.plan(context, ImmutableMap.of(), CREDENTIAL_KEY).options();
 
             assertThat(options.access()).isEqualTo(borrowed ? Access.READ_ONLY : Access.WORKSPACE_WRITE);
             assertThat(options.approveEveryCommand()).isEqualTo(!borrowed);
