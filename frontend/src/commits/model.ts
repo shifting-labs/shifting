@@ -22,7 +22,7 @@ import type {
   WorkspaceRelationshipsDto,
 } from '../types';
 import type { CardTone } from '@shifting/ui/cards';
-import { shortSha } from '@shifting/ui/displayText';
+import { plural, shortSha } from '@shifting/ui/displayText';
 
 /** One repository in the Commits tab's repo line. */
 export type LineRepo = {
@@ -278,10 +278,6 @@ export type StageState = 'done' | 'running' | 'paused' | 'needs-you' | 'pending'
 
 export type StageView = { stage: CherryPickStage; name: string; state: StageState; detail: string; at: string | null };
 
-function count(amount: number, singular: string, plural = `${singular}s`): string {
-  return `${amount} ${amount === 1 ? singular : plural}`;
-}
-
 export function greenRound(run: CiAutofixRunDto | undefined): boolean {
   return run?.status === 'FINISHED' && run.finishReason === 'GREEN';
 }
@@ -325,7 +321,7 @@ function runningDetail(execution: CherryPickExecution, rounds: CiAutofixRunDto[]
       if (live) return `Held for auto-rebase #${live.number} · ${execution.targetBranch} moved +${live.targetMoved}`;
       return round?.status === 'ACTIVE' ? `Round ${rounds.length} · attempt ${Math.max(1, round.attemptsUsed)} of ${round.authorization.maxAttempts}` : 'Starting CI Autofix';
     case 'SQUASH':
-      return lifecycle.squash ? `Folding ${count(fixups, 'fixup')}` : `Squash ${count(fixups, 'fixup')} into their source commits — waiting for your approval`;
+      return lifecycle.squash ? `Folding ${plural(fixups, 'fixup')}` : `Squash ${plural(fixups, 'fixup')} into their source commits — waiting for your approval`;
     case 'MERGE':
       return greenRound(round) ? 'CI green on the squashed head — ready for you to merge' : 'CI running on the squashed head';
   }
@@ -338,22 +334,22 @@ function doneDetail(stage: CherryPickStage, execution: CherryPickExecution, roun
     case 'APPLY': {
       const applied = execution.items.filter(item => item.result === 'APPLIED').length;
       const conflicts = fixups.filter(commit => commit.origin === 'CONFLICT').length;
-      return `${count(applied, 'commit')}${conflicts > 0 ? ` · ${count(conflicts, 'conflict')} resolved` : ''}`;
+      return `${plural(applied, 'commit')}${conflicts > 0 ? ` · ${plural(conflicts, 'conflict')} resolved` : ''}`;
     }
     case 'BUILD': {
       const repairs = fixups.filter(commit => commit.origin === 'BUILD').length;
-      return repairs > 0 ? `${count(repairs, 'fixup')} from the build` : 'Built and tested · no repairs needed';
+      return repairs > 0 ? `${plural(repairs, 'fixup')} from the build` : 'Built and tested · no repairs needed';
     }
     case 'PUBLISH': return execution.delivery?.pullRequestNumber ? `Draft PR #${execution.delivery.pullRequestNumber}` : 'Work branch pushed';
     case 'CI_FIX': {
       const repairs = fixups.filter(commit => commit.origin === 'CI').length;
       const rebases = lifecycle.rebases.filter(rebase => rebase.state === 'DONE').length;
-      return [`Green after ${count(rounds.length, 'round')}`, repairs > 0 ? count(repairs, 'fixup') : null,
-        rebases > 0 ? count(rebases, 'auto-rebase') : null].filter(part => part !== null).join(' · ');
+      return [`Green after ${plural(rounds.length, 'round')}`, repairs > 0 ? plural(repairs, 'fixup') : null,
+        rebases > 0 ? plural(rebases, 'auto-rebase') : null].filter(part => part !== null).join(' · ');
     }
     case 'SQUASH': {
       const folded = lifecycle.squash?.resultHead ? lifecycle.squash.fixups.length : 0;
-      return folded > 0 ? `${count(folded, 'fixup')} squashed into ${count(lifecycle.commits.length, 'commit')}` : 'No fixups to squash';
+      return folded > 0 ? `${plural(folded, 'fixup')} squashed into ${plural(lifecycle.commits.length, 'commit')}` : 'No fixups to squash';
     }
     case 'MERGE': return `Merged into ${execution.targetBranch}`;
   }
@@ -477,8 +473,8 @@ export function commitSummary(execution: CherryPickExecution): string {
   const lifecycle = execution.lifecycle;
   const applied = execution.items.filter(item => item.result === 'APPLIED').length;
   if (lifecycle.stage === 'APPLY' && execution.status !== 'FINISHED') return `${applied} of ${execution.items.length} applied · oldest first`;
-  if (lifecycle.squash?.resultHead) return `${count(applied, 'source commit')} · ${count(lifecycle.squash.fixups.length, 'fixup')} squashed`;
-  return `${count(applied, 'source commit')} · ${count(lifecycle.commits.filter(commit => commit.fixupOf).length, 'local fixup')}`;
+  if (lifecycle.squash?.resultHead) return `${plural(applied, 'source commit')} · ${plural(lifecycle.squash.fixups.length, 'fixup')} squashed`;
+  return `${plural(applied, 'source commit')} · ${plural(lifecycle.commits.filter(commit => commit.fixupOf).length, 'local fixup')}`;
 }
 
 export type AttemptRow = { key: string; state: 'failed' | 'passed' | 'running' | 'stopped'; title: string; detail: string; at: string | null };

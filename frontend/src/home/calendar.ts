@@ -13,13 +13,10 @@
  */
 import { useEffect, useState } from 'react';
 import { getCached, getCachedFresh, setCached } from '../dataCache';
+import { isoDay } from '../recent/model';
 
 /** One heatmap cell: a yyyy-MM-dd day, its value, and its intensity level 0-4. */
 export type HeatmapDay = { date: string; count: number; level: number };
-
-export function isoDay(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
 
 /** GitHub's own bucketing of daily contribution counts. */
 export function countLevel(count: number): number {

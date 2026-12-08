@@ -13,6 +13,7 @@
  */
 
 import { AlarmClock, Bot, Check, Eye, FileDiff, GitMerge, GitPullRequestArrow, GitPullRequestClosed, Lightbulb, MessageSquare, Target, type LucideIcon } from 'lucide-react';
+import { plural } from '@shifting/ui/displayText';
 import type { Handled } from '../home/attention';
 import { areaFolder } from '../home/today';
 import { isoDay, parseDay, shiftDay } from '../recent/model';
@@ -116,8 +117,6 @@ const REVIEWS: ReadonlySet<RowKind> = new Set(['approved', 'changes', 'reviewed'
 
 export type Chip = { key: string; n: number; word: string; icon: LucideIcon; tone: Tone; tip: string };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 /** The counts by kind, zeros left out, each with its sentence for the tooltip. */
 export function chips(rows: { kind: RowKind }[]): Chip[] {
   const count = (test: (kind: RowKind) => boolean) => rows.filter(row => test(row.kind)).length;
@@ -158,7 +157,7 @@ export const size = (row: CalendarFinishedDto): number => row.changedLines ?? (r
 
 /** A day's finished work as the day lists it: the biggest first, lessons last. */
 export const bySize = (rows: CalendarFinishedDto[]): CalendarFinishedDto[] =>
-  [...rows].sort((a, b) => Number(a.kind === 'lesson') - Number(b.kind === 'lesson') || size(b) - size(a));
+  rows.toSorted((a, b) => Number(a.kind === 'lesson') - Number(b.kind === 'lesson') || size(b) - size(a));
 
 /** The most finished items a story takes, as the story writer accepts them. */
 export const STORY_ITEMS = 30;

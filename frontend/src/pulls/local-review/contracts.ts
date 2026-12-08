@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import { flag, object, optionalText, text } from '../../pulls/wireParse';
+import { flag, list, object, optionalText, text } from '../../pulls/wireParse';
 import type { LocalReviewMessageDto, LocalReviewThreadDto } from './types';
 
 export type LocalReviewQuery = { taskId: string; workspaceId: string } | { repo: string; number: number; workspaceId?: string };
@@ -47,10 +47,6 @@ function count(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('Invalid local review number');
   return value;
 }
-function list<T>(value: unknown, parse: (entry: unknown) => T): T[] {
-  if (!Array.isArray(value)) throw new Error('Invalid local review list');
-  return value.map(parse);
-}
 function message(value: unknown): LocalReviewMessageDto {
   const row = object(value);
   const author = text(row.author);
@@ -78,7 +74,7 @@ export function parseLocalReviewThread(value: unknown): LocalReviewThreadDto {
     repo: text(row.repo), number: count(row.number), path: text(row.path), side, startLine, line,
     baseSha: optionalText(row.baseSha, 'text'), headSha: optionalText(row.headSha, 'text'), code: text(row.code),
     resolved: flag(row.resolved), version: count(row.version),
-    createdAt: text(row.createdAt), updatedAt: text(row.updatedAt), messages: list(row.messages, message),
+    createdAt: text(row.createdAt), updatedAt: text(row.updatedAt), messages: list(row.messages, 'local review list', message),
   };
 }
-export function parseLocalReviewThreads(value: unknown): LocalReviewThreadDto[] { return list(value, parseLocalReviewThread); }
+export function parseLocalReviewThreads(value: unknown): LocalReviewThreadDto[] { return list(value, 'local review list', parseLocalReviewThread); }

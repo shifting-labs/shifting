@@ -19,12 +19,9 @@ import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import { Dialog, Segmented } from './primitives';
 import { mcpArguments, mcpEnvironment } from './mcpContracts';
+import { plural } from '@shifting/ui/displayText';
 import { settingsRoute } from './routes';
 import { AgentMark, LaneIcon, type LaneKind, type LaneRow, laneName, laneRow, useMcpLanes } from './mcpLanes';
-
-function plural(count: number, one: string, many = `${one}s`) {
-  return `${count} ${count === 1 ? one : many}`;
-}
 
 function names(rows: { lane: McpLaneDto }[]) {
   const all = rows.map(row => laneName(row.lane).name);

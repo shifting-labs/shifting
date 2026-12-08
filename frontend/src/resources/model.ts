@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { plural } from '@shifting/ui/displayText';
 import type { ResourceDiskDto, ResourcePeriod, ResourceTaskDto, ResourceTasksDto, TaskDiskDto } from './contracts';
 import type { ProcessUse, ResourceNow } from './sampler';
 
@@ -124,8 +125,8 @@ export function cleanups(tasks: ResourceTasksDto | null, disk: ResourceDiskDto |
   const finishedBytes = finished.reduce((total, task) => total + (disk.tasks.find(item => item.taskId === task.id)?.worktreeBytes ?? 0), 0);
   const editorBytes = disk.tasks.reduce((total, task) => total + task.clearableEditorBytes, 0);
   const items: Cleanup[] = [
-    { id: 'finished', name: 'Worktrees of finished tasks', sub: `${count(finished.length, 'task')} · each deletes by itself when its task's retention ends`, bytes: finishedBytes, action: 'trash' },
-    { id: 'old', name: 'Old workspace folders', sub: `${count(disk.oldFolders, 'folder')} an older database left`, bytes: disk.oldFolderBytes, action: 'trash' },
+    { id: 'finished', name: 'Worktrees of finished tasks', sub: `${plural(finished.length, 'task')} · each deletes by itself when its task's retention ends`, bytes: finishedBytes, action: 'trash' },
+    { id: 'old', name: 'Old workspace folders', sub: `${plural(disk.oldFolders, 'folder')} an older database left`, bytes: disk.oldFolderBytes, action: 'trash' },
     { id: 'editor', name: 'Editor data of closed tasks', sub: 'Made again if you open the editor', bytes: editorBytes, action: 'clear' },
     { id: 'web', name: 'Web page cache', sub: 'In-app browser', bytes: disk.webCacheBytes, action: 'clear' },
   ];
@@ -148,10 +149,6 @@ export function diskSegments(tasks: ResourceTasksDto | null, disk: ResourceDiskD
     { id: 'app', name: 'App data', bytes: disk.databaseBytes + disk.appDataBytes },
     { id: 'free', name: 'Can free', bytes: freeable },
   ];
-}
-
-function count(value: number, noun: string): string {
-  return `${value} ${noun}${value === 1 ? '' : 's'}`;
 }
 
 export function relativeDays(iso: string, now = Date.now()): string {

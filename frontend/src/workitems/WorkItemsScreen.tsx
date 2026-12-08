@@ -82,9 +82,9 @@ const EVENTS: Record<string, [string, typeof Plus, string]> = {
 };
 const selectedId = () => typeof window === 'undefined' ? null : new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('work');
 const remoteOf = (work: WorkItemDto) => work.links.find(link => link.kind === 'ISSUE' || link.kind === 'JIRA');
-const pullOf = (work: WorkItemDto) => work.links.filter(link => link.kind === 'PULL_REQUEST').at(-1);
+const pullOf = (work: WorkItemDto) => work.links.findLast(link => link.kind === 'PULL_REQUEST');
 /** The attempt under way; another starts only once it ends. */
-const taskOf = (work: WorkItemDto) => work.links.filter(link => link.kind === 'TASK' && link.state !== 'ENDED').at(-1);
+const taskOf = (work: WorkItemDto) => work.links.findLast(link => link.kind === 'TASK' && link.state !== 'ENDED');
 const settledWord = (work: WorkItemDto) => `${work.state === 'DONE' ? 'finished' : work.state === 'DROPPED' ? 'closed' : 'updated'} ${relativeTime(work.updatedAt)}`;
 
 function StateIcon({ state, size = 16 }: { state: WorkItemDto['state']; size?: number }) {

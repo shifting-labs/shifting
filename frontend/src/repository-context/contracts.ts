@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { flag, object, oneOf, optionalText, text } from '../pulls/wireParse';
+import { flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
 export type ContextActivityDto = { at: string; text: string; tone: 'DONE' | 'FAILED' };
 /** How the current check turn ended; SAVED means the turn saved its candidates or its reproduction result. */
 export type ContextRunOutcome = 'RUNNING' | 'SAVED' | 'STOPPED' | 'FAILED';
@@ -31,11 +31,7 @@ function count(value: unknown, field: string, minimum = 0): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum) malformed(field);
   return value;
 }
-function array<T>(value: unknown, field: string, parse: (item: unknown) => T): T[] {
-  if (!Array.isArray(value)) malformed(field);
-  return value.map(parse);
-}
-function strings(value: unknown, field: string): string[] { return array(value, field, item => text(item, field)); }
+function strings(value: unknown, field: string): string[] { return list(value, `spec check: ${field}`, item => text(item, field)); }
 function request(value: unknown, fields: string[]): Record<string, unknown> {
   const item = object(value, 'request');
   for (const key of Object.keys(item)) if (!fields.includes(key)) malformed(`unsupported request field ${key}`);
@@ -64,7 +60,7 @@ export function parseContextBuildView(value: unknown, workspaceId: string): Cont
       worktreeRemovedAt: optionalText(task.worktreeRemovedAt, 'task cleanup') },
     activeTurn: turn === null ? null : { cancellationRequestedAt: optionalText(turn.cancellationRequestedAt, 'turn cancellation') },
     pendingApprovals: count(build.pendingApprovals, 'pending approvals'), outcome: oneOf(build.outcome, ['RUNNING', 'SAVED', 'STOPPED', 'FAILED'], 'run outcome'),
-    detail: optionalText(build.detail, 'run detail'), activity: array(build.activity, 'run activity', activity) };
+    detail: optionalText(build.detail, 'run detail'), activity: list(build.activity, 'spec check: run activity', activity) };
   if (result.build.task !== null && (result.build.task.id !== result.build.taskId || result.build.task.workspaceId !== workspaceId)) malformed('build task ownership');
   return result;
 }
@@ -95,14 +91,14 @@ export function parseSpecCheckDirectory(value: unknown): string {
   return directory;
 }
 export function parseContextSpecModules(value: unknown): ContextSpecModuleDto[] {
-  return array(object(value, 'spec modules').modules, 'spec modules', raw => {
+  return list(object(value, 'spec modules').modules, 'spec check: spec modules', raw => {
     const item = object(raw, 'spec module');
     return { directory: parseSpecCheckDirectory(item.directory), page: item.page == null ? null : text(item.page, 'module page'),
       sections: count(item.sections, 'module sections'), links: count(item.links, 'module links') };
   });
 }
 export function parseContextSpecSources(value: unknown): ContextSpecSourceDto[] {
-  return array(object(value, 'spec sources').sources, 'spec sources', raw => {
+  return list(object(value, 'spec sources').sources, 'spec check: spec sources', raw => {
     const item = object(raw, 'spec source');
     return { url: text(item.url, 'spec address'), kind: oneOf(item.kind, ['PAGE', 'REFERENCE_CODE'], 'spec kind'), links: count(item.links, 'spec links'),
       sections: strings(item.sections, 'spec sections') };
@@ -134,13 +130,13 @@ export function parseContextSpecCheck(value: unknown) {
   const item = object(value, 'spec check');
   return { id: text(item.id, 'check id'), directory: text(item.directory, 'check directory'), baselineSha: text(item.baselineSha, 'check baseline'), requestKey: text(item.requestKey, 'check request key'), specs: strings(item.specs, 'check specs'),
     checkedAgainst: strings(item.checkedAgainst, 'checked specs'), labels: strings(item.labels, 'repository labels'), state: oneOf(item.state, ['CHECKING', 'REPRODUCING', 'DONE', 'STOPPED', 'FAILED'], 'check state'),
-    candidates: array(item.candidates, 'spec candidates', specCandidate), covered: strings(item.covered, 'covered sections'), next: strings(item.next, 'next sections'),
+    candidates: list(item.candidates, 'spec check: spec candidates', specCandidate), covered: strings(item.covered, 'covered sections'), next: strings(item.next, 'next sections'),
     reproductions: count(item.reproductions, 'reproductions'), maxReproductions: count(item.maxReproductions, 'reproduction limit'),
     detail: optionalText(item.detail, 'check detail'), startedAt: text(item.startedAt, 'check start'),
     endedAt: optionalText(item.endedAt, 'check end') };
 }
 export function parseContextSpecChecks(value: unknown): ContextSpecCheckDto[] {
-  return array(object(value, 'spec checks').checks, 'spec checks', parseContextSpecCheck);
+  return list(object(value, 'spec checks').checks, 'spec check: spec checks', parseContextSpecCheck);
 }
 export function parseContextSpecCheckStarted(value: unknown, workspaceId: string): ContextSpecCheckStartedDto {
   const item = object(value, 'started spec check');

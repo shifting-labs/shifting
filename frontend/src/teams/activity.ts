@@ -40,7 +40,7 @@ export function membersOf(circles: TeamCircle[]): TeamMember[] {
 export function groupTeamActivity(events: TeamActivityEvent[]): TeamActivityEvent[][] {
   const groups = new Map<string, TeamActivityEvent[]>();
   const seen = new Set<string>();
-  for (const event of [...events].sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt))) {
+  for (const event of events.toSorted((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt))) {
     if (seen.has(event.id)) continue;
     seen.add(event.id);
     const key = `${event.repository.toLowerCase()}#${event.number}`;

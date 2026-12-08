@@ -71,7 +71,7 @@ export function pendingPrNotifications(prs: PullRequestDto[], state: PrNotificat
   });
 }
 
-function object(value: unknown): value is Record<string, unknown> {
+export function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 

@@ -26,9 +26,12 @@ export function object(value: unknown, what = 'object'): Record<string, unknown>
   return value as Record<string, unknown>;
 }
 
-export function list(value: unknown, what = 'array'): unknown[] {
+export function list(value: unknown, what?: string): unknown[];
+/** Each item read by `parse`. */
+export function list<T>(value: unknown, what: string, parse: (item: unknown) => T): T[];
+export function list<T>(value: unknown, what = 'array', parse?: (item: unknown) => T): unknown[] {
   if (!Array.isArray(value)) throw new Error(`Malformed ${what}`);
-  return value;
+  return parse ? value.map(parse) : value;
 }
 
 export function text(value: unknown, what = 'text'): string {

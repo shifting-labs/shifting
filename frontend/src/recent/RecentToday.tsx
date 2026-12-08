@@ -26,7 +26,7 @@ const REFRESH_MS = 60_000;
 export function latestItems(rows: RecentRowDto[], limit = SHOWN): RecentRowDto[] {
   const seen = new Set<string>();
   const latest: RecentRowDto[] = [];
-  for (const row of [...rows].sort((a, b) => b.touchedAt.localeCompare(a.touchedAt))) {
+  for (const row of rows.toSorted((a, b) => b.touchedAt.localeCompare(a.touchedAt))) {
     if (seen.has(row.itemKey)) continue;
     seen.add(row.itemKey);
     latest.push(row);

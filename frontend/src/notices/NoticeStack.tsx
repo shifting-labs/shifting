@@ -13,12 +13,12 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { X } from 'lucide-react';
+import { plural } from '@shifting/ui/displayText';
 import { ago } from '@shifting/ui/relativeTime';
 import { useNow, useTimeLeft } from '../useNow';
 import { announces, needsAction, noticeAction, noticeLabel as label, shownAlert, type AppNotice, type NoticeBridge, type NoticeSnapshot } from './contracts';
 
 const describe = (notice: AppNotice): string => `${label(notice)}: ${notice.pullRequestTitle ?? notice.title}`;
-const count = (value: number, noun: string): string => `${value} ${noun}${value === 1 ? '' : 's'}`;
 
 function NoticeCard({ notice, active, onDismiss, onOpen }: { notice: AppNotice; active: boolean; onDismiss: (seen: boolean) => void; onOpen: () => void }) {
   const [hovered, setHovered] = useState(false);
@@ -49,8 +49,8 @@ function NoticeCard({ notice, active, onDismiss, onOpen }: { notice: AppNotice; 
     </div>
     <div className="app-notice__subject"><h2 title={heading}>{heading}</h2>
       {notice.pullRequest && <div className="app-notice__ref" title={notice.pullRequest}>{notice.pullRequest}</div>}</div>
-    {changes ? <div className="app-notice__changes">{changes.update && <span>Update</span>}<span>{count(changes.commits, 'commit')}</span>
-      <span>{count(changes.files, 'file')}</span><span className="is-added">+{changes.additions}</span><span className="is-deleted">−{changes.deletions}</span></div>
+    {changes ? <div className="app-notice__changes">{changes.update && <span>Update</span>}<span>{plural(changes.commits, 'commit')}</span>
+      <span>{plural(changes.files, 'file')}</span><span className="is-added">+{changes.additions}</span><span className="is-deleted">−{changes.deletions}</span></div>
       : (actionable || delivered || notice.kind === 'NEXT_WORK') && <p className="app-notice__message" title={notice.message}>{notice.message}</p>}
     <div className="app-notice__actions"><button type="button" onClick={onOpen}>{noticeAction(notice)}</button>
       <span title={notice.repository}>{notice.repository}</span></div>

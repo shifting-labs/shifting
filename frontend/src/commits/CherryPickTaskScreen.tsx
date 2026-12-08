@@ -15,7 +15,7 @@ import { Button } from '@shifting/ui/slate';
 import { Check, CircleAlert, CornerDownRight, Plus, RotateCw, X } from 'lucide-react';
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { Pill } from '@shifting/ui/cards';
-import { shortDate } from '@shifting/ui/displayText';
+import { plural, shortDate } from '@shifting/ui/displayText';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { AgentConversation, ConversationComposer, Spinner, useConversationHistory, type ConversationHistory } from '../agents/AgentConversation';
 import { TaskStats } from '../agents/TaskStats';
@@ -162,7 +162,7 @@ function CherryPickTask({ execution, onChange, error, onBack, headerAction, onOp
   const held = execution.status === 'PAUSED' || lifecycle.hold != null;
   const paused = lifecycle.hold?.reason === 'USER';
   const metrics = useMemo(() => turnMetrics(Object.values(durableTurns)), [durableTurns]);
-  const latestSettings = Object.values(durableTurns).filter(turn => turn.taskId === execution.agentTaskId).at(-1)?.settings ?? null;
+  const latestSettings = Object.values(durableTurns).findLast(turn => turn.taskId === execution.agentTaskId)?.settings ?? null;
   const cards = milestoneCards(execution, rounds);
   const lastTurnId = turns.at(-1)?.turnId ?? null;
   const cardsByTurn = placeCards(turns, cards.timed);
@@ -530,7 +530,7 @@ function milestoneCards(execution: CherryPickExecution, rounds: CiAutofixRunDto[
 function placeCards(turns: TranscriptTurn[], cards: Milestone[]): Map<string, Milestone[]> {
   const placed = new Map<string, Milestone[]>();
   for (const card of cards) {
-    const owner = [...turns].reverse().find(turn => turn.turnId !== null && turnTime(turn) <= (card.at ?? ''))
+    const owner = turns.findLast(turn => turn.turnId !== null && turnTime(turn) <= (card.at ?? ''))
       ?? turns.find(turn => turn.turnId !== null);
     if (owner?.turnId == null) continue;
     placed.set(owner.turnId, [...(placed.get(owner.turnId) ?? []), card]);
@@ -679,10 +679,6 @@ function turnMetrics(turns: Array<{ metrics: AgentMetricsDto }>): AgentMetricsDt
     cachedInputTokens: total.cachedInputTokens + turn.metrics.cachedInputTokens,
     outputTokens: total.outputTokens + turn.metrics.outputTokens,
   }), { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, cost: null, elapsed: '' });
-}
-
-function plural(amount: number, word: string): string {
-  return `${amount} ${amount === 1 ? word : `${word}s`}`;
 }
 
 function repoName(repository: string): string {

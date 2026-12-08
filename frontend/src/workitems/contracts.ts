@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import { object, oneOf, optionalText, text } from '../pulls/wireParse';
+import { list, object, oneOf, optionalText, text } from '../pulls/wireParse';
 import type { StoryLinkDto } from '../types';
 
 
@@ -116,10 +116,7 @@ export function parseGoalItem(value: unknown): GoalItemDto {
   };
 }
 
-export function parseList<T>(value: unknown, parse: (entry: unknown) => T, what: string): T[] {
-  if (!Array.isArray(value)) throw new Error(`Malformed ${what}`);
-  return value.map(parse);
-}
+export const parseList = <T>(value: unknown, parse: (entry: unknown) => T, what: string): T[] => list(value, what, parse);
 
 export type WorkItemState = 'PLANNED' | 'WORKING' | 'DONE' | 'DROPPED';
 export type WorkItemKind = 'LEARN' | 'INVESTIGATE' | 'DEVELOP';

@@ -189,7 +189,7 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
   const run = build.build;
   const task = run?.task ?? null;
   const settle = (operation: () => Promise<ContextBuildViewDto>): void => void perform(async () => { setBuild(await operation()); });
-  const ordered = [...checks].sort((left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt));
+  const ordered = checks.toSorted((left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt));
   const memories = page.memories;
   const needs = memories.filter(flagged);
   const visible = memories.filter(memory => matches(memory, kind, source, query));

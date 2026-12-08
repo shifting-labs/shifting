@@ -21,6 +21,7 @@ import type { AgentEventEnvelope } from '../agents/events';
 import type { PendingMessage } from '../agents/model';
 import type { AgentHistoryPageDto } from '../types';
 import { projectTranscript, withApprovalAuthority } from '../agents/transcript';
+import { stopwatch } from '@shifting/ui/displayText';
 import { ago } from '@shifting/ui/relativeTime';
 import { useNoticeSource } from '../notices/useNoticeSource';
 import { errorMessage } from '../errorMessage';
@@ -222,7 +223,7 @@ function Conversation({ workspaceId, artifactId, initial, onBack }: {
   const page = pages.find(entry => entry.id === shown) ?? pages[pages.length - 1] ?? null;
   const offer = offers.at(-1) ?? null;
   const making = working && pages.length === 0 && offer?.state === 'ACCEPTED';
-  const since = [...events].reverse().find(event => event.type === 'user_message')?.occurredAt ?? view?.artifact.updatedAt ?? new Date().toISOString();
+  const since = events.findLast(event => event.type === 'user_message')?.occurredAt ?? view?.artifact.updatedAt ?? new Date().toISOString();
 
   const act = (work: Promise<ArtifactViewDto>): Promise<void> => {
     setNotice(null);
@@ -393,7 +394,7 @@ function Elapsed({ since }: { since: string }) {
     return () => window.clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1_000));
-  return <span className="artifacts-elapsed">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>;
+  return <span className="artifacts-elapsed">{stopwatch(seconds)}</span>;
 }
 
 function useLive() {

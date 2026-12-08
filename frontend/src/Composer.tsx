@@ -15,14 +15,13 @@ import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from '
 import { Mic } from 'lucide-react';
 import SharedComposer, { type ComposerProps } from '@shifting/ui/Composer';
 import { IconButton } from '@shifting/ui/cards';
+import { stopwatch } from '@shifting/ui/displayText';
 import { useDictation } from './dictation/useDictation';
 import './css/agents.css';
 
 export { ComposerAttachments } from '@shifting/ui/Composer';
 
 type Dictation = ReturnType<typeof useDictation>;
-
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 /** The line above the draft while dictating; only finished segments and a countdown to sending are announced. */
 function strip(dictation: Dictation): ReactNode {
@@ -42,7 +41,7 @@ function strip(dictation: Dictation): ReactNode {
             : `${dictation.into !== null && view.finished !== '' && view.partial !== '' ? ' ' : ''}${view.partial}`}</span>
         </span>
         <span className="agt-dictation__meta">
-          {view.kind === 'finishing' ? 'Finishing up' : <>{clock(dictation.elapsed)} · <span aria-live="polite">{(dictation.countdown === null
+          {view.kind === 'finishing' ? 'Finishing up' : <>{stopwatch(dictation.elapsed)} · <span aria-live="polite">{(dictation.countdown === null
             ? [dictation.into === null ? null : `into ${dictation.into}`, view.hold ? 'release to stop' : 'click the mic to stop', 'Esc cancels']
             : [`sending in ${dictation.countdown}`, 'Esc stops']).filter(part => part !== null).join(' · ')}</span></>}
         </span>

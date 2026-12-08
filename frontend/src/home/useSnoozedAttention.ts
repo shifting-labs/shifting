@@ -15,15 +15,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { taskAttentionItem } from '../agents/attention';
 import { jiraAttentionItem } from '../jira/attention';
 import { jiraIssueLocation } from '../jira/contracts';
+import { object } from '../prNotifications';
 import type { Bridge } from '../types';
 import { completeHandled, issueAttentionItem, issueAttentionKey, pullRequestItem, type AttentionItem, type Handled } from './attention';
 
 export type AttentionScope = { workspaceId: string; repository: string };
 type Reminder = { item: AttentionItem; until: number };
-
-function object(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 const textOrNull = (value: unknown) => value == null || typeof value === 'string';
 const texts = (value: unknown) => Array.isArray(value) && value.every(entry => typeof entry === 'string');

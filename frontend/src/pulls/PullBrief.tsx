@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { clock, shortSha } from '@shifting/ui/displayText';
+import { clock, shortSha, stopwatch } from '@shifting/ui/displayText';
 import {
   Check, ChevronDown, CircleAlert, CircleCheck, CircleX, FileText, GitCommitHorizontal, List, ListChecks, Maximize2, MessageSquare, Minimize2, PanelBottom, PanelRight, Plus,
   RefreshCw, X,
@@ -111,7 +111,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
   const clicked = useRef(0);
   const now = useNow(writing);
   const seconds = !writing ? 0 : Math.max(0, Math.floor((now - (writingSince === null ? clicked.current : Date.parse(writingSince))) / 1000));
-  const elapsed = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const elapsed = stopwatch(seconds);
 
   const area = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLElement>(null);

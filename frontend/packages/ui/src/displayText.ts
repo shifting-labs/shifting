@@ -13,6 +13,8 @@
  */
 export const shortSha = (sha: string) => sha.slice(0, 7);
 export const plural = (count: number, one: string, many = one + 's') => `${count} ${count === 1 ? one : many}`;
+/** Whole seconds as a stopwatch reads them, such as 4:05. */
+export const stopwatch = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 export function shortDate(value: string | number | Date, withYear = false): string {
   const date = new Date(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value);
