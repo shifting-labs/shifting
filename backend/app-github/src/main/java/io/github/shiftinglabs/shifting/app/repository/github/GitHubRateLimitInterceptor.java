@@ -38,6 +38,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
+import java.io.PushbackInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.DateTimeException;
@@ -54,6 +55,7 @@ import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -131,6 +133,8 @@ public final class GitHubRateLimitInterceptor
             Thread.currentThread().interrupt();
             throw new InterruptedIOException("Interrupted while waiting for GitHub request capacity");
         }
+        // GitHub compresses most answers about fourfold, which matters on a slow link; the JDK client neither asks nor decodes.
+        request.getHeaders().set(HttpHeaders.ACCEPT_ENCODING, "gzip");
         long started = System.nanoTime();
         ClientHttpResponse response;
         try {
@@ -538,6 +542,9 @@ public final class GitHubRateLimitInterceptor
         private int status;
         private Optional<Long> cost = Optional.empty();
         private Optional<byte[]> buffered = Optional.empty();
+        private final boolean gzip;
+        private InputStream body;
+        private HttpHeaders headers;
 
         private TrackedResponse(ClientHttpResponse delegate, String credential, String family, String endpoint, String resource, long started,
                 boolean background)
@@ -549,12 +556,13 @@ public final class GitHubRateLimitInterceptor
             this.resource = resource;
             this.started = started;
             this.background = background;
+            this.gzip = "gzip".equalsIgnoreCase(delegate.getHeaders().getFirst(HttpHeaders.CONTENT_ENCODING));
         }
 
         private void buffer()
                 throws IOException
         {
-            buffered = Optional.of(delegate.getBody().readAllBytes());
+            buffered = Optional.of(getBody().readAllBytes());
         }
 
         @Override
@@ -574,14 +582,42 @@ public final class GitHubRateLimitInterceptor
         @Override
         public HttpHeaders getHeaders()
         {
-            return delegate.getHeaders();
+            if (!gzip) {
+                return delegate.getHeaders();
+            }
+            if (headers == null) {
+                // Readers see the decoded body, so its encoding and compressed length no longer describe it.
+                headers = new HttpHeaders();
+                headers.putAll(delegate.getHeaders());
+                headers.remove(HttpHeaders.CONTENT_ENCODING);
+                headers.remove(HttpHeaders.CONTENT_LENGTH);
+            }
+            return headers;
         }
 
         @Override
         public InputStream getBody()
                 throws IOException
         {
-            return buffered.isPresent() ? new ByteArrayInputStream(buffered.orElseThrow()) : delegate.getBody();
+            if (buffered.isPresent()) {
+                return new ByteArrayInputStream(buffered.orElseThrow());
+            }
+            if (!gzip) {
+                return delegate.getBody();
+            }
+            if (body == null) {
+                // A 304 carries no body to decode, and GZIPInputStream fails on an empty stream.
+                PushbackInputStream raw = new PushbackInputStream(delegate.getBody(), 1);
+                int first = raw.read();
+                if (first == -1) {
+                    body = InputStream.nullInputStream();
+                }
+                else {
+                    raw.unread(first);
+                    body = new GZIPInputStream(raw);
+                }
+            }
+            return body;
         }
 
         @Override

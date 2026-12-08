@@ -32,6 +32,7 @@ import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpTimeoutException;
@@ -46,6 +47,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.GZIPOutputStream;
 
 import static io.github.shiftinglabs.shifting.app.repository.github.GitHubRateLimitException.isRateLimit;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -339,6 +341,30 @@ class TestGitHubRateLimitInterceptor
     }
 
     @Test
+    void asksForGzipAndHandsReadersTheDecodedBody()
+            throws Exception
+    {
+        GitHubRateLimitInterceptor interceptor = interceptor(1);
+        try (ClientHttpResponse response = interceptor.intercept(request("/repos/owner/repo", "pat"), new byte[0], (request, body) -> {
+            assertThat(request.getHeaders().getFirst(HttpHeaders.ACCEPT_ENCODING)).isEqualTo("gzip");
+            return gzipped(HttpStatus.OK, "{\"full_name\":\"owner/repo\"}");
+        })) {
+            assertThat(new String(response.getBody().readAllBytes(), StandardCharsets.UTF_8)).isEqualTo("{\"full_name\":\"owner/repo\"}");
+            assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_ENCODING)).isNull();
+            assertThat(response.getHeaders().getContentLength()).isEqualTo(-1);
+        }
+        // A 304 has no body to decode.
+        MockClientHttpResponse notModified = response(HttpStatus.NOT_MODIFIED, "");
+        notModified.getHeaders().set(HttpHeaders.CONTENT_ENCODING, "gzip");
+        try (ClientHttpResponse response = call(interceptor, "/repos/owner/repo", "pat", notModified)) {
+            assertThat(response.getBody().readAllBytes()).isEmpty();
+        }
+        // The GraphQL cost is read from the decoded answer.
+        call(interceptor, "/graphql", "pat", gzipped(HttpStatus.OK, "{\"data\":{\"rateLimit\":{\"cost\":3}}}")).close();
+        assertThat(interceptor.snapshot("pat").requests()).anySatisfy(count -> assertThat(count.reportedCost()).isEqualTo(3));
+    }
+
+    @Test
     void restClientClosesTheBufferedGraphqlResponseAndRecordsSummaryFamily()
     {
         GitHubRateLimitInterceptor interceptor = interceptor(1);
@@ -452,6 +478,19 @@ class TestGitHubRateLimitInterceptor
             throws IOException
     {
         return interceptor.intercept(request(path, pat), new byte[0], (request, body) -> response);
+    }
+
+    private static MockClientHttpResponse gzipped(HttpStatus status, String body)
+            throws IOException
+    {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (GZIPOutputStream out = new GZIPOutputStream(bytes)) {
+            out.write(body.getBytes(StandardCharsets.UTF_8));
+        }
+        MockClientHttpResponse response = new MockClientHttpResponse(bytes.toByteArray(), status);
+        response.getHeaders().set(HttpHeaders.CONTENT_ENCODING, "gzip");
+        response.getHeaders().setContentLength(bytes.size());
+        return response;
     }
 
     private static MockClientHttpResponse response(HttpStatus status, String body)
