@@ -42,10 +42,14 @@ python3 study/app_finishes.py --data DIR --repo OWNER/NAME --freeze TIME > study
 
 `DIR` is the app's data folder or a copy of it. The database opens read-only, and the file can read only the
 columns `READABLE` names. A finish is a turn that completed, with the turns the app runs after it for the same
-request, such as publishing its pull request; an agent's pause to ask approval is a finish too. Each record keeps the
-task's events up to the finish, the card's line as the app built it, the pull request as it stood then, and
-`live`: the app's own reads of that finish. Whether the pull request merged cleanly, its checks and its reviews at
-that time are not kept by the app, so they are unknown.
+request, such as publishing its pull request; an agent's pause to ask approval is a finish too. A request whose last
+turn failed, was stopped or still runs is no finish, as the app then shows a failure or nothing; nor is an approval a
+rule answered as it was asked. A finish ends where the app settles the request's automation: the card waits for that
+line, and the read sees it. Each record keeps the task's events up to the finish, the card's line, the pull request as
+it stood then, and `live`: the app's own reads of that finish, oldest first. The line uses the title the card of the
+app's first read showed; a finish the app did not read gets today's title, since the log notes a rename but not the
+title. Whether the pull request merged cleanly, its checks and its reviews at that time are not kept by the app, so
+they are unknown.
 
 ## Public pull requests (set B)
 
@@ -68,12 +72,16 @@ study/data/venv/bin/python study/aidev.py study/data/aidev --per-agent 60 --out 
 The pool takes the same number of pull requests from each agent at random, with a fixed seed; `--exclude` leaves out
 the pull requests of another file of records, such as the test pool when drawing practice items. An agent event is a
 point where the agent finished a piece of work: opening the pull request delivered it, except for Copilot, which opens
-its pull request as it starts work, so there its first "work finished" event delivered it. Later "work finished"
-events, comments by the agent's own account and the agent's force pushes are further events; events within ten minutes
-make one. Cursor's account counts for its force pushes only, since its comments come from Cursor's code-review bot.
-AIDev keeps no time for a commit, so a commit is no event, and Codex, which has no account of its own, has its opening
-only. Each record holds the thread up to the event, and the pull request's state then, its reviews'
-decision included; whether it merged cleanly and its checks are unknown. The responses file gives, for each event,
+its pull request as it starts work, so there its first "work finished" event delivered it, and its later ones are the
+further events. For the other agents, comments by the agent's own account and its force pushes are further events.
+Events less than ten minutes apart make one. Cursor's account counts for its force pushes only, since its comments
+come from Cursor's code-review bot. AIDev keeps no time for a commit, so a commit is no event, and Codex, which has no
+account of its own, has its opening only. Each record holds the thread up to the event, the agent's comments on files
+as its own, and the pull request's state then: open, merged or closed; a draft or not, Copilot's being a draft until a
+change says otherwise; and the reviews' decision, unknown when a review was dismissed, as the state it replaced is not
+kept. Whether it merged cleanly and its checks are unknown. AIDev keeps a title, a description and each comment only
+as last edited, and a rename without the old title: a record on a pull request renamed after its event says
+`renamed_later`. The responses file gives, for each event,
 the hours to the first response by a person, not a bot nor the agent, or to the cutoff when none came. The cutoff is
 the start of July 30, 2025: v3's pull request table has no merges or closes after that evening, though its other
 tables run a few days longer.
@@ -86,10 +94,13 @@ comes from v5 instead, up to the cutoff. A record whose thread is still cut, as 
 
 ```bash
 python3 study/replay.py study/data/app-finishes.jsonl --input-only
-python3 study/replay.py study/data/app-finishes.jsonl --model MODEL --instructions SHA256 --runs 3 > study/data/reads-A.jsonl
+python3 study/replay.py study/data/app-finishes.jsonl --model MODEL --instructions SHA256 > study/data/reads-A.jsonl
+python3 study/replay.py study/data/sample-A.jsonl --model MODEL --instructions SHA256 --runs 2 --first-run 2 >> study/data/reads-A.jsonl
 ```
 
-`--input-only` prints the input each read would get and calls no model. A replay writes one line for each run of
+`--input-only` prints the input each read would get and calls no model. The first run reads every finish and sets the
+groups; once the sample is drawn, two more runs read the sampled finishes again, for the read's stability (the sample
+holds whole records). A replay writes one line for each run of
 each finish: the read's `outcome` (`ANSWERED`, `UNREADABLE`, `FAILED`, or `NOT_READ`), its `attention`, `handBack`
 and `nextStep`, the model's whole answer, `read` (`INTERRUPT` or `PASSIVE`), and each policy's decision
 (`ANNOUNCE`, `INTERRUPT` or `PASSIVE`):
@@ -104,6 +115,8 @@ A question and delivered work are not read, since no policy's call on them depen
 
 - It takes the read's instructions and the inbox request from the app's source. It runs only when the
   instructions' SHA-256 equals the hash given, which the app keeps on each read.
+- It reads the answer as the app's Jackson reads it into its record: text where text is due, and numbers or
+  true/false as text; an enum by its name, trimmed, or by its index; lists of text; anything else unreadable.
 - It copies the app's input, its checks of the answer and its decision rule. `MIRRORED` lists the lines of the
   app's code it copies, and the replay stops when one of them is gone; `app_finishes.py` does the same for the lines
   it copies.
@@ -122,9 +135,10 @@ python3 study/label_kit.py make study/data/sample-A.jsonl --labeler L1 --round p
 python3 study/label_kit.py settle study/data/sample-A.jsonl labels-L1-test.json labels-L2-test.json --out study/data/settle.html
 ```
 
-Each labeler gets one HTML file that works offline in any browser. It shows each record up to its finish, never the
-read, the rule's call, the card's line or anything later, in an order of its own for each labeler, and asks the one
-question. The answers stay in the browser, where it allows that, and leave it only when the labeler saves them as a
+Each labeler gets one HTML file that works offline in any browser. It shows each record up to its finish, the app's
+lifecycle lines or the pull request's timeline included as the read sees them, never the read, the rule's call, the
+card's line or anything later, in an order of its own for each labeler, and asks the one question. The settling page
+holds only the items the two answered differently; an item's label is the settled one, or else the answer both gave. The answers stay in the browser, where it allows that, and leave it only when the labeler saves them as a
 file; a saved file loads back into the same page. A command's output is left out, and text that looks like a secret,
 such as an access token, is masked. The guide in `GUIDE` is a draft until the paper's appendix fixes it, which must
 happen before the practice round.
@@ -134,25 +148,27 @@ happen before the practice round.
 ```bash
 python3 study/analyze.py sample study/data/app-finishes.jsonl study/data/reads-A.jsonl --set A --size 100 > study/data/sample-A.jsonl
 python3 study/analyze.py report study/data/sample-A.jsonl study/data/reads-A.jsonl labels-L1-test.json labels-L2-test.json \
-    labels-settled-settle.json --finishes study/data/app-finishes.jsonl > study/data/results-A.json
+    labels-settled-settle.json --finishes study/data/app-finishes.jsonl --instructions SHA256 > study/data/results-A.json
 python3 study/analyze.py behavior study/data/responses-B.jsonl study/data/aidev-pool.jsonl study/data/reads-B.jsonl > study/data/behavior-B.json
 ```
 
 `sample` puts each finish in its group by the replay's first run, and draws the items to label as the Method's
-Sample says. `report` gives, for one set:
+Sample says: half from the two quiet groups, split equally, and half from the others, a group with too few giving its
+share to the rest. Each item is the whole record, with its group and weight. `report` gives, for one set:
 
-- the weighted share of each answer, overall and by group (RQ1);
+- the weighted share of each answer, overall and by group, each with its interval (RQ1);
 - each policy's weighted precision and recall, and the full rule against the rule without the read (RQ2);
 - alerts, and finishes that need the developer kept quiet, per 100 finishes, and the full rule against alerting on
   every finish (RQ3);
 - the answers against each policy's calls, as a table;
 - the labelers' agreement before they settle: kappa on "now", kappa on all three answers, and positive and negative
   agreement;
-- the read's stability over the runs: the share of items with the same call in every run, and the range of
-  precision and recall;
+- the read's stability over the runs: the share of the items a read decides that get the same call in every run,
+  and the range of precision and recall;
 - the labeled items by agent;
-- with `--finishes`, how often the replayed call matches the live app's, overall and for each agent the app read
-  through.
+- with `--finishes`, for this set's finishes only, how often the replayed call matches the live app's, overall and
+  for each agent the app read through. The live call is the verdict of the app's first inbox read of the finish that
+  ran (with `--instructions`, with the frozen instructions); a finish without one counts as unread by the live app.
 
 Every estimate comes with a 95% percentile interval from 10,000 resamples drawn within each group. `behavior` gives,
 for flagged, quiet and delivered events, the Kaplan–Meier median hours to a person's first response and the share

@@ -27,6 +27,7 @@ GROUPS = ("delivered", "question", "flagged", "quiet_read", "quiet_no_read")
 QUIET = ("quiet_read", "quiet_no_read")
 POLICIES = ("every", "no_model", "full")
 LABELS = ("now", "later", "not_at_all")
+NEEDED = ("DECISION", "RISK", "REQUESTED_NOTIFICATION")  # an inbox read's attention that interrupts, as AssistantFollowing.finish routes it
 RESAMPLES, SEED = 10_000, 1
 
 
@@ -71,17 +72,17 @@ def allocate(sizes, size):
 def sample(finishes, reads, which, size, seed=SEED):
     """The items to label from one set, each with its group and weight."""
     first = {read["id"]: read for read in reads if read["run"] == 1}
-    members, agents = defaultdict(list), {}
+    members, records = defaultdict(list), {}
     for finish in finishes:
         if finish["set"] == which and finish["id"] in first:
             members[group(finish["kind"], first[finish["id"]])].append(finish["id"])
-            agents[finish["id"]] = finish.get("agent")
+            records[finish["id"]] = finish
     take = allocate({name: len(ids) for name, ids in members.items()}, size)
     rng = random.Random(seed)
     drawn = []
     for name in GROUPS:
         for item in sorted(rng.sample(sorted(members[name]), take.get(name, 0))):
-            drawn.append({"id": item, "set": which, "group": name, "weight": len(members[name]) / take[name], "agent": agents[item]})
+            drawn.append({**records[item], "group": name, "weight": len(members[name]) / take[name]})  # the whole record, for the pages and later runs
     return drawn
 
 
@@ -153,47 +154,64 @@ def bootstrap(items, measure, resamples, seed):
     return intervals(measure(items), draws)
 
 
-def live_call(finish):
-    """The live app's call on a finish under its rule: its latest read that stood, PASSIVE without one."""
-    if finish["kind"] == "question":
-        return "INTERRUPT"
-    if finish["kind"] == "delivered":
-        return "ANNOUNCE"
-    stood = [read for read in finish.get("live", []) if read.get("state") in ("PUBLISHED", "QUIET")]
-    return "INTERRUPT" if stood and stood[-1].get("delivery") == "INTERRUPT" else "PASSIVE" if stood else None
+def live_call(finish, instructions=None):
+    """The live app's call on a finish, as its read routes it: the verdict of its first inbox read that ran, with the
+    frozen instructions when they are given, INTERRUPT when it found the developer needed, else PASSIVE; None when the
+    app did not read it so. The first read saw the finish as it was; a later one saw a later card."""
+    for one in finish.get("live", []):  # oldest first
+        read = one.get("read")
+        if one.get("inbox") and not one.get("requested") and read and (instructions is None or read.get("instructions") == instructions):
+            needed = read.get("outcome") == "ANSWERED" and (read.get("attention") in NEEDED or read.get("handBack") not in (None, "NONE"))
+            return "INTERRUPT" if needed else "PASSIVE"
+    return None
 
 
-def report(drawn, reads, first, second, settled, finishes=(), resamples=RESAMPLES, seed=SEED):
+def final_labels(drawn, first, second, settled):
+    """Each item's label: the settled one, or else the answer both labelers gave. The settling page holds only the
+    items they answered differently, so an item with neither has no label yet."""
+    out = {}
+    for item in drawn:
+        if item["id"] in settled:
+            out[item["id"]] = settled[item["id"]]
+        elif item["id"] in first and first[item["id"]] == second.get(item["id"]):
+            out[item["id"]] = first[item["id"]]
+    return out
+
+
+def report(drawn, reads, first, second, settled, finishes=(), resamples=RESAMPLES, seed=SEED, instructions=None):
     by_run = defaultdict(dict)
     for read in reads:
         by_run[read["run"]][read["id"]] = read
-    labeled = [item for item in drawn if item["id"] in settled]
-    items = [{**item, "label": settled[item["id"]], "calls": by_run[1][item["id"]]["decisions"]} for item in labeled]
+    final = final_labels(drawn, first, second, settled)
+    labeled = [item for item in drawn if item["id"] in final]
+    items = [{**item, "label": final[item["id"]], "calls": by_run[1][item["id"]]["decisions"]} for item in labeled]
     out = {"items": len(items), "by_group": dict(Counter(item["group"] for item in items)), "by_agent": dict(Counter(item.get("agent") for item in items)),
            "unlabeled": len(drawn) - len(items)}
     out["estimates"] = bootstrap(items, estimates, resamples, seed)
-    out["share_by_group"] = {name: estimates([item for item in items if item["group"] == name])["share"] for name in GROUPS
-                             if any(item["group"] == name for item in items)}
+    present = [name for name in GROUPS if any(item["group"] == name for item in items)]
+    out["share_by_group"] = bootstrap(items, lambda chosen: {name: estimates([item for item in chosen if item["group"] == name])["share"] for name in present},
+                                      resamples, seed)
     out["table"] = {policy: {label: dict(Counter(item["calls"][policy] for item in items if item["label"] == label)) for label in LABELS} for policy in POLICIES}
     pairs = [{**item, "pair": (first[item["id"]], second[item["id"]])} for item in drawn if item["id"] in first and item["id"] in second]
     out["agreement"] = bootstrap(pairs, lambda chosen: agreement([item["pair"] for item in chosen]), resamples, seed)
-    runs = sorted(run for run in by_run if all(item["id"] in by_run[run] for item in items))
+    # Only a read can vary between runs: delivered work and questions are not read again, and keep their first calls.
+    variable = [item for item in items if item["group"] not in ("delivered", "question")]
+    runs = sorted(run for run in by_run if variable and all(item["id"] in by_run[run] for item in variable))
     if len(runs) > 1:
-        calls = [[by_run[run][item["id"]]["decisions"]["full"] for run in runs] for item in items]
-        per_run = [estimates([{**item, "calls": by_run[run][item["id"]]["decisions"]} for item in items])["full"] for run in runs]
+        calls = [[by_run[run][item["id"]]["decisions"]["full"] for run in runs] for item in variable]
+        per_run = [estimates([{**item, "calls": by_run[run].get(item["id"], by_run[1][item["id"]])["decisions"]} for item in items])["full"] for run in runs]
         out["stability"] = {"runs": len(runs), "same_call_share": sum(len(set(call)) == 1 for call in calls) / len(calls) if calls else None,
                             **{f"{measure}_range": [min(one[measure] for one in per_run), max(one[measure] for one in per_run)] for measure in ("precision", "recall")
                                if all(one[measure] is not None for one in per_run)}}
-    live = [(finish, live_call(finish)) for finish in finishes if finish["id"] in by_run[1] and finish["kind"] == "other"]
-    compared = [(finish, call) for finish, call in live if call]
-    if compared:
+    sets = {item["set"] for item in drawn}  # this set's finishes only: the development set is never pooled with set A
+    live = [(finish, live_call(finish, instructions)) for finish in finishes if finish["set"] in sets and finish["kind"] == "other" and finish["id"] in by_run[1]]
+    if live:
+        compared = [(finish, call) for finish, call in live if call]
         same = lambda chosen: sum(by_run[1][finish["id"]]["decisions"]["full"] == call for finish, call in chosen) / len(chosen) if chosen else None
-        inbox = [(finish, call) for finish, call in compared if finish["live"] and [read for read in finish["live"] if read.get("state") in ("PUBLISHED", "QUIET")][-1].get("inbox")]
         agents = defaultdict(list)  # the app reads a finish through the task's agent; the replay reads every one through Claude Code
         for finish, call in compared:
             agents[finish.get("agent")].append((finish, call))
-        out["replay_vs_live"] = {"compared": len(compared), "same_call": same(compared), "inbox_compared": len(inbox), "inbox_same_call": same(inbox),
-                                 "unread_live": sum(1 for _, call in live if call is None),
+        out["replay_vs_live"] = {"compared": len(compared), "same_call": same(compared), "unread_live": len(live) - len(compared),
                                  "by_agent": {agent: {"compared": len(chosen), "same_call": same(chosen)} for agent, chosen in agents.items()}}
     return out
 
@@ -238,6 +256,7 @@ def main(argv):
     parser.add_argument("--set", dest="which", default="A")
     parser.add_argument("--size", type=int, default=100)
     parser.add_argument("--finishes", help="report: the finish records, to compare replayed calls with live ones")
+    parser.add_argument("--instructions", help="report: the frozen instructions' SHA-256; only live reads that ran with them are compared")
     parser.add_argument("--resamples", type=int, default=RESAMPLES)
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--self-test", action="store_true")
@@ -249,7 +268,8 @@ def main(argv):
             print(json.dumps(item))
     elif args.command == "report" and len(args.files) == 5:
         labels = [{key: value["label"] for key, value in json.loads(Path(path).read_text(encoding="utf-8"))["answers"].items()} for path in args.files[2:]]
-        out = report(lines(args.files[0]), lines(args.files[1]), *labels, lines(args.finishes) if args.finishes else (), args.resamples, args.seed)
+        out = report(lines(args.files[0]), lines(args.files[1]), *labels, lines(args.finishes) if args.finishes else (), args.resamples, args.seed,
+                     args.instructions)
         print(json.dumps(out, indent=1))
     elif args.command == "behavior" and len(args.files) == 3:
         print(json.dumps(behavior(grouped(*map(lines, args.files))), indent=1))
@@ -296,24 +316,32 @@ def self_test():
     assert close(agreed["kappa_now"], 0.4) and close(agreed["positive"], 0.7) and close(agreed["negative"], 0.7)
     assert quantile([1, 2, 3, 4], 0.5) == 2.5 and quantile([None, 5], 0.975) == 5
 
-    # The report, end to end
+    # The report, end to end: the labelers agree on a, c, d and q and settle b; the question q is read once, the rest three times
     drawn = [{"id": item, "set": "A", "group": name, "weight": weight, "agent": agent} for item, name, weight, agent in
-             (("a", "flagged", 1, "claude"), ("b", "flagged", 1, "claude"), ("c", "quiet_read", 3, "codex"), ("d", "quiet_read", 3, "codex"))]
-    decisions = {"a": calls("INTERRUPT", "PASSIVE", "INTERRUPT"), "b": calls("INTERRUPT", "PASSIVE", "INTERRUPT"),
-                 "c": calls("ANNOUNCE", "PASSIVE", "PASSIVE"), "d": calls("ANNOUNCE", "PASSIVE", "PASSIVE")}
+             (("a", "flagged", 1, "claude"), ("b", "flagged", 1, "claude"), ("c", "quiet_read", 3, "codex"), ("d", "quiet_read", 3, "codex"),
+              ("q", "question", 1, "claude"))]
+    decisions = {"a": calls("INTERRUPT", "PASSIVE", "INTERRUPT"), "b": calls("INTERRUPT", "PASSIVE", "INTERRUPT"), "c": calls("ANNOUNCE", "PASSIVE", "PASSIVE"),
+                 "d": calls("ANNOUNCE", "PASSIVE", "PASSIVE"), "q": dict.fromkeys(POLICIES, "INTERRUPT"), "e": calls("ANNOUNCE", "PASSIVE", "PASSIVE")}
     reads = [{"id": item, "run": run, "decisions": decisions[item] if (run, item) != (2, "a") else calls("ANNOUNCE", "PASSIVE", "PASSIVE")}
-             for item in decisions for run in (1, 2, 3)]
-    settled = {"a": "now", "b": "later", "c": "now", "d": "not_at_all"}
-    finishes = [{"id": "c", "kind": "other", "agent": "codex", "live": [{"state": "SUPERSEDED", "delivery": "INTERRUPT"}, {"state": "QUIET", "delivery": "PASSIVE", "inbox": True}]},
-                {"id": "a", "kind": "other", "agent": "claude", "live": [{"state": "PUBLISHED", "delivery": "PASSIVE", "inbox": False}]},
-                {"id": "b", "kind": "other", "agent": "claude", "live": []}]
-    out = report(drawn, reads, {"a": "now", "b": "now", "c": "now", "d": "later"}, {"a": "now", "b": "later", "c": "now", "d": "later"}, settled, finishes, 200, 7)
-    assert out["items"] == 4 and close(out["estimates"]["full"]["recall"]["value"], 1 / 4) and out["estimates"]["full"]["recall"]["low"] <= 1 / 4
-    assert out["table"]["full"]["now"] == {"INTERRUPT": 1, "PASSIVE": 1} and close(out["agreement"]["kappa_three"]["value"], kappa([("now", "now"), ("now", "later"), ("now", "now"), ("later", "later")]))
-    assert out["stability"]["runs"] == 3 and close(out["stability"]["same_call_share"], 3 / 4) and out["stability"]["recall_range"] == [0.0, 0.25]
-    assert out["replay_vs_live"] == {"compared": 2, "same_call": 0.5, "inbox_compared": 1, "inbox_same_call": 1.0, "unread_live": 1,
-                                     "by_agent": {"codex": {"compared": 1, "same_call": 1.0}, "claude": {"compared": 1, "same_call": 0.0}}}
-    assert out["by_agent"] == {"claude": 2, "codex": 2}
+             for item in decisions for run in (1, 2, 3) if run == 1 or item not in ("q", "e")]
+    first, second = {"a": "now", "b": "now", "c": "now", "d": "later", "q": "now"}, {"a": "now", "b": "later", "c": "now", "d": "later", "q": "now"}
+    verdict = lambda attention, hashed="h": {"outcome": "ANSWERED", "attention": attention, "handBack": "NONE", "instructions": hashed}
+    finishes = [{"id": "c", "set": "A", "kind": "other", "agent": "codex", "live": [
+                    {"state": "QUIET", "inbox": True, "read": verdict("RISK", "old")}, {"state": "SUPERSEDED", "inbox": True, "read": verdict("DECISION")},
+                    {"state": "QUIET", "inbox": True, "read": verdict("NONE")}]},
+                {"id": "a", "set": "A", "kind": "other", "agent": "claude", "live": [{"state": "PUBLISHED", "inbox": False, "read": verdict("NONE")}]},
+                {"id": "b", "set": "A", "kind": "other", "agent": "claude", "live": [{"state": "QUIET", "inbox": True, "read": None}]},
+                {"id": "e", "set": "dev", "kind": "other", "agent": "codex", "live": [{"state": "QUIET", "inbox": True, "read": verdict("NONE")}]}]
+    out = report(drawn, reads, first, second, {"b": "later"}, finishes, 200, 7, "h")
+    assert out["items"] == 5 and out["unlabeled"] == 0 and out["by_agent"] == {"claude": 3, "codex": 2}
+    assert close(out["estimates"]["full"]["recall"]["value"], 2 / 5) and out["estimates"]["full"]["recall"]["low"] <= 2 / 5
+    assert out["table"]["full"]["now"] == {"INTERRUPT": 2, "PASSIVE": 1} and close(out["share_by_group"]["question"]["now"]["value"], 1)
+    assert close(out["agreement"]["kappa_three"]["value"], kappa([("now", "now"), ("now", "later"), ("now", "now"), ("later", "later"), ("now", "now")]))
+    assert out["stability"]["runs"] == 3 and close(out["stability"]["same_call_share"], 3 / 4) and out["stability"]["recall_range"] == [0.2, 0.4]
+    # c's first read with the frozen instructions found a decision; a was read in a conversation and b without a verdict; e is not in set A
+    assert out["replay_vs_live"] == {"compared": 1, "same_call": 0.0, "unread_live": 2, "by_agent": {"codex": {"compared": 1, "same_call": 0.0}}}
+    unsettled = report(drawn, reads, first, second, {}, (), 50, 7)
+    assert unsettled["items"] == 4 and unsettled["unlabeled"] == 1 and "replay_vs_live" not in unsettled
 
     # Kaplan-Meier: answered at 1 h and 3 h, one censored at 2 h, one never: 3/4 left after 1 h, 3/8 after 3 h
     curve = kaplan_meier([(1, True), (2, False), (3, True), (30, False)])

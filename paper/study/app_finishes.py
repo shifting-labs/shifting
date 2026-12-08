@@ -33,6 +33,7 @@ REPORTED = 400  # bytes of the agent's report on a card's line
 READ_FIRST = re.compile(r"^Private (?:local review comment|learning discussion|review finding|shared talk) [^ \t\n\x0b\f\r]+\.\n.*?\n\nUser comment:\n", re.S)
 PARENTS = ("parent_user_turn_id", "privacy_repair_parent_user_turn_id", "refinement_parent_user_turn_id")
 OUTPUT = 2000  # characters of a command's output kept for the labelers; the read sees no output
+SETTLED = "DEVELOPMENT_AUTOMATION_UPDATED"  # the lifecycle line written as a request's automation settles or stops
 TURN = ("id", "created_at", "ended_at", "development_origin_kind", "development_result", *PARENTS, "lane_id", "maximum_runtime_millis")
 ENTITY = "backend/persistence-sqlite/src/main/java/io/github/shiftinglabs/shifting/persistence/sqlite/entity/"
 
@@ -104,11 +105,13 @@ def connect(path):
 
 
 def when(value):
-    """A stored time in UTC: ISO 8601 with up to nanoseconds and any offset, or milliseconds since 1970."""
+    """A stored time in UTC: ISO 8601 with up to nanoseconds and any offset, or a number since 1970: seconds, as a
+    read's JSON keeps them, or milliseconds, as the database's columns do."""
     if value is None or value == "":
         return None
     if isinstance(value, (int, float)) or str(value).isdigit():
-        return datetime.fromtimestamp(int(value) / 1000, timezone.utc)
+        number = float(value)
+        return datetime.fromtimestamp(number if abs(number) < 1e11 else number / 1000, timezone.utc)  # 1e11 s is in 5138; 1e11 ms in 1973
     found = re.fullmatch(r"(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:?\d\d)?", value.strip())
     if not found:
         raise ValueError(f"not a time: {value!r}")
@@ -266,9 +269,19 @@ def live_reads(con):
         value = json.loads(raw)
         report = value.get("report") or {}
         reads.setdefault((task, notice), []).append({
-            "state": state, "at": value.get("at"), "inbox": not value.get("conversationId"), "line": value.get("sourceLine"),
-            "delivery": report.get("delivery"), "read": value.get("read")})
+            "state": state, "at": value.get("at"), "inbox": not value.get("conversationId"), "requested": bool(value.get("requested")),
+            "line": value.get("sourceLine"), "delivery": report.get("delivery"), "read": value.get("read")})
     return {key: sorted(found, key=lambda one: when(one["at"]) or datetime.min.replace(tzinfo=timezone.utc)) for key, found in reads.items()}
+
+
+def title_then(reads, title):
+    """The task's title as the card the app first read for the finish showed it, cut as the card cuts it; else today's,
+    which a later rename may have changed: the log notes a rename but not the title."""
+    for one in reads:
+        line = one.get("line") or ""
+        if line.startswith("“") and "”: " in line:
+            return line[1:line.index("”: ")]
+    return title
 
 
 def finishes(con, runtime, repos, freeze=None):
@@ -280,25 +293,40 @@ def finishes(con, runtime, repos, freeze=None):
         repo = f"{owner}/{short}"
         if repo not in repos or task in reviewed:
             continue
-        rows = con.execute(f"select {', '.join(TURN)} from agent_turn where task_id = ? and state = 'COMPLETED'", (task,)).fetchall()
-        turns = {row[0]: {**dict(zip(TURN, row)), "result": json.loads(row[4]) if row[4] else None} for row in rows}
+        every = [dict(zip(("state", *TURN), row)) for row in con.execute(f"select state, {', '.join(TURN)} from agent_turn where task_id = ?", (task,))]
+        for turn in every:
+            turn["result"] = json.loads(turn["development_result"]) if turn["development_result"] else None
+        turns = {turn["id"]: turn for turn in every if turn["state"] == "COMPLETED"}
+        starts = sorted(when(turn["created_at"]) for turn in every if not turn["development_origin_kind"])
         events = task_events(runtime, task)
-        base = {"task": task, "repo": repo, "title": title}
+        settles = [when(event["at"]) for event in events if event["type"] == "lifecycle" and event.get("phase") == SETTLED]
+        base = {"task": task, "repo": repo}
         for user in (turn for turn in turns.values() if not turn["development_origin_kind"]):
-            chain = [user] + [turn for turn in turns.values() if user["id"] in (turn[name] for name in PARENTS)]
+            followers = [turn for turn in every if user["id"] in (turn[name] for name in PARENTS)]
+            if max([user, *followers], key=lambda turn: when(turn["ended_at"] or turn["created_at"]))["state"] != "COMPLETED":
+                continue  # the app shows a failure, or nothing when the turn was stopped, or the work goes on: no finish
+            chain = [user] + [turn for turn in followers if turn["state"] == "COMPLETED"]
             end = max(when(turn["ended_at"]) for turn in chain)
+            # The card waits for the request's automation to settle, and its read sees the line that says so.
+            following = next((start for start in starts if start > when(user["created_at"])), None)
+            end = next((at for at in settles if end <= at and (following is None or at < following)), end)
             published = next((turn for turn in chain if turn["development_origin_kind"] == "CREATE_DRAFT_PR" and ready(turn)), None)
             kind = "delivered" if published else "question" if user["result"] and asks(user["result"]) else "other"
             notice = published or (user if kind == "question" else max(chain, key=lambda turn: when(turn["ended_at"])))
             pr = pull_request_at(con, task, branch, end)
-            found.append({**base, "id": f"app:{notice['id']}", "at": end, "kind": kind, "agent": lane(notice["lane_id"], notice["maximum_runtime_millis"], task_lane),
-                          "line": None if kind == "question" else card_line(title, pr, work_report(notice, turns)),
-                          "pull_request": facts(pr), "events": upto(events, end), "live": live.get((task, f"finished:{notice['id']}"), [])})
+            reads = live.get((task, f"finished:{notice['id']}"), [])
+            shown = title_then(reads, title)
+            found.append({**base, "title": shown, "id": f"app:{notice['id']}", "at": end, "kind": kind,
+                          "agent": lane(notice["lane_id"], notice["maximum_runtime_millis"], task_lane),
+                          "line": None if kind == "question" else card_line(shown, pr, work_report(notice, turns)),
+                          "pull_request": facts(pr), "events": upto(events, end), "live": reads})
         for approval, turn, requested, resolved, outcome, rule in con.execute(
                 "select id, turn_id, requested_at, resolved_at, outcome, authorization_json from agent_approval where task_id = ?", (task,)):
+            if rule is not None:
+                continue  # a rule answered it as it was asked: it never reached the developer
             at = when(requested)
             held = con.execute("select lane_id, maximum_runtime_millis from agent_turn where id = ?", (turn,)).fetchone() or (None, None)
-            found.append({**base, "id": f"app:approval:{approval}", "at": at, "kind": "question", "agent": lane(*held, task_lane), "line": None,
+            found.append({**base, "title": title, "id": f"app:approval:{approval}", "at": at, "kind": "question", "agent": lane(*held, task_lane), "line": None,
                           "pull_request": facts(pull_request_at(con, task, branch, at)),
                           "events": upto(events, at), "live": [{"outcome": outcome, "resolved": resolved, "by_rule": rule is not None}]})
     for finish in found:
@@ -329,6 +357,7 @@ def main(argv):
 def self_test():
     assert when("2026-12-06T14:50:18.939405000Z") == datetime(2026, 12, 6, 14, 50, 18, 939405, timezone.utc)
     assert when("2026-12-06 22:50:18+08:00") == datetime(2026, 12, 6, 14, 50, 18, tzinfo=timezone.utc) and when("0") == datetime(1970, 1, 1, tzinfo=timezone.utc)
+    assert when(1765190000.25) == when(1765190000250) == when("2025-12-08T10:33:20.25Z")  # a read's seconds, a column's milliseconds
     assert excerpt("abcdef", 6) == "abcdef" and excerpt("abcdefg", 6) == "abc…" and excerpt("ab¢def", 6) == "ab…" and excerpt("a€bcdef", 7) == "a€…"
     assert line_excerpt("  one\n two ", 80) == "one two"
     assert asks({"readyForDelivery": False, "question": {"text": "Which?"}}) and asks({"readyForDelivery": False, "message": f"Call {PUSH} to push"})
@@ -347,14 +376,16 @@ def self_test():
         con.execute("create table hosting_credentials (secret)")
         con.execute("insert into hosting_credentials values ('key')")
         con.execute("insert into agent_task (id, interactive, repository_owner, repository_name, title, generated_branch, lane_id, extra) "
-                    "values ('t1', 1, 'o', 'r', 'Fix the parser', 'b1', 'claude', 'x')")
+                    "values ('t1', 1, 'o', 'r', 'Fix the parser and lexer', 'b1', 'claude', 'x')")  # renamed after the read of u3
         con.execute("insert into agent_task (id, interactive, repository_owner, repository_name, title) values ('t2', 1, 'o', 'private', 'Elsewhere')")
         result = lambda ready_, message, question=None: json.dumps({"readyForDelivery": ready_, "message": message, "question": question})
         turns = [("u1", "t1", "COMPLETED", "10:00", "10:05", None, result(True, "Parser fixed, tests pass."), None),
                  ("p1", "t1", "COMPLETED", "10:05", "10:06", "CREATE_DRAFT_PR", result(True, "Opened the draft."), "u1"),
                  ("u2", "t1", "COMPLETED", "11:00", "11:10", None, result(False, "Should I also fix the lexer?", {"text": "Fix the lexer too?"}), None),
                  ("u3", "t1", "COMPLETED", "12:00", "12:30", None, result(False, "Rebased onto main."), None),
-                 ("u4", "t1", "FAILED", "13:00", "13:01", None, None, None), ("v1", "t2", "COMPLETED", "10:00", "10:01", None, None, None)]
+                 ("u4", "t1", "FAILED", "13:00", "13:01", None, None, None), ("v1", "t2", "COMPLETED", "10:00", "10:01", None, None, None),
+                 ("u5", "t1", "COMPLETED", "13:10", "13:20", None, result(True, "Done."), None),
+                 ("p5", "t1", "FAILED", "13:20", "13:21", "CREATE_DRAFT_PR", None, "u5")]  # the app shows the failure, not a finish
         for turn_id, task, state, created, ended, origin, raw, parent in turns:
             con.execute("insert into agent_turn (id, task_id, state, created_at, ended_at, development_origin_kind, development_result, parent_user_turn_id) "
                         "values (?, ?, ?, ?, ?, ?, ?, ?)", (turn_id, task, state, f"2026-12-08T{created}:00Z", f"2026-12-08T{ended}:00Z", origin, raw, parent))
@@ -367,6 +398,8 @@ def self_test():
         con.execute("insert into pr_timeline (pr_id, event, timestamp) values (1, 'ready_for_review', '2026-12-08T11:30:00Z')")
         con.execute("insert into agent_approval (id, task_id, turn_id, requested_at, resolved_at, outcome, authorization_json) "
                     "values ('a1', 't1', 'u3', '2026-12-08T12:10:00Z', '2026-12-08T12:11:00Z', 'ALLOWED', NULL)")
+        con.execute("insert into agent_approval (id, task_id, turn_id, requested_at, resolved_at, outcome, authorization_json) "
+                    "values ('a2', 't1', 'u3', '2026-12-08T12:12:00Z', '2026-12-08T12:12:00Z', 'ALLOWED', '{\"ruleId\": \"r\"}')")  # a rule answered it
         live = {"at": "2026-12-08T12:31:00Z", "conversationId": None, "sourceLine": "“Fix the parser”: PR #7 merged. Rebased onto main.",
                 "report": {"delivery": "PASSIVE"}, "read": {"attention": "NONE", "outcome": "ANSWERED"}}
         con.execute("insert into assistant_assessment (task_id, notice_id, state, value) values ('t1', 'finished:u3', 'QUIET', ?)", (json.dumps(live),))
@@ -378,8 +411,9 @@ def self_test():
                {"type": "command", "payload": {"argv": ["mvn", "test"], "state": "COMPLETED", "exitCode": 0, "output": "x" * 3000}},
                {"type": "usage", "payload": {"inputTokens": 5}},
                {"type": "approval_resolved", "payload": {"approvalId": "a0", "outcome": "ALLOWED", "authorization": {"ruleId": "r", "ruleName": "Tests", "ruleVersion": 1}}},
+               {"type": "lifecycle", "payload": {"phase": SETTLED, "message": "Development automation settled"}},
                {"type": "assistant_message", "payload": {"text": "Rebased.", "phase": "FINAL"}}]
-        stamps = ["10:00", "10:03", "10:04", "12:15", "12:40"]
+        stamps = ["10:00", "10:03", "10:04", "12:15", "12:35", "12:40"]
         lines = [json.dumps({"sequence": n + 1, "occurredAt": f"2026-12-08T{stamps[n]}:00Z", "turnId": "u1", **event}) for n, event in enumerate(log)]
         (runtime / "events.jsonl").write_text("\n".join(lines) + "\n" + '{"sequence": 6, "occur', encoding="utf-8")
 
@@ -394,14 +428,16 @@ def self_test():
             ("app:p1", "delivered", "dev"), ("app:u2", "question", "A"), ("app:approval:a1", "question", "A"), ("app:u3", "other", "A")]
         delivered, question, approval, other = out
         assert [one["agent"] for one in out] == ["claude", "claude", "codex", "codex"]  # the approval paused u3
-        assert delivered["line"] == "“Fix the parser”: Draft PR #7. Parser fixed, tests pass." and delivered["at"] == "2026-12-08T10:06:00.000000Z"
+        assert delivered["line"] == "“Fix the parser and lexer”: Draft PR #7. Parser fixed, tests pass." and delivered["at"] == "2026-12-08T10:06:00.000000Z"
+        assert other["title"] == "Fix the parser" and other["at"] == "2026-12-08T12:35:00.000000Z"  # the title its read showed; cut where it settled
         assert delivered["pull_request"]["state"] == "open as a draft" and delivered["pull_request"]["checks"] is None
         assert question["line"] is None and question["pull_request"]["state"] == "open as a draft"
         assert other["line"] == "“Fix the parser”: PR #7 merged. Rebased onto main." and other["pull_request"]["state"] == "merged"
-        assert other["live"] == [{"state": "QUIET", "at": live["at"], "inbox": True, "line": live["sourceLine"], "delivery": "PASSIVE", "read": live["read"]}]
+        assert other["live"] == [{"state": "QUIET", "at": live["at"], "inbox": True, "requested": False, "line": live["sourceLine"], "delivery": "PASSIVE",
+                                  "read": live["read"]}]
         assert approval["live"] == [{"outcome": "ALLOWED", "resolved": "2026-12-08T12:11:00Z", "by_rule": False}] and len(approval["events"]) == 3
-        assert [event["type"] for event in other["events"]] == ["user", "command", "usage", "approval"]  # the last event came after the finish
-        first, command, usage, rule = other["events"]
+        assert [event["type"] for event in other["events"]] == ["user", "command", "usage", "approval", "lifecycle"]  # the agent's last line came later
+        first, command, usage, rule, _ = other["events"]
         assert first["words"] == "Fix the parser" and first["bytes"] == len(lines[0].encode("utf-8")) and len(command["output"]) == OUTPUT
         assert usage == {"seq": 3, "at": "2026-12-08T10:04:00Z", "turn": "u1", "bytes": len(lines[2]), "type": "usage"}
         assert rule["rules"] == [{"ruleId": "r", "ruleName": "Tests", "ruleVersion": 1, "outcome": "ALLOWED", "detail": "Permission request a0"}]

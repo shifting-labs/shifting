@@ -93,7 +93,14 @@ MIRRORED = {
         'checkText(reason, "reason", 500);',
         "requireNonNull(nextStep, \"nextStep is null\");",
         "handBack = requireNonNullElse(handBack, HandBack.NONE);",
+        "private record Interpretation(String summary, List<String> options, Attention attention, String reason, NextStep nextStep, HandBack handBack, List<String> checked,",
+        "private enum NextStep { NONE, SAFE_CONTINUE }",
     ],
+    "backend/core/src/main/java/io/github/shiftinglabs/shifting/core/domain/AssistantRead.java": [
+        "public enum Attention { NONE, DECISION, RISK, REQUESTED_NOTIFICATION }", "public enum HandBack { NONE, PUSH, CLOSE, OTHER }"],
+    AGENT + "AgentEventPayload.java": ["record DevelopmentResult(boolean readyForDelivery, Optional<String> message)"],
+    "backend/core/src/main/java/io/github/shiftinglabs/shifting/core/domain/AssistantRuleAction.java": [
+        "public record AssistantRuleAction(String ruleId, String ruleName, long ruleVersion, String outcome, String detail)"],
     NOTICES: [
         "boolean delivered = notice.delivery() == AssistantReport.Delivery.ANNOUNCE;",
         "boolean toldOnce = !delivered && notice.id().startsWith(FINISHED_NOTICE) && !assistant.permissions().quietFinishes();",
@@ -282,6 +289,35 @@ def read_input(finish, judge):
 
 # The answer and the decision
 
+def text(value):
+    """A JSON value as Jackson reads it into a String: text, or a number or true/false as text; None where it fails."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (bool, int, float)):
+        return json.dumps(value)  # ponytail: Jackson keeps the number as written; only blankness and length matter here
+    return None
+
+
+def constant(value, names):
+    """A JSON value as Jackson reads it into one of an enum's `names`: the name, trimmed as String.trim does, or its
+    index, as a number or as digits; None where Jackson fails, as on an empty string or an unknown name."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return names[value] if 0 <= value < len(names) else None
+    if not isinstance(value, str):
+        return None
+    name = value.strip("".join(map(chr, range(33))))
+    if name in names:
+        return name
+    if name[:1] in tuple("0123456789") and not (name[0] == "0" and len(name) > 1) and name.isascii() and name.isdigit():
+        return names[int(name)] if int(name) < len(names) else None
+    return None
+
+
+def strings(value):
+    """Whether Jackson reads a JSON value into a List<String>: null, or an array of text, numbers, true/false or nulls."""
+    return value is None or isinstance(value, list) and all(item is None or text(item) is not None for item in value)
+
+
 def interpret(answered):
     """The answer as the app reads it into Interpretation, or None where the app finds it unreadable."""
     try:
@@ -290,14 +326,14 @@ def interpret(answered):
         return None
     if not isinstance(value, dict):
         return None
-    texts = all(isinstance(value.get(name), str) and not blank(value[name]) for name in ("summary", "reason"))
-    lists = all(isinstance(value.get(name, []), list) or value.get(name) is None for name in ("options", "checked", "notChecked"))
-    hand = value.get("handBack") or "NONE"
-    if not (texts and lists and value.get("attention") in ATTENTION and value.get("nextStep") in NEXT_STEP and hand in HAND_BACK):
-        return None  # ponytail: Jackson would turn a number into text; a model writes text, so a number reads as unreadable here
-    if length(value["summary"]) > 4000 or length(value["reason"]) > 500:
+    summary, reason = text(value.get("summary")), text(value.get("reason"))
+    attention, step = constant(value.get("attention"), ATTENTION), constant(value.get("nextStep"), NEXT_STEP)
+    hand = "NONE" if value.get("handBack") is None else constant(value["handBack"], HAND_BACK)
+    if None in (summary, reason, attention, step, hand) or not all(strings(value.get(name)) for name in ("options", "checked", "notChecked")):
         return None
-    return {"attention": value["attention"], "handBack": hand, "nextStep": value["nextStep"]}
+    if blank(summary) or blank(reason) or length(summary) > 4000 or length(reason) > 500:
+        return None
+    return {"attention": attention, "handBack": hand, "nextStep": step}
 
 
 def delivery(answer):
@@ -380,6 +416,7 @@ def main(argv):
     parser.add_argument("--effort", help="the read's effort, as the app passes it")
     parser.add_argument("--instructions", help="the SHA-256 of the frozen instructions, as the app keeps it on each read")
     parser.add_argument("--runs", type=int, default=1, help="reads of each finish, for the read's stability")
+    parser.add_argument("--first-run", type=int, default=1, help="the first run's number, as for the sampled items' later runs")
     parser.add_argument("--program", default="claude", help="the Claude Code command")
     parser.add_argument("--input-only", action="store_true", help="print each finish's rebuilt input and call no model")
     parser.add_argument("--self-test", action="store_true", help="check this file offline")
@@ -401,7 +438,7 @@ def main(argv):
     if not args.model or hashed != args.instructions:
         sys.exit(f"Name the model, and the frozen instructions' hash: the source's is {hashed}")
     for finish in finishes:
-        for run in range(1, args.runs + 1):
+        for run in range(args.first_run, args.first_run + args.runs):
             print(json.dumps(replay(finish, run, instructions, judge, args.model, args.effort, args.program, hashed), ensure_ascii=False), flush=True)
     return 0
 
@@ -462,6 +499,13 @@ def self_test():
         assert interpret(json.dumps(broken)) is None, broken
     assert interpret("Here it is: {}") is None and interpret("[]") is None
     assert interpret(json.dumps({**good, "summary": "😀" * 2000})) is not None and interpret(json.dumps({**good, "summary": "😀" * 2001})) is None
+    # Jackson's reading of each field's type, as the app's Interpretation record declares it
+    for broken in ({**good, "checked": [{"check": "Unit tests", "result": "pass"}]}, {**good, "options": [["a"]]}, {**good, "handBack": ""},
+                   {**good, "attention": "01"}, {**good, "attention": 4}, {**good, "attention": True}, {**good, "attention": " "}, {**good, "summary": None}):
+        assert interpret(json.dumps(broken)) is None, broken
+    for loose, attention in ((" DECISION ", "DECISION"), (1, "DECISION"), ("1", "DECISION"), ("\tRISK\n", "RISK")):
+        assert interpret(json.dumps({**good, "attention": loose}))["attention"] == attention, loose
+    assert interpret(json.dumps({**good, "summary": 5, "checked": [1, None, "x"], "options": None})) is not None
 
     # The decisions
     calm = {"attention": "NONE", "handBack": "NONE"}

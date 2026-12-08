@@ -113,7 +113,7 @@ def agent_events(pr, tables):
                   if row["event"] == "head_ref_force_pushed" and row["actor"] in PUSHERS.get(agent, set()) and row["created_at"] and when(row["created_at"]) > opened]
     merged = []
     for at, kind in sorted(found):
-        if merged and at - merged[-1][0] <= QUIET:
+        if merged and at - merged[-1][0] < QUIET:
             merged[-1] = (at, merged[-1][1])  # ponytail: one finish ends after QUIET minutes without another event
         else:
             merged.append((at, kind))
@@ -141,10 +141,16 @@ def thread(pr, tables):
     for row in tables.by_pr["pr_reviews"][pr["id"]]:
         if row["submitted_at"] and (row["body"] or row["state"] != "COMMENTED"):
             role = "bot" if bot(row["user"], row["user_type"]) else "person"
-            items.append((when(row["submitted_at"]), {"type": "user", "author": row["user"], "kind": "review", "state": row["state"], "role": role,
-                                                      "words": f"{row['user']} reviewed ({row['state'].lower().replace('_', ' ')}): {row['body'] or ''}".strip(),
-                                                      "body": f"({row['state'].lower().replace('_', ' ')}) {row['body'] or ''}".strip()}))
+            # A dismissal comes later, and the state it replaced is not kept: such a review shows no state.
+            state = "" if row["state"] == "DISMISSED" else f" ({row['state'].lower().replace('_', ' ')})"
+            items.append((when(row["submitted_at"]), {"type": "user", "author": row["user"], "kind": "review", "role": role,
+                                                      "state": None if row["state"] == "DISMISSED" else row["state"],
+                                                      "words": f"{row['user']} reviewed{state}: {row['body'] or ''}".strip(),
+                                                      "body": f"{state.strip()} {row['body'] or ''}".strip()}))
     for row in tables.review_comments[pr["id"]]:
+        if row["user"] in accounts:
+            items.append((when(row["created_at"]), {"type": "agent", "author": row["user"], "kind": "review comment", "text": f"On {row['path']}: {row['body'] or ''}"}))
+            continue
         role = "bot" if bot(row["user"], row["user_type"]) else "person"
         items.append((when(row["created_at"]), {"type": "user", "author": row["user"], "kind": "review comment", "role": role,
                                                 "words": f"{row['user']} commented on {row['path']}: {row['body'] or ''}", "body": f"On {row['path']}: {row['body'] or ''}"}))
@@ -163,13 +169,15 @@ def state_at(pr, tables, at):
     changes = sorted((when(row["created_at"]), row["event"]) for row in tables.by_pr["pr_timeline"][pr["id"]]
                      if row["event"] in ("ready_for_review", "convert_to_draft") and row["created_at"])
     earlier = [event for stamp, event in changes if stamp <= at]
-    draft = earlier[-1] == "convert_to_draft" if earlier else bool(changes) and changes[0][1] == "ready_for_review"
+    # With no change at all, Copilot's pull request is a draft, as Copilot opens them; another's is taken as ready.
+    draft = earlier[-1] == "convert_to_draft" if earlier else changes[0][1] == "ready_for_review" if changes else pr["agent"] == "Copilot"
     latest = {}
     for row in sorted((row for row in tables.by_pr["pr_reviews"][pr["id"]] if row["submitted_at"] and when(row["submitted_at"]) <= at
                        and not bot(row["user"], row["user_type"])), key=lambda row: when(row["submitted_at"])):
         if row["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
             latest[row["user"]] = row["state"]
-    decision = "changes_requested" if "CHANGES_REQUESTED" in latest.values() else "approved" if "APPROVED" in latest.values() else None
+    # A review dismissed by now or later hides the state it had at `at`, so the decision is not known then.
+    decision = None if "DISMISSED" in latest.values() else "changes_requested" if "CHANGES_REQUESTED" in latest.values() else "approved" if "APPROVED" in latest.values() else None
     return {"repo": repo_of(pr), "number": pr["number"], "state": state, "draft": state == "open" and draft, "review": decision}
 
 
@@ -205,6 +213,8 @@ def developer(pr, tables):
 def records(pr, tables):
     """The finish records and behavior rows of one pull request's agent events."""
     events = thread(pr, tables)
+    # AIDev keeps a title, a description and each comment only as last edited, and a rename without the old title.
+    renamed = [when(row["created_at"]) for row in tables.by_pr["pr_timeline"][pr["id"]] if row["event"] == "renamed" and row["created_at"]]
     out, responses = [], []
     for n, (at, kind) in enumerate(agent_events(pr, tables)):
         upto = [event for event in events if when(event["at"]) <= at]
@@ -215,7 +225,7 @@ def records(pr, tables):
         identity = f"aidev:{repo_of(pr)}#{pr['number']}:{n}"
         out.append({"set": "B", "id": identity, "pr_id": pr["id"], "agent": pr["agent"], "developer": developer(pr, tables), "repo": repo_of(pr),
                     "title": pr["title"], "at": app_finishes.iso(at), "kind": kind, "line": line, "pull_request": facts, "events": upto,
-                    "capped": tables.capped(pr["id"])})
+                    "capped": tables.capped(pr["id"]), "renamed_later": any(stamp > at for stamp in renamed)})
         responses.append({"id": identity, **first_response(pr, tables, at)})
     return out, responses
 
@@ -266,7 +276,8 @@ def main(argv):
     Path(args.responses).write_text("".join(json.dumps(one) + "\n" for one in answered), encoding="utf-8")
     kinds = Counter((one["agent"], one["kind"]) for one in found)
     print(f"{len({one['pr_id'] for one in found})} pull requests, {len(found)} events; capped threads: "
-          f"{len({one['pr_id'] for one in found if one['capped']})}", file=sys.stderr)
+          f"{len({one['pr_id'] for one in found if one['capped']})}; events on pull requests renamed later: {sum(one['renamed_later'] for one in found)}",
+          file=sys.stderr)
     for agent in AGENTS:
         print(f"  {agent}: delivered {kinds[(agent, 'delivered')]}, other {kinds[(agent, 'other')]}", file=sys.stderr)
     return 0
@@ -312,6 +323,19 @@ def self_test():
                    "pr_timeline": [{"pr_id": 4, "event": "head_ref_force_pushed", "created_at": stamp("1T09:00:00"), "actor": "cursor[bot]"}],
                    "pr_comments": [{"pr_id": 4, "id": 61, "user": "cursor[bot]", "user_type": "Bot", "created_at": stamp("1T08:30:00"), "body": "BugBot couldn't run"}]})
     assert agent_events(cursor, tidy) == [(when(stamp("1T08:00:00")), "delivered"), (when(stamp("1T09:00:00")), "other")]  # its push counts, its bot's note not
+    wip = {"id": 5, "number": 4, "title": "Tidy", "body": "", "agent": "Copilot", "user": "Copilot", "created_at": stamp("1T08:00:00"),
+           "closed_at": None, "merged_at": None, "html_url": "https://github.com/o/w/pull/4"}
+    worked = lambda clock: {"pr_id": 5, "event": "copilot_work_finished", "created_at": stamp(clock), "actor": "maint"}
+    later = Tables({**{name: [] for name in rows}, "pull_request": [wip],
+                    "pr_timeline": [worked("1T09:00:00"), worked("1T09:10:00"), {"pr_id": 5, "event": "renamed", "created_at": stamp("1T09:30:00"), "actor": "Copilot"}],
+                    "pr_reviews": [{"pr_id": 5, "id": 71, "user": "rev", "user_type": "User", "state": "DISMISSED", "submitted_at": stamp("1T08:30:00"), "body": "No."}],
+                    "pr_review_comments": [{"id": 72, "pull_request_review_id": 71, "user": "Copilot", "user_type": "Bot", "path": "a.py", "body": "Fixed.",
+                                            "created_at": stamp("1T08:40:00")}]})
+    wip_found, _ = records(wip, later)
+    assert [one["kind"] for one in wip_found] == ["delivered", "other"] and all(one["renamed_later"] for one in wip_found)  # ten minutes apart: two finishes
+    assert wip_found[0]["pull_request"]["state"] == "open as a draft" and wip_found[0]["pull_request"]["review"] is None  # no change: Copilot's draft
+    shown = {event.get("kind"): event for event in wip_found[1]["events"]}
+    assert shown["review"]["words"] == "rev reviewed: No." and shown["review comment"] == {**shown["review comment"], "type": "agent", "text": "On a.py: Fixed."}
     assert developer(copilot, tables) == "maint" and developer(codex, tables) == "dev"
     found, responses = records(copilot, tables)
     first, second = found

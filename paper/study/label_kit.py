@@ -46,7 +46,7 @@ your answers.</p>
 
 SECRETS = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:ant-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}"
                      r"|xox[abprs]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{20,})|(?<=Bearer )[A-Za-z0-9._~+/-]{20,}=*")
-HIDDEN = {"usage", "lifecycle", "plan_updated"}
+HIDDEN = {"usage", "plan_updated"}
 
 
 def clean(text):
@@ -76,6 +76,9 @@ def event_html(event):
     if kind == "approval":
         by = f" by the rule “{clean(event['rules'][0]['ruleName'])}”" if event.get("rules") else ""
         return f'<div class="ev note">Approval {clean(event["outcome"]).lower()}{by}</div>'
+    if kind == "lifecycle":  # the app's steps, or a pull request's timeline, as the read sees them
+        said = f" · {clean(event['message'])}" if event.get("message") else ""
+        return f'<div class="ev aside small">{clean(event["phase"].lower().replace("_", " "))}{said}</div>'
     if kind in ("comment", "review", "issue", "description", "commit"):  # a pull request's record
         who = clean(event.get("author") or kind)
         role = {"agent": " agent", "bot": " aside"}.get(event.get("role"), " person")
@@ -283,13 +286,15 @@ def self_test():
                          {"seq": 6, "type": "comment", "author": "octo", "role": "human", "text": "LGTM"},
                          {"seq": 8, "type": "user", "author": "rev", "kind": "review", "role": "person", "words": "rev reviewed: Fine.", "body": "(approved) Fine."},
                          {"seq": 9, "type": "user", "author": "ci[bot]", "kind": "comment", "role": "bot", "words": "ci[bot] commented: Green."},
-                         {"seq": 7, "type": "tool", "name": "Read", "summary": "src/A.java"}],
+                         {"seq": 7, "type": "tool", "name": "Read", "summary": "src/A.java"},
+                         {"seq": 10, "type": "lifecycle", "phase": "DEVELOPMENT_AUTOMATION_UPDATED", "message": "Automation stopped. Checks failed."}],
               "live": [{"read": {"attention": "DECISION"}}]}
     shown = item_html(record)
     assert token not in shown and "[secret masked]" in shown and "&lt;b&gt;now&lt;/b&gt;" in shown
     assert "SECRET-OUTPUT" not in shown and "DECISION" not in shown and "Secret line" not in shown and "usage" not in shown
     assert "$ mvn test" in shown and "exit 0" in shown and "ready to deliver: Done" in shown and "octo · comment" in shown and "Read" in shown
     assert "open as a draft" in shown and "Not known at that time: whether it merged cleanly, its checks, its reviews." in shown
+    assert "development automation updated · Automation stopped. Checks failed." in shown
     assert "rev · review</div>" in shown and "(approved) Fine." in shown and "rev reviewed: Fine." not in shown
     assert 'class="ev person aside"><div class="who">ci[bot] · comment' in shown and "Developer</div><div class=\"text\">Fix it" in shown
     assert SECRETS.sub("x", "Authorization: Bearer abcdefghijklmnopqrstuvwxyz") == "Authorization: Bearer x" and SECRETS.sub("x", "sk-ant-" + "b" * 30) == "x"
