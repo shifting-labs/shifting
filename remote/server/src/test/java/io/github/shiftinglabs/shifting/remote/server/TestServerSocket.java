@@ -400,6 +400,14 @@ class TestServerSocket
         devices.tidy();
         assertThat(pushTokens.count()).isZero();
 
+        // A token Apple says is wrong goes, but not one the phone has sent since.
+        PushToken newer = new PushToken(new byte[] {4, 5, 6}, TOKEN.topic(), TOKEN.environment());
+        devices.savePushToken(phone.id, newer);
+        devices.dropPushToken(phone.id, TOKEN);
+        assertThat(devices.pushToken(phone.id)).isPresent();
+        devices.dropPushToken(phone.id, newer);
+        assertThat(devices.pushToken(phone.id)).isEmpty();
+
         // A removed phone's token goes with it, and a Mac has none to give.
         devices.savePushToken(phone.id, TOKEN);
         assertThat(devices.remove(phone.id)).isTrue();

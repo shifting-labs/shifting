@@ -17,6 +17,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 import java.time.Duration;
+import java.util.regex.Pattern;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.EMAIL;
@@ -24,7 +25,8 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * How the server runs: the name devices sign into their hellos, the admin's email, whether it sits behind its proxy, how long
- * a new connection has to say hello, how often it pings, and how long a silent connection lasts.
+ * a new connection has to say hello, how often it pings, how long a silent connection lasts, and Apple's push key, if this
+ * server holds it.
  */
 @ConfigurationProperties("shifting.server")
 public record RemoteServerProperties(
@@ -33,8 +35,14 @@ public record RemoteServerProperties(
         @DefaultValue("false") boolean behindProxy,
         @DefaultValue("5s") Duration helloTimeout,
         @DefaultValue("25s") Duration pingInterval,
-        @DefaultValue("60s") Duration silenceLimit)
+        @DefaultValue("60s") Duration silenceLimit,
+        @DefaultValue("") String apnsKeyFile,
+        @DefaultValue("") String apnsKeyId,
+        @DefaultValue("") String apnsTeamId)
 {
+    /** Apple's key and team IDs: ten capitals and digits. */
+    private static final Pattern APPLE_ID = Pattern.compile("[A-Z0-9]{10}");
+
     public RemoteServerProperties
     {
         requireNonNull(host, "host is null");
@@ -43,5 +51,15 @@ public record RemoteServerProperties(
         requireNonNull(helloTimeout, "helloTimeout is null");
         requireNonNull(pingInterval, "pingInterval is null");
         requireNonNull(silenceLimit, "silenceLimit is null");
+        requireNonNull(apnsKeyFile, "apnsKeyFile is null");
+        boolean none = apnsKeyFile.isEmpty() && apnsKeyId.isEmpty() && apnsTeamId.isEmpty();
+        checkArgument(none || !apnsKeyFile.isEmpty() && APPLE_ID.matcher(apnsKeyId).matches() && APPLE_ID.matcher(apnsTeamId).matches(),
+                "Set all of SHIFTING_APNS_KEY_FILE, SHIFTING_APNS_KEY_ID and SHIFTING_APNS_TEAM_ID, or none");
+    }
+
+    /** This server holds Apple's push key, so it pushes alerts itself. */
+    public boolean pushes()
+    {
+        return !apnsKeyFile.isEmpty();
     }
 }

@@ -11,10 +11,15 @@ services:
       SHIFTING_SERVER_HOST: ${SHIFTING_SERVER_HOST:?Set SHIFTING_SERVER_HOST to this server's IP address}
       SHIFTING_SERVER_ADMIN: ${SHIFTING_SERVER_ADMIN:?Set SHIFTING_SERVER_ADMIN to the admin's email}
       SHIFTING_SERVER_TLS: self
+      # Notifications to closed phones, if this server holds Apple's push key; without it they come through iCloud.
+      # SHIFTING_APNS_KEY_FILE: /run/apns.p8
+      # SHIFTING_APNS_KEY_ID: your key's ID
+      # SHIFTING_APNS_TEAM_ID: your team's ID
     ports:
       - "443:8080"
     volumes:
       - server-data:/data
+      # - ./AuthKey.p8:/run/apns.p8:ro
     restart: unless-stopped
 volumes:
   server-data:

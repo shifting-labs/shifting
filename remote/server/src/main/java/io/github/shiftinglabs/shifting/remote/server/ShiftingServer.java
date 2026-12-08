@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.remote.server;
 
+import io.github.shiftinglabs.shifting.remote.server.impl.ApplePushes;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -25,6 +26,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
+
+import static java.util.concurrent.CompletableFuture.completedFuture;
 
 /** The Shifting Remote server: with no arguments it serves; {@link Commands} manage it. */
 @SpringBootApplication
@@ -53,5 +57,16 @@ public class ShiftingServer
     Clock clock()
     {
         return Clock.systemUTC();
+    }
+
+    /** Apple's push service when this server holds Apple's push key; without it every alert fails, and phones get iCloud's. */
+    @Bean
+    Pushes pushes(RemoteServerProperties properties, Devices devices, Clock clock)
+    {
+        if (!properties.pushes()) {
+            return (to, envelope) -> completedFuture(false);
+        }
+        return new ApplePushes(ApplePushes.readKey(Path.of(properties.apnsKeyFile())), properties.apnsKeyId(), properties.apnsTeamId(), ApplePushes.APPLE,
+                Duration.ofSeconds(5), devices::dropPushToken, clock);
     }
 }

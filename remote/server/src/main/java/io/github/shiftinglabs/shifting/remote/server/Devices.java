@@ -306,6 +306,15 @@ public class Devices
         pushTokens.save(new PushTokenEntity(phoneId, token, clock.millis() + PUSH_TOKEN_KEPT));
     }
 
+    /** Apple said this token is gone or wrong: it's dropped, unless the phone has sent another since. */
+    @Transactional
+    public void dropPushToken(UUID phoneId, PushToken token)
+    {
+        pushTokens.findById(phoneId.toString())
+                .filter(kept -> Arrays.equals(kept.getToken(), token.token()))
+                .ifPresent(pushTokens::delete);
+    }
+
     /** How Apple reaches this phone's app, while its token lasts. */
     @Transactional(readOnly = true)
     public Optional<PushToken> pushToken(UUID phoneId)

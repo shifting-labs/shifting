@@ -49,7 +49,7 @@ class TestSetupLine
         String address = "10.0.4.20 · " + hex.substring(0, 4) + "-" + hex.substring(4, 8);
 
         Duration second = Duration.ofSeconds(1);
-        RemoteServerProperties properties = new RemoteServerProperties("10.0.4.20", "admin@example.com", false, second, second, second);
+        RemoteServerProperties properties = new RemoteServerProperties("10.0.4.20", "admin@example.com", false, second, second, second, "", "", "");
         assertThat(new SetupLine(properties, store.toString(), "shifting", "PKCS12").line("ABCD-EFGH-JKLM-NPQR")).isEqualTo(address + "/ABCD-EFGH-JKLM-NPQR");
         assertThat(new SetupLine(properties, "file:" + store, "shifting", "PKCS12").line("ABCD-EFGH-JKLM-NPQR")).isEqualTo(address + "/ABCD-EFGH-JKLM-NPQR");
         // A domain has its public certificate, and no fingerprint.
