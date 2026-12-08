@@ -245,13 +245,6 @@ authorization, encrypted persistence/restart, concurrent refresh rotation,
 resource URL validation, input bounds, disconnect, account identity, reconnect,
 and rejection of account changes during reconnect.
 
-With the repository's frontend dependencies installed, `npm run test:browser`
-also runs the native pairing form through a local OAuth redirect and callback in
-Electron's Chromium. This catches browser CSP/referrer/cookie behavior that HTTP
-tests cannot cover. It uses temporary browser/storage directories and no live
-Atlassian account. Electron is only a repository test dependency; the deployed
-broker still uses Node's standard library alone.
-
 For manual localhost work, set `JIRA_AUTH_ALLOW_LOCALHOST=true` and use an HTTP
 loopback public URL. Cookies then omit Secure. The optional
 `JIRA_AUTH_TEST_UPSTREAM=http://127.0.0.1:PORT` redirects OAuth requests only in
