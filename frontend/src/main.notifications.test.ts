@@ -56,6 +56,7 @@ vi.mock('electron', async () => {
       constructor() { super(); desktop.windows.push(this); }
       webContents = Object.assign(new EventEmitter(), { send: desktop.send, setWindowOpenHandler: vi.fn(), focus: vi.fn(), isDestroyed: () => false });
       focus = desktop.focusWindow;
+      isFocused = () => false;
       setWindowButtonVisibility = vi.fn();
       isDestroyed = () => false;
       loadURL = vi.fn();
