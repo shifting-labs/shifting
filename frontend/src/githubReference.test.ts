@@ -132,7 +132,7 @@ describe('GitHub references', () => {
     });
     await openGitHubReference(reference);
 
-    expect(bridge.fetchPullRequestDetailByRef).toHaveBeenCalledWith('owner/repository', 31252);
+    expect(bridge.fetchPullRequestDetailByRef).toHaveBeenCalledWith('owner/repository', 31252, undefined, true);
     expect(bridge.fetchGitHubIssuePreview).toHaveBeenCalledWith('owner', 'repository', 31252);
     expect(bridge.openInAppBrowser).toHaveBeenCalledWith('https://github.com/owner/repository/issues/31252');
     expect(zoomed(dispatchEvent)).toEqual([]);

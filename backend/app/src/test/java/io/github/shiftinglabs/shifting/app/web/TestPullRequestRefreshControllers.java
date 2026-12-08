@@ -132,6 +132,29 @@ class TestPullRequestRefreshControllers
         verifyNoMoreInteractions(pullRequests);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aLinkPreviewReadsTheDetailWithoutMarkingItViewed(boolean preview)
+            throws Exception
+    {
+        PullRequestService pullRequests = pullRequests();
+        when(pullRequests.getPullRequestDetail(read("owner/repo", 7))).thenReturn(detail());
+        when(pullRequests.openPullRequestDetail(read("owner/repo", 7))).thenReturn(detail());
+
+        routed(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build()
+                .perform(get("/prs/detail").queryParam("repo", "owner/repo").queryParam("number", "7").queryParam("preview", String.valueOf(preview)))
+                .andExpect(status().isOk());
+
+        verify(pullRequests).prepareRead(PullRequestRoute.of(null, null), "owner/repo", 7);
+        if (preview) {
+            verify(pullRequests).getPullRequestDetail(read("owner/repo", 7));
+        }
+        else {
+            verify(pullRequests).openPullRequestDetail(read("owner/repo", 7));
+        }
+        verifyNoMoreInteractions(pullRequests);
+    }
+
     @Test
     void attentionKeepsTheFlatPullRequestShapeAndIncludesCachedActivity()
             throws Exception

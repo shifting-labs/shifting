@@ -2058,8 +2058,8 @@ function registerIpc(): void {
       method: 'POST',
       signal: AbortSignal.timeout(15 * 60_000),
     }));
-  ipcMain.handle('prs:detail:by-ref', (_event, repo: string, number: number, route?: PullRequestRoute) =>
-    backendJson(prUrl('/prs/detail', repo, number, {}, route)));
+  ipcMain.handle('prs:detail:by-ref', (_event, repo: string, number: number, route?: PullRequestRoute, preview?: boolean) =>
+    backendJson(prUrl('/prs/detail', repo, number, preview === true ? { preview: 'true' } : {}, route)));
   ipcMain.handle('prs:users', (_event, repo: string, route?: PullRequestRoute) =>
     backendJson(`${backendBase()}/prs/users?${new URLSearchParams({ repo, ...routeQuery(route) })}`));
   ipcMain.handle('prs:teams', (_event, repo: string, route?: PullRequestRoute) =>

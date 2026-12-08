@@ -2361,7 +2361,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   onCompanionOpenTask: (callback: (task: { workspaceId: string; taskId: string }) => void) => () => void;
   syncPrs: (workspaceId?: string) => Promise<void>;
   onPullRequestsSynced: (callback: () => void) => () => void;
-  fetchPullRequestDetailByRef: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDetailDto>;
+  /** `preview` reads for a link's card, leaving the pull request unviewed. */
+  fetchPullRequestDetailByRef: (repo: string, number: number, route?: PullRequestRoute, preview?: boolean) => Promise<PullRequestDetailDto>;
   fetchRepoUsers: (repo: string, route?: PullRequestRoute) => Promise<RepoUserDto[]>;
   /** The owner's teams as owner/slug; empty for a personal account. */
   fetchRepoTeams: (repo: string, route?: PullRequestRoute) => Promise<string[]>;

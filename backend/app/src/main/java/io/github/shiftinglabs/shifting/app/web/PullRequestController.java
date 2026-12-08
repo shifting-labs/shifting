@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.web;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.service.pr.AttentionPullRequest;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestBrief;
+import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRoute;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
@@ -157,10 +158,13 @@ public class PullRequestController
         refreshService.refreshDashboard();
     }
 
+    /** {@code preview} is a link's card, which must not date the reader's last look the way opening the pull request does. */
     @GetMapping("/prs/detail")
-    public PullRequestDetail detail(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
+    public PullRequestDetail detail(@RequestParam("repo") String repo, @RequestParam("number") int number,
+            @RequestParam(value = "preview", defaultValue = "false") boolean preview, PullRequestRoute route)
     {
-        return pullRequests.openPullRequestDetail(pullRequests.prepareRead(route, repo, number));
+        PullRequestRead read = pullRequests.prepareRead(route, repo, number);
+        return preview ? pullRequests.getPullRequestDetail(read) : pullRequests.openPullRequestDetail(read);
     }
 
     @PostMapping("/prs/detail/refresh")
