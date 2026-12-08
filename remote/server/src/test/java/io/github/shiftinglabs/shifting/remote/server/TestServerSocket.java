@@ -182,11 +182,19 @@ class TestServerSocket
     {
         private final AtomicBoolean takes = new AtomicBoolean();
         private final List<UUID> asked = new CopyOnWriteArrayList<>();
+        private final List<ActivityUpdate> activities = new CopyOnWriteArrayList<>();
 
         @Override
         public CompletableFuture<Boolean> alert(PushToken to, Envelope envelope)
         {
             asked.add(envelope.id());
+            return completedFuture(takes.get());
+        }
+
+        @Override
+        public CompletableFuture<Boolean> activity(PushToken to, ActivityUpdate update)
+        {
+            activities.add(update);
             return completedFuture(takes.get());
         }
     }
@@ -227,6 +235,7 @@ class TestServerSocket
         clock.ahead.set(0);
         pushes.takes.set(false);
         pushes.asked.clear();
+        pushes.activities.clear();
     }
 
     @Test
@@ -477,6 +486,47 @@ class TestServerSocket
         assertThat(activityTokens.count()).isEqualTo(16);
         assertThat(devices.remove(phone.id)).isTrue();
         assertThat(activityTokens.count()).isZero();
+    }
+
+    @Test
+    void anActivityUpdateGoesToAppleOnlyFromItsPhonesMacAndAnEndForgetsTheToken()
+            throws Exception
+    {
+        long now = System.currentTimeMillis();
+        TestDevice mac = admin();
+        TestDevice jane = member(mac, JANE);
+        TestDevice phone = new TestDevice();
+        mac.send(mac.member(phone, now));
+        await(() -> devices.admitted(phone.id).isPresent());
+        phone.connect(port).greet(HOST);
+        UUID activity = UUID.randomUUID();
+        phone.send(activityToken(activity, 1));
+        await(() -> devices.activityToken(activity).isPresent());
+
+        // From the Mac that lets the phone in, as that phone's, it goes to Apple.
+        ActivityUpdate working = activityUpdate(phone.id, activity, ActivityUpdate.Phase.WORKING);
+        mac.send(working);
+        await(() -> pushes.activities.size() == 1);
+        assertThat(pushes.activities).containsExactly(working);
+
+        // Not from a Mac that doesn't let the phone in, nor named as another phone's.
+        jane.send(working);
+        mac.send(activityUpdate(UUID.randomUUID(), activity, ActivityUpdate.Phase.WORKING));
+        ActivityUpdate done = activityUpdate(phone.id, activity, ActivityUpdate.Phase.DONE);
+        mac.send(done);
+        await(() -> pushes.activities.size() == 2);
+        Thread.sleep(200);
+        assertThat(pushes.activities).containsExactly(working, done);
+        // Pushed or not, an end forgets the token: nothing more goes.
+        await(() -> devices.activityToken(activity).isEmpty());
+        mac.send(working);
+        Thread.sleep(200);
+        assertThat(pushes.activities).hasSize(2);
+    }
+
+    private static ActivityUpdate activityUpdate(UUID phone, UUID activity, ActivityUpdate.Phase phase)
+    {
+        return new ActivityUpdate(phone, activity, new ActivityUpdate.State(phase, Optional.of(4), 1_000), ActivityUpdate.Priority.HIGH);
     }
 
     private static ActivityToken activityToken(UUID activity, int token)

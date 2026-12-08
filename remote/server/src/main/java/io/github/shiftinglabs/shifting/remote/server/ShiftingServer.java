@@ -13,6 +13,9 @@
  */
 package io.github.shiftinglabs.shifting.remote.server;
 
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityUpdate;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
 import io.github.shiftinglabs.shifting.remote.server.impl.ApplePushes;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
@@ -27,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 
 import static java.util.concurrent.CompletableFuture.completedFuture;
 
@@ -59,14 +63,30 @@ public class ShiftingServer
         return Clock.systemUTC();
     }
 
-    /** Apple's push service when this server holds Apple's push key; without it every alert fails, and phones get iCloud's. */
+    /**
+     * Apple's push service when this server holds Apple's push key. Without it every push fails: phones get iCloud's alerts, and Live
+     * Activities change only while the app is open.
+     */
     @Bean
     Pushes pushes(RemoteServerProperties properties, Devices devices, Clock clock)
     {
         if (!properties.pushes()) {
-            return (to, envelope) -> completedFuture(false);
+            return new Pushes()
+            {
+                @Override
+                public CompletableFuture<Boolean> alert(PushToken to, Envelope envelope)
+                {
+                    return completedFuture(false);
+                }
+
+                @Override
+                public CompletableFuture<Boolean> activity(PushToken to, ActivityUpdate update)
+                {
+                    return completedFuture(false);
+                }
+            };
         }
         return new ApplePushes(ApplePushes.readKey(Path.of(properties.apnsKeyFile())), properties.apnsKeyId(), properties.apnsTeamId(), ApplePushes.APPLE,
-                Duration.ofSeconds(5), devices::dropPushToken, clock);
+                Duration.ofSeconds(5), devices::dropPushToken, devices::dropActivityToken, clock);
     }
 }

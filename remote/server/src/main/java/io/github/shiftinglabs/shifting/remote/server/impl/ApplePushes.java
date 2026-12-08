@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.remote.server.impl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityUpdate;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken.Environment;
@@ -30,7 +31,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
-import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,6 +43,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -54,10 +55,10 @@ import static java.util.Objects.requireNonNull;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 
 /**
- * Apple's push service over HTTP/2, with the JDK alone: one request per alert, carrying a provider token signed with the server's
- * push key and renewed every 40 minutes. Apple shows "Shifting" until the phone's notification extension opens the sealed alert,
- * which rides in the payload with its ID and sender. A token Apple says is gone or wrong is dropped. Tokens and envelopes never
- * reach a log line.
+ * Apple's push service over HTTP/2, with the JDK alone: one request per alert or Live Activity update, carrying a provider token
+ * signed with the server's push key and renewed every 40 minutes. Apple shows "Shifting" until the phone's notification extension
+ * opens the sealed alert, which rides in the payload with its ID and sender; an activity's state goes plain, for Apple to draw. A
+ * token Apple says is gone or wrong is dropped. Tokens and envelopes never reach a log line.
  */
 public class ApplePushes
         implements Pushes
@@ -67,6 +68,8 @@ public class ApplePushes
             Environment.PRODUCTION, URI.create("https://api.push.apple.com"));
     static final Duration TOKEN_LIFETIME = Duration.ofMinutes(40);
     static final int MOST_PAYLOAD_BYTES = 4096;
+    /** An activity that ended stays on the lock screen this long. */
+    static final Duration SHOWN_AFTER_END = Duration.ofMinutes(15);
     /** Apple's reasons that mean this token won't work again; a 410 means the same. */
     private static final Set<String> WRONG_TOKEN = ImmutableSet.of("BadDeviceToken", "DeviceTokenNotForTopic");
     private static final Logger log = LoggerFactory.getLogger(ApplePushes.class);
@@ -78,14 +81,15 @@ public class ApplePushes
     private final Map<Environment, URI> apple;
     private final Duration answerWithin;
     private final BiConsumer<UUID, PushToken> dropToken;
+    private final BiConsumer<UUID, PushToken> dropActivityToken;
     private final Clock clock;
     private final HttpClient client;
     private String providerToken;
     private long providerTokenAt;
 
-    /** {@code dropToken} forgets a phone's token Apple says is gone or wrong. */
+    /** {@code dropToken} forgets a phone's token Apple says is gone or wrong, and {@code dropActivityToken} a Live Activity's. */
     public ApplePushes(PrivateKey key, String keyId, String teamId, Map<Environment, URI> apple, Duration answerWithin, BiConsumer<UUID, PushToken> dropToken,
-            Clock clock)
+            BiConsumer<UUID, PushToken> dropActivityToken, Clock clock)
     {
         this.key = requireNonNull(key, "key is null");
         this.keyId = requireNonNull(keyId, "keyId is null");
@@ -93,6 +97,7 @@ public class ApplePushes
         this.apple = ImmutableMap.copyOf(apple);
         this.answerWithin = requireNonNull(answerWithin, "answerWithin is null");
         this.dropToken = requireNonNull(dropToken, "dropToken is null");
+        this.dropActivityToken = requireNonNull(dropActivityToken, "dropActivityToken is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_2).connectTimeout(answerWithin).build();
     }
@@ -120,36 +125,72 @@ public class ApplePushes
             log.warn("An alert too large to push: {} bytes", payload.length);
             return completedFuture(false);
         }
-        HttpRequest request = HttpRequest.newBuilder(apple.get(to.environment()).resolve("/3/device/" + HexFormat.of().formatHex(to.token())))
-                .timeout(answerWithin)
-                .header("authorization", "bearer " + providerToken())
-                .header("apns-push-type", "alert")
-                .header("apns-topic", to.topic())
-                .header("apns-priority", "10")
+        HttpRequest request = request(to, "alert", 10)
                 .header("apns-expiration", Long.toString(envelope.expiresAt() / 1000))
                 .header("apns-collapse-id", envelope.id().toString())
                 .POST(BodyPublishers.ofByteArray(payload))
                 .build();
-        return client.sendAsync(request, BodyHandlers.ofString())
-                .thenApply(response -> answered(response, to, envelope))
-                .exceptionally(failed -> {
-                    log.warn("Apple didn't answer an alert push: {}", failed.getClass().getSimpleName());
-                    return false;
-                });
+        return send(request, "an alert", () -> dropToken.accept(envelope.to(), to));
     }
 
-    private boolean answered(HttpResponse<String> response, PushToken to, Envelope envelope)
+    /**
+     * A phase change at priority 10, a step count at 5. Apple's {@code timestamp} keeps an older update from replacing a newer one; an
+     * end stays on the lock screen {@link #SHOWN_AFTER_END} more.
+     */
+    @Override
+    public CompletableFuture<Boolean> activity(PushToken to, ActivityUpdate update)
     {
-        if (response.statusCode() == 200) {
-            log.debug("Pushed an alert");
-            return true;
+        long now = clock.millis() / 1000;
+        Map<String, Object> aps = new LinkedHashMap<>();
+        aps.put("timestamp", now);
+        aps.put("event", update.state().phase().ends() ? "end" : "update");
+        aps.put("content-state", MAPPER.convertValue(update.state(), Map.class));
+        if (update.state().phase().ends()) {
+            aps.put("dismissal-date", now + SHOWN_AFTER_END.toSeconds());
         }
-        String reason = reason(response.body());
-        if (response.statusCode() == 410 || WRONG_TOKEN.contains(reason)) {
-            dropToken.accept(envelope.to(), to);
+        byte[] payload;
+        try {
+            payload = MAPPER.writeValueAsBytes(ImmutableMap.of("aps", aps));
         }
-        log.warn("Apple refused an alert push: {} {}", response.statusCode(), reason);
-        return false;
+        catch (IOException impossible) {
+            throw new UncheckedIOException(impossible);
+        }
+        HttpRequest request = request(to, "liveactivity", update.priority() == ActivityUpdate.Priority.HIGH ? 10 : 5)
+                .POST(BodyPublishers.ofByteArray(payload))
+                .build();
+        return send(request, "an activity update", () -> dropActivityToken.accept(update.activityId(), to));
+    }
+
+    private HttpRequest.Builder request(PushToken to, String type, int priority)
+    {
+        return HttpRequest.newBuilder(apple.get(to.environment()).resolve("/3/device/" + HexFormat.of().formatHex(to.token())))
+                .timeout(answerWithin)
+                .header("authorization", "bearer " + providerToken())
+                .header("apns-push-type", type)
+                .header("apns-topic", to.topic())
+                .header("apns-priority", Integer.toString(priority));
+    }
+
+    /** True once Apple took it; a token Apple says is gone or wrong is dropped. */
+    private CompletableFuture<Boolean> send(HttpRequest request, String what, Runnable dropToken)
+    {
+        return client.sendAsync(request, BodyHandlers.ofString())
+                .thenApply(response -> {
+                    if (response.statusCode() == 200) {
+                        log.debug("Pushed {}", what);
+                        return true;
+                    }
+                    String reason = reason(response.body());
+                    if (response.statusCode() == 410 || WRONG_TOKEN.contains(reason)) {
+                        dropToken.run();
+                    }
+                    log.warn("Apple refused {} push: {} {}", what, response.statusCode(), reason);
+                    return false;
+                })
+                .exceptionally(failed -> {
+                    log.warn("Apple didn't answer {} push: {}", what, failed.getClass().getSimpleName());
+                    return false;
+                });
     }
 
     private static String reason(String body)

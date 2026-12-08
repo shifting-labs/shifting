@@ -358,6 +358,15 @@ public class Devices
                 .ifPresent(activityTokens::delete);
     }
 
+    /** Apple said this activity's token is gone or wrong: it's dropped, unless the phone has sent another since. */
+    @Transactional
+    public void dropActivityToken(UUID activityId, PushToken token)
+    {
+        activityTokens.findById(activityId.toString())
+                .filter(kept -> Arrays.equals(kept.getToken(), token.token()))
+                .ifPresent(activityTokens::delete);
+    }
+
     /** The phone a Live Activity is on and how Apple reaches it, until it ends or its time runs out. */
     @Transactional(readOnly = true)
     public Optional<ActivityPush> activityToken(UUID activityId)

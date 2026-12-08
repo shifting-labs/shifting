@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityUpdate;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken.Environment;
@@ -61,6 +62,7 @@ class TestApplePushes
     private final List<Asked> asked = new CopyOnWriteArrayList<>();
     private final AtomicReference<Answer> answer = new AtomicReference<>(new Answer(200, "", Duration.ZERO));
     private final List<PushToken> dropped = new CopyOnWriteArrayList<>();
+    private final List<UUID> droppedActivities = new CopyOnWriteArrayList<>();
     private final MovingClock clock = new MovingClock();
     private KeyPair keys;
     private HttpServer apple;
@@ -88,7 +90,8 @@ class TestApplePushes
         // The two Apple services, told apart by the host each request names.
         pushes = new ApplePushes(ApplePushes.readKey(file), "KEY1234567", "TEAM123456", ImmutableMap.of(
                 Environment.DEVELOPMENT, URI.create("http://127.0.0.1:" + port),
-                Environment.PRODUCTION, URI.create("http://localhost:" + port)), Duration.ofMillis(500), (phone, token) -> dropped.add(token), clock);
+                Environment.PRODUCTION, URI.create("http://localhost:" + port)), Duration.ofMillis(500), (phone, token) -> dropped.add(token),
+                (activity, token) -> droppedActivities.add(activity), clock);
         Files.delete(file);
     }
 
@@ -179,6 +182,47 @@ class TestApplePushes
         int before = asked.size();
         assertThat(pushes.alert(TOKEN, envelope(UUID.randomUUID(), mac, new byte[4096])).get()).isFalse();
         assertThat(asked).hasSize(before);
+    }
+
+    @Test
+    void anActivityUpdateGoesPlainAtItsPriorityAndAnEndStaysFifteenMinutes()
+            throws Exception
+    {
+        PushToken activity = new PushToken(new byte[] {0x01, 0x02}, "io.github.shifting-labs.shifting.iphone.push-type.liveactivity", Environment.DEVELOPMENT);
+        UUID id = UUID.randomUUID();
+        long before = clock.millis() / 1000;
+        ActivityUpdate steps = new ActivityUpdate(UUID.randomUUID(), id, new ActivityUpdate.State(ActivityUpdate.Phase.WORKING, Optional.of(12), 1_000),
+                ActivityUpdate.Priority.LOW);
+        assertThat(pushes.activity(activity, steps).get()).isTrue();
+        Asked update = asked.getFirst();
+        assertThat(update.path()).isEqualTo("/3/device/0102");
+        assertThat(update.headers()).containsEntry("apns-push-type", "liveactivity")
+                .containsEntry("apns-topic", "io.github.shifting-labs.shifting.iphone.push-type.liveactivity")
+                .containsEntry("apns-priority", "5")
+                .doesNotContainKey("apns-collapse-id");
+        assertThat(update.headers().get("authorization")).startsWith("bearer ");
+        assertThat(update.body().at("/aps/event").asText()).isEqualTo("update");
+        assertThat(update.body().at("/aps/timestamp").asLong()).isBetween(before, clock.millis() / 1000);
+        assertThat(update.body().at("/aps/content-state")).isEqualTo(MAPPER.readTree("{\"phase\":\"working\",\"steps\":12,\"startedAt\":1000}"));
+        assertThat(update.body().at("/aps/dismissal-date").isMissingNode()).isTrue();
+        // Only Apple's own fields: nothing of the task, and nothing else the server knows.
+        assertThat(update.body().fieldNames()).toIterable().containsExactly("aps");
+
+        // A phase change goes at priority 10; done ends it, and it stays on the lock screen fifteen minutes.
+        ActivityUpdate done = new ActivityUpdate(steps.phoneId(), id, new ActivityUpdate.State(ActivityUpdate.Phase.DONE, Optional.empty(), 1_000),
+                ActivityUpdate.Priority.HIGH);
+        assertThat(pushes.activity(activity, done).get()).isTrue();
+        Asked end = asked.get(1);
+        assertThat(end.headers()).containsEntry("apns-priority", "10");
+        assertThat(end.body().at("/aps/event").asText()).isEqualTo("end");
+        assertThat(end.body().at("/aps/content-state/phase").asText()).isEqualTo("done");
+        assertThat(end.body().at("/aps/dismissal-date").asLong()).isEqualTo(end.body().at("/aps/timestamp").asLong() + 900);
+
+        // An activity's token Apple says is gone is dropped as the activity's, not the phone's.
+        answer.set(new Answer(410, "{\"reason\":\"Unregistered\"}", Duration.ZERO));
+        assertThat(pushes.activity(activity, steps).get()).isFalse();
+        assertThat(droppedActivities).containsExactly(id);
+        assertThat(dropped).isEmpty();
     }
 
     private static Envelope envelope(UUID id, UUID from, byte[] sealed)

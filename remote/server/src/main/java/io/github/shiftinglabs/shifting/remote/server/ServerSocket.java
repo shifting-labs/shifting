@@ -448,8 +448,7 @@ public class ServerSocket
             case PushToken token when sender.role() == Role.PHONE -> devices.savePushToken(sender.id(), token);
             case ActivityToken token when sender.role() == Role.PHONE -> devices.saveActivityToken(sender.id(), token);
             case ActivityEnded ended when sender.role() == Role.PHONE -> devices.endActivity(sender.id(), ended.activityId());
-            // Taken from a Mac; nothing pushes it through Apple yet.
-            case ActivityUpdate ignored when sender.role() == Role.MAC -> {}
+            case ActivityUpdate update when sender.role() == Role.MAC -> activity(sender, update);
             case Envelope envelope -> envelope(connection, sender, envelope);
             case Received received -> received(sender, received);
             default -> throw new Refused(CloseCode.BAD_FRAME);
@@ -591,6 +590,24 @@ public class ServerSocket
                 .orElse(completedFuture(false))
                 .exceptionally(failed -> false)
                 .thenAccept(pushed -> send(sender, pushed ? new Pushed(envelope.id()) : new PushFailed(envelope.id())));
+    }
+
+    /**
+     * A Live Activity's state goes to Apple only from a Mac the activity's phone is let in by, and only as that phone's. Which task it
+     * follows is sealed between the two, so the server can't check that. Nothing goes back to the Mac: the next update replaces a
+     * lost one. Once an end is pushed, the token is forgotten.
+     */
+    private void activity(Admitted mac, ActivityUpdate update)
+    {
+        devices.activityToken(update.activityId())
+                .filter(push -> push.phoneId().equals(update.phoneId()) && devices.peers(mac.id()).contains(push.phoneId()))
+                .ifPresent(push -> pushes.activity(push.token(), update)
+                        .exceptionally(failed -> false)
+                        .thenAccept(pushed -> {
+                            if (update.state().phase().ends()) {
+                                devices.endActivity(push.phoneId(), update.activityId());
+                            }
+                        }));
     }
 
     private void received(Admitted recipient, Received received)
