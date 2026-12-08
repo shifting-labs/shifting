@@ -143,6 +143,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -2571,7 +2572,7 @@ class TestPullRequestService
     }
 
     @Test
-    void credentialSwitchWaitsForThePreviousReadersSnapshot()
+    void credentialSwitchDuringAStoredReadSendsThatReadThroughTheSnapshotLock()
             throws Exception
     {
         PullRequestRead first = read(PullRequestRef.of("owner", "repo", 7));
@@ -2582,9 +2583,12 @@ class TestPullRequestService
         AtomicReference<Optional<StoredPrDetail>> cached = new AtomicReference<>(Optional.of(stored()));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
         when(detailStore.find(12L)).thenAnswer(invocation -> {
-            reading.countDown();
-            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
-            return cached.get();
+            Optional<StoredPrDetail> value = cached.get();
+            if (reading.getCount() > 0) {
+                reading.countDown();
+                assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            }
+            return value;
         });
         doAnswer(invocation -> {
             cached.set(Optional.empty());
@@ -2592,26 +2596,46 @@ class TestPullRequestService
         }).when(detailStore).clearRemote(12L);
 
         AtomicReference<Optional<StoredPrDetail>> firstResult = new AtomicReference<>();
-        AtomicReference<Optional<StoredPrDetail>> secondResult = new AtomicReference<>();
         Thread firstRead = Thread.ofVirtual().start(() -> firstResult.set(service.findStoredDetail(first)));
-        assertThat(reading.await(5, TimeUnit.SECONDS)).isTrue();
-        Thread secondRead = Thread.ofVirtual().start(() -> secondResult.set(service.findStoredDetail(second)));
         try {
-            Instant deadline = Instant.now().plusSeconds(5);
-            while (secondRead.getState() != Thread.State.WAITING && Instant.now().isBefore(deadline)) {
-                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
-            }
-            assertThat(secondRead.getState()).isEqualTo(Thread.State.WAITING);
-            verify(detailStore, never()).clearRemote(12L);
+            assertThat(reading.await(5, TimeUnit.SECONDS)).isTrue();
+            // The first reader's row is in its own scope, so it holds no lock and the other credential clears without waiting.
+            assertThat(service.findStoredDetail(second)).isEmpty();
+            verify(detailStore).clearRemote(12L);
         }
         finally {
             release.countDown();
             firstRead.join(5000);
-            secondRead.join(5000);
         }
-        assertThat(firstResult.get()).contains(stored());
-        assertThat(secondResult.get()).isEmpty();
-        verify(detailStore).clearRemote(12L);
+        // What the first reader saw before the clear is dropped and read again under the lock.
+        assertThat(firstResult.get()).isEmpty();
+    }
+
+    @Test
+    void storedReadsDoNotWaitForARefreshStalledOnTheProvider()
+            throws Exception
+    {
+        cacheDetail(stored(), new PrDetailFreshness(Optional.of(Instant.now()), Optional.of(Instant.now().minusSeconds(120)),
+                Optional.of(Instant.EPOCH), Optional.of(pullRequest().updatedAt())));
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(actions.refreshPrCheckRuns(eq("pat"), eq("owner"), eq("repo"), eq("head"), anyList(), any(), any())).thenAnswer(invocation -> {
+            entered.countDown();
+            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            return new PrCheckRunsFetch(stored().checkRuns(), Optional.empty(), Optional.empty());
+        });
+        Thread refresh = Thread.ofVirtual().start(() -> service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7)));
+        try {
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            PullRequestRead route = service.prepareRead("owner/repo", 7);
+            assertThat(CompletableFuture.supplyAsync(() -> service.findPullRequestDetail(route)).get(2, TimeUnit.SECONDS)).isPresent();
+            assertThat(CompletableFuture.supplyAsync(() -> service.findStoredDetail(route)).get(2, TimeUnit.SECONDS)).isPresent();
+        }
+        finally {
+            release.countDown();
+            refresh.join(5000);
+        }
+        assertThat(refresh.isAlive()).isFalse();
     }
 
     @ParameterizedTest

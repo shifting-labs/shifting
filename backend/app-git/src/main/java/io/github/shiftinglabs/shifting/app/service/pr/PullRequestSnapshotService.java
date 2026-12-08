@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -59,6 +60,8 @@ public class PullRequestSnapshotService
     private final HostingPullRequestService requests;
     private final PrDetailStore details;
     private final PrDiffStore diffs;
+    // Odd while a row is being cleared, so a read taken outside the snapshot lock can tell that a clear overlapped it.
+    private final AtomicLong clears = new AtomicLong();
 
     public PullRequestSnapshotService(HostingIntegrations integrations, HostingPullRequestService requests,
             PrDetailStore details, PrDiffStore diffs)
@@ -136,8 +139,19 @@ public class PullRequestSnapshotService
 
     void clearRemote(long prId)
     {
-        details.clearRemote(prId);
-        diffs.deleteByPrIds(ImmutableSet.of(prId));
+        clears.incrementAndGet();
+        try {
+            details.clearRemote(prId);
+            diffs.deleteByPrIds(ImmutableSet.of(prId));
+        }
+        finally {
+            clears.incrementAndGet();
+        }
+    }
+
+    long clears()
+    {
+        return clears.get();
     }
 
     static boolean inaccessible(RuntimeException failure)

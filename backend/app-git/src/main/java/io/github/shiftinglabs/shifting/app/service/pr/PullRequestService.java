@@ -98,6 +98,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -1049,35 +1050,43 @@ public class PullRequestService
     /** Returns locally persisted diff files without contacting the provider. */
     public List<DiffFile> getPullRequestDiffFiles(PullRequestRead route, String baseSha, String headSha)
     {
-        return route.withSnapshot(() -> {
-            prepareRead(route);
-            return snapshots.getDiffFiles(storedPullRequestId(route), baseSha, headSha);
-        });
+        return readStored(route, () -> snapshots.getDiffFiles(storedPullRequestId(route), baseSha, headSha));
     }
 
     /** Rejects a cached diff from another head before a review freezes it as evidence. */
     public List<DiffFile> getValidatedPullRequestDiffFiles(PullRequestRead route, String headSha)
     {
-        return route.withSnapshot(() -> {
-            prepareRead(route);
-            return snapshots.getValidatedDiffFiles(storedPullRequestId(route), headSha);
-        });
+        return readStored(route, () -> snapshots.getValidatedDiffFiles(storedPullRequestId(route), headSha));
     }
 
     public List<DiffCommit> getPullRequestDiffCommits(PullRequestRead route)
     {
-        return route.withSnapshot(() -> {
-            prepareRead(route);
-            return snapshots.getDiffCommits(storedPullRequestId(route));
-        });
+        return readStored(route, () -> snapshots.getDiffCommits(storedPullRequestId(route)));
     }
 
     /** Returns locally persisted file content without contacting the provider. */
     public DiffFileContent getPullRequestDiffFileContent(PullRequestRead route, String path, String baseSha, String headSha)
     {
+        return readStored(route, () -> snapshots.getFileContent(storedPullRequestId(route), path, baseSha, headSha));
+    }
+
+    /**
+     * A refresh holds the snapshot lock across provider calls, so a read that waited for it stalled as long as the network did. A row
+     * already in the reader's credential scope needs no clearing and is read as committed; a clear overlapping that read sends it
+     * through the lock, so one credential's rows never reach another's reader.
+     */
+    private <T> T readStored(PullRequestRead route, Supplier<T> read)
+    {
+        long clears = snapshots.clears();
+        if (clears % 2 == 0 && findStoredId(route).filter(id -> snapshots.matchesScope(id, route.scope())).isPresent()) {
+            T value = read.get();
+            if (snapshots.clears() == clears) {
+                return value;
+            }
+        }
         return route.withSnapshot(() -> {
             prepareRead(route);
-            return snapshots.getFileContent(storedPullRequestId(route), path, baseSha, headSha);
+            return read.get();
         });
     }
 
@@ -1357,18 +1366,12 @@ public class PullRequestService
 
     public Optional<PullRequestDetail> findPullRequestDetail(PullRequestRead route)
     {
-        return route.withSnapshot(() -> {
-            prepareRead(route);
-            return findStoredId(route).flatMap(id -> snapshots.findDetail(route.repository().fullPath(), route.number(), id));
-        });
+        return readStored(route, () -> findStoredId(route).flatMap(id -> snapshots.findDetail(route.repository().fullPath(), route.number(), id)));
     }
 
     public Optional<StoredPrDetail> findStoredDetail(PullRequestRead route)
     {
-        return route.withSnapshot(() -> {
-            prepareRead(route);
-            return findStoredId(route).flatMap(details::find);
-        });
+        return readStored(route, () -> findStoredId(route).flatMap(details::find));
     }
 
     private void updateListState(long prId, StoredPrDetail detail)
