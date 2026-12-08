@@ -264,7 +264,7 @@ describe('mergePullRequestDetailStatus', () => {
     expect(pullRequestDetailRefreshDelay(new Error('temporary failure'))).toBe(60_000);
   });
 
-  it('forces a full refresh only when returning from the in-app browser', () => {
+  it('refreshes the pending review only when returning from the in-app browser', () => {
     expect(returnedFromInAppBrowser(false, false)).toBe(false);
     expect(returnedFromInAppBrowser(false, true)).toBe(false);
     expect(returnedFromInAppBrowser(true, true)).toBe(false);

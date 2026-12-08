@@ -785,7 +785,9 @@ function PullsContent({
     refresh: refreshDetail,
     update: updateDetail,
   } = usePullRequestDetail(selectedPr, {
-    active: paneOpen,
+    // The in-app browser hides the page. Closing it resumes the detail as an open, which reads again the reactions and
+    // thread resolutions someone may have made on GitHub: those leave the pull request's activity unchanged.
+    active: paneOpen && !browserOpen,
     onDetail: value => {
       changes.retryFailedRead();
       detailState.current = value;
@@ -1012,8 +1014,8 @@ function PullsContent({
   useEffect(() => {
     const returned = returnedFromInAppBrowser(browserWasOpen.current, browserOpen);
     browserWasOpen.current = browserOpen;
-    if (returned) void refresh();
-  }, [browserOpen, refresh]);
+    if (returned) void refreshPendingReview();
+  }, [browserOpen, refreshPendingReview]);
 
 
   // Recent records reading, not clicking: the dwell timer decides, and
