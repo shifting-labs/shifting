@@ -191,13 +191,6 @@ struct HomeFeedTests {
     #expect(Feed.macState(asleep: true, mac: mac(online: false), synced: nil, now: now) == .asleep)
   }
 
-  @Test func elapsedReadsLikeTheDesign() {
-    #expect(Feed.elapsed(now.addingTimeInterval(-8 * 60), now: now) == "8m")
-    #expect(Feed.elapsed(now.addingTimeInterval(-102 * 60), now: now) == "1h 42m")
-    #expect(Feed.elapsed(now.addingTimeInterval(-125 * 60), now: now) == "2h 05m")
-    #expect(Feed.elapsed(now.addingTimeInterval(-120 * 60), now: now) == "2h")
-  }
-
   /// A failed or waiting send names the work a start-like option starts; any other option goes by its own words, in quotes.
   @Test func aFailedSendNamesWhatItWas() {
     #expect(HomeHold.thing("review", label: "Start review") == ("Review", true))

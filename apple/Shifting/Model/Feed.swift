@@ -407,9 +407,7 @@ final class Feed {
     let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
     return switch minutes {
     case ..<1: String(localized: "now")
-    case ..<60: String(localized: "\(minutes)m")
-    case ..<(24 * 60): String(localized: "\(minutes / 60)h")
-    case ..<(7 * 24 * 60): String(localized: "\(minutes / (24 * 60))d")
+    case ..<(7 * 24 * 60): waited(date, now: now)
     default: String(localized: "\(minutes / (7 * 24 * 60))w")
     }
   }

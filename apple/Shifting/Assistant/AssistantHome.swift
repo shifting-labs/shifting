@@ -569,15 +569,6 @@ extension Feed {
     default: String(localized: "\(minutes / (24 * 60))d")
     }
   }
-
-  /// "8m", "1h 42m": how long a task has run.
-  nonisolated static func elapsed(_ start: Date, now: Date = .now) -> String {
-    let minutes = max(0, Int(now.timeIntervalSince(start) / 60))
-    if minutes < 60 {
-      return String(localized: "\(minutes)m")
-    }
-    return minutes % 60 == 0 ? String(localized: "\(minutes / 60)h") : String(format: "%dh %02dm", minutes / 60, minutes % 60)
-  }
 }
 
 struct NoMacs: View {
