@@ -17,6 +17,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.io.MoreFiles;
+import com.google.common.io.RecursiveDeleteOption;
 import io.github.shiftinglabs.shifting.integration.google.GoogleAttachment;
 import io.github.shiftinglabs.shifting.integration.google.GoogleMailAddress;
 import io.github.shiftinglabs.shifting.integration.google.GoogleMailPage;
@@ -34,7 +36,6 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -239,7 +240,7 @@ public class DefaultGoogleMailbox
             FileTime stale = FileTime.from(Instant.now().minus(KEEP_FILES));
             try (Stream<Path> old = Files.list(files)) {
                 for (Path folder : old.filter(path -> modified(path).compareTo(stale) < 0).collect(ImmutableList.toImmutableList())) {
-                    delete(folder);
+                    MoreFiles.deleteRecursively(folder, RecursiveDeleteOption.ALLOW_INSECURE);
                 }
             }
             return Files.createTempDirectory(files, "a");
@@ -259,21 +260,11 @@ public class DefaultGoogleMailbox
         }
     }
 
-    private static void delete(Path root)
-            throws IOException
-    {
-        try (Stream<Path> paths = Files.walk(root)) {
-            for (Path path : paths.sorted(Comparator.reverseOrder()).collect(ImmutableList.toImmutableList())) {
-                Files.deleteIfExists(path);
-            }
-        }
-    }
-
     public void close()
     {
         try {
             if (Files.isDirectory(files, LinkOption.NOFOLLOW_LINKS)) {
-                delete(files);
+                MoreFiles.deleteRecursively(files, RecursiveDeleteOption.ALLOW_INSECURE);
             }
         }
         catch (IOException ignored) {
