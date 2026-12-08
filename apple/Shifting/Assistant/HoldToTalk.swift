@@ -592,6 +592,12 @@ private struct TalkTouch: UIGestureRecognizerRepresentable {
       }
     }
 
+    /// The field's own text view waits for this to fail: its long press, which opens a loupe and the keyboard, comes moments after the
+    /// hold would begin, and a busy phone runs the hold late.
+    override func shouldBeRequiredToFail(by other: UIGestureRecognizer) -> Bool {
+      other.view is UITextView || other.view is UITextField
+    }
+
     /// The hold began: the touch is the field's now, and nothing else takes it.
     private func hold() {
       if finger != nil, state == .possible {
