@@ -56,6 +56,15 @@
 .task-finished > .app-sidebar__item > span:first-child { margin-top: 0; }
 .task-section-head { position: relative; }
 .task-section-head__menu { top: 50%; transform: translateY(-50%); }
+/* One clean line: kind, title and state. The fold chip gives way to the menu under the pointer. */
+.task-row.is-compact > .app-sidebar__item { align-items: center; }
+.task-row.is-compact > .app-sidebar__item > span:first-child { margin-top: 0; }
+.task-row.is-compact.has-fold > .app-sidebar__item { padding-right: 44px; }
+.task-row.is-compact .task-row__fold { top: 50%; bottom: auto; transform: translateY(-50%); }
+.task-row.is-compact .task-row__menu-host { top: 50%; transform: translateY(-50%); }
+.task-row.is-compact:hover .task-row__fold, .task-row.is-compact:focus-within .task-row__fold { visibility: hidden; }
+/* Settings' preview of a row style: the same rows on the sidebar's ground. */
+.task-preview { display: flex; width: 248px; flex-direction: column; padding: 6px; border-radius: var(--radius-md); background: var(--sidebar); pointer-events: none; }
 .app-sidebar.is-collapsed .task-row > .app-sidebar__item { padding: var(--left-nav-row-padding); }
 .app-sidebar.is-collapsed .task-row__fold,
 .app-sidebar.is-collapsed .task-row__menu-host,

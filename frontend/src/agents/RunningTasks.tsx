@@ -24,6 +24,7 @@ import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequest
 import { descendants, isLive, rollup, RUNNING_TASK_LABELS, settledBranch, taskTree, visibleRunningTasks, workingTaskType, type RunningTask,
   type TaskNode } from './runningTaskModel';
 import { TaskTypeIcon } from './TaskListCards';
+import { useSidebarRowStyle, type SidebarRowStyle } from './sidebarRowStyle';
 import { TASK_TYPES } from './taskList';
 import '../css/top-bar.css';
 import '../css/running-tasks.css';
@@ -219,6 +220,7 @@ function FinishedLine({ nodes, depth, onOpen }: { nodes: TaskNode[]; depth: numb
 /** Line 1: kind, title, state and time. Line 2: model and the pull request, issue or ticket by number. */
 function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: number; folded: boolean; onFold: () => void }) {
   const { task } = node;
+  const compact = useSidebarRowStyle() === 'compact';
   const [error, setError] = useState<string | null>(null);
   const act = (work: () => Promise<void>) => { setError(null); work().catch((failure: unknown) => setError(errorMessage(failure))); };
   const rename = useRenameDraft(task.title, title => act(() => renameTask(task, title)));
@@ -241,7 +243,7 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
     folded && sum !== null && sum.needsYou > 0 && <span key="needs" className="task-row__fact is-waiting" title={`${sum.needsYou} need you`}>
       <TriangleAlert aria-hidden="true" />{sum.needsYou}</span>,
   ].filter(Boolean);
-  return <div className={`task-row${sum !== null ? ' has-fold' : ''}`} style={depthStyle(depth)}>
+  return <div className={`task-row${sum !== null ? ' has-fold' : ''}${compact ? ' is-compact' : ''}`} style={depthStyle(depth)}>
     {rename.editing ? <input className="task-row__rename" {...rename.inputProps} />
       : <button type="button" className={`app-sidebar__item app-sidebar__running-item is-${task.status.toLowerCase()}`}
         aria-label={`${name}, ${TASK_TYPES[type].label}, ${label}, ${task.repository}`} title={`${task.title} · ${task.repository} · ${label}`}
@@ -252,9 +254,9 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
             {task.status === 'RUNNING' ? <WorkingLabel text={name} /> : <span className="app-sidebar__label">{name}</span>}
             {task.waiting && <span className="task-row__wait" title="Waits for a fix to merge"><Hourglass size={12} aria-label="Waits for a fix to merge" /></span>}
             {task.status !== 'RUNNING' && <span className="app-sidebar__running-status" role="status" aria-label={label}><Icon size={14} aria-hidden="true" /></span>}
-            <span className="task-row__time app-sidebar__label">{relativeTime(since, { suffix: false })}</span>
+            {!compact && <span className="task-row__time app-sidebar__label">{relativeTime(since, { suffix: false })}</span>}
           </span>
-          {(facts.length > 0 || sum !== null) && <span className="task-row__l2 app-sidebar__label">{facts}</span>}
+          {!compact && (facts.length > 0 || sum !== null) && <span className="task-row__l2 app-sidebar__label">{facts}</span>}
         </span>
       </button>}
     <span className="task-row__tools">
@@ -266,6 +268,38 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
     </span>
     {error !== null && <span role="alert" className="task-row__error">{error}</span>}
   </div>;
+}
+
+const PREVIEW: { depth: number; title: string; running: boolean; waiting: boolean; time: string; model: string; pr: number; issue: number | null }[] = [
+  { depth: 0, title: 'Add date filters to export', running: false, waiting: true, time: '12m', model: 'Opus 5.5', pr: 812, issue: 31 },
+  { depth: 1, title: 'Fix time-zone parsing', running: true, waiting: false, time: '3m', model: 'GPT-5.6 Codex', pr: 915, issue: null },
+];
+
+/** Two sample rows the way the sidebar draws a row style, for its choice in Settings; nothing in it opens. */
+export function SidebarRowPreview({ rowStyle }: { rowStyle: SidebarRowStyle }) {
+  const compact = rowStyle === 'compact';
+  return <span className="task-preview" aria-hidden="true">
+    {PREVIEW.map(row => <span key={row.title} className={`task-row${row.depth === 0 ? ' has-fold' : ''}${compact ? ' is-compact' : ''}`}
+      style={depthStyle(row.depth)}>
+      <span className={`app-sidebar__item app-sidebar__running-item ${row.running ? 'is-running' : 'is-completed'}`}>
+        <span><TaskTypeIcon type="dev" size={16} /></span>
+        <span className="task-row__body">
+          <span className="task-row__l1">
+            {row.running ? <WorkingLabel text={row.title} /> : <span className="app-sidebar__label">{row.title}</span>}
+            {row.waiting && <span className="task-row__wait"><Hourglass size={12} /></span>}
+            {!row.running && <span className="app-sidebar__running-status"><CheckCircle2 size={14} /></span>}
+            {!compact && <span className="task-row__time app-sidebar__label">{row.time}</span>}
+          </span>
+          {!compact && <span className="task-row__l2 app-sidebar__label">
+            <span className="task-row__fact">{row.model}</span>
+            <span className="task-row__fact"><GitPullRequest />{row.pr}</span>
+            {row.issue !== null && <span className="task-row__fact"><CircleDot />{row.issue}</span>}
+          </span>}
+        </span>
+      </span>
+      {row.depth === 0 && <span className="task-row__fold"><ChevronDown />1</span>}
+    </span>)}
+  </span>;
 }
 
 /** Fewer choices than a task's title menu: pin, rename, fold, complete, and archive what is finished. */

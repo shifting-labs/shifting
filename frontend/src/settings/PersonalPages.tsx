@@ -27,6 +27,10 @@ import { LidClosedCard } from './LidClosedCard';
 import { PasswordsCard, PasswordsPage } from './PasswordsPages';
 import { ZOOM_STEPS, zoomLabel } from '../zoomSteps';
 import { Segmented, SelectPill, SettingsCard, SettingsRow, TimePill, Toggle } from './primitives';
+import { SidebarRowPreview } from '../agents/RunningTasks';
+import { saveSidebarRowStyle, useSidebarRowStyle, type SidebarRowStyle } from '../agents/sidebarRowStyle';
+
+const ROW_STYLES: { value: SidebarRowStyle; label: string }[] = [{ value: 'full', label: 'Full' }, { value: 'compact', label: 'Single line' }];
 
 const RETENTION_DAYS = [3, 7, 14, 30, 90];
 const RECENT_DAYS = [7, 14, 30, 90];
@@ -141,6 +145,7 @@ export function AppearancePage({ preferences, error, onChange }: {
   error: string | null;
   onChange: (next: AppPreferencesDto) => void;
 }) {
+  const rowStyle = useSidebarRowStyle();
   return (
     <div className="setw-page">
       <h1>Appearance</h1>
@@ -160,6 +165,19 @@ export function AppearancePage({ preferences, error, onChange }: {
         </SettingsRow>
       </SettingsCard>
       <div className="setw-footnote">System follows your Mac’s appearance, including automatic changes.</div>
+      <SettingsCard>
+        <SettingsRow title="Sidebar rows" />
+        <div className="setw-rowstyles" role="radiogroup" aria-label="Sidebar rows">
+          {ROW_STYLES.map(option => (
+            <button key={option.value} type="button" role="radio" aria-checked={rowStyle === option.value}
+              className={`setw-rowstyle${rowStyle === option.value ? ' is-current' : ''}`} onClick={() => saveSidebarRowStyle(option.value)}>
+              <SidebarRowPreview rowStyle={option.value} />
+              <span className="setw-rowstyle__name">{option.label}</span>
+            </button>
+          ))}
+        </div>
+      </SettingsCard>
+      <div className="setw-footnote">Full adds each task’s time, model, and pull request, issue or ticket on a second line.</div>
     </div>
   );
 }

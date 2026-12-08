@@ -1284,3 +1284,10 @@
   border-top: 0;
   background: none;
 }
+
+/* Sidebar rows: each style as a preview of the rows it draws, chosen like a radio. */
+.setw-rowstyles { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 16px 16px; }
+.setw-rowstyle { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+.setw-rowstyle:hover { background: var(--accent); }
+.setw-rowstyle.is-current { border-color: var(--foreground); box-shadow: 0 0 0 1px var(--foreground); }
+.setw-rowstyle__name { padding: 0 4px 2px; font-size: 14px; }

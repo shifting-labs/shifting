@@ -14,6 +14,7 @@
 import { createRoot } from 'react-dom/client';
 import { assert, settle } from '../../fixtures/harness';
 import { RunningTaskList, useRunningTasks } from '../RunningTasks';
+import { saveSidebarRowStyle } from '../sidebarRowStyle';
 import type { RunningTask } from '../runningTaskModel';
 import '../../index.css';
 
@@ -125,6 +126,11 @@ export async function run() {
     `Line 2 names the model, pull request and issue; line 1 the time since it changed (${facts(rows()[0])})`);
   rows()[1].querySelector('button')?.click(); await settle();
   assert(rows()[1].style.getPropertyValue('--task-depth') === '1' && facts(rows()[1]) === 'GPT-5.6 Codex|915|DEMO-7', 'The finished line opens the task in place, one step in');
+  saveSidebarRowStyle('compact'); await settle();
+  assert(rows().every(row => row.querySelector('.task-row__l2') === null && row.querySelector('.task-row__time') === null)
+    && rows()[0].classList.contains('is-compact'), 'Single line drops the time and the second line at once');
+  saveSidebarRowStyle('full'); await settle();
+  assert(facts(rows()[0]) === 'Opus 5.5|812|31', 'Full brings the second line back');
   const fold = rows()[0].querySelector<HTMLButtonElement>('.task-row__fold');
   assert(fold?.textContent === '1' && fold.getAttribute('aria-expanded') === 'true', 'A task with tasks under it shows their count');
   fold.click(); await settle();

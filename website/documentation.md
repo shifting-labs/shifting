@@ -1307,7 +1307,8 @@ link on each line.
 
 The sidebar’s **Working** section keeps active tasks visible. A row shows the
 task's state and time, then its model and its pull request, issue or Jira
-ticket by number. A task split from another sits under it. Finished tasks stay
+ticket by number; **Settings → Appearance → Sidebar rows** switches to a single
+line with the title and state only. A task split from another sits under it. Finished tasks stay
 for eight hours after work ends, then leave the sidebar; a task and the tasks
 split from it share that time and leave together. Finished tasks under a task
 fold into one line, and the count beside a task folds everything under it.

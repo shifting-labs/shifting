@@ -13,7 +13,7 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PinnedTaskBranch, pinIsWorking, RunningTaskList, runningTaskRoute } from './RunningTasks';
+import { PinnedTaskBranch, pinIsWorking, RunningTaskList, runningTaskRoute, SidebarRowPreview } from './RunningTasks';
 import { parseRunningTasks, rollup, settledBranch, taskTree, visibleRunningTasks, type RunningTask } from './runningTaskModel';
 
 const now = Date.parse('2026-10-01T10:00:00Z');
@@ -83,6 +83,20 @@ describe('Working sidebar', () => {
     expect(html).toContain('style="--task-depth:1"');
     expect(html).toContain('Fix time-zone parsing');
     expect(html).not.toContain('Cache warmup on start');
+  });
+
+  it('previews each row style: full with its second line and time, single line with neither', () => {
+    const full = renderToStaticMarkup(<SidebarRowPreview rowStyle="full" />);
+    expect(full).toContain('task-row__l2');
+    expect(full).toContain('>Opus 5.5</span>');
+    expect(full).toContain('>12m</span>');
+    const compact = renderToStaticMarkup(<SidebarRowPreview rowStyle="compact" />);
+    expect(compact).not.toContain('task-row__l2');
+    expect(compact).not.toContain('task-row__time');
+    expect(compact).toContain('is-compact');
+    expect(compact).toContain('Add date filters to export');
+    // The sidebar draws full rows until the user picks otherwise.
+    expect(renderToStaticMarkup(<RunningTaskList tasks={[{ ...task, model: 'Opus 5.5' }]} />)).toContain('task-row__l2');
   });
 
   it('keeps failure, stop, approval and recovery statuses distinct', () => {
