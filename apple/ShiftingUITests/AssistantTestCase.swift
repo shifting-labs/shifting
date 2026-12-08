@@ -211,14 +211,9 @@ class AssistantTestCase: XCTestCase {
       talk.waitUntilStill()
       finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     }
-    finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
-    // A finger that lifts before the microphone is on is told to hold, and nothing else happens: it holds again, as a person would,
-    // beside that line, which sits over a tall field's middle. A message box that talks gives way to its panel, so one still there
-    // didn't start.
-    if ["Home", "Chat", "Task page"].contains(field.name), homeField(app).exists, app.staticTexts["Hold to talk"].exists {
-      let beside = homeField(app).coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
-      beside.press(forDuration: talkHold, thenDragTo: beside.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
-    }
+    // "Hold to talk" sits over a message box's middle, so a second hold is beside it.
+    let box = ["Home", "Chat", "Task page"].contains(field.name)
+    finger.holdToTalk(in: app, slide: slide, again: box ? homeField(app).coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)) : nil)
   }
 
   let taskFields = [("guide", "Guide"), ("continue", "Continue this work")]
@@ -358,13 +353,13 @@ class AssistantTestCase: XCTestCase {
   func holdInTaskField(_ app: XCUIApplication, _ label: String) {
     showTaskButtons(app, label)
     app.buttons["holdToTalk"].firstMatch.waitUntilStill()
-    let finger = app.buttons["holdToTalk"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+    app.buttons["holdToTalk"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).holdToTalk(in: app)
   }
 
   /// Scrolls Guide's or Continue's buttons out from under the chat's message, where XCTest calls them hittable but a tap or a hold
   /// reaches the message, and out from under the page's top bar, where the keyboard can leave them at the largest text. Each drag,
-  /// slow and in the page's margin, goes as far as they are out, and 16 points more.
+  /// slow and in the page's margin, goes as far as they are out, and 16 points more. Only their middle, where a press lands, needs to
+  /// be clear, and a page at its end doesn't move: a needless drag can end an empty Guide's typing, which closes it.
   @MainActor
   func showTaskButtons(_ app: XCUIApplication, _ label: String) {
     let talk = app.buttons["holdToTalk"].firstMatch
@@ -379,11 +374,16 @@ class AssistantTestCase: XCTestCase {
     for _ in 0 ..< 4 {
       let low = message.frame.minY - 16
       let high = top.exists ? top.frame.maxY + 16 : 0
-      let move = talk.frame.maxY > low ? low - talk.frame.maxY - 16 : talk.frame.minY < high ? high - talk.frame.minY + 16 : 0
+      let before = talk.frame
+      let move = before.midY > low ? low - before.maxY - 16 : before.midY < high ? high - before.minY + 16 : 0
       guard move != 0 else { break }
       // Above the composer's fade, which is its own, not the page's.
       let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: move < 0 ? low - 30 : high))
       start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: move)), withVelocity: .slow, thenHoldForDuration: 0.3)
+      talk.settles()
+      if talk.frame == before {
+        break
+      }
     }
     XCTAssertTrue(waits(5) { talk.frame.maxY < message.frame.minY }, label)
   }

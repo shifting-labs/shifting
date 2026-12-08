@@ -25,7 +25,11 @@ final class AssistantAnswerUITests: AssistantTestCase {
       let field = homeField(app)
       XCTAssertTrue(field.waitForExistence(timeout: 10))
       // The slow voice opens 4 seconds in, so its hold lets go first.
-      field.press(forDuration: voice == "slow" ? 1.5 : talkHold)
+      if voice == "slow" {
+        field.press(forDuration: 1.5)
+      } else {
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).holdToTalk(in: app, slide: .zero)
+      }
       switch voice {
       case "ready":
         XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10))
@@ -59,7 +63,7 @@ final class AssistantAnswerUITests: AssistantTestCase {
     let talk = app.buttons["holdToTalk"].firstMatch
     XCTAssertTrue(talk.waitForExistence(timeout: 5))
     let finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+    finger.holdToTalk(in: app)
     let words = app.staticTexts["What needs me"]
     XCTAssertTrue(words.waitForExistence(timeout: 10))
     XCTAssertTrue(talk.waitForExistence(timeout: 5))
@@ -86,7 +90,7 @@ final class AssistantAnswerUITests: AssistantTestCase {
       // Own words focus themselves as they open, and the keyboard coming up moves the button: a press while it moves is a scroll.
       XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), name)
       talk.waitUntilStill()
-      talk.press(forDuration: talkHold)
+      talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).holdToTalk(in: app, slide: .zero)
       XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), name)
       let answered = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", option ? "Answered: cap at 16" : "Cap at 16")).firstMatch
       if option {

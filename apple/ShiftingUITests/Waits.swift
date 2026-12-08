@@ -22,15 +22,32 @@ let waitScale = max(1, Double(ProcessInfo.processInfo.environment["SHIFTING_WAIT
 /// stretches as the waits do; a finger that lifts first only hears "Hold to talk".
 let talkHold = 1.2 * waitScale
 
+extension XCUICoordinate {
+  /// Holds here to talk for `talkHold`, then moves by `slide`, as a finger that moves a little does. A machine too busy to run the app
+  /// through the hold hands it the finger only once it has lifted: a tap, or too short a hold, and either says "Hold to talk". Then
+  /// it holds again, as a person would, at `again` where that line could be over this point.
+  @MainActor
+  func holdToTalk(in app: XCUIApplication, slide: CGVector = CGVector(dx: 3, dy: 0), again: XCUICoordinate? = nil) {
+    press(forDuration: talkHold, thenDragTo: withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+    // The toast, not Hold to talk's own label.
+    guard app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label == %@", "toast", "Hold to talk")).firstMatch.exists else { return }
+    let next = again ?? self
+    next.press(forDuration: talkHold, thenDragTo: next.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+  }
+}
+
 /// Whether `done` comes true within `seconds`, scaled as every wait here; it looks every `interval`.
 @MainActor
 func waits(_ seconds: TimeInterval, every interval: TimeInterval = 0.5, until done: () -> Bool) -> Bool {
   let end = Date.now.addingTimeInterval(seconds * waitScale)
-  while !done() {
-    guard Date.now < end else { return false }
+  while Date.now < end {
+    if done() {
+      return true
+    }
     _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: interval)
   }
-  return true
+  // A look can take longer than the whole wait on a busy machine, and show the screen from before it began: one more.
+  return done()
 }
 
 /// The last of `query`'s elements that can be tapped, after up to `seconds` (scaled) for one to be: a sheet or page still being
@@ -123,11 +140,14 @@ extension XCUIElement {
   private func look(_ name: String, _ timeout: TimeInterval, until done: () -> Bool) -> Bool {
     XCTContext.runActivity(named: name) { _ in
       let end = Date.now.addingTimeInterval(timeout * waitScale)
-      while !done() {
-        guard Date.now < end else { return false }
+      while Date.now < end {
+        if done() {
+          return true
+        }
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: 0.2)
       }
-      return true
+      // As in waits(_:every:until:).
+      return done()
     }
   }
 }

@@ -206,7 +206,7 @@ final class PullRequestUITests: XCTestCase {
     for (slide, expected) in [(CGVector(dx: 0, dy: -260), "Typed words"), (CGVector(dx: 3, dy: 0), "Typed words What needs me")] {
       field().waitUntilStill()
       let finger = field().coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-      finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
+      finger.holdToTalk(in: app, slide: slide)
       // Past any countdown.
       _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: 6 * waitScale)
       XCTAssertTrue(field().waitForValue(expected, timeout: 5), field().value as? String ?? "")
@@ -454,7 +454,7 @@ final class PullRequestUITests: XCTestCase {
           .matching(NSPredicate(format: "label == %@", "Message, or press and hold to talk")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), name)
         let finger = field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        finger.holdToTalk(in: app)
         XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), name)
         switch way {
         case "close":
@@ -517,7 +517,7 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(developers.waitForExistence(timeout: 5))
     XCTAssertTrue(developers.waitForValue("Keep the header", timeout: 5), developers.value as? String ?? "")
     // Holding it talks; the words wait, as Voice is set to review them first.
-    developers.press(forDuration: talkHold)
+    developers.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).holdToTalk(in: app, slide: .zero)
     let heard = app.staticTexts["What needs me"]
     XCTAssertTrue(heard.waitForExistence(timeout: 10))
     app.buttons["Reviewer"].firstMatch.tapWhenStill()

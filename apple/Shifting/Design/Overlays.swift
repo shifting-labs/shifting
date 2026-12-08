@@ -157,6 +157,7 @@ struct OverlayHost<Content: View>: View {
           }
           .accessibilityElement(children: .ignore).accessibilityLabel(toast.text + (toast.tail ?? ""))
           .accessibilityAddTraits([.isStaticText, .updatesFrequently])
+          .accessibilityIdentifier("toast")
           if let action = toast.action {
             Button(action: action.perform) {
               // A link's color as the other theme draws it, which reads on the toast's inverted fill.
