@@ -69,8 +69,9 @@ study/data/venv/bin/python study/aidev.py study/data/aidev --per-agent 60 --out 
     --responses study/data/responses-B.jsonl
 ```
 
-The pool takes the same number of pull requests from each agent at random, with a fixed seed; `--exclude` leaves out
-the pull requests of another file of records, such as the test pool when drawing practice items. An agent event is a
+The pool takes the same number of pull requests from each agent, in one random order per agent that the seed fixes,
+so a larger pool holds a smaller one and reads already made stay of use; `--exclude` leaves out the pull requests of
+another file of records, such as the test pool when drawing practice items. An agent event is a
 point where the agent finished a piece of work: opening the pull request delivered it, except for Copilot, which opens
 its pull request as it starts work, so there its first "work finished" event delivered it, and its later ones are the
 further events. For the other agents, comments by the agent's own account and its force pushes are further events.
@@ -122,7 +123,8 @@ A question and delivered work are not read, since no policy's call on them depen
   app's code it copies, and the replay stops when one of them is gone; `app_finishes.py` does the same for the lines
   it copies.
 - It calls Claude Code with the options the app gives a read: no tools, none of the person's settings or servers,
-  no slash commands and no child agents, in an empty folder. Unlike the app, it saves no session, has no host
+  no slash commands and no child agents, in an empty folder: one for all of a run's reads, as Claude Code's system
+  prompt names the folder and stays cached only while the name does. Unlike the app, it saves no session, has no host
   server, and sends the instructions alone, without any notes the app's agent library adds to them. A finish the
   app read through another agent is replayed through Claude Code too, so the comparison with live reads is given
   for each agent apart.

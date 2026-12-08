@@ -26,6 +26,7 @@ import argparse
 import json
 import random
 import sys
+import types
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -231,11 +232,13 @@ def records(pr, tables):
 
 
 def pool(tables, per_agent, seed, exclude=()):
-    rng = random.Random(seed)
+    """The same number of pull requests from each agent, at random with a fixed seed. Each agent's pull requests are
+    put in one random order, whatever the size, so a larger pool holds a smaller one and its reads stay of use."""
     chosen = []
     for agent in AGENTS:
-        candidates = sorted(pr_id for pr_id, pr in tables.prs.items() if pr["agent"] == agent and pr_id not in exclude)
-        chosen += rng.sample(candidates, min(per_agent, len(candidates)))
+        order = sorted(pr_id for pr_id, pr in tables.prs.items() if pr["agent"] == agent)
+        random.Random(f"{seed}:{agent}").shuffle(order)
+        chosen += [pr_id for pr_id in order if pr_id not in exclude][:per_agent]
     return chosen
 
 
@@ -357,6 +360,9 @@ def self_test():
     assert "Agent: Opened pull request #7: [WIP] Fix the parser Plan: fix it." in replay.read_input(first, "J")
     assert "User: maint reviewed (changes requested): Needs a test." in replay.read_input(second, "J")
     assert pool(tables, 1, 1) == [2, 1] and pool(tables, 1, 1, exclude={1}) == [2]
+    many = types.SimpleNamespace(prs={n: {"agent": "Copilot" if n % 2 else "Devin"} for n in range(100, 140)})
+    small, large = pool(many, 5, 1), pool(many, 15, 1)
+    assert len(large) == 30 and small == [one for one in large if one in set(small)] and len(small) == 10  # a larger pool holds a smaller one
     cut_off = [{"pr_id": 3, "event": "labeled", "created_at": stamp("1T10:00:00"), "actor": "maint"}] * CAP
     later = cut_off + [{"pr_id": 3, "event": "merged", "created_at": stamp("5T10:00:00"), "actor": "maint"},
                        {"pr_id": 3, "event": "closed", "created_at": "2025-09-01T00:00:00Z", "actor": "maint"},

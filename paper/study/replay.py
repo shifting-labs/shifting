@@ -9,13 +9,15 @@ finish, described in README.md.
 
     python3 study/replay.py --self-test               # offline, no model call
     python3 study/replay.py FINISHES --input-only     # print each rebuilt input, no model call
-    python3 study/replay.py FINISHES --model MODEL --instructions SHA256 [--effort LEVEL] [--runs 3] > READS
+    python3 study/replay.py FINISHES --model MODEL --instructions SHA256 [--effort LEVEL] [--runs N] [--first-run N] > READS
 
 --instructions is the hash the app keeps on each read. The replay stops when the instructions in the source
 differ from it, and when any line of the app's code that this file copies has changed (MIRRORED).
 """
 
 import argparse
+import atexit
+import functools
 import hashlib
 import json
 import os
@@ -373,6 +375,15 @@ def decisions(kind, read):
 
 # The model call
 
+@functools.cache
+def folder():
+    """The empty folder every read of this run runs in. Claude Code's system prompt names its folder, so one folder
+    for all keeps that prompt the same and lets each read take it from the cache instead of writing it again."""
+    made = tempfile.mkdtemp(prefix="replay-reads-")
+    atexit.register(shutil.rmtree, made, True)
+    return made
+
+
 def ask(prompt, instructions, model, effort=None, program="claude", limit=LIMIT):
     """One read through the Claude Code command line, with the session options the app gives a read: no tools, no
     settings or servers of the person's, no slash commands and no child agents, in an empty folder. Unlike the app's
@@ -383,17 +394,19 @@ def ask(prompt, instructions, model, effort=None, program="claude", limit=LIMIT)
             "--disallowedTools", "Agent,Task,Skill,Workflow,SendMessage", "--no-session-persistence", "--append-system-prompt", instructions]
     # A command line started from inside an agent session would join that session.
     env = {name: value for name, value in os.environ.items() if not name.startswith("CLAUDE_CODE_") and name != "CLAUDECODE"}
+    where = folder()
+    if os.listdir(where):
+        sys.exit(f"A read left files in {where}, which every read needs empty")
     started = time.monotonic()
-    with tempfile.TemporaryDirectory(prefix="replay-read-") as folder:
-        one = subprocess.Popen(argv, cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
-        try:
-            printed, said = one.communicate(prompt, timeout=limit)
-        except subprocess.TimeoutExpired:
-            stop(one.pid)
-            one.communicate()
-            printed, said = "", f"no answer within {limit} seconds"
-        finally:
-            stop(one.pid)  # what it left running in the background
+    one = subprocess.Popen(argv, cwd=where, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        printed, said = one.communicate(prompt, timeout=limit)
+    except subprocess.TimeoutExpired:
+        stop(one.pid)
+        one.communicate()
+        printed, said = "", f"no answer within {limit} seconds"
+    finally:
+        stop(one.pid)  # what it left running in the background
     details = {"seconds": round(time.monotonic() - started, 1)}
     try:
         answer = json.loads(printed)
@@ -551,7 +564,9 @@ def self_test():
             else:
                 os.environ["CLAUDE_CODE_ENTRYPOINT"] = before
         call = json.loads(seen.read_text())
-        assert call["stdin"] == read_input(finish, "Say it.") and "replay-read-" in call["cwd"] and "CLAUDE_CODE_ENTRYPOINT" not in call["env"]
+        assert call["stdin"] == read_input(finish, "Say it.") and "replay-reads-" in call["cwd"] and "CLAUDE_CODE_ENTRYPOINT" not in call["env"]
+        replay({**finish, "kind": "other"}, 3, "Be brief.", "Say it.", "m1", "Extra", str(stand_in), "h")
+        assert json.loads(seen.read_text())["cwd"] == call["cwd"] and not os.listdir(call["cwd"])  # one empty folder for every read
         assert call["argv"][call["argv"].index("--effort") + 1] == "xhigh" and call["argv"][-2:] == ["--append-system-prompt", "Be brief."]
         assert {"--tools=", "--setting-sources=", "--no-session-persistence", "--strict-mcp-config"} <= set(call["argv"])
         assert out["outcome"] == "ANSWERED" and out["read"] == "INTERRUPT" and out["decisions"]["full"] == "INTERRUPT" and out["models"] == ["m1"]
