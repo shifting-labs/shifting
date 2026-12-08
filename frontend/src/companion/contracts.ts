@@ -74,6 +74,47 @@ export const fields = (schema: Record<string, Parse>): Parse => value => {
   const source = object(value);
   return Object.fromEntries(Object.entries(schema).map(([key, parse]) => [key, parse(source[key])]));
 };
+/** Value checks for one kind of read; `subject` names it in their errors, such as 'task display'. */
+export function readChecks(subject: string) {
+  const text = (maximum: number) => (value: unknown): string => {
+    if (typeof value !== 'string' || Buffer.byteLength(value) > maximum || Buffer.from(value).toString('utf8') !== value) throw new Error(`Invalid ${subject} text.`);
+    return value;
+  };
+  const integer = (minimum = 0, maximum = Number.MAX_SAFE_INTEGER) => (value: unknown): number => {
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum || value > maximum) throw new Error(`Invalid ${subject} number.`);
+    return value;
+  };
+  const id = (value: unknown): string => {
+    const result = text(256)(value);
+    if (!result || /[\s\p{Cc}]/u.test(result)) throw new Error(`Invalid ${subject} identifier.`);
+    return result;
+  };
+  return {
+    text, integer, id,
+    time: integer(0, 253402300799999),
+    uuid(value: unknown): string {
+      const result = id(value);
+      if (!UUID.test(result)) throw new Error(`Invalid ${subject} identifier.`);
+      return result;
+    },
+    flag(value: unknown): boolean {
+      if (typeof value !== 'boolean') throw new Error(`Invalid ${subject} flag.`);
+      return value;
+    },
+    version(value: unknown): 1 {
+      if (value !== 1) throw new Error(`Unsupported ${subject} version.`);
+      return value;
+    },
+    oneOf: (...choices: string[]): Parse => value => {
+      if (typeof value !== 'string' || !choices.includes(value)) throw new Error(`Invalid ${subject} state.`);
+      return value;
+    },
+    list: (parse: Parse, maximum: number): Parse => value => {
+      if (!Array.isArray(value) || value.length > maximum) throw new Error(`Too much ${subject} data.`);
+      return value.map(parse);
+    },
+  };
+}
 function count(value: unknown): value is number { return Number.isSafeInteger(value) && (value as number) >= 0; }
 function encoded(value: unknown, maximum: number): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= maximum && /^[A-Za-z0-9+/]+={0,2}$/.test(value);

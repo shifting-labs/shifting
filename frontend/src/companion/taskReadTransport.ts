@@ -11,59 +11,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { object } from './contracts';
+import { fields, nullable, object, readChecks, type Parse } from './contracts';
 
-type Parse = (value: unknown) => unknown;
-function text(maximum: number): Parse {
-  return value => {
-    if (typeof value !== 'string' || Buffer.byteLength(value) > maximum || Buffer.from(value).toString('utf8') !== value) throw new Error('Invalid task display text.');
-    return value;
-  };
-}
-const id: Parse = value => {
-  const result = text(256)(value) as string;
-  if (!result || /[\s\p{Cc}]/u.test(result)) throw new Error('Invalid task display identifier.');
-  return result;
-};
-const time: Parse = value => {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 253402300799999) throw new Error('Invalid task display time.');
-  return value;
-};
-const taskVersion: Parse = value => {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('Invalid task version.');
-  return value;
-};
-const flag: Parse = value => {
-  if (typeof value !== 'boolean') throw new Error('Invalid task display flag.');
-  return value;
-};
-const oneOf = (...choices: string[]): Parse => value => {
-  if (typeof value !== 'string' || !choices.includes(value)) throw new Error('Invalid task display state.');
-  return value;
-};
-const nullable = (parse: Parse): Parse => value => value === null ? null : parse(value);
-const list = (parse: Parse, maximum: number): Parse => value => {
-  if (!Array.isArray(value) || value.length > maximum) throw new Error('Too much task display data.');
-  return value.map(parse);
-};
-const fields = (schema: Record<string, Parse>): Parse => value => {
-  const source = object(value);
-  return Object.fromEntries(Object.entries(schema).map(([key, parse]) => [key, parse(source[key])]));
-};
-const version: Parse = value => {
-  if (value !== 1) throw new Error('Unsupported task display version.');
-  return value;
-};
+const { text, id, integer, time, flag, version, oneOf, list } = readChecks('task display');
+const taskVersion = integer();
 const planStep = fields({ text: text(2000), state: oneOf('PENDING', 'IN_PROGRESS', 'COMPLETED') });
 // How the Mac names a request it generated, such as a review or a conflict fix; null for the user's own words.
 const requestLabel = fields({ action: text(100), topic: text(512) });
 const originalRequest = fields({ turnID: id, text: text(16384), truncated: flag, label: nullable(requestLabel) });
 const currentRequest = fields({ kind: oneOf('turn', 'steer'), text: text(16384), truncated: flag });
 const currentSubagent = fields({ id, parentID: nullable(id), label: text(2000), state: oneOf('RUNNING', 'COMPLETED', 'FAILED', 'STOPPED', 'UNKNOWN'), observedAt: time });
-const count: Parse = value => {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 2_147_483_647) throw new Error('Invalid task result count.');
-  return value;
-};
+const count = integer(0, 2_147_483_647);
 // A step's title only: what the agent read, searched, edited or ran, never its output or a diff.
 const activityStep = fields({ kind: oneOf('read', 'list', 'search', 'edit', 'add', 'delete', 'rename', 'run', 'tool'), target: text(300),
   state: oneOf('running', 'done', 'failed'), at: time });
@@ -76,7 +34,7 @@ const lines = fields({ added: count, removed: count });
 const pullRequest = fields({ repository: text(256), number: count, title: text(512) });
 const findings = fields({ total: count, critical: count, high: count, medium: count, low: count });
 const nonEmpty = (maximum: number): Parse => value => {
-  const result = text(maximum)(value) as string;
+  const result = text(maximum)(value);
   if (!result) throw new Error('Invalid task display text.');
   return result;
 };
@@ -146,10 +104,7 @@ export function parseTaskRead(value: unknown): unknown {
 // The conversation's turns: each request, its step rows, the final message and the files changed, bounded as the phone shows them.
 const stepKind = oneOf('run', 'edit', 'create', 'delete', 'rename', 'read', 'list', 'search', 'fetch', 'subagent', 'tool', 'retry');
 const stepState = oneOf('running', 'done', 'failed', 'rejected', 'waiting');
-const sequence: Parse = value => {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) throw new Error('Invalid task step.');
-  return value;
-};
+const sequence = integer(1);
 const turnStep = fields({ id: sequence, kind: stepKind, tool: nullable(text(64)), target: text(300), state: stepState, at: time, durationMs: nullable(time),
   added: nullable(count), removed: nullable(count) });
 const fileChange = fields({ path: text(1024), added: count, removed: count });
@@ -169,16 +124,10 @@ export function parseTaskTurns(value: unknown): unknown {
   return parsed;
 }
 
-const lineNumber: Parse = value => {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 10_000_000) throw new Error('Invalid line number.');
-  return value;
-};
+const lineNumber = integer(0, 10_000_000);
 const detailLine = fields({ kind: oneOf('out', 'err', 'add', 'del', 'ctx', 'hunk'), number: nullable(lineNumber), text: text(800) });
 const stepDetail = fields({ version, generatedAt: time, workspaceID: id, taskID: id, turnID: id, step: sequence, kind: stepKind, state: stepState, head: text(4096),
-  lines: list(detailLine, 40), numbered: flag, earlier: count, later: count, exitCode: nullable(value => {
-    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < -2_147_483_648 || value > 2_147_483_647) throw new Error('Invalid exit code.');
-    return value;
-  }), durationMs: nullable(time), added: nullable(count), removed: nullable(count), deniedAt: nullable(time), rows: list(turnStep, 20), rowCount: count,
+  lines: list(detailLine, 40), numbered: flag, earlier: count, later: count, exitCode: nullable(integer(-2_147_483_648, 2_147_483_647)), durationMs: nullable(time), added: nullable(count), removed: nullable(count), deniedAt: nullable(time), rows: list(turnStep, 20), rowCount: count,
   attempt: nullable(count), attempts: nullable(count), nextAt: nullable(time) });
 
 const turnFile = fields({ version, generatedAt: time, workspaceID: id, taskID: id, turnID: id, path: text(1024), added: count, removed: count,

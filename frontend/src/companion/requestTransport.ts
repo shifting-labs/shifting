@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { companionID, object, type CompanionState } from './contracts';
+import { companionID, object, readChecks, type CompanionState } from './contracts';
 
 export type SignedRequest = { payload: string; signature: string };
 export type ReceiptResult = {
@@ -26,10 +26,9 @@ export type RequestReceipt = {
 };
 export type ReceiptAcknowledgement = Pick<RequestReceipt, 'requestID' | 'revision' | 'expiresAt' | 'wireHash'>;
 
-function integer(value: unknown, minimum = 0): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum) throw new Error('Invalid companion request number.');
-  return value;
-}
+const { integer } = readChecks('companion request');
+const count = integer();
+const positive = integer(1);
 function text(value: unknown, maximum: number): string {
   if (typeof value !== 'string' || !value.trim() || Buffer.byteLength(value) > maximum || Buffer.from(value).toString('utf8') !== value) {
     throw new Error('Invalid companion request text.');
@@ -83,9 +82,9 @@ function receipt(value: unknown, state: CompanionState): RequestReceipt {
   }
   const selected: RequestReceipt = {
     version: 1, requestID: companionID(row.requestID), grantID: companionID(row.grantID), phoneID: companionID(row.phoneID), macID: companionID(row.macID),
-    accountScope: hash(row.accountScope), wireHash: hash(row.wireHash), requestExpiresAt: integer(row.requestExpiresAt), revision: integer(row.revision, 1),
+    accountScope: hash(row.accountScope), wireHash: hash(row.wireHash), requestExpiresAt: count(row.requestExpiresAt), revision: positive(row.revision),
     status: row.status as RequestReceipt['status'], protectedOutcome: row.protectedOutcome, message: text(row.message, 2048),
-    acceptedAt: integer(row.acceptedAt), updatedAt: integer(row.updatedAt), expiresAt: integer(row.expiresAt, 1), result: result(row.result),
+    acceptedAt: count(row.acceptedAt), updatedAt: count(row.updatedAt), expiresAt: positive(row.expiresAt), result: result(row.result),
   };
   if (!state.enabled || selected.macID !== state.macID || selected.accountScope !== state.accountScope
     || !state.grants.some(grant => grant.status === 'active' && grant.grantID === selected.grantID && grant.phoneID === selected.phoneID)
@@ -110,7 +109,7 @@ export function publishedReceipts(value: unknown, receipts: RequestReceipt[]): R
   if (!Array.isArray(value) || value.length > receipts.length) throw new Error('Invalid receipt publication confirmation.');
   const acknowledgements = value.map(item => {
     const row = object(item);
-    const ack = { requestID: companionID(row.requestID), revision: integer(row.revision, 1), expiresAt: integer(row.expiresAt, 1), wireHash: hash(row.wireHash) };
+    const ack = { requestID: companionID(row.requestID), revision: positive(row.revision), expiresAt: positive(row.expiresAt), wireHash: hash(row.wireHash) };
     const original = receipts.find(receipt => receipt.requestID === ack.requestID);
     if (!original || original.revision !== ack.revision || original.expiresAt !== ack.expiresAt || original.wireHash !== ack.wireHash) {
       throw new Error('Receipt publication confirmation does not match the sent receipt.');

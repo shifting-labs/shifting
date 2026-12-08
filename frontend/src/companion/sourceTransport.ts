@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { companionID, object, type CompanionState } from './contracts';
+import { companionID, object, readChecks, type CompanionState } from './contracts';
 
 export type SourceRevision = { epoch: string; revision: number };
 export type SourceMarker = {
@@ -27,10 +27,9 @@ export type SourceFeed = {
 };
 export type SourcePublication = { deletionID: string; revision: number; issuedAt: number; expiresAt: number };
 
-function integer(value: unknown, minimum = 0): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum) throw new Error('Invalid companion source number.');
-  return value;
-}
+const { integer } = readChecks('companion source');
+const count = integer();
+const positive = integer(1);
 function uuid(value: unknown): string { return companionID(value).toLowerCase(); }
 function identifier(value: unknown): string {
   if (typeof value !== 'string' || !value.trim() || value !== value.trim() || Buffer.byteLength(value) > 256
@@ -40,7 +39,7 @@ function identifier(value: unknown): string {
 }
 function revision(value: unknown): SourceRevision {
   const row = object(value);
-  return { epoch: uuid(row.epoch), revision: integer(row.revision) };
+  return { epoch: uuid(row.epoch), revision: count(row.revision) };
 }
 function scope(value: unknown, state: CompanionState): { version: 1; macID: string; accountScope: string } {
   const row = object(value);
@@ -67,9 +66,9 @@ export function sourceFeed(value: unknown, state: CompanionState): SourceFeed {
     const kind = marker.kind as SourceMarker['kind'];
     const sourceID = kind === 'workspace' ? identifier(marker.sourceID) : uuid(marker.sourceID);
     const workspaceID = marker.workspaceID === null || marker.workspaceID === undefined ? null : identifier(marker.workspaceID);
-    const deletedAt = integer(marker.deletedAt);
-    const issuedAt = integer(marker.issuedAt);
-    const expiresAt = integer(marker.expiresAt);
+    const deletedAt = count(marker.deletedAt);
+    const issuedAt = count(marker.issuedAt);
+    const expiresAt = count(marker.expiresAt);
     if (kind === 'workspace' && workspaceID !== sourceID || kind === 'conversation' && workspaceID !== null
       || deletedAt > issuedAt || expiresAt - issuedAt !== 30 * 86_400_000) throw new Error('Invalid companion deletion lease.');
     return { ...scope(marker, state), deletionID: uuid(marker.deletionID), source, kind, sourceID, workspaceID, deletedAt, issuedAt, expiresAt };
@@ -84,7 +83,7 @@ export function sourceFeed(value: unknown, state: CompanionState): SourceFeed {
     let previous = 0;
     const recent = point.recent.map(value => {
       const reference = object(value);
-      const selected = { deletionID: uuid(reference.deletionID), revision: integer(reference.revision, 1) };
+      const selected = { deletionID: uuid(reference.deletionID), revision: positive(reference.revision) };
       if (selected.revision <= previous || selected.revision > source.revision) throw new Error('Invalid companion deletion order.');
       previous = selected.revision;
       return selected;
@@ -101,7 +100,7 @@ export function publishedSources(value: unknown, markers: SourceMarker[]): Sourc
   if (!Array.isArray(value) || value.length !== markers.length) throw new Error('Incomplete companion source publication.');
   const publications = value.map(value => {
     const row = object(value);
-    const selected = { deletionID: uuid(row.deletionID), revision: integer(row.revision, 1), issuedAt: integer(row.issuedAt), expiresAt: integer(row.expiresAt) };
+    const selected = { deletionID: uuid(row.deletionID), revision: positive(row.revision), issuedAt: count(row.issuedAt), expiresAt: count(row.expiresAt) };
     const original = markers.find(marker => marker.deletionID === selected.deletionID);
     if (!original || original.source.revision !== selected.revision || original.issuedAt !== selected.issuedAt || original.expiresAt !== selected.expiresAt) {
       throw new Error('Companion source publication does not match the sent deletion.');

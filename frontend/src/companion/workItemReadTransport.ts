@@ -11,34 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { fields, nullable, object, UUID, type Parse } from './contracts';
+import { fields, nullable, object, readChecks, type Parse } from './contracts';
 
-const text = (maximum: number): Parse => value => {
-  if (typeof value !== 'string' || Buffer.byteLength(value) > maximum || Buffer.from(value).toString('utf8') !== value) throw new Error('Invalid work display text.');
-  return value;
-};
-const id: Parse = value => {
-  const result = text(256)(value) as string;
-  if (!result || /[\s\p{Cc}]/u.test(result)) throw new Error('Invalid work display identifier.');
-  return result;
-};
-const integer = (minimum = 0, maximum = Number.MAX_SAFE_INTEGER): Parse => value => {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum || value > maximum) throw new Error('Invalid work display number.');
-  return value;
-};
-const time = integer(0, 253402300799999);
-const flag: Parse = value => {
-  if (typeof value !== 'boolean') throw new Error('Invalid work display flag.');
-  return value;
-};
-const oneOf = (...choices: string[]): Parse => value => {
-  if (typeof value !== 'string' || !choices.includes(value)) throw new Error('Invalid work display state.');
-  return value;
-};
-const list = (parse: Parse, maximum: number): Parse => value => {
-  if (!Array.isArray(value) || value.length > maximum) throw new Error('Too much work display data.');
-  return value.map(parse);
-};
+const { text, id, integer, time, flag, oneOf, list, uuid: taskID } = readChecks('work display');
 const source: Parse = value => {
   const row = object(value);
   switch (row.kind) {
@@ -47,11 +22,6 @@ const source: Parse = value => {
     case 'jira': return fields({ kind: oneOf('jira'), connectionID: id, cloudID: id, issueID: id, updatedAt: time })(row);
     default: throw new Error('Invalid work source.');
   }
-};
-const taskID: Parse = value => {
-  const result = id(value) as string;
-  if (!UUID.test(result)) throw new Error('Invalid linked task.');
-  return result;
 };
 const detail = fields({ version: integer(1, 1), generatedAt: time, workspaceID: id, workItemID: id, title: text(2000),
   kind: oneOf('LEARN', 'INVESTIGATE', 'DEVELOP'), state: oneOf('PLANNED', 'WORKING', 'DONE', 'DROPPED'), priority: oneOf('HIGH', 'NORMAL', 'LOW'),

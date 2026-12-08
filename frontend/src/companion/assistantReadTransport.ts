@@ -11,42 +11,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { fields, nullable, object, UUID, type Parse } from './contracts';
+import { fields, nullable, object, readChecks, type Parse } from './contracts';
 
-const text = (maximum: number): Parse => value => {
-  if (typeof value !== 'string' || Buffer.byteLength(value) > maximum || Buffer.from(value).toString('utf8') !== value) throw new Error('Invalid Assistant display text.');
-  return value;
-};
-const id: Parse = value => {
-  const result = text(256)(value) as string;
-  if (!result || /[\s\p{Cc}]/u.test(result)) throw new Error('Invalid Assistant display identifier.');
-  return result;
-};
-const integer = (minimum = 0, maximum = Number.MAX_SAFE_INTEGER): Parse => value => {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum || value > maximum) throw new Error('Invalid Assistant display number.');
-  return value;
-};
-const time = integer(0, 253402300799999);
-const flag: Parse = value => {
-  if (typeof value !== 'boolean') throw new Error('Invalid Assistant display flag.');
-  return value;
-};
-const oneOf = (...choices: string[]): Parse => value => {
-  if (typeof value !== 'string' || !choices.includes(value)) throw new Error('Invalid Assistant display state.');
-  return value;
-};
+const { text, id, integer, time, flag, oneOf, list, uuid: taskID } = readChecks('Assistant display');
 const absent: Parse = value => {
   if (value !== null) throw new Error('Unexpected Assistant reference field.');
   return null;
-};
-const list = (parse: Parse, maximum: number): Parse => value => {
-  if (!Array.isArray(value) || value.length > maximum) throw new Error('Too much Assistant display data.');
-  return value.map(parse);
-};
-const taskID: Parse = value => {
-  const result = id(value) as string;
-  if (!UUID.test(result)) throw new Error('Invalid Assistant task reference.');
-  return result;
 };
 const reference: Parse = value => {
   const source = object(value);
@@ -82,12 +52,12 @@ export function parseAssistantDetails(value: unknown): Record<string, unknown> {
 }
 
 const day: Parse = value => {
-  const result = text(10)(value) as string;
+  const result = text(10)(value);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(result)) throw new Error('Invalid Assistant day.');
   return result;
 };
 const optionID: Parse = value => {
-  const result = text(64)(value) as string;
+  const result = text(64)(value);
   if (!/^[a-zA-Z0-9_.:-]+$/.test(result)) throw new Error('Invalid Assistant option.');
   return result;
 };
@@ -104,12 +74,12 @@ const subject = fields({ kind: oneOf('pullRequest', 'issue', 'task', 'jira', 'no
   ticket: nullable(fields({ cloudID: id, issueID: id })), url: page });
 const links = list(subject, 6);
 const path: Parse = value => {
-  const result = text(2048)(value) as string;
+  const result = text(2048)(value);
   if (!result || /\p{Cc}/u.test(result)) throw new Error('Invalid Assistant file path.');
   return result;
 };
 const head: Parse = value => {
-  const result = text(64)(value) as string;
+  const result = text(64)(value);
   if (!/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(result)) throw new Error('Invalid Assistant revision.');
   return result;
 };
@@ -118,7 +88,7 @@ const finding = fields({ id, label: text(40), severity: nullable(text(40)), titl
   revision: integer(), version: integer(), resolved: flag, postable: flag, messages: list(fields({ mine: flag, text: text(4000), at: time }), 6), replying: flag });
 /** A GitHub or GitLab login, whose face the phone draws. */
 const login: Parse = value => {
-  const result = text(100)(value) as string;
+  const result = text(100)(value);
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(result)) throw new Error('Invalid Assistant login.');
   return result;
 };

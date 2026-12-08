@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { fields, nullable, object, UUID, type Parse } from './contracts';
+import { fields, nullable, object, readChecks, UUID, type Parse } from './contracts';
 import { parseAssistantDetails, parseAssistantHome } from './assistantReadTransport';
 import { parseTaskRead, parseTaskStep, parseTaskTurnFile, parseTaskTurns } from './taskReadTransport';
 import { parseWorkItemRead } from './workItemReadTransport';
@@ -36,34 +36,9 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' }
   | { kind: 'usage'; zone: string };
 export type ReadRequest = { request: SignedRequest; query: ReadQuery };
 
-function string(value: unknown, maximum: number): string {
-  if (typeof value !== 'string' || Buffer.byteLength(value) > maximum || Buffer.from(value).toString('utf8') !== value) throw new Error('Invalid companion display text.');
-  return value;
-}
-function id(value: unknown): string {
-  const result = string(value, 256);
-  if (!result || /[\s\p{Cc}]/u.test(result)) throw new Error('Invalid companion display identifier.');
-  return result;
-}
-function integer(value: unknown, minimum = 0, maximum = Number.MAX_SAFE_INTEGER): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum || value > maximum) throw new Error('Invalid companion display number.');
-  return value;
-}
-function boolean(value: unknown): boolean {
-  if (typeof value !== 'boolean') throw new Error('Invalid companion display flag.');
-  return value;
-}
-function version(value: unknown): 1 {
-  if (value !== 1) throw new Error('Unsupported companion display version.');
-  return value;
-}
-const text = (maximum: number): Parse => value => string(value, maximum);
-const number: Parse = value => integer(value);
-const positive: Parse = value => integer(value, 1);
-const list = (parse: Parse, maximum: number): Parse => value => {
-  if (!Array.isArray(value) || value.length > maximum) throw new Error('Too much companion display data.');
-  return value.map(parse);
-};
+const { text, id, integer, flag: boolean, version, list, uuid } = readChecks('companion display');
+const number = integer();
+const positive = integer(1);
 const head = (value: unknown): string => {
   if (typeof value !== 'string' || !/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(value)) throw new Error('Invalid observed pull request head.');
   return value;
@@ -75,7 +50,7 @@ const decimal = (minimum: number): Parse => value => {
 };
 // The backend writes times as ISO text; the phone's reads carry epoch milliseconds, as every other read does.
 const epoch: Parse = value => {
-  const milliseconds = Date.parse(string(value, 40));
+  const milliseconds = Date.parse(text(40)(value));
   if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) throw new Error('Invalid companion display time.');
   return milliseconds;
 };
@@ -95,11 +70,6 @@ const workspace = fields({ id, name: text(2000), repository: text(1600), watched
   hostingRepositoryID: nullable(positive), provider: text(32), serverHost: id, lastMetadataSyncAt: nullable(number), hostingLogin: nullable(id) });
 const circle = fields({ id, hostingAccountID: positive, provider: text(32), serverHost: id, name: text(400), repositories: list(text(1600), 100), memberLogins: list(id, 200),
   hostingLogin: nullable(id) });
-const uuid: Parse = value => {
-  const result = id(value);
-  if (!UUID.test(result)) throw new Error('Invalid navigation device or request.');
-  return result;
-};
 const absent: Parse = value => {
   if (value !== null) throw new Error('Unexpected navigation target field.');
   return null;
@@ -139,7 +109,7 @@ const workItem = fields({ id, title: text(2000), kind: text(32), state: text(32)
 const taskResult = fields({ taskID: id, title: text(2000), state: text(32), turnID: nullable(id), text: nullable(text(16 * 1024)), updatedAt: number, expiresAt: number,
   cardExpiresAt: nullable(number), readyForDelivery: nullable(boolean), truncated: boolean });
 function path(value: unknown): string {
-  const result = string(value, 2048);
+  const result = text(2048)(value);
   if (!result || /\p{Cc}/u.test(result)) throw new Error('Invalid companion file path.');
   return result;
 }
@@ -184,7 +154,7 @@ function query(value: unknown): ReadQuery {
     case 'messages': {
       const conversationID = id(row.conversationID);
       if (!UUID.test(conversationID)) throw new Error('Invalid companion conversation.');
-      return { kind: row.kind, conversationID, limit: integer(row.limit, 1, 50) };
+      return { kind: row.kind, conversationID, limit: integer(1, 50)(row.limit) };
     }
     case 'workItem': return { kind: row.kind, workspaceID: id(row.workspaceID), workItemID: id(row.workItemID) };
     case 'jiraTicket': return { kind: row.kind, cloudID: id(row.cloudID), issueID: id(row.issueID) };
@@ -203,7 +173,7 @@ function query(value: unknown): ReadQuery {
       const taskID = id(row.taskID);
       const turnID = id(row.turnID);
       if (!UUID.test(taskID) || !UUID.test(turnID)) throw new Error('Invalid companion task.');
-      return { kind: row.kind, workspaceID: id(row.workspaceID), taskID, turnID, step: integer(row.step, 1) };
+      return { kind: row.kind, workspaceID: id(row.workspaceID), taskID, turnID, step: integer(1)(row.step) };
     }
     case 'taskTurnFile': {
       const taskID = id(row.taskID);
@@ -215,17 +185,17 @@ function query(value: unknown): ReadQuery {
       return { kind: row.kind, workspaceID: id(row.workspaceID), taskID, turnID, path };
     }
     case 'pullRequestReview':
-      return { kind: row.kind, workspaceID: id(row.workspaceID), number: integer(row.number, 1, 2_147_483_647), expectedHead: head(row.expectedHead),
-        page: integer(row.page, 1, 10000), pageSize: integer(row.pageSize, 1, 50) };
+      return { kind: row.kind, workspaceID: id(row.workspaceID), number: integer(1, 2_147_483_647)(row.number), expectedHead: head(row.expectedHead),
+        page: integer(1, 10000)(row.page), pageSize: integer(1, 50)(row.pageSize) };
     case 'workItems': case 'taskResults': return { kind: row.kind, workspaceID: id(row.workspaceID) };
     case 'openTasks': {
-      const search = row.search === undefined || row.search === null ? null : string(row.search, 200);
+      const search = row.search === undefined || row.search === null ? null : text(200)(row.search);
       if (search !== null && (!search || search !== search.trim() || /\p{Cc}/u.test(search))) throw new Error('Invalid companion task search.');
-      return { kind: row.kind, page: integer(row.page, 1, 10000), pageSize: integer(row.pageSize, 1, 50), search };
+      return { kind: row.kind, page: integer(1, 10000)(row.page), pageSize: integer(1, 50)(row.pageSize), search };
     }
     case 'usage': {
       // The same characters the phone allows; the backend then checks it names a real zone.
-      const zone = string(row.zone, 64);
+      const zone = text(64)(row.zone);
       if (!/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone)) throw new Error('Invalid companion time zone.');
       return { kind: row.kind, zone };
     }
