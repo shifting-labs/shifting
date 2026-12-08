@@ -171,6 +171,22 @@ export function limitBrowserPermissions(session: Session): void {
   });
 }
 
+// Electron has no pop-up blocker, so this is its rule: like Chromium's user activation, a click or key lets the page open
+// one window or page within 5 seconds.
+const ACTIVATION_MS = 5_000;
+const ACTIVATING = new Set(['mouseDown', 'rawKeyDown', 'keyDown', 'touchStart', 'gestureTap']);
+
+/** Whether the page was just clicked or typed in; asking uses that input up. */
+export function userActivation(contents: WebContents): () => boolean {
+  let at = Number.NEGATIVE_INFINITY;
+  contents.on('input-event', (_event, input) => { if (ACTIVATING.has(input.type)) at = Date.now(); });
+  return () => {
+    const active = Date.now() - at < ACTIVATION_MS;
+    at = Number.NEGATIVE_INFINITY;
+    return active;
+  };
+}
+
 /** The title-bar name for a window showing this origin; an opaque or odd origin names no site. */
 export function siteTitle(origin: string): string {
   const url = URL.parse(origin);
@@ -1350,8 +1366,9 @@ export class BrowserTabs {
       if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
       window.webContents.send('find:result', { activeMatchOrdinal: result.activeMatchOrdinal, matches: result.matches, tabId: tab.state.id });
     });
+    const activated = userActivation(contents);
     contents.setWindowOpenHandler(({ url, disposition }) => {
-      if (!current()) return { action: 'deny' };
+      if (!current() || !activated()) return { action: 'deny' };
       try { url = normalizeWebAddress(url); }
       catch { return { action: 'deny' }; }
       if (!tab.githubWeb && pullRequestLink(url)) this.sendPull(url, null);
@@ -1377,7 +1394,9 @@ export class BrowserTabs {
     popup.on('page-title-updated', event => { event.preventDefault(); showSite(); });
     popup.webContents.on('did-navigate', showSite);
     showSite();
+    const activated = userActivation(popup.webContents);
     popup.webContents.setWindowOpenHandler(({ url, disposition }) => {
+      if (!activated()) return { action: 'deny' };
       try { url = normalizeWebAddress(url); }
       catch { return { action: 'deny' }; }
       if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: this.popupOptions() };

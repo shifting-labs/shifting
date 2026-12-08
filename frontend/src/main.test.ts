@@ -37,6 +37,7 @@ const desktop = vi.hoisted(() => ({
   spawnPty: vi.fn(),
   popupSession: { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn() },
   popupLoad: vi.fn(),
+  windows: [] as { webContents: EventEmitter & { setWindowOpenHandler: ReturnType<typeof vi.fn> } }[],
   setDefaultProtocol: vi.fn(),
 }));
 
@@ -46,8 +47,9 @@ vi.mock('electron', () => ({
   nativeTheme: { on: vi.fn(), themeSource: 'system', shouldUseDarkColors: false },
   BrowserWindow: class {
     static getAllWindows() { return desktop.accountNotifications.map(send => ({ isDestroyed: () => false, webContents: { isDestroyed: () => false, send } })); }
-    webContents = { session: Object.assign(new EventEmitter(), desktop.popupSession), setWindowOpenHandler: vi.fn() };
+    webContents = Object.assign(new EventEmitter(), { session: Object.assign(new EventEmitter(), desktop.popupSession), setWindowOpenHandler: vi.fn() });
     loadURL = desktop.popupLoad;
+    constructor() { desktop.windows.push(this); }
   },
   app: {
     setName: vi.fn(), commandLine: { appendSwitch: vi.fn() }, requestSingleInstanceLock: () => true,
@@ -161,6 +163,15 @@ it('denies browser permissions before opening a remote popout', async () => {
   expect(result).toHaveBeenCalledOnce();
   expect(result).toHaveBeenCalledWith(false);
   expect(desktop.popupSession.setPermissionRequestHandler.mock.invocationCallOrder[0]).toBeLessThan(desktop.popupLoad.mock.invocationCallOrder[0]);
+  // The popped-out page opens another window only right after a click in it.
+  const popout = desktop.windows[desktop.windows.length - 1];
+  const nested = popout.webContents.setWindowOpenHandler.mock.calls[0][0];
+  const loads = desktop.popupLoad.mock.calls.length;
+  expect(nested({ url: 'https://example.com/ad' })).toEqual({ action: 'deny' });
+  expect(desktop.popupLoad).toHaveBeenCalledTimes(loads);
+  popout.webContents.emit('input-event', {}, { type: 'mouseDown' });
+  nested({ url: 'https://example.com/next' });
+  expect(desktop.popupLoad).toHaveBeenLastCalledWith('https://example.com/next');
 });
 
 it.each([

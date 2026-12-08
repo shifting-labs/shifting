@@ -170,6 +170,12 @@ it('protects real page drafts, searches native page content and creates empty pa
           await tabs.navigate(opener, 'https://fixture.test/opener');
           const openerContents = await until(() => webContents.getAllWebContents().find(entry => entry.getURL() === 'https://fixture.test/opener' && !entry.isLoading()), 'the opener page');
           const windows = BrowserWindow.getAllWindows().length;
+          // Without a click in the page, a window.open opens nothing.
+          await openerContents.executeJavaScript("window.open('https://fixture.test/sign-in?no-click', 'noclick', 'width=480,height=600'); true", true);
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          assert.equal(BrowserWindow.getAllWindows().length, windows);
+          openerContents.sendInputEvent({ type: 'mouseDown', x: 10, y: 10, button: 'left', clickCount: 1 });
+          openerContents.sendInputEvent({ type: 'mouseUp', x: 10, y: 10, button: 'left', clickCount: 1 });
           await openerContents.executeJavaScript("window.signIn = window.open('https://fixture.test/sign-in', 'signin', 'width=480,height=600'); true", true);
           const popup = await until(() => BrowserWindow.getAllWindows().find(entry => entry.webContents.getURL() === 'https://fixture.test/sign-in' && !entry.webContents.isLoading()), 'the sign-in window');
           assert.equal(BrowserWindow.getAllWindows().length, windows + 1);

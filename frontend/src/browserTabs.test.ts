@@ -102,6 +102,8 @@ type MockView = {
   setVisible: ReturnType<typeof vi.fn>; setBounds: ReturnType<typeof vi.fn>;
 };
 const view = (index: number) => electron.views[index] as MockView;
+/** A click in the page, which lets it open one window or page. */
+const clickIn = (contents: EventEmitter) => contents.emit('input-event', {}, { type: 'mouseDown' });
 const bounds = { x: 48, y: 80, width: 800, height: 600 };
 let directory: string;
 let file: string;
@@ -561,6 +563,7 @@ it('opens Cmd/middle-click links in distinct background tabs without replacing o
   view(0).webContents.scrollY = 240;
   const request = view(0).webContents.setWindowOpenHandler.mock.calls[0][0];
   for (let i = 0; i < 2; i++) {
+    clickIn(view(0).webContents);
     expect(request({ url: 'https://example.com/linked', disposition: 'background-tab' })).toEqual({ action: 'deny' });
   }
   const state = tabs.getState();
@@ -584,6 +587,7 @@ it('selects a new foreground tab for Cmd-Shift-click without navigating the orig
   const first = open('https://example.com/source');
   tabs.mount(first, bounds);
   const request = view(0).webContents.setWindowOpenHandler.mock.calls[0][0];
+  clickIn(view(0).webContents);
   expect(request({ url: 'https://example.com/linked', disposition: 'foreground-tab' })).toEqual({ action: 'deny' });
   const state = tabs.getState();
   expect(state.activeTabId).toBe(state.tabs[1].id);
@@ -597,17 +601,21 @@ it('selects a new foreground tab for Cmd-Shift-click without navigating the orig
 it('opens a sized window.open as a small window, other targets in place, and denies unsafe or closed-page requests', () => {
   const first = open('https://example.com/source');
   const request = view(0).webContents.setWindowOpenHandler.mock.calls[0][0];
+  clickIn(view(0).webContents);
   expect(request({ url: 'https://accounts.example.com/sign-in', disposition: 'new-window' })).toMatchObject({
     action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 680, parent: window },
   });
   expect(tabs.getState().tabs).toEqual([expect.objectContaining({ id: first, url: 'https://example.com/source' })]);
+  clickIn(view(0).webContents);
   request({ url: 'https://example.com/same-tab', disposition: 'other' });
   expect(tabs.getState().tabs).toEqual([expect.objectContaining({ id: first, url: 'https://example.com/same-tab' })]);
   for (const url of ['file:///etc/passwd', 'https://user:password@example.com/']) {
+    clickIn(view(0).webContents);
     expect(request({ url, disposition: 'background-tab' })).toEqual({ action: 'deny' });
   }
   expect(tabs.getState().tabs).toHaveLength(1);
   tabs.close(first);
+  clickIn(view(0).webContents);
   expect(request({ url: 'https://example.com/linked', disposition: 'foreground-tab' })).toEqual({ action: 'deny' });
   expect(tabs.getState().tabs).toHaveLength(0);
 });
@@ -951,11 +959,36 @@ it('deletes a space after closing its pages and clearing its sign-ins, and keeps
   expect(tabs.getState().spaces).toEqual([{ id: 'default', name: 'Main' }]);
 });
 
+it('opens no window or page the user did not just click or type for, one per click, as a pop-up blocker does', () => {
+  vi.useFakeTimers();
+  try {
+    open('https://example.com/source');
+    const contents = view(0).webContents;
+    const request = contents.setWindowOpenHandler.mock.calls[0][0];
+    const signIn = { url: 'https://accounts.example.com/sign-in', disposition: 'new-window' };
+    expect(request(signIn)).toEqual({ action: 'deny' });
+    expect(request({ url: 'https://example.com/ad', disposition: 'foreground-tab' })).toEqual({ action: 'deny' });
+    expect(request({ url: 'https://github.com/o/r/pull/1', disposition: 'foreground-tab' })).toEqual({ action: 'deny' });
+    contents.emit('input-event', {}, { type: 'mouseMove' });
+    expect(request(signIn)).toEqual({ action: 'deny' });
+    clickIn(contents);
+    expect(request(signIn)).toMatchObject({ action: 'allow' });
+    expect(request(signIn)).toEqual({ action: 'deny' });
+    contents.emit('input-event', {}, { type: 'rawKeyDown' });
+    vi.advanceTimersByTime(5_001);
+    expect(request(signIn)).toEqual({ action: 'deny' });
+    expect(tabs.getState().tabs).toHaveLength(1);
+    expect(sender.send.mock.calls.filter(([channel]) => channel === 'inapp:pull')).toEqual([]);
+  }
+  finally { vi.useRealTimers(); }
+});
+
 it('opens a link from a page and a reopened page in that page\'s space, and drops pages of a deleted space on restore', () => {
   tabs.addSpace('Personal');
   const personal = tabs.getState().spaces[1].id;
   tabs.open('https://example.com/personal', personal);
   const handler = view(0).webContents.setWindowOpenHandler.mock.calls[0][0] as (details: { url: string; disposition: string }) => unknown;
+  clickIn(view(0).webContents);
   handler({ url: 'https://example.com/child', disposition: 'background-tab' });
   expect(tabs.getState().tabs.map(tab => tab.spaceId)).toEqual([personal, personal]);
   tabs.close(tabs.getState().tabs[0].id);
@@ -1110,6 +1143,7 @@ it('sends pull request links to the app, unless a page was opened to show GitHub
   expect(contents.navigationHistory.goBack).toHaveBeenCalledOnce();
   await tabs.navigate(id, 'https://github.com/o/r/pull/4');
   const request = contents.setWindowOpenHandler.mock.calls[0][0];
+  clickIn(contents);
   expect(request({ url: 'https://github.com/o/r/pull/5', disposition: 'foreground-tab' })).toEqual({ action: 'deny' });
   expect(pulls().map(link => [link.url, link.tabId])).toEqual([
     ['https://github.com/o/r/pull/1', null], ['https://github.com/o/r/pull/2', id], ['https://github.com/o/r/pull/3', id],

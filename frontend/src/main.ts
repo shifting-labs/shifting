@@ -38,7 +38,7 @@ import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
 import { registerGoogleIpc } from '@shifting/google/main';
 import { registerRemoteIpc } from '@shifting/remote/main';
-import { BrowserTabs, browserPreferences, limitBrowserPermissions, registerBrowserTabIpc, turnOnPasskeys } from './browserTabs';
+import { BrowserTabs, browserPreferences, limitBrowserPermissions, registerBrowserTabIpc, turnOnPasskeys, userActivation } from './browserTabs';
 import { openInOtherBrowser, openOutside, otherBrowsers } from './otherBrowsers';
 import { registerFocusBreakBackground } from './focusBreakBackground';
 import { registerResourceIpc } from './resources/ipc';
@@ -516,8 +516,9 @@ function openPopup(url: string, partition: string): void {
     webPreferences: browserPreferences(partition),
   });
   limitBrowserPermissions(popup.webContents.session);
+  const activated = userActivation(popup.webContents);
   popup.webContents.setWindowOpenHandler(({ url: nested }) => {
-    openPopup(nested, partition);
+    if (activated()) openPopup(nested, partition);
     return { action: 'deny' };
   });
   void popup.loadURL(url);
