@@ -80,7 +80,7 @@ class TestCompanionAssistantPresentation
                 Optional.empty()).assessed("Stored assessment").offering(AssistantReport.Offer.PUSH);
         var report = presentation.read(new AssistantItem(UUID.randomUUID().toString(), "chat", NOW, AssistantItem.Kind.REPORT, "Optional next step", ImmutableList.of(),
                 Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(source), Optional.empty(),
-                Optional.empty()));
+                Optional.empty(), Optional.empty(), Optional.empty()));
         assertThat(report.report()).isPresent().get().satisfies(value -> {
             assertThat(value.state()).isEqualTo("PROPOSAL");
             assertThat(value.assessment()).contains("Stored assessment");

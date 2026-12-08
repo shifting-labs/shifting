@@ -176,9 +176,9 @@ class TestStoryFactsReader
                 at("2026-11-14T11:00"))));
         when(assistant.conversations(anyInt())).thenReturn(ImmutableList.of(
                 new AssistantConversation(SHOWED, "What do other databases push down?", Optional.empty(), Optional.empty(), Optional.empty(),
-                        ImmutableMap.of("pr:owner/repo#41", new ServedRef("pull", Optional.empty())), at("2026-11-04T15:00"), at("2026-11-04T15:01"), 0),
+                        ImmutableMap.of("pr:owner/repo#41", new ServedRef("pull", Optional.empty())), at("2026-11-04T15:00"), at("2026-11-04T15:01"), 0, Optional.empty()),
                 new AssistantConversation(UNRELATED, "Unrelated", Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), at("2026-11-04T15:00"),
-                        at("2026-11-04T15:01"), 0)));
+                        at("2026-11-04T15:01"), 0, Optional.empty())));
         when(assistant.items(SHOWED)).thenReturn(ImmutableList.of(
                 AssistantItem.user(SHOWED, at("2026-11-04T15:00"), "What do other databases push down?", ImmutableList.of(), Optional.empty(), "k1"),
                 AssistantItem.reply(SHOWED, at("2026-11-04T15:01"), "Two connectors push LIKE down only with a known collation.", ImmutableMap.of())));

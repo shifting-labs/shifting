@@ -32,7 +32,8 @@ import static java.util.Objects.requireNonNull;
  * @param items the conversation's messages, replies, receipts, lists and failures, oldest first
  * @param rows each ref the conversation's lists name that still resolves, read now; a ref missing here is gone
  */
-public record AssistantView(String id, Optional<String> model, boolean running, List<String> waiting, List<AssistantItem> items, Map<String, AssistantRow> rows, int assessing)
+public record AssistantView(String id, Optional<String> model, boolean running, List<String> waiting, List<AssistantItem> items, Map<String, AssistantRow> rows, int assessing,
+        List<String> steps, boolean readsPages)
 {
     public AssistantView
     {
@@ -41,5 +42,6 @@ public record AssistantView(String id, Optional<String> model, boolean running, 
         waiting = ImmutableList.copyOf(waiting);
         items = ImmutableList.copyOf(items);
         rows = ImmutableMap.copyOf(rows);
+        steps = ImmutableList.copyOf(steps);
     }
 }

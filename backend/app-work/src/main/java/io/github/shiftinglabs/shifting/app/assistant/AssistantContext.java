@@ -26,6 +26,7 @@ import io.github.shiftinglabs.shifting.app.agenda.AgendaSnapshot;
 import io.github.shiftinglabs.shifting.core.domain.ServedRef;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +61,7 @@ final class AssistantContext
     private final Optional<String> onScreen;
     private final ObjectMapper mapper;
     private final Map<String, ServedRef> served;
+    private final List<String> steps = new ArrayList<>();
 
     /**
      * @param visible the cards on screen when the message was sent
@@ -122,9 +124,31 @@ final class AssistantContext
     }
 
     /** A ref an action handed out, such as the task it started, so a later message may name it. */
+    /** What the reply checked so far, in the words of its "what it read" line, each once. */
+    synchronized List<String> steps()
+    {
+        return ImmutableList.copyOf(steps);
+    }
+
     synchronized void serve(String ref, ServedRef value)
     {
         served.putIfAbsent(ref, value);
+    }
+
+    private static String step(String kind, String ref, String query)
+    {
+        String item = ref.replaceFirst("^[a-z]+:", "");
+        return switch (kind) {
+            case "lookup", "activity" -> "Checked " + item;
+            case "result" -> "Read the result of " + item;
+            case "discussion" -> "Read the discussion on " + item;
+            case "search" -> "Searched for “" + query.strip().substring(0, Math.min(query.strip().length(), 60)) + "”";
+            case "screen" -> "Checked what's on screen";
+            case "running" -> "Checked running tasks";
+            case "waiting" -> "Checked what's waiting";
+            case "start_options" -> "Checked where a task can start";
+            default -> "Checked your day";
+        };
     }
 
     synchronized String call(String arguments)
@@ -166,6 +190,10 @@ final class AssistantContext
                 default -> throw new IllegalArgumentException("Unknown kind " + kind);
             };
             read.refs().forEach((handedOut, target) -> served.putIfAbsent(handedOut, new ServedRef(kind, target)));
+            String step = step(kind, ref, request.path("query").asText(""));
+            if (!steps.contains(step)) {
+                steps.add(step);
+            }
             return mapper.writeValueAsString(read.body());
         }
         catch (JsonProcessingException invalid) {

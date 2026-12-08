@@ -13,7 +13,10 @@
  */
 package io.github.shiftinglabs.shifting.app.assistant;
 
+import io.github.shiftinglabs.shifting.core.domain.AssistantPage;
+
 import java.time.Instant;
+import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
@@ -24,12 +27,13 @@ import static java.util.Objects.requireNonNull;
  * @param updatedAt when the user last wrote in it or a reply last ended
  * @param running whether a reply in it is being written now
  */
-public record AssistantSummary(String id, String title, Instant updatedAt, boolean running)
+public record AssistantSummary(String id, String title, Instant updatedAt, boolean running, Optional<AssistantPage> page)
 {
     public AssistantSummary
     {
         requireNonNull(id, "id is null");
         requireNonNull(title, "title is null");
         requireNonNull(updatedAt, "updatedAt is null");
+        requireNonNull(page, "page is null");
     }
 }

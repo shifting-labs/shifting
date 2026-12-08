@@ -86,7 +86,13 @@ public class SetupSettingsService
     /** Assistant and the daily agenda run outside repositories and require the global Development model. */
     public AgentModelSetting requireUsableDevelopmentAgent()
     {
-        return requireDevelopmentAgent(true);
+        return requireAgent(AgentModelType.DEVELOPMENT, true);
+    }
+
+    /** The global model of one kind of work, checked usable, such as Browser for a question asked about a page. */
+    public AgentModelSetting requireUsableAgent(AgentModelType type)
+    {
+        return requireAgent(type, true);
     }
 
     /**
@@ -95,12 +101,12 @@ public class SetupSettingsService
      */
     public void requireDevelopmentAgentToEnable()
     {
-        requireDevelopmentAgent(false);
+        requireAgent(AgentModelType.DEVELOPMENT, false);
     }
 
-    private AgentModelSetting requireDevelopmentAgent(boolean probe)
+    private AgentModelSetting requireAgent(AgentModelType type, boolean probe)
     {
-        AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty());
+        AgentModelSetting model = models.agentModel(type, Optional.empty());
         models.validateWorkspaceAccess(model.configId(), Optional.empty());
         models.validateSelection(model.configId(), model.model(), model.effort(), Optional.empty());
         AgentLaneId lane = new AgentLaneId(model.configId());

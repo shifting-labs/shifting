@@ -24,6 +24,7 @@ import io.github.shiftinglabs.shifting.app.assistant.AssistantSettings;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantSummary;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantView;
 import io.github.shiftinglabs.shifting.app.assistant.CardTalkView;
+import io.github.shiftinglabs.shifting.core.domain.AssistantAsk;
 import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
 import org.springframework.http.HttpStatus;
@@ -159,7 +160,8 @@ public class AssistantController
         List<String> shared = request.shared().orElse(ImmutableList.of());
         checkArgument(shared.size() <= SHARED, "shared lists at most %s messages", SHARED);
         shared.forEach(id -> checkText(id, "shared id", REF));
-        return new Accepted(assistant.send(request.conversationId(), request.text(), visible, request.onScreen(), request.key(), shared, () -> {}));
+        return new Accepted(assistant.send(request.conversationId(), request.text(), visible, request.onScreen(), request.key(), shared,
+                request.ask(), () -> {}));
     }
 
     @PostMapping("/assistant/stop")
@@ -283,8 +285,10 @@ public class AssistantController
      * @param visible the refs of the cards on screen when the message was sent
      * @param onScreen the ref of the page the user is looking at
      * @param key the sender's own key for this message, so sending it twice adds it once
+     * @param ask a question asked in the browser: its pages and selected text, whose records check their own limits
      */
-    public record MessageRequest(String conversationId, String text, Optional<List<String>> visible, Optional<String> onScreen, String key, Optional<List<String>> shared) {}
+    public record MessageRequest(String conversationId, String text, Optional<List<String>> visible, Optional<String> onScreen, String key, Optional<List<String>> shared,
+            Optional<AssistantAsk> ask) {}
 
     public record Accepted(String itemId) {}
 

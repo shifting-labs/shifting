@@ -37,9 +37,10 @@ import static java.util.Objects.requireNonNull;
  * @param session the provider conversation the next message resumes; its lane is {@code laneId}
  * @param served each ref the read tool returned in this conversation, with where it opens, so a later message may name it
  * @param updatedAt when the user last wrote in it or a reply last ended, which orders the history
+ * @param page the first web page a message in it asked about, without its text, which the history names it by
  */
 public record AssistantConversation(String id, String title, Optional<String> laneId, Optional<String> model, Optional<DiscussionSession> session, Map<String, ServedRef> served,
-        Instant createdAt, Instant updatedAt, long reportCursor)
+        Instant createdAt, Instant updatedAt, long reportCursor, Optional<AssistantPage> page)
 {
     public AssistantConversation
     {
@@ -52,11 +53,12 @@ public record AssistantConversation(String id, String title, Optional<String> la
         served = ImmutableMap.copyOf(served);
         requireNonNull(createdAt, "createdAt is null");
         requireNonNull(updatedAt, "updatedAt is null");
+        checkArgument(page.flatMap(AssistantPage::text).isEmpty(), "a conversation keeps no page text");
     }
 
     public static AssistantConversation start(String id, String title, Instant at)
     {
-        return new AssistantConversation(id, title, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), at, at, 0);
+        return new AssistantConversation(id, title, Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), at, at, 0, Optional.empty());
     }
 
     /** Whether the text is a conversation id: a UUID in its own spelling, so it is safe as a folder name. */
