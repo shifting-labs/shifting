@@ -66,6 +66,10 @@ public enum ServerFrame: Equatable, Sendable {
   case pushed(id: UUID)
   /// Server to sender: an alert envelope couldn't be pushed, so the sender uses iCloud.
   case pushFailed(id: UUID)
+  /// Phone to server, when iOS gives a Live Activity a push token and whenever it changes: how Apple reaches that one activity.
+  case activityToken(ActivityToken)
+  /// Phone to server: the Live Activity ended, so its token goes.
+  case activityEnded(activityID: UUID)
   /// A type from a newer server, skipped.
   case unknown(String)
 
@@ -152,6 +156,23 @@ public enum ServerFrame: Equatable, Sendable {
     }
   }
 
+  /// How Apple reaches one Live Activity, which the phone names with an ID of its own making; the server keeps it until the activity
+  /// ends, at most 12 hours.
+  public struct ActivityToken: Codable, Equatable, Sendable {
+    public let activityID: UUID
+    public let token: Data
+    /// The app's bundle ID and `.push-type.liveactivity`.
+    public let topic: String
+    public let environment: PushToken.Environment
+
+    public init(activityID: UUID, token: Data, topic: String, environment: PushToken.Environment) {
+      self.activityID = activityID
+      self.token = token
+      self.topic = topic
+      self.environment = environment
+    }
+  }
+
   /// An alert is pushed to the phone through Apple, open or closed, and not kept for later; anything else waits for its device.
   public enum Wake: String, Codable, Sendable {
     case none, alert
@@ -166,7 +187,7 @@ public enum ServerFrame: Equatable, Sendable {
 extension ServerFrame: Codable {
   private enum Field: String, CodingKey {
     case type, nonce, signed, setupCode, email, name, publicKey, hello, again, features, run, keys, peers, admin, macID, choice, phoneID, id, from,
-         to, expiresAt, wake, sealed
+         to, expiresAt, wake, sealed, activityID
     case protocolVersion = "protocol"
   }
 
@@ -206,6 +227,8 @@ extension ServerFrame: Codable {
     case "pushToken": self = try .pushToken(PushToken(from: decoder))
     case "pushed": self = try .pushed(id: values.decode(UUID.self, forKey: .id))
     case "pushFailed": self = try .pushFailed(id: values.decode(UUID.self, forKey: .id))
+    case "activityToken": self = try .activityToken(ActivityToken(from: decoder))
+    case "activityEnded": self = try .activityEnded(activityID: values.decode(UUID.self, forKey: .activityID))
     default: self = .unknown(type)
     }
   }
@@ -279,6 +302,12 @@ extension ServerFrame: Codable {
       try token.encode(to: encoder)
     case let .pushed(id): try Self.encode("pushed", id: id, into: &values)
     case let .pushFailed(id): try Self.encode("pushFailed", id: id, into: &values)
+    case let .activityToken(token):
+      try values.encode("activityToken", forKey: .type)
+      try token.encode(to: encoder)
+    case let .activityEnded(activityID):
+      try values.encode("activityEnded", forKey: .type)
+      try values.encode(activityID, forKey: .activityID)
     case let .unknown(type): try values.encode(type, forKey: .type)
     }
   }

@@ -55,8 +55,60 @@ final class CompanionServer {
   /// The token iOS gave this app, with its bundle ID and whether this build reaches Apple's development or production push service.
   func adopt(deviceToken: Data) {
     guard let topic = Bundle.main.bundleIdentifier else { return }
-    let production = Bundle.main.object(forInfoDictionaryKey: "ShiftingPushEnvironment") as? String == "production"
-    pushToken = ServerFrame.PushToken(token: deviceToken, topic: topic, environment: production ? .production : .development)
+    pushToken = ServerFrame.PushToken(token: deviceToken, topic: topic, environment: Self.pushEnvironment)
+  }
+
+  private static var pushEnvironment: ServerFrame.PushToken.Environment {
+    Bundle.main.object(forInfoDictionaryKey: "ShiftingPushEnvironment") as? String == "production" ? .production : .development
+  }
+
+  /// A Live Activity this phone started for a task on a Mac with a server, and its push token once iOS gives one.
+  private struct Following {
+    let mac: UUID
+    let task: String
+    let expiresAt: Date
+    var token: ServerFrame.ActivityToken?
+  }
+
+  @ObservationIgnored private var activities: [UUID: Following] = [:]
+
+  /// A Live Activity started for one of a Mac's tasks: the Mac hears which task it follows, now if it can and again each time it's
+  /// newly reachable, until `expiresAt`.
+  func follow(activity: UUID, task: String, on mac: UUID, until expiresAt: Date) {
+    guard activities[activity] == nil else { return }
+    activities[activity] = Following(mac: mac, task: task, expiresAt: expiresAt)
+    tellFollows([mac])
+  }
+
+  /// iOS gave the activity a push token, or a new one: its Mac's server gets it now and at each welcome.
+  func activityToken(_ token: Data, for activity: UUID) {
+    guard var following = activities[activity], let bundle = Bundle.main.bundleIdentifier else { return }
+    let frame = ServerFrame.ActivityToken(activityID: activity, token: token, topic: bundle + ".push-type.liveactivity", environment: Self.pushEnvironment)
+    following.token = frame
+    activities[activity] = following
+    macServers[following.mac].flatMap { links[$0] }?.update(activityToken: frame)
+  }
+
+  /// The activity ended: its server forgets the token.
+  // ponytail: one that ends while the app is closed is forgotten when its server's 12 hours run out.
+  func activityEnded(_ activity: UUID) {
+    guard let following = activities.removeValue(forKey: activity) else { return }
+    macServers[following.mac].flatMap { links[$0] }?.endActivity(activity)
+  }
+
+  /// Signs, for each of these Macs, which task each of this phone's activities follows; the Mac keeps the newest per activity.
+  private func tellFollows(_ macs: Set<UUID>) {
+    let now = clock()
+    activities = activities.filter { $0.value.expiresAt > now }
+    guard let phone = started?.phone, !macs.isEmpty else { return }
+    let issuedAt = Int64(now.timeIntervalSince1970 * 1000)
+    for (id, following) in activities where macs.contains(following.mac) {
+      let expiresAt = min(Int64(following.expiresAt.timeIntervalSince1970 * 1000), issuedAt + ActivityFollow.maximumLifetime)
+      guard let link = macServers[following.mac].flatMap({ links[$0] }),
+            let signed = try? ActivityFollow(phoneID: phone.id, macID: following.mac, activityID: id, taskID: following.task, issuedAt: issuedAt,
+                                             expiresAt: expiresAt).signed(by: phone) else { continue }
+      _ = link.send(.activityFollow(signed), to: following.mac)
+    }
   }
 
   /// When each Mac last left this phone's reach through its server: it was there until then.
@@ -113,6 +165,9 @@ final class CompanionServer {
                             })
       link.trust(server.macs)
       link.update(pushToken: pushToken)
+      for following in activities.values where macServers[following.mac] == key {
+        following.token.map(link.update(activityToken:))
+      }
       link.start()
       links[key] = link
       connected[key] = false
@@ -193,6 +248,10 @@ final class CompanionServer {
     } else {
       false
     }
+    // Once on its server, each Mac there hears which task this phone's activities follow; the server keeps it for one that's away.
+    if connected[key] == true {
+      tellFollows(Set(macServers.filter { $0.value == key }.keys))
+    }
   }
 
   private func received(_ message: LinkMessage, from macID: UUID) {
@@ -214,6 +273,7 @@ final class CompanionServer {
     guard let link = links[key] else { return }
     // A Mac newly reachable hears which alerts this phone wants pushed; it pushes none until it does.
     tellAlertKinds(macs.subtracting(reach[key] ?? []), on: link)
+    tellFollows(macs.subtracting(reach[key] ?? []))
     reach[key] = macs
     reachable(reach.values.reduce(into: []) { $0.formUnion($1) })
     // A Mac the server just said is away answers nothing: its waiting requests go by iCloud now.

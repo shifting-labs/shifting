@@ -47,16 +47,19 @@ enum InboxStore {
   }
 }
 
-/// The alert kinds each phone said it wants pushed, as the phones signed them, so a restarted helper still pushes their alerts
-/// before they next open the app. Each is checked against its phone's key again when it's read back.
-enum AlertKindsStore {
-  static func load() -> [SignedPayload] {
-    guard let file = try? companionFile("alert-kinds.json"), let bytes = try? Data(contentsOf: file), bytes.count <= 64 * 1024 else { return [] }
+/// What phones signed that a restarted helper needs before they next open the app: the alert kinds each phone wants pushed, and
+/// the Live Activities following this Mac's tasks. Each is checked against its phone's key again when it's read back.
+enum SignedStore {
+  static let alertKinds = "alert-kinds.json"
+  static let follows = "activity-follows.json"
+
+  static func load(_ name: String) -> [SignedPayload] {
+    guard let file = try? companionFile(name), let bytes = try? Data(contentsOf: file), bytes.count <= 64 * 1024 else { return [] }
     return (try? JSONDecoder().decode([SignedPayload].self, from: bytes)) ?? []
   }
 
-  static func save(_ kinds: [SignedPayload]) {
-    guard let file = try? companionFile("alert-kinds.json"), let bytes = try? JSONEncoder().encode(kinds) else { return }
+  static func save(_ signed: [SignedPayload], as name: String) {
+    guard let file = try? companionFile(name), let bytes = try? JSONEncoder().encode(signed) else { return }
     try? write(bytes, to: file)
   }
 }

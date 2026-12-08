@@ -166,4 +166,55 @@ struct CompanionServerTests {
     companion.stop()
     #expect(companion.connected.isEmpty && companion.reachableMacs.isEmpty && presence.isEmpty)
   }
+
+  @Test func anActivitysTokenGoesToItsMacsServerAndItsMacHearsWhichTaskItFollows() async throws {
+    let mac = DeviceIdentity()
+    let phone = DeviceIdentity()
+    let macSealing = P256.KeyAgreement.PrivateKey()
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    let grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: mac.id, accountScope: String(repeating: "a", count: 64), macName: "Test Mac",
+                                 macPublicKey: mac.publicIdentity.publicKey, phoneID: phone.id, phoneName: "Test iPhone",
+                                 phonePublicKey: phone.publicIdentity.publicKey, issuedAt: now - 1000, expiresAt: now + 86_400_000, revision: 1, status: .active)
+    let servers = Servers()
+    let companion = CompanionServer(socket: { _, _ in servers.make() })
+    // Started before the app reached the server: both wait for it.
+    let activity = UUID()
+    companion.follow(activity: activity, task: "task-41", on: mac.id, until: .now.addingTimeInterval(3600))
+    companion.activityToken(Data([1]), for: activity)
+    let address = ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, issuedAt: now, expiresAt: now + 86_400_000)
+    companion.start([mac.id: address], grants: [grant], phone: phone, sealing: [SealingKeyPair(key: .init(), createdAt: .now)])
+    try await eventually { servers.all.count == 1 }
+    let server = servers.all[0]
+    try server.deliver(.challenge(nonce: Data(repeating: 7, count: 32)))
+    let note = try SealingKey(deviceID: mac.id, key: macSealing.publicKey.derRepresentation, issuedAt: now, expiresAt: now + 86_400_000).signed(by: mac)
+    try server.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note], peers: [.init(deviceID: mac.id, state: .connected, since: now)],
+                                admin: false))
+
+    // The server gets the token for Apple; the Mac, sealed, which task the activity follows, signed by this phone.
+    func tokens() -> [ServerFrame.ActivityToken] {
+      server.sent.compactMap {
+        guard case let .activityToken(token) = $0 else { return nil }
+        return token
+      }
+    }
+    try await eventually { tokens().map(\.token) == [Data([1])] }
+    #expect(tokens().first?.activityID == activity && tokens().first?.topic.hasSuffix(".push-type.liveactivity") == true)
+    func follows() -> [ActivityFollow] {
+      server.sent.compactMap {
+        guard case let .envelope(envelope) = $0,
+              let payload = try? Sealing.open(envelope.sealed, with: macSealing, info: Sealing.envelopeInfo(from: phone.id, to: mac.id, id: envelope.id)),
+              case let .activityFollow(signed) = try? LinkMessage.decode(payload) else { return nil }
+        return try? ActivityFollow.open(signed, phoneID: phone.id, publicKey: phone.publicIdentity.publicKey, macID: mac.id, now: now)
+      }
+    }
+    try await eventually { !follows().isEmpty }
+    #expect(follows().allSatisfy { $0.activityID == activity && $0.taskID == "task-41" })
+
+    // A new token goes at once, and the end tells the server.
+    companion.activityToken(Data([2]), for: activity)
+    try await eventually { tokens().map(\.token) == [Data([1]), Data([2])] }
+    companion.activityEnded(activity)
+    try await eventually { server.sent.contains(.activityEnded(activityID: activity)) }
+    companion.stop()
+  }
 }

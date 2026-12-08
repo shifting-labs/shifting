@@ -130,9 +130,11 @@ private struct Connected {
   let sockets = Sockets()
   let link: ServerLink
 
-  init(onAlertKinds: @escaping @Sendable ([SignedPayload]) -> Void = { _ in }) async throws {
+  init(onAlertKinds: @escaping @Sendable ([SignedPayload]) -> Void = { _ in }, onFollows: @escaping @Sendable ([SignedPayload]) -> Void = { _ in })
+  async throws {
     let sockets = sockets
-    link = ServerLink(host: host, identity: mac, isMac: true, sealing: [macSealing], socket: { sockets.make($0, $1) }, onAlertKinds: onAlertKinds)
+    link = ServerLink(host: host, identity: mac, isMac: true, sealing: [macSealing], socket: { sockets.make($0, $1) }, onAlertKinds: onAlertKinds,
+                      onFollows: onFollows)
     try link.trust([ServerLink.Peer(id: phone.id, publicKey: phone.publicIdentity.publicKey, grants: [grant], expiresAt: Int64.max)])
     link.start()
     try await eventually { sockets.all.count == 1 }
@@ -793,4 +795,88 @@ private final class KeptKinds: @unchecked Sendable {
   let untrusting = ServerLink(host: host, identity: connected.mac, isMac: true, sealing: [connected.macSealing], socket: { _, _ in FakeSocket() })
   untrusting.restore(alertKinds: kept.value)
   #expect(untrusting.wantedKinds(of: connected.phone.id) == nil)
+}
+
+@Test func aPhoneGivesItsServerEachActivitysTokenAtEachWelcomeAndSaysWhenOneEnds() async throws {
+  let sockets = Sockets()
+  let link = ServerLink(host: host, identity: DeviceIdentity(), isMac: false, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                        socket: { sockets.make($0, $1) })
+  let topic = "io.github.shifting-labs.shifting.iphone.push-type.liveactivity"
+  let first = ServerFrame.ActivityToken(activityID: UUID(), token: Data([1]), topic: topic, environment: .development)
+  let second = ServerFrame.ActivityToken(activityID: UUID(), token: Data([2]), topic: topic, environment: .development)
+  // One that ended before the phone connected is told at the welcome; one still running gives its token.
+  link.update(activityToken: first)
+  link.update(activityToken: second)
+  link.endActivity(first.activityID)
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  var socket = sockets.all[0]
+  try socket.deliver(.challenge(nonce: nonce))
+  try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
+  try await eventually { socket.sent.contains(.activityToken(second)) && socket.sent.contains(.activityEnded(activityID: first.activityID)) }
+  #expect(!socket.sent.contains(.activityToken(first)))
+  // A changed token goes at once, the same one not again; an end goes at once too.
+  let changed = ServerFrame.ActivityToken(activityID: second.activityID, token: Data([3]), topic: topic, environment: .development)
+  link.update(activityToken: second)
+  link.update(activityToken: changed)
+  link.endActivity(changed.activityID)
+  try await eventually { socket.sent.contains(.activityEnded(activityID: changed.activityID)) }
+  #expect(socket.sent.filter { $0 == .activityToken(second) }.count == 1 && socket.sent.contains(.activityToken(changed)))
+  // At the next welcome nothing ended goes again, and no token for an ended activity.
+  socket.end(code: 1006)
+  try await eventually { sockets.all.count == 2 }
+  socket = sockets.all[1]
+  try socket.deliver(.challenge(nonce: nonce))
+  try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
+  try await eventually { link.currentState == .connected(admin: false) }
+  try await Task.sleep(for: .milliseconds(200))
+  #expect(!socket.sent.contains {
+    if case .activityToken = $0 {
+      true
+    } else if case .activityEnded = $0 {
+      true
+    } else {
+      false
+    }
+  })
+  link.stop()
+}
+
+@Test func aMacKeepsTheActivitiesItsPhonesSignedForItsTasks() async throws {
+  let kept = KeptKinds()
+  let connected = try await Connected(onFollows: { kept.value = $0 })
+  let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+  func tell(_ follow: ActivityFollow, signer: DeviceIdentity) throws {
+    let id = UUID()
+    let sealed = try Sealing.seal(LinkMessage.activityFollow(follow.signed(by: signer)).encoded(), to: connected.macSealing.key.publicKey,
+                                  info: Sealing.envelopeInfo(from: connected.phone.id, to: connected.mac.id, id: id))
+    try connected.socket.deliver(.envelope(.init(id: id, from: connected.phone.id, to: connected.mac.id, expiresAt: Int64.max, wake: .none, sealed: sealed)))
+  }
+  func follow(_ task: String, mac: UUID? = nil, issuedAt: Int64? = nil, expiresAt: Int64? = nil) -> ActivityFollow {
+    ActivityFollow(phoneID: connected.phone.id, macID: mac ?? connected.mac.id, activityID: UUID(), taskID: task, issuedAt: issuedAt ?? now,
+                   expiresAt: expiresAt ?? now + 3_600_000)
+  }
+  let running = follow("task-41")
+  try tell(running, signer: connected.phone)
+  try await eventually { connected.link.currentFollows == [running] }
+  // Another key's, one for another Mac, one past its time or one longer than an activity lasts changes nothing.
+  try tell(follow("forged"), signer: DeviceIdentity())
+  try tell(follow("elsewhere", mac: UUID()), signer: connected.phone)
+  try tell(follow("over", issuedAt: now - 7_200_000, expiresAt: now - 1), signer: connected.phone)
+  try tell(follow("long", expiresAt: now + ActivityFollow.maximumLifetime + 60000), signer: connected.phone)
+  let second = follow("task-42")
+  try tell(second, signer: connected.phone)
+  try await eventually { Set(connected.link.currentFollows.map(\.taskID)) == ["task-41", "task-42"] }
+  connected.link.stop()
+
+  // Kept, they come back after a restart, each checked against its phone's key; not to a Mac that no longer trusts the phone.
+  #expect(kept.value.count == 2)
+  let restarted = ServerLink(host: host, identity: connected.mac, isMac: true, sealing: [connected.macSealing], socket: { _, _ in FakeSocket() })
+  try restarted.trust([ServerLink.Peer(id: connected.phone.id, publicKey: connected.phone.publicIdentity.publicKey, grants: [connected.grant],
+                                       expiresAt: Int64.max)])
+  try restarted.restore(follows: kept.value + [follow("forged").signed(by: DeviceIdentity())])
+  #expect(Set(restarted.currentFollows.map(\.taskID)) == ["task-41", "task-42"])
+  let untrusting = ServerLink(host: host, identity: connected.mac, isMac: true, sealing: [connected.macSealing], socket: { _, _ in FakeSocket() })
+  untrusting.restore(follows: kept.value)
+  #expect(untrusting.currentFollows.isEmpty)
 }

@@ -416,7 +416,7 @@ private struct FollowsTasks: ViewModifier {
       }
       .onChange(of: inputs, initial: true) { _, inputs in
         if !store.isPreview {
-          activities.update(inputs)
+          activities.update(inputs, server: sync.server)
         }
       }
       .onChange(of: TaskActivities.sentTasks(sync.outbox.visibleEntries, now: .now)) { old, new in

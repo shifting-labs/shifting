@@ -51,8 +51,11 @@ public struct TaskActivityState: Codable, Hashable, Sendable {
     public let taskID: String
     public let title: String
     public let macName: String
+    /// What the phone, its server and the Mac call this activity: an ID of the phone's own making, not ActivityKit's.
+    public let activityID: UUID
 
-    public init(macID: UUID, taskID: String, title: String, macName: String) {
+    public init(macID: UUID, taskID: String, title: String, macName: String, activityID: UUID = UUID()) {
+      self.activityID = activityID
       self.macID = macID
       self.taskID = taskID
       self.title = title
@@ -81,5 +84,46 @@ public enum TaskLink {
           let mac = parts.queryItems?.first(where: { $0.name == "mac" })?.value.flatMap(UUID.init(uuidString:)),
           let task = parts.queryItems?.first(where: { $0.name == "task" })?.value, !task.isEmpty else { return nil }
     return (mac, task)
+  }
+}
+
+public extension SignaturePurpose {
+  static let activityFollow = SignaturePurpose("activityFollow")
+}
+
+/// A Live Activity a phone started for one of a Mac's tasks, signed by the phone and sealed to that Mac: the Mac sends the activity's
+/// state through their server until the task ends or this expires. The server sees only the activity ID.
+public struct ActivityFollow: Codable, Equatable, Sendable {
+  /// iOS keeps an activity at most 8 hours, and its last state on the lock screen 4 more.
+  public static let maximumLifetime: Int64 = 12 * 3_600_000
+
+  public let phoneID: UUID
+  public let macID: UUID
+  public let activityID: UUID
+  public let taskID: String
+  public let issuedAt: Int64
+  public let expiresAt: Int64
+
+  public init(phoneID: UUID, macID: UUID, activityID: UUID, taskID: String, issuedAt: Int64, expiresAt: Int64) {
+    self.phoneID = phoneID
+    self.macID = macID
+    self.activityID = activityID
+    self.taskID = taskID
+    self.issuedAt = issuedAt
+    self.expiresAt = expiresAt
+  }
+
+  public func signed(by phone: DeviceIdentity) throws -> SignedPayload {
+    try phone.sign(payload: PairingCodec.encode(self), purpose: .activityFollow)
+  }
+
+  /// Only from this phone's key, for this Mac, before it expires.
+  public static func open(_ signed: SignedPayload, phoneID: UUID, publicKey: Data, macID: UUID, now: Int64) throws -> ActivityFollow {
+    let follow = try PairingCodec.decode(ActivityFollow.self, from: signed.verify(publicKey: publicKey, purpose: .activityFollow))
+    guard follow.phoneID == phoneID, follow.macID == macID, follow.expiresAt > now, follow.expiresAt - follow.issuedAt <= maximumLifetime,
+          !follow.taskID.isEmpty, follow.taskID.utf8.count <= 256,
+          !follow.taskID.unicodeScalars.contains(where: CharacterSet.whitespacesAndNewlines.union(.controlCharacters).contains)
+    else { throw PairingError.invalidData }
+    return follow
   }
 }

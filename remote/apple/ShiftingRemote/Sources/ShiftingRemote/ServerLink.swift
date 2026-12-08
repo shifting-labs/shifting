@@ -79,6 +79,8 @@ public final class ServerLink: @unchecked Sendable {
   private let onCaughtUp: @Sendable (Bool) -> Void
   /// On a Mac: every phone's alert kinds as they were signed, after each change, for keeping across restarts.
   private let onAlertKinds: @Sendable ([SignedPayload]) -> Void
+  /// On a Mac: every Live Activity following its tasks as its phone signed it, after each change, for keeping across restarts.
+  private let onFollows: @Sendable ([SignedPayload]) -> Void
   private let queue = DispatchQueue(label: "io.github.shifting-labs.shifting.remote.server")
   private var join: Join?
   /// The server's key hash in hex: the address's fingerprint at first, the whole hash once the server answered on it.
@@ -111,6 +113,12 @@ public final class ServerLink: @unchecked Sendable {
   private var pushToken: ServerFrame.PushToken?
   /// On a Mac: the alert kinds each phone last said it wants pushed, and as it signed them.
   private var alertKinds: [UUID: (kinds: AlertKinds, signed: SignedPayload)] = [:]
+  /// On a phone: how Apple reaches each of its Live Activities, given to the server at each welcome while the activity lasts.
+  private var activityTokens: [UUID: ServerFrame.ActivityToken] = [:]
+  /// On a phone: activities that ended while it wasn't connected, which the server hears at the next welcome.
+  private var endedActivities: Set<UUID> = []
+  /// On a Mac: the Live Activities its phones started for its tasks, by activity, and as each phone signed it.
+  private var follows: [UUID: (follow: ActivityFollow, signed: SignedPayload)] = [:]
 
   public init(host: String, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil, pin: String? = nil,
               socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
@@ -118,7 +126,8 @@ public final class ServerLink: @unchecked Sendable {
               onMessage: @escaping @Sendable (UUID, LinkMessage) -> Void = { _, _ in }, onReach: @escaping @Sendable (Set<UUID>) -> Void = { _ in },
               onPresence: @escaping @Sendable ([UUID: ServerFrame.Presence]) -> Void = { _ in },
               onCaughtUp: @escaping @Sendable (_ lost: Bool) -> Void = { _ in },
-              onAlertKinds: @escaping @Sendable ([SignedPayload]) -> Void = { _ in })
+              onAlertKinds: @escaping @Sendable ([SignedPayload]) -> Void = { _ in },
+              onFollows: @escaping @Sendable ([SignedPayload]) -> Void = { _ in })
   {
     self.host = host
     self.identity = identity
@@ -134,6 +143,7 @@ public final class ServerLink: @unchecked Sendable {
     self.onPresence = onPresence
     self.onCaughtUp = onCaughtUp
     self.onAlertKinds = onAlertKinds
+    self.onFollows = onFollows
   }
 
   public func start() {
@@ -184,6 +194,24 @@ public final class ServerLink: @unchecked Sendable {
     queue.async { [self] in
       for kinds in signed {
         _ = take(alertKinds: kinds, from: nil)
+      }
+    }
+  }
+
+  /// On a Mac: the Live Activities its trusted phones started for its tasks, while each lasts.
+  public var currentFollows: [ActivityFollow] {
+    queue.sync {
+      let now = Self.milliseconds()
+      return follows.values.map(\.follow).filter { $0.expiresAt > now && peers[$0.phoneID] != nil }
+    }
+  }
+
+  /// On a Mac, after `trust`: the Live Activities phones started before it restarted, as it kept them. Each checks out against its
+  /// phone's key again; one from a phone no longer trusted, or past its time, is dropped.
+  public func restore(follows signed: [SignedPayload]) {
+    queue.async { [self] in
+      for follow in signed {
+        _ = take(follow: follow, from: nil)
       }
     }
   }
@@ -266,6 +294,31 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
+  /// On a phone: how Apple reaches one of its Live Activities, given to the server now if connected, and at each welcome until the
+  /// activity ends.
+  public func update(activityToken token: ServerFrame.ActivityToken) {
+    queue.async { [self] in
+      guard activityTokens[token.activityID] != token else { return }
+      activityTokens[token.activityID] = token
+      endedActivities.remove(token.activityID)
+      if isConnected {
+        write(.activityToken(token))
+      }
+    }
+  }
+
+  /// On a phone: the Live Activity ended, so the server forgets its token, now or at the next welcome.
+  public func endActivity(_ id: UUID) {
+    queue.async { [self] in
+      activityTokens[id] = nil
+      if isConnected {
+        write(.activityEnded(activityID: id))
+      } else {
+        endedActivities.insert(id)
+      }
+    }
+  }
+
   /// Seals one link frame for a peer, which the server keeps until the peer is back if it isn't connected; false when there is no
   /// connection or no sealing key for it yet. `taken` hears whether the server took it.
   public func send(_ message: LinkMessage, to peer: UUID, taken: (@Sendable (Bool) -> Void)? = nil) -> Bool {
@@ -312,6 +365,8 @@ public final class ServerLink: @unchecked Sendable {
     case .interest: (600_000, nil)
     case .watch, .unwatch: (120_000, nil)
     case .alertKinds: (86_400_000, "alertKinds")
+    case let .activityFollow(signed):
+      (ActivityFollow.maximumLifetime, (try? PairingCodec.decode(ActivityFollow.self, from: signed.payload)).map { "activity:\($0.activityID.uuidString.lowercased())" })
     default: (86_400_000, nil)
     }
   }
@@ -417,6 +472,9 @@ public final class ServerLink: @unchecked Sendable {
       sendKey()
       sendMembers()
       pushToken.map { write(.pushToken($0)) }
+      activityTokens.values.forEach { write(.activityToken($0)) }
+      endedActivities.forEach { write(.activityEnded(activityID: $0)) }
+      endedActivities.removeAll()
       startPing()
     case let .key(signed):
       take(note: signed)
@@ -473,6 +531,10 @@ public final class ServerLink: @unchecked Sendable {
       if take(alertKinds: signed, from: peer.id) {
         onAlertKinds(alertKinds.values.map(\.signed))
       }
+    case let .activityFollow(signed):
+      if take(follow: signed, from: peer.id) {
+        onFollows(follows.values.map(\.signed))
+      }
     default: break
     }
   }
@@ -484,6 +546,18 @@ public final class ServerLink: @unchecked Sendable {
           let peer = peers[claimed.phoneID], let kinds = try? AlertKinds.open(signed, phoneID: peer.id, publicKey: peer.publicKey),
           kinds.issuedAt >= alertKinds[peer.id]?.kinds.issuedAt ?? 0 else { return false }
     alertKinds[peer.id] = (kinds, signed)
+    return true
+  }
+
+  /// A phone's Live Activity follows one of this Mac's tasks when it checks out against that trusted phone's key, names this Mac and
+  /// hasn't run out; ones that have are dropped meanwhile. `from`, the phone an envelope came from, when there is one.
+  private func take(follow signed: SignedPayload, from sender: UUID?) -> Bool {
+    let now = Self.milliseconds()
+    guard isMac, let claimed = try? PairingCodec.decode(ActivityFollow.self, from: signed.payload), sender.map({ $0 == claimed.phoneID }) ?? true,
+          let peer = peers[claimed.phoneID],
+          let follow = try? ActivityFollow.open(signed, phoneID: peer.id, publicKey: peer.publicKey, macID: identity.id, now: now) else { return false }
+    follows = follows.filter { $0.value.follow.expiresAt > now }
+    follows[follow.activityID] = (follow, signed)
     return true
   }
 

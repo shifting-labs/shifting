@@ -16,6 +16,8 @@ package io.github.shiftinglabs.shifting.remote.server;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityEnded;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
@@ -36,6 +38,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Taken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
+import io.github.shiftinglabs.shifting.remote.server.repository.ActivityTokenRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.JoinRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MacRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MemberRepository;
@@ -100,6 +103,7 @@ class TestServerSocket
     private static final String SAM = "sam@example.com";
     private static final Path DATA = temporaryFolder();
     private static final PushToken TOKEN = new PushToken(new byte[] {1, 2, 3}, "io.github.shifting-labs.shifting.iphone", PushToken.Environment.DEVELOPMENT);
+    private static final String ACTIVITY_TOPIC = "io.github.shifting-labs.shifting.iphone.push-type.liveactivity";
 
     @LocalServerPort
     private int port;
@@ -121,6 +125,8 @@ class TestServerSocket
     private SealingKeyRepository sealingKeys;
     @Autowired
     private PushTokenRepository pushTokens;
+    @Autowired
+    private ActivityTokenRepository activityTokens;
     @Autowired
     private TestPushes pushes;
     @Autowired
@@ -210,6 +216,7 @@ class TestServerSocket
         members.deleteAllInBatch();
         sealingKeys.deleteAllInBatch();
         pushTokens.deleteAllInBatch();
+        activityTokens.deleteAllInBatch();
     }
 
     @AfterEach
@@ -414,6 +421,59 @@ class TestServerSocket
         assertThat(pushTokens.count()).isZero();
         mac.send(TOKEN);
         assertThat(mac.closeCode()).isEqualTo(4400);
+    }
+
+    @Test
+    void aLiveActivitysTokenLastsUntilItEndsAtMostTwelveHours()
+            throws Exception
+    {
+        long now = System.currentTimeMillis();
+        TestDevice mac = admin();
+        TestDevice phone = new TestDevice();
+        mac.send(mac.member(phone, now));
+        await(() -> devices.admitted(phone.id).isPresent());
+        phone.connect(port).greet(HOST);
+        UUID activity = UUID.randomUUID();
+        phone.send(activityToken(activity, 1));
+        await(() -> devices.activityToken(activity).isPresent());
+        Devices.ActivityPush kept = devices.activityToken(activity).orElseThrow();
+        assertThat(kept.phoneId()).isEqualTo(phone.id);
+        assertThat(kept.token().token()).containsExactly(1);
+        assertThat(kept.token().topic()).isEqualTo(ACTIVITY_TOPIC);
+        assertThat(kept.token().environment()).isEqualTo(PushToken.Environment.DEVELOPMENT);
+
+        // Another phone can neither take nor end it; its own phone ends it, and the token goes at once. A Mac has none to give.
+        UUID stranger = UUID.randomUUID();
+        devices.saveActivityToken(stranger, activityToken(activity, 4));
+        devices.endActivity(stranger, activity);
+        assertThat(devices.activityToken(activity).orElseThrow().token().token()).containsExactly(1);
+        phone.send(new ActivityEnded(activity));
+        await(() -> devices.activityToken(activity).isEmpty());
+        mac.send(activityToken(activity, 1));
+        assertThat(mac.closeCode()).isEqualTo(4400);
+
+        // A newer token replaces the old one but not its time: twelve hours from the first, then it's gone and tidied away.
+        devices.saveActivityToken(phone.id, activityToken(activity, 1));
+        clock.advance(Duration.ofHours(11));
+        devices.saveActivityToken(phone.id, activityToken(activity, 2));
+        assertThat(devices.activityToken(activity).orElseThrow().token().token()).containsExactly(2);
+        clock.advance(Duration.ofHours(1));
+        assertThat(devices.activityToken(activity)).isEmpty();
+        devices.tidy();
+        assertThat(activityTokens.count()).isZero();
+
+        // A phone keeps sixteen at most, and a removed phone's go with it.
+        for (int i = 0; i < 17; i++) {
+            devices.saveActivityToken(phone.id, activityToken(UUID.randomUUID(), i));
+        }
+        assertThat(activityTokens.count()).isEqualTo(16);
+        assertThat(devices.remove(phone.id)).isTrue();
+        assertThat(activityTokens.count()).isZero();
+    }
+
+    private static ActivityToken activityToken(UUID activity, int token)
+    {
+        return new ActivityToken(activity, new byte[] {(byte) token}, ACTIVITY_TOPIC, PushToken.Environment.DEVELOPMENT);
     }
 
     @Test

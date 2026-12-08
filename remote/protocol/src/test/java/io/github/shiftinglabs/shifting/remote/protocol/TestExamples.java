@@ -55,7 +55,7 @@ class TestExamples
         try (Stream<Path> listed = Files.list(EXAMPLES)) {
             files = listed.filter(path -> !path.getFileName().toString().equals("devices.json")).collect(toImmutableList());
         }
-        assertThat(files).hasSize(23);
+        assertThat(files).hasSize(25);
         for (Path file : files) {
             ServerFrame frame = frame(file);
             JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
@@ -114,6 +114,10 @@ class TestExamples
         String pushToken = Files.readString(EXAMPLES.resolve("pushToken.json"));
         assertThatThrownBy(() -> MAPPER.readValue(pushToken.replace("\"development\"", "\"beta\""), ServerFrame.class)).isInstanceOf(IOException.class);
         assertThatThrownBy(() -> MAPPER.readValue(pushToken.replace("io.github", "io github"), ServerFrame.class)).isInstanceOf(IOException.class);
+        String activityToken = Files.readString(EXAMPLES.resolve("activityToken.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(activityToken.replace("6f1c2b9a-3d4e-4f5a-8b6c-7d8e9f0a1b2c", "activity"), ServerFrame.class))
+                .isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(activityToken.replace("\"token\"", "\"pushToken\""), ServerFrame.class)).isInstanceOf(IOException.class);
         String setup = Files.readString(EXAMPLES.resolve("setup.json"));
         assertThatThrownBy(() -> MAPPER.readValue(setup.replace("ABCD-EFGH-JKLM-NPQR", "ABCD-EFGH-JKLM-NPQ1"), ServerFrame.class))
                 .isInstanceOf(IOException.class);

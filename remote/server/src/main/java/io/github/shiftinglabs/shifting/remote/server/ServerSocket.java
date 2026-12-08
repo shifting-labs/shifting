@@ -19,6 +19,8 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Maps;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityEnded;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
@@ -443,6 +445,8 @@ public class ServerSocket
             case Asleep ignored when sender.role() == Role.MAC -> asleep(connection, sender);
             case Key key -> key(sender, key);
             case PushToken token when sender.role() == Role.PHONE -> devices.savePushToken(sender.id(), token);
+            case ActivityToken token when sender.role() == Role.PHONE -> devices.saveActivityToken(sender.id(), token);
+            case ActivityEnded ended when sender.role() == Role.PHONE -> devices.endActivity(sender.id(), ended.activityId());
             case Envelope envelope -> envelope(connection, sender, envelope);
             case Received received -> received(sender, received);
             default -> throw new Refused(CloseCode.BAD_FRAME);

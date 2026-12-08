@@ -506,9 +506,11 @@ actor CompanionTransport {
                                  onServerLost()
                                }
                              },
-                             onAlertKinds: { AlertKindsStore.save($0) })
+                             onAlertKinds: { SignedStore.save($0, as: SignedStore.alertKinds) },
+                             onFollows: { SignedStore.save($0, as: SignedStore.follows) })
     started.trust(serverPeers)
-    started.restore(alertKinds: AlertKindsStore.load())
+    started.restore(alertKinds: SignedStore.load(SignedStore.alertKinds))
+    started.restore(follows: SignedStore.load(SignedStore.follows))
     started.start()
     server = started
     serverSealingCreatedAt = keys.first?.createdAt

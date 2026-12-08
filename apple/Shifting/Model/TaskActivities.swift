@@ -69,6 +69,9 @@ final class TaskActivities {
   }
 
   @ObservationIgnored private var inputs = Inputs()
+  @ObservationIgnored private weak var server: CompanionServer?
+  /// Activities whose token, task and end the server already follows, by ActivityKit's ID.
+  @ObservationIgnored private var watched: Set<String> = []
   @ObservationIgnored private var wanted: [Key: Date] = [:]
 
   static func phase(_ status: TaskStatus) -> TaskActivityState.Phase {
@@ -151,8 +154,10 @@ final class TaskActivities {
     want(key, until: .now.addingTimeInterval(Self.sentWait))
   }
 
-  func update(_ inputs: Inputs) {
+  /// `server` hears each activity's push token, which task it follows and when it ends.
+  func update(_ inputs: Inputs, server: CompanionServer) {
     self.inputs = inputs
+    self.server = server
     apply()
   }
 
@@ -170,11 +175,41 @@ final class TaskActivities {
     wanted = plan.wanted
     for start in plan.start {
       let attributes = TaskActivityAttributes(macID: start.key.macID, taskID: start.key.taskID, title: start.title, macName: start.macName)
-      _ = try? Activity.request(attributes: attributes, content: ActivityContent(state: start.state, staleDate: nil))
+      // Without a push token, in a build that can't have one, the app still keeps it current while it's open.
+      let content = ActivityContent(state: start.state, staleDate: nil)
+      _ = (try? Activity.request(attributes: attributes, content: content, pushType: .token)) ?? (try? Activity.request(attributes: attributes, content: content))
     }
     if !plan.update.isEmpty || !plan.end.isEmpty {
       Task.detached { await Self.carryOut(update: plan.update, end: plan.end) }
     }
+    Self.live().forEach(watch)
+  }
+
+  /// The activity's Mac hears which task it follows, and its server how Apple reaches it, for as long as it lasts: also one found
+  /// running when the app opens again.
+  private func watch(_ activity: Activity<TaskActivityAttributes>) {
+    guard let server, watched.insert(activity.id).inserted else { return }
+    let attributes = activity.attributes, id = activity.id, activityID = attributes.activityID
+    server.follow(activity: activityID, task: attributes.taskID, on: attributes.macID,
+                  until: .now.addingTimeInterval(TimeInterval(ActivityFollow.maximumLifetime / 1000)))
+    Task.detached { [weak self] in
+      guard let activity = Self.activity(id) else { return }
+      for await token in activity.pushTokenUpdates {
+        await self?.server?.activityToken(token, for: activityID)
+      }
+    }
+    Task.detached { [weak self] in
+      guard let activity = Self.activity(id) else { return }
+      for await state in activity.activityStateUpdates where state == .ended || state == .dismissed {
+        await self?.server?.activityEnded(activityID)
+        return
+      }
+    }
+  }
+
+  /// An activity can't be handed to another task, so each finds its own again by ID.
+  private nonisolated static func activity(_ id: String) -> Activity<TaskActivityAttributes>? {
+    Activity<TaskActivityAttributes>.activities.first { $0.id == id }
   }
 
   private nonisolated static func live() -> [Activity<TaskActivityAttributes>] {

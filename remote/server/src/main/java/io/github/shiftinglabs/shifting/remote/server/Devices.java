@@ -15,17 +15,20 @@ package io.github.shiftinglabs.shifting.remote.server;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerMember;
 import io.github.shiftinglabs.shifting.remote.protocol.SignedPayload;
+import io.github.shiftinglabs.shifting.remote.server.entity.ActivityTokenEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.JoinRequestEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.MacEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.MemberEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.PushTokenEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.SealingKeyEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.SetupCodeEntity;
+import io.github.shiftinglabs.shifting.remote.server.repository.ActivityTokenRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.JoinRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MacRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MemberRepository;
@@ -71,6 +74,10 @@ public class Devices
     static final int ASKS_PER_ADDRESS_HOUR = 5;
     /** A phone's push token lasts this long after it last sent it, so a phone that's gone stops getting pushes. */
     static final long PUSH_TOKEN_KEPT = 7 * 24 * 3_600_000L;
+    /** A Live Activity's token lasts at most this long from its first, as long as iOS keeps an activity. */
+    static final long ACTIVITY_TOKEN_KEPT = 12 * 3_600_000L;
+    /** A phone's activities with a token kept at once; iOS runs far fewer. */
+    static final int MOST_ACTIVITIES = 16;
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     private final MacRepository macs;
@@ -79,12 +86,13 @@ public class Devices
     private final MemberRepository members;
     private final SealingKeyRepository sealingKeys;
     private final PushTokenRepository pushTokens;
+    private final ActivityTokenRepository activityTokens;
     private final RemoteServerProperties properties;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
     public Devices(MacRepository macs, SetupCodeRepository setupCodes, JoinRequestRepository joins, MemberRepository members, SealingKeyRepository sealingKeys,
-            PushTokenRepository pushTokens, RemoteServerProperties properties, Clock clock)
+            PushTokenRepository pushTokens, ActivityTokenRepository activityTokens, RemoteServerProperties properties, Clock clock)
     {
         this.macs = requireNonNull(macs, "macs is null");
         this.setupCodes = requireNonNull(setupCodes, "setupCodes is null");
@@ -92,6 +100,7 @@ public class Devices
         this.members = requireNonNull(members, "members is null");
         this.sealingKeys = requireNonNull(sealingKeys, "sealingKeys is null");
         this.pushTokens = requireNonNull(pushTokens, "pushTokens is null");
+        this.activityTokens = requireNonNull(activityTokens, "activityTokens is null");
         this.properties = requireNonNull(properties, "properties is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -247,12 +256,13 @@ public class Devices
                         .collect(toImmutableList()));
     }
 
-    /** Forgets requests a week past their expiry, and push tokens no phone renewed. */
+    /** Forgets requests a week past their expiry, push tokens no phone renewed, and activities past their time. */
     @Transactional
     public void tidy()
     {
         joins.deleteExpiredBefore(clock.millis() - ANSWERS_KEPT);
         pushTokens.deleteExpired(clock.millis());
+        activityTokens.deleteExpired(clock.millis());
     }
 
     /** An approved or admin's Mac first, else a phone with a current note from any Mac. */
@@ -323,6 +333,50 @@ public class Devices
         return pushTokens.findById(phoneId.toString()).filter(token -> token.getExpiresAt() > now).map(PushTokenEntity::pushToken);
     }
 
+    /**
+     * One Live Activity's newest token, kept {@link #ACTIVITY_TOKEN_KEPT} from its first. Another phone's activity ID changes nothing,
+     * and a phone past {@link #MOST_ACTIVITIES} gets no more.
+     */
+    @Transactional
+    public void saveActivityToken(UUID phoneId, ActivityToken token)
+    {
+        long now = clock.millis();
+        Optional<ActivityTokenEntity> kept = activityTokens.findById(token.activityId().toString()).filter(activity -> activity.getExpiresAt() > now);
+        if (kept.isPresent() ? !kept.get().getPhoneId().equals(phoneId.toString())
+                : activityTokens.countByPhoneIdAndExpiresAtGreaterThan(phoneId.toString(), now) >= MOST_ACTIVITIES) {
+            return;
+        }
+        activityTokens.save(new ActivityTokenEntity(phoneId, token, kept.map(ActivityTokenEntity::getExpiresAt).orElse(now + ACTIVITY_TOKEN_KEPT)));
+    }
+
+    /** The phone's Live Activity ended, so its token goes. */
+    @Transactional
+    public void endActivity(UUID phoneId, UUID activityId)
+    {
+        activityTokens.findById(activityId.toString())
+                .filter(activity -> activity.getPhoneId().equals(phoneId.toString()))
+                .ifPresent(activityTokens::delete);
+    }
+
+    /** The phone a Live Activity is on and how Apple reaches it, until it ends or its time runs out. */
+    @Transactional(readOnly = true)
+    public Optional<ActivityPush> activityToken(UUID activityId)
+    {
+        long now = clock.millis();
+        return activityTokens.findById(activityId.toString())
+                .filter(activity -> activity.getExpiresAt() > now)
+                .map(activity -> new ActivityPush(UUID.fromString(activity.getPhoneId()), activity.pushToken()));
+    }
+
+    public record ActivityPush(UUID phoneId, PushToken token)
+    {
+        public ActivityPush
+        {
+            requireNonNull(phoneId, "phoneId is null");
+            requireNonNull(token, "token is null");
+        }
+    }
+
     /** The current sealing-key notes of these devices, as they were signed. */
     @Transactional(readOnly = true)
     public List<SignedPayload> sealingKeys(Set<UUID> of)
@@ -382,6 +436,7 @@ public class Devices
             sealingKeys.deleteById(deviceId.toString());
         }
         pushTokens.deleteById(deviceId.toString());
+        activityTokens.deleteByPhone(deviceId.toString());
         return mac || notes > 0 || sealing;
     }
 

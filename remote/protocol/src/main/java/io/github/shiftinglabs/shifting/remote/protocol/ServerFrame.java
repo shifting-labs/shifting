@@ -59,7 +59,9 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ServerFrame.Presence.class, name = "presence"),
         @JsonSubTypes.Type(value = ServerFrame.PushToken.class, name = "pushToken"),
         @JsonSubTypes.Type(value = ServerFrame.Pushed.class, name = "pushed"),
-        @JsonSubTypes.Type(value = ServerFrame.PushFailed.class, name = "pushFailed")})
+        @JsonSubTypes.Type(value = ServerFrame.PushFailed.class, name = "pushFailed"),
+        @JsonSubTypes.Type(value = ServerFrame.ActivityToken.class, name = "activityToken"),
+        @JsonSubTypes.Type(value = ServerFrame.ActivityEnded.class, name = "activityEnded")})
 public sealed interface ServerFrame
 {
     int PROTOCOL = 1;
@@ -365,6 +367,32 @@ public sealed interface ServerFrame
         {
             @JsonProperty("development") DEVELOPMENT,
             @JsonProperty("production") PRODUCTION
+        }
+    }
+
+    /**
+     * Phone to server, when iOS gives a Live Activity a push token and whenever it changes: how Apple reaches that one activity, which
+     * the phone names with an ID of its own making. Kept until the activity ends, at most 12 hours, as long as iOS keeps one.
+     */
+    record ActivityToken(@JsonProperty("activityID") UUID activityId, byte[] token, String topic, PushToken.Environment environment)
+            implements ServerFrame
+    {
+        public ActivityToken
+        {
+            requireNonNull(activityId, "activityId is null");
+            checkArgument(token != null && token.length > 0 && token.length <= MAX_PUSH_TOKEN_BYTES, "Invalid activity token");
+            checkArgument(topic != null && PUSH_TOPIC.matcher(topic).matches(), "Invalid push topic");
+            requireNonNull(environment, "environment is null");
+        }
+    }
+
+    /** Phone to server: the Live Activity ended, so its token goes. */
+    record ActivityEnded(@JsonProperty("activityID") UUID activityId)
+            implements ServerFrame
+    {
+        public ActivityEnded
+        {
+            requireNonNull(activityId, "activityId is null");
         }
     }
 
