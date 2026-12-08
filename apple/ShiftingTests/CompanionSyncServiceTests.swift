@@ -2175,10 +2175,26 @@ struct CompanionSyncServiceTests {
     let writes = await fixture.cloud.writeCount
     await service.loadAlertReads([(mac, "result-\(decision)"), (UUID(), decision)], store: store, until: .now + .seconds(5))
     #expect(await fixture.cloud.writeCount == writes)
-    let start = ContinuousClock.now
-    await service.loadAlertReads([(mac, decision)], store: store, until: start + .milliseconds(300), every: .milliseconds(50))
-    // It ends at its 300 ms deadline; a hosted runner can add seconds on its own.
-    #expect(ContinuousClock.now - start < .seconds(10))
+    // The clock moves only at each wait, so the last ask is 250 ms in: one more would land past the deadline. Past a second it
+    // ignored the deadline and is stopped.
+    let clock = StillClock()
+    let start = clock.now
+    let reads = Task {
+      await service.loadAlertReads([(mac, decision)], store: store, until: start.advanced(by: .milliseconds(300)), every: .milliseconds(50),
+                                   clock: clock)
+    }
+    let ticks = Task {
+      while clock.now < start.advanced(by: .seconds(1)) {
+        while clock.waits == 0 {
+          try await Task.sleep(for: .milliseconds(5))
+        }
+        clock.advance(by: .milliseconds(50))
+      }
+      reads.cancel()
+    }
+    await reads.value
+    ticks.cancel()
+    #expect(clock.now == start.advanced(by: .milliseconds(250)))
     let state = service.reads.state(query, macID: mac)
     #expect(state.isWaiting && state.data == nil)
     #expect(await fixture.cloud.writtenKinds.suffix(1) == [.readInterest])

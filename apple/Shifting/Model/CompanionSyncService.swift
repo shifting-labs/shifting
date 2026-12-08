@@ -839,8 +839,8 @@ final class CompanionSyncService {
 
   /// The task reads behind alerts that arrived, asked for as reads someone waits on and checked every `every` until the Mac
   /// answers or `deadline` passes, so a tap shows the whole card at once. Run after the refresh that read the alerts' Macs.
-  func loadAlertReads(_ alerts: [(macID: UUID, alertID: String)], store: AppStore, until deadline: ContinuousClock.Instant,
-                      every: Duration = .seconds(2)) async
+  func loadAlertReads<C: _Concurrency.Clock<Duration>>(_ alerts: [(macID: UUID, alertID: String)], store: AppStore, until deadline: C.Instant,
+                                                       every: Duration = .seconds(2), clock: C = ContinuousClock()) async
   {
     let known = alerts.compactMap { alert in
       snapshots[alert.macID].flatMap { PhoneAlerts.task(alertID: alert.alertID, in: $0.snapshot) }.map { (alert.macID, $0) }
@@ -850,13 +850,13 @@ final class CompanionSyncService {
       await load(.assistantHome, macID: macID, store: store)
     }
     await loadAnswers(known.map { ReadAddress(macID: $0.0, query: .task(workspaceID: $0.1.workspaceID, taskID: $0.1.taskID)) }, store: store,
-                      until: deadline, every: every)
+                      until: deadline, every: every, clock: clock)
   }
 
   /// Asks for these reads and checks every `every` until each Mac answers or `deadline` passes. `forceRefresh` asks anew even
   /// for a read answered moments ago.
-  func loadAnswers(_ addresses: [ReadAddress], store: AppStore, forceRefresh: Bool = false, until deadline: ContinuousClock.Instant,
-                   every: Duration = .seconds(2)) async
+  func loadAnswers<C: _Concurrency.Clock<Duration>>(_ addresses: [ReadAddress], store: AppStore, forceRefresh: Bool = false, until deadline: C.Instant,
+                                                    every: Duration = .seconds(2), clock: C = ContinuousClock()) async
   {
     var waiting = addresses
     var force = forceRefresh
@@ -866,8 +866,8 @@ final class CompanionSyncService {
       }
       force = false
       waiting = waiting.filter { reads.state($0.query, macID: $0.macID).isWaiting }
-      guard !waiting.isEmpty, ContinuousClock.now + every < deadline else { return }
-      try? await Task.sleep(for: every)
+      guard !waiting.isEmpty, clock.now.advanced(by: every) < deadline else { return }
+      try? await clock.sleep(for: every)
     }
   }
 
