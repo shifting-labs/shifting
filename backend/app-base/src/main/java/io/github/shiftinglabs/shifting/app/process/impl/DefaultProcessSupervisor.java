@@ -20,6 +20,7 @@ import com.google.common.io.Resources;
 import com.google.common.primitives.Longs;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.process.Executables;
+import io.github.shiftinglabs.shifting.app.process.HostTools;
 import io.github.shiftinglabs.shifting.app.process.LaunchIntentRecorder;
 import io.github.shiftinglabs.shifting.app.process.LaunchPhase;
 import io.github.shiftinglabs.shifting.app.process.ManagedProcess;
@@ -77,7 +78,7 @@ public final class DefaultProcessSupervisor
     private static final Duration IDENTITY_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration LAUNCHER_EXIT_TIMEOUT = Duration.ofSeconds(5);
     static final Duration TREE_VERIFICATION_TIMEOUT = Duration.ofSeconds(2);
-    private static final Optional<String> BOOT_SESSION_ID = readBootSessionId();
+    private static final Optional<String> BOOT_SESSION_ID = HostTools.CURRENT.bootSessionId();
 
     private final LaunchMarkerStore store;
     private final LaunchIntentRecorder intents;
@@ -267,12 +268,6 @@ public final class DefaultProcessSupervisor
             detail += ". Recovery is recorded for this boot. Restart your Mac, then reopen Shifting to finish recovery. Your task and worktree are kept";
         }
         return result(marker, OwnedProcessRecovery.Outcome.UNVERIFIABLE, detail);
-    }
-
-    private static Optional<String> readBootSessionId()
-    {
-        return ShortCommand.run(ImmutableList.of("/usr/sbin/sysctl", "-n", "kern.bootsessionuuid"), Duration.ofSeconds(2))
-                .map(String::strip).flatMap(DefaultProcessSupervisor::validBootSessionId);
     }
 
     private static Optional<String> validBootSessionId(String value)

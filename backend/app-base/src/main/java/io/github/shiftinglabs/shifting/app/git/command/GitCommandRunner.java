@@ -19,6 +19,7 @@ import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.git.command.SequenceState.ConflictedPath;
 import io.github.shiftinglabs.shifting.app.git.command.SequenceState.ConflictedPath.IndexStage;
 import io.github.shiftinglabs.shifting.app.process.Executables;
+import io.github.shiftinglabs.shifting.app.process.HostTools;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayOutputStream;
@@ -62,7 +63,6 @@ public class GitCommandRunner
     private static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(2);
     // Local object reads never fetch from a promisor remote or follow replacement objects.
     private static final Map<String, String> LOCAL_ONLY = ImmutableMap.of("GIT_NO_LAZY_FETCH", "1", "GIT_NO_REPLACE_OBJECTS", "1");
-    private static final String TASKPOLICY = "/usr/sbin/taskpolicy";
     // macOS's /usr/bin/git looks up the developer tools on every call, which costs more than most Git commands themselves.
     private static final Supplier<String> DEFAULT_EXECUTABLE = Suppliers.memoize(() -> defaultExecutable(System.getenv().getOrDefault("PATH", "")));
     // Bash job control gives the command its own group, including helpers reparented after Git exits.
@@ -197,7 +197,7 @@ public class GitCommandRunner
         requireNonNull(arguments, "arguments is null");
         ImmutableList.Builder<String> command = ImmutableList.builderWithExpectedSize(arguments.size() + 6);
         if (lowPriority) {
-            command.add(TASKPOLICY, "-c", "utility");
+            command.addAll(HostTools.CURRENT.lowPriority());
         }
         command.add(executable, "-C", worktree.toString())
                 .addAll(arguments);
@@ -226,7 +226,7 @@ public class GitCommandRunner
         return run(worktree, timeout, maximumOutputBytes, LOCAL_ONLY, arguments, true, 0, false);
     }
 
-    /** A local read at macOS utility priority, below work the user waits on, such as measuring disk use. */
+    /** A local read at low priority, below work the user waits on, such as measuring disk use. */
     public Result runLocalAtLowPriority(Path worktree, Duration timeout, int maximumOutputBytes, List<String> arguments)
     {
         return run(worktree, timeout, maximumOutputBytes, LOCAL_ONLY, arguments, true, 0, true);

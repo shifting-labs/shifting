@@ -37,6 +37,7 @@
         <module>app</module>
         <module>../remote/protocol</module>
         <module>../remote/server</module>
+        <module>../remote/worker</module>
     </modules>
 
     <properties>

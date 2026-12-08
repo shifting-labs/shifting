@@ -55,7 +55,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Measures what each task and Shifting's own folders hold on disk, for the Resources page. A pass runs only while the
- * page asks, one folder at a time on one low-priority thread with {@code du} and Git at utility priority, and its
+ * page asks, one folder at a time on one low-priority thread with {@code du} and Git at low priority, and its
  * result is kept for half an hour, so measuring never competes with tasks for the disk.
  */
 @Service

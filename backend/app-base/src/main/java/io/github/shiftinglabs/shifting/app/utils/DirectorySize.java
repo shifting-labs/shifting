@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.utils;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.process.HostTools;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,8 +31,8 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
 /**
- * The disk space folders and files take, as {@code du} counts it. It runs at macOS utility priority, below the work
- * the user waits on, so measuring never holds that up. Background priority would stall it for minutes on a busy Mac.
+ * The disk space folders and files take, as {@code du} counts it. It runs at low priority, below the work the user
+ * waits on, so measuring never holds that up.
  */
 public final class DirectorySize
 {
@@ -52,7 +53,7 @@ public final class DirectorySize
         try {
             // du prints a line per path, so the output goes to a file rather than a pipe that could fill and stall it.
             output = Files.createTempFile("shifting-du", ".txt");
-            process = new ProcessBuilder(ImmutableList.<String>builder().add("/usr/sbin/taskpolicy", "-c", "utility", "/usr/bin/du", "-skc").addAll(existing).build())
+            process = new ProcessBuilder(ImmutableList.<String>builder().addAll(HostTools.CURRENT.lowPriority()).add("/usr/bin/du", "-skc").addAll(existing).build())
                     .redirectInput(ProcessBuilder.Redirect.from(Path.of("/dev/null").toFile()))
                     .redirectOutput(output.toFile())
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
