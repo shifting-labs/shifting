@@ -695,7 +695,7 @@ export type InAppBrowserTab = InAppNavState & {
   /** The site has several Touch ID passkeys in this space; the user picks one. `space` is named when there are several. */
   passkeyPick?: { site: string; space: string | null; accounts: { id: string; name: string; detail: string }[] } | null;
   /** The site asks for a name and password in a box (HTTP authentication), with the saved sign-ins for it. */
-  loginPrompt?: { host: string; realm: string; proxy: boolean; saved: { id: string; name: string }[] } | null;
+  loginPrompt?: { host: string; realm: string; proxy: boolean; secure: boolean; saved: { id: string; name: string }[] } | null;
   /** The page stopped at an untrusted certificate. */
   certError?: { host: string; error: string; issuer: string; validUntil: string; fingerprint: string } | null;
   /** The page loaded past a certificate warning the user accepted. */

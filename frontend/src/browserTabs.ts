@@ -171,6 +171,13 @@ export function limitBrowserPermissions(session: Session): void {
   });
 }
 
+/** The title-bar name for a window showing this origin; an opaque or odd origin names no site. */
+export function siteTitle(origin: string): string {
+  const url = URL.parse(origin);
+  if (url === null || (url.protocol !== 'https:' && url.protocol !== 'http:')) return 'Unknown site';
+  return url.protocol === 'https:' ? url.host : `Not secure · ${url.host}`;
+}
+
 function webContentsOf(frame: Electron.WebFrameMain): WebContents | undefined {
   return webContents.fromFrame(frame);
 }
@@ -314,22 +321,27 @@ export class BrowserTabs {
   }
 
   /** A site's name-and-password box (HTTP authentication), answered in Shifting's dialog. */
-  private askLogin(tab: Tab, info: Electron.AuthInfo, callback: (username?: string, password?: string) => void): void {
+  private askLogin(tab: Tab, url: string, info: Electron.AuthInfo, callback: (username?: string, password?: string) => void): void {
     this.loginAnswers.get(tab.state.id)?.({});
-    const origin = `https://${info.host}${info.port && info.port !== 443 ? `:${info.port}` : ''}`;
-    tab.state.loginPrompt = { host: info.host, realm: info.realm, proxy: info.isProxy, saved: info.isProxy ? [] : this.passwords.forOrigin(origin).map(login => ({ id: login.id, name: login.username })) };
+    // The address that asked, not the page. Passwords keeps https sign-ins only, so an http box neither offers nor saves one.
+    const origin = info.isProxy ? null : originOf(url);
+    const secure = origin?.startsWith('https:') === true;
+    tab.state.loginPrompt = {
+      host: info.host, realm: info.realm, proxy: info.isProxy, secure,
+      saved: secure && origin !== null ? this.passwords.forOrigin(origin).map(login => ({ id: login.id, name: login.username })) : [],
+    };
     this.loginAnswers.set(tab.state.id, async answer => {
       this.loginAnswers.delete(tab.state.id);
       tab.state.loginPrompt = null;
       this.emit();
       if (answer.loginId !== undefined) {
-        const login = this.passwords.forOrigin(origin).find(saved => saved.id === answer.loginId);
+        const login = secure && origin !== null ? this.passwords.forOrigin(origin).find(saved => saved.id === answer.loginId) : undefined;
         if (!login) return callback();
         await this.touchId(`sign in to ${info.host}`, false).then(() => callback(login.username, this.passwords.password(login.id)), () => callback());
         return;
       }
       if (answer.username === undefined || answer.password === undefined) return callback();
-      if (answer.save && !info.isProxy) {
+      if (answer.save && secure && origin !== null) {
         try { this.passwords.save(origin, answer.username, answer.password); }
         catch (error) { console.warn('Unable to save the sign-in', error); }
       }
@@ -1274,10 +1286,10 @@ export class BrowserTabs {
       callback(false);
     });
     // Without preventDefault Electron cancels the sign-in itself.
-    contents.on('login', (event, _details, info, callback) => {
+    contents.on('login', (event, details, info, callback) => {
       if (!current()) return;
       event.preventDefault();
-      this.askLogin(tab, info, callback);
+      this.askLogin(tab, details.url, info, callback);
     });
     contents.on('will-prevent-unload', event => {
       if (!current()) return;
@@ -1360,6 +1372,11 @@ export class BrowserTabs {
 
   /** A sign-in window's own links: a new window again, or a page in the rail in its opener's space. */
   private watchPopup(popup: BrowserWindow, tab: Tab): void {
+    // A sign-in window has no address bar, so its title bar names the site; the page's own title could name any site.
+    const showSite = () => { if (!popup.isDestroyed()) popup.setTitle(siteTitle(popup.webContents.mainFrame.origin)); };
+    popup.on('page-title-updated', event => { event.preventDefault(); showSite(); });
+    popup.webContents.on('did-navigate', showSite);
+    showSite();
     popup.webContents.setWindowOpenHandler(({ url, disposition }) => {
       try { url = normalizeWebAddress(url); }
       catch { return { action: 'deny' }; }

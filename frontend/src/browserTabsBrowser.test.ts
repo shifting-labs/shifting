@@ -176,6 +176,8 @@ it('protects real page drafts, searches native page content and creates empty pa
           assert.equal(popup.getParentWindow(), window);
           assert.equal(await popup.webContents.executeJavaScript('window.opener !== null'), true);
           assert.equal(tabs.getState().tabs.find(tab => tab.id === opener).url, 'https://fixture.test/opener');
+          // It has no address bar, so its title bar names the site rather than the page's own title.
+          await until(() => popup.getTitle() === 'fixture.test', 'the sign-in window named by its site');
           await popup.webContents.executeJavaScript('window.close()');
           await until(() => popup.isDestroyed(), 'the sign-in window closing itself');
           tabs.close(opener);

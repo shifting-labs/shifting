@@ -493,7 +493,7 @@ async function pageDialogs() {
     await until(() => browser.actions.includes('passkey docs k2'), 'Picking a passkey answers the site');
     button('Use another way').click();
     await until(() => browser.actions.includes('passkey docs null'), 'Another way answers with no passkey');
-    browser.render({ ...page, url: 'https://ci.example.com/job', passkeyPick: null, loginPrompt: { host: 'ci.example.com', realm: 'Jenkins', proxy: false, saved: [{ id: 'l1', name: 'ci-viewer' }] } });
+    browser.render({ ...page, url: 'https://ci.example.com/job', passkeyPick: null, loginPrompt: { host: 'ci.example.com', realm: 'Jenkins', proxy: false, secure: true, saved: [{ id: 'l1', name: 'ci-viewer' }] } });
     await until(() => document.querySelector('[aria-label="Sign in to ci.example.com"]') !== null, 'A site\'s sign-in box shows as a dialog');
     assert(document.body.textContent?.includes('It says: “Jenkins”.') === true, 'The dialog quotes what the site says');
     element<HTMLButtonElement>('.page-dialog__account').click();
@@ -504,6 +504,9 @@ async function pageDialogs() {
     await settle();
     button('Sign in').click();
     await until(() => browser.actions.includes('login docs {"username":"admin","password":"secret","save":true}'), 'Signing in sends the name, password and Save');
+    browser.render({ ...page, url: 'https://ci.example.com/job', loginPrompt: { host: 'ci.example.com', realm: '', proxy: false, secure: false, saved: [] } });
+    await until(() => document.querySelector('.page-dialog__note.is-bad')?.textContent === 'Not secure: sent without encryption', 'A plain-http sign-in box warns, even on an https page');
+    assert(!document.body.textContent?.includes('Save to Passwords'), 'A plain-http sign-in is not offered for saving');
     browser.render({ ...page, url: 'https://repo.internal.example.com/', loginPrompt: null, error: 'Unable to load this page: ERR_CERT_DATE_INVALID',
       certError: { host: 'repo.internal.example.com', error: 'net::ERR_CERT_DATE_INVALID', issuer: 'Example Internal CA', validUntil: '2026-11-30T00:00:00Z', fingerprint: 'x' } });
     await until(() => document.querySelector('.cert-warning') !== null, 'A bad certificate shows the warning page');

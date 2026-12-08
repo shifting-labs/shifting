@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import type { EventEmitter } from 'node:events';
-import { BrowserTabs, browserBounds, pageKey, pullRequestLink, registerBrowserTabIpc, turnOnPasskeys } from './browserTabs';
+import { BrowserTabs, browserBounds, pageKey, pullRequestLink, registerBrowserTabIpc, siteTitle, turnOnPasskeys } from './browserTabs';
 
 const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
@@ -1286,7 +1286,7 @@ it('asks for an internal site\'s name and password in Shifting\'s dialog, saving
     return callback;
   };
   const typed = login();
-  expect(tabs.getState().tabs[0].loginPrompt).toEqual({ host: 'ci.example.com', realm: 'Jenkins', proxy: false, saved: [] });
+  expect(tabs.getState().tabs[0].loginPrompt).toEqual({ host: 'ci.example.com', realm: 'Jenkins', proxy: false, secure: true, saved: [] });
   tabs.answerLogin(id, { username: 'ci-viewer', password: 'nightly', save: true });
   expect(typed).toHaveBeenCalledWith('ci-viewer', 'nightly');
   const saved = login();
@@ -1298,6 +1298,20 @@ it('asks for an internal site\'s name and password in Shifting\'s dialog, saving
   const cancelled = login();
   tabs.answerLogin(id, null);
   expect(cancelled).toHaveBeenCalledWith();
+  // The same host over plain http is another site: it sees no https sign-in, and what is typed there is not kept.
+  const plain = vi.fn();
+  contents.emit('login', { preventDefault: vi.fn() }, { url: 'http://ci.example.com/job' }, { ...info, port: 80 }, plain);
+  expect(tabs.getState().tabs[0].loginPrompt).toMatchObject({ secure: false, saved: [] });
+  tabs.answerLogin(id, { username: 'ci-admin', password: 'plain', save: true });
+  expect(plain).toHaveBeenCalledWith('ci-admin', 'plain');
+  login();
+  expect(tabs.getState().tabs[0].loginPrompt?.saved.map(saved => saved.name)).toEqual(['ci-viewer']);
+});
+
+it('names a sign-in window by its site, never by what the page calls itself', () => {
+  expect(siteTitle('https://accounts.example.com')).toBe('accounts.example.com');
+  expect(siteTitle('http://ci.example.com:8080')).toBe('Not secure · ci.example.com:8080');
+  expect(siteTitle('null')).toBe('Unknown site');
 });
 
 it('stops at an untrusted certificate, and trusts that one certificate for the site once the user continues', () => {
