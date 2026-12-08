@@ -16,7 +16,10 @@ import { Cloud, Server, Smartphone, TriangleAlert, Wifi } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CompanionView } from '../companion/contracts';
 import { errorMessage } from '../errorMessage';
+import { useLidClosed } from './LidClosedCard';
+import { lidClosedStopsPhones, type LidClosedStatus } from './lidClosedModel';
 import { SettingsCard, SettingsRow, Toggle } from './primitives';
+import { settingsRoute } from './routes';
 
 /** "just now", "3 min ago", "2 h ago", or the day after a day. */
 export function reachedAgo(at: number, now: number): string {
@@ -55,9 +58,11 @@ function PhoneName({ phone, busy, rename }: { phone: CompanionView['phones'][num
 
 type CompanionAction = 'enable' | 'disable' | 'rename' | 'check' | 'invite' | 'approve' | 'revoke';
 
-export function RemoteAccessContents({ value, busy, name, setName, copied, now, act, renamePhone, copy, openLocalNetwork }: {
+export function RemoteAccessContents({ value, busy, name, setName, copied, now, act, renamePhone, copy, openLocalNetwork, lidClosed = null }: {
   value: CompanionView; busy: boolean; name: string; setName(name: string): void; copied: boolean; now: number;
   act(action: CompanionAction, id?: string): void; renamePhone(grantID: string, name: string): void; copy(): void; openLocalNetwork(): void;
+  /** The Lid closed setting, read with the page; its row shows only while it keeps phones from reaching this Mac. */
+  lidClosed?: LidClosedStatus | null;
 }) {
   const invitation = value.invitation !== null && value.invitation.expiresAt > now ? value.invitation : null;
   const phone = value.pendingPhone !== null && value.pendingPhone.expiresAt > now ? value.pendingPhone : null;
@@ -92,6 +97,10 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
         ? <span className="setw-link-note is-warn"><TriangleAlert size={13} aria-hidden />Local Network is off for Shifting, so iPhones reach this Mac only through iCloud</span>
         : 'iPhones on the same Wi-Fi connect directly; elsewhere they use iCloud'}>
         {value.localNetworkDenied && <Button variant="outline" type="button" className="setw-btn" onClick={openLocalNetwork}>Open Privacy Settings…</Button>}
+      </SettingsRow>}
+      {value.enabled && lidClosed !== null && lidClosedStopsPhones(lidClosed) && <SettingsRow title="Lid closed"
+        subtitle="This Mac sleeps when you close the lid, so iPhones can’t reach it then.">
+        <Button variant="outline" type="button" className="setw-btn" onClick={() => { window.location.hash = settingsRoute('general'); }}>Change…</Button>
       </SettingsRow>}
     </SettingsCard>
     {value.enabled && <>
@@ -135,6 +144,7 @@ export default function RemoteAccessPage() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [lidClosed] = useLidClosed();
   // Every sync publishes the view; only a saved name that changed replaces what is in the field, so typing is never overwritten.
   const savedName = useRef<string | null>(null);
   useEffect(() => {
@@ -170,7 +180,7 @@ export default function RemoteAccessPage() {
   };
   return <>{error !== null && <div className="setw-error" role="alert">{error}</div>}
     {value === null ? <div className="setw-row-empty">Loading iPhone access…</div> : <RemoteAccessContents value={value} busy={busy} name={name} setName={setName}
-      copied={copied} now={now} act={act} renamePhone={renamePhone} openLocalNetwork={() => void window.bridge.openLocalNetworkPrivacy().catch(failure => setError(errorMessage(failure)))} copy={() => {
+      copied={copied} now={now} act={act} renamePhone={renamePhone} lidClosed={lidClosed} openLocalNetwork={() => void window.bridge.openLocalNetworkPrivacy().catch(failure => setError(errorMessage(failure)))} copy={() => {
         if (value.invitation !== null) void navigator.clipboard.writeText(value.invitation.code).then(() => setCopied(true)).catch(failure => setError(errorMessage(failure)));
       }} />}
   </>;

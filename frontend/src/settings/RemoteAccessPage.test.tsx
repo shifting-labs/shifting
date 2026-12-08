@@ -14,14 +14,25 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { CompanionView } from '../companion/contracts';
+import type { LidClosedStatus } from './lidClosedModel';
 import { RemoteAccessContents } from './RemoteAccessPage';
 
 const base: CompanionView = { enabled: false, availability: 'disabled', macName: null, invitation: null, pendingPhone: null,
   phones: [], localNetworkDenied: false, lastSyncedAt: null, contentBytes: null, message: null };
-function render(value: Partial<CompanionView>, now = 100) {
+function render(value: Partial<CompanionView>, now = 100, lidClosed: LidClosedStatus | null = null) {
   return renderToStaticMarkup(<RemoteAccessContents value={{ ...base, ...value }} busy={false} name="Office Mac" setName={() => {}} copied={false} now={now}
-    act={() => {}} renamePhone={() => {}} copy={() => {}} openLocalNetwork={() => {}} />);
+    act={() => {}} renamePhone={() => {}} copy={() => {}} openLocalNetwork={() => {}} lidClosed={lidClosed} />);
 }
+
+it('points to the lid setting only while it keeps phones from reaching a closed Mac', () => {
+  const lid: LidClosedStatus = { mode: 'SLEEP', permitted: false, holding: false, stoppedBy: 'NONE', batteryPercent: null, runningTasks: 0 };
+  const row = 'This Mac sleeps when you close the lid, so iPhones can’t reach it then.';
+  expect(render({ enabled: true }, 100, lid)).toContain(row);
+  expect(render({ enabled: true }, 100, lid)).toContain('Change…');
+  expect(render({ enabled: true }, 100, { ...lid, mode: 'STAY_AWAKE', permitted: true })).not.toContain(row);
+  expect(render({ enabled: false }, 100, lid)).not.toContain(row);
+  expect(render({ enabled: true })).not.toContain(row);
+});
 
 it('keeps the Mac name editable with access on and off', () => {
   const field = (html: string) => /<input aria-label="Mac name"[^>]*>/.exec(html)?.[0] ?? '';
