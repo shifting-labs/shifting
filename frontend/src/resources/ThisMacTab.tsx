@@ -76,7 +76,7 @@ export default function ThisMacTab() {
   const sorted = useMemo(() => [...mac?.apps ?? []].sort((a, b) => sortValue(b, sort) - sortValue(a, sort) || b.memoryBytes - a.memoryBytes), [mac, sort]);
   const shown = all ? sorted : sorted.slice(0, SHOWN);
   const largest = { cpu: Math.max(0, ...sorted.map(app => app.cpu)), memory: Math.max(0, ...sorted.map(app => app.memoryBytes)) };
-  const verdict = mac ? loadVerdict(mac.load[0], mac.cores) : null;
+  const verdict = mac ? loadVerdict(mac.load[0], mac.cores, mac.cpu?.idle ?? null) : null;
   const cpu = mac?.cpu ?? null;
   const memory = mac?.memory ?? null;
   const disk = mac?.disk ?? null;

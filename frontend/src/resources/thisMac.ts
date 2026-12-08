@@ -187,8 +187,10 @@ export function cpuSplit(before: CpuTimes[], after: CpuTimes[]): MacNow['cpu'] {
   return total > 0 ? { apps: apps / total * 100, system: system / total * 100, idle: idle / total * 100 } : null;
 }
 
-/** How hard the Mac is working, from the one-minute load against its cores. */
-export function loadVerdict(load: number, cores: number): { tone: 'ok' | 'warn' | 'bad'; label: string } {
+/** How hard the Mac is working, from the one-minute load against its cores and the share of cores idle now. */
+export function loadVerdict(load: number, cores: number, idlePercent: number | null): { tone: 'ok' | 'warn' | 'bad'; label: string } {
   const perCore = load / Math.max(1, cores);
-  return perCore < 0.7 ? { tone: 'ok', label: 'Calm' } : perCore < 1.5 ? { tone: 'warn', label: 'Busy' } : { tone: 'bad', label: 'Overloaded' };
+  if (perCore < 0.7) return { tone: 'ok', label: 'Calm' };
+  // The load trails bursts by a minute; with half the cores idle now, the Mac is not overloaded.
+  return perCore < 1.5 || (idlePercent ?? 0) >= 50 ? { tone: 'warn', label: 'Busy' } : { tone: 'bad', label: 'Overloaded' };
 }

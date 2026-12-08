@@ -137,9 +137,12 @@ describe('system reads', () => {
     expect(cpuSplit([times(5, 5, 5)], [times(5, 5, 5)])).toBeNull();
   });
 
-  it('judges load per core', () => {
-    expect(loadVerdict(8, 16).label).toBe('Calm');
-    expect(loadVerdict(16, 16).label).toBe('Busy');
-    expect(loadVerdict(850, 16)).toEqual({ tone: 'bad', label: 'Overloaded' });
+  it('judges load per core, and calls a Mac with half its cores idle now busy at most', () => {
+    expect(loadVerdict(8, 16, 90).label).toBe('Calm');
+    expect(loadVerdict(16, 16, 10).label).toBe('Busy');
+    expect(loadVerdict(850, 16, 5)).toEqual({ tone: 'bad', label: 'Overloaded' });
+    expect(loadVerdict(850, 16, null).label).toBe('Overloaded');
+    expect(loadVerdict(40, 16, 68)).toEqual({ tone: 'warn', label: 'Busy' });
+    expect(loadVerdict(40, 16, 49).label).toBe('Overloaded');
   });
 });
