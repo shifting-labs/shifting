@@ -278,9 +278,9 @@ final class AppStore {
     drafts[macID] = text
   }
 
-  func enterPreview(now: Date = .now, board: SampleHome.Board? = SampleData.fixtureBoard) {
+  func enterPreview(now: Date = .now, snapshots: [MacSnapshot]? = nil) {
     guard !isPreview else { return }
-    adopt(SampleData.snapshots(now: now, board: board), now: now)
+    adopt(snapshots ?? SampleData.snapshots(now: now), now: now)
     macFacts = SampleData.facts
     workItems = SampleData.workItems(now: now)
     pullRequests = SampleData.pullRequests(now: now)

@@ -17,42 +17,11 @@ import Foundation
 /// and Your day, with the linked items' sheets and the running tasks' reads. Sample data shows the busy morning; the UI fixtures draw
 /// each of the design's frames from it.
 enum SampleHome {
-  enum Board: String, CaseIterable {
-    /// A morning with decisions, picks and tasks.
-    case busy
-    /// Nothing open: three finished, two kept for tomorrow.
-    case clear
-    /// Nothing to decide and nothing picked.
-    case quiet
-    /// One Mac paired, nothing from it yet.
-    case first
-    /// The review card first, for asking a finding.
-    case review
-    /// The busy morning after asking about the first decision: its thread with the Assistant.
-    case answered
-    /// Long keys, titles and chips on two Macs.
-    case stress
-    /// The swipe frames: Decide from the Mention, no tasks.
-    case swipe
-    /// The question frames: Decide from the Question, no tasks.
-    case question
-    /// The busy morning without tasks, for a pick's swipe.
-    case calm
-    /// The busy morning with 24 decisions waiting: every sample card, and each again later.
-    case crowded
-    /// The busy morning with two picks to open: one in a repository its Mac watches, one in a repository it doesn't.
-    case links
-  }
-
-  static let studioName = "Studio Mac"
-  static let travelName = "Travel MacBook Pro"
-
   private typealias JSON = [String: Any]
 
   private static let minute: TimeInterval = 60
   private static let hour: TimeInterval = 3600
   private static let day: TimeInterval = 86400
-  private static let long = "an-owner-with-a-long-name/repository-with-a-long-name"
 
   // MARK: Subjects
 
@@ -199,32 +168,20 @@ enum SampleHome {
   private static let t41 = "Parallelize manifest reads in storage plugins"
 
   /// The design's cards by their key, in its Decide order.
-  static func cards(now: Date, long: Bool = false) -> [(key: String, card: [String: Any])] {
+  static func cards(now: Date) -> [(key: String, card: [String: Any])] {
     let stats = jira("STOR-88", "Manifest stats are missing for old tables")
-    let q1 = card("decision:q1", "question", subject: task(long ? "Backfill manifest statistics for every partitioned table in the staging catalog" : "Backfill manifest stats", 31),
-                  links: long ? [pull(Self.long + "#12345", "Parallelize manifest reads in storage plugins and reuse the cached snapshot listing", author: "riley"),
-                                 jira("STORAGE-12088", "Manifest statistics are missing for every table written before the March migration"),
-                                 note("backfill-plan-for-partitioned-tables.md", "Order and timing of the backfill runs")]
-                    : [pull("owner/repo#41", t41, author: "riley"), stats],
-                  task: 31, deadline: 13 * minute,
-                  verdict: long ? "Backfill all 18 partitioned tables now, or only the 4 written this month and leave the rest for tonight?"
-                    : "Backfill **all 18 tables**, or only the `4` written this month?",
-                  facts: long ? [("clock", "about 20 min for all 18", "neutral", false), ("database", "writes to staging only", "neutral", false), ("undo-2", "reversible", "neutral", false)] : [],
-                  options: (long ? ["Only the 4 tables written this month", "All 18 tables now, about 20 minutes", "The 4 now and the other 14 tonight"]
-                    : ["Only the 4 recent tables", "All 18 tables, about 20 minutes"]).enumerated().map { option("choice.\($0.offset)", $0.element, "Sent: \($0.element)") },
+    let q1 = card("decision:q1", "question", subject: task("Backfill manifest stats", 31), links: [pull("owner/repo#41", t41, author: "riley"), stats],
+                  task: 31, deadline: 13 * minute, verdict: "Backfill **all 18 tables**, or only the `4` written this month?",
+                  options: ["Only the 4 recent tables", "All 18 tables, about 20 minutes"].enumerated().map { option("choice.\($0.offset)", $0.element, "Sent: \($0.element)") },
                   context: ["The 14 older tables haven’t been written since March, so their stats can’t have drifted.", "The 4 recent tables take about 3 minutes; all 18 take about 20."],
-                  asked: long ? "Claude · Backfill manifest statistics for every partitioned table in the staging catalog" : "Claude · Backfill manifest stats", now: now)
+                  asked: "Claude · Backfill manifest stats", now: now)
     let deny = option("deny", "Deny", "Denied", confirm: ("Claude stops before the migration and asks how to go on.", "Deny"))
-    let ap1 = card("decision:ap1", "approval", subject: task(long ? "Migrate the catalog schema and backfill snapshot ids for partitioned tables" : "Migrate catalog schema", 32),
-                   links: [jira("STOR-131", "Add snapshot_id to the manifests table")], task: 32, deadline: long ? 72 : 552,
-                   verdict: long ? "Run the schema migration and the snapshot-id backfill on the staging catalog now?" : "Run the schema migration on the staging catalog?",
-                   command: long ? "./mvnw -pl :catalog-migrations flyway:migrate -Dflyway.url=jdbc:postgresql://staging-catalog.example.internal:5432/catalog -Dflyway.schemas=catalog,catalog_archive -Dflyway.target=42 -Dbackfill.partitioned=true"
-                     : "./mvnw flyway:migrate -Dflyway.url=jdbc:postgresql://staging-catalog:5432/catalog",
-                   facts: long ? [("globe", "network: staging-catalog.example.internal", "warn", false), ("database", "rewrites 1.2 M rows", "risk", false), ("undo-2", "reversible", "neutral", false)]
-                     : [("globe", "network access", "warn", false), ("undo-2", "reversible", "neutral", false)],
-                   options: [option("allowOnce", "Approve", "Approved"), deny],
+    let ap1 = card("decision:ap1", "approval", subject: task("Migrate catalog schema", 32), links: [jira("STOR-131", "Add snapshot_id to the manifests table")], task: 32,
+                   deadline: 552, verdict: "Run the schema migration on the staging catalog?",
+                   command: "./mvnw flyway:migrate -Dflyway.url=jdbc:postgresql://staging-catalog:5432/catalog",
+                   facts: [("globe", "network access", "warn", false), ("undo-2", "reversible", "neutral", false)], options: [option("allowOnce", "Approve", "Approved"), deny],
                    context: ["Adds one nullable column to the manifests table. No rows are rewritten.", "V42__rollback.sql removes it again."],
-                   asked: long ? "Claude · Migrate the catalog schema and backfill snapshot ids for partitioned tables" : "Claude · Migrate catalog schema", now: now)
+                   asked: "Claude · Migrate catalog schema", now: now)
     let ap2 = card("decision:ap2", "approval", subject: task("Migrate plugin/storage to the new reader", 33), task: 33, deadline: 100,
                    verdict: "Write to the shared Gradle cache outside the worktree?",
                    facts: [("shield-off", "outside the sandbox", "risk", false), ("folder", "~/.gradle/caches/modules-2", "neutral", true)],
@@ -246,18 +203,10 @@ enum SampleHome {
                   verdict: "No output for 18 minutes; the Gradle daemon looks hung.",
                   options: [option("restart", "Restart the daemon", "Daemon restarted"), option("stop", "Stop the task", "Stopped", confirm: ("Stops the task. Its commits stay on the branch.", "Stop"))],
                   context: ["The last step was compiling plugin/storage; CPU has been idle since.", "A restart fixed the same hang last week."], now: now)
-    var found = reviewFindings.map { finding($0.0, $0.1, $0.2, $0.3, $0.4, suggestion: $0.5) }
-    if long {
-      found[0]["title"] = "Exponential backoff can grow past the 20 s catalog lock timeout after the fifth retry in every writer"
-      found[0]["place"] = "plugin/storage/src/main/python/example/storage/catalog/commit.py:212"
-    }
-    let rv1 = card("result:rv1", "review", subject: pull(long ? Self.long + "#12350" : "owner/repo#612", long
-                     ? "Retry catalog commits on lock contention and move the per-call retry loop into the shared storage client" : "Retry catalog commits on lock contention", author: "riley"),
-    links: [jira("STOR-140", "Commits fail under concurrent writers")], wait: long ? 4 * day : 2 * hour,
-    verdict: "**3 findings.** Suggestion: cap the `backoff` below the **lock timeout.",
-    facts: long ? [("circle-x", "1 of 24 checks failing", "risk", false), ("git-pull-request-closed", "changes requested", "warn", false),
-                   ("file-diff", "+4,210 −3,980 · 41 files", "neutral", true)] : [("file-diff", "+212 −18", "neutral", true), ("circle-check", "12/12", "ok", false)],
-    options: [option("postFindings", "Post as review comments", "Posted")], findings: found, now: now)
+    let rv1 = card("result:rv1", "review", subject: pull("owner/repo#612", "Retry catalog commits on lock contention", author: "riley"),
+                   links: [jira("STOR-140", "Commits fail under concurrent writers")], wait: 2 * hour, verdict: "**3 findings.** Suggestion: cap the `backoff` below the **lock timeout.",
+                   facts: [("file-diff", "+212 −18", "neutral", true), ("circle-check", "12/12", "ok", false)], options: [option("postFindings", "Post as review comments", "Posted")],
+                   findings: reviewFindings.map { finding($0.0, $0.1, $0.2, $0.3, $0.4, suggestion: $0.5) }, now: now)
     let od1 = card("result:od1", "outdated", subject: pull("owner/repo#618", "Cache snapshot listings across readers", author: "riley"), wait: 13 * hour,
                    verdict: "This review is out of date. The pull request changed after it ran.", facts: [("git-commit-horizontal", "4 commits since the review", "neutral", false)],
                    options: [option("rereview", "Re-review #618", "Re-review started")], pull: (nil, 9, 18420, 9311), now: now)
@@ -273,12 +222,6 @@ enum SampleHome {
     return [("q1", q1), ("ap1", ap1), ("ap2", ap2), ("mn1", mn1), ("rp1", rp1), ("f1", f1), ("s1", s1), ("rv1", rv1), ("od1", od1), ("dr1", dr1), ("dl1", dl1), ("fy1", fy1)]
   }
 
-  /// One design card, decoded as the phone reads it, for the catalogs.
-  static func card(_ key: String, now: Date, long: Bool = false) -> HomeCard? {
-    guard let json = cards(now: now, long: long).first(where: { $0.key == key })?.card, let data = try? JSONSerialization.data(withJSONObject: json) else { return nil }
-    return try? JSONDecoder().decode(HomeCard.self, from: data)
-  }
-
   // MARK: Picks
 
   private static func pick(_ id: String, _ reason: String, subject: JSON, links: [JSON] = [], size: String, wait: TimeInterval, title: String, why: String,
@@ -288,17 +231,10 @@ enum SampleHome {
      "title": title, "why": why, "primary": primary, "less": true, "thread": NSNull()]
   }
 
-  static func picks(now: Date, long: Bool = false) -> [(key: String, pick: [String: Any])] {
-    let review = option("review", "Re-review", "Re-review started")
-    let p1 = long
-      ? pick("pr:p1", "asked", subject: pull(Self.long + "#12352", "Retry storage reads with jittered backoff and a per-table budget configured from the catalog service",
-                                             author: "riley"),
-             links: [jira("STORAGE-12140", "Commits fail under concurrent writers on partitioned tables")], size: "XL", wait: 12 * day,
-             title: "Retry storage reads with jittered backoff and a per-table budget configured from the catalog service",
-             why: "riley pushed 9 commits that answer all 14 of your comments from last week", primary: review, now: now)
-      : pick("pr:p1", "asked", subject: pull("owner/repo#44", "Retry storage reads with jittered backoff", author: "riley"),
-             links: [jira("STOR-140", "Commits fail under concurrent writers")], size: "M", wait: 2 * day, title: "Retry storage reads with jittered backoff",
-             why: "riley pushed 3 commits since your review", primary: review, now: now)
+  static func picks(now: Date) -> [(key: String, pick: [String: Any])] {
+    let p1 = pick("pr:p1", "asked", subject: pull("owner/repo#44", "Retry storage reads with jittered backoff", author: "riley"),
+                  links: [jira("STOR-140", "Commits fail under concurrent writers")], size: "M", wait: 2 * day, title: "Retry storage reads with jittered backoff",
+                  why: "riley pushed 3 commits since your review", primary: option("review", "Re-review", "Re-review started"), now: now)
     let p3 = pick("jira:p3", "focus", subject: jira("STOR-88", "Manifest stats are missing for old tables"), size: "L", wait: 4 * day,
                   title: "Manifest stats are missing for old tables", why: "your focus this week: storage reliability", primary: option("start", "Start", "Task started"), now: now)
     let p4 = pick("issue:p4", "explore", subject: issue("owner/repo#61", "Manifest reads time out on large tables", author: "morgan"), size: "XL", wait: 6 * day,
@@ -308,27 +244,6 @@ enum SampleHome {
     let p5 = pick("pr:p5", "unfinished", subject: pull("owner/repo#36", "Cache manifest lists per snapshot", author: "yuki"), size: "S", wait: 3 * day,
                   title: "Cache manifest lists per snapshot", why: "riley approved it and checks pass", primary: option("merge", "Merge", "Merged", opens: true), now: now)
     return [("p1", p1), ("p3", p3), ("p4", p4), ("p2", p2), ("p5", p5)]
-  }
-
-  /// The second's and third's Mac watches no repository with them, so it sends the pages their picks, keys and chips open. The second
-  /// and its issue are on GitHub.com, where the sample is signed in, so they open in the app; the third's host has no sign-in here.
-  private static func linkPicks(now: Date) -> [JSON] {
-    var phone = pull(SampleData.phonePull.ref, SampleData.phonePull.title, author: "sam")
-    phone["workspaceID"] = NSNull()
-    phone["url"] = "https://github.com/other/tools/pull/78"
-    var phoneIssue = issue("other/tools#79", "Uploads over 2 GB fail", author: "sam")
-    phoneIssue["workspaceID"] = NSNull()
-    phoneIssue["url"] = "https://github.com/other/tools/issues/79"
-    var outside = pull("other/repo#77", "Bound the retry queue", author: "yuki")
-    outside["workspaceID"] = NSNull()
-    outside["url"] = "https://github.example.com/other/repo/pull/77"
-    let open = option("open", "Open", "Opened", opens: true)
-    return [pick("pr:watched", "focus", subject: pull("owner/repo#612", "Retry catalog commits on lock contention", author: "riley"), size: "M", wait: day,
-                 title: "Retry catalog commits on lock contention", why: "your focus this week: storage reliability", primary: open, now: now),
-            pick("pr:phone", "explore", subject: phone, links: [phoneIssue], size: "S", wait: day, title: SampleData.phonePull.title,
-                 why: "sam asked for your review", primary: open, now: now),
-            pick("pr:outside", "explore", subject: outside, links: [outside], size: "S", wait: day, title: "Bound the retry queue",
-                 why: "yuki asked for a second look", primary: open, now: now)]
   }
 
   // MARK: Tasks
@@ -422,118 +337,24 @@ enum SampleHome {
                     options: [], chosen: nil, place: "phone", at: SampleData.at(17, 40, daysAgo: 1, now: now))]
   }
 
-  private static func yourDay(now: Date) -> JSON {
-    let today = DateFormatter()
-    today.locale = Locale(identifier: "en_US_POSIX")
-    today.dateFormat = "yyyy-MM-dd"
-    return ["id": "day:\(today.string(from: now))", "day": today.string(from: now), "verdict": "Shipped the storage reader and cleared every review.",
-            "finished": [["kind": "shipped", "text": "Merged Cache manifest lists per snapshot", "key": "owner/repo#36"],
-                         ["kind": "unblocked", "text": "Re-reviewed Retry storage reads with jittered backoff", "key": "owner/repo#44"],
-                         ["kind": "closed", "text": "Posted 3 comments on Retry catalog commits", "key": "owner/repo#612"]],
-            "open": [["kind": "tomorrow", "text": "Add Parquet stats to plugin/storage", "key": NSNull()],
-                     ["kind": "tomorrow", "text": "Manifest reads time out", "key": "owner/repo#61"]],
-            "worth": NSNull()]
-  }
-
   // MARK: Reads
 
-  static func home(_ board: Board, travel: Bool, now: Date) -> [String: Any] {
+  /// A Mac's Home read: the busy morning, or a Mac paired with nothing from it yet.
+  static func home(busy: Bool, now: Date) -> [String: Any] {
     let today = DateFormatter()
     today.locale = Locale(identifier: "en_US_POSIX")
     today.dateFormat = "yyyy-MM-dd"
-    var cards: [JSON] = []
-    var picks: [JSON] = []
-    var rows: [JSON] = []
-    var done = 0
-    var tomorrow = 0
-    var day: Any = NSNull()
-    var work: [JSON] = []
-    var decided: [JSON] = []
-    switch board {
-    case .busy, .answered, .swipe, .question, .calm, .crowded, .links:
-      let shown = switch board {
-      case .swipe: ["mn1", "f1", "rv1", "dr1", "fy1"]
-      case .question, .answered: ["q1", "mn1", "rv1", "dr1", "fy1"]
-      default: ["q1", "ap1", "mn1", "rp1", "rv1", "dr1", "fy1"]
-      }
-      cards = travel ? [] : self.cards(now: now).filter { shown.contains($0.key) }.map { sample in
-        var card = sample.card
-        if board == .answered, sample.key == "q1" {
-          card["thread"] = q1Thread
-        }
-        return card
-      }
-      if board == .crowded, !travel {
-        let all = self.cards(now: now).map(\.card)
-        cards = all + all.map { card in
-          var again = card
-          again["id"] = "\(card["id"] ?? "")-again"
-          if let deadline = card["deadline"] as? Int64 {
-            again["deadline"] = deadline + 3_600_000
-          }
-          return again
-        }
-      }
-      picks = travel ? [] : board == .links ? linkPicks(now: now) : self.picks(now: now).filter { ["p1", "p3", "p4", "p2"].contains($0.key) }.map(\.pick)
-      rows = travel || [.swipe, .question, .calm].contains(board) ? [] : running.map { row($0, now: now) }
-      (done, tomorrow) = travel ? (0, 0) : (1, 1)
-      work = travel ? [] : Array(self.work(now: now).prefix(5))
-      decided = travel ? [] : decisions(now: now)
-    case .review:
-      cards = self.cards(now: now).filter { ["rv1", "dr1", "fy1"].contains($0.key) }.map { sample in
-        // The first finding, asked and answered by the reviewer.
-        var card = sample.card
-        if sample.key == "rv1", var findings = card["findings"] as? [JSON], !findings.isEmpty {
-          findings[0]["messages"] = [["mine": true, "text": "Is 20 s the lock timeout everywhere?", "at": SampleData.ms(now.addingTimeInterval(-60))],
-                                     ["mine": false, "at": SampleData.ms(now.addingTimeInterval(-60)),
-                                      "text": "Yes. LOCK_TIMEOUT is 20 s in both the writer and the catalog service, so capping at 19 s keeps every retry inside the lock."]]
-          card["findings"] = findings
-        }
-        return card
-      }
-      picks = self.picks(now: now).filter { ["p1", "p3", "p4", "p2"].contains($0.key) }.map(\.pick)
-      rows = running.map { row($0, now: now) }
-      (done, tomorrow) = (1, 1)
-      work = self.work(now: now)
-      decided = decisions(now: now)
-    case .clear:
-      (done, tomorrow) = (3, 2)
-      day = yourDay(now: now)
-      work = self.work(now: now)
-      decided = decisions(now: now) + decisions(now: now).map { var row = $0; row["id"] = "\($0["id"] ?? "")-again"; return row }
-    case .quiet:
-      // A task still runs, so this isn't the first run.
-      rows = travel ? [] : [row(running[0], now: now)]
-    case .first:
-      break
-    case .stress:
-      cards = travel ? self.cards(now: now).filter { $0.key == "s1" }.map(\.card)
-        : self.cards(now: now, long: true).filter { ["q1", "ap1", "rv1"].contains($0.key) }.map(\.card)
-      picks = travel ? [] : self.picks(now: now, long: true).filter { $0.key == "p1" }.map(\.pick)
-      rows = travel ? [] : [row(running[0], now: now)]
-      (done, tomorrow) = (0, 0)
-    }
-    return ["version": 2, "generatedAt": SampleData.ms(now), "day": today.string(from: now), "cards": cards, "picks": picks, "done": done, "tomorrow": tomorrow,
-            "yourDay": day, "rows": rows, "work": work, "decisions": decided]
-  }
-
-  /// The first decision's conversation with the Assistant, on the answered board.
-  static let q1Thread = SampleData.id(901)
-
-  /// The question asked about the first decision, and the Assistant's answer.
-  static func threadRead(now: Date) -> (ReadAddress, [String: Any]) {
-    let millis = SampleData.ms(now)
-    let message = { (id: String, kind: String, text: String) -> [String: Any] in
-      ["id": id, "kind": kind, "text": text, "at": millis - 60000, "truncated": false, "navigation": NSNull(), "references": [], "proposal": NSNull(),
-       "result": NSNull(), "report": NSNull()]
-    }
-    return (ReadAddress(macID: SampleData.studio, query: .messages(conversationID: q1Thread, limit: 30)), [
-      "version": 1, "generatedAt": millis, "truncated": false,
-      "conversation": ["id": q1Thread, "title": "Backfill manifest stats", "updatedAt": millis, "expiresAt": millis + 30 * 86_400_000, "runningReplyID": NSNull()],
-      "messages": [message("q1-ask", "USER", "Why only the recent ones?"),
-                   message("q1-answer", "REPLY",
-                           "Only 4 tables were written this month. The other 14 still carry the stats from their last write, so backfilling them changes nothing; [#61](pr:sample/mobile#61) has the numbers.")],
-    ])
+    var read: [String: Any] = ["version": 2, "generatedAt": SampleData.ms(now), "day": today.string(from: now), "cards": [JSON](), "picks": [JSON](), "done": 0,
+                               "tomorrow": 0, "yourDay": NSNull(), "rows": [JSON](), "work": [JSON](), "decisions": [JSON]()]
+    guard busy else { return read }
+    read["cards"] = cards(now: now).filter { ["q1", "ap1", "mn1", "rp1", "rv1", "dr1", "fy1"].contains($0.key) }.map(\.card)
+    read["picks"] = picks(now: now).filter { ["p1", "p3", "p4", "p2"].contains($0.key) }.map(\.pick)
+    read["rows"] = running.map { row($0, now: now) }
+    read["done"] = 1
+    read["tomorrow"] = 1
+    read["work"] = work(now: now)
+    read["decisions"] = decisions(now: now)
+    return read
   }
 
   /// The reads a board's linked items and open cards ask for: the tickets and the note for the item sheet, the running tasks.
@@ -569,3 +390,215 @@ enum SampleHome {
     return reads
   }
 }
+
+#if DEBUG
+  extension SampleHome {
+    enum Board: String, CaseIterable {
+      /// A morning with decisions, picks and tasks.
+      case busy
+      /// Nothing open: three finished, two kept for tomorrow.
+      case clear
+      /// Nothing to decide and nothing picked.
+      case quiet
+      /// One Mac paired, nothing from it yet.
+      case first
+      /// The review card first, for asking a finding.
+      case review
+      /// The busy morning after asking about the first decision: its thread with the Assistant.
+      case answered
+      /// Long keys, titles and chips on two Macs.
+      case stress
+      /// The swipe frames: Decide from the Mention, no tasks.
+      case swipe
+      /// The question frames: Decide from the Question, no tasks.
+      case question
+      /// The busy morning without tasks, for a pick's swipe.
+      case calm
+      /// The busy morning with 24 decisions waiting: every sample card, and each again later.
+      case crowded
+      /// The busy morning with two picks to open: one in a repository its Mac watches, one in a repository it doesn't.
+      case links
+    }
+
+    static let studioName = "Studio Mac"
+    static let travelName = "Travel MacBook Pro"
+
+    private static let long = "an-owner-with-a-long-name/repository-with-a-long-name"
+
+    static func home(_ board: Board, travel: Bool, now: Date) -> [String: Any] {
+      var read = home(busy: false, now: now)
+      switch board {
+      case .busy, .answered, .swipe, .question, .calm, .crowded, .links:
+        guard !travel else { break }
+        read = home(busy: true, now: now)
+        let shown: [String]? = switch board {
+        case .swipe: ["mn1", "f1", "rv1", "dr1", "fy1"]
+        case .question, .answered: ["q1", "mn1", "rv1", "dr1", "fy1"]
+        default: nil
+        }
+        if let shown {
+          read["cards"] = cards(now: now).filter { shown.contains($0.key) }.map { sample in
+            var card = sample.card
+            if board == .answered, sample.key == "q1" {
+              card["thread"] = q1Thread
+            }
+            return card
+          }
+        }
+        if board == .crowded {
+          let all = cards(now: now).map(\.card)
+          read["cards"] = all + all.map { card in
+            var again = card
+            again["id"] = "\(card["id"] ?? "")-again"
+            if let deadline = card["deadline"] as? Int64 {
+              again["deadline"] = deadline + 3_600_000
+            }
+            return again
+          }
+        }
+        if board == .links {
+          read["picks"] = linkPicks(now: now)
+        }
+        if [.swipe, .question, .calm].contains(board) {
+          read["rows"] = [JSON]()
+        }
+      case .review:
+        read = home(busy: true, now: now)
+        read["cards"] = cards(now: now).filter { ["rv1", "dr1", "fy1"].contains($0.key) }.map { sample in
+          // The first finding, asked and answered by the reviewer.
+          var card = sample.card
+          if sample.key == "rv1", var findings = card["findings"] as? [JSON], !findings.isEmpty {
+            findings[0]["messages"] = [["mine": true, "text": "Is 20 s the lock timeout everywhere?", "at": SampleData.ms(now.addingTimeInterval(-60))],
+                                       ["mine": false, "at": SampleData.ms(now.addingTimeInterval(-60)),
+                                        "text": "Yes. LOCK_TIMEOUT is 20 s in both the writer and the catalog service, so capping at 19 s keeps every retry inside the lock."]]
+            card["findings"] = findings
+          }
+          return card
+        }
+      case .clear:
+        read["done"] = 3
+        read["tomorrow"] = 2
+        read["yourDay"] = yourDay(now: now)
+        read["work"] = work(now: now)
+        read["decisions"] = decisions(now: now) + decisions(now: now).map { var row = $0; row["id"] = "\($0["id"] ?? "")-again"; return row }
+      case .quiet:
+        // A task still runs, so this isn't the first run.
+        if !travel {
+          read["rows"] = [row(running[0], now: now)]
+        }
+      case .first:
+        break
+      case .stress:
+        read["cards"] = travel ? cards(now: now).filter { $0.key == "s1" }.map(\.card)
+          : cards(now: now, long: true).filter { ["q1", "ap1", "rv1"].contains($0.key) }.map(\.card)
+        if !travel {
+          read["picks"] = picks(now: now, long: true).filter { $0.key == "p1" }.map(\.pick)
+          read["rows"] = [row(running[0], now: now)]
+        }
+      }
+      return read
+    }
+
+    /// The design's cards; `long` gives the question, the approval and the review real-length keys, titles, commands and chips.
+    static func cards(now: Date, long: Bool) -> [(key: String, card: [String: Any])] {
+      guard long else { return cards(now: now) }
+      let backfill = "Backfill manifest statistics for every partitioned table in the staging catalog"
+      let q1 = card("decision:q1", "question", subject: task(backfill, 31),
+                    links: [pull(Self.long + "#12345", "Parallelize manifest reads in storage plugins and reuse the cached snapshot listing", author: "riley"),
+                            jira("STORAGE-12088", "Manifest statistics are missing for every table written before the March migration"),
+                            note("backfill-plan-for-partitioned-tables.md", "Order and timing of the backfill runs")],
+                    task: 31, deadline: 13 * minute, verdict: "Backfill all 18 partitioned tables now, or only the 4 written this month and leave the rest for tonight?",
+                    facts: [("clock", "about 20 min for all 18", "neutral", false), ("database", "writes to staging only", "neutral", false), ("undo-2", "reversible", "neutral", false)],
+                    options: ["Only the 4 tables written this month", "All 18 tables now, about 20 minutes", "The 4 now and the other 14 tonight"].enumerated()
+                      .map { option("choice.\($0.offset)", $0.element, "Sent: \($0.element)") },
+                    context: ["The 14 older tables haven’t been written since March, so their stats can’t have drifted.", "The 4 recent tables take about 3 minutes; all 18 take about 20."],
+                    asked: "Claude · \(backfill)", now: now)
+      let migrate = "Migrate the catalog schema and backfill snapshot ids for partitioned tables"
+      let ap1 = card("decision:ap1", "approval", subject: task(migrate, 32), links: [jira("STOR-131", "Add snapshot_id to the manifests table")], task: 32, deadline: 72,
+                     verdict: "Run the schema migration and the snapshot-id backfill on the staging catalog now?",
+                     command: "./mvnw -pl :catalog-migrations flyway:migrate -Dflyway.url=jdbc:postgresql://staging-catalog.example.internal:5432/catalog -Dflyway.schemas=catalog,catalog_archive -Dflyway.target=42 -Dbackfill.partitioned=true",
+                     facts: [("globe", "network: staging-catalog.example.internal", "warn", false), ("database", "rewrites 1.2 M rows", "risk", false), ("undo-2", "reversible", "neutral", false)],
+                     options: [option("allowOnce", "Approve", "Approved"), option("deny", "Deny", "Denied", confirm: ("Claude stops before the migration and asks how to go on.", "Deny"))],
+                     context: ["Adds one nullable column to the manifests table. No rows are rewritten.", "V42__rollback.sql removes it again."], asked: "Claude · \(migrate)", now: now)
+      var found = reviewFindings.map { finding($0.0, $0.1, $0.2, $0.3, $0.4, suggestion: $0.5) }
+      found[0]["title"] = "Exponential backoff can grow past the 20 s catalog lock timeout after the fifth retry in every writer"
+      found[0]["place"] = "plugin/storage/src/main/python/example/storage/catalog/commit.py:212"
+      let rv1 = card("result:rv1", "review",
+                     subject: pull(Self.long + "#12350", "Retry catalog commits on lock contention and move the per-call retry loop into the shared storage client", author: "riley"),
+                     links: [jira("STOR-140", "Commits fail under concurrent writers")], wait: 4 * day, verdict: "**3 findings.** Suggestion: cap the `backoff` below the **lock timeout.",
+                     facts: [("circle-x", "1 of 24 checks failing", "risk", false), ("git-pull-request-closed", "changes requested", "warn", false),
+                             ("file-diff", "+4,210 −3,980 · 41 files", "neutral", true)],
+                     options: [option("postFindings", "Post as review comments", "Posted")], findings: found, now: now)
+      let stress = ["q1": q1, "ap1": ap1, "rv1": rv1]
+      return cards(now: now).map { (key: $0.key, card: stress[$0.key] ?? $0.card) }
+    }
+
+    /// One design card, decoded as the phone reads it, for the catalogs.
+    static func card(_ key: String, now: Date, long: Bool = false) -> HomeCard? {
+      guard let json = cards(now: now, long: long).first(where: { $0.key == key })?.card, let data = try? JSONSerialization.data(withJSONObject: json) else { return nil }
+      return try? JSONDecoder().decode(HomeCard.self, from: data)
+    }
+
+    static func picks(now: Date, long: Bool) -> [(key: String, pick: [String: Any])] {
+      guard long else { return picks(now: now) }
+      let title = "Retry storage reads with jittered backoff and a per-table budget configured from the catalog service"
+      let p1 = pick("pr:p1", "asked", subject: pull(Self.long + "#12352", title, author: "riley"),
+                    links: [jira("STORAGE-12140", "Commits fail under concurrent writers on partitioned tables")], size: "XL", wait: 12 * day, title: title,
+                    why: "riley pushed 9 commits that answer all 14 of your comments from last week", primary: option("review", "Re-review", "Re-review started"), now: now)
+      return picks(now: now).map { (key: $0.key, pick: $0.key == "p1" ? p1 : $0.pick) }
+    }
+
+    /// The second's and third's Mac watches no repository with them, so it sends the pages their picks, keys and chips open. The second
+    /// and its issue are on GitHub.com, where the sample is signed in, so they open in the app; the third's host has no sign-in here.
+    private static func linkPicks(now: Date) -> [JSON] {
+      var phone = pull(SampleData.phonePull.ref, SampleData.phonePull.title, author: "sam")
+      phone["workspaceID"] = NSNull()
+      phone["url"] = "https://github.com/other/tools/pull/78"
+      var phoneIssue = issue("other/tools#79", "Uploads over 2 GB fail", author: "sam")
+      phoneIssue["workspaceID"] = NSNull()
+      phoneIssue["url"] = "https://github.com/other/tools/issues/79"
+      var outside = pull("other/repo#77", "Bound the retry queue", author: "yuki")
+      outside["workspaceID"] = NSNull()
+      outside["url"] = "https://github.example.com/other/repo/pull/77"
+      let open = option("open", "Open", "Opened", opens: true)
+      return [pick("pr:watched", "focus", subject: pull("owner/repo#612", "Retry catalog commits on lock contention", author: "riley"), size: "M", wait: day,
+                   title: "Retry catalog commits on lock contention", why: "your focus this week: storage reliability", primary: open, now: now),
+              pick("pr:phone", "explore", subject: phone, links: [phoneIssue], size: "S", wait: day, title: SampleData.phonePull.title,
+                   why: "sam asked for your review", primary: open, now: now),
+              pick("pr:outside", "explore", subject: outside, links: [outside], size: "S", wait: day, title: "Bound the retry queue",
+                   why: "yuki asked for a second look", primary: open, now: now)]
+    }
+
+    private static func yourDay(now: Date) -> JSON {
+      let today = DateFormatter()
+      today.locale = Locale(identifier: "en_US_POSIX")
+      today.dateFormat = "yyyy-MM-dd"
+      return ["id": "day:\(today.string(from: now))", "day": today.string(from: now), "verdict": "Shipped the storage reader and cleared every review.",
+              "finished": [["kind": "shipped", "text": "Merged Cache manifest lists per snapshot", "key": "owner/repo#36"],
+                           ["kind": "unblocked", "text": "Re-reviewed Retry storage reads with jittered backoff", "key": "owner/repo#44"],
+                           ["kind": "closed", "text": "Posted 3 comments on Retry catalog commits", "key": "owner/repo#612"]],
+              "open": [["kind": "tomorrow", "text": "Add Parquet stats to plugin/storage", "key": NSNull()],
+                       ["kind": "tomorrow", "text": "Manifest reads time out", "key": "owner/repo#61"]],
+              "worth": NSNull()]
+    }
+
+    /// The first decision's conversation with the Assistant, on the answered board.
+    static let q1Thread = SampleData.id(901)
+
+    /// The question asked about the first decision, and the Assistant's answer.
+    static func threadRead(now: Date) -> (ReadAddress, [String: Any]) {
+      let millis = SampleData.ms(now)
+      let message = { (id: String, kind: String, text: String) -> [String: Any] in
+        ["id": id, "kind": kind, "text": text, "at": millis - 60000, "truncated": false, "navigation": NSNull(), "references": [], "proposal": NSNull(),
+         "result": NSNull(), "report": NSNull()]
+      }
+      return (ReadAddress(macID: SampleData.studio, query: .messages(conversationID: q1Thread, limit: 30)), [
+        "version": 1, "generatedAt": millis, "truncated": false,
+        "conversation": ["id": q1Thread, "title": "Backfill manifest stats", "updatedAt": millis, "expiresAt": millis + 30 * 86_400_000, "runningReplyID": NSNull()],
+        "messages": [message("q1-ask", "USER", "Why only the recent ones?"),
+                     message("q1-answer", "REPLY",
+                             "Only 4 tables were written this month. The other 14 still carry the stats from their last write, so backfilling them changes nothing; [#61](pr:sample/mobile#61) has the numbers.")],
+      ])
+    }
+  }
+#endif

@@ -84,35 +84,45 @@ enum SampleData {
     return "Travel Mac"
   }
 
-  /// A design board the UI fixtures draw instead of the usual sample: its Macs with no tasks of their own, and its Home reads.
-  nonisolated(unsafe) static var fixtureBoard: SampleHome.Board?
+  #if DEBUG
+    /// A design board the UI fixtures draw instead of the usual sample: its Macs with no tasks of their own, and its Home reads.
+    nonisolated(unsafe) static var fixtureBoard: SampleHome.Board?
 
-  private static func boardMacs(_ board: SampleHome.Board) -> [(UUID, String)] {
-    board == .stress ? [(studio, SampleHome.studioName), (travel, SampleHome.travelName)] : [(studio, SampleHome.studioName)]
-  }
-
-  private static func homeReads(_ board: SampleHome.Board, now: Date) -> [(ReadAddress, ReadData)] {
-    boardMacs(board).compactMap { mac, _ in
-      guard let data = try? JSONSerialization.data(withJSONObject: SampleHome.home(board, travel: mac == travel, now: now)),
-            let value = try? ReadData.decode(data, query: .assistantHome) else { return nil }
-      return (ReadAddress(macID: mac, query: .assistantHome), value)
+    private static func boardMacs(_ board: SampleHome.Board) -> [(UUID, String)] {
+      board == .stress ? [(studio, SampleHome.studioName), (travel, SampleHome.travelName)] : [(studio, SampleHome.studioName)]
     }
-  }
 
-  static func snapshots(now: Date, board: SampleHome.Board? = fixtureBoard) -> [MacSnapshot] {
-    #if DEBUG
-      if TalkFixture.state != nil {
-        return TalkFixture.snapshots(now: now)
+    private static func homeReads(_ board: SampleHome.Board, now: Date) -> [(ReadAddress, ReadData)] {
+      boardMacs(board).compactMap { mac, _ in
+        guard let data = try? JSONSerialization.data(withJSONObject: SampleHome.home(board, travel: mac == travel, now: now)),
+              let value = try? ReadData.decode(data, query: .assistantHome) else { return nil }
+        return (ReadAddress(macID: mac, query: .assistantHome), value)
       }
-    #endif
-    let millis = ms(now)
-    if let board {
+    }
+
+    static func snapshots(now: Date, board: SampleHome.Board?) -> [MacSnapshot] {
+      guard let board, TalkFixture.state == nil else { return snapshots(now: now) }
+      let millis = ms(now)
       return boardMacs(board).compactMap { mac, name in
         guard let projection = try? SnapshotProjection(tasks: [], truncated: false) else { return nil }
         return try? MacSnapshot(source: SourceRevision(epoch: mac, revision: 0), macID: mac, accountScope: scope, macName: name, publishedAt: millis,
                                 expiresAt: millis + 8 * 86_400_000, snapshot: projection)
       }
     }
+
+    static func reads(now: Date, board: SampleHome.Board?) -> [(ReadAddress, ReadData)] {
+      guard let board, TalkFixture.state == nil else { return reads(now: now) }
+      return homeReads(board, now: now) + decoded(SampleHome.itemReads(now: now) + (board == .answered ? [SampleHome.threadRead(now: now)] : []))
+    }
+  #endif
+
+  static func snapshots(now: Date) -> [MacSnapshot] {
+    #if DEBUG
+      if TalkFixture.state != nil {
+        return TalkFixture.snapshots(now: now)
+      }
+    #endif
+    let millis = ms(now)
     let finished = [id(4): at(8, 53, now: now), id(5): at(7, 40, now: now)]
     return [(studio, "Studio Mac"), (travel, travelName)].compactMap { mac, name in
       let rows = tasks.filter { $0.mac == mac }.compactMap { task in
@@ -155,7 +165,7 @@ enum SampleData {
   // MARK: Reads
 
   /// Every read the sample Macs answer, decoded and checked like a Mac's.
-  static func reads(now: Date, board: SampleHome.Board? = fixtureBoard) -> [(ReadAddress, ReadData)] {
+  static func reads(now: Date) -> [(ReadAddress, ReadData)] {
     var reads: [(ReadAddress, [String: Any])] = []
     #if DEBUG
       if TalkFixture.state != nil {
@@ -172,11 +182,8 @@ enum SampleData {
     for task in tasks where task.kind != .review {
       reads.append((ReadAddress(macID: task.mac, query: .task(workspaceID: task.workspace, taskID: task.id)), taskDetail(task, now: now)))
     }
-    if let board {
-      return homeReads(board, now: now) + decoded(SampleHome.itemReads(now: now) + (board == .answered ? [SampleHome.threadRead(now: now)] : []))
-    }
-    reads.append((ReadAddress(macID: studio, query: .assistantHome), SampleHome.home(.busy, travel: false, now: now)))
-    reads.append((ReadAddress(macID: travel, query: .assistantHome), SampleHome.home(.first, travel: true, now: now)))
+    reads.append((ReadAddress(macID: studio, query: .assistantHome), SampleHome.home(busy: true, now: now)))
+    reads.append((ReadAddress(macID: travel, query: .assistantHome), SampleHome.home(busy: false, now: now)))
     reads += SampleHome.itemReads(now: now)
     reads += openTaskReads(now: now)
     for (mac, chats) in Dictionary(grouping: chats(now: now), by: \.mac) {
