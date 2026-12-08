@@ -535,6 +535,16 @@ no developer tools. Run `node --test scripts/dictation-helper.test.mjs` to check
 the build script and, after packaging, `node scripts/test-packaged-dictation.mjs`
 to check the bundled helper.
 
+For **Settings → General → Lid closed**, Forge builds a small app named Shifting
+into `frontend/vendor/sleep-permission` with `scripts/sleep-permission-app.mjs`.
+It only asks for the administrator's password to add or remove the sudoers rule
+that lets Shifting run `pmset -a disablesleep 0|1`. macOS titles that password
+sheet with the app that asks, and never lets a sandboxed app ask, so it is its
+own app without a sandbox rather than part of the iPhone helper. It needs Swift
+but not the macOS 26 SDK; a release signs it with the app's Developer ID. Run
+`node --test scripts/sleep-permission-app.test.mjs` to check the build script
+and the exact script root runs.
+
 Forge also bundles the native iPhone connection helper from
 `apple/Shifting.xcodeproj`. When `apple/Local.xcconfig` sets `DEVELOPMENT_TEAM`,
 development and local packaging build it signed for that team with CloudKit on,

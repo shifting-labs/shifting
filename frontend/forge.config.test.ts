@@ -83,6 +83,21 @@ it('builds the optional development companion and includes the whole app bundle 
   expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'vendor', 'companion'));
 });
 
+it('builds the sleep permission app when it can, requires it in a package, and ships it', async () => {
+  const generate = config.hooks?.generateAssets;
+  const prePackage = config.hooks?.prePackage;
+  if (typeof generate !== 'function' || typeof prePackage !== 'function') throw new Error('Missing packaging hooks');
+  const app = (...flags: string[]) => [process.execPath, ['scripts/sleep-permission-app.mjs', 'darwin-arm64', ...flags],
+    { cwd: join(__dirname, '..'), stdio: 'inherit' }];
+  vi.mocked(execFileSync).mockClear();
+  await generate(config as Parameters<typeof generate>[0], 'darwin', 'arm64');
+  expect(execFileSync).toHaveBeenCalledWith(...app('--optional'));
+  vi.mocked(execFileSync).mockClear();
+  await prePackage(config as Parameters<typeof prePackage>[0], 'darwin', 'arm64');
+  expect(execFileSync).toHaveBeenCalledWith(...app());
+  expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'vendor', 'sleep-permission'));
+});
+
 it('ships the licenses of the fonts and components copied into the app', () => {
   expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'licenses'));
   for (const [name, text] of [['Geist-OFL.txt', 'SIL Open Font License'], ['Geist-Mono-OFL.txt', 'SIL Open Font License'], ['shadcn-ui-MIT.txt', 'MIT License']]) {

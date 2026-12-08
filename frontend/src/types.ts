@@ -1661,7 +1661,7 @@ export type LidClosedMode = 'SLEEP' | 'FINISH_TASKS' | 'STAY_AWAKE';
 
 export type LidClosedStatus = {
   mode: LidClosedMode;
-  /** The helper installed the rule that lets Shifting switch sleep off. */
+  /** The rule that lets Shifting switch sleep off is installed. */
   permitted: boolean;
   /** Sleep is off right now. */
   holding: boolean;

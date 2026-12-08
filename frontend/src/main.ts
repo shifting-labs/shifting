@@ -106,7 +106,7 @@ import { AgentSubscriptions } from './agents/subscriptions';
 import { parseRunningTasks } from './agents/runningTaskModel';
 import { CodeTerminals, parseTerminalLaunch, terminalEnvironment } from './terminals';
 import { Dictation } from './dictation/dictation';
-import { HelperClient, HelperFailure } from './companion/HelperClient';
+import { HelperClient } from './companion/HelperClient';
 import { isLidClosedMode, parseLidClosedStatus } from './settings/lidClosedModel';
 import { CompanionHost, hardwareModel, type MacFacts } from './companion/CompanionHost';
 import { PairingApprovalPrompt } from './companion/PairingApprovalPrompt';
@@ -697,14 +697,15 @@ function saveLidClosedMode(mode: unknown): Promise<LidClosedStatus> {
   return backendJson(`${backendBase()}/api/lid-closed`, jsonInit('PUT', { mode })).then(parseLidClosedStatus);
 }
 
-/** The helper shows the password sheet under its own name; the backend only sees the rule it leaves. */
+// The small unsandboxed app named Shifting, so macOS titles its password sheet "Shifting"; the backend only sees the rule it leaves.
+const sleepPermissionApp = path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'vendor'),
+  'sleep-permission', 'Shifting Sleep.app', 'Contents', 'MacOS', 'shifting-sleep-permission');
+
 async function askSleepPermission(action: 'allow' | 'remove', declined: string): Promise<void> {
-  try {
-    await companionHelper.request('sleepPermission', { action, user: os.userInfo().username });
-  }
-  catch (failure) {
-    throw new Error(failure instanceof HelperFailure && failure.code === 'unavailable' ? "This build can't ask for the permission. Use a signed Shifting build." : declined);
-  }
+  if (process.platform !== 'darwin' || !fs.existsSync(sleepPermissionApp)) throw new Error("This build can't ask for the permission.");
+  // Past five minutes the sheet is closed with the app, and the answer is no.
+  await new Promise<void>((resolve, reject) => execFile(sleepPermissionApp, [action, os.userInfo().username], { timeout: 5 * 60_000, killSignal: 'SIGKILL' },
+    failure => failure === null ? resolve() : reject(new Error(declined))));
 }
 let macFacts: Promise<MacFacts> | null = null;
 const companion = new CompanionHost({

@@ -36,12 +36,12 @@ import java.util.OptionalInt;
 
 import static java.lang.ProcessBuilder.Redirect.DISCARD;
 
-/** The real Mac: the helper's sudoers rule, {@code pmset}, the notify(3) thermal pressure, and a marker file. */
+/** The real Mac: the sleep permission's sudoers rule, {@code pmset}, the notify(3) thermal pressure, and a marker file. */
 @Component
 public final class MacLidHost
         implements LidHost
 {
-    /** Installed and removed only by the helper, on the user's password; it allows exactly {@code disablesleep 0|1}. */
+    /** Installed and removed only by the small Shifting app in the package, on the user's password; it allows exactly {@code disablesleep 0|1}. */
     static final Path RULE = Path.of("/private/etc/sudoers.d/shifting-lid-closed");
     private static final Logger log = LoggerFactory.getLogger(MacLidHost.class);
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(5);

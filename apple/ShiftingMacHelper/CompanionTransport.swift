@@ -178,7 +178,7 @@ actor CompanionTransport {
           response.message = note
           presence(&response, authorized: true)
         }
-      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .configureServer, .serverStatus, .serverRetry, .serverDecide, .sleepPermission:
+      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .configureServer, .serverStatus, .serverRetry, .serverDecide:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
@@ -247,11 +247,6 @@ actor CompanionTransport {
       case let .serverDecide(macID, choice):
         guard let choice = ServerFrame.Choice(rawValue: choice), server?.decide(macID, choice) == true else { throw HelperError.invalidRequest }
         response.server = serverStatus()
-      case let .sleepPermission(allow, user):
-        // The sheet runs on the main actor, so this actor keeps serving the link and server while someone types.
-        if let failure = await SleepPermission.ask(allow: allow, user: user) {
-          response = HelperResponse(id: request.id, status: .error, message: failure, code: "declined")
-        }
       default:
         throw HelperError.invalidRequest
       }

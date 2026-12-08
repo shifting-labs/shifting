@@ -18,7 +18,7 @@ import java.util.Optional;
 /** What the lid hold asks of the Mac, so its decisions can be tested without sudo, pmset or the Mac's sensors. */
 public interface LidHost
 {
-    /** The sudoers rule the helper installs on the user's password exists. */
+    /** The sudoers rule the small Shifting app installs on the user's password exists. */
     boolean permitted();
 
     /** Runs {@code pmset -a disablesleep} through that rule; false when it did not run. */

@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import static java.util.Objects.requireNonNull;
 
-/** The Lid closed setting. The password for its rule goes through the Mac helper, never through here. */
+/** The Lid closed setting. The password for its rule goes through the small Shifting app, never through here. */
 @RestController
 @RequestMapping("/api/lid-closed")
 public class LidClosedController
