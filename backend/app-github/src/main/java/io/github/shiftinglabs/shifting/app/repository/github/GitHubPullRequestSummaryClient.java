@@ -37,6 +37,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -58,6 +60,7 @@ import static io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSup
 import static io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.requirePat;
 import static io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.strictJson;
 import static io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.translating;
+import static io.github.shiftinglabs.shifting.app.repository.github.GitHubRateLimitException.isRateLimit;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static io.github.shiftinglabs.shifting.core.domain.PullRequest.Origin.OTHER;
 import static java.util.Objects.requireNonNull;
@@ -140,7 +143,18 @@ public class GitHubPullRequestSummaryClient
                         .append("){ pullRequest(number:$number").append(index).append("){ ...Summary } } ");
             }
             query.append("} fragment Summary on PullRequest { ").append(FIELDS).append(" }");
-            GraphQlResponse<ObjectNode> response = translating(() -> graphqlData(graphql(graphQlRestClient, pat, query.toString(), variables), ObjectNode.class));
+            GraphQlResponse<ObjectNode> response;
+            try {
+                response = translating(() -> graphqlData(graphql(graphQlRestClient, pat, query.toString(), variables), ObjectNode.class));
+            }
+            catch (RuntimeException failure) {
+                // A query the network or GitHub dropped costs only its own cards, which stay due; what earlier queries read is kept.
+                if (!dropped(failure)) {
+                    throw failure;
+                }
+                log.warn("Skipped GitHub PR summaries for {}: {}", batch.stream().map(PullRequestRef::fullName).toList(), failure.getMessage());
+                continue;
+            }
             Set<String> failed = failedAliases(response.errors());
             JsonNode data = response.data().orElseThrow(() -> incomplete("Missing data"));
             for (int index = 0; index < batch.size(); index++) {
@@ -468,6 +482,11 @@ public class GitHubPullRequestSummaryClient
             throw incomplete("Missing " + field);
         }
         return value;
+    }
+
+    private static boolean dropped(RuntimeException failure)
+    {
+        return !isRateLimit(failure) && (failure instanceof ResourceAccessException || failure.getCause() instanceof HttpServerErrorException);
     }
 
     private static ResponseStatusException incomplete(String reason)

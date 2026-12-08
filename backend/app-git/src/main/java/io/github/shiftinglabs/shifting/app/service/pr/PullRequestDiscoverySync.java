@@ -91,6 +91,7 @@ final class PullRequestDiscoverySync
     private static final int CLOSED_RETENTION_DAYS = 30;
     private static final int SEARCH_PAGE_SIZE = 100;
     private static final Duration NOTIFICATION_SETTLE = Duration.ofMinutes(2);
+    private static final Duration MAXIMUM_REST = Duration.ofSeconds(10);
     // Each hosting account keeps its own summaries and turns: the same path can name another server's request.
     private final Map<Long, Map<PullRequestRef, SummaryStamp>> summaryStamps = new ConcurrentHashMap<>();
     private final Map<Long, String> summaryCredentials = new ConcurrentHashMap<>();
@@ -521,11 +522,14 @@ final class PullRequestDiscoverySync
         rest(ran);
     }
 
-    /** Resting as long as a batch ran leaves half of the account's request budget to everything else. */
+    /**
+     * Resting as long as a batch ran leaves half of the account's request budget to everything else. A batch the network stalled
+     * waited rather than used that budget, and GitHub ends a query within ten seconds, so the rest stops there.
+     */
     private static void rest(Duration ran)
     {
         try {
-            Thread.sleep(ran);
+            Thread.sleep(ran.compareTo(MAXIMUM_REST) > 0 ? MAXIMUM_REST : ran);
         }
         catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();

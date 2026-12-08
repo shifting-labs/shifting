@@ -29,6 +29,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.net.http.HttpTimeoutException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadGateway;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withUnauthorizedRequest;
 
 class TestGitHubPullRequestSummaryClient
         extends AbstractGitHubClientTest
@@ -335,6 +339,26 @@ class TestGitHubPullRequestSummaryClient
         for (int index = 0; index < changes.size(); index++) {
             assertThat(client.fetchSummaries("pat", ImmutableList.of(REF), "viewer").getFirst().activityVersion()).isNotEqualTo(initial);
         }
+    }
+
+    @Test
+    void aQueryTheNetworkOrGitHubDroppedLosesOnlyItsOwnCards()
+            throws Exception
+    {
+        ObjectNode answered = MAPPER.createObjectNode();
+        answered.putObject("data").set("r0", MAPPER.createObjectNode().set("pullRequest", row(3)));
+        answered.withObject("/data").set("r1", MAPPER.createObjectNode().set("pullRequest", row(4)));
+        graphServer.expect(requestTo(ENDPOINT)).andRespond(withException(new HttpTimeoutException("Request timed out")));
+        graphServer.expect(requestTo(ENDPOINT)).andRespond(withSuccess(answered.toString(), MediaType.APPLICATION_JSON));
+        graphServer.expect(requestTo(ENDPOINT)).andRespond(withBadGateway());
+        graphServer.expect(requestTo(ENDPOINT)).andRespond(withUnauthorizedRequest());
+
+        List<PullRequestRef> refs = IntStream.rangeClosed(1, 5).mapToObj(number -> PullRequestRef.of("owner", "repo", number)).toList();
+        assertThat(client.fetchSummaries("pat", refs, "viewer")).extracting(summary -> summary.pullRequest().number()).containsExactly(3, 4);
+        // A rejected credential still ends the batch.
+        assertThatThrownBy(() -> client.fetchSummaries("pat", ImmutableList.of(REF), "viewer"))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode().value()).isEqualTo(401));
+        graphServer.verify();
     }
 
     @Test
