@@ -188,11 +188,13 @@ export default function BrowserRail({ state, expanded, error, onToggle, showWork
   };
   return (
     <div id="browser-rail" className={`browser-rail${expanded ? ' is-expanded' : ''}`}>
-      <button type="button" className="browser-rail__action browser-rail__toggle" onClick={onToggle}
-        title={expanded ? 'Hide names' : 'Show names'} aria-label={expanded ? 'Hide names' : 'Show names'} aria-expanded={expanded}>
-        {expanded ? <PanelLeftClose size={16} strokeWidth={1.7} /> : <PanelLeftOpen size={16} strokeWidth={1.7} />}
-      </button>
-      {showWork}
+      <div className="browser-rail__head">
+        <button type="button" className="browser-rail__action browser-rail__toggle" onClick={onToggle}
+          title={expanded ? 'Hide names' : 'Show names'} aria-label={expanded ? 'Hide names' : 'Show names'} aria-expanded={expanded}>
+          {expanded ? <PanelLeftClose size={16} strokeWidth={1.7} /> : <PanelLeftOpen size={16} strokeWidth={1.7} />}
+        </button>
+        {showWork}
+      </div>
       {places}
       <nav className="browser-rail__pages" aria-label="Web pages">
         {state.spaces.length < 2 ? pages(state.tabs, state.spaces[0]?.id ?? '', '') : state.spaces.map(space => {

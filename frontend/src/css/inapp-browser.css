@@ -360,6 +360,9 @@
 .browser-rail button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .browser-rail__action { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 32px; border-radius: var(--radius-sm); flex-shrink: 0; }
 .browser-rail__toggle { -webkit-app-region: no-drag; }
+/* Opened, the names toggle and Show your work share one row; folded, they stack in the narrow column. */
+.browser-rail__head { display: flex; flex-direction: column; gap: 4px; }
+.browser-rail.is-expanded .browser-rail__head { flex-direction: row; }
 .browser-rail.is-expanded .browser-rail__action { justify-content: flex-start; padding: 0 12px; font-size: var(--font-size-sm); }
 .browser-rail__action:hover, .browser-rail__row:hover { background: var(--sidebar-accent); }
 /* The place or page in front is a raised tile, in both widths. */
