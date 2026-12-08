@@ -14,9 +14,9 @@
 import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useState } from 'react';
-import { ArrowUpRight, LoaderCircle, Lock, TriangleAlert } from 'lucide-react';
+import { ArrowUpRight, Lock } from 'lucide-react';
 import { SourceIcon } from '../cards/Card';
-import { ProposalLabel } from './Cards';
+import { OfferForm } from './Cards';
 import type { AgendaTargetDto, AssistantItemDto } from '../types';
 
 /**
@@ -54,36 +54,28 @@ export default function DraftCard({ item, created, onCreated, onOpen }: {
   // Once the work is made, its words are kept: a lock says why they no longer change.
   const locked = made && !busy;
   return (
-    <form className="assistant-draft" aria-label="New issue as an Epic" onSubmit={event => { event.preventDefault(); void create(); }}>
-      <ProposalLabel />
-      <div className="assistant-draft__head">
+    <OfferForm label="New issue as an Epic" busy={busy} error={error} ready={title.trim() !== ''} save="Create issue" saving="Creating…" onSave={() => void create()}
+      head={<div className="assistant-draft__head">
         <SourceIcon source="issue" />
         <span>New issue as an Epic</span>
         <span className="assistant-spacer" />
         <span className="assistant-draft__repo">{draft.repository}</span>
-      </div>
-      <div className="assistant-draft__fields">
-        <span className="assistant-draft__field">
-          <input className="assistant-draft__title" aria-label="Issue title" value={title} maxLength={200} disabled={busy || made} onChange={event => setTitle(event.target.value)} />
-          {locked && <Lock className="assistant-draft__lock" size={12} aria-hidden="true" />}
-        </span>
-        <span className="assistant-draft__field">
-          <textarea className="assistant-draft__body" aria-label="Issue description" value={body} rows={4} disabled={busy || made} onChange={event => setBody(event.target.value)} />
-          {locked && <Lock className="assistant-draft__lock" size={12} aria-hidden="true" />}
-        </span>
-        {error !== null && <p className="assistant-draft__error" role="alert"><TriangleAlert size={14} aria-hidden="true" />{error}</p>}
-      </div>
-      <div className="assistant-draft__actions">
+      </div>}
+      note={<>
         {made ? <Lock size={12} aria-hidden="true" /> : <ArrowUpRight size={12} aria-hidden="true" />}
         <span className="assistant-draft__note">{made ? 'Saved as a local Epic' : 'Creates the issue in the repository'}</span>
-        <span className="assistant-spacer" />
-        {/* A push whose outcome is unknown is linked or pushed again from the work item's own page. */}
-        {made && error !== null && <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost assistant-draft__open" onClick={() => onOpen(work)}>Open work item</Button>}
-        <Button size="sm" type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || title.trim() === ''}>
-          {busy && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" size={12} aria-hidden="true" /></span>}
-          {busy ? 'Creating…' : 'Create issue'}
-        </Button>
-      </div>
-    </form>
+      </>}
+      // A push whose outcome is unknown is linked or pushed again from the work item's own page.
+      actions={made && error !== null && <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost assistant-draft__open"
+        onClick={() => onOpen(work)}>Open work item</Button>}>
+      <span className="assistant-draft__field">
+        <input className="assistant-draft__title" aria-label="Issue title" value={title} maxLength={200} disabled={busy || made} onChange={event => setTitle(event.target.value)} />
+        {locked && <Lock className="assistant-draft__lock" size={12} aria-hidden="true" />}
+      </span>
+      <span className="assistant-draft__field">
+        <textarea className="assistant-draft__body" aria-label="Issue description" value={body} rows={4} disabled={busy || made} onChange={event => setBody(event.target.value)} />
+        {locked && <Lock className="assistant-draft__lock" size={12} aria-hidden="true" />}
+      </span>
+    </OfferForm>
   );
 }

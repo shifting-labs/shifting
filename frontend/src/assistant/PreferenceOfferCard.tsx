@@ -11,10 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
-import { LoaderCircle, SquareLibrary, TriangleAlert } from 'lucide-react';
-import { ProposalLabel } from './Cards';
+import { SquareLibrary } from 'lucide-react';
+import { OfferForm } from './Cards';
 import type { AssistantItemDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 
@@ -39,26 +38,12 @@ export default function PreferenceOfferCard({ item, answered, onAnswered }: {
     onAnswered();
   });
   return (
-    <form className="assistant-draft" aria-label="Offered preference" onSubmit={event => { event.preventDefault(); void answer(text.trim()); }}>
-      <ProposalLabel />
-      <div className="assistant-draft__head">
-        <SquareLibrary size={14} aria-hidden="true" />
-        <span>Preference</span>
-      </div>
-      <div className="assistant-draft__fields">
-        <textarea className="assistant-draft__body" aria-label="Preference" value={text} maxLength={MAXIMUM} disabled={busy}
-          onChange={event => setText(event.target.value)} />
-        {error !== null && <p className="assistant-draft__error" role="alert"><TriangleAlert size={14} aria-hidden="true" />{error}</p>}
-      </div>
-      <div className="assistant-draft__actions">
-        <span className="assistant-draft__note" title="Saved in Settings → Rules, under How you work">Every task and the Assistant follow it</span>
-        <span className="assistant-spacer" />
-        <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={() => void answer(null)}>Not now</Button>
-        <Button size="sm" type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || text.trim() === ''}>
-          {busy && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" size={12} aria-hidden="true" /></span>}
-          {busy ? 'Saving…' : 'Save preference'}
-        </Button>
-      </div>
-    </form>
+    <OfferForm label="Offered preference" busy={busy} error={error} ready={text.trim() !== ''} save="Save preference"
+      onSave={() => void answer(text.trim())} onNotNow={() => void answer(null)}
+      head={<div className="assistant-draft__head"><SquareLibrary size={14} aria-hidden="true" /><span>Preference</span></div>}
+      note={<span className="assistant-draft__note" title="Saved in Settings → Rules, under How you work">Every task and the Assistant follow it</span>}>
+      <textarea className="assistant-draft__body" aria-label="Preference" value={text} maxLength={MAXIMUM} disabled={busy}
+        onChange={event => setText(event.target.value)} />
+    </OfferForm>
   );
 }

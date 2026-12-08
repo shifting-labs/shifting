@@ -11,10 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
-import { Eye, LoaderCircle, ScrollText, TriangleAlert } from 'lucide-react';
-import { ProposalLabel } from './Cards';
+import { Eye, ScrollText } from 'lucide-react';
+import { OfferForm } from './Cards';
 import type { AssistantItemDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 
@@ -38,28 +37,21 @@ export default function RuleOfferCard({ item, answered, onAnswered }: {
     onAnswered();
   });
   return (
-    <form className="assistant-draft assistant-rule" aria-label="Offered rule" onSubmit={event => { event.preventDefault(); void answer(text); }}>
-      <ProposalLabel />
-      <div className="assistant-draft__head">
-        <ScrollText size={14} aria-hidden="true" />
-        <span className="assistant-rule__name">{NAME.exec(text)?.[1].trim() ?? 'New rule'}</span>
-      </div>
-      <p className="assistant-rule__why">{item.text}</p>
-      <div className="assistant-draft__fields">
-        <textarea className="assistant-draft__body assistant-rule__text" aria-label="Rule" value={text} spellCheck={false} disabled={busy}
-          onChange={event => setText(event.target.value)} />
-        {error !== null && <p className="assistant-draft__error" role="alert"><TriangleAlert size={14} aria-hidden="true" />{error}</p>}
-      </div>
-      <div className="assistant-draft__actions">
+    <OfferForm className="assistant-draft assistant-rule" label="Offered rule" busy={busy} error={error} ready={text.trim() !== ''} save="Save rule"
+      onSave={() => void answer(text)} onNotNow={() => void answer(null)}
+      head={<>
+        <div className="assistant-draft__head">
+          <ScrollText size={14} aria-hidden="true" />
+          <span className="assistant-rule__name">{NAME.exec(text)?.[1].trim() ?? 'New rule'}</span>
+        </div>
+        <p className="assistant-rule__why">{item.text}</p>
+      </>}
+      note={<>
         <Eye size={12} aria-hidden="true" />
         <span className="assistant-draft__note" title="A new rule only records what it would have done, until its record lets it do more">Starts at Watch</span>
-        <span className="assistant-spacer" />
-        <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={() => void answer(null)}>Not now</Button>
-        <Button size="sm" type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || text.trim() === ''}>
-          {busy && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" size={12} aria-hidden="true" /></span>}
-          {busy ? 'Saving…' : 'Save rule'}
-        </Button>
-      </div>
-    </form>
+      </>}>
+      <textarea className="assistant-draft__body assistant-rule__text" aria-label="Rule" value={text} spellCheck={false} disabled={busy}
+        onChange={event => setText(event.target.value)} />
+    </OfferForm>
   );
 }

@@ -222,8 +222,31 @@ export function HoldStatus({ label, left, onUndo }: Holding) {
 export const Age = ({ at }: { at: string }) => <time className="assistant-age" dateTime={at} title={new Date(at).toLocaleString()}>{relativeTime(at, { suffix: false })}</time>;
 
 /** The label on the cards that are not news, such as a drafted issue or an offered rule. */
-export function ProposalLabel() {
-  return <span className="assistant-card__state">Proposal</span>;
+/** The form an offer or a draft is answered in: its head, its fields with the last failure, a note, and the buttons. */
+export function OfferForm({ className = 'assistant-draft', label, head, children, note, actions, busy, error, ready, save, saving = 'Saving…', onSave, onNotNow }: {
+  className?: string; label: string; head: ReactNode; children: ReactNode; note: ReactNode; actions?: ReactNode;
+  busy: boolean; error: string | null; ready: boolean; save: string; saving?: string; onSave: () => void; onNotNow?: () => void;
+}) {
+  return (
+    <form className={className} aria-label={label} onSubmit={event => { event.preventDefault(); onSave(); }}>
+      <span className="assistant-card__state">Proposal</span>
+      {head}
+      <div className="assistant-draft__fields">
+        {children}
+        {error !== null && <p className="assistant-draft__error" role="alert"><TriangleAlert size={14} aria-hidden="true" />{error}</p>}
+      </div>
+      <div className="assistant-draft__actions">
+        {note}
+        <span className="assistant-spacer" />
+        {actions}
+        {onNotNow && <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={onNotNow}>Not now</Button>}
+        <Button size="sm" type="submit" className="assistant-button is-primary" aria-busy={busy} disabled={busy || !ready}>
+          {busy && <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" size={12} aria-hidden="true" /></span>}
+          {busy ? saving : save}
+        </Button>
+      </div>
+    </form>
+  );
 }
 
 /** The app's individual authorization receipts kept with a report: what each rule allowed. */
