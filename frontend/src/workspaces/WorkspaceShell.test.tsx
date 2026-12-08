@@ -45,30 +45,19 @@ function captureZoom() {
 }
 
 describe('watched repository workspace UI', () => {
-  it('keeps global navigation above app and workspace navigation', () => {
-    const props = {
-      browserRailVisible: true,
-      onToggleBrowserRail: () => {},
-      canGoBack: false,
-      canGoForward: false,
-      onBack: () => {},
-      onForward: () => {},
-      onNavigate: () => {},
-      workspaceTab: 'home' as const,
-      onWorkspaceTab: () => {},
-    };
-    const app = renderToStaticMarkup(<AppSidebar {...props} page="home" workspace={null} />);
+  it('names the workspace above its tabs', () => {
     const workspaceSidebar = renderToStaticMarkup(<AppSidebar
-      {...props}
-      page="workspaces"
+      canGoBack={false}
+      canGoForward={false}
+      onBack={() => {}}
+      onForward={() => {}}
+      workspaceTab="home"
+      onWorkspaceTab={() => {}}
       workspace={workspace('FORK')}
     />);
 
-    expect(app).not.toContain('SHIFTING');
-    expect(app).toMatch(/aria-label="Global navigation">.*aria-label="Home".*aria-label="Recent".*<\/nav><nav .*aria-label="Application navigation"/);
-    expect(workspaceSidebar).toMatch(/aria-label="Global navigation">.*aria-label="Home".*aria-label="Recent".*<\/nav><button type="button" class="app-sidebar__ws-head"/);
-    expect(app).toContain('class="app-sidebar__item is-active" aria-label="Home"');
-    expect(workspaceSidebar).toContain('class="app-sidebar__item" aria-label="Home"');
+    expect(workspaceSidebar).not.toContain('SHIFTING');
+    expect(workspaceSidebar).toMatch(/class="app-sidebar__ws-head".*aria-label="Workspace navigation"/);
     expect(workspaceSidebar).toContain('class="app-sidebar__item is-active" aria-label="Workspace home"');
     expect(workspaceSidebar).toContain('aria-label="contributor/project workspace home"');
     expect(workspaceSidebar).toContain('aria-label="upstream/project"');
@@ -76,9 +65,9 @@ describe('watched repository workspace UI', () => {
   });
 
   it('offers cached merge requests before a GitLab workspace is cloned', () => {
-    const html = renderToStaticMarkup(<AppSidebar browserRailVisible onToggleBrowserRail={() => {}}
-      canGoBack={false} canGoForward={false} onBack={() => {}} onForward={() => {}} onNavigate={() => {}}
-      page="workspaces" workspaceTab="prs" onWorkspaceTab={() => {}} workspace={workspaceFixture({
+    const html = renderToStaticMarkup(<AppSidebar
+      canGoBack={false} canGoForward={false} onBack={() => {}} onForward={() => {}}
+      workspaceTab="prs" onWorkspaceTab={() => {}} workspace={workspaceFixture({
         hostingServer: { provider: 'GITLAB', webBaseUrl: 'https://gitlab.example.com', apiBaseUrl: 'https://gitlab.example.com/api/v4' },
         lastCodeSyncAt: null,
       })} />);

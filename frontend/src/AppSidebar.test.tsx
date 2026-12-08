@@ -14,6 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppSidebar, { type AppPage } from './AppSidebar';
+import { RailPlaces, RailTools } from './RailPlaces';
 import { loadPinned, openPinned, PINNED_CHANGED, setPinned, type PinnedItem } from './home/pinned';
 import { ZOOM_REFERENCE } from './githubReference';
 import type { WorkspaceDto } from './types';
@@ -30,19 +31,9 @@ const WORKSPACE = {
   topology: 'DIRECT',
 } as unknown as WorkspaceDto;
 
-function render(page: AppPage, workspace: WorkspaceDto | null, {
-  settings = false,
-  githubConnected = true,
-  jiraConnected = false,
-  googleConnected = false,
-  workspaceTab = 'home',
-}: { settings?: boolean; githubConnected?: boolean; jiraConnected?: boolean; googleConnected?: boolean; workspaceTab?: WorkspaceTab } = {}) {
+function render(workspace: WorkspaceDto | null, { settings = false, workspaceTab = 'home' }: { settings?: boolean; workspaceTab?: WorkspaceTab } = {}) {
   return renderToStaticMarkup(
     <AppSidebar
-      page={page}
-      browserRailVisible={true}
-      onToggleBrowserRail={vi.fn()}
-      onNavigate={vi.fn()}
       canGoBack={false}
       canGoForward={false}
       onBack={vi.fn()}
@@ -50,9 +41,6 @@ function render(page: AppPage, workspace: WorkspaceDto | null, {
       workspace={workspace}
       workspaceTab={workspaceTab}
       onWorkspaceTab={vi.fn()}
-      githubConnected={githubConnected}
-      jiraConnected={jiraConnected}
-      googleConnected={googleConnected}
       settings={settings ? {
         section: 'models',
         workspaces: [WORKSPACE],
@@ -65,6 +53,14 @@ function render(page: AppPage, workspace: WorkspaceDto | null, {
   );
 }
 
+/** The column's places and tools, as App passes them. */
+function column(current: AppPage | null, { githubConnected = true, jiraConnected = false, googleConnected = false } = {}) {
+  return renderToStaticMarkup(<>
+    <RailPlaces current={current} onNavigate={vi.fn()} githubConnected={githubConnected} jiraConnected={jiraConnected} googleConnected={googleConnected} />
+    <RailTools current={current} onNavigate={vi.fn()} />
+  </>);
+}
+
 /** Rows are counted by their shared class, which is the point of the shape. */
 function rowCount(markup: string): number {
   return markup.split('class="app-sidebar__item').length - 1;
@@ -75,62 +71,61 @@ function navLabels(markup: string, label: string): string[] {
   return [...nav.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map(match => match[1]);
 }
 
-describe('app sidebar', () => {
-  const app = render('home', null);
-  const workspace = render('workspaces', WORKSPACE);
-  const settings = render('settings', null, { settings: true });
-
-  it('keeps Home, Workspaces, Circles, Recent and Calendar in the global navigation in that order', () => {
-    for (const markup of [app, workspace, render('jira', null, { jiraConnected: true })]) {
-      expect(navLabels(markup, 'Global navigation')).toEqual(['Home', 'Workspaces', 'Circles', 'Recent', 'Calendar']);
-    }
-    expect(navLabels(render('workspaces', null, { githubConnected: false }), 'Global navigation')).toEqual(['Workspaces', 'Circles', 'Recent', 'Calendar']);
-    expect(render('workspaces', null)).toContain('aria-label="Workspaces" aria-current="page"');
-    expect(render('teams', null)).toContain('aria-label="Circles" aria-current="page"');
-    expect(workspace).not.toContain('aria-label="Workspaces" aria-current="page"');
-    expect(workspace).toContain('aria-label="Workspace home" aria-current="page"');
-    expect(workspace).not.toContain('aria-label="App home"');
-    expect(workspace).not.toContain('aria-label="All workspaces"');
+describe('places in the column', () => {
+  it('lists Home, Pull requests, Workspaces, Circles, Recent and Calendar in that order, with Resources and Settings below', () => {
+    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Pull requests', 'Workspaces', 'Circles', 'Recent', 'Calendar']);
+    expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Pull requests', 'Workspaces', 'Circles', 'Recent', 'Calendar']);
+    expect(navLabels(column('home'), 'Tools')).toEqual(['Account usage', 'Resources', 'Settings']);
   });
 
-  it('leaves the Assistant out of the navigation, since ⌘J and Home open it', () => {
-    expect(render('home', null)).not.toContain('aria-label="Assistant');
+  it('marks the place whose page shows, and none while a web page covers the app', () => {
+    expect(column('teams')).toContain('aria-label="Circles" aria-current="page"');
+    expect(column('workspaces')).toContain('aria-label="Workspaces" aria-current="page"');
+    expect(column('settings')).toContain('aria-label="Settings" aria-current="page"');
+    expect(column(null)).not.toContain('aria-current="page"');
   });
 
-  it('keeps global Jira discovery and combines workspace sources in Work items', () => {
-    const connectedApp = render('jira', null, { jiraConnected: true });
-    const connectedWorkspace = render('workspaces', WORKSPACE, { jiraConnected: true, workspaceTab: 'issues' });
-    expect(navLabels(app, 'Application navigation')).toEqual(['Pull requests']);
-    expect(navLabels(connectedApp, 'Application navigation')).toEqual(['Pull requests', 'Jira']);
-    expect(connectedApp).toContain('aria-label="Jira" aria-current="page"');
-    expect(navLabels(workspace, 'Workspace navigation')).toEqual(['Workspace home', 'Tasks', 'Pull requests', 'Work items', 'Commits', 'Memory',
-      'Artifacts']);
-    expect(navLabels(connectedWorkspace, 'Workspace navigation')).toEqual(['Workspace home', 'Tasks', 'Pull requests', 'Work items', 'Commits',
-      'Memory', 'Artifacts']);
-    expect(connectedWorkspace).toContain('aria-label="Work items" aria-current="page"');
-    expect(render('workspaces', WORKSPACE, { workspaceTab: 'jira' })).toContain('aria-label="Work items" aria-current="page"');
-    expect(app).not.toContain('aria-label="Jira"');
-    expect(workspace).not.toContain('aria-label="Jira"');
+  it('adds Jira while it is connected', () => {
+    expect(navLabels(column('jira', { jiraConnected: true }), 'Places')).toContain('Jira');
+    expect(column('jira', { jiraConnected: true })).toContain('aria-label="Jira" aria-current="page"');
+    expect(column('home')).not.toContain('aria-label="Jira"');
   });
 
   it('lists Google Workspace and its pages only while a Google account is signed in', () => {
-    expect(navLabels(app, 'Application navigation')).not.toContain('Google Workspace');
-    const signedIn = render('gmail', null, { googleConnected: true });
-    expect(navLabels(signedIn, 'Application navigation')).toEqual(['Pull requests', 'Google Workspace', 'Gmail', 'Google Calendar']);
+    expect(navLabels(column('home'), 'Places')).not.toContain('Google Workspace');
+    const signedIn = column('gmail', { googleConnected: true });
+    expect(navLabels(signedIn, 'Places').slice(-3)).toEqual(['Google Workspace', 'Gmail', 'Google Calendar']);
     expect(signedIn).toContain('aria-label="Gmail" aria-current="page"');
     expect(signedIn).toMatch(/aria-label="Google Workspace"[^>]*aria-expanded="true"|aria-expanded="true"[^>]*aria-label="Google Workspace"/);
   });
 
-  it('offers Settings from inside a workspace, not only outside one', () => {
-    expect(app).toContain('aria-label="Settings"');
-    // The workspace tab this replaced left no way into settings from a workspace.
-    expect(workspace).toContain('aria-label="Settings"');
-    expect(workspace).toContain('aria-label="Application settings"');
+  it('leaves the Assistant out, since ⌘J and Home open it', () => {
+    expect(column('home')).not.toContain('aria-label="Assistant');
+  });
+});
+
+describe('app sidebar', () => {
+  const app = render(null);
+  const workspace = render(WORKSPACE);
+  const settings = render(null, { settings: true });
+
+  it('holds no places of its own', () => {
+    for (const markup of [app, workspace, settings]) {
+      expect(markup).not.toContain('aria-label="Places"');
+      expect(markup).not.toContain('aria-label="Home"');
+    }
+  });
+
+  it('lists a workspace\'s tabs and lights Work items for Jira too', () => {
+    expect(navLabels(workspace, 'Workspace navigation')).toEqual(['Workspace home', 'Tasks', 'Pull requests', 'Work items', 'Commits', 'Memory',
+      'Artifacts']);
+    expect(workspace).toContain('aria-label="Workspace home" aria-current="page"');
+    expect(render(WORKSPACE, { workspaceTab: 'issues' })).toContain('aria-label="Work items" aria-current="page"');
+    expect(render(WORKSPACE, { workspaceTab: 'jira' })).toContain('aria-label="Work items" aria-current="page"');
   });
 
   it('keeps its own tabs out of settings and supplies the category nav instead', () => {
     expect(settings).toContain('aria-label="Settings navigation"');
-    expect(settings).not.toContain('aria-label="Global navigation"');
     expect(settings).not.toContain('aria-label="Workspace navigation"');
     expect(settings).toContain('aria-label="Back to app"');
     expect(navLabels(settings, 'Settings navigation')).toContain('Jira');
@@ -138,7 +133,7 @@ describe('app sidebar', () => {
   });
 
   it('renders every shape through the same row, so they share size and markup', () => {
-    for (const markup of [app, workspace, settings]) {
+    for (const markup of [column('home'), workspace, settings]) {
       expect(rowCount(markup)).toBeGreaterThan(2);
       // One row shape everywhere: an aria-hidden icon slot plus the collapsible label.
       expect(markup).toContain('<span aria-hidden="true">');
@@ -183,14 +178,14 @@ describe('global pinned items', () => {
     expect(loadPinned()).toEqual([pull, task]);
     expect(dispatchEvent.mock.calls.at(-1)?.[0].type).toBe(PINNED_CHANGED);
     expect(setPrAttentionPinned).toHaveBeenLastCalledWith([pull.key, task.key]);
-    for (const markup of [render('home', null), render('workspaces', WORKSPACE), render('workspaces', { ...WORKSPACE, id: 'ws-2' })]) {
+    for (const markup of [render(null), render(WORKSPACE), render({ ...WORKSPACE, id: 'ws-2' })]) {
       expect(navLabels(markup, 'Pinned navigation')).toEqual([pull.title, `Unpin ${pull.title}`, task.title, `Unpin ${task.title}`]);
       expect(markup).toContain('aria-label="Pinned items" aria-expanded="true"');
       expect(markup).toContain('aria-pressed="true"');
     }
     setPinned(pull, false);
     expect(loadPinned()).toEqual([task]);
-    expect(render('home', null)).not.toContain(pull.title);
+    expect(render(null)).not.toContain(pull.title);
   });
 
   it('opens stored references, including tasks, over the current page', () => {

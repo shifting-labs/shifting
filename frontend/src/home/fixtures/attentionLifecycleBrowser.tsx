@@ -95,9 +95,8 @@ function mount(initial: AttentionItem[], myPrs = false) {
     }, []);
     const viewed = items.find(candidate => candidate.key === selected);
     return <>
-      <AppSidebar page={currentWorkspace === null ? 'home' : 'workspaces'} workspace={currentWorkspace} workspaceTab="home"
-        onWorkspaceTab={noOp} onNavigate={noOp} canGoBack={false} canGoForward={false} onBack={noOp} onForward={noOp}
-        browserRailVisible={false} onToggleBrowserRail={noOp} />
+      <AppSidebar workspace={currentWorkspace} workspaceTab="home"
+        onWorkspaceTab={noOp} canGoBack={false} canGoForward={false} onBack={noOp} onForward={noOp} />
       {myPrs && <AttentionList candidates={items} handled={handled} viewerLogin="viewer" onHandledChange={saveHandled}
         onOpen={value => { opens++; selected = value.key; readers = 1; render(); }} />}
       <AttentionList section={myPrs ? 'my-prs' : 'attention'} candidates={items} handled={handled} viewerLogin="viewer" onHandledChange={saveHandled}

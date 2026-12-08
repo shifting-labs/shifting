@@ -13,12 +13,10 @@
  */
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  Activity, BookMarked, Bot, Calendar, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, GitBranch, Globe, History, House, KeyRound,
-  Keyboard, LayoutDashboard, LayoutGrid, ListChecks, Mail, PanelLeft, ScrollText, Search, Settings, SquareCheck,
-  Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, Users,
+  BookMarked, Bot, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, GitBranch, Globe, KeyRound,
+  Keyboard, LayoutDashboard, ListChecks, PanelLeft, ScrollText, Search, Settings, SquareCheck,
+  Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert,
 } from 'lucide-react';
-import UsageMeter from './usage/UsageMeter';
-import UpdateButton from './updates/UpdateButton';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { GoogleMark } from '@shifting/google/renderer';
 import RepoAvatar, { HostMark, shortWorkspaceName } from './RepoAvatar';
@@ -36,7 +34,6 @@ import PinButton from './home/PinButton';
 import { useMemoryNeeds } from './memory/needs';
 import { openPinned, usePinnedItems } from './home/pinned';
 import { PinnedTaskBranch, pinIsWorking, RunningTaskList, useAllRunningTasks, useRunningTasks, WorkingLabel } from './agents/RunningTasks';
-import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
 
 /** What the sidebar needs to be the settings window's nav. Absent on every other page. */
 export type SettingsNav = {
@@ -90,30 +87,42 @@ export function WindowControls() {
 /** `work` is All my work, which opens from Home and keeps Home marked in the sidebar. */
 export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'gcal' | 'resources' | 'settings';
 
-type NavItem = { page: AppPage; label: string; icon: ReactNode };
+export type NavRowProps = {
+  label: string;
+  icon: ReactNode;
+  active: boolean;
+  disabled?: boolean;
+  /** Something running behind the row lights its name. */
+  working?: boolean;
+  title?: string;
+  badge?: { count: number; label: string };
+  /** A page inside a group, set in under the group's entry. */
+  sub?: boolean;
+  /** A group's own entry, which folds its pages. */
+  expanded?: boolean;
+  onClick: () => void;
+};
 
-const GLOBAL_NAV_ITEMS: NavItem[] = [
-  { page: 'home', label: 'Home', icon: <HomeIcon /> },
-  { page: 'workspaces', label: 'Workspaces', icon: <LayoutGrid size={16} strokeWidth={1.7} aria-hidden="true" /> },
-  { page: 'teams', label: 'Circles', icon: <Users size={16} strokeWidth={1.7} aria-hidden="true" /> },
-  { page: 'recent', label: 'Recent', icon: <History size={16} strokeWidth={1.7} aria-hidden="true" /> },
-  { page: 'calendar', label: 'Calendar', icon: <Calendar size={16} strokeWidth={1.7} aria-hidden="true" /> },
-];
-
-const APP_NAV_ITEMS: NavItem[] = [
-  { page: 'pulls', label: 'Pull requests', icon: <PullsIcon /> },
-  { page: 'jira', label: 'Jira', icon: <JiraIcon size={16} /> },
-];
-
-const GOOGLE_OPEN_KEY = 'shifting.sidebar.google-open';
-const readGoogleOpen = () => { try { return localStorage.getItem(GOOGLE_OPEN_KEY) !== 'false'; } catch { return true; } };
-const saveGoogleOpen = (open: boolean) => { try { localStorage.setItem(GOOGLE_OPEN_KEY, String(open)); } catch { /* the fold is a preference */ } };
-
-/** Google Workspace's pages, under its own entry while a Google account is signed in. */
-const GOOGLE_NAV_ITEMS: NavItem[] = [
-  { page: 'gmail', label: 'Gmail', icon: <Mail size={16} strokeWidth={1.7} aria-hidden="true" /> },
-  { page: 'gcal', label: 'Google Calendar', icon: <CalendarDays size={16} strokeWidth={1.7} aria-hidden="true" /> },
-];
+/** Every left-nav row, in the sidebar and in the column beside it, so they share size and markup. */
+export function NavRow({ label, icon, active, disabled, working, title, badge, sub, expanded, onClick }: NavRowProps) {
+  return (
+    <button
+      type="button"
+      className={`app-sidebar__item${active ? ' is-active' : ''}${sub ? ' is-sub' : ''}`}
+      aria-expanded={expanded}
+      aria-label={badge !== undefined ? `${label}, ${badge.label}` : working ? `${label}, working` : label}
+      aria-current={active ? 'page' : undefined}
+      title={title ?? label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span aria-hidden="true">{icon}</span>
+      {working ? <WorkingLabel text={label} /> : <span className="app-sidebar__label">{label}</span>}
+      {badge !== undefined && <span className="app-sidebar__badge" aria-hidden="true">{badge.count}</span>}
+      {expanded !== undefined && <span className="app-sidebar__fold" aria-hidden="true">{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>}
+    </button>
+  );
+}
 
 const WORKSPACE_TABS: Array<{ tab: WorkspaceTab; label: string; icon: ReactNode }> = [
   { tab: 'home', label: 'Workspace home', icon: <LayoutDashboard size={16} strokeWidth={1.7} aria-hidden="true" /> },
@@ -126,8 +135,6 @@ const WORKSPACE_TABS: Array<{ tab: WorkspaceTab; label: string; icon: ReactNode 
 ];
 
 export default function AppSidebar({
-  page,
-  onNavigate,
   canGoBack,
   canGoForward,
   onBack,
@@ -137,15 +144,8 @@ export default function AppSidebar({
   workspaceTab,
   relatedWorkspaceId = null,
   onWorkspaceTab,
-  githubConnected = true,
-  jiraConnected = false,
-  googleConnected = false,
-  browserRailVisible,
-  onToggleBrowserRail,
   settings,
 }: {
-  page: AppPage;
-  onNavigate: (page: AppPage) => void;
   canGoBack: boolean;
   canGoForward: boolean;
   onBack: () => void;
@@ -155,13 +155,6 @@ export default function AppSidebar({
   workspaceTab: WorkspaceTab;
   relatedWorkspaceId?: string | null;
   onWorkspaceTab: (tab: WorkspaceTab) => void;
-  /** Home shows the desktop GitHub sign-in's work, so a GitLab-only setup has no Home. */
-  githubConnected?: boolean;
-  jiraConnected?: boolean;
-  /** A Google account is signed in, so Google Workspace's pages are listed. */
-  googleConnected?: boolean;
-  browserRailVisible: boolean;
-  onToggleBrowserRail: () => void;
   /** Present only while settings is open, when the sidebar becomes its category nav. */
   settings?: SettingsNav;
 }) {
@@ -169,7 +162,6 @@ export default function AppSidebar({
   const [query, setQuery] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pinsExpanded, setPinsExpanded] = useState(true);
-  const [googleOpen, setGoogleOpen] = useState(readGoogleOpen);
   const pinnedItems = usePinnedItems();
   const runningTasks = useRunningTasks();
   const allRunningTasks = useAllRunningTasks();
@@ -188,46 +180,7 @@ export default function AppSidebar({
     </div>
   );
 
-  /** Every sidebar row, whichever shape renders it. */
-  const row = ({ key, label, icon, active, disabled, working, title, badge, sub, expanded, onClick }: {
-    key: string;
-    label: string;
-    icon: ReactNode;
-    active: boolean;
-    disabled?: boolean;
-    /** Something running behind the row lights its name. */
-    working?: boolean;
-    title?: string;
-    badge?: { count: number; label: string };
-    /** A page inside a group, set in under the group's entry. */
-    sub?: boolean;
-    /** A group's own entry, which folds its pages. */
-    expanded?: boolean;
-    onClick: () => void;
-  }) => (
-    <button
-      key={key}
-      type="button"
-      className={`app-sidebar__item${active ? ' is-active' : ''}${sub ? ' is-sub' : ''}`}
-      aria-expanded={expanded}
-      aria-label={badge !== undefined ? `${label}, ${badge.label}` : working ? `${label}, working` : label}
-      aria-current={active ? 'page' : undefined}
-      title={title ?? label}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <span aria-hidden="true">{icon}</span>
-      {working ? <WorkingLabel text={label} /> : <span className="app-sidebar__label">{label}</span>}
-      {badge !== undefined && <span className="app-sidebar__badge" aria-hidden="true">{badge.count}</span>}
-      {expanded !== undefined && <span className="app-sidebar__fold" aria-hidden="true">{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>}
-    </button>
-  );
-
-  const navItem = ({ page: destination, label, icon }: NavItem, sub = false) => {
-    const shortcut = APP_NAVIGATION_SHORTCUTS.find(item => item.page === destination);
-    return row({ key: destination, label, icon, sub, title: shortcut ? `${label} (${shortcut.hint})` : label,
-      active: (page === 'work' ? 'home' : page) === destination && workspace === null, onClick: () => onNavigate(destination) });
-  };
+  const row = ({ key, ...props }: NavRowProps & { key: string }) => <NavRow key={key} {...props} />;
 
   const disabledReason = (tab: WorkspaceTab): string | null => {
     if (!workspace) return null;
@@ -360,20 +313,7 @@ export default function AppSidebar({
       </div>
       {collapsed && historyControls}
       {settingsBody !== null ? settingsBody : <>
-      <nav className="app-sidebar__nav" aria-label="Global navigation">
-        {GLOBAL_NAV_ITEMS.filter(item => item.page !== 'home' || githubConnected).map(item => navItem(item))}
-        <div className="app-sidebar__rule" />
-      </nav>
-      {workspace === null ? (
-        <nav className="app-sidebar__nav" aria-label="Application navigation">
-          {APP_NAV_ITEMS.filter(item => item.page !== 'jira' || jiraConnected).map(item => navItem(item))}
-          {googleConnected && <>
-            {row({ key: 'google', label: 'Google Workspace', icon: <GoogleMark size={16} />, active: false, expanded: googleOpen,
-              onClick: () => { saveGoogleOpen(!googleOpen); setGoogleOpen(!googleOpen); } })}
-            {googleOpen && GOOGLE_NAV_ITEMS.map(item => navItem(item, true))}
-          </>}
-        </nav>
-      ) : (
+      {workspace !== null && (
         <>
           <button
             type="button"
@@ -423,19 +363,6 @@ export default function AppSidebar({
       <RunningTaskList tasks={runningTasks} pinnedTaskIds={pinnedTaskIds} />
       </div>
       </>}
-      {settingsBody === null && <div className="app-sidebar__spacer" />}
-      <nav className="app-sidebar__nav app-sidebar__nav--bottom" aria-label="Application settings">
-        <UpdateButton />
-        <UsageMeter />
-        {settingsBody === null && navItem({ page: 'resources', label: 'Resources', icon: <Activity size={16} strokeWidth={1.7} aria-hidden="true" /> })}
-        <button type="button" className={`app-sidebar__item${browserRailVisible ? ' is-active' : ''}`}
-          aria-label="Web pages" aria-pressed={browserRailVisible} aria-controls="browser-rail"
-          title={browserRailVisible ? 'Hide web pages column' : 'Show web pages column'} onClick={onToggleBrowserRail}>
-          <span aria-hidden="true"><Globe size={16} strokeWidth={1.7} /></span>
-          <span className="app-sidebar__label">Web pages</span>
-        </button>
-        {settingsBody === null && navItem({ page: 'settings', label: 'Settings', icon: <SettingsIcon /> })}
-      </nav>
       {!collapsed && (
         <div
           className="app-sidebar__resize"
@@ -450,14 +377,6 @@ export default function AppSidebar({
   );
 }
 
-function HomeIcon() {
-  return <House size={16} strokeWidth={1.7} aria-hidden="true" />;
-}
-
 function PullsIcon() {
   return <ListChecks size={16} strokeWidth={1.7} aria-hidden="true" />;
-}
-
-function SettingsIcon() {
-  return <Settings size={16} strokeWidth={1.7} aria-hidden="true" />;
 }

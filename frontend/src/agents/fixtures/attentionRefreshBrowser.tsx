@@ -37,9 +37,8 @@ function Surface({ workspace }: { workspace: WorkspaceDto }) {
   const attention = useTaskAttention([{ id: workspace.id, name: '', repository: `${workspace.monitoredOwner}/${workspace.monitoredRepo}` }]);
   const waiting = Object.values(attention.activity).filter(facts => facts.pendingApproval !== null).length;
   return <>
-    <AppSidebar page="workspaces" workspace={workspace} workspaceTab="home" tasksWaiting={waiting}
-      onWorkspaceTab={noop} onNavigate={noop} canGoBack={false} canGoForward={false} onBack={noop} onForward={noop}
-      browserRailVisible={false} onToggleBrowserRail={noop} />
+    <AppSidebar workspace={workspace} workspaceTab="home" tasksWaiting={waiting}
+      onWorkspaceTab={noop} canGoBack={false} canGoForward={false} onBack={noop} onForward={noop} />
     <output data-page>{attention.items.map(item => `${item.kind}:${item.task?.activity?.lastMessage?.text ?? ''}`).join(',')}</output>
     <button type="button" data-refresh onClick={attention.refresh}>Refresh task activity</button>
   </>;

@@ -14,7 +14,8 @@
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import AppSidebar, { type AppPage } from '../../AppSidebar';
+import type { AppPage } from '../../AppSidebar';
+import { RailPlaces } from '../../RailPlaces';
 import { assert, changeInput, settle, element as requiredElement, runScenarios } from '../../fixtures/harness';
 import { pr } from '../../pulls/fixtures/pullRequest';
 import { loadHandled, saveHandled } from '../../home/attention';
@@ -262,9 +263,10 @@ async function mount(initial: TeamDirectory | TeamDirectory[] = seededDirectory(
       return () => window.removeEventListener('hashchange', changed);
     }, []);
     return <div className="app-shell" style={{ display: 'flex', height: '100vh' }}>
-      <AppSidebar page={page} onNavigate={next => { window.location.hash = `#/${next}`; }} workspace={null} workspaceTab="home"
-        onWorkspaceTab={noOp} canGoBack={false} canGoForward={false} onBack={noOp} onForward={noOp}
-        browserRailVisible={false} onToggleBrowserRail={noOp} />
+      <div className="browser-rail is-expanded" style={{ position: 'static' }}>
+        <RailPlaces current={page} onNavigate={next => { window.location.hash = `#/${next}`; }}
+          githubConnected jiraConnected={false} googleConnected={false} />
+      </div>
       <main className="app-content">{page === 'teams' ? <TeamsPage />
         : <div style={{ padding: 36 }}><h1>Home</h1></div>}</main>
     </div>;
@@ -518,10 +520,10 @@ async function avatarChoice() {
 
 async function homeNavigation() {
   const f = await mount(seededDirectory(), { home: true });
-  await click('Circles', document.querySelector('.app-sidebar') ?? document);
-  assert(window.location.hash === '#/teams' && pageTitle() === 'All circles', 'Sidebar Circles must reach the circles page');
-  await click('Home', document.querySelector('.app-sidebar') ?? document);
-  assert(document.querySelector('.app-content h1')?.textContent === 'Home', 'Sidebar Home must return to Home');
+  await click('Circles', document.querySelector('[aria-label="Places"]') ?? document);
+  assert(window.location.hash === '#/teams' && pageTitle() === 'All circles', 'Circles in the column must reach the circles page');
+  await click('Home', document.querySelector('[aria-label="Places"]') ?? document);
+  assert(document.querySelector('.app-content h1')?.textContent === 'Home', 'Home in the column must return to Home');
   assert(f.refreshes === 0, 'Opening circles must use local data without remote collection');
 }
 

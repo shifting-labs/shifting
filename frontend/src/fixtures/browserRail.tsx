@@ -37,7 +37,7 @@ function mount(tabs: InAppBrowserTab[], spaces = [WORK]) {
   const mutes: [string, boolean][] = [];
   const newPages: (string | undefined)[] = [];
   const render = (next: InAppBrowserTab[]) => flushSync(() => fixture.root.render(
-    <BrowserRail state={{ tabs: next, activeTabId: null, spaces, linksSpace: null }} expanded error={null} onToggle={() => {}} onApp={() => {}}
+    <BrowserRail state={{ tabs: next, activeTabId: null, spaces, linksSpace: null }} expanded error={null} onToggle={() => {}} places={null} tools={null}
       onNewPage={space => newPages.push(space)}
       onSelect={() => {}} onClose={() => {}} onRename={() => {}}
       onMove={(id, before, pinned) => moves.push([id, before, pinned])} onMute={(id, muted) => mutes.push([id, muted])} />,

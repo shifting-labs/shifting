@@ -16,6 +16,7 @@ import AppSidebar, { type AppPage } from './AppSidebar';
 import AssistantPanel from './assistant/AssistantPanel';
 import { onOpenAssistant, screenRef, type AssistantRequest } from './assistant/model';
 import BrowserRail from './BrowserRail';
+import { RailPlaces, RailTools } from './RailPlaces';
 import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
 import JiraScreen, { JiraTicketLayer } from './jira/JiraScreen';
@@ -141,10 +142,6 @@ function AppContent() {
   const [initialAgentReviewId, setInitialAgentReviewId] = useState<string | null>(null);
   const [browser, setBrowser] = useState<InAppBrowserState>({ tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null });
   const [browserError, setBrowserError] = useState<string | null>(null);
-  const [railVisible, setRailVisible] = useState(() => {
-    try { return localStorage.getItem('shifting.browser-rail-visible') !== 'false'; }
-    catch { return true; }
-  });
   const [railExpanded, setRailExpanded] = useState(() => {
     try { return localStorage.getItem('shifting.browser-rail-expanded') === 'true'; }
     catch { return false; }
@@ -765,6 +762,11 @@ function AppContent() {
   }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, status, taskSwitcher, workspace]);
 
   const inWorkspace = page === 'workspaces' && workspace !== null;
+  const currentPlace: AppPage | null = browserOpen ? null : settingsPage !== null ? 'settings' : page === 'work' ? 'home' : page;
+  const openPlace = (next: AppPage) => {
+    if (browserOpen) backToApp();
+    navigatePage(next);
+  };
   const taskAttention = useTaskAttention(status === 'ready' && inWorkspace
     ? [{ id: workspace.id, name: '', repository: `${workspace.monitoredOwner}/${workspace.monitoredRepo}` }] : []);
   const tasksWaiting = Object.values(taskAttention.activity).filter(activity => activity.pendingApproval != null).length;
@@ -825,15 +827,15 @@ function AppContent() {
 
   return (
     <FocusBreakProvider>
-    <div className={`browser-workspace${railVisible ? '' : ' is-web-rail-hidden'}`} style={{
-      '--browser-rail-width': railVisible ? (railExpanded ? '220px' : '40px') : '0px',
-    } as CSSProperties}>
+    <div className="browser-workspace" style={{ '--browser-rail-width': railExpanded ? '220px' : '52px' } as CSSProperties}>
       <BrowserRail state={browser} expanded={railExpanded} error={browserError}
         onToggle={() => setRailExpanded(value => {
           try { localStorage.setItem('shifting.browser-rail-expanded', String(!value)); } catch { /* preference is optional */ }
           return !value;
         })}
-        onApp={backToApp}
+        places={<RailPlaces current={currentPlace} onNavigate={openPlace} githubConnected={githubConnected} jiraConnected={jiraConnected}
+          googleConnected={(googleStatus?.accounts.length ?? 0) > 0} />}
+        tools={<RailTools current={currentPlace} onNavigate={openPlace} />}
         onNewPage={space => browserAction(window.bridge.newInAppBrowserPage(space))}
         onSelect={id => browserAction(window.bridge.selectInAppBrowserTab(id))}
         onClose={id => browserAction(window.bridge.closeInAppBrowserTab(id))}
@@ -844,20 +846,10 @@ function AppContent() {
     <LayerCovered.Provider value={browserOpen || assistantShown || layers.length > 0}>
     <div className="app-shell" inert={layers.length > 0}>
         <AppSidebar
-          page={page}
-          githubConnected={githubConnected}
-          jiraConnected={jiraConnected}
-          googleConnected={(googleStatus?.accounts.length ?? 0) > 0}
-          browserRailVisible={railVisible}
-          onToggleBrowserRail={() => setRailVisible(value => {
-            try { localStorage.setItem('shifting.browser-rail-visible', String(!value)); } catch { /* preference is optional */ }
-            return !value;
-          })}
           canGoBack={navigation.canGoBack}
           canGoForward={navigation.canGoForward}
           onBack={() => window.history.back()}
           onForward={() => window.history.forward()}
-          onNavigate={navigatePage}
           settings={settingsPage === null ? undefined : {
             section: settingsPage,
             workspaces: settingsWorkspaces,

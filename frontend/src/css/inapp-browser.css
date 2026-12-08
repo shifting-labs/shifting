@@ -341,7 +341,6 @@
 }
 
 .app-surfaces { margin-left: var(--browser-rail-width); }
-.browser-workspace.is-web-rail-hidden > .browser-rail { display: none; }
 .browser-rail {
   position: fixed;
   inset: 0 auto 0 0;
@@ -362,7 +361,13 @@
 .browser-rail.is-expanded .browser-rail__action { justify-content: flex-start; padding: 0 12px; font-size: var(--font-size-sm); }
 .browser-rail__action:hover, .browser-rail__row:hover { background: var(--sidebar-accent); }
 .browser-rail__action.is-active, .browser-rail__row.is-active { background: var(--sidebar-accent); color: var(--foreground); }
-.browser-rail__pages { overflow-y: auto; overflow-x: hidden; min-height: 0; padding-top: 6px; border-top: 1px solid var(--border); }
+.browser-rail__pages { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; min-height: 0; padding-top: 6px; border-top: 1px solid var(--border); }
+/* The app's places and tools use the sidebar's rows; folded, each is an icon with its name on hover. */
+.browser-rail .app-sidebar__nav { flex: none; gap: 2px; padding: 0; }
+.browser-rail__places { padding-bottom: 6px; }
+.browser-rail__tools { padding-top: 4px; border-top: 1px solid var(--border); }
+.browser-rail:not(.is-expanded) :is(.app-sidebar__label, .app-sidebar__fold, .app-sidebar__badge, .app-sidebar__update-error) { display: none; }
+.browser-rail:not(.is-expanded) .app-sidebar__item { height: 34px; justify-content: center; gap: 0; padding: 0; }
 .browser-rail__pages hr { border: 0; border-top: 1px solid var(--border); margin: 6px 4px; }
 .browser-rail__group { position: relative; display: flex; flex-direction: column; gap: 4px; }
 .browser-rail__row { display: flex; align-items: center; border-radius: var(--radius-sm); position: relative; min-height: 32px; }

@@ -73,10 +73,6 @@ function Harness({ exits }: { exits: () => void }) {
   return (
     <>
       <AppSidebar
-        page="settings"
-        browserRailVisible={true}
-        onToggleBrowserRail={() => {}}
-        onNavigate={() => {}}
         canGoBack={false}
         canGoForward={false}
         onBack={() => {}}
@@ -253,7 +249,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(view.host.querySelector('.setw-side') === null, 'The settings-only sidebar must be gone');
     // Shares the chrome, not the app's own tabs.
     assert(view.host.querySelector('[aria-label="Settings navigation"]') !== null, 'Settings supplies the nav body');
-    assert(view.host.querySelector('[aria-label="Global navigation"]') === null, 'Settings must not show the app tabs');
+    assert(view.host.querySelector('[aria-label="Workspace navigation"]') === null, 'Settings must not show the app tabs');
     assert(view.host.querySelector('.app-sidebar__resize') !== null, 'The shared resize handle must be present');
 
     // The pane scrolls inside .app-content rather than pushing past it.

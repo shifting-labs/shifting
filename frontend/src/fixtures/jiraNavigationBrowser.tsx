@@ -22,6 +22,7 @@ import { JIRA_CHANGED, type JiraConnection } from '../jira/contracts';
 import type { Bridge, InAppBrowserState, PullRequestRoute, WorkspaceDto } from '../types';
 import { assert, settle, until, element, changeInput } from './harness';
 import '../css/base.css';
+import '../css/inapp-browser.css';
 
 const connected: JiraConnection = {
   id: 'connection', authType: 'api_token', tokenEmail: 'alex@example.com', state: 'connected',
@@ -30,7 +31,7 @@ const connected: JiraConnection = {
   authorizationUrl: null, pairingCode: null, error: null, duplicateOf: null,
 };
 
-const jiraButton = () => document.querySelector<HTMLButtonElement>('.app-sidebar [aria-label="Jira"]');
+const jiraButton = () => document.querySelector<HTMLButtonElement>('#browser-rail [aria-label="Jira"]');
 const workspace: WorkspaceDto = {
   id: 'workspace', name: 'Example', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' }, selectedRepositoryId: 1, selectedOwner: 'example', selectedRepo: 'app',
   monitoredRepositoryId: 1, monitoredOwner: 'example', monitoredRepo: 'app', topology: 'DIRECT', defaultBranch: 'main',
@@ -142,11 +143,15 @@ export async function run(): Promise<{ name: string }[]> {
     forward().click();
     await at('#/recent', true, false);
 
-    const globalLabels = [...document.querySelectorAll('[aria-label="Global navigation"] button')].map(button => button.getAttribute('aria-label'));
-    assert(JSON.stringify(globalLabels) === JSON.stringify(['Home', 'Workspaces', 'Circles', 'Recent', 'Calendar']), 'Global navigation order is stable');
-    assert(jiraButton()?.closest('nav')?.getAttribute('aria-label') === 'Application navigation', 'Jira belongs below global navigation');
+    const places = [...document.querySelectorAll('[aria-label="Places"] button')].map(button => button.getAttribute('aria-label'));
+    assert(JSON.stringify(places) === JSON.stringify(['Home', 'Pull requests', 'Workspaces', 'Circles', 'Recent', 'Calendar', 'Jira']), 'The places keep their order, Jira last');
+    element<HTMLButtonElement>('[aria-label="Show names"]').click();
+    await settle();
     const label = jiraButton()?.querySelector('.app-sidebar__label');
-    assert(label !== null && label !== undefined && label.getBoundingClientRect().right <= (jiraButton()?.getBoundingClientRect().right ?? 0), 'The Jira label fits the expanded sidebar');
+    assert(label !== null && label !== undefined && getComputedStyle(label).display !== 'none'
+      && label.getBoundingClientRect().right <= (jiraButton()?.getBoundingClientRect().right ?? 0), 'The Jira label fits the opened column');
+    element<HTMLButtonElement>('[aria-label="Hide names"]').click();
+    await settle();
 
     const change = async (next: JiraConnection[], event = JIRA_CHANGED) => {
       connections = next;
@@ -165,21 +170,17 @@ export async function run(): Promise<{ name: string }[]> {
     assert(jiraButton() === null, 'Window focus reloads connection visibility');
     await change([connected]);
 
-    const collapse = element<HTMLButtonElement>('[aria-label="Collapse sidebar"]', document, 'The sidebar can collapse');
-    collapse.click();
-    await settle();
     const icon = jiraButton()?.querySelector('svg');
-    const sidebar = document.querySelector('.app-sidebar');
-    assert(icon !== null && icon !== undefined && sidebar !== null, 'Collapsed Jira keeps its icon');
+    const column = document.querySelector('#browser-rail');
+    assert(icon !== null && icon !== undefined && column !== null, 'Folded, Jira keeps its icon');
     const bounds = icon.getBoundingClientRect();
-    const sidebarBounds = sidebar.getBoundingClientRect();
-    assert(bounds.width === 18 && bounds.left >= sidebarBounds.left && bounds.right <= sidebarBounds.right, 'The Jira outline fits the collapsed sidebar');
+    const columnBounds = column.getBoundingClientRect();
+    assert(bounds.width === 16 && bounds.left >= columnBounds.left && bounds.right <= columnBounds.right, 'The Jira outline fits the folded column');
     assert(getComputedStyle(icon).fill === 'none', 'The Jira icon stays an outline');
-    assert([...sidebar.querySelectorAll('.app-sidebar__label, .app-sidebar__lights')].every(part => getComputedStyle(part).display === 'none'),
-      'The collapsed sidebar shows no labels or window buttons');
-    for (const control of sidebar.querySelectorAll<HTMLElement>('[aria-label="Jira"], [aria-label="Expand sidebar"], [aria-label="Back"]')) {
+    assert([...column.querySelectorAll('.app-sidebar__label')].every(part => getComputedStyle(part).display === 'none'), 'The folded column shows no names');
+    for (const control of column.querySelectorAll<HTMLElement>('[aria-label="Jira"], [aria-label="Home"]')) {
       const box = control.getBoundingClientRect();
-      assert(box.height === 34 && box.left >= sidebarBounds.left && box.right <= sidebarBounds.right, `${control.ariaLabel} is a top-bar-sized button inside the collapsed sidebar`);
+      assert(box.height === 34 && box.left >= columnBounds.left && box.right <= columnBounds.right, `${control.ariaLabel} is an icon button inside the folded column`);
     }
 
     const go = async (target: AppNavigationTarget, hash = `#/${target}`) => {
@@ -190,12 +191,10 @@ export async function run(): Promise<{ name: string }[]> {
     for (const target of ['home', 'workspaces', 'teams', 'recent', 'pulls'] as const) {
       await go(target);
       const label = target === 'home' ? 'Home' : target === 'workspaces' ? 'Workspaces' : target === 'teams' ? 'Circles' : target === 'recent' ? 'Recent' : 'Pull requests';
-      const item = element<HTMLButtonElement>(`.app-sidebar [aria-label="${label}"]`);
+      const item = element<HTMLButtonElement>(`#browser-rail [aria-label="${label}"]`);
       assert(item.getAttribute('aria-current') === 'page', `${label} is selected after its native command`);
-      assert(item.title.includes('⌥⌘'), `${label} exposes its shortcut in the collapsed sidebar`);
+      assert(item.title.includes('⌥⌘'), `${label} exposes its shortcut in the folded column`);
     }
-    element<HTMLButtonElement>('[aria-label="Expand sidebar"]').click();
-    await settle();
     await go('shortcuts', '#/settings/personal/shortcuts');
     assert(document.querySelector('.setw-page h1')?.textContent === 'Keyboard shortcuts', 'Help opens the shortcut reference in Settings');
     const search = element<HTMLInputElement>('[aria-label="Search settings"]');
@@ -260,8 +259,8 @@ export async function run(): Promise<{ name: string }[]> {
     await settle();
     window.location.hash = '#/workspaces/workspace/commits';
     await until(() => document.querySelector('[aria-label="Workspace navigation"]') !== null, 'The workspace reopens');
-    element<HTMLButtonElement>('.app-sidebar [aria-label="Settings"]').click();
-    await until(() => window.location.hash === '#/settings/workspace/workspace/repository', 'Sidebar and native Settings share the workspace destination');
+    element<HTMLButtonElement>('#browser-rail [aria-label="Settings"]').click();
+    await until(() => window.location.hash === '#/settings/workspace/workspace/repository', 'The column and native Settings share the workspace destination');
 
     await go('recent');
     await go('new-task', '#/workspaces');

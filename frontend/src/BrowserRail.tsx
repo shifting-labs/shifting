@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useState, type DragEvent, type KeyboardEvent } from 'react';
-import { Globe, History, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, Ship, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
+import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { Globe, History, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
 import type { BrowserSpace, InAppBrowserState, InAppBrowserTab } from './types';
 
@@ -21,7 +21,10 @@ type Props = {
   expanded: boolean;
   error: string | null;
   onToggle: () => void;
-  onApp: () => void;
+  /** The app's places, above the pages. */
+  places: ReactNode;
+  /** The app's tools, below the pages. */
+  tools: ReactNode;
   /** A new page in the given space, else in the last space used. */
   onNewPage: (spaceId?: string) => void;
   onSelect: (id: string) => void;
@@ -97,7 +100,7 @@ function PageRow({ tab, active, expanded, dropBefore, onSelect, onClose, onRenam
   );
 }
 
-export default function BrowserRail({ state, expanded, error, onToggle, onApp, onNewPage, onSelect, onClose, onRename, onMove, onMute }: Props) {
+export default function BrowserRail({ state, expanded, error, onToggle, places, tools, onNewPage, onSelect, onClose, onRename, onMove, onMute }: Props) {
   const [dragging, setDragging] = useState<string | null>(null);
   const draggedSpace = state.tabs.find(tab => tab.id === dragging)?.spaceId ?? null;
   const [drop, setDrop] = useState<Drop | null>(null);
@@ -161,17 +164,13 @@ export default function BrowserRail({ state, expanded, error, onToggle, onApp, o
     </>;
   };
   return (
-    <nav id="browser-rail" className={`browser-rail${expanded ? ' is-expanded' : ''}`} aria-label="Web pages">
+    <div id="browser-rail" className={`browser-rail${expanded ? ' is-expanded' : ''}`}>
       <button type="button" className="browser-rail__action browser-rail__toggle" onClick={onToggle}
-        title={expanded ? 'Collapse web pages' : 'Expand web pages'} aria-label={expanded ? 'Collapse web pages' : 'Expand web pages'} aria-expanded={expanded}>
+        title={expanded ? 'Hide names' : 'Show names'} aria-label={expanded ? 'Hide names' : 'Show names'} aria-expanded={expanded}>
         {expanded ? <PanelLeftClose size={16} strokeWidth={1.7} /> : <PanelLeftOpen size={16} strokeWidth={1.7} />}
-        {expanded && <span>Web pages</span>}
       </button>
-      <button type="button" className={`browser-rail__action${state.activeTabId === null ? ' is-active' : ''}`}
-        onClick={onApp} title="Back to Shifting" aria-label="Back to Shifting" aria-current={state.activeTabId === null ? 'page' : undefined}>
-        <Ship size={16} strokeWidth={1.7} />{expanded && <span>Shifting</span>}
-      </button>
-      <div className="browser-rail__pages">
+      {places}
+      <nav className="browser-rail__pages" aria-label="Web pages">
         {state.spaces.length < 2 ? pages(state.tabs, state.spaces[0]?.id ?? '', '') : state.spaces.map(space => (
           <section key={space.id} className="browser-rail__space" aria-label={`${space.name} space`}>
             <div className="browser-rail__space-head" title={`Pages in ${space.name} share its sign-ins`}>
@@ -188,8 +187,9 @@ export default function BrowserRail({ state, expanded, error, onToggle, onApp, o
           <Plus size={18} strokeWidth={1.7} />{expanded && <span>New page</span>}
         </button>
         {expanded && state.tabs.length === 0 && <p className="browser-rail__empty">Open a page, then pin it here.</p>}
-      </div>
+      </nav>
       {error && <div className="browser-rail__error" role="alert" title={error}><TriangleAlert size={16} strokeWidth={1.7} />{expanded && <span>{error}</span>}</div>}
-    </nav>
+      {tools}
+    </div>
   );
 }
