@@ -49,7 +49,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   const render = (next: InAppBrowserTab) => {
     tab = next;
     flushSync(() => fixture.root.render(<InAppBrowser tab={tab} tabs={[tab, ...otherTabs]} spaces={spaces} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack}
-      onAsk={{ assistant: message => actions.push(`assistant ${message}`), task: draft => actions.push(`task ${draft}`) }} />));
+      assistantOn onStartTask={draft => actions.push(`task ${draft}`)} />));
   };
   const bridge = {
     mountInAppBrowser: async (_id, value) => { bounds = value; mounted = true; },
@@ -529,35 +529,7 @@ async function pageDialogs() {
   finally { browser.dispose(); }
 }
 
-async function askAboutPage() {
-  const browser = mount({ ...page, title: 'Release checklist' });
-  try {
-    await until(() => browser.mounted(), 'The page shows');
-    button('Ask about this page').click();
-    await until(() => document.querySelector('[role="dialog"][aria-label="Ask about this page"]') !== null && !browser.mounted(), 'Ask opens over a picture of the page');
-    await until(() => document.querySelector('.ask-panel__quote')?.textContent === 'Tag the release only after the nightly build passes.', 'The selection is quoted');
-    assert(button('Ask Assistant').disabled && button('Start a task').disabled, 'A question comes first');
-    changeInput(element<HTMLTextAreaElement>('[aria-label="Question"]'), 'Does the release script wait for it?');
-    await settle();
-    button('Ask Assistant').click();
-    await until(() => browser.actions.some(action => action.startsWith('assistant ')), 'Ask Assistant sends the message');
-    assert(browser.actions.at(-1) === 'assistant About the page “Release checklist” (https://example.com/docs), where it says:\n> Tag the release only after the nightly build passes.\n\nDoes the release script wait for it?',
-      `The message carries the page, the quote and the question: ${browser.actions.at(-1)}`);
-    await until(() => document.querySelector('.ask-panel') === null && browser.mounted(), 'Asking closes the panel');
-    browser.requestAsk({ tabId: page.id, quote: '', link: 'https://example.com/workflow' });
-    await until(() => document.querySelector('.ask-panel__quote')?.textContent === 'https://example.com/workflow', 'A right-clicked link is quoted');
-    changeInput(element<HTMLTextAreaElement>('[aria-label="Question"]'), 'What does it run?');
-    await settle();
-    button('Start a task').click();
-    await until(() => browser.actions.some(action => action.startsWith('task ')), 'Start a task drafts the question');
-    assert(browser.actions.at(-1) === 'task About the page “Release checklist” (https://example.com/docs), and its link https://example.com/workflow\n\nWhat does it run?',
-      `The draft carries the link: ${browser.actions.at(-1)}`);
-  }
-  finally { browser.dispose(); }
-}
-
 export const run = () => runScenarios([
-  ['Ask quotes the selection or a link, then asks the Assistant or drafts a task', askAboutPage],
   ['The passkey picker, a site\'s sign-in box and the certificate warning show in the page area and answer through main', pageDialogs],
   ['A sign-in offers to save it in a bar, a changed one offers Update, and the key fills a saved one', passwords],
   ['A site\'s question is a bar that pushes the page down; the site button shows and changes its answers', sitePermissions],

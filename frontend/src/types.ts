@@ -2105,6 +2105,10 @@ export type AssistantItemDto = {
   rule?: string | null;
   /** Where offered pull request rules apply: one watched repository, or every repository when it names none. */
   standards?: { workspaceId?: string | null; repository?: string | null } | null;
+  /** A message asked in the browser: the pages it was about. */
+  ask?: AssistantAskDto | null;
+  /** What a reply read to answer, such as "Read this page · Checked owner/repo#12". */
+  read?: string | null;
 };
 
 /** The task notice a report tells, drawn as that notice's own card while it lasts; then the line opens the task. */
@@ -2248,6 +2252,10 @@ export type AssistantViewDto = {
   items: AssistantItemDto[];
   /** Each ref the conversation's lists name that still resolves; a ref missing here is gone. */
   rows: Record<string, AssistantRowDto>;
+  /** What the reply being written read so far, such as "Read this page". */
+  steps?: string[];
+  /** A web page's own words are in it, so the Assistant can't act here. */
+  readsPages?: boolean;
 };
 
 /**
@@ -2263,7 +2271,13 @@ export type CardTalkDto = {
 };
 
 /** One conversation in the Assistant's history, titled by its first message. */
-export type AssistantSummaryDto = { id: string; title: string; updatedAt: string; running: boolean };
+export type AssistantSummaryDto = { id: string; title: string; updatedAt: string; running: boolean; /** The first web page it asked about. */ page?: AssistantPageDto | null };
+
+/** A web page a question in the browser was about, as the backend keeps it: its text only with the message itself. */
+export type AssistantPageDto = { url: string; title: string; read: WebPageRead['read']; text?: string | null; stopsAt?: string | null };
+
+/** A question asked in the browser: its pages, the page in front first, and the text selected there. */
+export type AssistantAskDto = { pages: AssistantPageDto[]; quote?: string | null };
 
 export type AgendaDay = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
 
@@ -2603,7 +2617,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getPageSelection: (id: string) => Promise<string>;
   readInAppPage: (id: string, withText: boolean) => Promise<WebPageRead>;
   /** "Ask about this" from a page's right-click menu: its selected text or a link. */
-  onInAppBrowserAsk: (callback: (ask: { tabId: string; quote: string; link: string | null }) => void) => () => void;
+  /** Ask from the page: its menu's selected text or link, or ⇧⌘A pressed in the page, which opens or closes Ask. */
+  onInAppBrowserAsk: (callback: (ask: { tabId: string; quote: string; link: string | null; toggle?: boolean }) => void) => () => void;
   /** The saved names for the page's site, to pick one to fill. */
   getPageLogins: (id: string) => Promise<SavedLogin[]>;
   fillPassword: (id: string, loginId: string) => Promise<void>;
@@ -2920,7 +2935,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** One conversation; one nobody wrote in yet is empty. */
   getAssistantConversation: (conversationId: string) => Promise<AssistantViewDto>;
   /** The reply runs in the background; the same key twice adds the message once. A conversation id the panel made up begins a new one. */
-  sendAssistantMessage: (conversationId: string, text: string, visible: string[], onScreen: string | null, key: string, shared?: string[]) => Promise<{ itemId: string }>;
+  sendAssistantMessage: (conversationId: string, text: string, visible: string[], onScreen: string | null, key: string, shared?: string[], ask?: AssistantAskDto)
+    => Promise<{ itemId: string }>;
   /** What became of a conversation's messages to the agents of the card `onScreen`, and what the next one to each would share. */
   cardTalk: (conversationId: string, onScreen: string | null) => Promise<CardTalkDto>;
   stopAssistant: (conversationId: string) => Promise<void>;

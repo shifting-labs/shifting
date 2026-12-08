@@ -25,7 +25,7 @@ import PageMenu from './PageMenu';
 import { PermissionBar, SiteButton, SitePanel } from './SitePanel';
 import { FillList, PasswordBar } from './WebPasswords';
 import { CertificateWarning, PasskeyPicker, SiteSignIn } from './PageDialogs';
-import { AskPanel } from './AskPanel';
+import AskColumn, { ASK_MIN_WIDTH, PAGE_MIN_WIDTH, clampAskWidth, readAskWidth } from './AskColumn';
 import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads';
 import { zoomLabel } from './zoomSteps';
 import { useFocusBreakSurface } from './focus/background';
@@ -40,8 +40,10 @@ type Props = {
   error: string | null;
   onError: (message: string | null) => void;
   onBack: () => void;
-  /** Ask about this page: the Assistant answers the message, or a task starts with it drafted. */
-  onAsk: { assistant: (message: string) => void; task: (draft: string) => void };
+  /** Whether the Assistant is on, which answers Ask. */
+  assistantOn: boolean;
+  /** Starts a task with this text drafted, from an answer in Ask. */
+  onStartTask: (draft: string) => void;
 };
 
 function CopyLink({ url }: { url: string }) {
@@ -63,7 +65,7 @@ function coveredByModal(slot: HTMLElement | null): boolean {
     .some(dialog => !dialog.contains(slot) && !browser?.contains(dialog) && dialog.checkVisibility());
 }
 
-export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpanded, error, onError, onBack, onAsk }: Props) {
+export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpanded, error, onError, onBack, assistantOn, onStartTask }: Props) {
   // One space needs no mark; with more, the page's own sign-ins are worth knowing.
   const space = spaces.length > 1 ? spaces.find(other => other.id === tab.spaceId) : undefined;
   useFocusBreakSurface(JSON.stringify([tab.id, tab.url, tab.loading]));
@@ -89,18 +91,56 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   const [siteOpen, setSiteOpen] = useState(false);
   const [fillOpen, setFillOpen] = useState(false);
-  const [asking, setAsking] = useState<{ quote: string; link: string | null } | null>(null);
-  const closeAsk = useCallback(() => setAsking(null), []);
+  // Ask is a column beside the page, so it covers nothing; it stays open from page to page.
+  const [askOpen, setAskOpen] = useState(false);
+  const [askQuote, setAskQuote] = useState<{ text: string } | null>(null);
+  const [askWidth, setAskWidth] = useState(readAskWidth);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [bodyWidth, setBodyWidth] = useState(0);
+  // Too narrow for the page and Ask side by side: Ask takes the page area, and the page view comes off until it closes.
+  const takeover = askOpen && bodyWidth > 0 && bodyWidth < PAGE_MIN_WIDTH + ASK_MIN_WIDTH;
+  const takeoverRef = useRef(takeover);
+  takeoverRef.current = takeover;
+  const shownAskWidth = bodyWidth > 0 ? clampAskWidth(Math.min(askWidth, bodyWidth - PAGE_MIN_WIDTH)) : askWidth;
+  const openAsk = useCallback((quote?: string) => {
+    setAskOpen(true);
+    if (quote !== undefined) setAskQuote({ text: quote });
+    else void window.bridge.getPageSelection(tabId).catch(() => '').then(text => setAskQuote({ text }));
+  }, [tabId]);
+  const toggleAsk = useCallback(() => {
+    if (askOpen) setAskOpen(false);
+    else openAsk();
+  }, [askOpen, openAsk]);
   const closeFill = useCallback(() => setFillOpen(false), []);
   const closeSite = useCallback(() => setSiteOpen(false), []);
   const closeDownloads = useCallback(() => setDownloadsOpen(false), []);
   const browserSettings = () => { onBack(); window.location.hash = '#/settings/personal/browser'; };
   const closeMenu = useCallback(() => setMenu(false), []);
-  useEffect(() => { closeMenu(); closeSite(); closeFill(); closeAsk(); }, [tabId, closeMenu, closeSite, closeFill, closeAsk]);
-  useEffect(() => window.bridge.onInAppBrowserAsk(ask => { if (ask.tabId === tabId) setAsking({ quote: ask.quote, link: ask.link }); }), [tabId]);
-  const openAsk = () => { void window.bridge.getPageSelection(tabId).catch(() => '').then(quote => setAsking({ quote, link: null })); };
+  useEffect(() => { closeMenu(); closeSite(); closeFill(); }, [tabId, closeMenu, closeSite, closeFill]);
+  useEffect(() => window.bridge.onInAppBrowserAsk(ask => {
+    if (ask.tabId !== tabId) return;
+    if (ask.toggle) toggleAsk();
+    else openAsk(ask.link ?? ask.quote);
+  }), [tabId, toggleAsk, openAsk]);
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const observer = new ResizeObserver(() => setBodyWidth(body.getBoundingClientRect().width));
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, []);
+  // ⇧⌘A in Shifting's own window; in the page, main sends it as an ask that toggles.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.metaKey || !event.shiftKey || event.altKey || event.ctrlKey || event.code !== 'KeyA') return;
+      event.preventDefault();
+      toggleAsk();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggleAsk]);
   useEffect(() => window.bridge.onInAppBrowserFill(id => { if (id === tabId) setFillOpen(true); }), [tabId]);
-  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || asking !== null || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
+  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
   useEffect(() => {
     if (!covered) {
       setFrozen(null);
@@ -136,7 +176,7 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
     };
     const report = (cause: unknown) => onError(cause instanceof Error ? cause.message : 'Unable to display this page.');
     const entrance = () => [...document.querySelectorAll('[data-focus-break-entrance]')].find(entrance => entrance.checkVisibility());
-    const isObscured = () => frozenRef.current !== null || coveredByModal(slot) || entrance() !== undefined;
+    const isObscured = () => frozenRef.current !== null || takeoverRef.current || coveredByModal(slot) || entrance() !== undefined;
     let mounted = false;
     let obscured = false;
     let focusBeforeDetach: Element | null = null;
@@ -180,7 +220,7 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
       // Detach the native surface; its live page belongs to the tab, not this component.
       void window.bridge.unmountInAppBrowser(tabId).catch(() => {});
     };
-  }, [tabId, pageError, railExpanded, displayMode, onError, isFrozen]);
+  }, [tabId, pageError, railExpanded, displayMode, onError, isFrozen, takeover]);
 
   return (
     <div className={`inapp-browser-overlay${zoomed ? ' is-zoomed' : ''}`}>
@@ -230,12 +270,8 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
           aria-pressed={tab.pinned} aria-label={tab.pinned ? 'Unpin page' : 'Pin page'}>
           <Pin size={15} />{tab.pinned ? 'Pinned' : 'Pin'}
         </button>
-        {tab.url && <span className="inapp-browser__menu">
-          <button type="button" className={`inapp-browser__ask${asking ? ' is-open' : ''}`} aria-label="Ask about this page" aria-expanded={asking !== null}
-            title="Ask about this page" onClick={() => { if (asking) closeAsk(); else openAsk(); }}><Sparkles size={14} aria-hidden="true" /><span>Ask</span></button>
-          {asking && <AskPanel tab={tab} quote={asking.quote} link={asking.link} onClose={closeAsk}
-            onAssistant={message => { closeAsk(); onAsk.assistant(message); }} onTask={draft => { closeAsk(); onAsk.task(draft); }} />}
-        </span>}
+        <button type="button" className={`inapp-browser__ask${askOpen ? ' is-open' : ''}`} aria-label="Ask about this page" aria-pressed={askOpen}
+          title="Ask about this page (⇧⌘A)" onClick={toggleAsk}><Sparkles size={14} aria-hidden="true" /><span>Ask</span></button>
         {(downloads.length > 0 || downloadsOpen) && <span className="inapp-browser__menu">
           <DownloadsButton downloads={downloads} open={downloadsOpen} onToggle={() => setDownloadsOpen(open => !open)} />
           {downloadsOpen && <DownloadsPanel downloads={downloads} run={run} onClose={closeDownloads} onSettings={browserSettings} />}
@@ -254,6 +290,8 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
           title={tab.pinned ? 'Minimize page and keep pin' : 'Close page'} aria-label={tab.pinned ? 'Minimize page' : 'Close page'}><X size={16} /></button>
       </div>
       {tab.loading && <span className="inapp-browser__progress" aria-hidden="true" />}
+      <div className={`inapp-browser__body${takeover ? ' is-ask-takeover' : ''}`} ref={bodyRef}>
+      <div className="inapp-browser__page">
       <PermissionBar tab={tab} run={run} />
       <PasswordBar tab={tab} run={run} />
       <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} openRequest={findRequest} />
@@ -269,6 +307,10 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
           <Globe size={30} /><h1>Unable to display this page</h1><p>{tab.error}</p>
           <button type="button" className="sh-button" onClick={() => run(window.bridge.inAppReload(tab.id))}>Try again</button>
         </div>}
+      </div>
+      </div>
+      {askOpen && <AskColumn tab={tab} tabs={tabs} spaces={spaces} width={shownAskWidth} onWidth={setAskWidth} takeover={takeover} assistantOn={assistantOn}
+        quote={askQuote} onClose={() => setAskOpen(false)} onLeave={go => { onBack(); go(); }} onStartTask={draft => { onBack(); onStartTask(draft); }} />}
       </div>
     </section>
     </div>

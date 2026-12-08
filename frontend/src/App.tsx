@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import AppSidebar, { type AppPage } from './AppSidebar';
 import AssistantPanel from './assistant/AssistantPanel';
-import { onOpenAssistant, openAssistant, screenRef, type AssistantRequest } from './assistant/model';
+import { onOpenAssistant, screenRef, type AssistantRequest } from './assistant/model';
 import BrowserRail from './BrowserRail';
 import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
@@ -992,10 +992,7 @@ function AppContent() {
       </div>
       {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} fullScreen={fullScreen} railExpanded={railExpanded}
         error={browserError} onError={setBrowserError} onBack={backToApp}
-        onAsk={{
-          assistant: message => { backToApp(); openAssistant({ message, fresh: true }); },
-          task: draft => { backToApp(); void startTaskWithDraft(draft); },
-        }} />}
+        assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)} />}
       <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} raised={onHome && dockRaised} beneath={onHome && layers.length > 0 && !dockRaised} chatEnabled={assistantAvailable} notices={notices}
         request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => { if (onHome) setDockOpen(false); else setAssistantOpen(false); }}
         onPage={openPage} onOpenDetail={openTarget} onOpened={() => setPageComposerFocus(true)} />

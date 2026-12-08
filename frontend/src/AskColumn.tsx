@@ -1,0 +1,517 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
+  type ReactNode } from 'react';
+import { ArrowLeft, ArrowUp, AtSign, Bot, Check, Copy, FileText, GitPullRequest, Globe, History, ListChecks, Loader, Lock, MessageSquare, Plug, Power,
+  Quote, Search, Settings, Sparkles, Square, SquarePen, TriangleAlert, X } from 'lucide-react';
+import { renderMarkdown } from './agents/markdown';
+import { linkRefs, openAssistant, refFromHref } from './assistant/model';
+import { useAssistant } from './assistant/useAssistant';
+import { openTarget } from './home/TodayList';
+import { settingsRoute } from './settings/routes';
+import { signInAddress } from './webPageRules';
+import type { AgendaTargetDto, AssistantAskDto, AssistantItemDto, AssistantPageDto, AssistantSummaryDto, BrowserSpace, InAppBrowserTab,
+  WebPageRead } from './types';
+
+export const ASK_MIN_WIDTH = 360;
+const ASK_MAX_WIDTH = 640;
+const ASK_WIDTH = 400;
+/** The page never gets narrower than this beside Ask; below it Ask takes the page area. */
+export const PAGE_MIN_WIDTH = 480;
+const WIDTH_KEY = 'shifting.browser.askWidth';
+const INTRO_KEY = 'shifting.browser.askIntroduced';
+const MAX_PAGES = 5;
+
+export const clampAskWidth = (width: number) => Math.round(Math.max(ASK_MIN_WIDTH, Math.min(ASK_MAX_WIDTH, width)));
+
+/** The width Ask was last dragged to on this Mac. */
+export function readAskWidth(): number {
+  try {
+    const stored = Number(window.localStorage.getItem(WIDTH_KEY));
+    return Number.isFinite(stored) && stored > 0 ? clampAskWidth(stored) : ASK_WIDTH;
+  }
+  catch { return ASK_WIDTH; }
+}
+
+function saveAskWidth(width: number) {
+  try { window.localStorage.setItem(WIDTH_KEY, String(width)); }
+  catch { /* the width still holds while Shifting runs */ }
+}
+
+// Ask goes on in one conversation while Shifting runs; New starts another, and history picks an earlier one.
+let askConversation: string = crypto.randomUUID();
+
+const webPage = (tab: InAppBrowserTab) => /^https?:/i.test(tab.url) && !tab.history;
+const pageName = (tab: InAppBrowserTab) => tab.name || tab.title || hostOf(tab.url);
+
+function hostOf(url: string): string {
+  try { return new URL(url).host.replace(/^www\./, ''); }
+  catch { return url; }
+}
+
+/** What a page in front sends, when it can't send its text: said before the question goes. */
+function pageNote(tab: InAppBrowserTab, withText: boolean): string | null {
+  if (!webPage(tab)) return null;
+  if (!withText) return 'Only this page’s address goes.';
+  if (signInAddress(tab.url)) return 'Sign-in pages are never read. Only the address goes.';
+  if (/\.pdf(?:[?#]|$)/i.test(new URL(tab.url).pathname)) return 'Shifting can’t read the text of a PDF. Only the address goes.';
+  if (tab.error) return 'This page didn’t load. Only its address goes.';
+  return null;
+}
+
+function useBrowserModel(): { label: string; usable: boolean } | null {
+  const [model, setModel] = useState<{ label: string; usable: boolean } | null>(null);
+  useEffect(() => {
+    let current = true;
+    void window.bridge.getModelSettings().then(settings => {
+      const browser = settings.agents.find(agent => agent.type === 'BROWSER');
+      if (!current || browser === undefined) return;
+      const ready = settings.providers.some(provider => provider.id === browser.configId && provider.readiness === 'READY');
+      setModel({ label: `${browser.modelLabel} · ${browser.label}`, usable: ready });
+    }, () => {});
+    return () => { current = false; };
+  }, []);
+  return model;
+}
+
+type Props = {
+  tab: InAppBrowserTab;
+  /** Every open page, for the page picker. */
+  tabs: InAppBrowserTab[];
+  spaces: BrowserSpace[];
+  width: number;
+  onWidth: (width: number) => void;
+  /** Too narrow for the page beside it: Ask fills the page area and offers Back to page. */
+  takeover: boolean;
+  assistantOn: boolean;
+  /** Text selected on the page when Ask opened or was asked from the page's menu; a new object each time. */
+  quote: { text: string } | null;
+  onClose: () => void;
+  /** Leaves the browser for the app, then goes on. */
+  onLeave: (go: () => void) => void;
+  onStartTask: (draft: string) => void;
+};
+
+/** Ask about this page: the Assistant in a column beside the page, which stays live beside it. Nothing here draws over the page. */
+export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover, assistantOn, quote: asked, onClose, onLeave, onStartTask }: Props) {
+  const [conversation, setConversation] = useState<string>(askConversation);
+  const { view: chat, conversations, error, sending, send, stop, retry } = useAssistant(true, conversation);
+  const [history, setHistory] = useState(false);
+  const [thisPage, setThisPage] = useState(true);
+  const [extras, setExtras] = useState<string[]>([]);
+  const [quote, setQuote] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [picker, setPicker] = useState<{ byAt: boolean } | null>(null);
+  const [highlight, setHighlight] = useState(0);
+  const [intro, setIntro] = useState(() => {
+    try { return window.localStorage.getItem(INTRO_KEY) === null; }
+    catch { return false; }
+  });
+  const model = useBrowserModel();
+  const input = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (asked === null) return;
+    if (asked.text) setQuote(asked.text);
+    input.current?.focus();
+  }, [asked]);
+
+  const choose = (id: string) => {
+    askConversation = id;
+    setConversation(id);
+    setHistory(false);
+  };
+  const fresh = () => {
+    choose(crypto.randomUUID());
+    input.current?.focus();
+  };
+
+  const front = webPage(tab) ? tab : null;
+  const added = extras.map(id => tabs.find(each => each.id === id)).filter((each): each is InAppBrowserTab => each !== undefined && each.id !== tab.id);
+  const count = (front === null ? 0 : 1) + added.length;
+  const query = picker?.byAt ? draft.slice(draft.lastIndexOf('@') + 1).trim().toLowerCase() : '';
+  const choices = spaces.map(space => ({
+    space,
+    rows: tabs.filter(each => each.spaceId === space.id && each.id !== tab.id && webPage(each)
+      && (query === '' || `${pageName(each)} ${each.url}`.toLowerCase().includes(query))),
+  })).filter(group => group.rows.length > 0);
+  const rows = choices.flatMap(group => group.rows);
+  const unavailable = (each: InAppBrowserTab) => signInAddress(each.url) || (!extras.includes(each.id) && count >= MAX_PAGES);
+
+  const togglePage = (each: InAppBrowserTab) => {
+    if (unavailable(each) && !extras.includes(each.id)) return;
+    setExtras(current => current.includes(each.id) ? current.filter(id => id !== each.id) : [...current, each.id]);
+    if (picker?.byAt) {
+      setDraft(current => current.slice(0, current.lastIndexOf('@')));
+      setPicker(null);
+    }
+    input.current?.focus();
+  };
+
+  const submit = async (text: string) => {
+    const question = text.trim();
+    if (question === '' || sending || !assistantOn) return;
+    const pages = [...(front === null ? [] : [{ id: front.id, withText: thisPage }]), ...added.map(each => ({ id: each.id, withText: true }))];
+    // Read now, not when Ask opened, so the question goes with the page as it is.
+    const reads = await Promise.all(pages.map(page => window.bridge.readInAppPage(page.id, page.withText).catch((): null => null)));
+    const ask: AssistantAskDto = { pages: reads.filter((read): read is WebPageRead => read !== null), ...(quote === null ? {} : { quote }) };
+    if (await send(question, [], null, ask)) {
+      setDraft('');
+      setQuote(null);
+    }
+  };
+
+  const keyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (picker !== null) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        setHighlight(at => rows.length === 0 ? 0 : (at + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length);
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        if (rows[highlight] !== undefined) togglePage(rows[highlight]);
+        return;
+      }
+      if (event.key === 'Escape') {
+        // Esc closes the picker, not the browser.
+        event.preventDefault();
+        setPicker(null);
+        return;
+      }
+    }
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void submit(draft);
+    }
+  };
+  const change = (value: string) => {
+    setDraft(value);
+    // @ at the start or after a space opens the picker; its query is what follows.
+    if (/(?:^|\s)@[^\s@]*$/.test(value)) {
+      if (picker === null) setHighlight(0);
+      setPicker({ byAt: true });
+    }
+    else if (picker?.byAt) setPicker(null);
+  };
+  const columnKey = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.metaKey && !event.shiftKey && !event.altKey && event.code === 'KeyN') {
+      event.preventDefault();
+      fresh();
+    }
+  };
+
+  const items = chat?.items ?? [];
+  const running = chat?.running ?? false;
+  const summary = conversations.find(each => each.id === conversation);
+  const title = history ? 'Earlier conversations' : summary?.title ?? 'Ask about this page';
+  const note = front === null ? null : pageNote(front, thisPage);
+  const blocked = !assistantOn ? 'off' : model?.usable === false ? 'provider' : null;
+  const settings = (section: 'features' | 'models') => onLeave(() => { window.location.hash = settingsRoute(section); });
+
+  return (
+    <aside className={`ask${takeover ? ' is-takeover' : ''}`} style={takeover ? undefined : { flexBasis: width }} aria-label="Ask about this page" onKeyDown={columnKey}>
+      {!takeover && <ResizeHandle width={width} onWidth={onWidth} />}
+      <div className="ask-head">
+        {takeover && <button type="button" className="ask-backpage" onClick={onClose}><ArrowLeft size={14} aria-hidden="true" />Back to page</button>}
+        {history && <button type="button" className="ask-icon" aria-label="Back to the conversation" title="Back to the conversation" onClick={() => setHistory(false)}>
+          <ArrowLeft size={16} aria-hidden="true" /></button>}
+        <span className="ask-title">{!history && <Sparkles size={16} aria-hidden="true" />}<span className="ask-cut">{title}</span></span>
+        {!history && blocked === null && <>
+          {model !== null && <button type="button" className="ask-model" title={`Answers with ${model.label}. Change it in Settings → Models → Browser`}
+            onClick={() => settings('models')}>{model.label}</button>}
+          <button type="button" className="ask-icon" aria-label="New conversation" title="New conversation (⌘N)" onClick={fresh}><SquarePen size={16} aria-hidden="true" /></button>
+          <button type="button" className="ask-icon" aria-label="Earlier conversations" title="Earlier conversations" onClick={() => setHistory(true)}>
+            <History size={16} aria-hidden="true" /></button>
+        </>}
+        <button type="button" className="ask-icon" aria-label="Close Ask" title="Close Ask (⇧⌘A)" onClick={onClose}><X size={16} aria-hidden="true" /></button>
+      </div>
+      {blocked !== null ? <Blocked kind={blocked} onSettings={() => settings(blocked === 'off' ? 'features' : 'models')} />
+        : history ? <Earlier conversations={conversations} current={conversation} onChoose={choose} />
+          : <>
+            <div className="ask-body">
+              <div className="ask-in">
+                {intro && <Intro onDone={() => {
+                  setIntro(false);
+                  try { window.localStorage.setItem(INTRO_KEY, '1'); }
+                  catch { /* it shows again next time */ }
+                }} />}
+                {items.length === 0 && !running && <Starters quote={quote} onAsk={text => void submit(text)} />}
+                <Talk items={items} running={running} steps={chat?.steps ?? []} conversation={conversation} tabs={tabs} onLeave={onLeave}
+                  onStartTask={onStartTask} onRetry={retry} onSettings={() => settings('models')} />
+                {error !== null && <p className="ask-error" role="alert">{error}</p>}
+              </div>
+            </div>
+            <div className="ask-foot">
+              {picker !== null && <div className="ask-picker" role="dialog" aria-label="Add pages">
+                <div className="ask-picker__head"><span className="ask-grow">Add pages</span><span className="ask-sub">{count} of {MAX_PAGES}</span>
+                  <button type="button" className="ask-x" aria-label="Close" onClick={() => setPicker(null)}><X size={14} aria-hidden="true" /></button></div>
+                <div className="ask-picker__list" role="listbox" aria-label="Open pages" aria-multiselectable="true">
+                  {choices.map(group => <div key={group.space.id} role="group" aria-label={`${group.space.name} pages`}>
+                    {spaces.length > 1 && <div className="ask-picker__space">{group.space.name}</div>}
+                    {group.rows.map(each => {
+                      const chosen = extras.includes(each.id);
+                      const signIn = signInAddress(each.url);
+                      return <button key={each.id} type="button" role="option" aria-selected={chosen} disabled={unavailable(each) && !chosen}
+                        className={`ask-picker__row${rows[highlight]?.id === each.id ? ' is-highlighted' : ''}`} onClick={() => togglePage(each)}
+                        onMouseEnter={() => setHighlight(rows.indexOf(each))}>
+                        <span className={`ask-box${chosen ? ' is-on' : ''}`} aria-hidden="true">{chosen && <Check size={12} />}</span>
+                        <PageIcon tab={each} />
+                        <span className="ask-two ask-grow"><span className="ask-cut">{pageName(each)}</span>
+                          <span className="ask-sub ask-cut">{signIn ? 'Sign-in pages are never read' : hostOf(each.url)}</span></span>
+                      </button>;
+                    })}
+                  </div>)}
+                  {rows.length === 0 && <p className="ask-sub ask-picker__none">{query ? `No open page matches “${query}”.` : 'No other open pages.'}</p>}
+                </div>
+                <div className="ask-picker__foot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> add</span><span><kbd>Esc</kbd> close</span></div>
+              </div>}
+              {quote !== null && <div className="ask-quote"><Quote size={14} aria-hidden="true" /><span className="ask-grow ask-clamp">{quote}</span>
+                <button type="button" className="ask-x" aria-label="Remove the selected text" title="Remove the selected text" onClick={() => setQuote(null)}>
+                  <X size={14} aria-hidden="true" /></button></div>}
+              <div className="ask-compose">
+                {(front !== null || added.length > 0) && <div className="ask-chips">
+                  {front !== null && thisPage && <span className="ask-chip" title={front.url}><PageIcon tab={front} /><span>This page</span>
+                    <span className="ask-muted ask-cut">{hostOf(front.url)}</span>
+                    <button type="button" className="ask-x" aria-label="Remove this page" title="Remove this page. Only the address goes." onClick={() => setThisPage(false)}>
+                      <X size={12} aria-hidden="true" /></button></span>}
+                  {added.map(each => <span key={each.id} className="ask-chip" title={each.url}><PageIcon tab={each} /><span className="ask-cut">{pageName(each)}</span>
+                    <button type="button" className="ask-x" aria-label={`Remove ${pageName(each)}`} title={`Remove ${pageName(each)}`}
+                      onClick={() => setExtras(current => current.filter(id => id !== each.id))}><X size={12} aria-hidden="true" /></button></span>)}
+                </div>}
+                {note !== null && <div className="ask-note" role="note">{thisPage ? <Lock size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
+                  <span className="ask-grow">{note}</span>
+                  {!thisPage && <button type="button" className="ask-link" onClick={() => setThisPage(true)}>Add page text</button>}</div>}
+                <textarea ref={input} className="ask-input" rows={2} aria-label="Your question" autoFocus value={draft} disabled={!assistantOn}
+                  placeholder={front === null ? 'Ask, or type @ to add open pages' : 'Ask about this page, or type @ to add pages'}
+                  onChange={event => change(event.target.value)} onKeyDown={keyDown} />
+                <div className="ask-row">
+                  <button type="button" className={`ask-add${picker !== null ? ' is-open' : ''}`} aria-expanded={picker !== null} title="Add other open pages (@)"
+                    onClick={() => { setHighlight(0); setPicker(picker === null ? { byAt: false } : null); }}><AtSign size={14} aria-hidden="true" />Add pages</button>
+                  <span className="ask-grow" />
+                  {running
+                    ? <button type="button" className="sh-button ask-stop" onClick={stop}><Square size={12} aria-hidden="true" />Stop</button>
+                    : <button type="button" className="ask-send" aria-label="Send" title="Send (Enter)" disabled={draft.trim() === '' || sending}
+                      onClick={() => void submit(draft)}><ArrowUp size={16} aria-hidden="true" /></button>}
+                </div>
+              </div>
+            </div>
+          </>}
+    </aside>
+  );
+}
+
+/** The column's left edge: drag it, or use ← and →, between 360 and 640 px. */
+function ResizeHandle({ width, onWidth }: { width: number; onWidth: (width: number) => void }) {
+  const [dragging, setDragging] = useState(false);
+  const start = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const edge = event.currentTarget;
+    try { edge.setPointerCapture(event.pointerId); } catch { /* a pointer the browser no longer tracks */ }
+    const from = event.clientX;
+    let last = width;
+    setDragging(true);
+    const move = (moved: PointerEvent) => {
+      last = clampAskWidth(width + from - moved.clientX);
+      onWidth(last);
+    };
+    const end = () => {
+      edge.removeEventListener('pointermove', move);
+      edge.removeEventListener('pointerup', end);
+      edge.removeEventListener('pointercancel', end);
+      setDragging(false);
+      saveAskWidth(last);
+    };
+    edge.addEventListener('pointermove', move);
+    edge.addEventListener('pointerup', end);
+    edge.addEventListener('pointercancel', end);
+  };
+  const key = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const next = clampAskWidth(width + (event.key === 'ArrowLeft' ? 10 : -10));
+    onWidth(next);
+    saveAskWidth(next);
+  };
+  return <div className={`ask-handle${dragging ? ' is-dragging' : ''}`} role="separator" aria-orientation="vertical" aria-label="Resize Ask"
+    aria-valuemin={ASK_MIN_WIDTH} aria-valuemax={ASK_MAX_WIDTH} aria-valuenow={width} tabIndex={0} title="Drag to resize" onPointerDown={start} onKeyDown={key}><i /></div>;
+}
+
+function PageIcon({ tab }: { tab: Pick<InAppBrowserTab, 'favicon' | 'url'> }) {
+  const [broken, setBroken] = useState(false);
+  if (tab.favicon && !broken) return <img className="ask-favicon" src={tab.favicon} alt="" onError={() => setBroken(true)} />;
+  return /\.pdf(?:[?#]|$)/i.test(tab.url) ? <FileText size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />;
+}
+
+function Intro({ onDone }: { onDone: () => void }) {
+  return <section className="ask-intro" aria-label="What Ask sends">
+    <h2>What Ask sends</h2>
+    <div className="ask-intro__row"><FileText size={16} aria-hidden="true" /><span>Each question goes to your AI provider with this page’s address, title and text.</span></div>
+    <div className="ask-intro__row"><X size={16} aria-hidden="true" /><span>To leave the text out, remove the This page chip. Only the address goes then.</span></div>
+    <div className="ask-intro__row"><Lock size={16} aria-hidden="true" /><span>Sign-in pages are never read.</span></div>
+    <div className="ask-intro__row"><History size={16} aria-hidden="true" /><span>Questions and answers are kept in the Assistant’s history.</span></div>
+    <div><button type="button" className="sh-button sh-button--primary" onClick={onDone}>Got it</button></div>
+  </section>;
+}
+
+function Starters({ quote, onAsk }: { quote: string | null; onAsk: (text: string) => void }) {
+  return <>
+    <div className="ask-hello"><h2>What do you want to know?</h2><p className="ask-muted">Ask about this page, or type @ to add other open pages.</p></div>
+    <div className="ask-starters" role="group" aria-label="Starter questions">
+      <button type="button" className="ask-starter" onClick={() => onAsk('Summarize this page')}><FileText size={16} aria-hidden="true" />Summarize this page</button>
+      <button type="button" className="ask-starter" disabled={quote === null} onClick={() => onAsk('Explain the selected text')}>
+        <Quote size={16} aria-hidden="true" /><span className="ask-two"><span>Explain the selected text</span>
+          {quote === null && <span className="ask-sub">Select text on the page first</span>}</span></button>
+      <button type="button" className="ask-starter" onClick={() => onAsk('What should I do next?')}><ListChecks size={16} aria-hidden="true" />What should I do next?</button>
+    </div>
+  </>;
+}
+
+function Blocked({ kind, onSettings }: { kind: 'off' | 'provider'; onSettings: () => void }) {
+  return <div className="ask-blank">
+    <span className="ask-blank__tile">{kind === 'off' ? <Power size={20} aria-hidden="true" /> : <Plug size={20} aria-hidden="true" />}</span>
+    <h2>{kind === 'off' ? 'The Assistant is off' : 'No AI provider set up'}</h2>
+    <p className="ask-muted">{kind === 'off' ? 'Ask answers with the Assistant. Turn it on in Settings → Features.'
+      : 'Ask needs a model that is signed in. Choose one in Settings → Models → Browser.'}</p>
+    <button type="button" className="sh-button" onClick={onSettings}><Settings size={14} aria-hidden="true" />Open Settings</button>
+  </div>;
+}
+
+/** The questions and answers, then what the reply being written has read so far. */
+function Talk({ items, running, steps, conversation, tabs, onLeave, onStartTask, onRetry, onSettings }: {
+  items: AssistantItemDto[];
+  running: boolean;
+  steps: string[];
+  conversation: string;
+  tabs: InAppBrowserTab[];
+  onLeave: (go: () => void) => void;
+  onStartTask: (draft: string) => void;
+  onRetry: () => void;
+  onSettings: () => void;
+}) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const targets: Record<string, AgendaTargetDto> = {};
+  for (const item of items) Object.assign(targets, item.targets);
+  // Reply links carry refs, so they open where the item's work lives.
+  const openLink = (event: ReactMouseEvent) => {
+    const anchor = event.target instanceof Element ? event.target.closest('a') : null;
+    const ref = anchor === null ? null : refFromHref(anchor.getAttribute('href') ?? '');
+    if (ref === null) return;
+    event.preventDefault();
+    if (ref in targets) onLeave(() => openTarget(targets[ref]));
+  };
+  const last = items.at(-1)?.id;
+  const nodes: ReactNode[] = items.map((item, index) => {
+    if (item.kind === 'USER') return <Question key={item.id} item={item} tabs={tabs} />;
+    if (item.kind === 'REPLY') {
+      const question = items.slice(0, index).findLast(each => each.kind === 'USER');
+      const pull = Object.values(item.targets).find(target => target.kind === 'PULL' && target.repo !== null && target.number !== null);
+      const page = question?.ask?.pages[0]?.url;
+      const draft = [question?.text, item.text, page === undefined ? null : `Page: ${page}`].filter(Boolean).join('\n\n');
+      return <div key={item.id} className="ask-answer">
+        <div className="ask-who"><Sparkles size={14} aria-hidden="true" />Assistant</div>
+        {item.read && <span className="ask-read"><Check size={12} aria-hidden="true" />{item.read}</span>}
+        <div className="ask-text">{renderMarkdown(linkRefs(item.text, item.targets))}</div>
+        <div className="ask-acts">
+          {pull !== undefined && <button type="button" className="sh-button" onClick={() => onLeave(() => openTarget(pull))}>
+            <GitPullRequest size={14} aria-hidden="true" />Open {pull.repo}#{pull.number}</button>}
+          <button type="button" className="sh-button" onClick={() => onStartTask(draft)}><Bot size={14} aria-hidden="true" />Start a task with this</button>
+          <button type="button" className="sh-button sh-button--ghost" onClick={() => void navigator.clipboard.writeText(item.text).then(() => setCopied(item.id), () => {})}>
+            {copied === item.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{copied === item.id ? 'Copied' : 'Copy'}</button>
+        </div>
+      </div>;
+    }
+    if (item.kind === 'FAILURE') return <div key={item.id} className="ask-failure" role="status"><TriangleAlert size={14} aria-hidden="true" /><span className="ask-grow">{item.text}</span>
+      {item.notReady && <button type="button" className="sh-button" onClick={onSettings}>Open Settings</button>}
+      {!running && item.id === last && <button type="button" className="sh-button" onClick={onRetry}>Retry</button>}</div>;
+    // Lists, drafts, offers, receipts and task reports have their buttons in the Assistant itself.
+    return <div key={item.id} className="ask-elsewhere"><MessageSquare size={14} aria-hidden="true" /><span className="ask-grow ask-cut">{item.text}</span>
+      <button type="button" className="ask-link" onClick={() => onLeave(() => openAssistant({ conversation }))}>Open in the Assistant</button></div>;
+  });
+  return <div className="ask-talk" onClickCapture={openLink}>
+    {nodes}
+    {running && <div className="ask-answer"><div className="ask-who"><Sparkles size={14} aria-hidden="true" />Assistant</div>
+      <div className="ask-steps" role="status">
+        {steps.map(step => <span key={step} className="ask-step"><Check size={14} className="ask-ok" aria-hidden="true" />{step}</span>)}
+        <span className="ask-step"><Loader size={14} className="ask-spin" aria-hidden="true" />Writing the answer</span>
+      </div></div>}
+  </div>;
+}
+
+function Question({ item, tabs }: { item: AssistantItemDto; tabs: InAppBrowserTab[] }) {
+  const pages = item.ask?.pages ?? [];
+  return <div className="ask-question">
+    {pages.length > 0 && <div className="ask-qchips">{pages.map(page => <SentPage key={page.url} page={page} tabs={tabs} />)}</div>}
+    <div className="ask-bubble">
+      {item.ask?.quote && <span className="ask-bq"><Quote size={14} aria-hidden="true" /><span className="ask-clamp">{item.ask.quote}</span></span>}
+      <span>{item.text}</span>
+    </div>
+  </div>;
+}
+
+const SENT: Record<AssistantPageDto['read'], string> = {
+  WHOLE: 'Its text went with the question.', PART: 'The first part of its text went with the question.', LEFT_OUT: 'Only its address went.',
+  SIGN_IN: 'A sign-in page: only its address went.', PDF: 'A PDF: only its address went.', NOT_LOADED: 'It didn’t load: only its address went.',
+};
+
+function SentPage({ page, tabs }: { page: AssistantPageDto; tabs: InAppBrowserTab[] }) {
+  const open = tabs.find(each => each.url === page.url);
+  const stops = page.read === 'PART' && page.stopsAt ? ` It stops at “${page.stopsAt}”.` : '';
+  return <span className="ask-mini" title={`${page.url}\n${SENT[page.read]}${stops}`}>
+    <PageIcon tab={{ favicon: open?.favicon ?? null, url: page.url }} /><span className="ask-cut">{page.title || hostOf(page.url)}</span>
+  </span>;
+}
+
+function dayOf(iso: string): string {
+  const day = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (day.toDateString() === today.toDateString()) return 'Today';
+  if (day.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return day.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+/** Earlier conversations, the ones about pages first to hand; the Assistant keeps the same ones. */
+function Earlier({ conversations, current, onChoose }: { conversations: AssistantSummaryDto[]; current: string; onChoose: (id: string) => void }) {
+  const [all, setAll] = useState(false);
+  const [search, setSearch] = useState('');
+  const shown = conversations.filter(each => (all || each.page) && `${each.title} ${each.page?.url ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const days: { day: string; rows: AssistantSummaryDto[] }[] = [];
+  for (const each of shown) {
+    const day = dayOf(each.updatedAt);
+    if (days.at(-1)?.day === day) days.at(-1)?.rows.push(each);
+    else days.push({ day, rows: [each] });
+  }
+  return <div className="ask-body"><div className="ask-in ask-history">
+    <label className="ask-search"><Search size={16} aria-hidden="true" />
+      <input type="search" placeholder="Search conversations" aria-label="Search conversations" value={search} onChange={event => setSearch(event.target.value)} /></label>
+    <div className="web-choices" role="group" aria-label="Show">
+      <button type="button" className="web-choices__option" aria-pressed={!all} onClick={() => setAll(false)}>About pages</button>
+      <button type="button" className="web-choices__option" aria-pressed={all} onClick={() => setAll(true)}>All</button>
+    </div>
+    <div>
+      {days.map(group => <div key={group.day}>
+        <div className="ask-day">{group.day}</div>
+        {group.rows.map(each => <button key={each.id} type="button" className={`ask-hrow${each.id === current ? ' is-current' : ''}`} aria-current={each.id === current}
+          onClick={() => onChoose(each.id)}>
+          {each.page ? <Globe size={16} aria-hidden="true" /> : <MessageSquare size={16} aria-hidden="true" />}
+          <span className="ask-two"><span className="ask-cut">{each.title}</span>{each.page && <span className="ask-sub ask-cut">{hostOf(each.page.url)}</span>}</span>
+          <span className="ask-time">{new Date(each.updatedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
+        </button>)}
+      </div>)}
+      {shown.length === 0 && <p className="ask-sub ask-none">{all ? 'No conversations yet.' : 'No conversations about pages yet.'}</p>}
+    </div>
+    <p className="ask-sub ask-none">The same conversations are in the Assistant (⌘J).</p>
+  </div></div>;
+}

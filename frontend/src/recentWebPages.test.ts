@@ -15,7 +15,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { RecentWebPages, signInAddress, withoutSecrets } from './recentWebPages';
+import { RecentWebPages } from './recentWebPages';
+import { signInAddress, withoutSecrets } from './webPageRules';
 
 let directory: string;
 let file: string;

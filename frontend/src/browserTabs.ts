@@ -27,7 +27,8 @@ import { openInOtherBrowser, otherBrowsers } from './otherBrowsers';
 import { contextMenuEntries, type MenuEntry } from './pageContextMenu';
 import { markdownLink } from './markdownLink';
 import { writePrivateJson } from './privateFile';
-import { RecentWebPages, safeToKeep, signInAddress, withoutSecrets, type HistoryRange } from './recentWebPages';
+import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
+import { signInAddress, withoutSecrets } from './webPageRules';
 import { faviconUrl, normalizeWebAddress } from './webAddress';
 
 type Tab = {
@@ -53,7 +54,7 @@ export function pullRequestLink(url: string): boolean {
 }
 
 /** What a key does to the page in front; see the Keyboard shortcuts page. */
-export type PageKey = 'fill' | 'find' | 'address' | 'new' | 'close' | 'reload' | 'hard-reload' | 'back' | 'forward' | 'next' | 'previous'
+export type PageKey = 'fill' | 'find' | 'address' | 'ask' | 'new' | 'close' | 'reload' | 'hard-reload' | 'back' | 'forward' | 'next' | 'previous'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'print' | 'inspect' | 'copy-link' | `page-${number}`;
 
 /** The page key an input means, by physical key so ⌥ and keyboard layouts don't change it. */
@@ -64,7 +65,7 @@ export function pageKey(input: Pick<Electron.Input, 'type' | 'code' | 'meta' | '
   if ((meta || control) && !alt && !shift && code === 'KeyF') return 'find';
   if (!meta || control) return null;
   if (alt) return shift ? null : code === 'KeyI' ? 'inspect' : code === 'Backslash' ? 'fill' : null;
-  if (shift) return code === 'KeyC' ? 'copy-link' : code === 'KeyR' ? 'hard-reload' : code === 'Equal' ? 'zoom-in' : null;
+  if (shift) return code === 'KeyC' ? 'copy-link' : code === 'KeyR' ? 'hard-reload' : code === 'Equal' ? 'zoom-in' : code === 'KeyA' ? 'ask' : null;
   const digit = /^Digit([0-9])$/.exec(code)?.[1];
   if (digit === '0') return 'zoom-reset';
   if (digit) return `page-${Number(digit)}`;
@@ -1042,6 +1043,11 @@ export class BrowserTabs {
         if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
         window.webContents.focus();
         window.webContents.send(`inapp:${key}`, tab.state.id);
+        return;
+      case 'ask':
+        if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
+        window.webContents.focus();
+        window.webContents.send('inapp:ask', { tabId: tab.state.id, quote: '', link: null, toggle: true });
         return;
       case 'new': return this.newPage(tab.state.spaceId);
       case 'close': return this.close(tab.state.id);

@@ -17,7 +17,7 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutE
 import { createPortal } from 'react-dom';
 import {
   AlarmClock, ArrowUp, ArrowUpRight, Ban, CalendarCheck, CheckCheck, CircleCheck, CircleDot, Clock, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest,
-  GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, History, ArrowLeft, LoaderCircle, Maximize2, Minimize2, PanelRightClose, Sparkles,
+  GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, Globe, History, ArrowLeft, LoaderCircle, Maximize2, Minimize2, PanelRightClose, Sparkles,
   EyeOff, ListEnd, ListPlus, ListTodo, MessageSquare, MessageSquarePlus, MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck,
   SquareLibrary, SquarePen, SquarePlus, SlidersHorizontal, Tag, TrendingUp, TriangleAlert, UserPlus, Wrench, X, type LucideIcon,
 } from 'lucide-react';
@@ -531,6 +531,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   const waits = <>
     {waitingIds.size > 0 && <div className="assistant-waiting-line"><Clock size={12} aria-hidden="true" />{waitingIds.size} waiting · answers after the current reply</div>}
     {(chat?.assessing ?? 0) > 0 && <div className="assistant-waiting-line">Reviewing {chat?.assessing} {chat?.assessing === 1 ? 'result' : 'results'} in the background · you can keep chatting</div>}
+    {chat?.readsPages === true && <div className="assistant-waiting-line"><Globe size={12} aria-hidden="true" />A web page’s words are in this conversation, so the Assistant reads but doesn’t act here. New starts one that can.</div>}
   </>;
   // Shown as a card, the conversation goes on from Home's composer.
   useAskTarget(carded && chatEnabled ? {

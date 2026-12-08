@@ -16,16 +16,11 @@ import { FIRST_SPACE } from './browserSpaces';
 import { writePrivateJson } from './privateFile';
 import type { RecentWebPage } from './types';
 import { faviconUrl, normalizeWebAddress } from './webAddress';
+import { SECRET_PARAMETER, SIGN_IN_HOST, SIGN_IN_PATH } from './webPageRules';
 
 const RETENTION_MS = 30 * 86_400_000;
 // ponytail: the whole file is rewritten on each visit; at this cap that is about a megabyte.
 const MAX_PAGES = 5_000;
-
-// ponytail: the usual names only. A sign-in page or secret under another name, or a secret in the path itself, is
-// still saved; the file is private to this user and drops it after 30 days. Extend these when one shows up.
-const SIGN_IN_HOST = /(?:^|\.)(?:accounts|auth|login|signin|sso)\./i;
-const SIGN_IN_PATH = /\/(?:log[-_]?in|log[-_]?out|sign[-_]?in|sign[-_]?out|sso|saml2?|authorize|two-factor|2fa|mfa)(?:[/.]|$)/i;
-const SECRET_PARAMETER = /[?&#](?:[^?&#=]*(?:token|secret|password|signature)[^?&#=]*|code|otp|sig|jwt|samlrequest|samlresponse)=/i;
 
 /** Reopening a sign-in step leads nowhere, and an address holding a secret must not be saved. */
 export function safeToKeep(address: string): boolean {
@@ -34,25 +29,6 @@ export function safeToKeep(address: string): boolean {
     return !SIGN_IN_HOST.test(hostname) && !SIGN_IN_PATH.test(pathname) && !SECRET_PARAMETER.test(search + hash);
   }
   catch { return false; }
-}
-
-/** Whether the address names a sign-in step, which Ask never reads. */
-export function signInAddress(address: string): boolean {
-  try {
-    const { hostname, pathname } = new URL(address);
-    return SIGN_IN_HOST.test(hostname) || SIGN_IN_PATH.test(pathname);
-  }
-  catch { return false; }
-}
-
-/** The address without the one-time codes and tokens History leaves out, so Ask never sends one. */
-export function withoutSecrets(address: string): string {
-  const url = new URL(address);
-  for (const name of [...new Set(url.searchParams.keys())]) {
-    if (SECRET_PARAMETER.test(`?${name}=`)) url.searchParams.delete(name);
-  }
-  if (SECRET_PARAMETER.test(url.hash)) url.hash = '';
-  return url.href;
 }
 
 /** The same page at another heading keeps its title; a site that routes by hash, such as Gmail, changes it. */

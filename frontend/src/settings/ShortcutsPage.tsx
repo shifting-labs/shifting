@@ -50,6 +50,7 @@ const SCOPED_SHORTCUTS: { title: string; rows: { label: string; keys: string; de
     { label: 'Page by place', keys: '⌘1–⌘9', detail: '⌘9 is the last page.' },
     { label: 'Zoom in / out / reset', keys: '⌘+ / ⌘− / ⌘0', detail: 'Each site keeps its zoom.' },
     { label: 'Copy the page link', keys: '⇧⌘C' },
+    { label: 'Ask about this page', keys: '⇧⌘A', detail: 'Opens and closes Ask beside the page, with the text you selected.' },
     { label: 'Print or save as PDF', keys: '⌘P' },
     { label: 'Inspect the page', keys: '⌥⌘I' },
     { label: 'Fill a saved password', keys: '⌥⌘\\', detail: 'On a site with saved sign-ins; Touch ID comes first.' },
