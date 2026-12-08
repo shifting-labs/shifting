@@ -100,6 +100,7 @@ export default function AppSidebar({
   onSearch,
   onOpenRecent,
   onAllRecent,
+  onHide,
   settings,
 }: {
   canGoBack: boolean;
@@ -113,10 +114,11 @@ export default function AppSidebar({
   onSearch: () => void;
   onOpenRecent: (row: RecentRowDto) => void;
   onAllRecent: () => void;
+  /** Hides the whole list until Show your work or ⌃⌘S brings it back. */
+  onHide: () => void;
   /** Present only while settings is open, when the sidebar becomes its category nav. */
   settings?: SettingsNav;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
   const [query, setQuery] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pinsExpanded, setPinsExpanded] = useState(true);
@@ -153,25 +155,23 @@ export default function AppSidebar({
           active: false,
           onClick: settings.onExit,
         })}
-        {!collapsed && (
-          <div className="app-sidebar__search">
-            <Search size={13} strokeWidth={2.2} aria-hidden="true" />
-            <input
-              value={query}
-              placeholder="Search settings"
-              aria-label="Search settings"
-              onChange={event => setQuery(event.target.value)}
-            />
-          </div>
-        )}
+        <div className="app-sidebar__search">
+          <Search size={13} strokeWidth={2.2} aria-hidden="true" />
+          <input
+            value={query}
+            placeholder="Search settings"
+            aria-label="Search settings"
+            onChange={event => setQuery(event.target.value)}
+          />
+        </div>
         <nav className="app-sidebar__nav app-sidebar__nav--scroll" aria-label="Settings navigation">
           {SETTINGS_GROUPS.map(group => {
             const entries = visible.filter(entry => entry.group === group);
             if (entries.length === 0) return null;
             return (
               <div key={group}>
-                {collapsed ? <div className="app-sidebar__rule" /> : <div className="app-sidebar__brand">{group}</div>}
-                {group === 'Workspace' && !collapsed && (
+                <div className="app-sidebar__brand">{group}</div>
+                {group === 'Workspace' && (
                   <div className="app-sidebar__picker">
                     <button
                       type="button"
@@ -218,7 +218,7 @@ export default function AppSidebar({
               </div>
             );
           })}
-          {visible.length === 0 && !collapsed && (
+          {visible.length === 0 && (
             <div className="app-sidebar__empty">Nothing matches “{query}”.</div>
           )}
         </nav>
@@ -228,24 +228,23 @@ export default function AppSidebar({
 
   return (
     <aside
-      className={`app-sidebar${collapsed ? ' is-collapsed' : ''}${sidebar.resizing ? ' is-resizing' : ''}`}
-      style={collapsed ? undefined : { width: sidebar.width, flexBasis: sidebar.width }}
+      className={`app-sidebar${sidebar.resizing ? ' is-resizing' : ''}`}
+      style={{ width: sidebar.width, flexBasis: sidebar.width }}
     >
       <div className="app-sidebar__traffic">
         <WindowControls />
         <button
           type="button"
           className="app-sidebar__toggle"
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          onClick={() => setCollapsed(value => !value)}
+          aria-label="Hide your work"
+          title="Hide your work (⌃⌘S)"
+          onClick={onHide}
         >
           <PanelLeft aria-hidden="true" />
         </button>
         <div className="app-sidebar__spacer" />
-        {!collapsed && historyControls}
+        {historyControls}
       </div>
-      {collapsed && historyControls}
       {settingsBody !== null ? settingsBody : <>
       <div className="app-sidebar__head">
         {workspace !== null ? <WorkspaceSwitcher workspace={workspace} /> : <span className="app-sidebar__title app-sidebar__label">Your work</span>}
@@ -291,16 +290,14 @@ export default function AppSidebar({
       <RecentToday workspaceId={workspace?.id ?? null} onOpenRow={onOpenRecent} onAll={onAllRecent} />
       </div>
       </>}
-      {!collapsed && (
-        <div
-          className="app-sidebar__resize"
-          role="separator"
-          aria-label="Resize sidebar"
-          aria-orientation="vertical"
-          title="Drag to resize"
-          onMouseDown={sidebar.startResize}
-        />
-      )}
+      <div
+        className="app-sidebar__resize"
+        role="separator"
+        aria-label="Resize sidebar"
+        aria-orientation="vertical"
+        title="Drag to resize"
+        onMouseDown={sidebar.startResize}
+      />
     </aside>
   );
 }
@@ -343,5 +340,17 @@ function WorkspaceSwitcher({ workspace }: { workspace: WorkspaceDto }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Brings the hidden work list back; a dot says a task waits for you meanwhile. */
+export function ShowWorkButton({ className, onShow }: { className: string; onShow: () => void }) {
+  const waiting = useRunningTasks().filter(task => task.status === 'WAITING' || task.status === 'BLOCKED').length;
+  const label = waiting > 0 ? `Show your work, ${waiting} need you` : 'Show your work';
+  return (
+    <button type="button" className={`${className} work-toggle`} aria-label={label} title={`${label} (⌃⌘S)`} onClick={onShow}>
+      <PanelLeft size={16} strokeWidth={1.7} aria-hidden="true" />
+      {waiting > 0 && <span className="work-toggle__dot" aria-hidden="true" />}
+    </button>
   );
 }

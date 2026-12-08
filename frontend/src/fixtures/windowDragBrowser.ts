@@ -42,7 +42,7 @@ export async function run(): Promise<boolean> {
   }
 
   page.scrollTop = 500;
-  sidebar.classList.add('is-collapsed');
+  sidebar.style.width = sidebar.style.flexBasis = '200px';
   await settle();
   assert(handle().top === '0px' && content.getBoundingClientRect().top === 0, 'Page scrolling must not move the handle');
   assert(Math.abs(Number.parseFloat(handle().width) - content.clientWidth) < 1, 'The handle must follow sidebar resizing');

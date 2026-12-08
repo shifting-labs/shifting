@@ -21,6 +21,8 @@ type Props = {
   expanded: boolean;
   error: string | null;
   onToggle: () => void;
+  /** Shown under the names toggle: the button that brings the hidden work list back. */
+  showWork?: ReactNode;
   /** The app's places, above the pages. */
   places: ReactNode;
   /** The app's tools, below the pages. */
@@ -100,7 +102,7 @@ function PageRow({ tab, active, expanded, dropBefore, onSelect, onClose, onRenam
   );
 }
 
-export default function BrowserRail({ state, expanded, error, onToggle, places, tools, onNewPage, onSelect, onClose, onRename, onMove, onMute }: Props) {
+export default function BrowserRail({ state, expanded, error, onToggle, showWork, places, tools, onNewPage, onSelect, onClose, onRename, onMove, onMute }: Props) {
   const [dragging, setDragging] = useState<string | null>(null);
   const draggedSpace = state.tabs.find(tab => tab.id === dragging)?.spaceId ?? null;
   const [drop, setDrop] = useState<Drop | null>(null);
@@ -169,6 +171,7 @@ export default function BrowserRail({ state, expanded, error, onToggle, places, 
         title={expanded ? 'Hide names' : 'Show names'} aria-label={expanded ? 'Hide names' : 'Show names'} aria-expanded={expanded}>
         {expanded ? <PanelLeftClose size={16} strokeWidth={1.7} /> : <PanelLeftOpen size={16} strokeWidth={1.7} />}
       </button>
+      {showWork}
       {places}
       <nav className="browser-rail__pages" aria-label="Web pages">
         {state.spaces.length < 2 ? pages(state.tabs, state.spaces[0]?.id ?? '', '') : state.spaces.map(space => (

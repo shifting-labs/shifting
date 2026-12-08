@@ -719,11 +719,6 @@ samp {
 .app-sidebar__resize:hover::after,
 .app-sidebar.is-resizing .app-sidebar__resize::after { background: var(--info); }
 
-.app-sidebar.is-collapsed {
-  width: 48px;
-  flex-basis: 48px;
-}
-
 .app-sidebar__traffic {
   display: flex;
   align-items: center;
@@ -863,10 +858,8 @@ samp {
   line-height: 18px;
 }
 
-
 .app-sidebar__update .app-sidebar__item { color: var(--foreground); }
 .app-sidebar__update-error { margin: 4px 10px 8px; font-size: 12px; line-height: 1.4; color: var(--muted-foreground); }
-.app-sidebar.is-collapsed .app-sidebar__update-error { display: none; }
 
 .app-sidebar__spacer { flex: 1; }
 
@@ -880,6 +873,8 @@ samp {
 .app-sidebar__find > .app-sidebar__label { flex: 1; color: var(--muted-foreground); font-size: 13px; }
 .app-sidebar__find:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .app-sidebar__item > .app-sidebar__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-toggle { position: relative; }
+.work-toggle__dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px var(--sidebar); }
 .app-sidebar__meta { flex: none; margin-left: auto; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
 .app-sidebar__pinned-heading {
   display: flex;
@@ -915,10 +910,6 @@ samp {
 .pin-button:hover { color: var(--foreground); background: var(--accent); }
 .pin-button.is-pinned { color: var(--foreground); }
 .pin-button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.app-sidebar.is-collapsed .app-sidebar__pinned-heading { justify-content: center; padding: 8px 0 4px; }
-.app-sidebar.is-collapsed .app-sidebar__pinned-heading > svg:first-child { display: block; }
-.app-sidebar.is-collapsed .app-sidebar__pinned-heading > svg:last-child,
-.app-sidebar.is-collapsed .app-sidebar__pinned-row > .pin-button { display: none; }
 
 .app-sidebar__brand {
   padding: 10px 16px 6px;
@@ -955,20 +946,8 @@ samp {
   text-overflow: ellipsis;
 }
 
-.app-sidebar.is-collapsed .app-sidebar__lights,
-.app-sidebar.is-collapsed .app-sidebar__traffic .app-sidebar__spacer,
-.app-sidebar.is-collapsed .app-sidebar__label,
-.app-sidebar.is-collapsed .app-sidebar__badge,
-.app-sidebar.is-collapsed .app-sidebar__fold { display: none; }
 .app-sidebar__item.is-sub { padding-left: 32px; }
-.app-sidebar.is-collapsed .app-sidebar__item.is-sub { padding-left: 8px; }
 .app-sidebar__fold { display: inline-flex; margin-left: auto; color: var(--muted-foreground); }
-.app-sidebar.is-collapsed .app-sidebar__ws-head { justify-content: center; padding: 8px 0 10px; }
-.app-sidebar.is-collapsed .app-sidebar__traffic { justify-content: center; padding: 0; }
-.app-sidebar.is-collapsed .app-sidebar__toggle { margin-left: 0; }
-.app-sidebar.is-collapsed .app-sidebar__history { justify-content: center; padding-right: 2px; padding-left: 2px; }
-/* Two full-width buttons cannot share the folded width. */
-.app-sidebar.is-collapsed .app-sidebar__history button { width: 22px; }
 /* Home, Workspaces and Recent stay above the work surfaces. */
 .app-sidebar__rule {
   height: 1px;
@@ -1014,17 +993,6 @@ samp {
 
 /* Sidebar rows are focusable controls, and this family rings them individually. */
 .app-sidebar__item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-
-.app-sidebar.is-collapsed .app-sidebar__brand,
-.app-sidebar.is-collapsed .app-sidebar__search,
-.app-sidebar.is-collapsed .app-sidebar__picker { display: none; }
-
-/* Folded, every row is an icon button like the top bar's. */
-.app-sidebar.is-collapsed .app-sidebar__nav { padding: 6px 7px; }
-.app-sidebar.is-collapsed .app-sidebar__item { height: 34px; flex: none; justify-content: center; gap: 0; padding: 0; }
-.app-sidebar.is-collapsed > .app-sidebar__item { width: auto; margin: 0 7px; }
-.app-sidebar.is-collapsed .app-sidebar__item > span:first-child { width: 18px; flex-basis: 18px; color: var(--foreground); }
-.app-sidebar.is-collapsed .app-sidebar__item svg { width: 18px; height: 18px; stroke-width: 2; }
 
 .find-bar {
   position: fixed;
@@ -1112,7 +1080,7 @@ dialog:not([open]) { display: none; }
 
 :root .app-sidebar__item { font-size: 14px; }
 /* Back to app sits outside the nav, so it needs the nav's own side padding to line up. */
-:root .app-sidebar:not(.is-collapsed) > .app-sidebar__item { width: auto; margin: 0 8px; }
+:root .app-sidebar > .app-sidebar__item { width: auto; margin: 0 8px; }
 :root .app-sidebar__item > span:first-child { width: 16px; flex-basis: 16px; }
 :root .app-sidebar__item.is-active { font-weight: 500; }
 :root .app-sidebar__item.is-active > span:first-child { color: inherit; }

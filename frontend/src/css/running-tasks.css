@@ -66,13 +66,6 @@
 .task-row.is-compact:hover .task-row__fold, .task-row.is-compact:focus-within .task-row__fold { visibility: hidden; }
 /* Settings' preview of a row style: the same rows on the sidebar's ground. */
 .task-preview { display: flex; width: 248px; flex-direction: column; padding: 6px; border-radius: var(--radius-md); background: var(--sidebar); pointer-events: none; }
-.app-sidebar.is-collapsed .task-row > .app-sidebar__item { padding: var(--left-nav-row-padding); }
-.app-sidebar.is-collapsed .task-row__fold,
-.app-sidebar.is-collapsed .task-row__menu-host,
-.app-sidebar.is-collapsed .task-finished { display: none; }
-
-/* The collapsed rail has room for one icon; a settled status matters more than the kind there. */
-.app-sidebar.is-collapsed .app-sidebar__running-item:has(.app-sidebar__running-status) > span:first-child { display: none; }
 
 /*
  * A working name: a window moves across while the bright copy inside it moves back, so the copy stays

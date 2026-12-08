@@ -13,7 +13,8 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import AppSidebar, { type AppPage } from './AppSidebar';
+import AppSidebar, { ShowWorkButton, type AppPage } from './AppSidebar';
+import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
 import { RailPlaces, RailTools } from './RailPlaces';
 import WorkspaceBar from './workspaces/WorkspaceBar';
 import { loadPinned, openPinned, PINNED_CHANGED, setPinned, type PinnedItem } from './home/pinned';
@@ -38,7 +39,7 @@ function render(workspace: WorkspaceDto | null, { settings = false }: { settings
       canGoBack={false}
       canGoForward={false}
       onBack={vi.fn()}
-      onForward={vi.fn()} onNewTask={vi.fn()} onSearch={vi.fn()} onOpenRecent={vi.fn()} onAllRecent={vi.fn()}
+      onForward={vi.fn()} onNewTask={vi.fn()} onSearch={vi.fn()} onOpenRecent={vi.fn()} onAllRecent={vi.fn()} onHide={vi.fn()}
       workspace={workspace}
       settings={settings ? {
         section: 'models',
@@ -132,6 +133,15 @@ describe('app sidebar', () => {
     expect(app).toContain('>Search or jump to</span><kbd>⌘K</kbd>');
     expect(workspace).not.toContain('>Your work</span>');
     expect(settings).not.toContain('aria-label="New task"');
+  });
+
+  it('hides itself in place of folding to icons, and comes back from a button or ⌃⌘S', () => {
+    expect(app).toContain('aria-label="Hide your work" title="Hide your work (⌃⌘S)"');
+    expect(app).not.toContain('Collapse sidebar');
+    const show = renderToStaticMarkup(<ShowWorkButton className="browser-rail__action" onShow={vi.fn()} />);
+    expect(show).toContain('aria-label="Show your work" title="Show your work (⌃⌘S)"');
+    expect(show).not.toContain('work-toggle__dot');
+    expect(APP_NAVIGATION_SHORTCUTS.find(shortcut => shortcut.page === 'work-list')?.accelerator).toBe('Control+Command+S');
   });
 
   it('holds no places of its own', () => {

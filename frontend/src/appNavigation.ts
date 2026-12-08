@@ -21,6 +21,7 @@ export const APP_NAVIGATION_SHORTCUTS = [
   { page: 'settings', label: 'Settings', accelerator: 'Command+,', hint: '⌘,' },
   { page: 'new-task', label: 'New task', accelerator: 'Shift+Command+N', hint: '⇧⌘N' },
   { page: 'switch-task', label: 'Switch task', accelerator: 'Command+\\', hint: '⌘\\ / ⌃⌘T' },
+  { page: 'work-list', label: 'Show or hide your work', accelerator: 'Control+Command+S', hint: '⌃⌘S' },
 ] as const;
 
 export type AppNavigationTarget = typeof APP_NAVIGATION_SHORTCUTS[number]['page'] | 'shortcuts';

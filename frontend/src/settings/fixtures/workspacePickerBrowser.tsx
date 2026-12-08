@@ -77,7 +77,7 @@ function Harness({ exits }: { exits: () => void }) {
         canGoForward={false}
         onBack={() => {}}
         onForward={() => {}}
-        onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}}
+        onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}} onHide={() => {}}
         workspace={null}
         settings={{
           section: 'ws-repository',

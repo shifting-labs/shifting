@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import AppSidebar, { type AppPage } from './AppSidebar';
+import AppSidebar, { ShowWorkButton, type AppPage } from './AppSidebar';
 import AssistantPanel from './assistant/AssistantPanel';
 import { onOpenAssistant, screenRef, type AssistantRequest } from './assistant/model';
 import BrowserRail from './BrowserRail';
@@ -143,6 +143,14 @@ function AppContent() {
   const [initialAgentReviewId, setInitialAgentReviewId] = useState<string | null>(null);
   const [browser, setBrowser] = useState<InAppBrowserState>({ tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null });
   const [browserError, setBrowserError] = useState<string | null>(null);
+  const [workListHidden, setWorkListHidden] = useState(() => {
+    try { return localStorage.getItem('shifting.work-list-hidden') === 'true'; }
+    catch { return false; }
+  });
+  const toggleWorkList = useCallback(() => setWorkListHidden(value => {
+    try { localStorage.setItem('shifting.work-list-hidden', String(!value)); } catch { /* preference is optional */ }
+    return !value;
+  }), []);
   const [railExpanded, setRailExpanded] = useState(() => {
     try { return localStorage.getItem('shifting.browser-rail-expanded') === 'true'; }
     catch { return false; }
@@ -737,6 +745,10 @@ function AppContent() {
 
   useEffect(() => window.bridge.onAppNavigation?.(target => {
     if (status !== 'ready') return;
+    if (target === 'work-list') {
+      toggleWorkList();
+      return;
+    }
     // Native accelerators bypass dialog handlers; reference layers allow navigation, but their form dialogs do not.
     if ([...document.querySelectorAll('dialog[open], [aria-modal="true"]:not([data-navigation-layer])')].some(dialog => dialog.checkVisibility())) return;
     backToApp();
@@ -760,7 +772,7 @@ function AppContent() {
       navigateTo(settingsRoute('shortcuts'), 'push');
     }
     else navigatePage(target);
-  }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, status, taskSwitcher, workspace]);
+  }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, status, taskSwitcher, toggleWorkList, workspace]);
 
   const inWorkspace = page === 'workspaces' && workspace !== null;
   const currentPlace: AppPage | null = browserOpen ? null : settingsPage !== null ? 'settings' : page === 'work' ? 'home' : page;
@@ -834,6 +846,7 @@ function AppContent() {
           try { localStorage.setItem('shifting.browser-rail-expanded', String(!value)); } catch { /* preference is optional */ }
           return !value;
         })}
+        showWork={workListHidden ? <ShowWorkButton className="browser-rail__action" onShow={toggleWorkList} /> : undefined}
         places={<RailPlaces current={currentPlace} onNavigate={openPlace} githubConnected={githubConnected} jiraConnected={jiraConnected}
           googleConnected={(googleStatus?.accounts.length ?? 0) > 0} />}
         tools={<RailTools current={currentPlace} onNavigate={openPlace} />}
@@ -846,7 +859,8 @@ function AppContent() {
       <div className="app-surfaces" inert={browserOpen}>
     <LayerCovered.Provider value={browserOpen || assistantShown || layers.length > 0}>
     <div className="app-shell" inert={layers.length > 0}>
-        <AppSidebar
+        {!workListHidden && <AppSidebar
+          onHide={toggleWorkList}
           canGoBack={navigation.canGoBack}
           canGoForward={navigation.canGoForward}
           onBack={() => window.history.back()}
@@ -864,7 +878,7 @@ function AppContent() {
           onSearch={() => setPaletteOpen(true)}
           onOpenRecent={row => { if (browserOpen) backToApp(); openRecentRow(row); }}
           onAllRecent={() => openPlace('recent')}
-        />
+        />}
         <main className="app-content">
           {githubConnected && (page === 'home' || page === 'work') && (
             <HomePage
@@ -990,6 +1004,7 @@ function AppContent() {
         onNewTask={() => openTaskComposer(taskSwitcher.workspaceId)} onDismiss={() => setTaskSwitcher(null)} />}
       </div>
       {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} fullScreen={fullScreen} railExpanded={railExpanded}
+        showWork={workListHidden ? <ShowWorkButton className="inapp-browser__nav-btn" onShow={toggleWorkList} /> : undefined}
         error={browserError} onError={setBrowserError} onBack={backToApp}
         assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)} />}
       <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} raised={onHome && dockRaised} beneath={onHome && layers.length > 0 && !dockRaised} chatEnabled={assistantAvailable} notices={notices}
