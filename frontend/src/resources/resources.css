@@ -135,15 +135,12 @@
 .rs-c-user { background: var(--series-1); }
 .rs-c-sys { background: var(--series-2); }
 .rs-c-idle { background: var(--muted); }
-.rs-m1 { background: var(--chart-4); }
-.rs-m2 { background: var(--chart-3); }
-.rs-m3 { background: var(--chart-2); }
-.rs-m4 { background: var(--chart-1); }
+/* Apps, Wired, Compressed, Cached: hue, dark gray, hue, light gray, so neighbours never share a look. */
+.rs-m1 { background: var(--series-1); }
+.rs-m2 { background: light-dark(var(--chart-4), var(--chart-2)); }
+.rs-m3 { background: var(--series-2); }
+.rs-m4 { background: light-dark(var(--chart-1), var(--chart-4)); }
 .rs-mfree { background: var(--series-3); }
-:root[data-theme='green-dark'] .rs-m1 { background: var(--chart-1); }
-:root[data-theme='green-dark'] .rs-m2 { background: var(--chart-2); }
-:root[data-theme='green-dark'] .rs-m3 { background: var(--chart-3); }
-:root[data-theme='green-dark'] .rs-m4 { background: var(--chart-4); }
 .rs-apps { min-width: 640px; padding-bottom: 6px; }
 .rs-ar { display: grid; grid-template-columns: 24px 28px minmax(200px, 1fr) 88px 72px 88px; column-gap: 8px; align-items: center; padding: 0 16px; }
 .rs-mine { margin-left: 6px; color: var(--muted-foreground); font-size: 12px; }
