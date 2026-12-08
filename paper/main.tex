@@ -402,8 +402,14 @@ The method is fixed before any test finish is labeled.
 
 \subsection{Freeze}
 
-Before the test sets are drawn, the read's instructions and the routing rule are frozen, and their SHA-256 hash is recorded.
-% TODO(2a): the hash.
+Before the test sets are drawn, the read's instructions and the routing rule are frozen.
+The instructions have this SHA-256 hash:
+\begin{center}
+  \texttt{ec468d767aff4b38176007782348a96a}\\
+  \texttt{f45181860762ff576b814ad0d75ba51f}
+\end{center}
+Every read the app makes records it, and the replay runs only with instructions that have it.
+The rule is frozen as the app's code: each read records the build of the app that made it, and the replay stops when any line of the app's code that it copies has changed.
 Any later change to either starts a new test window.
 Every read the replay runs uses the frozen instructions and one pinned model and effort, through Claude Code.
 % TODO(1d): name the pinned model and effort.
