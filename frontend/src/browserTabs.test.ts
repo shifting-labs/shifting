@@ -979,6 +979,18 @@ it('opens no window or page the user did not just click or type for, one per cli
     expect(request(signIn)).toEqual({ action: 'deny' });
     expect(tabs.getState().tabs).toHaveLength(1);
     expect(sender.send.mock.calls.filter(([channel]) => channel === 'inapp:pull')).toEqual([]);
+    // The address bar offers the last one blocked; a click on it opens that address as a page in the same space.
+    const [source] = tabs.getState().tabs;
+    expect(source.blockedPopup).toBe('https://accounts.example.com/sign-in');
+    tabs.openBlockedPopup(source.id);
+    expect(tabs.getState().tabs.map(tab => [tab.url, tab.spaceId])).toEqual([
+      ['https://example.com/source', 'default'], ['https://accounts.example.com/sign-in', 'default'],
+    ]);
+    expect(tabs.getState().tabs[0].blockedPopup).toBeNull();
+    // A new page forgets what the last one tried.
+    request({ url: 'https://example.com/ad', disposition: 'new-window' });
+    contents.emit('did-start-navigation', {}, 'https://example.com/next', false, true);
+    expect(tabs.getState().tabs[0].blockedPopup).toBeNull();
   }
   finally { vi.useRealTimers(); }
 });

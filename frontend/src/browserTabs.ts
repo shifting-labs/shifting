@@ -676,6 +676,16 @@ export class BrowserTabs {
     this.addTab(url, false, spaceId, web === true);
   }
 
+  /** Opens, as a new page in its space, what the page tried to open without a click; the click on the notice is the user's. */
+  openBlockedPopup(id: string): void {
+    const tab = this.requireTab(id);
+    const url = tab.state.blockedPopup;
+    if (!url) return;
+    tab.state.blockedPopup = null;
+    this.open(url, tab.state.spaceId);
+    this.emit();
+  }
+
   /** The app decides whether it can show the pull request; if not, it opens the link again as a web page. */
   private sendPull(url: string, tabId: string | null): void {
     const window = this.window();
@@ -1207,7 +1217,10 @@ export class BrowserTabs {
     contents.on('did-start-navigation', (_event, url, inPlace, mainFrame) => {
       if (!current() || !mainFrame) return;
       tab.state.certError = null;
-      if (!inPlace) tab.state.certException = false;
+      if (!inPlace) {
+        tab.state.certException = false;
+        tab.state.blockedPopup = null;
+      }
       // A question and an "allow this time" belong to the site the page showed.
       if (!inPlace && originOf(url) !== originOf(tab.committedUrl)) {
         this.asking.get(tab.state.id)?.(false);
@@ -1368,9 +1381,17 @@ export class BrowserTabs {
     });
     const activated = userActivation(contents);
     contents.setWindowOpenHandler(({ url, disposition }) => {
-      if (!current() || !activated()) return { action: 'deny' };
+      if (!current()) return { action: 'deny' };
       try { url = normalizeWebAddress(url); }
       catch { return { action: 'deny' }; }
+      if (!activated()) {
+        // ponytail: the latest one only, as Chrome's list would hold several; a page that keeps trying repaints only on a new address.
+        if (tab.state.blockedPopup !== url) {
+          tab.state.blockedPopup = url;
+          this.emit();
+        }
+        return { action: 'deny' };
+      }
       if (!tab.githubWeb && pullRequestLink(url)) this.sendPull(url, null);
       // Chromium supplies tab dispositions for modified clicks and target="_blank".
       else if (disposition === 'background-tab' || disposition === 'foreground-tab') this.addTab(url, disposition === 'background-tab', tab.state.spaceId);
@@ -1448,6 +1469,7 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:capture', (event, id: string) => { trusted(event); return tabs.capture(id); });
   ipcMain.handle('inapp:print', (event, id: string) => { trusted(event); tabs.print(id); });
   ipcMain.handle('inapp:zoom', (event, id: string, direction: unknown) => { trusted(event); tabs.setZoom(id, direction); });
+  ipcMain.handle('inapp:popup:open', (event, id: string) => { trusted(event); tabs.openBlockedPopup(id); });
   ipcMain.handle('inapp:zoom:default', event => { trusted(event); return tabs.defaultZoom(); });
   ipcMain.handle('inapp:zoom:default:set', (event, level: unknown) => { trusted(event); tabs.setDefaultZoom(level); });
   ipcMain.handle('inapp:open', (event, url: unknown, space: unknown, web: unknown) => { trusted(event); tabs.open(url, space, web); });

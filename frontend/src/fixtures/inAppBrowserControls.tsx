@@ -57,6 +57,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     unmountInAppBrowser: async () => { mounted = false; },
     captureInAppPage: async () => 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
     zoomInAppPage: async (id, direction) => { actions.push(`zoom ${id} ${direction}`); },
+    openBlockedPopup: async id => { actions.push(`popup ${id}`); },
     printInAppPage: async id => { actions.push(`print ${id}`); },
     inAppPopOut: async id => { actions.push(`pop out ${id}`); },
     reopenClosedInAppPage: async () => { actions.push('reopen'); },
@@ -313,9 +314,14 @@ async function pageMenu() {
   const copied: string[] = [];
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
   const spaces = [{ id: 'default', name: 'Work' }, { id: 'personal', name: 'Personal' }];
-  const browser = mount({ ...page, title: 'Docs [beta]', zoom: 1.1 }, [], spaces);
+  const browser = mount({ ...page, title: 'Docs [beta]', zoom: 1.1, blockedPopup: 'https://example.com/report' }, [], spaces);
   try {
     await until(() => browser.mounted(), 'The page shows');
+    assert(button('Pop-up blocked').title.includes('https://example.com/report'), 'A blocked pop-up shows in the address with its address');
+    assert(parseFloat(getComputedStyle(element('.web-address__input')).paddingRight) >= element('.web-address__extras').getBoundingClientRect().width,
+      'The address stays readable beside the notice');
+    button('Pop-up blocked').click();
+    await until(() => browser.actions.includes('popup docs'), 'Clicking the notice opens the blocked pop-up');
     assert(button('Zoom 110%, reset').textContent === '110%', 'A zoomed page shows its zoom in the address');
     button('Zoom 110%, reset').click();
     await until(() => browser.actions.includes('zoom docs reset'), 'Clicking the zoom resets it');

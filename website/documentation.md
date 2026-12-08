@@ -1058,7 +1058,9 @@ after Touch ID. Over plain http the dialog says the name and password are sent
 without encryption, and offers no saving. A site's sign-in window, such as
 **Sign in with Google**, names its site in the window's title bar. A page opens
 a new window or page only right after you click or type in it, one per click,
-so pages can't open pop-ups on their own. A site whose certificate has expired or isn't trusted stops at
+so pages can't open pop-ups on their own. When one is blocked, **Pop-up
+blocked** shows in the address bar; click it to open that address as a new page.
+A site whose certificate has expired or isn't trusted stops at
 a warning instead of loading; **Go back** leaves, and **Continue** under
 **Details** trusts that one certificate for that site until you quit, with the
 address marked Not secure.

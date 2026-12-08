@@ -88,6 +88,8 @@
   gap: var(--space-2);
 }
 .web-address__form:has(.web-address__extras) .web-address__input { padding-right: 76px; }
+.web-address__form:has(.web-address__blocked) .web-address__input { padding-right: 184px; }
+.web-address__blocked { gap: 4px; color: var(--foreground); white-space: nowrap; }
 .web-address__form:has(.web-address__lead) .web-address__input { padding-left: 30px; }
 .web-address__form:has(.web-address__site.is-bad) .web-address__input { padding-left: 96px; }
 .web-address__lead { position: absolute; left: 4px; z-index: 1; display: flex; align-items: center; }

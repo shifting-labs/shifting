@@ -329,6 +329,7 @@ const bridge: Bridge = {
   setDownloadsAsk: invoke('inapp:downloads:ask'),
   chooseDownloadsFolder: invoke('inapp:downloads:folder'),
   zoomInAppPage: invoke('inapp:zoom'),
+  openBlockedPopup: invoke('inapp:popup:open'),
   getDefaultPageZoom: invoke('inapp:zoom:default'),
   setDefaultPageZoom: invoke('inapp:zoom:default:set'),
   selectInAppBrowserTab: invoke('inapp:select'),

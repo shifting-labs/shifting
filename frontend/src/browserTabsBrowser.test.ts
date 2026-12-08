@@ -174,6 +174,7 @@ it('protects real page drafts, searches native page content and creates empty pa
           await openerContents.executeJavaScript("window.open('https://fixture.test/sign-in?no-click', 'noclick', 'width=480,height=600'); true", true);
           await new Promise(resolve => setTimeout(resolve, 1000));
           assert.equal(BrowserWindow.getAllWindows().length, windows);
+          assert.equal(tabs.getState().tabs.find(tab => tab.id === opener).blockedPopup, 'https://fixture.test/sign-in?no-click');
           openerContents.sendInputEvent({ type: 'mouseDown', x: 10, y: 10, button: 'left', clickCount: 1 });
           openerContents.sendInputEvent({ type: 'mouseUp', x: 10, y: 10, button: 'left', clickCount: 1 });
           await openerContents.executeJavaScript("window.signIn = window.open('https://fixture.test/sign-in', 'signin', 'width=480,height=600'); true", true);

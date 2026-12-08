@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Ellipsis, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, ArrowRight, Check, Ellipsis, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, X } from 'lucide-react';
 import { WindowControls } from './AppSidebar';
 import { readBrowserDisplayMode } from './browserPreferences';
 import type { BrowserSpace, InAppBrowserTab } from './types';
@@ -212,6 +212,8 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
             <SiteButton tab={tab} open={siteOpen} onToggle={() => setSiteOpen(open => !open)} />
             {siteOpen && <SitePanel tab={tab} spaces={spaces} run={run} onClose={closeSite} onSettings={browserSettings} />}
           </> : undefined}>
+          {tab.blockedPopup && <button type="button" className="web-address__tool web-address__blocked" title={`Pop-up blocked: ${tab.blockedPopup}. Click to open it as a new page.`}
+            onClick={() => run(window.bridge.openBlockedPopup(tab.id))}><AppWindow size={14} aria-hidden="true" />Pop-up blocked</button>}
           {tab.url && tab.zoom !== 1 && <button type="button" className="web-address__zoom" title={`Zoom ${zoomLabel(tab.zoom)}. Click to reset.`}
             aria-label={`Zoom ${zoomLabel(tab.zoom)}, reset`} onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'reset'))}>{zoomLabel(tab.zoom)}</button>}
           {(tab.logins ?? 0) > 0 && <span className="web-address__fill">

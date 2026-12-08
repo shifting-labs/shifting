@@ -696,6 +696,8 @@ export type InAppBrowserTab = InAppNavState & {
   passkeyPick?: { site: string; space: string | null; accounts: { id: string; name: string; detail: string }[] } | null;
   /** The site asks for a name and password in a box (HTTP authentication), with the saved sign-ins for it. */
   loginPrompt?: { host: string; realm: string; proxy: boolean; secure: boolean; saved: { id: string; name: string }[] } | null;
+  /** The last window or page this page tried to open without a click; the address bar offers to open it. */
+  blockedPopup?: string | null;
   /** The page stopped at an untrusted certificate. */
   certError?: { host: string; error: string; issuer: string; validUntil: string; fingerprint: string } | null;
   /** The page loaded past a certificate warning the user accepted. */
@@ -2620,6 +2622,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Picks the downloads folder in a macOS sheet; null when cancelled. */
   chooseDownloadsFolder: () => Promise<string | null>;
   zoomInAppPage: (id: string, direction: 'in' | 'out' | 'reset') => Promise<void>;
+  openBlockedPopup: (id: string) => Promise<void>;
   getDefaultPageZoom: () => Promise<number>;
   setDefaultPageZoom: (level: number) => Promise<void>;
   /** Clears visits since a time (all time when null) in one space (every space when null). */
