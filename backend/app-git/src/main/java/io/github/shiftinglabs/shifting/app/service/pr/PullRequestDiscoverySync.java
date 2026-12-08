@@ -285,6 +285,8 @@ final class PullRequestDiscoverySync
                             || discussionSource(row, discussed).isAfter(stamp.sourceAt());
                 })
                 .map(row -> parseRef(row.repo(), row.number())).forEach(changed::add);
+        // A card asked for by name is read whatever list it is in, not only the attention rows.
+        changed.addAll(news(session));
         Set<PullRequestRef> authored = candidates.stream().filter(row -> row.origin() == AUTHORED && !settled(row))
                 .map(row -> parseRef(row.repo(), row.number())).collect(toImmutableSet());
         enrichAttentionCards(session, login, ImmutableList.copyOf(changed), authored);
@@ -666,6 +668,16 @@ final class PullRequestDiscoverySync
         return summaryStamps.computeIfAbsent(session.accountId(), ignored -> new ConcurrentHashMap<>());
     }
 
+    /** Reads the card's summary first on the next tick, so its CI follows GitHub's combined status. */
+    void requestSummary(HostingReadSession session, PullRequestRef ref)
+    {
+        synchronized (summaryStamps) {
+            stamps(session).remove(ref);
+            summaryGeneration++;
+        }
+        news(session).add(ref);
+    }
+
     private Set<PullRequestRef> news(HostingReadSession session)
     {
         return summaryNews.computeIfAbsent(session.accountId(), ignored -> ConcurrentHashMap.newKeySet());
@@ -767,7 +779,7 @@ final class PullRequestDiscoverySync
             return false;
         }
         store.updateEnrichment(
-                row.id(), summary.pullRequest().updatedAt(), summary.ciStatus(), summary.additions(), summary.deletions(), summary.commentCount(),
+                row.id(), summary.pullRequest().updatedAt(), Optional.of(summary.ciStatus()), summary.additions(), summary.deletions(), summary.commentCount(),
                 summary.pullRequest().mergeable(), summary.pullRequest().mergeableState(), pushedAt, summary.pullRequest().headRef(),
                 summary.pullRequest().requestedReviewers(), row.origin(), summary.reviewRequestedAt(), summary.reviewDecision(),
                 ImmutableMap.of("summary", summary.activityVersion()));

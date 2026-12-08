@@ -84,8 +84,8 @@ class TestReReviewPick
 
     private void checks(long id, Instant pushed, CiStatus status)
     {
-        pullRequests.updateEnrichment(id, pushed, status, 12, 3, 0, true, "clean", pushed, "retry-deletes", ImmutableList.of(), PullRequest.Origin.OTHER, Optional.empty(),
-                Optional.empty(), ImmutableMap.of("summary", "checks " + status));
+        pullRequests.updateEnrichment(id, pushed, Optional.of(status), 12, 3, 0, true, "clean", pushed, "retry-deletes", ImmutableList.of(), PullRequest.Origin.OTHER,
+                Optional.empty(), Optional.empty(), ImmutableMap.of("summary", "checks " + status));
     }
 
     private static StoredPrDetail detail(Instant pushed)

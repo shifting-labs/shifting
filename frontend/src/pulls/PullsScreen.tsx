@@ -494,7 +494,7 @@ function PullsContent({
       author: selectedDetail.author,
       labels: selectedDetail.labels,
       reviewers: selectedDetail.reviewers,
-      // Summary rollups can retain an old failed run; keep the open row aligned with its detailed checks.
+      // The detail carries the card's CI, GitHub's combined status, as of its latest read.
       ciStatus: selected.paneOpen ? selectedDetail.ciStatus : undefined,
       mergeable: selected.paneOpen ? selectedDetail.mergeable : undefined,
       mergeableState: selected.paneOpen ? selectedDetail.mergeableState : undefined,

@@ -160,22 +160,40 @@ class TestSqlitePullRequestWorkspaceScope
     void activityChangesOnlyWhenObservedGithubFactsChange()
     {
         PullRequest row = saveObserved(pullRequest(1, "owner/project", 1));
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PENDING, 1, 0, 0, true, "clean", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PENDING), 1, 0, 0, true, "clean", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.empty(), ImmutableMap.of("checks", "pending"));
         store.setMonitored(row.id(), true);
         Instant baselineActivity = store.findById(row.id()).orElseThrow().activityAt();
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PENDING, 1, 0, 0, true, "clean", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PENDING), 1, 0, 0, true, "clean", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.empty(), ImmutableMap.of("checks", "pending"));
         assertThat(store.findById(row.id()).orElseThrow().activityAt()).isEqualTo(baselineActivity);
 
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.FAILING, 1, 0, 0, true, "clean", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.FAILING), 1, 0, 0, true, "clean", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.empty(), ImmutableMap.of("summary", "failed"));
         PullRequest changed = store.findById(row.id()).orElseThrow();
         assertThat(changed.updatedAt()).isEqualTo(row.updatedAt());
         assertThat(changed.activityAt()).isAfter(changed.monitoredAt());
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.FAILING, 1, 0, 0, true, "clean", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.FAILING), 1, 0, 0, true, "clean", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.empty(), ImmutableMap.of("summary", "failed"));
         assertThat(store.findById(row.id()).orElseThrow().activityAt()).isEqualTo(changed.activityAt());
+    }
+
+    @Test
+    void onlyTheSummarySetsCiAndItCorrectsAStoredStatusEvenWhenNothingElseChanged()
+    {
+        PullRequest row = saveObserved(pullRequest(1, "owner/project", 1));
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.FAILING), 1, 0, 0, true, "clean", null, "feature",
+                ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.empty(), ImmutableMap.of("summary", "v1"));
+        // A detail write leaves the CI where the summary put it.
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.empty(), 7, 3, 2, true, "clean", null, "feature",
+                ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.empty(), ImmutableMap.of("checks", "c1"));
+        PullRequest detailed = store.findById(row.id()).orElseThrow();
+        assertThat(detailed.ciStatus()).isEqualTo(PullRequestDetail.CiStatus.FAILING);
+        assertThat(detailed.additions()).isEqualTo(7);
+
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 7, 3, 2, true, "clean", null, "feature",
+                ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.empty(), ImmutableMap.of("summary", "v1"));
+        assertThat(store.findById(row.id()).orElseThrow().ciStatus()).isEqualTo(PullRequestDetail.CiStatus.PASSING);
     }
 
     @Test
@@ -186,7 +204,7 @@ class TestSqlitePullRequestWorkspaceScope
         for (PullRequestDetail.CiStatus status : ImmutableList.of(PullRequestDetail.CiStatus.PASSING, PullRequestDetail.CiStatus.FAILING, PullRequestDetail.CiStatus.PENDING,
                 PullRequestDetail.CiStatus.PASSING, PullRequestDetail.CiStatus.PENDING, PullRequestDetail.CiStatus.FAILING, PullRequestDetail.CiStatus.FAILING,
                 PullRequestDetail.CiStatus.PASSING, PullRequestDetail.CiStatus.PASSING)) {
-            store.updateEnrichment(row.id(), row.updatedAt(), status, 1, 0, 0, true, "clean", null, "feature",
+            store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(status), 1, 0, 0, true, "clean", null, "feature",
                     ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.empty(), ImmutableMap.of());
         }
 
@@ -198,25 +216,25 @@ class TestSqlitePullRequestWorkspaceScope
     void reviewProjectionDifferencesDoNotCreateActivityButChangedReviewSourcesDo()
     {
         PullRequest row = saveObserved(pullRequest(1, "owner/project", 1));
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 0, true, "clean", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 1, 0, 0, true, "clean", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("APPROVED"),
                 ImmutableMap.of("summary", "summary-v1", "reviews", "reviews-v1"));
         store.setMonitored(row.id(), true);
         Instant baselineActivity = store.findById(row.id()).orElseThrow().activityAt();
 
         for (Optional<String> decision : ImmutableList.of(Optional.of("REVIEW_REQUIRED"), Optional.<String>empty(), Optional.of("APPROVED"))) {
-            store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 0, true, "clean", null, "feature",
+            store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 1, 0, 0, true, "clean", null, "feature",
                     ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), decision, ImmutableMap.of("summary", "summary-v1"));
-            store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 0, true, "clean", null, "feature",
+            store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 1, 0, 0, true, "clean", null, "feature",
                     ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("APPROVED"), ImmutableMap.of("reviews", "reviews-v1"));
             assertThat(store.findById(row.id()).orElseThrow().activityAt()).isEqualTo(baselineActivity);
         }
 
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 0, true, "clean", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 1, 0, 0, true, "clean", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("CHANGES_REQUESTED"), ImmutableMap.of("summary", "summary-v2"));
         PullRequest summaryChanged = store.findById(row.id()).orElseThrow();
         assertThat(summaryChanged.activityAt()).isAfter(summaryChanged.monitoredAt());
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 0, true, "clean", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 1, 0, 0, true, "clean", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("CHANGES_REQUESTED"), ImmutableMap.of("reviews", "reviews-v2"));
         assertThat(store.findById(row.id()).orElseThrow().activityAt()).isAfter(summaryChanged.activityAt());
     }
@@ -226,10 +244,10 @@ class TestSqlitePullRequestWorkspaceScope
     {
         FetchedPullRequest fetched = pullRequest(1, "owner/project", 1, "merged", RETENTION_CUTOFF, RETENTION_CUTOFF);
         PullRequest row = saveObserved(fetched);
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.FAILING, 1, 0, 4, null, "unknown", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.FAILING), 1, 0, 4, null, "unknown", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("APPROVED"), ImmutableMap.of("summary", "summary-v1"));
-        // Detail ignores an old failed check after a successful rerun; the summary rollup can still include it.
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 4, null, "unknown", null, "feature",
+        // Only the summary, GitHub's combined status, sets the CI; a detail write leaves it.
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.empty(), 1, 0, 4, null, "unknown", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("APPROVED"), ImmutableMap.of("checks", "checks-v1"));
         PullRequest acknowledged = store.findById(row.id()).orElseThrow();
 
@@ -237,25 +255,25 @@ class TestSqlitePullRequestWorkspaceScope
             entityManager.flush();
             entityManager.clear();
             saveObserved(fetched);
-            store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.FAILING, 1, 0, 4, null, "unknown", null, "feature",
+            store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.FAILING), 1, 0, 4, null, "unknown", null, "feature",
                     ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("APPROVED"), ImmutableMap.of("summary", "summary-v1"));
             assertThat(store.findById(row.id()).orElseThrow()).isEqualTo(acknowledged);
-            store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 4, null, "unknown", null, "feature",
+            store.updateEnrichment(row.id(), row.updatedAt(), Optional.empty(), 1, 0, 4, null, "unknown", null, "feature",
                     ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("APPROVED"), ImmutableMap.of("checks", "checks-v1"));
             assertThat(store.findById(row.id()).orElseThrow()).isEqualTo(acknowledged);
         }
 
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.FAILING, 1, 0, 4, null, "unknown", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.FAILING), 1, 0, 4, null, "unknown", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("APPROVED"), ImmutableMap.of("summary", "summary-v2"));
         PullRequest changed = store.findById(row.id()).orElseThrow();
         assertThat(changed.ciStatus()).isEqualTo(PullRequestDetail.CiStatus.FAILING);
         assertThat(changed.activityAt()).isAfter(acknowledged.activityAt());
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 4, null, "unknown", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.empty(), 1, 0, 4, null, "unknown", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("APPROVED"), ImmutableMap.of("checks", "checks-v1"));
         assertThat(store.findById(row.id()).orElseThrow()).isEqualTo(changed);
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 4, null, "unknown", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.empty(), 1, 0, 4, null, "unknown", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("APPROVED"), ImmutableMap.of("checks", "checks-v2"));
-        assertThat(store.findById(row.id()).orElseThrow().ciStatus()).isEqualTo(PullRequestDetail.CiStatus.PASSING);
+        assertThat(store.findById(row.id()).orElseThrow().ciStatus()).isEqualTo(PullRequestDetail.CiStatus.FAILING);
         assertThat(store.findById(row.id()).orElseThrow().activityAt()).isAfter(changed.activityAt());
     }
 
@@ -387,11 +405,11 @@ class TestSqlitePullRequestWorkspaceScope
     {
         Instant freshTime = Instant.parse("2026-08-22T00:00:00Z");
         PullRequest fresh = saveObserved(pullRequest(1, "owner/project", 1, "open", null, freshTime).withOrigin(PullRequest.Origin.REVIEW_REQUESTED));
-        store.updateEnrichment(fresh.id(), freshTime, PullRequestDetail.CiStatus.PENDING, 1, 0, 2, true, "clean", null, "feature",
+        store.updateEnrichment(fresh.id(), freshTime, Optional.of(PullRequestDetail.CiStatus.PENDING), 1, 0, 2, true, "clean", null, "feature",
                 ImmutableList.of("bob"), PullRequest.Origin.REVIEW_REQUESTED, Optional.empty(), Optional.empty(), ImmutableMap.of("raw", "current"));
         PullRequest baseline = store.findById(fresh.id()).orElseThrow();
 
-        store.updateEnrichment(fresh.id(), freshTime.minusSeconds(60), PullRequestDetail.CiStatus.FAILING, 0, 0, 0, false, "blocked", null, "old-feature",
+        store.updateEnrichment(fresh.id(), freshTime.minusSeconds(60), Optional.of(PullRequestDetail.CiStatus.FAILING), 0, 0, 0, false, "blocked", null, "old-feature",
                 ImmutableList.of(), PullRequest.Origin.OTHER, Optional.empty(), Optional.of("APPROVED"), ImmutableMap.of("raw", "stale"));
 
         assertThat(store.findById(fresh.id())).contains(baseline);
@@ -402,10 +420,10 @@ class TestSqlitePullRequestWorkspaceScope
     {
         FetchedPullRequest fetched = pullRequest(1, "owner/project", 1);
         PullRequest row = saveObserved(fetched);
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 0, true, "clean", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 1, 0, 0, true, "clean", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("APPROVED"), ImmutableMap.of("summary", "clean"));
 
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 0, null, "unknown", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 1, 0, 0, null, "unknown", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("APPROVED"), ImmutableMap.of("summary", "unknown"));
         assertThat(store.findById(row.id()).orElseThrow()).extracting(PullRequest::mergeable, PullRequest::mergeableState).containsExactly(true, "clean");
 
@@ -414,7 +432,7 @@ class TestSqlitePullRequestWorkspaceScope
                 ImmutableList.of(), null, "unknown", "feature"));
         assertThat(store.findById(row.id()).orElseThrow()).extracting(PullRequest::mergeable, PullRequest::mergeableState).containsExactly(true, "clean");
 
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 0, false, "dirty", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 1, 0, 0, false, "dirty", null, "feature",
                 ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.of("APPROVED"), ImmutableMap.of("summary", "dirty"));
         assertThat(store.findById(row.id()).orElseThrow()).extracting(PullRequest::mergeable, PullRequest::mergeableState).containsExactly(false, "dirty");
     }
@@ -441,7 +459,7 @@ class TestSqlitePullRequestWorkspaceScope
         saveRepositoryPage(ImmutableList.of(searchRow));
         saveRepositoryPage(ImmutableList.of(searchRow.withOrigin(PullRequest.Origin.REVIEW_REQUESTED)));
         assertThat(store.findById(row.id()).orElseThrow().reviewRequestedAt()).isEqualTo(requestedAgainAt);
-        store.updateEnrichment(row.id(), row.updatedAt(), PullRequestDetail.CiStatus.PASSING, 0, 0, 0, true, "clean", null, "feature",
+        store.updateEnrichment(row.id(), row.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 0, 0, 0, true, "clean", null, "feature",
                 ImmutableList.of("alice"), PullRequest.Origin.REVIEW_REQUESTED, Optional.of(firstRequestedAt), Optional.empty(), ImmutableMap.of());
         assertThat(store.findById(row.id()).orElseThrow().reviewRequestedAt()).isEqualTo(requestedAgainAt);
     }
@@ -473,9 +491,9 @@ class TestSqlitePullRequestWorkspaceScope
     void enrichmentThatMissesATeamRequestDoesNotDateItAgain()
     {
         PullRequest requested = saveObserved(pullRequest(1, "acme/widgets", 1).withOrigin(PullRequest.Origin.REVIEW_REQUESTED));
-        store.updateEnrichment(requested.id(), requested.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 0, true, "clean", null, "feature",
+        store.updateEnrichment(requested.id(), requested.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 1, 0, 0, true, "clean", null, "feature",
                 ImmutableList.of("acme/reviewers"), PullRequest.Origin.OTHER, Optional.empty(), Optional.empty(), ImmutableMap.of("raw", "v1"));
-        store.updateEnrichment(requested.id(), requested.updatedAt(), PullRequestDetail.CiStatus.PASSING, 1, 0, 0, true, "clean", null, "feature",
+        store.updateEnrichment(requested.id(), requested.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 1, 0, 0, true, "clean", null, "feature",
                 ImmutableList.of("acme/*"), PullRequest.Origin.REVIEW_REQUESTED, Optional.empty(), Optional.empty(), ImmutableMap.of("summary", "v1"));
 
         PullRequest enriched = store.findById(requested.id()).orElseThrow();

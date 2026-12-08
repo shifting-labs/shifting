@@ -151,7 +151,7 @@ public class SelectedPullRequestReader
     {
         PullRequest row = cached.row();
         StoredPrDetail stored = cached.stored();
-        Read read = new Read(PullRequestDetailMapper.toPullRequestDetail(row.id(), row.repo(), row.number(), stored, stored.viewerCanWrite()),
+        Read read = new Read(PullRequestDetailMapper.toPullRequestDetail(row.id(), row.repo(), row.number(), stored, stored.viewerCanWrite(), Optional.ofNullable(row.ciStatus())),
                 Optional.of(row.updatedAt()), cached.cacheUpdatedAt(), Optional.ofNullable(stored.raw().headSha()).filter(head -> !head.isBlank()), attempted, failed,
                 failed || !fresh(cached, section), incomplete(stored, section));
         log.debug("Selected PR {}#{} {}: refreshAttempted={}, refreshFailed={}, stale={}, incomplete={}",

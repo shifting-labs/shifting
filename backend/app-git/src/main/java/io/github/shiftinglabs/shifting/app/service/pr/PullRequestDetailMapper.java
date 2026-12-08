@@ -35,7 +35,12 @@ final class PullRequestDetailMapper
 {
     private PullRequestDetailMapper() {}
 
-    static PullRequestDetail toPullRequestDetail(long id, String repo, int number, StoredPrDetail stored, boolean viewerCanWrite)
+    /**
+     * {@code ciStatus} is the stored row's, GitHub's combined status, so the detail and its card agree; a pull request no summary has
+     * read yet shows its runs' verdict.
+     */
+    static PullRequestDetail toPullRequestDetail(long id, String repo, int number, StoredPrDetail stored, boolean viewerCanWrite,
+            Optional<PullRequestDetail.CiStatus> ciStatus)
     {
         PrRawDetail raw = stored.raw();
         return new PullRequestDetail(
@@ -67,7 +72,7 @@ final class PullRequestDetailMapper
                 raw.deletions(),
                 raw.changedFiles(),
                 countApprovals(stored.reviews()),
-                aggregateCiStatus(stored.checkRuns()),
+                ciStatus.orElseGet(() -> aggregateCiStatus(stored.checkRuns())),
                 toActivityItems(stored.timeline()),
                 toCheckRuns(stored.checkRuns()),
                 stored.unavailableSections(),

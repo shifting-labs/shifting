@@ -353,7 +353,7 @@ class TestSelectedPullRequestDiffReader
     private static SelectedPullRequestReader.Read hydrated()
     {
         StoredPrDetail stored = detail(HEAD, 1);
-        PullRequestDetail projected = PullRequestDetailMapper.toPullRequestDetail(ID, REPO, NUMBER, stored, true);
+        PullRequestDetail projected = PullRequestDetailMapper.toPullRequestDetail(ID, REPO, NUMBER, stored, true, Optional.empty());
         return new SelectedPullRequestReader.Read(projected, Optional.of(UPDATED), Optional.of(NOW), Optional.of(HEAD), true, false, false, false);
     }
 

@@ -376,7 +376,7 @@ class TestSelectedPullRequestReader
 
     private static PullRequestDetail project(StoredPrDetail stored)
     {
-        return PullRequestDetailMapper.toPullRequestDetail(ID, REPO, NUMBER, stored, stored.viewerCanWrite());
+        return PullRequestDetailMapper.toPullRequestDetail(ID, REPO, NUMBER, stored, stored.viewerCanWrite(), Optional.empty());
     }
 
     private static StoredPrDetail stored(Instant updatedAt, String head, List<String> unavailable)

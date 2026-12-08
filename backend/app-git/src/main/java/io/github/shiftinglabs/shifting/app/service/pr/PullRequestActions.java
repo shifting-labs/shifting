@@ -26,6 +26,7 @@ import io.github.shiftinglabs.shifting.core.domain.PrReviewState;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
+import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.RecentReason;
 import io.github.shiftinglabs.shifting.core.domain.RecentTextKind;
@@ -351,7 +352,7 @@ final class PullRequestActions
         // The stored copy stays readable with the reply in place; its next refresh still asks the host.
         invalidatePullRequestDetail(route);
         return patched.map(detail -> PullRequestDetailMapper.toPullRequestDetail(prId.orElseThrow(), route.repository().fullPath(), route.number(), detail,
-                detail.viewerCanWrite()));
+                detail.viewerCanWrite(), storedCiStatus(prId.orElseThrow())));
     }
 
     /** Edits a posted comment or review body remotely, then patches the cached copies of that body. */
@@ -376,7 +377,8 @@ final class PullRequestActions
         Optional<PullRequestDetail> patched = afterWrite(route, () -> {
             Optional<Long> prId = rowId.apply(route);
             return prId.flatMap(id -> snapshots.patchDetail(route, id, cached -> withEditedBody(cached, comment, commentId, body)))
-                    .map(stored -> PullRequestDetailMapper.toPullRequestDetail(prId.orElseThrow(), route.repository().fullPath(), route.number(), stored, stored.viewerCanWrite()));
+                    .map(stored -> PullRequestDetailMapper.toPullRequestDetail(prId.orElseThrow(), route.repository().fullPath(), route.number(), stored, stored.viewerCanWrite(),
+                            storedCiStatus(prId.orElseThrow())));
         }, Optional.empty());
         afterWrite(route, () -> {
             recent.pullRequestAction(rowId.apply(route).orElseThrow(), RecentReason.EDITED, 0);
@@ -526,8 +528,14 @@ final class PullRequestActions
             return new StoredPrDetail(cached.raw(), reviews, timeline, cached.checkRuns(), cached.unavailableSections(), cached.viewerCanWrite());
         });
         return patched
-                .map(detail -> PullRequestDetailMapper.toPullRequestDetail(prId, route.repository().fullPath(), route.number(), detail, detail.viewerCanWrite()))
+                .map(detail -> PullRequestDetailMapper.toPullRequestDetail(prId, route.repository().fullPath(), route.number(), detail, detail.viewerCanWrite(),
+                        storedCiStatus(prId)))
                 .orElseGet(() -> readDetail.apply(route));
+    }
+
+    private Optional<PullRequestDetail.CiStatus> storedCiStatus(long prId)
+    {
+        return store.findById(prId).map(PullRequest::ciStatus);
     }
 
     private static PrTimelineEvent reviewedTimelineEvent(PrReviewState review, boolean viewerCanWrite)
@@ -686,7 +694,8 @@ final class PullRequestActions
             return new StoredPrDetail(cached.raw(), cached.reviews(), timeline, cached.checkRuns(), cached.unavailableSections(), cached.viewerCanWrite());
         }));
         return patched
-                .map(detail -> PullRequestDetailMapper.toPullRequestDetail(prId.orElseThrow(), route.repository().fullPath(), route.number(), detail, detail.viewerCanWrite()))
+                .map(detail -> PullRequestDetailMapper.toPullRequestDetail(prId.orElseThrow(), route.repository().fullPath(), route.number(), detail, detail.viewerCanWrite(),
+                        storedCiStatus(prId.orElseThrow())))
                 .orElseGet(() -> readDetail.apply(route));
     }
 }

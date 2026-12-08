@@ -103,6 +103,19 @@ class TestPullRequestDetailMapper
     }
 
     @Test
+    void theDetailShowsTheCardsCiAndTheRunsOnlyBeforeAnySummary()
+    {
+        // A job cancelled in a run a newer one replaced still counts as failing here; GitHub's combined status, the card's, does not count it.
+        StoredPrDetail stored = new StoredPrDetail(raw(), ImmutableList.of(), ImmutableList.of(),
+                ImmutableList.of(new PrCheckRunState(1L, "superseded", "completed", "cancelled", null, "check_run", null, null)), ImmutableList.of(), false);
+
+        assertThat(PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 5, stored, true, Optional.of(PullRequestDetail.CiStatus.PASSING)).ciStatus())
+                .isEqualTo(PullRequestDetail.CiStatus.PASSING);
+        assertThat(PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 5, stored, true, Optional.empty()).ciStatus())
+                .isEqualTo(PullRequestDetail.CiStatus.FAILING);
+    }
+
+    @Test
     void mapsOnlyTheDetailFieldsTheRendererUses()
     {
         Instant startedAt = Instant.parse("2026-01-01T00:00:30Z");
@@ -114,7 +127,7 @@ class TestPullRequestDetailMapper
                 ImmutableList.of(new PrCheckRunState(1L, "build", "completed", "success", null, "check_run", startedAt, completedAt)),
                 ImmutableList.of(), false);
 
-        PullRequestDetail detail = PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 5, stored, true);
+        PullRequestDetail detail = PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 5, stored, true, Optional.empty());
 
         assertThat(detail.repo()).isEqualTo("owner/repo");
         assertThat(detail.body()).isEqualTo("body");
@@ -156,7 +169,7 @@ class TestPullRequestDetailMapper
                         new PrCheckRunState(2L, "license", "completed", "success", null, "check_run", null, null)),
                 ImmutableList.of("reviewThreads"), false);
 
-        PullRequestDetail detail = PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 42, stored, false);
+        PullRequestDetail detail = PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 42, stored, false, Optional.empty());
 
         assertThat(detail.title()).isEqualTo("Overview");
         assertThat(detail.state()).isEqualTo("open");

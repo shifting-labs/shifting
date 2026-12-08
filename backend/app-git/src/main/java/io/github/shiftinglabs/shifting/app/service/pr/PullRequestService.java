@@ -38,6 +38,7 @@ import io.github.shiftinglabs.shifting.core.domain.HandledAction;
 import io.github.shiftinglabs.shifting.core.domain.InlineReviewComment;
 import io.github.shiftinglabs.shifting.core.domain.MergeResult;
 import io.github.shiftinglabs.shifting.core.domain.PrActivitySummary;
+import io.github.shiftinglabs.shifting.core.domain.PrCheckRunState;
 import io.github.shiftinglabs.shifting.core.domain.PrCommitLine;
 import io.github.shiftinglabs.shifting.core.domain.PrDetailFreshness;
 import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
@@ -1000,7 +1001,11 @@ public class PullRequestService
                 full = true;
             }
         }
-        boolean checkChanged = current.ciStatus() != PullRequestDetailMapper.aggregateCiStatus(detail.checkRuns());
+        // The card's CI is GitHub's combined status, which can disagree with the runs for good: a job a newer run replaced still counts
+        // here. So only a CI change after the checks were read makes them stale.
+        boolean checkChanged = current.ciStatus() != PullRequestDetailMapper.aggregateCiStatus(detail.checkRuns())
+                && times.checksAt().map(at -> current.activityAt() != null && current.activityAt().isAfter(at)).orElse(true);
+        List<PrCheckRunState> checksBefore = detail.checkRuns();
         // Checks still running when a pull request closed finish without any activity.
         if (missing || policy.force() || headChanged || checkChanged || !detail.checkRunsComplete()
                 || ((timed || current.ciStatus() == PullRequestDetail.CiStatus.PENDING) && expired(times.checksAt(), policy.freshness(), now))) {
@@ -1016,6 +1021,10 @@ public class PullRequestService
         }
         StoredPrDetail stored = detail;
         storeDetail(current, stored, login);
+        if (stored.checkRunsComplete() && !stored.checkRuns().equals(checksBefore)
+                && PullRequestDetailMapper.aggregateCiStatus(stored.checkRuns()) != current.ciStatus()) {
+            discovery.requestSummary(route.session(), ref);
+        }
         // An edited description leaves no timeline event; the update that carried it dates the edit.
         Optional<Instant> describedAt = previous.filter(old -> !Objects.equals(old.raw().body(), stored.raw().body())).map(ignored -> stored.raw().updatedAt());
         Stream.of(stored.timelineComplete() ? attentionActivityAt(stored.timeline(), login) : Optional.<Instant>empty(), describedAt)
@@ -1025,7 +1034,8 @@ public class PullRequestService
             syncDiffQuietly(route, current);
         }
         return new DetailRefresh(full,
-                PullRequestDetailMapper.toPullRequestDetail(current.id(), ref.repoFullName(), ref.number(), stored, stored.viewerCanWrite()));
+                PullRequestDetailMapper.toPullRequestDetail(current.id(), ref.repoFullName(), ref.number(), stored, stored.viewerCanWrite(),
+                        Optional.ofNullable(current.ciStatus())));
     }
 
     Instant discussionSourceUpdatedAt(PullRequest row)
@@ -1292,7 +1302,7 @@ public class PullRequestService
         store.updateEnrichment(
                 prId,
                 detail.raw().updatedAt(),
-                detail.checkRunsComplete() ? PullRequestDetailMapper.aggregateCiStatus(detail.checkRuns()) : pullRequest.ciStatus(),
+                Optional.empty(),
                 detail.raw().additions(),
                 detail.raw().deletions(),
                 detail.timelineComplete() ? PullRequestDetailMapper.countComments(detail.timeline()) : pullRequest.commentCount(),
@@ -1331,7 +1341,7 @@ public class PullRequestService
     public Optional<PullRequestDetail> findPullRequestDetail(String repo, int number)
     {
         return store.findIdByRepoAndNumber(repo, number)
-                .flatMap(prId -> snapshots.findDetail(repo, number, prId));
+                .flatMap(prId -> snapshots.findDetail(repo, number, prId, store.findById(prId).map(PullRequest::ciStatus)));
     }
 
     public Optional<PullRequest> findWorkspaceStored(String workspaceId, String repo, int number)
@@ -1350,7 +1360,7 @@ public class PullRequestService
     {
         return findWorkspaceStored(workspaceId, repo, number).flatMap(row -> workspaceCacheTarget(workspaceId).flatMap(target ->
                 PullRequestRead.withSnapshot(target.repositoryId(), number, () -> snapshots.matchesScope(row.id(), PullRequestRead.scope(target))
-                        ? snapshots.findDetail(repo, number, row.id()) : Optional.empty())));
+                        ? snapshots.findDetail(repo, number, row.id(), Optional.ofNullable(row.ciStatus())) : Optional.empty())));
     }
 
     Optional<HostingCacheTarget> workspaceCacheTarget(String workspaceId)
@@ -1366,7 +1376,8 @@ public class PullRequestService
 
     public Optional<PullRequestDetail> findPullRequestDetail(PullRequestRead route)
     {
-        return readStored(route, () -> findStoredId(route).flatMap(id -> snapshots.findDetail(route.repository().fullPath(), route.number(), id)));
+        return readStored(route, () -> findStored(route)
+                .flatMap(row -> snapshots.findDetail(route.repository().fullPath(), route.number(), row.id(), Optional.ofNullable(row.ciStatus()))));
     }
 
     public Optional<StoredPrDetail> findStoredDetail(PullRequestRead route)

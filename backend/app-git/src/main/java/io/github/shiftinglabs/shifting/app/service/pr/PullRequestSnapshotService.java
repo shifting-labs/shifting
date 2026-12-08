@@ -72,10 +72,10 @@ public class PullRequestSnapshotService
         this.diffs = requireNonNull(diffs, "diffs is null");
     }
 
-    Optional<PullRequestDetail> findDetail(String repo, int number, long prId)
+    Optional<PullRequestDetail> findDetail(String repo, int number, long prId, Optional<PullRequestDetail.CiStatus> ciStatus)
     {
         return details.find(prId)
-                .map(stored -> PullRequestDetailMapper.toPullRequestDetail(prId, repo, number, stored, stored.viewerCanWrite()));
+                .map(stored -> PullRequestDetailMapper.toPullRequestDetail(prId, repo, number, stored, stored.viewerCanWrite(), ciStatus));
     }
 
     PullRequestCheckLog readCheckLog(PullRequestRead route, long jobId)

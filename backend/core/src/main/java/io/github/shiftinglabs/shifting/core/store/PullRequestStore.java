@@ -100,10 +100,11 @@ public interface PullRequestStore
 
     void updateTitle(long prId, String title);
 
+    /** An empty {@code ciStatus} keeps the stored one: only card summaries, which read GitHub's combined status, set it. */
     void updateEnrichment(
             long prId,
             Instant sourceUpdatedAt,
-            PullRequestDetail.CiStatus ciStatus,
+            Optional<PullRequestDetail.CiStatus> ciStatus,
             int additions,
             int deletions,
             int commentCount,

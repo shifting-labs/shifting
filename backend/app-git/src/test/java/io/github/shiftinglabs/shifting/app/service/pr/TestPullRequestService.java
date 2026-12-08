@@ -1484,7 +1484,7 @@ class TestPullRequestService
 
         service.discoverAccountPullRequests();
 
-        verify(store).updateEnrichment(eq(row.id()), eq(fetched.updatedAt()), eq(PullRequestDetail.CiStatus.FAILING), eq(4), eq(2), eq(1),
+        verify(store).updateEnrichment(eq(row.id()), eq(fetched.updatedAt()), eq(Optional.of(PullRequestDetail.CiStatus.FAILING)), eq(4), eq(2), eq(1),
                 isNull(), isNull(), any(Instant.class), eq("feature"), eq(ImmutableList.of()), eq(row.origin()), eq(Optional.empty()), eq(Optional.of("APPROVED")),
                 eq(ImmutableMap.of("summary", "checks-v2")));
         verify(viewStateStore, times(needsReview ? 1 : 0)).markNeedsReview(row.id());
@@ -1563,7 +1563,7 @@ class TestPullRequestService
 
         verify(summaries, times(action == HandledAction.APPROVED ? 0 : 1)).hasAuthorReplyAfter("pat", ref, "me", "alice", REVIEWED_AT, "reply-v2");
         verify(viewStateStore, times(action != HandledAction.APPROVED && authorReplied ? 1 : 0)).markNeedsReview(row.id());
-        verify(store).updateEnrichment(row.id(), fetched.updatedAt(), PullRequestDetail.CiStatus.PASSING, 4, 2, 1,
+        verify(store).updateEnrichment(row.id(), fetched.updatedAt(), Optional.of(PullRequestDetail.CiStatus.PASSING), 4, 2, 1,
                 null, null, REVIEWED_AT, "feature", ImmutableList.of(), row.origin(), Optional.empty(), Optional.of("APPROVED"),
                 ImmutableMap.of("summary", "reply-v2"));
         verifyNoInteractions(detailStore, diffStore, actions, accounts, metadata);
@@ -2727,7 +2727,7 @@ class TestPullRequestService
     @Test
     void missingDetailReturnsTheFreshResultWithoutRereadingTheCache()
     {
-        PullRequestDetail refreshed = PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 7, stored(), true);
+        PullRequestDetail refreshed = PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 7, stored(), true, Optional.empty());
         PullRequestRead route = read(PullRequestRef.of("owner", "repo", 7));
         hostedRows.put(hostedKey(20, 7), storedPullRequest());
         when(detailStore.find(12L)).thenReturn(Optional.empty());
@@ -3058,11 +3058,11 @@ class TestPullRequestService
         else {
             when(writer.createReviewComment(any(), eq(7), eq(comment))).thenReturn(result);
         }
-        PullRequestDetail before = PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 7, stored(), true);
+        PullRequestDetail before = PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 7, stored(), true, Optional.empty());
         PrRawDetail closed = new PrRawDetail(null, null, "closed", null, null, null, REVIEWED_AT, null, "body", ImmutableList.of(), null, ImmutableList.of(), null,
                 false, true, "clean", 4, 2, 1, 0, ImmutableList.of(), "head", "feature", "main", "base");
         StoredPrDetail latest = new StoredPrDetail(closed, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), true);
-        PullRequestDetail refreshed = PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 7, latest, true);
+        PullRequestDetail refreshed = PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 7, latest, true, Optional.empty());
         AtomicReference<PullRequestDetail> detail = new AtomicReference<>(before);
         doAnswer(ignored -> {
             detail.set(refreshed);
@@ -3281,7 +3281,7 @@ class TestPullRequestService
             default -> order.verify(writes).updateReviewBody("pat", ref, 41L, "edited");
         }
         order.verify(detailStore).saveCached(12L, expected);
-        assertThat(detail).isEqualTo(PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 7, expected, true));
+        assertThat(detail).isEqualTo(PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 7, expected, true, Optional.empty()));
         verify(recent).pullRequestAction(12L, RecentReason.EDITED, 0);
         verify(recent).wroteOnPullRequest(12L, kind, textKey, "edited");
         verifyNoMoreInteractions(writes);
@@ -3322,7 +3322,7 @@ class TestPullRequestService
 
         PullRequestDetail detail = service.editComment(service.prepareRead("owner/repo", 7), "review_comment", 41L, "edited");
 
-        assertThat(detail).isEqualTo(PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 7, cached, true));
+        assertThat(detail).isEqualTo(PullRequestDetailMapper.toPullRequestDetail(12L, "owner/repo", 7, cached, true, Optional.empty()));
         verify(writes).updateReviewComment("pat", ref, 41L, "edited");
         verify(recent).wroteOnPullRequest(12L, RecentTextKind.COMMENT, "review-comment:41", "edited");
         verifyNoInteractions(gitHub);
@@ -4259,6 +4259,32 @@ class TestPullRequestService
         assertThat(second.isAlive()).isFalse();
         verify(actions).refreshPrCheckRuns(eq("pat"), eq("owner"), eq("repo"), eq("head"), anyList(), any(), any());
         verify(gitHub, times(opened ? 1 : 0)).fetchPrIssueComments("pat", PullRequestRef.of("owner", "repo", 7));
+    }
+
+    @Test
+    void checksThatDisagreeWithTheCardAskForItsSummaryInsteadOfSettingItsCi()
+    {
+        cacheDetail(stored(), new PrDetailFreshness(Optional.of(Instant.now()), Optional.of(Instant.now().minusSeconds(120)),
+                Optional.of(Instant.EPOCH), Optional.of(pullRequest().updatedAt())));
+        PrCheckRunState failed = new PrCheckRunState(2L, "build", "completed", "failure", null, "check_run", null, null);
+        when(actions.refreshPrCheckRuns(eq("pat"), eq("owner"), eq("repo"), eq("head"), anyList(), any(), any()))
+                .thenReturn(new PrCheckRunsFetch(ImmutableList.of(failed), Optional.empty(), Optional.empty()));
+
+        service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
+        // The runs now count a failure the card does not show; reading them again cannot settle that, so they are not read again.
+        service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7));
+
+        verify(actions).refreshPrCheckRuns(eq("pat"), eq("owner"), eq("repo"), eq("head"), anyList(), any(), any());
+        verify(store, times(2)).updateEnrichment(eq(12L), any(), eq(Optional.empty()), anyInt(), anyInt(), anyInt(), any(), any(), any(), any(), anyList(), any(),
+                any(), any(), any());
+        // The card is on no attention list, yet the next tick reads GitHub's combined status for it.
+        PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
+        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(store.findAttentionCandidates()).thenReturn(ImmutableList.of());
+        when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me"))
+                .thenReturn(ImmutableList.of(summary(pullRequest(), PullRequestDetail.CiStatus.FAILING, "v2")));
+        service.syncAttentionSummaries();
+        verify(summaries).fetchSummaries("pat", ImmutableList.of(ref), "me");
     }
 
     private void cacheDetail(StoredPrDetail initial, PrDetailFreshness initialTimes)

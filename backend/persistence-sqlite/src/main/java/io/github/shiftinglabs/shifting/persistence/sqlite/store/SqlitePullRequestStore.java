@@ -441,7 +441,7 @@ public class SqlitePullRequestStore
     public void updateEnrichment(
             long prId,
             Instant sourceUpdatedAt,
-            PullRequestDetail.CiStatus ciStatus,
+            Optional<PullRequestDetail.CiStatus> ciStatus,
             int additions,
             int deletions,
             int commentCount,
@@ -460,13 +460,14 @@ public class SqlitePullRequestStore
                 return;
             }
             Map<String, String> previousFingerprints = Optional.ofNullable(entity.getActivityFingerprints()).orElse(ImmutableMap.of());
-            // Summary rollups and detailed checks can disagree; replaying an unchanged source must not overwrite newer enrichment.
-            if (!activityFingerprints.isEmpty() && activityFingerprints.entrySet().stream()
+            boolean ciChanged = ciStatus.filter(status -> status != entity.getCiStatus()).isPresent();
+            // Replaying an unchanged source must not overwrite newer enrichment, unless it corrects a CI status it alone sets.
+            if (!ciChanged && !activityFingerprints.isEmpty() && activityFingerprints.entrySet().stream()
                     .allMatch(entry -> Objects.equals(previousFingerprints.get(entry.getKey()), entry.getValue()))) {
                 return;
             }
             // Review decisions use different summary/detail semantics; their source fingerprints detect actual review changes.
-            if (entity.getCiStatus() != ciStatus
+            if (ciChanged
                     || !Objects.equals(entity.getHeadPushedAt(), headPushedAt)
                     || activityFingerprints.entrySet().stream().anyMatch(entry -> previousFingerprints.containsKey(entry.getKey())
                     && !Objects.equals(previousFingerprints.get(entry.getKey()), entry.getValue()))) {
@@ -483,7 +484,7 @@ public class SqlitePullRequestStore
                     .ifPresent(entity::setReviewRequestedAt);
             entity.setReviewDecision(reviewDecision.orElse(null));
             entity.observeRequestedReviewers(requestedReviewers);
-            entity.observeChecks(ciStatus, Instant.now());
+            ciStatus.ifPresent(status -> entity.observeChecks(status, Instant.now()));
             entity.setAdditions(additions);
             entity.setDeletions(deletions);
             entity.setCommentCount(commentCount);
