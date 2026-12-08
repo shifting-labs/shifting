@@ -22,11 +22,11 @@ let waitScale = max(1, Double(ProcessInfo.processInfo.environment["SHIFTING_WAIT
 /// stretches as the waits do; a finger that lifts first only hears "Hold to talk".
 let talkHold = 1.2 * waitScale
 
+@MainActor
 extension XCUICoordinate {
   /// Holds here to talk for `talkHold`, then moves by `slide`, as a finger that moves a little does. A machine too busy to run the app
   /// through the hold hands it the finger only once it has lifted: a tap, or too short a hold, and either says "Hold to talk". Then
   /// it holds again, as a person would, at `again` where that line could be over this point.
-  @MainActor
   func holdToTalk(in app: XCUIApplication, slide: CGVector = CGVector(dx: 3, dy: 0), again: XCUICoordinate? = nil) {
     press(forDuration: talkHold, thenDragTo: withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
     // The toast, not Hold to talk's own label.
