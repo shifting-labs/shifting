@@ -39,7 +39,7 @@ release notes.
 ### Update Shifting
 
 When a newer release is available, **Update to v…** appears at the bottom of the
-sidebar. Click it to download, verify, and restart automatically. If tasks or
+left column. Click it to download, verify, and restart automatically. If tasks or
 terminal sessions are running, Shifting asks once before starting. **Cancel**
 leaves them running; **Update and restart** allows the restart to interrupt them,
 including work started during the download. Interrupted work is not automatically
@@ -84,6 +84,7 @@ or the code editor. Finish or dismiss an open dialog before navigating.
 | **⌘,** | Settings; repository settings from a workspace |
 | **⇧⌘N** | Focus or open the current workspace's task composer |
 | **⌘\\** or **⌃⌘T** | Open tasks in the current workspace, or in every workspace outside one |
+| **⌃⌘S** | Show or hide your work list |
 
 **⌘H** opens Home; use **Shifting → Hide Shifting** to hide the app.
 
@@ -105,6 +106,18 @@ editor. **⌘** means Command, **⌥** Option, **⇧** Shift, and **⌃** Contro
 <a id="workspaces"></a>
 
 ## Home and workspaces
+
+The column on the far left holds where you go: **Home**, **Pull requests**,
+**Workspaces**, **Circles** and **Calendar**, then your web pages, with
+**Usage**, **Resources** and **Settings** at the bottom. **Show names** at its
+top opens it to show each name. Beside it, the work list holds your work:
+**Pinned**, **Working**, and **Recent** with what you opened today, then **All
+recent**. Its top has **New task** and **Search or jump to** (**⌘K**). In a
+workspace, the work list's header switches to another workspace, and the
+workspace's tabs, **Overview**, **Tasks**, **Pull requests**, **Work items**,
+**Commits**, **Memory** and **Artifacts**, sit over its page. **⌃⌘S** hides the
+work list; **Show your work** brings it back, with a dot while a task waits on
+you.
 
 Home puts what waits on you first, one card at a time. The tabs above the card
 are **Decide**, **Today**, **My work**, **Updates**, and **Week**; the card
@@ -210,7 +223,7 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   each other one is a line with its item's state and key. Click a line to open
   it in place, with what was said, where, **Open** and a question mark to ask
   about it; it stays open until you click it again. Each one's **…** pins it to the
-  sidebar, snoozes it until the time you pick, or starts development on an
+  work list, snoozes it until the time you pick, or starts development on an
   issue. The check beside it marks that one read; **Mark all read**, in the
   card's head, marks them all. Either clears after five seconds, with **Undo**,
   and an update comes back when something new happens on it. A new review request or
@@ -999,7 +1012,7 @@ card to keep it open; **Escape** closes it.
 
 ## Browse web pages
 
-Choose **New page** in the Web pages column and enter an address, or type
+Choose **New page** in the left column and enter an address, or type
 words to search Google. While you type, the address bar suggests your open
 pages, then pages from your history, then the search itself; use the arrow keys
 and **Return** to pick one. A thin line under the toolbar shows a page loading,
@@ -1008,6 +1021,8 @@ it goes at the bottom of the page. Your open pages come back
 after a restart. **Pin** keeps
 a page at the top of the column, where closing it only hides it. Drag a page to
 move it, or into the pinned group to pin it; **⌥↑** and **⌥↓** move it too.
+A page opens beside your work list, so a task that waits on you stays in sight;
+choosing anything in the work list or the column brings the app back.
 **⇧⌘T** brings back the last page you closed, with its back history. A page
 playing sound shows a speaker; click it to mute that page. **⌘F** finds text on
 a page. **Back to app** keeps the page open.
@@ -1091,8 +1106,9 @@ full screen fills the window.
 To stay signed in to two accounts on one site, such as a work and a personal
 GitHub account, add a sign-in space in **Settings → Browser → Sign-in spaces**.
 Each space keeps its own sign-ins and site data; the sign-ins you already have
-are in the first space, Work. With more than one space, the Web pages column
-groups pages by space, the toolbar names the page's space, and a New page asks
+are in the first space, Work. With more than one space, the left column
+groups pages by space, where clicking a space's name folds it to one line that
+still shows the page in front, the toolbar names the page's space, and a New page asks
 which space to open in. Links from Shifting and from other apps open in the
 last space you used, or in the one you pick under **Links open in**; a link on
 a page stays in that page's space. A Touch ID passkey works only in the space it
@@ -1316,18 +1332,18 @@ while it is idle. The two pull requests say **Waits on** and **Unblocks**, My
 work lists the fix under the pull request it unblocks, and Recent names the
 link on each line.
 
-The sidebar’s **Working** section keeps active tasks visible. A row shows the
+The work list's **Working** section keeps active tasks visible. A row shows the
 task's state and time, then its model and its pull request, issue or Jira
 ticket by number; **Settings → Appearance → Sidebar rows** switches to a single
 line with the title and state only. A task split from another sits under it. Finished tasks stay
-for eight hours after work ends, then leave the sidebar; a task and the tasks
+for eight hours after work ends, then leave the list; a task and the tasks
 split from it share that time and leave together. Finished tasks under a task
 fold into one line, and the count beside a task folds everything under it.
 They remain available in **Tasks**.
 
 A row's **…** menu pins, renames, folds, marks complete or archives the task.
 The **Working** heading's menu archives every finished task at once. To keep an
-older task in the sidebar, pin it from its title menu or from **Recent**: a
+older task in the work list, pin it from its title menu or from **Recent**: a
 pinned task keeps its row, with the tasks split from it, under **Pinned**.
 
 <a id="delivery-and-ci"></a>
@@ -1455,7 +1471,7 @@ from recently merged PRs. Without a clear convention, its title is
 
 ## See what your tasks use
 
-**Resources** in the sidebar shows what Shifting uses on this Mac and what each
+**Resources** at the bottom of the left column shows what Shifting uses on this Mac and what each
 task costs you. CPU and memory are live while the page is open; the page reads
 nothing while it's closed, and measuring disk runs below your other work.
 
@@ -1673,7 +1689,7 @@ An Epic groups related work items and their tasks. Any Local item, GitHub issue,
 or Jira ticket can be one; the grouping stays on your Mac.
 
 1. On workspace Home, choose **Create Epic** in the **Epics** drawer by the
-   sidebar, or **Mark as Epic** on a work item. **Talk it through** lets an
+   work list, or **Mark as Epic** on a work item. **Talk it through** lets an
    agent draft it.
 2. Add work with **Add existing** or **Suggest work**.
 3. Track **Planned**, **Working**, and **Done**. **Run** starts a task.
@@ -1775,7 +1791,7 @@ PRs no longer post to this ticket. Then choose **Start development** again.
 1. In **Settings → Integrations → Google Workspace**, choose **Install**, then
    **Add account** and finish signing in to Google in your browser.
 2. Open **Gmail** or **Google Calendar** under **Google Workspace** in the
-   sidebar.
+   left column.
 3. Sending mail, answering an invite, and creating, changing or deleting an
    event each show what will happen first; nothing reaches Google before you
    confirm.
