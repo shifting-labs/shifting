@@ -1,0 +1,9 @@
+[
+  {"name": "Home and work", "classes": ["HomeDesignTests", "WorkUITests", "CompanionNavigationTests", "FinishedUITests"]},
+  {"name": "Pull requests and tasks", "classes": ["PullRequestUITests", "TaskDesignTests", "IssuesAndTasksUITests", "FailedAnswerUITests",
+                                                  "WiFiLinkDesignTests", "SettingsPresentationUITests", "AssistantAnswerUITests"]},
+  {"name": "Assistant voice", "classes": ["AssistantDictationUITests", "AssistantJoinedWordsUITests"]},
+  {"name": "Leaving while talking", "classes": ["AssistantLeavingUITests"]},
+  {"name": "Assistant tasks", "classes": ["AssistantTaskSendUITests", "AssistantNewTaskUITests", "AssistantTaskTalkUITests"]},
+  {"name": "Unit tests and the Assistant", "classes": []}
+]

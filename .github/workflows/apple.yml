@@ -8,6 +8,7 @@ on:
       - 'remote/apple/**'
       - 'remote/protocol/examples/**'
       - '.github/workflows/apple.yml'
+      - '.github/iphone-test-jobs.json'
   pull_request:
     branches: [main]
     paths:
@@ -15,13 +16,20 @@ on:
       - 'remote/apple/**'
       - 'remote/protocol/examples/**'
       - '.github/workflows/apple.yml'
+      - '.github/iphone-test-jobs.json'
   workflow_dispatch:
+    inputs:
+      only:
+        description: Run only these jobs, by name, comma-separated; empty runs them all
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
+# A run of chosen jobs doesn't cancel a full run of the same branch.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.only }}
   cancel-in-progress: true
 
 # One image and Xcode for every Apple job, so a runner update can't change the toolchain under them.
@@ -29,8 +37,42 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
 jobs:
+  plan:
+    name: Pick the iPhone jobs
+    runs-on: ubuntu-latest
+    outputs:
+      jobs: ${{ steps.pick.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/iphone-test-jobs.json
+          sparse-checkout-cone-mode: false
+      # A job with no classes runs every class the others don't, so a new test class needs no CI change.
+      - id: pick
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          jobs = json.load(open('.github/iphone-test-jobs.json'))
+          named = [c for job in jobs for c in job['classes']]
+          for job in jobs:
+              tests = [f'-only-testing:ShiftingUITests/{c}' for c in job['classes']] or [f'-skip-testing:ShiftingUITests/{c}' for c in named]
+              job['tests'] = ' '.join(tests)
+          only = {name.strip() for name in os.environ['ONLY'].split(',') if name.strip()}
+          others = {'Shared Swift contracts', 'Mac connection helper'}
+          unknown = only - {job['name'] for job in jobs} - others
+          if unknown:
+              raise SystemExit(f'No such job: {", ".join(sorted(unknown))}')
+          picked = [job for job in jobs if not only or job['name'] in only]
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write(f'jobs={json.dumps(picked)}\n')
+          PY
   shared:
     name: Shared Swift contracts
+    if: inputs.only == '' || contains(inputs.only, 'Shared Swift contracts')
     runs-on: macos-26
     timeout-minutes: 15
     steps:
@@ -52,6 +94,8 @@ jobs:
         run: swift test --package-path remote/apple/ShiftingRemote
   iphone:
     name: iPhone app · ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
     runs-on: macos-26
     # On a hosted runner the UI tests take about 165 minutes, some suites over ten (AssistantTaskSendUITests 14 for three tests), plus
     # about 7 per job to build. Six jobs of under 45 minutes of tests each; a slow runner has taken 60, so the limit is 80.
@@ -59,41 +103,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Home and work
-            tests: >-
-              -only-testing:ShiftingUITests/HomeDesignTests -only-testing:ShiftingUITests/WorkUITests
-              -only-testing:ShiftingUITests/CompanionNavigationTests -only-testing:ShiftingUITests/FinishedUITests
-          - name: Pull requests and tasks
-            tests: >-
-              -only-testing:ShiftingUITests/PullRequestUITests -only-testing:ShiftingUITests/TaskDesignTests
-              -only-testing:ShiftingUITests/IssuesAndTasksUITests -only-testing:ShiftingUITests/FailedAnswerUITests
-              -only-testing:ShiftingUITests/WiFiLinkDesignTests -only-testing:ShiftingUITests/SettingsPresentationUITests
-              -only-testing:ShiftingUITests/AssistantAnswerUITests
-          - name: Assistant voice
-            tests: >-
-              -only-testing:ShiftingUITests/AssistantDictationUITests -only-testing:ShiftingUITests/AssistantJoinedWordsUITests
-          # Its 26 launches alone take about half an hour.
-          - name: Leaving while talking
-            tests: >-
-              -only-testing:ShiftingUITests/AssistantLeavingUITests
-          - name: Assistant tasks
-            tests: >-
-              -only-testing:ShiftingUITests/AssistantTaskSendUITests -only-testing:ShiftingUITests/AssistantNewTaskUITests
-              -only-testing:ShiftingUITests/AssistantTaskTalkUITests
-          # Everything else, so a new test class needs no CI change.
-          - name: Unit tests and the Assistant
-            tests: >-
-              -skip-testing:ShiftingUITests/HomeDesignTests -skip-testing:ShiftingUITests/WorkUITests
-              -skip-testing:ShiftingUITests/CompanionNavigationTests -skip-testing:ShiftingUITests/FinishedUITests
-              -skip-testing:ShiftingUITests/PullRequestUITests -skip-testing:ShiftingUITests/TaskDesignTests
-              -skip-testing:ShiftingUITests/IssuesAndTasksUITests -skip-testing:ShiftingUITests/FailedAnswerUITests
-              -skip-testing:ShiftingUITests/WiFiLinkDesignTests -skip-testing:ShiftingUITests/SettingsPresentationUITests
-              -skip-testing:ShiftingUITests/AssistantAnswerUITests
-              -skip-testing:ShiftingUITests/AssistantDictationUITests -skip-testing:ShiftingUITests/AssistantJoinedWordsUITests
-              -skip-testing:ShiftingUITests/AssistantLeavingUITests
-              -skip-testing:ShiftingUITests/AssistantTaskSendUITests -skip-testing:ShiftingUITests/AssistantNewTaskUITests
-              -skip-testing:ShiftingUITests/AssistantTaskTalkUITests
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     steps:
       - uses: actions/checkout@v6
       - name: Build app and tests for the simulator
@@ -142,6 +152,7 @@ jobs:
           retention-days: 7
   mac-helper:
     name: Mac connection helper
+    if: inputs.only == '' || contains(inputs.only, 'Mac connection helper')
     runs-on: macos-26
     timeout-minutes: 10
     steps:
