@@ -40,29 +40,34 @@ export default function RecentToday({ workspaceId, onOpenRow, onAll }: {
   onOpenRow: (row: RecentRowDto) => void;
   onAll: () => void;
 }) {
-  const [rows, setRows] = useState<RecentRowDto[] | null>(null);
+  // Rows remember whose they are, so another workspace's never show while its own are read.
+  const [read, setRead] = useState<{ workspaceId: string | null; rows: RecentRowDto[] } | null>(null);
   const [expanded, setExpanded] = useState(true);
   useEffect(() => {
     let live = true;
     const load = () => {
-      if (document.visibilityState === 'hidden') return;
       const today = isoDay(new Date());
       // A failed read, even a synchronous one, keeps the last rows; the Recent page reports read failures.
       void Promise.resolve().then(() => window.bridge.fetchRecent({ from: today, to: today, workspace: workspaceId ?? undefined }))
-        .then(page => { if (live) setRows(latestItems(page.rows)); })
+        .then(page => { if (live) setRead({ workspaceId, rows: latestItems(page.rows) }); })
         .catch(() => {});
     };
+    // A new scope always reads; later refreshes wait while the window is hidden.
+    const refresh = () => { if (document.visibilityState === 'visible') load(); };
     load();
-    const timer = window.setInterval(load, REFRESH_MS);
-    window.addEventListener('focus', load);
-    window.addEventListener('hashchange', load);
+    const timer = window.setInterval(refresh, REFRESH_MS);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('hashchange', refresh);
+    document.addEventListener('visibilitychange', refresh);
     return () => {
       live = false;
       window.clearInterval(timer);
-      window.removeEventListener('focus', load);
-      window.removeEventListener('hashchange', load);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('hashchange', refresh);
+      document.removeEventListener('visibilitychange', refresh);
     };
   }, [workspaceId]);
+  const rows = read?.workspaceId === workspaceId ? read.rows : null;
   if (rows === null || rows.length === 0) return null;
   return (
     <section className="app-sidebar__recent" aria-label="Recent today">
