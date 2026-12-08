@@ -93,6 +93,8 @@
 .ask-input { display: block; width: 100%; min-height: 44px; max-height: 160px; padding: 2px 4px; border: 0; outline: none; resize: none; background: none; color: var(--foreground);
   font: inherit; line-height: 20px; field-sizing: content; }
 .ask-input::placeholder { color: var(--muted-foreground); }
+/* The composer around it shows focus; the app's focus ring would draw a second one inside. */
+.ask-input:focus-visible { outline: none; }
 .ask-row { display: flex; align-items: center; gap: 6px; }
 .ask-add { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--radius-md); color: var(--muted-foreground); font-size: 13px; }
 .ask-add:hover, .ask-add.is-open { background: var(--accent); color: var(--foreground); }
