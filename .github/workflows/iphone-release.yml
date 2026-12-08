@@ -45,6 +45,7 @@ jobs:
           IPHONE_APP_STORE_PROFILE_BASE64: ${{ secrets.IPHONE_APP_STORE_PROFILE_BASE64 }}
           IPHONE_NOTIFICATION_SERVICE_PROFILE_BASE64: ${{ secrets.IPHONE_NOTIFICATION_SERVICE_PROFILE_BASE64 }}
           IPHONE_NOTIFICATION_CONTENT_PROFILE_BASE64: ${{ secrets.IPHONE_NOTIFICATION_CONTENT_PROFILE_BASE64 }}
+          IPHONE_LIVE_ACTIVITY_PROFILE_BASE64: ${{ secrets.IPHONE_LIVE_ACTIVITY_PROFILE_BASE64 }}
         run: bash scripts/prepare-iphone-signing.sh
 
       - name: Archive the Production app
@@ -62,6 +63,8 @@ jobs:
           test -f "$app/PrivacyInfo.xcprivacy"
           test -f "$app/PlugIns/ShiftingNotificationService.appex/PrivacyInfo.xcprivacy"
           test -f "$app/PlugIns/ShiftingNotificationContent.appex/PrivacyInfo.xcprivacy"
+          test -f "$app/PlugIns/ShiftingLiveActivity.appex/PrivacyInfo.xcprivacy"
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :NSSupportsLiveActivities' "$app/Info.plist")" = true ]
           codesign --display --entitlements - --xml "$app" > "$RUNNER_TEMP/iphone-entitlements.plist"
           [ "$(plutil -extract aps-environment raw -o - "$RUNNER_TEMP/iphone-entitlements.plist")" = production ]
           # The iCloud environment entitlement isn't in an archive: Xcode adds it on export, always Production for the App Store.
@@ -83,6 +86,7 @@ jobs:
               <key>io.github.shifting-labs.shifting.iphone</key><string>$IPHONE_PROFILE_NAME</string>
               <key>io.github.shifting-labs.shifting.iphone.notification-service</key><string>$IPHONE_SERVICE_PROFILE_NAME</string>
               <key>io.github.shifting-labs.shifting.iphone.notification-content</key><string>$IPHONE_CONTENT_PROFILE_NAME</string>
+              <key>io.github.shifting-labs.shifting.iphone.live-activity</key><string>$IPHONE_ACTIVITY_PROFILE_NAME</string>
             </dict>
             <key>manageAppVersionAndBuildNumber</key><false/>
             <key>uploadSymbols</key><true/>

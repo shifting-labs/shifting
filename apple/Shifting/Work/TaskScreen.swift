@@ -23,6 +23,7 @@ struct TaskScreen: View {
   @Environment(Overlays.self) private var overlays
   @Environment(Shell.self) private var shell
   @Environment(HomeMemory.self) private var memory
+  @Environment(TaskActivities.self) private var activities
   @Environment(\.dismiss) private var dismiss
   let route: TaskRoute
   /// The turns before which earlier pages were asked for, oldest last.
@@ -97,6 +98,11 @@ struct TaskScreen: View {
       .modifier(ReadPolling(addresses: store.isPreview ? [] : page.addresses, interval: page.interval))
       // Home's card for the task closes the page; Home reads it often enough, so here it is a background read.
       .modifier(ReadPolling(addresses: store.isPreview ? [] : [ReadAddress(macID: task.macID, query: .assistantHome)], interval: .seconds(60), background: true))
+      .onAppear {
+        if !store.isPreview {
+          activities.opened(TaskActivities.Key(macID: task.macID, taskID: task.id))
+        }
+      }
     } else {
       VStack(spacing: 0) {
         SlateHeader(title: String(localized: "Task")) { SlateBackButton() } trailing: { Color.clear.frame(width: 44, height: 44) }

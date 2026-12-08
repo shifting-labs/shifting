@@ -14,6 +14,8 @@
 		C10000000000000000000011 /* ShiftingSync in Frameworks */ = {isa = PBXBuildFile; productRef = C10000000000000000000012 /* ShiftingSync */; };
 		C10000000000000000000021 /* ShiftingNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C10000000000000000000003 /* ShiftingNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C10000000000000000000022 /* ShiftingNotificationContent.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C10000000000000000000013 /* ShiftingNotificationContent.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D10000000000000000000001 /* ShiftingSync in Frameworks */ = {isa = PBXBuildFile; productRef = D10000000000000000000002 /* ShiftingSync */; };
+		D10000000000000000000011 /* ShiftingLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D10000000000000000000003 /* ShiftingLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -38,6 +40,13 @@
 			remoteGlobalIDString = C10000000000000000000016;
 			remoteInfo = ShiftingNotificationContent;
 		};
+		D10000000000000000000012 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000004 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D10000000000000000000006;
+			remoteInfo = ShiftingLiveActivity;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -46,7 +55,7 @@
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
-			files = (C10000000000000000000021 /* ShiftingNotificationService.appex in Embed Foundation Extensions */, C10000000000000000000022 /* ShiftingNotificationContent.appex in Embed Foundation Extensions */,);
+			files = (C10000000000000000000021 /* ShiftingNotificationService.appex in Embed Foundation Extensions */, C10000000000000000000022 /* ShiftingNotificationContent.appex in Embed Foundation Extensions */, D10000000000000000000011 /* ShiftingLiveActivity.appex in Embed Foundation Extensions */,);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -67,6 +76,8 @@
 		C1000000000000000000000C /* NotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
 		C1000000000000000000000D /* NotificationServiceInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = NotificationServiceInfo.plist; sourceTree = "<group>"; };
 		C1000000000000000000001D /* NotificationContentInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = NotificationContentInfo.plist; sourceTree = "<group>"; };
+		D10000000000000000000003 /* ShiftingLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShiftingLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D1000000000000000000000D /* LiveActivityInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = LiveActivityInfo.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -98,6 +109,11 @@
 		C10000000000000000000014 /* ShiftingNotificationContent */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = ShiftingNotificationContent;
+			sourceTree = "<group>";
+		};
+		D10000000000000000000004 /* ShiftingLiveActivity */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ShiftingLiveActivity;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -139,6 +155,12 @@
 			files = (C10000000000000000000011 /* ShiftingSync in Frameworks */,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D10000000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (D10000000000000000000001 /* ShiftingSync in Frameworks */,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -149,6 +171,7 @@
 				B10000000000000000000006 /* ShiftingMacHelper */,
 				C10000000000000000000004 /* ShiftingNotificationService */,
 				C10000000000000000000014 /* ShiftingNotificationContent */,
+				D10000000000000000000004 /* ShiftingLiveActivity */,
 				A1000000000000000000000A /* ShiftingTests */,
 				A10000000000000000000021 /* ShiftingUITests */,
 				A1000000000000000000000E /* Config */,
@@ -158,7 +181,7 @@
 		};
 		A1000000000000000000000E /* Config */ = {
 			isa = PBXGroup;
-			children = (A10000000000000000000008 /* Shared.xcconfig */, B10000000000000000000004 /* iPhone.entitlements */, B10000000000000000000005 /* MacHelper.entitlements */, B1000000000000000000000E /* CompanionInfo.plist */, B1000000000000000000000F /* iPhoneInfo.plist */, C1000000000000000000000C /* NotificationService.entitlements */, C1000000000000000000000D /* NotificationServiceInfo.plist */, C1000000000000000000001D /* NotificationContentInfo.plist */,);
+			children = (A10000000000000000000008 /* Shared.xcconfig */, B10000000000000000000004 /* iPhone.entitlements */, B10000000000000000000005 /* MacHelper.entitlements */, B1000000000000000000000E /* CompanionInfo.plist */, B1000000000000000000000F /* iPhoneInfo.plist */, C1000000000000000000000C /* NotificationService.entitlements */, C1000000000000000000000D /* NotificationServiceInfo.plist */, C1000000000000000000001D /* NotificationContentInfo.plist */, D1000000000000000000000D /* LiveActivityInfo.plist */,);
 			path = Config;
 			sourceTree = "<group>";
 		};
@@ -169,6 +192,7 @@
 				B10000000000000000000003 /* ShiftingMacHelper.app */,
 				C10000000000000000000003 /* ShiftingNotificationService.appex */,
 				C10000000000000000000013 /* ShiftingNotificationContent.appex */,
+				D10000000000000000000003 /* ShiftingLiveActivity.appex */,
 				A10000000000000000000007 /* ShiftingTests.xctest */,
 				A10000000000000000000020 /* ShiftingUITests.xctest */,
 			);
@@ -188,7 +212,7 @@
 				C10000000000000000000020 /* Embed Foundation Extensions */,
 			);
 			buildRules = ();
-			dependencies = (C10000000000000000000024 /* PBXTargetDependency */, C10000000000000000000026 /* PBXTargetDependency */,);
+			dependencies = (C10000000000000000000024 /* PBXTargetDependency */, C10000000000000000000026 /* PBXTargetDependency */, D10000000000000000000013 /* PBXTargetDependency */,);
 			fileSystemSynchronizedGroups = (A10000000000000000000009 /* Shifting */,);
 			name = Shifting;
 			packageProductDependencies = (A10000000000000000000002 /* ShiftingSync */, A10000000000000000000032 /* ShiftingRemote */,);
@@ -281,6 +305,23 @@
 			productReference = C10000000000000000000013 /* ShiftingNotificationContent.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		D10000000000000000000006 /* ShiftingLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D10000000000000000000007 /* Build configuration list for PBXNativeTarget "ShiftingLiveActivity" */;
+			buildPhases = (
+				D1000000000000000000000A /* Sources */,
+				D10000000000000000000005 /* Frameworks */,
+				D1000000000000000000000B /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (D10000000000000000000004 /* ShiftingLiveActivity */,);
+			name = ShiftingLiveActivity;
+			packageProductDependencies = (D10000000000000000000002 /* ShiftingSync */,);
+			productName = ShiftingLiveActivity;
+			productReference = D10000000000000000000003 /* ShiftingLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -320,6 +361,9 @@
 					C10000000000000000000016 = {
 						CreatedOnToolsVersion = 16.0;
 					};
+					D10000000000000000000006 = {
+						CreatedOnToolsVersion = 16.0;
+					};
 					A10000000000000000000023 = {
 						CreatedOnToolsVersion = 16.0;
 						TestTargetID = A10000000000000000000005;
@@ -342,6 +386,7 @@
 				B10000000000000000000008 /* ShiftingMacHelper */,
 				C10000000000000000000006 /* ShiftingNotificationService */,
 				C10000000000000000000016 /* ShiftingNotificationContent */,
+				D10000000000000000000006 /* ShiftingLiveActivity */,
 				A10000000000000000000013 /* ShiftingTests */,
 				A10000000000000000000023 /* ShiftingUITests */,
 			);
@@ -380,6 +425,12 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C1000000000000000000001B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D1000000000000000000000B /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = ();
@@ -424,6 +475,12 @@
 			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D1000000000000000000000A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -446,6 +503,11 @@
 			isa = PBXTargetDependency;
 			target = C10000000000000000000016 /* ShiftingNotificationContent */;
 			targetProxy = C10000000000000000000025 /* PBXContainerItemProxy */;
+		};
+		D10000000000000000000013 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D10000000000000000000006 /* ShiftingLiveActivity */;
+			targetProxy = D10000000000000000000012 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -703,6 +765,42 @@
 			};
 			name = Release;
 		};
+		D10000000000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/LiveActivityInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Shifting;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.shifting-labs.shifting.iphone.live-activity";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		D10000000000000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/LiveActivityInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Shifting;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.shifting-labs.shifting.iphone.live-activity";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -745,6 +843,12 @@
 		C10000000000000000000017 /* Build configuration list for PBXNativeTarget "ShiftingNotificationContent" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (C10000000000000000000018 /* Debug */, C10000000000000000000019 /* Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D10000000000000000000007 /* Build configuration list for PBXNativeTarget "ShiftingLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (D10000000000000000000008 /* Debug */, D10000000000000000000009 /* Release */,);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
@@ -791,6 +895,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A10000000000000000000051 /* XCLocalSwiftPackageReference "../remote/apple/ShiftingRemote" */;
 			productName = ShiftingRemote;
+		};
+		D10000000000000000000002 /* ShiftingSync */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000019 /* XCLocalSwiftPackageReference "Packages/ShiftingSync" */;
+			productName = ShiftingSync;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import ShiftingSync
 import SwiftUI
 import UIKit
 
@@ -23,6 +24,7 @@ struct RootView: View {
   @State private var overlays = Overlays()
   @State private var talk = Talk()
   @State private var memory = HomeMemory()
+  @State private var activities = TaskActivities()
   /// Tabs opened so far; one is built on its first visit and kept from then on.
   @State private var visited: Set<Area> = []
   var background: CompanionBackgroundRefresh?
@@ -76,6 +78,7 @@ struct RootView: View {
     .environment(overlays)
     .environment(talk)
     .environment(memory)
+    .environment(activities)
     // A tapped link to a pull request or issue opens on this iPhone, on the tab it names, when a Mac lists its repository or this
     // iPhone is signed in to its host; any other link leaves the app. "Open in browser" goes through `Shell.openOutside` instead.
     .environment(\.openURL, OpenURLAction { url in
@@ -110,6 +113,7 @@ struct RootView: View {
         memory.forgetWords(tasks: [], macs: macs)
       }
     }
+    .modifier(FollowsTasks(activities: activities, shell: shell))
     .onChange(of: store.openAlert, initial: true) { _, alert in
       if let alert {
         shell.open(alert: alert)
@@ -122,6 +126,7 @@ struct RootView: View {
       HomeFixture.apply(memory: memory, store: store, shell: shell)
       TalkFixture.apply(store: store, sync: sync, shell: shell, memory: memory)
       WiFiLinkFixture.apply(store: store)
+      TaskActivities.fixture(store: store)
     }
     #endif
     // Leaving the app while an action holds sends it at once: the user meant it. Here rather than on Home, which doesn't see the
@@ -387,5 +392,37 @@ private struct TapOutsideEndsEditing: UIViewRepresentable {
     func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {
       true
     }
+  }
+}
+
+/// Keeps the tasks' Live Activities current while the app is open, and opens the task of a tapped one.
+private struct FollowsTasks: ViewModifier {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  let activities: TaskActivities
+  let shell: Shell
+
+  private var inputs: TaskActivities.Inputs {
+    TaskActivities.Inputs(tasks: store.tasks, paired: Set(sync.paired.map(\.id)), onServer: Set(sync.serverAddresses.keys),
+                          macNames: Dictionary(store.macs.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .onOpenURL { url in
+        if let task = TaskLink.task(in: url) {
+          shell.show(TaskRoute(macID: task.macID, taskID: task.taskID))
+        }
+      }
+      .onChange(of: inputs, initial: true) { _, inputs in
+        if !store.isPreview {
+          activities.update(inputs)
+        }
+      }
+      .onChange(of: TaskActivities.sentTasks(sync.outbox.visibleEntries, now: .now)) { old, new in
+        if !store.isPreview {
+          new.subtracting(old).forEach(activities.sent)
+        }
+      }
   }
 }

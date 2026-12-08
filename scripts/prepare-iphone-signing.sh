@@ -2,11 +2,11 @@
 set -euo pipefail
 
 # Prepares manual App Store signing for the iPhone release workflow: a temporary keychain with the Apple
-# Distribution certificate, checked App Store profiles for the app and its two notification extensions,
+# Distribution certificate, checked App Store profiles for the app, its two notification extensions and its Live Activity,
 # apple/Local.xcconfig, and the upload key file.
 for name in VERSION APPLE_TEAM_ID APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_API_KEY_P8 APPLE_DISTRIBUTION_P12_BASE64 \
   APPLE_DISTRIBUTION_P12_PASSWORD IPHONE_APP_STORE_PROFILE_BASE64 IPHONE_NOTIFICATION_SERVICE_PROFILE_BASE64 \
-  IPHONE_NOTIFICATION_CONTENT_PROFILE_BASE64 IPHONE_SIGNING_KEYCHAIN UPLOAD_KEY RUNNER_TEMP; do
+  IPHONE_NOTIFICATION_CONTENT_PROFILE_BASE64 IPHONE_LIVE_ACTIVITY_PROFILE_BASE64 IPHONE_SIGNING_KEYCHAIN UPLOAD_KEY RUNNER_TEMP; do
   if [ -z "${!name:-}" ]; then
     echo "Missing required iPhone release value: $name" >&2
     exit 1
@@ -62,6 +62,8 @@ install_profile "$IPHONE_NOTIFICATION_SERVICE_PROFILE_BASE64" io.github.shifting
 service_profile=$profile_name
 install_profile "$IPHONE_NOTIFICATION_CONTENT_PROFILE_BASE64" io.github.shifting-labs.shifting.iphone.notification-content
 content_profile=$profile_name
+install_profile "$IPHONE_LIVE_ACTIVITY_PROFILE_BASE64" io.github.shifting-labs.shifting.iphone.live-activity
+activity_profile=$profile_name
 
 # Project-level settings reach the app and its extensions but not the Swift packages, which take no profile. Each
 # target picks its own profile by its target name.
@@ -73,10 +75,12 @@ PROVISIONING_PROFILE_SPECIFIER = \$(SHIFTING_PROFILE_\$(TARGET_NAME))
 SHIFTING_PROFILE_Shifting = $app_profile
 SHIFTING_PROFILE_ShiftingNotificationService = $service_profile
 SHIFTING_PROFILE_ShiftingNotificationContent = $content_profile
+SHIFTING_PROFILE_ShiftingLiveActivity = $activity_profile
 OTHER_CODE_SIGN_FLAGS = --keychain $IPHONE_SIGNING_KEYCHAIN
 EOF
 {
   printf 'IPHONE_PROFILE_NAME=%s\n' "$app_profile"
   printf 'IPHONE_SERVICE_PROFILE_NAME=%s\n' "$service_profile"
   printf 'IPHONE_CONTENT_PROFILE_NAME=%s\n' "$content_profile"
+  printf 'IPHONE_ACTIVITY_PROFILE_NAME=%s\n' "$activity_profile"
 } >> "${GITHUB_ENV:?GitHub Actions environment file is required}"
