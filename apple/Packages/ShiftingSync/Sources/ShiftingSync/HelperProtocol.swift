@@ -51,6 +51,8 @@ public struct HelperRequest: Decodable, Sendable {
     case serverRetry
     /// The admin's answer to a Mac's request, or removing a Mac: approve, decline or remove.
     case serverDecide(macID: UUID, choice: String)
+    /// Asks for the administrator's password to add or remove the rule that lets this user switch sleep off with the lid closed.
+    case sleepPermission(allow: Bool, user: String)
 
     public var isControl: Bool {
       switch self {
@@ -60,10 +62,11 @@ public struct HelperRequest: Decodable, Sendable {
       }
     }
 
-    /// Link and server operations never wait behind an iCloud turn.
+    /// Link and server operations never wait behind an iCloud turn. Nor does the sleep permission, whose password sheet may
+    /// stay open for minutes.
     public var isLink: Bool {
       switch self {
-      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .configureServer, .serverStatus, .serverRetry, .serverDecide: true
+      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .configureServer, .serverStatus, .serverRetry, .serverDecide, .sleepPermission: true
       default: false
       }
     }
@@ -157,6 +160,14 @@ public struct HelperRequest: Decodable, Sendable {
       let choice = try payload.decode(String.self, forKey: Field("choice"))
       guard ["approve", "decline", "remove"].contains(choice) else { throw HelperError.invalidRequest }
       operation = try .serverDecide(macID: payload.decode(UUID.self, forKey: Field("macID")), choice: choice)
+    case "sleepPermission":
+      guard keys == ["action", "user"] else { throw HelperError.invalidRequest }
+      let action = try payload.decode(String.self, forKey: Field("action"))
+      let user = try payload.decode(String.self, forKey: Field("user"))
+      // The name goes into a root-owned sudoers rule, so only a plain short user name passes; \z, as $ allows a final newline.
+      guard ["allow", "remove"].contains(action), user.range(of: #"\A[a-z_][a-z0-9_.-]{0,31}\z"#, options: .regularExpression) != nil
+      else { throw HelperError.invalidRequest }
+      operation = .sleepPermission(allow: action == "allow", user: user)
     default: throw HelperError.invalidRequest
     }
   }

@@ -123,6 +123,23 @@ it('lets the same-Wi-Fi link through an iCloud cooldown, since it never calls iC
   client.stop();
 });
 
+it('waits minutes on the sleep password sheet, and an iCloud cooldown never holds it', async () => {
+  vi.useFakeTimers();
+  const { child, client } = fixture();
+  const first = expect(client.request('checkConnection')).rejects.toMatchObject({ code: 'cloudUnavailable' });
+  const request = JSON.parse(child.stdin.read().toString());
+  child.stdout.write(JSON.stringify({ id: request.id, status: 'error', code: 'cloudUnavailable', retryAfterSeconds: 600 }) + '\n');
+  await first;
+  const asked = client.request('sleepPermission', { action: 'allow', user: 'jane' });
+  const sent = JSON.parse(child.stdin.read().toString());
+  expect(sent).toMatchObject({ operation: 'sleepPermission', payload: { action: 'allow', user: 'jane' } });
+  await vi.advanceTimersByTimeAsync(4 * 60_000);
+  expect(child.kill).not.toHaveBeenCalled();
+  child.stdout.write(JSON.stringify({ id: sent.id, status: 'error', code: 'declined', message: 'User canceled.' }) + '\n');
+  await expect(asked).rejects.toMatchObject({ code: 'declined' });
+  client.stop();
+});
+
 it('does not clear cooldown when the supervised helper is stopped', async () => {
   vi.useFakeTimers();
   const { child, launch, client } = fixture();

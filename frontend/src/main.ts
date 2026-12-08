@@ -106,7 +106,8 @@ import { AgentSubscriptions } from './agents/subscriptions';
 import { parseRunningTasks } from './agents/runningTaskModel';
 import { CodeTerminals, parseTerminalLaunch, terminalEnvironment } from './terminals';
 import { Dictation } from './dictation/dictation';
-import { HelperClient } from './companion/HelperClient';
+import { HelperClient, HelperFailure } from './companion/HelperClient';
+import { isLidClosedMode, parseLidClosedStatus } from './settings/lidClosedModel';
 import { CompanionHost, hardwareModel, type MacFacts } from './companion/CompanionHost';
 import { PairingApprovalPrompt } from './companion/PairingApprovalPrompt';
 import { registerCompanionIpc } from './companion/ipc';
@@ -115,6 +116,7 @@ import { readSelectedImages } from './agents/imageFiles';
 import type {
   AppPreferencesDto,
   AgentApprovalDecision,
+  LidClosedStatus,
   AgentAttachmentDto,
   AgentDraftAttachmentDto,
   CherryPickExecutionRequest,
@@ -689,6 +691,21 @@ function enabledCompanionHelper(): string | null {
   catch { return null; }
 }
 const companionHelper = new HelperClient(enabledCompanionHelper());
+
+function saveLidClosedMode(mode: unknown): Promise<LidClosedStatus> {
+  if (!isLidClosedMode(mode)) return Promise.reject(new Error('Invalid lid setting'));
+  return backendJson(`${backendBase()}/api/lid-closed`, jsonInit('PUT', { mode })).then(parseLidClosedStatus);
+}
+
+/** The helper shows the password sheet under its own name; the backend only sees the rule it leaves. */
+async function askSleepPermission(action: 'allow' | 'remove', declined: string): Promise<void> {
+  try {
+    await companionHelper.request('sleepPermission', { action, user: os.userInfo().username });
+  }
+  catch (failure) {
+    throw new Error(failure instanceof HelperFailure && failure.code === 'unavailable' ? "This build can't ask for the permission. Use a signed Shifting build." : declined);
+  }
+}
 let macFacts: Promise<MacFacts> | null = null;
 const companion = new CompanionHost({
   helper: companionHelper,
@@ -1674,6 +1691,17 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/settings/quiet-hours`));
   ipcMain.handle('settings:quiet-hours:save', (_event, quietHours: unknown) =>
     backendJson(`${backendBase()}/api/settings/quiet-hours`, jsonInit('PUT', quietHours)));
+  ipcMain.handle('lid-closed:status', () => backendJson(`${backendBase()}/api/lid-closed`).then(parseLidClosedStatus));
+  ipcMain.handle('lid-closed:mode', (_event, mode: unknown) => saveLidClosedMode(mode));
+  ipcMain.handle('lid-closed:allow', async (_event, mode: unknown) => {
+    if (!isLidClosedMode(mode)) throw new Error('Invalid lid setting');
+    await askSleepPermission('allow', "macOS didn't change the sleep setting, so this Mac still sleeps when you close the lid.");
+    return saveLidClosedMode(mode);
+  });
+  ipcMain.handle('lid-closed:remove', async () => {
+    await askSleepPermission('remove', "macOS didn't remove the permission.");
+    return saveLidClosedMode('SLEEP');
+  });
   ipcMain.handle('settings:development-automation', () =>
     backendJson(`${backendBase()}/api/settings/development-automation`).then(value => parseDevelopmentAutomation(value)));
   ipcMain.handle('settings:development-automation:save', (_event, setting: unknown) =>

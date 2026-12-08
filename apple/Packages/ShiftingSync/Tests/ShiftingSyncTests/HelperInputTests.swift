@@ -123,3 +123,22 @@ private actor Answers {
     #expect(throws: (any Error).self) { try operation(name, payload) }
   }
 }
+
+/// The sleep permission takes allow or remove and a plain user name, which goes into a root-owned sudoers rule, and never
+/// waits behind iCloud. A name that could add a line, quote or path to that rule is refused.
+@Test func sleepPermissionTakesAnActionAndAPlainUserName() throws {
+  func operation(_ payload: String) throws -> HelperRequest.Operation {
+    try JSONDecoder().decode(HelperRequest.self, from: Data(#"{"id":"\#(UUID())","operation":"sleepPermission","payload":\#(payload)}"#.utf8)).operation
+  }
+  guard case .sleepPermission(true, "jack.chen") = try operation(#"{"action":"allow","user":"jack.chen"}"#),
+        case .sleepPermission(false, "_admin-2") = try operation(#"{"action":"remove","user":"_admin-2"}"#)
+  else { throw HelperError.invalidRequest }
+  #expect(try operation(#"{"action":"allow","user":"jack.chen"}"#).isLink)
+  for payload in [#"{"action":"allow","user":"jack\n"}"#, #"{"action":"allow","user":"jack\nALL ALL=(ALL) ALL"}"#, #"{"action":"allow","user":"jack'x"}"#,
+                  #"{"action":"allow","user":"Jack"}"#, #"{"action":"allow","user":""}"#, #"{"action":"allow","user":"a/b"}"#,
+                  #"{"action":"allow","user":"abcdefghijklmnopqrstuvwxyz0123456"}"#, #"{"action":"grant","user":"jack"}"#,
+                  #"{"action":"allow"}"#, #"{"action":"allow","user":"jack","more":1}"#]
+  {
+    #expect(throws: (any Error).self) { try operation(payload) }
+  }
+}

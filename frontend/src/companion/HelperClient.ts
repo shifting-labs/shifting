@@ -18,10 +18,12 @@ import { companionID } from './contracts';
 export const FRAME_BYTES = 512 * 1024;
 export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishStatus' | 'publishReceipts' | 'publishReadResult'
   | 'publishSources' | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult' | 'linkStatus'
-  | 'configureServer' | 'serverStatus' | 'serverRetry' | 'serverDecide';
-// The same-Wi-Fi link and the Remote server never call iCloud, so an iCloud cooldown doesn't hold them.
+  | 'configureServer' | 'serverStatus' | 'serverRetry' | 'serverDecide' | 'sleepPermission';
+// The same-Wi-Fi link, the Remote server and the sleep permission never call iCloud, so an iCloud cooldown doesn't hold them.
 const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult', 'linkStatus', 'configureServer', 'serverStatus', 'serverRetry',
-  'serverDecide'];
+  'serverDecide', 'sleepPermission'];
+// The sleep permission waits on a macOS password sheet; past this, stopping the helper also closes the sheet.
+const PASSWORD_TIMEOUT = 5 * 60_000;
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean;
@@ -120,7 +122,8 @@ export class HelperClient {
     try { this.start(); }
     catch { return Promise.reject(new HelperFailure('The companion helper could not start.')); }
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => this.stop(new Error('The companion helper did not respond. Try again.')), this.timeout);
+      const timer = setTimeout(() => this.stop(new Error('The companion helper did not respond. Try again.')),
+        operation === 'sleepPermission' ? PASSWORD_TIMEOUT : this.timeout);
       timer.unref();
       this.pending.set(id, { resolve, reject, timer });
       const child = this.child;

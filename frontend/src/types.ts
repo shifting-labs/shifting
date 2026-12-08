@@ -1655,6 +1655,20 @@ export type OldWorkspaceFolderDto = {
   checkouts: number;
 };
 
+export type LidClosedMode = 'SLEEP' | 'FINISH_TASKS' | 'STAY_AWAKE';
+
+export type LidClosedStatus = {
+  mode: LidClosedMode;
+  /** The helper installed the rule that lets Shifting switch sleep off. */
+  permitted: boolean;
+  /** Sleep is off right now. */
+  holding: boolean;
+  stoppedBy: 'NONE' | 'BATTERY' | 'HEAT';
+  /** The reading that stopped the hold, while the battery stops it. */
+  batteryPercent: number | null;
+  runningTasks: number;
+};
+
 export type QuietHoursDto = {
   enabled: boolean;
   startMinute: number;
@@ -2770,6 +2784,12 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   dismissAgentRuleRun: (id: string, key: string) => Promise<AgentRuleDto[]>;
   getQuietHours: () => Promise<QuietHoursDto>;
   saveQuietHours: (quietHours: QuietHoursDto) => Promise<QuietHoursDto>;
+  getLidClosed: () => Promise<LidClosedStatus>;
+  saveLidClosed: (mode: LidClosedMode) => Promise<LidClosedStatus>;
+  /** Asks for the administrator's password to add the sleep rule, then saves the mode. */
+  allowLidClosed: (mode: LidClosedMode) => Promise<LidClosedStatus>;
+  /** Asks for the password to remove the rule, which turns sleep back on; the mode goes back to Sleep. */
+  removeLidClosedPermission: () => Promise<LidClosedStatus>;
   getDevelopmentAutomation: () => Promise<DevelopmentAutomationDto>;
   saveDevelopmentAutomation: (settings: DevelopmentAutomationDto) => Promise<DevelopmentAutomationDto>;
   getAppPreferences: () => Promise<AppPreferencesDto>;
