@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import AppSidebar from '../../AppSidebar';
+import { useResizablePane } from '../../useResizablePane';
 import type { WorkspaceDto, WorkspaceRelationshipsDto, WorkspaceSettingsDto } from '../../types';
 import SettingsWindow from '../SettingsWindow';
 import '../../css/base.css';
@@ -69,6 +70,7 @@ function stubBridge(reads: string[]) {
  */
 function Harness({ exits }: { exits: () => void }) {
   const [workspaceId, setWorkspaceId] = useState('ws-1');
+  const pane = useResizablePane(320, 200, 420);
   const picked = (WORKSPACES.find(candidate => candidate.id === workspaceId) ?? WORKSPACES[0]) as WorkspaceDto;
   return (
     <>
@@ -77,7 +79,7 @@ function Harness({ exits }: { exits: () => void }) {
         canGoForward={false}
         onBack={() => {}}
         onForward={() => {}}
-        onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}} onHide={() => {}}
+        onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}} onHide={() => {}} pane={pane}
         workspace={null}
         settings={{
           section: 'ws-repository',

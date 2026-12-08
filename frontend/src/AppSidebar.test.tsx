@@ -39,7 +39,7 @@ function render(workspace: WorkspaceDto | null, { settings = false }: { settings
       canGoBack={false}
       canGoForward={false}
       onBack={vi.fn()}
-      onForward={vi.fn()} onNewTask={vi.fn()} onSearch={vi.fn()} onOpenRecent={vi.fn()} onAllRecent={vi.fn()} onHide={vi.fn()}
+      onForward={vi.fn()} onNewTask={vi.fn()} onSearch={vi.fn()} onOpenRecent={vi.fn()} onAllRecent={vi.fn()} onHide={vi.fn()} pane={{ width: 320, resizing: false, startResize: () => {} }}
       workspace={workspace}
       settings={settings ? {
         section: 'models',

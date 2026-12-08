@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
   Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, CircleUser, Globe, KeyRound,
   Keyboard, LayoutGrid, ListChecks, PanelLeft, ScrollText, Search, Settings, SquareCheck, SquarePen,
@@ -23,7 +23,6 @@ import RepoAvatar, { HostMark, shortWorkspaceName } from './RepoAvatar';
 import type { RecentRowDto, WorkspaceDto } from './types';
 import RecentToday from './recent/RecentToday';
 import { StoredPullRequestIcon } from './pulls/PullRequestStateIcon';
-import { useResizablePane } from './useResizablePane';
 import {
   SETTINGS_ENTRIES,
   SETTINGS_GROUPS,
@@ -101,6 +100,7 @@ export default function AppSidebar({
   onOpenRecent,
   onAllRecent,
   onHide,
+  pane: sidebar,
   settings,
 }: {
   canGoBack: boolean;
@@ -116,6 +116,8 @@ export default function AppSidebar({
   onAllRecent: () => void;
   /** Hides the whole list until Show your work or ⌃⌘S brings it back. */
   onHide: () => void;
+  /** The list's width, which App also uses to place a web page beside it. */
+  pane: { width: number; resizing: boolean; startResize: (event: ReactMouseEvent) => void };
   /** Present only while settings is open, when the sidebar becomes its category nav. */
   settings?: SettingsNav;
 }) {
@@ -130,7 +132,6 @@ export default function AppSidebar({
   useLayoutEffect(() => {
     if (pickerOpen) pickerMenu.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [pickerOpen]);
-  const sidebar = useResizablePane(320, 200, 420);
 
   const historyControls = (
     <div className="app-sidebar__history" role="group" aria-label="View history">

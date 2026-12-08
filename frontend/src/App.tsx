@@ -16,6 +16,7 @@ import AppSidebar, { ShowWorkButton, type AppPage } from './AppSidebar';
 import AssistantPanel from './assistant/AssistantPanel';
 import { onOpenAssistant, screenRef, type AssistantRequest } from './assistant/model';
 import BrowserRail from './BrowserRail';
+import { useResizablePane } from './useResizablePane';
 import { RailPlaces, RailTools } from './RailPlaces';
 import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
@@ -151,6 +152,7 @@ function AppContent() {
     try { localStorage.setItem('shifting.work-list-hidden', String(!value)); } catch { /* preference is optional */ }
     return !value;
   }), []);
+  const workListPane = useResizablePane(320, 200, 420);
   const [railExpanded, setRailExpanded] = useState(() => {
     try { return localStorage.getItem('shifting.browser-rail-expanded') === 'true'; }
     catch { return false; }
@@ -840,7 +842,10 @@ function AppContent() {
 
   return (
     <FocusBreakProvider>
-    <div className="browser-workspace" style={{ '--browser-rail-width': railExpanded ? '220px' : '52px' } as CSSProperties}>
+    <div className={`browser-workspace${browserOpen ? ' is-browsing' : ''}`} style={{
+      '--browser-rail-width': railExpanded ? '220px' : '52px',
+      '--work-list-width': workListHidden ? '0px' : `${workListPane.width}px`,
+    } as CSSProperties}>
       <BrowserRail state={browser} expanded={railExpanded} error={browserError}
         onToggle={() => setRailExpanded(value => {
           try { localStorage.setItem('shifting.browser-rail-expanded', String(!value)); } catch { /* preference is optional */ }
@@ -856,11 +861,15 @@ function AppContent() {
         onRename={(id, name) => browserAction(window.bridge.renameInAppBrowserTab(id, name))}
         onMove={(id, before, pinned) => browserAction(window.bridge.moveInAppBrowserTab(id, before, pinned))}
         onMute={(id, muted) => browserAction(window.bridge.muteInAppBrowserTab(id, muted))} />
-      <div className="app-surfaces" inert={browserOpen}>
+      <div className="app-surfaces">
     <LayerCovered.Provider value={browserOpen || assistantShown || layers.length > 0}>
     <div className="app-shell" inert={layers.length > 0}>
-        {!workListHidden && <AppSidebar
+        {/* A web page sits beside the work list; a row picked there brings the app back first. */}
+        {!workListHidden && <div style={{ display: 'contents' }} onClickCapture={event => {
+          if (browserOpen && (event.target as Element).closest('.app-sidebar__item, .app-sidebar__find, .setw-menu-item')) backToApp();
+        }}><AppSidebar
           onHide={toggleWorkList}
+          pane={workListPane}
           canGoBack={navigation.canGoBack}
           canGoForward={navigation.canGoForward}
           onBack={() => window.history.back()}
@@ -878,8 +887,8 @@ function AppContent() {
           onSearch={() => setPaletteOpen(true)}
           onOpenRecent={row => { if (browserOpen) backToApp(); openRecentRow(row); }}
           onAllRecent={() => openPlace('recent')}
-        />}
-        <main className="app-content">
+        /></div>}
+        <main className="app-content" inert={browserOpen}>
           {githubConnected && (page === 'home' || page === 'work') && (
             <HomePage
               allWork={page === 'work'}
@@ -956,7 +965,7 @@ function AppContent() {
         const covered = index < layers.length - 1;
         return (
           <LayerCovered.Provider key={key} value={browserOpen || assistantShown || covered}>
-            <div style={{ display: 'contents' }} inert={covered}>
+            <div style={{ display: 'contents' }} inert={covered || browserOpen}>
               {layer.kind === 'pull' && (
                 <AccountPullRequestScope accountId={layer.workspaceId === undefined ? layer.accountId : undefined}>
                 <PullsScreen

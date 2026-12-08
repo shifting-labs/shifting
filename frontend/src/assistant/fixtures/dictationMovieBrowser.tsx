@@ -170,7 +170,7 @@ function render() {
     <div className="browser-workspace is-web-rail-hidden">
       <div className="app-surfaces">
         <div className="app-shell">
-          <AppSidebar canGoBack canGoForward={false} onBack={() => {}} onForward={() => {}} onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}} onHide={() => {}} workspace={WORKSPACE} />
+          <AppSidebar canGoBack canGoForward={false} onBack={() => {}} onForward={() => {}} onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}} onHide={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} workspace={WORKSPACE} />
           <main className="app-content">
             <AgentTaskBody key={page} state={page === 'finished' ? finished() : running(step)} models={MODELS} {...TASK_BODY_NOOPS} provider="claude" />
           </main>

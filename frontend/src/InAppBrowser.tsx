@@ -229,7 +229,8 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
       {zoomed && <button type="button" className="inapp-browser__backdrop" aria-label="Back to Shifting" onClick={onBack} />}
     <section className="inapp-browser" role="dialog" aria-label={tab.title || 'Web browser'}>
       <div className="inapp-browser__toolbar">
-        {!zoomed && !fullScreen && <WindowControls />}
+        {/* The work list holds the window buttons while it shows beside the page. */}
+        {!zoomed && !fullScreen && showWork !== undefined && <WindowControls />}
         {!zoomed && showWork}
         <button type="button" className="inapp-browser__back-to-app" onClick={onBack} title="Return to Shifting and keep your pages open">
           <ArrowLeft size={16} aria-hidden="true" /> Back to app
