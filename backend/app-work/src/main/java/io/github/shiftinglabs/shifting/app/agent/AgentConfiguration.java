@@ -73,28 +73,18 @@ import io.github.shiftinglabs.shifting.app.ci.CiMemoryService;
 import io.github.shiftinglabs.shifting.app.ci.DevelopmentCiOwnership;
 import io.github.shiftinglabs.shifting.app.composer.ComposerItems;
 import io.github.shiftinglabs.shifting.app.context.RepositoryGuidelineReader;
-import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
-import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
-import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.app.memory.MemoryDelivery;
 import io.github.shiftinglabs.shifting.app.memory.RecipeChecks;
 import io.github.shiftinglabs.shifting.app.process.LaunchIntentRecorder;
 import io.github.shiftinglabs.shifting.app.process.ProcessSupervisor;
 import io.github.shiftinglabs.shifting.app.process.impl.DefaultProcessSupervisor;
-import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
-import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
-import io.github.shiftinglabs.shifting.app.service.hosting.HostingConnectionService;
-import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
-import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentSkillService;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
-import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixStore;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
-import io.github.shiftinglabs.shifting.core.store.PullRequestReplacementStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
@@ -369,25 +359,6 @@ public class AgentConfiguration
                 taskId -> ci.getObject().stopWriters(taskId),
                 task -> branches.getObject().recover(task),
                 System.getenv());
-    }
-
-    @Bean
-    public DevelopmentFollowupCoordinator developmentFollowupCoordinator(AgentTurnService turns, AgentTurnStore turnStore,
-            DevelopmentGitInspector git,
-            CiAutofixService ci, WorkspaceHostingService hosting, HostingIntegrations integrations, Clock agentClock, DevelopmentBranchService branches,
-            @Qualifier(IO_EXECUTOR) Executor ioExecutor, ReviewFixService reviewFixes, HostingConnectionService connections, PullRequestReplacementStore replacements,
-            JiraService jira, TextOnlyHelper helper)
-    {
-        return new DevelopmentFollowupCoordinator(turns, turnStore, git, ioExecutor, ci, hosting, integrations, agentClock, branches, reviewFixes, connections, replacements, jira,
-                helper);
-    }
-
-    @Bean
-    public DevelopmentGitInspector developmentGitInspector(WorktreeService worktrees, WorkspaceStore workspaces, GitCommandRunner git,
-            CredentialService credentials, HostingIntegrations integrations, WorkspaceHostingService hosting,
-            PullRequestTaskStore assignments, PullRequestService cachedPullRequests)
-    {
-        return new DevelopmentGitInspector(worktrees, workspaces, git, credentials, integrations, hosting, assignments, cachedPullRequests);
     }
 
     @Bean

@@ -35,6 +35,7 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
+import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -54,6 +55,7 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.checkSha;
 import static java.util.Objects.requireNonNull;
 
 /** Git evidence and checked source synchronization for the live development coordinator. */
+@Component
 public class DevelopmentGitInspector
 {
     private static final ImmutableMap<String, String> OPEN_OPERATIONS = ImmutableMap.of(

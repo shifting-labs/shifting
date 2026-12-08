@@ -43,6 +43,8 @@ import io.github.shiftinglabs.shifting.core.hosting.RepositoryVisibility;
 import io.github.shiftinglabs.shifting.core.store.PullRequestReplacementStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -56,9 +58,11 @@ import java.util.concurrent.Executor;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
+import static io.github.shiftinglabs.shifting.app.config.AsyncConfig.IO_EXECUTOR;
 import static java.util.Objects.requireNonNull;
 
 /** One live continuation per development task; neither history reads nor restart replay it. */
+@Component
 public class DevelopmentFollowupCoordinator
 {
     private static final Logger log = LoggerFactory.getLogger(DevelopmentFollowupCoordinator.class);
@@ -80,9 +84,9 @@ public class DevelopmentFollowupCoordinator
     private final ConcurrentMap<TaskId, Accepted> accepted = new ConcurrentHashMap<>();
     private final ConcurrentMap<TaskId, PendingPublication> publications = new ConcurrentHashMap<>();
 
-    public DevelopmentFollowupCoordinator(AgentTurnService turns, AgentTurnStore turnStore, DevelopmentGitInspector git,
-            Executor executor, CiAutofixService ci, WorkspaceHostingService hosting, HostingIntegrations integrations, Clock clock, DevelopmentBranchService branches,
-            ReviewFixService reviewFixes, HostingConnectionService connections, PullRequestReplacementStore replacements, JiraService jira, TextOnlyHelper helper)
+    public DevelopmentFollowupCoordinator(AgentTurnService turns, AgentTurnStore turnStore, DevelopmentGitInspector git, @Qualifier(IO_EXECUTOR) Executor executor,
+            CiAutofixService ci, WorkspaceHostingService hosting, HostingIntegrations integrations, Clock clock, DevelopmentBranchService branches, ReviewFixService reviewFixes,
+            HostingConnectionService connections, PullRequestReplacementStore replacements, JiraService jira, TextOnlyHelper helper)
     {
         this.jira = requireNonNull(jira, "jira is null");
         this.helper = requireNonNull(helper, "helper is null");
