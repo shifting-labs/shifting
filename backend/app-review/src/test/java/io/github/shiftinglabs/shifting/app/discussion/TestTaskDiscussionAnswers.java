@@ -1077,7 +1077,7 @@ class TestTaskDiscussionAnswers
         AgentResourceService resources = mock(AgentResourceService.class);
         when(resources.allocate(any())).thenAnswer(call -> {
             Path root = Path.of("/tmp/shifting-discussion-scratch").resolve(call.getArgument(0).toString());
-            return new TaskResources(root, root.resolve("events.jsonl"), root.resolve("blobs"), root.resolve("provider/scratch"));
+            return new TaskResources(root, root.resolve("events.jsonl"), root.resolve("blobs"));
         });
         TaskLogStore logStore = mock(TaskLogStore.class);
         when(logStore.readMarked(any(), any())).thenAnswer(call -> {

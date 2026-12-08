@@ -61,7 +61,7 @@ class TestTextOnlyHelper
     {
         Path runtime = temporaryDirectory.resolve("runtime");
         Files.createDirectories(runtime.resolve("provider"));
-        when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider")));
+        when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs")));
     }
 
     @Test

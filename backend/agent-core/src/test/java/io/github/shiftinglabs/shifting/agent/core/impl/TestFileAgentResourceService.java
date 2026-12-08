@@ -54,7 +54,6 @@ class TestFileAgentResourceService
         assertThat(resources.runtimeDirectory()).isDirectory();
         assertThat(resources.eventsFile()).isRegularFile();
         assertThat(resources.blobsDirectory()).isDirectory();
-        assertThat(resources.providerDirectory()).isDirectory();
         if (Files.getFileAttributeView(resources.runtimeDirectory(), PosixFileAttributeView.class) != null) {
             assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(resources.runtimeDirectory())))
                     .isEqualTo("rwx------");
@@ -170,7 +169,7 @@ class TestFileAgentResourceService
         TaskResources resources = service.allocate(taskId);
         Files.writeString(resources.eventsFile(), "{}\n");
         Path attachment = Files.writeString(Files.createDirectories(resources.blobsDirectory().resolve("attachments")).resolve("image.png"), "png");
-        Files.writeString(resources.providerDirectory().resolve("session.json"), "{}");
+        Path provider = Files.writeString(Files.createDirectories(resources.runtimeDirectory().resolve("provider")).resolve("session.json"), "{}");
         Files.writeString(Files.createDirectories(resources.worktreeCacheDirectory()).resolve("diff"), "diff");
         Path note = Files.writeString(resources.runtimeDirectory().resolve("ci-memory.md"), "note");
         Path outside = Files.writeString(temporaryDirectory.resolve("outside.txt"), "keep");
@@ -180,7 +179,7 @@ class TestFileAgentResourceService
 
         assertThat(resources.eventsFile()).hasContent("{}\n");
         assertThat(attachment).hasContent("png");
-        assertThat(resources.providerDirectory().getParent()).doesNotExist();
+        assertThat(provider.getParent()).doesNotExist();
         assertThat(resources.worktreeCacheDirectory()).doesNotExist();
         assertThat(note).doesNotExist();
         assertThat(link).doesNotExist();
@@ -199,15 +198,13 @@ class TestFileAgentResourceService
         FileAgentResourceService service = new FileAgentResourceService(temporaryDirectory.resolve("runtime"));
         TaskId taskId = TaskId.random();
         TaskResources resources = service.allocate(taskId);
-        Files.delete(resources.providerDirectory());
-        Files.delete(resources.providerDirectory().getParent());
-        Path outside = Files.createDirectory(temporaryDirectory.resolve("outside-provider"));
-        Files.createSymbolicLink(resources.providerDirectory().getParent(), outside);
+        Files.delete(resources.blobsDirectory());
+        Path outside = Files.createDirectory(temporaryDirectory.resolve("outside-blobs"));
+        Files.createSymbolicLink(resources.blobsDirectory(), outside);
 
         assertThatThrownBy(() -> service.allocate(taskId))
                 .isInstanceOf(AgentStorageException.class)
                 .hasMessageContaining("symbolic link");
-        assertThat(outside.resolve("scratch")).doesNotExist();
     }
 
     @Test
@@ -230,11 +227,9 @@ class TestFileAgentResourceService
         assertThat(runtime).doesNotExist();
         assertThat(service.allocate(taskId)).isEqualTo(missing);
         Files.delete(missing.eventsFile());
-        Files.delete(missing.providerDirectory());
 
         assertThat(service.pathsForDeletion(taskId)).isEqualTo(missing);
         assertThat(missing.eventsFile()).doesNotExist();
-        assertThat(missing.providerDirectory()).doesNotExist();
 
         service.delete(taskId);
         assertThat(service.pathsForDeletion(taskId)).isEqualTo(missing);

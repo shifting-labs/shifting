@@ -62,8 +62,7 @@ class TestTaskNamingService
     {
         resources = mock(AgentResourceService.class);
         agent = new FakeTextAgent(resources);
-        when(resources.allocate(any())).thenReturn(new TaskResources(temporaryDirectory, temporaryDirectory.resolve("events.jsonl"),
-                temporaryDirectory.resolve("blobs"), temporaryDirectory.resolve("provider")));
+        when(resources.allocate(any())).thenReturn(new TaskResources(temporaryDirectory, temporaryDirectory.resolve("events.jsonl"), temporaryDirectory.resolve("blobs")));
         AgentSkillService skills = mock(AgentSkillService.class);
         when(skills.instructions()).thenReturn("Common instructions");
         service = new TaskNamingService(new TextOnlyHelper(agent.agents), skills);

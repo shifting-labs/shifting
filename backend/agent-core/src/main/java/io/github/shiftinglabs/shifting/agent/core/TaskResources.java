@@ -18,7 +18,7 @@ import java.nio.file.Path;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
-public record TaskResources(Path runtimeDirectory, Path eventsFile, Path blobsDirectory, Path providerDirectory)
+public record TaskResources(Path runtimeDirectory, Path eventsFile, Path blobsDirectory)
 {
     /** The index of the events file's marked events; derived from the events file, which can always rebuild it. */
     public Path markersFile()
@@ -37,14 +37,9 @@ public record TaskResources(Path runtimeDirectory, Path eventsFile, Path blobsDi
         requireNonNull(runtimeDirectory, "runtimeDirectory is null");
         requireNonNull(eventsFile, "eventsFile is null");
         requireNonNull(blobsDirectory, "blobsDirectory is null");
-        requireNonNull(providerDirectory, "providerDirectory is null");
         Path root = runtimeDirectory.toAbsolutePath().normalize();
-        checkArgument(runtimeDirectory.isAbsolute() && eventsFile.isAbsolute()
-                        && blobsDirectory.isAbsolute() && providerDirectory.isAbsolute(),
-                "task resource path is not absolute");
-        checkArgument(eventsFile.toAbsolutePath().normalize().startsWith(root)
-                        && blobsDirectory.toAbsolutePath().normalize().startsWith(root)
-                        && providerDirectory.toAbsolutePath().normalize().startsWith(root),
+        checkArgument(runtimeDirectory.isAbsolute() && eventsFile.isAbsolute() && blobsDirectory.isAbsolute(), "task resource path is not absolute");
+        checkArgument(eventsFile.toAbsolutePath().normalize().startsWith(root) && blobsDirectory.toAbsolutePath().normalize().startsWith(root),
                 "task resource escapes runtimeDirectory");
     }
 }

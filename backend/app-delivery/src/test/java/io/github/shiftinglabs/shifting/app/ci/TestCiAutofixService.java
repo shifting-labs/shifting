@@ -262,7 +262,7 @@ class TestCiAutofixService
         Path runtime = Files.createDirectories(temporaryDirectory.resolve("runtime").resolve(taskId.toString()));
         Path blobs = Files.createDirectory(runtime.resolve("blobs"));
         Path log = Files.writeString(blobs.resolve("ci.log"), "compile failed");
-        resources = new TaskResources(runtime, runtime.resolve("events.jsonl"), blobs, Files.createDirectory(runtime.resolve("provider")));
+        resources = new TaskResources(runtime, runtime.resolve("events.jsonl"), blobs);
 
         when(ci.deliveryChecks(any(), anyInt())).thenAnswer(_ -> deliveryChecks(true, ImmutableList.of(), ImmutableList.of()));
         when(hosting.captureRead("workspace-1")).thenReturn(route("author"));

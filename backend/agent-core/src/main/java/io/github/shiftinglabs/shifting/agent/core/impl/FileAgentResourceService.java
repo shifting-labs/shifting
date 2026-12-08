@@ -231,10 +231,7 @@ public final class FileAgentResourceService
             Path blobsDirectory = taskDirectory.resolve("blobs");
             rejectSymbolicLinks(root, blobsDirectory);
             createDirectory(blobsDirectory);
-            Path providerDirectory = taskDirectory.resolve("provider").resolve("scratch");
-            rejectSymbolicLinks(root, providerDirectory);
-            createDirectory(providerDirectory);
-            return new TaskResources(taskDirectory, eventsFile, blobsDirectory, providerDirectory);
+            return new TaskResources(taskDirectory, eventsFile, blobsDirectory);
         }
         catch (IOException | RuntimeException e) {
             if (e instanceof AgentStorageException storageException) {
@@ -257,10 +254,7 @@ public final class FileAgentResourceService
             Path blobsDirectory = taskDirectory.resolve("blobs");
             rejectSymbolicLinks(root, blobsDirectory);
             requireDirectory(blobsDirectory);
-            // Not required to exist: retention cleanup removes the provider's scratch, and the transcript it keeps must still read.
-            Path providerDirectory = taskDirectory.resolve("provider").resolve("scratch");
-            rejectSymbolicLinks(root, providerDirectory);
-            return new TaskResources(taskDirectory, eventsFile, blobsDirectory, providerDirectory);
+            return new TaskResources(taskDirectory, eventsFile, blobsDirectory);
         }
         catch (IOException | RuntimeException e) {
             if (e instanceof AgentStorageException storageException) {
@@ -283,7 +277,7 @@ public final class FileAgentResourceService
             if (!Files.notExists(taskDirectory, NOFOLLOW_LINKS)) {
                 requireDirectory(taskDirectory);
             }
-            return new TaskResources(taskDirectory, taskDirectory.resolve("events.jsonl"), taskDirectory.resolve("blobs"), taskDirectory.resolve("provider").resolve("scratch"));
+            return new TaskResources(taskDirectory, taskDirectory.resolve("events.jsonl"), taskDirectory.resolve("blobs"));
         }
         catch (IOException e) {
             throw new AgentStorageException("Cannot resolve resources for task deletion " + taskId, e);

@@ -177,7 +177,7 @@ class TestAssistantConversation
         when(resources.allocate(any())).thenAnswer(call -> {
             Path scratch = runtime.resolve(call.getArgument(0).toString());
             Files.createDirectories(scratch.resolve("provider"));
-            return new TaskResources(scratch, scratch.resolve("events.jsonl"), scratch.resolve("blobs"), scratch.resolve("provider"));
+            return new TaskResources(scratch, scratch.resolve("events.jsonl"), scratch.resolve("blobs"));
         });
         when(reader.running()).thenReturn(new AssistantReader.Page(new AssistantReader.Entries("running", ImmutableList.of()),
                 ImmutableMap.of("task:t1", Optional.of(TASK), "ws:ws1", Optional.empty())));

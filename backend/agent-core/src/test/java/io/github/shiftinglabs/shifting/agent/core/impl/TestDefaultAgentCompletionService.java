@@ -1053,7 +1053,7 @@ class TestDefaultAgentCompletionService
     {
         // Completion hands these paths to the code graph for index deletion; nothing here touches the disk.
         Path runtime = Path.of(System.getProperty("java.io.tmpdir"), "shifting-completion-test", taskId.toString()).toAbsolutePath().normalize();
-        return new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider").resolve("scratch"));
+        return new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"));
     }
 
     private static TaskSessions.TaskSession session()

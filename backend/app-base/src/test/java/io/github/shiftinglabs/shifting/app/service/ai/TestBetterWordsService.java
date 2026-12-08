@@ -80,9 +80,8 @@ class TestBetterWordsService
         when(settings.agentModel(eq(AgentModelType.DEVELOPMENT), eq(Optional.of("ws-1")))).thenReturn(
                 new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude", "sonnet", "Sonnet", Optional.of("Low")));
         Path runtime = temporaryDirectory.resolve("runtime");
-        Path provider = runtime.resolve("provider/scratch");
-        Files.createDirectories(provider);
-        when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), provider));
+        Files.createDirectories(runtime);
+        when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs")));
 
         agent.answering("Could we rename this for clarity?");
 
@@ -144,8 +143,8 @@ class TestBetterWordsService
         // Every draft gets fresh scratch, as the real allocator gives each its own task id.
         when(resources.allocate(any())).thenAnswer(call -> {
             Path runtime = temporaryDirectory.resolve("draft-runtime-" + call.getArgument(0));
-            Files.createDirectories(runtime.resolve("provider"));
-            return new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider"));
+            Files.createDirectories(runtime);
+            return new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"));
         });
         agent.answering("  Good catch, I will rename it.\n");
         BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")));
@@ -182,8 +181,8 @@ class TestBetterWordsService
     {
         when(settings.agentModel(eq(AgentModelType.DEVELOPMENT), eq(Optional.of("ws-1")))).thenReturn(developmentModel("deepseek-key-7", "deepseek-v4-pro"));
         Path runtime = temporaryDirectory.resolve("deepseek-runtime");
-        Files.createDirectories(runtime.resolve("provider"));
-        when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider")));
+        Files.createDirectories(runtime);
+        when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs")));
         agent.answering("Could you explain this change?");
 
         BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")));
@@ -263,8 +262,8 @@ class TestBetterWordsService
             throws Exception
     {
         Path runtime = temporaryDirectory.resolve("choices-runtime");
-        Files.createDirectories(runtime.resolve("provider"));
-        when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), runtime.resolve("provider")));
+        Files.createDirectories(runtime);
+        when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs")));
     }
 
     @Test
@@ -273,9 +272,8 @@ class TestBetterWordsService
     {
         when(settings.agentModel(eq(AgentModelType.DEVELOPMENT), any())).thenReturn(developmentModel("claude", "sonnet"));
         Path runtime = temporaryDirectory.resolve("retained-runtime");
-        Path provider = runtime.resolve("provider/scratch");
-        Files.createDirectories(provider);
-        when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"), provider));
+        Files.createDirectories(runtime);
+        when(resources.allocate(any())).thenReturn(new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs")));
 
         agent.answering("Rewritten comment");
         doThrow(new AgentException("unverifiable process tree")).when(agent.session).close();

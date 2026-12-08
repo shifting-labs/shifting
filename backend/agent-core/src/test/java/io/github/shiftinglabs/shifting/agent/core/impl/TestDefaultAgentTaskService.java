@@ -540,6 +540,6 @@ class TestDefaultAgentTaskService
     private TaskResources resources(TaskId taskId)
     {
         Path taskRoot = temporaryDirectory.resolve("runtime").toAbsolutePath().resolve(taskId.toString());
-        return new TaskResources(taskRoot, taskRoot.resolve("events.jsonl"), taskRoot.resolve("blobs"), taskRoot.resolve("provider/scratch"));
+        return new TaskResources(taskRoot, taskRoot.resolve("events.jsonl"), taskRoot.resolve("blobs"));
     }
 }

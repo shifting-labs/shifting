@@ -27,8 +27,7 @@ class TestCoreResourceValues
         assertThatThrownBy(() -> new TaskResources(
                 Path.of("/tmp/runtime/task"),
                 Path.of("/tmp/runtime/events.jsonl"),
-                Path.of("/tmp/runtime/task/blobs"),
-                Path.of("/tmp/runtime/task/provider")))
+                Path.of("/tmp/runtime/task/blobs")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("escapes");
     }
