@@ -34,7 +34,10 @@ final class AssistantLeavingUITests: AssistantTestCase {
           holdToTalk(app, field)
           XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), "\(name), \(way), \(sign)")
           switch way {
-          case "page": openChat(app, ready: app.staticTexts["What should I work on next?"], "\(name), \(way), \(sign)")
+          case "page":
+            // Not openChat: its wait for the chat to show would outlast the 2 s line looked for next.
+            openChats(app)
+            app.buttons["Example conversation, Fixture Mac"].firstMatch.tapWhenStill()
           case "back": app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Back to")).firstMatch.tapWhenStill()
           default:
             XCUIDevice.shared.press(.home)
