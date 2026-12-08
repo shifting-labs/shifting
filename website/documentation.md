@@ -1814,6 +1814,35 @@ and keeps the full break time.
 
 <a id="iphone-companion"></a>
 
+## Keep your Mac running with the lid closed
+
+While a task runs, Shifting keeps your Mac from sleeping when you leave it
+alone. Closing the lid still puts a Mac to sleep, which pauses tasks and cuts
+off your iPhone. To change that, open **Settings → General → Lid closed** and
+pick what happens when you close the lid:
+
+- **Sleep:** the Mac sleeps as usual.
+- **Finish tasks:** it stays awake until running tasks are done, then sleeps.
+- **Stay awake:** it stays awake while Shifting is open, so your iPhone can
+  reach it at any time.
+
+The first time you leave **Sleep**, macOS asks for your administrator
+password once. It adds a rule that lets Shifting switch sleep on and off and
+nothing else. **Remove…** beside **Sleep permission** takes the rule away and
+asks for the password again.
+
+Shifting lets the Mac sleep at 20% battery or when it gets too hot, and
+quitting Shifting puts sleep back to normal. Keep in mind:
+
+- While the Mac is kept awake, it doesn't sleep at all, lid open or closed.
+- A closed Mac still warms up, more so in a bag, and a MacBook Air, which has
+  no fan, slows down when it is hot.
+- The battery runs down even when nothing runs.
+- It needs an administrator account, and a Mac your company manages may not
+  allow the rule.
+- The setting Shifting uses isn't documented by Apple, so a macOS update could
+  change how it works.
+
 ## Use Shifting on iPhone
 
 Install Shifting on your iPhone from the
