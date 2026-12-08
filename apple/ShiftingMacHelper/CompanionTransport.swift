@@ -512,7 +512,11 @@ actor CompanionTransport {
                                }
                              },
                              onAlertKinds: { SignedStore.save($0, as: SignedStore.alertKinds) },
-                             onFollows: { SignedStore.save($0, as: SignedStore.follows) })
+                             // Electron reads the follows in its next link turn, so a new activity gets its first state at once.
+                             onFollows: { [onInput] in
+                               SignedStore.save($0, as: SignedStore.follows)
+                               onInput()
+                             })
     started.trust(serverPeers)
     started.restore(alertKinds: SignedStore.load(SignedStore.alertKinds))
     started.restore(follows: SignedStore.load(SignedStore.follows))

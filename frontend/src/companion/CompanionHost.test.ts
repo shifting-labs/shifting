@@ -1112,9 +1112,9 @@ it('sends a followed task\'s activity its phase at once, its step count once 30 
     status, startedAt: 1000, expiresAt: null, pullRequestNumber: null, agent: 'Claude' });
   backend.mockImplementation(async path => {
     if (path === '/snapshot') return { version: 1, tasks: [task()], truncated: false, attention: [], attentionTruncated: false };
-    if (path === `/read/workspaces/workspace/tasks/${taskID}`) {
+    if (path === `/read/workspaces/workspace/tasks/${taskID}/turns`) {
       reads += 1;
-      return { currentTurn: status === 'COMPLETED' ? null : { activityCount: steps } };
+      return { turns: [{ stepCount: 1 }, { stepCount: steps }] };
     }
     if (path === '/receipts') return { version: 1, receipts: [], truncated: false };
     return normal(path);
@@ -1152,11 +1152,12 @@ it('sends a followed task\'s activity its phase at once, its step count once 30 
   await taskChanged();
   expect(updates().at(-1)).toEqual({ phase: 'needsYou', steps: 7, startedAt: 1000, priority: 'high', to });
 
-  // Done ends it, once: a later turn of the same task sends nothing.
+  // Done ends it, once, with the turn's final count: a later turn of the same task sends nothing.
   status = 'COMPLETED';
+  steps = 9;
   await vi.advanceTimersByTimeAsync(2_000);
   await taskChanged();
-  expect(updates().at(-1)).toEqual({ phase: 'done', steps: 7, startedAt: 1000, priority: 'high', to });
+  expect(updates().at(-1)).toEqual({ phase: 'done', steps: 9, startedAt: 1000, priority: 'high', to });
   const sent = updates().length;
   status = 'RUNNING';
   await vi.advanceTimersByTimeAsync(40_000);

@@ -497,11 +497,12 @@ export class CompanionHost {
     }
   }
 
-  /** The running turn's step count, as the task's page shows it; null when it has none or can't be read. */
+  /** The newest turn's step count, as the task's page shows it, running or ended; null when there's none or it can't be read. */
   private async stepCount(task: { id: string; workspaceID: string }): Promise<number | null> {
     try {
-      const turn = object(await this.host.backend(readRoute({ kind: 'task', workspaceID: task.workspaceID, taskID: task.id }))).currentTurn;
-      const count = turn === null || turn === undefined ? null : object(turn).activityCount;
+      const turns = object(await this.host.backend(readRoute({ kind: 'taskTurns', workspaceID: task.workspaceID, taskID: task.id, before: null }))).turns;
+      const newest: unknown = Array.isArray(turns) ? turns.at(-1) : undefined;
+      const count = newest === undefined ? null : object(newest).stepCount;
       return Number.isSafeInteger(count) && (count as number) >= 0 ? count as number : null;
     }
     catch { return null; }
