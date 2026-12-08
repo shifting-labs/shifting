@@ -77,6 +77,8 @@ public final class ServerLink: @unchecked Sendable {
   private let onReach: @Sendable (Set<UUID>) -> Void
   private let onPresence: @Sendable ([UUID: ServerFrame.Presence]) -> Void
   private let onCaughtUp: @Sendable (Bool) -> Void
+  /// On a Mac: every phone's alert kinds as they were signed, after each change, for keeping across restarts.
+  private let onAlertKinds: @Sendable ([SignedPayload]) -> Void
   private let queue = DispatchQueue(label: "io.github.shifting-labs.shifting.remote.server")
   private var join: Join?
   /// The server's key hash in hex: the address's fingerprint at first, the whole hash once the server answered on it.
@@ -107,15 +109,16 @@ public final class ServerLink: @unchecked Sendable {
   private var run: UUID?
   private var lostRun = false
   private var pushToken: ServerFrame.PushToken?
-  /// On a Mac: the alert kinds each phone last said it wants pushed.
-  private var alertKinds: [UUID: AlertKinds] = [:]
+  /// On a Mac: the alert kinds each phone last said it wants pushed, and as it signed them.
+  private var alertKinds: [UUID: (kinds: AlertKinds, signed: SignedPayload)] = [:]
 
   public init(host: String, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil, pin: String? = nil,
               socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
               onInput: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (State) -> Void = { _ in },
               onMessage: @escaping @Sendable (UUID, LinkMessage) -> Void = { _, _ in }, onReach: @escaping @Sendable (Set<UUID>) -> Void = { _ in },
               onPresence: @escaping @Sendable ([UUID: ServerFrame.Presence]) -> Void = { _ in },
-              onCaughtUp: @escaping @Sendable (_ lost: Bool) -> Void = { _ in })
+              onCaughtUp: @escaping @Sendable (_ lost: Bool) -> Void = { _ in },
+              onAlertKinds: @escaping @Sendable ([SignedPayload]) -> Void = { _ in })
   {
     self.host = host
     self.identity = identity
@@ -130,6 +133,7 @@ public final class ServerLink: @unchecked Sendable {
     self.onReach = onReach
     self.onPresence = onPresence
     self.onCaughtUp = onCaughtUp
+    self.onAlertKinds = onAlertKinds
   }
 
   public func start() {
@@ -171,7 +175,17 @@ public final class ServerLink: @unchecked Sendable {
 
   /// On a Mac: the alert kinds a phone last said it wants pushed; nil until it says, as after this Mac restarts.
   public func wantedKinds(of phone: UUID) -> Set<PhoneAlerts.Kind>? {
-    queue.sync { alertKinds[phone].map { Set($0.kinds) } }
+    queue.sync { alertKinds[phone].map { Set($0.kinds.kinds) } }
+  }
+
+  /// On a Mac, after `trust`: the alert kinds phones said before it restarted, as it kept them. Each checks out against its
+  /// phone's key again, and one from a phone no longer trusted is dropped.
+  public func restore(alertKinds signed: [SignedPayload]) {
+    queue.async { [self] in
+      for kinds in signed {
+        _ = take(alertKinds: kinds, from: nil)
+      }
+    }
   }
 
   /// Where each trusted peer is, as the server says; empty while this device isn't connected.
@@ -456,13 +470,21 @@ public final class ServerLink: @unchecked Sendable {
     switch message {
     case .receipt, .projection, .snapshot: onMessage(peer.id, message)
     case let .alertKinds(signed):
-      if isMac, let kinds = try? AlertKinds.open(signed, phoneID: peer.id, publicKey: peer.publicKey),
-         kinds.issuedAt >= alertKinds[peer.id]?.issuedAt ?? 0
-      {
-        alertKinds[peer.id] = kinds
+      if take(alertKinds: signed, from: peer.id) {
+        onAlertKinds(alertKinds.values.map(\.signed))
       }
     default: break
     }
+  }
+
+  /// A phone's alert kinds replace older ones when they check out against that trusted phone's key; `from`, the phone an
+  /// envelope came from, when there is one.
+  private func take(alertKinds signed: SignedPayload, from sender: UUID?) -> Bool {
+    guard isMac, let claimed = try? PairingCodec.decode(AlertKinds.self, from: signed.payload), sender.map({ $0 == claimed.phoneID }) ?? true,
+          let peer = peers[claimed.phoneID], let kinds = try? AlertKinds.open(signed, phoneID: peer.id, publicKey: peer.publicKey),
+          kinds.issuedAt >= alertKinds[peer.id]?.kinds.issuedAt ?? 0 else { return false }
+    alertKinds[peer.id] = (kinds, signed)
+    return true
   }
 
   /// A trusted peer's note replaces its key only when it checks out, so a note the server made up changes nothing. Notes from

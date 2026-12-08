@@ -505,8 +505,10 @@ actor CompanionTransport {
                                [onServerLost] lost in if lost {
                                  onServerLost()
                                }
-                             })
+                             },
+                             onAlertKinds: { AlertKindsStore.save($0) })
     started.trust(serverPeers)
+    started.restore(alertKinds: AlertKindsStore.load())
     started.start()
     server = started
     serverSealingCreatedAt = keys.first?.createdAt

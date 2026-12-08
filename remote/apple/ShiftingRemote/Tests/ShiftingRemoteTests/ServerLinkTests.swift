@@ -130,9 +130,9 @@ private struct Connected {
   let sockets = Sockets()
   let link: ServerLink
 
-  init() async throws {
+  init(onAlertKinds: @escaping @Sendable ([SignedPayload]) -> Void = { _ in }) async throws {
     let sockets = sockets
-    link = ServerLink(host: host, identity: mac, isMac: true, sealing: [macSealing], socket: { sockets.make($0, $1) })
+    link = ServerLink(host: host, identity: mac, isMac: true, sealing: [macSealing], socket: { sockets.make($0, $1) }, onAlertKinds: onAlertKinds)
     try link.trust([ServerLink.Peer(id: phone.id, publicKey: phone.publicIdentity.publicKey, grants: [grant], expiresAt: Int64.max)])
     link.start()
     try await eventually { sockets.all.count == 1 }
@@ -751,8 +751,20 @@ private func pushedAlert(_ connected: Connected, sealing: P256.KeyAgreement.Priv
   connected.link.stop()
 }
 
+/// What a Mac handed over to keep across a restart.
+private final class KeptKinds: @unchecked Sendable {
+  private let lock = NSLock()
+  private var last: [SignedPayload] = []
+
+  var value: [SignedPayload] {
+    get { lock.withLock { last } }
+    set { lock.withLock { last = newValue } }
+  }
+}
+
 @Test func aMacKeepsTheAlertKindsEachPhoneSignedNewestFirst() async throws {
-  let connected = try await Connected()
+  let kept = KeptKinds()
+  let connected = try await Connected { kept.value = $0 }
   func tell(_ kinds: AlertKinds, signer: DeviceIdentity) throws {
     let id = UUID()
     let sealed = try Sealing.seal(LinkMessage.alertKinds(kinds.signed(by: signer)).encoded(), to: connected.macSealing.key.publicKey,
@@ -768,4 +780,17 @@ private func pushedAlert(_ connected: Connected, sealing: P256.KeyAgreement.Priv
   try tell(AlertKinds(phoneID: connected.phone.id, kinds: [.decision], issuedAt: 4000), signer: connected.phone)
   try await eventually { connected.link.wantedKinds(of: connected.phone.id) == [.decision] }
   connected.link.stop()
+
+  // Kept, they come back after a restart, each checked against its phone's key; one the phone didn't sign, or from a phone no
+  // longer trusted, doesn't.
+  #expect(kept.value.count == 1)
+  let restarted = ServerLink(host: host, identity: connected.mac, isMac: true, sealing: [connected.macSealing], socket: { _, _ in FakeSocket() })
+  try restarted.trust([ServerLink.Peer(id: connected.phone.id, publicKey: connected.phone.publicIdentity.publicKey, grants: [connected.grant],
+                                       expiresAt: Int64.max)])
+  let forged = try AlertKinds(phoneID: connected.phone.id, kinds: [.stopped], issuedAt: 9000).signed(by: DeviceIdentity())
+  restarted.restore(alertKinds: kept.value + [forged])
+  #expect(restarted.wantedKinds(of: connected.phone.id) == [.decision])
+  let untrusting = ServerLink(host: host, identity: connected.mac, isMac: true, sealing: [connected.macSealing], socket: { _, _ in FakeSocket() })
+  untrusting.restore(alertKinds: kept.value)
+  #expect(untrusting.wantedKinds(of: connected.phone.id) == nil)
 }

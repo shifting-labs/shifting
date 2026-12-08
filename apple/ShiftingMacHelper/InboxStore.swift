@@ -14,12 +14,22 @@
 import Foundation
 import ShiftingSync
 
+/// A file in the helper's own folder, which only this user reads.
+private func companionFile(_ name: String) throws -> URL {
+  let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                           appropriateFor: nil, create: true).appendingPathComponent("ShiftingCompanion", isDirectory: true)
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+  return folder.appendingPathComponent(name)
+}
+
+private func write(_ data: Data, to file: URL) throws {
+  try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+  try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+}
+
 enum InboxStore {
   private static func location() throws -> URL {
-    let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                             appropriateFor: nil, create: true).appendingPathComponent("ShiftingCompanion", isDirectory: true)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-    return folder.appendingPathComponent("inbox.json")
+    try companionFile("inbox.json")
   }
 
   static func load(scope: String, macID: UUID) throws -> RequestInbox {
@@ -33,8 +43,20 @@ enum InboxStore {
   }
 
   static func save(_ checkpoint: RequestInbox) throws {
-    let file = try location()
-    try checkpoint.encoded().write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    try write(checkpoint.encoded(), to: location())
+  }
+}
+
+/// The alert kinds each phone said it wants pushed, as the phones signed them, so a restarted helper still pushes their alerts
+/// before they next open the app. Each is checked against its phone's key again when it's read back.
+enum AlertKindsStore {
+  static func load() -> [SignedPayload] {
+    guard let file = try? companionFile("alert-kinds.json"), let bytes = try? Data(contentsOf: file), bytes.count <= 64 * 1024 else { return [] }
+    return (try? JSONDecoder().decode([SignedPayload].self, from: bytes)) ?? []
+  }
+
+  static func save(_ kinds: [SignedPayload]) {
+    guard let file = try? companionFile("alert-kinds.json"), let bytes = try? JSONEncoder().encode(kinds) else { return }
+    try? write(bytes, to: file)
   }
 }
