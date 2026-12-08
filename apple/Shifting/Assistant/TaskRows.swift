@@ -288,18 +288,21 @@ struct RunningCard: View {
   /// Its Failed card, once its Mac's Home read brings it.
   let failure: HomeModel.Card?
   let actions: HomeActions
-  /// The Mac's steps and output came after the card opened, so the card grew.
-  let loaded: () -> Void
+  /// The card grew just after it opened, as its parts drew and its Mac's steps and output came, so Home shows it whole again.
+  let grew: () -> Void
+  /// When it opened: later growth, such as a new step, leaves the page where the person has it.
+  @State private var openedAt = Date.now
+  @State private var height: CGFloat = 0
   @State private var sent: String?
   /// The turn Stop was tapped for, while it asks to confirm. Confirming stops that turn or nothing, never one that started since.
   @State private var stopping: String?
 
-  init(row: HomeModel.Row, failed: Bool, failure: HomeModel.Card?, actions: HomeActions, stopping: String? = nil, loaded: @escaping () -> Void = {}) {
+  init(row: HomeModel.Row, failed: Bool, failure: HomeModel.Card?, actions: HomeActions, stopping: String? = nil, grew: @escaping () -> Void = {}) {
     self.row = row
     self.failed = failed
     self.failure = failure
     self.actions = actions
-    self.loaded = loaded
+    self.grew = grew
     _stopping = State(initialValue: stopping)
   }
 
@@ -389,8 +392,15 @@ struct RunningCard: View {
     // A read keeps its data through later refreshes, so this happens once.
     .onChange(of: task == nil) { _, missing in
       if !missing {
-        loaded()
+        grew()
       }
+    }
+    // Home scrolls to a card a moment after it opens; a slow phone can still be drawing it then.
+    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { now in
+      if now > height, Date.now.timeIntervalSince(openedAt) < 5 {
+        grew()
+      }
+      height = now
     }
   }
 
