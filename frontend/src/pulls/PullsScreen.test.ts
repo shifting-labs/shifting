@@ -35,7 +35,7 @@ import {
   tabSlots,
   visibleTabs,
 } from './PullsScreen';
-import { mergePullRequestDetailStatus, pullRequestDetailRefreshDelay } from './usePullRequestDetail';
+import { mergePullRequestDetailStatus, pullRequestDetailRefreshDelay, reopensAfterHidden } from './usePullRequestDetail';
 
 function workspace(id: string, overrides: Partial<WorkspaceDto> = {}): WorkspaceDto {
   return workspaceFixture({
@@ -269,6 +269,14 @@ describe('mergePullRequestDetailStatus', () => {
     expect(returnedFromInAppBrowser(false, true)).toBe(false);
     expect(returnedFromInAppBrowser(true, true)).toBe(false);
     expect(returnedFromInAppBrowser(true, false)).toBe(true);
+  });
+
+  it('re-reads the whole discussion only after the window was hidden for ten minutes', () => {
+    const now = Date.parse('2026-12-08T08:00:00Z');
+    expect(reopensAfterHidden(null, now)).toBe(true);
+    expect(reopensAfterHidden(now - 60_000, now)).toBe(false);
+    expect(reopensAfterHidden(now - 9 * 60_000, now)).toBe(false);
+    expect(reopensAfterHidden(now - 10 * 60_000, now)).toBe(true);
   });
 
   it('keeps existing detail visible while it refreshes', () => {

@@ -18,7 +18,7 @@ import { prDetail } from './pullRequest';
 import type { Bridge, PullRequestDetailDto, PullRequestDetailRefreshDto, PullRequestDto } from '../../types';
 import { assert } from '../../fixtures/harness';
 import { ZOOM_REFERENCE } from '../../githubReference';
-import { usePullRequestDetail, type PullRequestDetailSource } from '../usePullRequestDetail';
+import { REOPEN_AFTER_HIDDEN, usePullRequestDetail, type PullRequestDetailSource } from '../usePullRequestDetail';
 
 const cached = prDetail({
   id: 7, repo: 'owner/repo', number: 7, title: 'Cached PR', htmlUrl: null,
@@ -143,24 +143,32 @@ export async function run(): Promise<string> {
     invisible = false;
     document.dispatchEvent(new Event('visibilitychange'));
     await advance(0);
-    assert(Number(calls.length) === 8 && calls[7].opened, 'Returning to the window must request fresh discussion again');
+    assert(Number(calls.length) === 8 && !calls[7].opened, 'A short switch away and back must ask only for what changed');
+    await complete(7);
+    invisible = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(REOPEN_AFTER_HIDDEN);
+    invisible = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(0);
+    assert(Number(calls.length) === 9 && calls[8].opened, 'Returning after a long absence must request fresh discussion again');
     const resetAt = now + 120_000;
-    calls[7].answer.reject(new Error(`GitHub core API rate limit reached; retry after ${new Date(resetAt).toISOString()}`));
+    calls[8].answer.reject(new Error(`GitHub core API rate limit reached; retry after ${new Date(resetAt).toISOString()}`));
     await settle();
     assert(source?.error === null, 'A failed background poll must not report over the detail on screen');
     activity(4); activity(5);
     await advance(60_000);
-    assert(Number(calls.length) === 8, 'Known updates must respect the reported rate-limit pause');
+    assert(Number(calls.length) === 9, 'Known updates must respect the reported rate-limit pause');
     await advance(61_000);
-    assert(Number(calls.length) === 9 && calls[8].opened, 'Opening freshness must survive a failed request and the rate-limit pause');
-    await complete(8);
+    assert(Number(calls.length) === 10 && calls[9].opened, 'Opening freshness must survive a failed request and the rate-limit pause');
+    await complete(9);
     window.dispatchEvent(new CustomEvent(ZOOM_REFERENCE, { detail: { kind: 'pull', repo: cached.repo, number: 8 } }));
     await advance(0);
-    assert(Number(calls.length) === 9, 'Opening a different PR must not refresh this one');
+    assert(Number(calls.length) === 10, 'Opening a different PR must not refresh this one');
     window.dispatchEvent(new CustomEvent(ZOOM_REFERENCE, { detail: { kind: 'pull', repo: cached.repo, number: cached.number } }));
     await advance(0);
-    assert(Number(calls.length) === 10 && calls[9].opened, 'Clicking a notification for an already visible PR must request opening freshness');
-    await complete(9);
+    assert(Number(calls.length) === 11 && calls[10].opened, 'Clicking a notification for an already visible PR must request opening freshness');
+    await complete(10);
     return 'Cached-first detail, separate CI/discussion cadence, immediate changes, no overlap, and visibility/backoff guards';
   }
   finally {

@@ -26,6 +26,16 @@ import type {
 
 export const DETAIL_REFRESH_INTERVAL = 60_000;
 export const CHECK_REFRESH_INTERVAL = 30_000;
+/** How long the window must stay hidden before showing it again re-reads the whole discussion, as opening the pull request does. */
+export const REOPEN_AFTER_HIDDEN = 10 * 60_000;
+
+/**
+ * Whether showing the window again counts as opening the pull request. An open re-reads every discussion source
+ * and its GraphQL thread state, so a quick switch away and back only asks for what changed.
+ */
+export function reopensAfterHidden(hiddenAt: number | null, now = Date.now()): boolean {
+  return hiddenAt === null || now - hiddenAt >= REOPEN_AFTER_HIDDEN;
+}
 
 export function mergePullRequestDetailStatus<T>(
   current: T,
@@ -144,6 +154,7 @@ export function usePullRequestDetail(
     let ready = false;
     let refreshRequested = true;
     let refreshOnOpen = true;
+    let hiddenAt: number | null = null;
     let lastDetailRefresh = 0;
     let retryAt = 0;
     let observedActivity: string | undefined;
@@ -209,11 +220,14 @@ export function usePullRequestDetail(
 
     const resume = () => {
       clearTimer();
-      if (!document.hidden) {
-        refreshRequested = true;
-        refreshOnOpen = true;
-        schedule(0);
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        return;
       }
+      refreshRequested = true;
+      refreshOnOpen ||= reopensAfterHidden(hiddenAt);
+      hiddenAt = null;
+      schedule(0);
     };
     const changed = (event: Event) => {
       const row = (event as CustomEvent<PullRequestDto[] | undefined>).detail?.find(value => value.id === applied.current?.id);
@@ -230,7 +244,10 @@ export function usePullRequestDetail(
     };
     const reopened = (event: Event) => {
       const reference = (event as CustomEvent<ZoomedReference>).detail;
-      if (reference.kind === 'pull' && pullRequestKey(reference) === key) resume();
+      if (reference.kind !== 'pull' || pullRequestKey(reference) !== key) return;
+      // Zooming to the pull request again opens it, however recently it was read.
+      refreshOnOpen = true;
+      resume();
     };
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('shifting:pr-attention-updated', changed);
