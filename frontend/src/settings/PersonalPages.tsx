@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
+import { TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { OPEN_SETUP } from '../onboarding/setup';
 import { readBrowserDisplayMode, saveBrowserDisplayMode, type BrowserDisplayMode } from '../browserPreferences';
@@ -22,6 +23,7 @@ import { DefaultBrowserCard } from './DefaultBrowserCard';
 import { DownloadsCard } from './DownloadsCard';
 import { SitePermissionsCard } from './SitePermissionsCard';
 import { HistoryDataCard } from './HistoryDataCard';
+import { LidClosedCard } from './LidClosedCard';
 import { PasswordsCard, PasswordsPage } from './PasswordsPages';
 import { ZOOM_STEPS, zoomLabel } from '../zoomSteps';
 import { Segmented, SelectPill, SettingsCard, SettingsRow, TimePill, Toggle } from './primitives';
@@ -58,11 +60,13 @@ export function GeneralPage({ preferences, quietHours, quietHoursBusy, version, 
   onClearRecent: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [lidError, setLidError] = useState<string | null>(null);
 
   return (
     <div className="setw-page">
       <h1>General</h1>
       {error !== null && <div className="setw-error" role="alert">{error}</div>}
+      {lidError !== null && <div className="setw-error setw-note" role="alert"><TriangleAlert size={13} aria-hidden />{lidError}</div>}
       <SettingsCard>
         <SettingsRow title="Setup guide" subtitle="Revisit appearance, agents, automation, and feature previews.">
           <Button variant="outline" type="button" className="setw-btn" onClick={() => window.dispatchEvent(new Event(OPEN_SETUP))}>Open setup</Button>
@@ -97,6 +101,8 @@ export function GeneralPage({ preferences, quietHours, quietHoursBusy, version, 
           )}
         </SettingsRow>
       </SettingsCard>
+
+      <LidClosedCard onError={setLidError} />
 
       <div className="setw-section">
         <span className="setw-section-title">Recent</span>

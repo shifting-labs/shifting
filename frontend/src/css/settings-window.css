@@ -419,6 +419,14 @@
 
 .setw-toggle.is-on .setw-toggle-knob { left: 17px; }
 
+/* Lid closed dialogs: a sentence, then the costs as a short list. */
+.setw-lid-dialog p { margin: 0; }
+.setw-lid-dialog p + p,
+.setw-lid-dialog ul { margin-top: 8px; }
+.setw-lid-dialog ul { margin-bottom: 0; padding-left: 18px; list-style: disc; color: var(--muted-foreground); }
+.setw-lid-dialog li + li { margin-top: 6px; }
+.setw-lid-dialog .is-muted { color: var(--muted-foreground); }
+
 .setw-input {
   border: 1px solid var(--input);
   border-radius: var(--radius-md);

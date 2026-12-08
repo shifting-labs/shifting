@@ -64,7 +64,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     label: 'General',
     slug: 'general',
     rows: ['Setup guide', 'Focus breaks', 'Break reminders', 'Break companion', 'Chubby orange cat', 'Windows update', 'Focus time', 'Break time', 'Background refresh', 'Quiet hours',
-      'Keep detailed task runtime', 'Keep what you touched', 'Clear history', 'Recent'],
+      'Keep detailed task runtime', 'Lid closed', 'When you close the lid', 'Sleep permission', 'Keep what you touched', 'Clear history', 'Recent'],
   },
   { section: 'appearance', group: 'Personal', label: 'Appearance', slug: 'appearance', rows: ['Theme'] },
   { section: 'remote-access', group: 'Personal', label: 'iPhone access', slug: 'iphone', rows: ['Remote access', 'iCloud', 'Pair an iPhone', 'Paired iPhones', 'Mac name'] },
