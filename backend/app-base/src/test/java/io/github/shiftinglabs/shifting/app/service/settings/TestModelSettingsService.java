@@ -261,11 +261,11 @@ class TestModelSettingsService
     }
 
     @Test
-    void bothAgentTypesDefaultToTheClaudeCatalogWithSeededAndProbedCatalogs()
+    void everyAgentTypeDefaultsToTheClaudeCatalogWithSeededAndProbedCatalogs()
     {
         ModelSettings settings = service.get();
         assertThat(settings.agents()).extracting(AgentModelSetting::type)
-                .containsExactly(AgentModelType.DEVELOPMENT, AgentModelType.REVIEW);
+                .containsExactly(AgentModelType.DEVELOPMENT, AgentModelType.REVIEW, AgentModelType.BROWSER);
         assertThat(settings.agents()).allSatisfy(agent -> {
             assertThat(agent.explicit()).isFalse();
             assertThat(agent.configId()).isEqualTo("claude");
@@ -387,18 +387,41 @@ class TestModelSettingsService
     }
 
     @Test
+    void browserInheritsDevelopmentAndNoRepositoryOverridesIt()
+    {
+        service.setAgentModel(AgentModelType.DEVELOPMENT, "codex", "gpt-5.6-sol", Optional.of("high"));
+        assertThat(service.agentModel(AgentModelType.BROWSER)).isEqualTo(new AgentModelSetting(
+                AgentModelType.BROWSER, false, "codex", service.agentModel(AgentModelType.DEVELOPMENT).label(), "gpt-5.6-sol",
+                service.agentModel(AgentModelType.DEVELOPMENT).modelLabel(), Optional.of("high")));
+
+        AgentModelSetting chosen = service.setAgentModel(AgentModelType.BROWSER, "claude", "sonnet", Optional.of("Low"));
+        assertThat(chosen.explicit()).isTrue();
+        assertThat(chosen.model()).isEqualTo("sonnet");
+        assertThat(service.agentModel(AgentModelType.DEVELOPMENT).model()).isEqualTo("gpt-5.6-sol");
+        assertThat(service.clearAgentModel(AgentModelType.BROWSER).model()).isEqualTo("gpt-5.6-sol");
+
+        assertThat(service.get(Optional.of("ws-1")).agents()).extracting(AgentModelSetting::type)
+                .containsExactly(AgentModelType.DEVELOPMENT, AgentModelType.REVIEW);
+        assertThatThrownBy(() -> service.setWorkspaceOverride("ws-1", AgentModelType.BROWSER, "claude", "sonnet", Optional.of("Low")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("BROWSER has no workspace override");
+    }
+
+    @Test
     void settingsPreserveExplicitGlobalModelsAndWorkspaceInheritance()
     {
         AgentModelSetting development = service.setAgentModel(AgentModelType.DEVELOPMENT, "claude", "opus", Optional.of("Max"));
         AgentModelSetting review = service.setAgentModel(AgentModelType.REVIEW, "codex", "gpt-5.6-sol", Optional.of("high"));
 
-        assertThat(service.get().agents()).containsExactly(development, review);
+        AgentModelSetting browser = new AgentModelSetting(
+                AgentModelType.BROWSER, false, development.configId(), development.label(), development.model(), development.modelLabel(), development.effort());
+        assertThat(service.get().agents()).containsExactly(development, review, browser);
         assertThat(service.get(Optional.of("ws-1")).agents()).allSatisfy(agent -> assertThat(agent.explicit()).isFalse());
         assertThat(service.agentModel(AgentModelType.REVIEW, Optional.of("ws-1")).model()).isEqualTo(review.model());
 
         service.clearAgentModel(AgentModelType.REVIEW);
         assertThat(service.get().agents()).containsExactly(development, new AgentModelSetting(
-                AgentModelType.REVIEW, false, development.configId(), development.label(), development.model(), development.modelLabel(), development.effort()));
+                AgentModelType.REVIEW, false, development.configId(), development.label(), development.model(), development.modelLabel(), development.effort()), browser);
     }
 
     @Test

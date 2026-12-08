@@ -14,14 +14,29 @@
 package io.github.shiftinglabs.shifting.app.service.settings;
 
 /**
- * The two kinds of agent work that pick a model independently. The split
- * mirrors {@link AgentSkillScope}, whose task classifier is the only existing
- * definition of what makes a run a review rather than development.
+ * The kinds of agent work that pick a model independently. Development and
+ * Review mirror {@link AgentSkillScope}, whose task classifier is the only
+ * existing definition of what makes a run a review rather than development.
  */
 public enum AgentModelType
 {
-    /** Task turns and CI Autofix. */
-    DEVELOPMENT,
+    /** Task turns, the Assistant and CI Autofix. */
+    DEVELOPMENT(true),
     /** Pull-request reviews and their discussions. */
-    REVIEW
+    REVIEW(true),
+    /** Ask about this page, in the browser. Pages belong to no repository, so no workspace overrides it. */
+    BROWSER(false);
+
+    private final boolean workspaceScoped;
+
+    AgentModelType(boolean workspaceScoped)
+    {
+        this.workspaceScoped = workspaceScoped;
+    }
+
+    /** Whether a workspace may choose its own model for this kind of work. */
+    public boolean workspaceScoped()
+    {
+        return workspaceScoped;
+    }
 }

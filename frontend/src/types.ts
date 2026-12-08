@@ -1368,7 +1368,7 @@ type CommitHistorySnapshotDto = {
   refresh: CommitRefreshStatusDto;
 };
 
-export type AgentModelType = 'DEVELOPMENT' | 'REVIEW';
+export type AgentModelType = 'DEVELOPMENT' | 'REVIEW' | 'BROWSER';
 
 /**
  * One agent type's resolved model. `explicit` is false when nothing is stored

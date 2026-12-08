@@ -22,6 +22,7 @@ const SETTINGS: ModelSettingsDto = {
   agents: [
     { type: 'DEVELOPMENT', explicit: true, configId: 'codex', label: 'Codex', model: 'sol', modelLabel: 'Sol', effort: 'high' },
     { type: 'REVIEW', explicit: false, configId: 'codex', label: 'Codex', model: 'sol', modelLabel: 'Sol', effort: 'high' },
+    { type: 'BROWSER', explicit: false, configId: 'codex', label: 'Codex', model: 'sol', modelLabel: 'Sol', effort: 'high' },
   ],
   providers: [{
     id: 'codex',
@@ -143,17 +144,19 @@ describe('models page', () => {
     expect(html).toContain('npm install --global @openai/codex@0.159.3');
   });
 
-  it('names both agent types and no longer offers a main model', () => {
-    expect(markup).toContain('Development');
+  it('names every agent type and no longer offers a main model', () => {
+    expect(markup).toContain('Task turns, the Assistant and CI Autofix');
     expect(markup).toContain('Review');
+    expect(markup).toContain('Ask about this page, in the browser');
     expect(markup).not.toContain('Set as main');
     expect(markup).not.toContain('MAIN');
   });
 
-  it('shows an inheriting Review as following Development, with no effort of its own', () => {
-    expect(markup).toContain('Same as Development');
+  it('shows an inheriting Review and Browser as following Development, with no effort of their own', () => {
+    expect(markup.split('Same as Development').length - 1).toBeGreaterThanOrEqual(2);
     expect(markup).toContain('aria-label="Development effort"');
     expect(markup).not.toContain('aria-label="Review effort"');
+    expect(markup).not.toContain('aria-label="Browser effort"');
   });
 
   it('shows provider status and account controls without footnotes', () => {

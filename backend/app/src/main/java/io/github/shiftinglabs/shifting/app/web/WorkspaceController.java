@@ -61,7 +61,6 @@ import org.springframework.web.context.request.WebRequest;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -302,7 +301,7 @@ public class WorkspaceController
     public WorkspaceSettingsResponse settings(@PathVariable String workspaceId)
     {
         return new WorkspaceSettingsResponse(
-                Stream.of(AgentModelType.values())
+                ModelSettingsService.workspaceTypes().stream()
                         .map(type -> models.agentModel(type, Optional.of(workspaceId)))
                         .collect(toImmutableList()),
                 commitsSettings.get(workspaceId));

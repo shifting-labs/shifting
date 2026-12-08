@@ -129,7 +129,8 @@ public class ModelSettingsService
         List<KeyProvider> keyProviders = KEY_PROVIDER_MODELS.entrySet().stream()
                 .map(entry -> new KeyProvider(entry.getKey(), entry.getValue()))
                 .collect(toImmutableList());
-        List<AgentModelSetting> agents = Stream.of(AgentModelType.values())
+        // A repository's page lists only what a repository may override.
+        List<AgentModelSetting> agents = (workspaceId.isPresent() ? workspaceTypes().stream() : Stream.of(AgentModelType.values()))
                 .map(type -> agentModel(type, workspaceId))
                 .collect(toImmutableList());
         return new ModelSettings(agents, providers, keys, keyProviders, catalogs.checkedAt());
@@ -185,7 +186,7 @@ public class ModelSettingsService
         if (stored.isPresent()) {
             return resolve(type, true, stored.orElseThrow());
         }
-        if (type == AgentModelType.REVIEW) {
+        if (type != AgentModelType.DEVELOPMENT) {
             AgentModelSetting development = agentModel(AgentModelType.DEVELOPMENT);
             return new AgentModelSetting(type, false, development.configId(), development.label(), development.model(), development.modelLabel(), development.effort());
         }
@@ -257,7 +258,7 @@ public class ModelSettingsService
     public AgentModelSetting setWorkspaceOverride(String workspaceId, AgentModelType type, String configId, String model, Optional<String> effort)
     {
         requireNonNull(workspaceId, "workspaceId is null");
-        requireNonNull(type, "type is null");
+        checkArgument(requireNonNull(type, "type is null").workspaceScoped(), "%s has no workspace override", type);
         validateWorkspaceAccess(configId, Optional.of(workspaceId));
         requireAgentSelection(configId, model, effort);
         writeJson(workspaceKey(workspaceId, type), new StoredOverride(configId, model, effort));
@@ -361,7 +362,7 @@ public class ModelSettingsService
     private void useAccount(String workspaceId, String laneId)
     {
         Catalog catalog = requireCatalog(laneId);
-        for (AgentModelType type : AgentModelType.values()) {
+        for (AgentModelType type : workspaceTypes()) {
             AgentModelSetting current = agentModel(type, Optional.of(workspaceId));
             ModelOption model = catalog.model(current.model()).orElseGet(() -> catalog.model(catalog.defaultModelId()).orElseThrow());
             Optional<String> effort = current.effort().filter(model.efforts()::contains).or(model::defaultEffort);
@@ -379,9 +380,15 @@ public class ModelSettingsService
     public void clearWorkspaceOverrides(String workspaceId)
     {
         requireNonNull(workspaceId, "workspaceId is null");
-        for (AgentModelType type : AgentModelType.values()) {
+        for (AgentModelType type : workspaceTypes()) {
             settings.delete(workspaceKey(workspaceId, type));
         }
+    }
+
+    /** The types a workspace may override, in Settings order. */
+    public static List<AgentModelType> workspaceTypes()
+    {
+        return Stream.of(AgentModelType.values()).filter(AgentModelType::workspaceScoped).collect(toImmutableList());
     }
 
     private static String workspaceKey(String workspaceId, AgentModelType type)

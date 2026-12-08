@@ -92,7 +92,7 @@ export function effortAfterModelChange(
 }
 
 export function typeLabel(type: AgentModelType): string {
-  return type === 'DEVELOPMENT' ? 'Development' : 'Review';
+  return type === 'DEVELOPMENT' ? 'Development' : type === 'REVIEW' ? 'Review' : 'Browser';
 }
 
 /**
@@ -198,6 +198,7 @@ export default function ModelsPage({ settings, checking, saving = false, error, 
   const globalSettings = { ...settings, providers: settings.providers.filter(provider => provider.workspaceId == null) };
   const development = settings.agents.find(agent => agent.type === 'DEVELOPMENT');
   const review = settings.agents.find(agent => agent.type === 'REVIEW');
+  const browser = settings.agents.find(agent => agent.type === 'BROWSER');
 
   return (
     <div className="setw-page">
@@ -211,7 +212,7 @@ export default function ModelsPage({ settings, checking, saving = false, error, 
             agent={development}
             settings={globalSettings}
             saving={saving}
-            subtitle="Task turns and CI Autofix"
+            subtitle="Task turns, the Assistant and CI Autofix"
             onChoose={choice => onChoose('DEVELOPMENT', choice)}
             onAddKey={() => setAddingKey(true)}
           />
@@ -225,6 +226,18 @@ export default function ModelsPage({ settings, checking, saving = false, error, 
             inheritLabel="Same as Development"
             onChoose={choice => onChoose('REVIEW', choice)}
             onInherit={() => onInherit('REVIEW')}
+            onAddKey={() => setAddingKey(true)}
+          />
+        )}
+        {browser !== undefined && (
+          <AgentModelRow
+            agent={browser}
+            settings={globalSettings}
+            saving={saving}
+            subtitle="Ask about this page, in the browser"
+            inheritLabel="Same as Development"
+            onChoose={choice => onChoose('BROWSER', choice)}
+            onInherit={() => onInherit('BROWSER')}
             onAddKey={() => setAddingKey(true)}
           />
         )}
