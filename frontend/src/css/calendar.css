@@ -290,6 +290,5 @@ button.cal-plan__title:hover { text-decoration: underline; }
 .cal-person { display: inline-flex; align-items: center; gap: 4px; vertical-align: -3px; }
 .cal-report__li .cal-person { color: var(--cal-text2); }
 .cal-spinner { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; box-sizing: border-box;
-  animation: cal-spin 0.8s linear infinite; }
-@keyframes cal-spin { to { transform: rotate(360deg); } }
+  animation: sh-spin 0.8s linear infinite; }
 @keyframes cal-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }

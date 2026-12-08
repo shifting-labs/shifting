@@ -182,7 +182,7 @@
 .assistant-home__item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .assistant-home__item-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .assistant-home__when { flex: none; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
-.assistant-home__spin { flex: none; color: var(--muted-foreground); animation: assistant-spin 1.6s linear infinite; }
+.assistant-home__spin { flex: none; color: var(--muted-foreground); animation: sh-spin 1.6s linear infinite; }
 .assistant-home__answered { flex: none; color: var(--muted-foreground); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -825,7 +825,7 @@
 .assistant-state.is-danger { background: var(--destructive-subtle); color: var(--destructive); }
 .assistant-state.is-muted { background: var(--muted); color: var(--foreground); }
 .assistant-state.is-purple { background: var(--merged-subtle); color: var(--merged-text); }
-.assistant-state__spin { flex: none; animation: assistant-spin 1.6s linear infinite; }
+.assistant-state__spin { flex: none; animation: sh-spin 1.6s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   .assistant-state__spin { animation: none; }
@@ -2131,7 +2131,6 @@
 
 .assistant-async[aria-checked="true"] .assistant-async__track > span { left: 12px; }
 
-@keyframes assistant-spin { to { transform: rotate(360deg); } }
 
 /* The tasks at work under Home's composer: a line each, which opens to its newest steps. */
 .run-log { display: flex; min-width: 0; flex-direction: column; margin-top: 16px; font-size: 14px; line-height: 20px; }
@@ -2154,7 +2153,7 @@
 }
 .run-log__line:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); }
 .run-log__line > svg { flex: none; color: var(--muted-foreground); }
-.run-log__spin { animation: assistant-spin 1s linear infinite; }
+.run-log__spin { animation: sh-spin 1s linear infinite; }
 .run-log__title, .run-log__now, .run-log__steps > li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-log__title { flex: 0 1 auto; }
 .run-log__now { flex: 1 1 0; color: var(--muted-foreground); }
@@ -2251,7 +2250,7 @@
   line-height: 20px;
 }
 
-.assistant-zoom__status > svg { animation: assistant-spin 1.6s linear infinite; }
+.assistant-zoom__status > svg { animation: sh-spin 1.6s linear infinite; }
 
 .assistant-zoom__history {
   position: absolute;

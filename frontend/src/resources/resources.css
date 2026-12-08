@@ -92,13 +92,12 @@
 .rs-chev.is-on { transform: rotate(90deg); }
 .rs-tile-icon { display: grid; width: 24px; height: 24px; place-items: center; border-radius: var(--radius-sm); }
 .rs-tile-icon.is-run { background: color-mix(in oklab, var(--info) 16%, transparent); color: var(--info-text); }
-.rs-tile-icon.is-run > svg { animation: rs-spin 1.6s linear infinite; }
+.rs-tile-icon.is-run > svg { animation: sh-spin 1.6s linear infinite; }
 .rs-tile-icon.is-wait { background: color-mix(in oklab, var(--warning) 22%, transparent); color: var(--warning-text); }
 .rs-tile-icon.is-idle { background: var(--muted); color: var(--muted-foreground); }
 .rs-tile-icon.is-app { background: var(--muted); color: var(--foreground); }
 .rs-tile-icon.is-done { background: color-mix(in oklab, var(--success) 16%, transparent); color: var(--success-text); }
 @media (prefers-reduced-motion: reduce) { .rs-tile-icon.is-run > svg { animation: none; } }
-@keyframes rs-spin { to { transform: rotate(360deg); } }
 .rs-name { display: flex; flex-direction: column; min-width: 0; }
 .rs-title { font-size: 13px; line-height: 18px; }
 .rs-c { display: flex; flex-direction: column; justify-content: center; align-items: flex-end; gap: 3px; min-width: 0; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }

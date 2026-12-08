@@ -5,8 +5,7 @@
 .mcp-icon.is-warn { color: var(--warning-text); }
 .mcp-icon.is-bad { color: var(--destructive); }
 .mcp-icon.is-idle { color: var(--muted-foreground); }
-.mcp-icon.is-spin { animation: mcp-spin 1s linear infinite; }
-@keyframes mcp-spin { to { transform: rotate(360deg); } }
+.mcp-icon.is-spin { animation: sh-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .mcp-icon.is-spin { animation: none; } }
 
 .mcp-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

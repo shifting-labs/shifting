@@ -250,9 +250,8 @@
 :is(.card-thread, .comment-desk__evidence, .home-chat) :is(.card-thread__text, .markdown-body, .agt-md) :is(strong, b, th, h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; line-height: inherit; }
 .card-thread__text.is-failed { color: var(--destructive); }
 .card-thread__typing { display: flex; height: 22px; align-items: center; gap: 8px; }
-.card-thread__spin { animation: upfront-spin 1.6s linear infinite; }
+.card-thread__spin { animation: sh-spin 1.6s linear infinite; }
 
-@keyframes upfront-spin { to { transform: rotate(360deg); } }
 
 /* A conversation in the cards' place. */
 .upfront-chat, .upfront-chat__place { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; }
