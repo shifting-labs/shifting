@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.OptionalInt;
 
@@ -44,6 +45,14 @@ class TestAgentEventAdapter
                 ImmutableList.of(new AgentEventPayload.CommandAction(AgentEventPayload.CommandActionKind.SEARCH, Optional.empty(), Optional.of("src"), Optional.of("TODO"))),
                 false, Optional.of("Run the tests")));
         assertThat(finished.source().providerItemId()).contains("cmd-1");
+    }
+
+    @Test
+    void everyProviderValueHasALogValueOfTheSameName()
+    {
+        Arrays.stream(AgentEvent.StepStatus.values()).forEach(value -> AgentEventPayload.PlanItemState.valueOf(value.name()));
+        Arrays.stream(AgentEvent.Change.values()).forEach(value -> AgentEventPayload.ChangeKind.valueOf(value.name()));
+        Arrays.stream(AgentEvent.ActionKind.values()).forEach(value -> AgentEventPayload.CommandActionKind.valueOf(value.name()));
     }
 
     @Test

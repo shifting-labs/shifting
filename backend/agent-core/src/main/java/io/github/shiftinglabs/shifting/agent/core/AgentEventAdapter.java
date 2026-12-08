@@ -54,20 +54,11 @@ public final class AgentEventAdapter
             case AgentEvent.Message message -> logged(message.source(), Optional.of(message.id()), true,
                     new AgentEventPayload.AssistantMessage(kind(message.kind()), AgentEventPayload.MessagePhase.FINAL, message.text()));
             case AgentEvent.Plan plan -> logged(plan.source(), Optional.empty(), false, new AgentEventPayload.PlanUpdated(plan.steps().stream()
-                    .map(step -> new AgentEventPayload.PlanItem(step.text(), switch (step.status()) {
-                        case PENDING -> AgentEventPayload.PlanItemState.PENDING;
-                        case IN_PROGRESS -> AgentEventPayload.PlanItemState.IN_PROGRESS;
-                        case COMPLETED -> AgentEventPayload.PlanItemState.COMPLETED;
-                    }))
+                    .map(step -> new AgentEventPayload.PlanItem(step.text(), AgentEventPayload.PlanItemState.valueOf(step.status().name())))
                     .collect(toImmutableList())));
             case AgentEvent.Command command -> logged(command.source(), Optional.of(command.id()), false, command(command));
             case AgentEvent.FileChange change -> logged(change.source(), Optional.of(change.id()), false, new AgentEventPayload.FileActivity(
-                    AgentEventPayload.ActivityState.COMPLETED, change.path().toString(), switch (change.change()) {
-                        case ADDED -> AgentEventPayload.ChangeKind.ADDED;
-                        case MODIFIED -> AgentEventPayload.ChangeKind.MODIFIED;
-                        case DELETED -> AgentEventPayload.ChangeKind.DELETED;
-                        case RENAMED -> AgentEventPayload.ChangeKind.RENAMED;
-                    }, change.diff()));
+                    AgentEventPayload.ActivityState.COMPLETED, change.path().toString(), AgentEventPayload.ChangeKind.valueOf(change.change().name()), change.diff()));
             case AgentEvent.ToolCall call -> logged(call.source(), Optional.of(call.id()), false, new AgentEventPayload.ToolActivity(
                     call.tool(), state(call.activity()), call.summary().orElse(""), Optional.empty(), call.description()));
             case AgentEvent.UsageUpdate update -> logged(update.source(), Optional.empty(), false, new AgentEventPayload.UsageUpdated(
@@ -111,12 +102,8 @@ public final class AgentEventAdapter
                 command.workingDirectory().map(Object::toString),
                 command.duration().map(Duration::toMillis),
                 command.actions().stream()
-                        .map(action -> new AgentEventPayload.CommandAction(switch (action.kind()) {
-                            case READ -> AgentEventPayload.CommandActionKind.READ;
-                            case LIST_FILES -> AgentEventPayload.CommandActionKind.LIST_FILES;
-                            case SEARCH -> AgentEventPayload.CommandActionKind.SEARCH;
-                            case OTHER -> AgentEventPayload.CommandActionKind.OTHER;
-                        }, action.name(), action.path().map(Object::toString), action.query()))
+                        .map(action -> new AgentEventPayload.CommandAction(AgentEventPayload.CommandActionKind.valueOf(action.kind().name()), action.name(),
+                                action.path().map(Object::toString), action.query()))
                         .collect(toImmutableList()),
                 command.background(),
                 command.description());
