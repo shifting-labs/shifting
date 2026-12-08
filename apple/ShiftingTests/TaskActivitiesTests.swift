@@ -93,6 +93,23 @@ struct TaskActivitiesTests {
     #expect(plan.update.isEmpty)
   }
 
+  @Test func aTaskTheMacRenamedGetsANewOneWithItsNameAndState() {
+    let renamed = Self.task("a", status: .needsInput)
+    var shown = Self.followed(renamed, steps: 6)
+    shown.title = "Read the five largest files in this"
+    let plan = TaskActivities.plan(active: [shown], wanted: [Self.key(renamed): Self.now], inputs: Self.inputs([renamed]), now: Self.now)
+    #expect(plan.end == [TaskActivities.Plan.End(followed: shown, now: true)])
+    #expect(plan.start == [TaskActivities.Plan.Start(key: Self.key(renamed), title: "Task a", macName: "Studio Mac",
+                                                     state: Self.followed(renamed, phase: .needsYou, steps: 6).state)])
+    #expect(plan.update.isEmpty && plan.wanted.isEmpty)
+    // The same title, or one that ended, changes nothing of the kind.
+    shown.title = "Task a"
+    #expect(TaskActivities.plan(active: [shown], wanted: [:], inputs: Self.inputs([renamed]), now: Self.now).start.isEmpty)
+    let ended = Self.task("a", status: .completed)
+    shown.title = "Old title"
+    #expect(TaskActivities.plan(active: [shown], wanted: [:], inputs: Self.inputs([ended]), now: Self.now).start.isEmpty)
+  }
+
   @Test func aTaskMissingFromTheStatusKeepsItsOneAndAnUnpairedMacsGoesAtOnce() {
     let missing = Self.task("a"), gone = Self.task("b", mac: UUID())
     let plan = TaskActivities.plan(active: [Self.followed(missing), Self.followed(gone)], wanted: [:], inputs: Self.inputs([]), now: Self.now)

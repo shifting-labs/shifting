@@ -45,6 +45,8 @@ final class TaskActivities {
   struct Followed: Equatable, Sendable {
     let key: Key
     let state: TaskActivityState
+    /// The title it shows, which iOS never changes; nil where it doesn't matter.
+    var title: String?
   }
 
   struct Plan: Equatable {
@@ -90,6 +92,7 @@ final class TaskActivities {
     let tasks = Dictionary(inputs.tasks.map { (Key(macID: $0.macID, taskID: $0.id), $0) }, uniquingKeysWith: { first, _ in first })
     var plan = Plan()
     var live: [Followed] = []
+    var starting: [Plan.Start] = []
     for followed in active {
       guard inputs.paired.contains(followed.key.macID) else {
         plan.end.append(Plan.End(followed: followed, now: true))
@@ -103,6 +106,11 @@ final class TaskActivities {
                                     startedAt: task.startedAt.map(milliseconds) ?? followed.state.startedAt)
       if state.phase.ends {
         plan.end.append(Plan.End(followed: Followed(key: followed.key, state: state), now: false))
+      } else if let title = followed.title, title != task.title {
+        // A task sent from here starts with its request's first words and gets its name from the Mac a few seconds later. iOS keeps
+        // an activity's title, so one with the old title makes way for one with the new.
+        plan.end.append(Plan.End(followed: followed, now: true))
+        starting.append(Plan.Start(key: followed.key, title: task.title, macName: inputs.macNames[followed.key.macID] ?? "Mac", state: state))
       } else {
         live.append(Followed(key: followed.key, state: state))
         if state != followed.state {
@@ -110,8 +118,7 @@ final class TaskActivities {
         }
       }
     }
-    var starting: [Plan.Start] = []
-    for (key, until) in wanted.sorted(by: { $0.value < $1.value }) {
+    for (key, until) in wanted.sorted(by: { $0.value < $1.value }) where !starting.contains(where: { $0.key == key }) {
       if let task = tasks[key], !phase(task.status).ends, inputs.onServer.contains(key.macID), !live.contains(where: { $0.key == key }) {
         starting.append(Plan.Start(key: key, title: task.title, macName: inputs.macNames[key.macID] ?? "Mac",
                                    state: TaskActivityState(phase: phase(task.status), steps: nil, startedAt: milliseconds(task.startedAt ?? now))))
@@ -171,7 +178,8 @@ final class TaskActivities {
       wanted = [:]
       return
     }
-    let plan = Self.plan(active: Self.live().map { Followed(key: Self.key($0), state: $0.content.state) }, wanted: wanted, inputs: inputs, now: .now)
+    let plan = Self.plan(active: Self.live().map { Followed(key: Self.key($0), state: $0.content.state, title: $0.attributes.title) }, wanted: wanted,
+                         inputs: inputs, now: .now)
     wanted = plan.wanted
     for start in plan.start {
       let attributes = TaskActivityAttributes(macID: start.key.macID, taskID: start.key.taskID, title: start.title, macName: start.macName)
