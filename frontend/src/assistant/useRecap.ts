@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { getCached, sameJson, setCached } from '../dataCache';
+import { useCallback, useEffect } from 'react';
+import { useSeeded } from '../dataCache';
 import type { AgendaDto, RecapDto } from '../types';
 
 export type Recap = {
@@ -26,23 +26,13 @@ export const RECAP_SEED = 'seed:recap';
 
 /** The day's recap and the week's look-back when due, read again whenever today's picks are. */
 export function useRecap(agenda: AgendaDto | null): Recap {
-  const [recap, setRecap] = useState<RecapDto | null>(() => getCached<RecapDto | null>(RECAP_SEED) ?? null);
-  const request = useRef(0);
-  const show = useCallback((ticket: number, value: RecapDto) => {
-    if (ticket !== request.current) return;
-    setCached(RECAP_SEED, value);
-    setRecap(shown => sameJson(shown, value) ? shown : value);
-  }, []);
-  const load = useCallback(() => {
-    const ticket = ++request.current;
-    // A failed read keeps what is on screen; a bridge without it, such as a test fixture's, draws no recap.
-    void Promise.resolve().then(() => window.bridge.getRecap()).then(value => show(ticket, value), () => undefined);
-  }, [show]);
+  const { value: recap, setValue: setRecap, run } = useSeeded<RecapDto>(RECAP_SEED);
+  // A failed read keeps what is on screen; a bridge without it, such as a test fixture's, draws no recap.
+  const load = useCallback(() => { void run(() => window.bridge.getRecap()).catch(() => undefined); }, [run]);
   useEffect(() => { if (agenda !== null) load(); }, [agenda, load]);
   const rate = useCallback((worth: boolean | null) => {
-    const ticket = ++request.current;
     setRecap(value => value === null || value.day === null ? value : { ...value, day: { ...value.day, worth } });
-    window.bridge.rateDay(worth).then(value => show(ticket, value), load);
-  }, [load, show]);
+    run(() => window.bridge.rateDay(worth)).catch(load);
+  }, [load, run, setRecap]);
   return { recap, rate };
 }

@@ -11,6 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { useCallback, useRef, useState } from 'react';
+
 
 type Entry = { value: unknown; storedAt: number };
 
@@ -59,6 +61,24 @@ export function once<T>(pending: Map<string, Promise<T | null>>, key: string, lo
 /** Whether two reads say the same, so a refresh that changed nothing keeps what is shown and renders nothing. */
 export function sameJson(left: unknown, right: unknown): boolean {
   return left === right || JSON.stringify(left) === JSON.stringify(right);
+}
+
+/**
+ * State that first draws the last value stored under `seed`. Each `run` reads or acts and takes the newest ticket: only the newest
+ * call's value shows and is stored, and one equal to what is shown keeps it. Resolves whether its value showed.
+ */
+export function useSeeded<T>(seed: string) {
+  const [value, setValue] = useState<T | null>(() => getCached<T>(seed) ?? null);
+  const request = useRef(0);
+  const run = useCallback(async (step: () => Promise<T>): Promise<boolean> => {
+    const ticket = ++request.current;
+    const next = await step();
+    if (ticket !== request.current) return false;
+    setCached(seed, next);
+    setValue(shown => sameJson(shown, next) ? shown : next);
+    return true;
+  }, [seed]);
+  return { value, setValue, run, request };
 }
 
 /** Forgets every entry whose key starts with the prefix, as a test fixture does between mounts to start like a fresh app. */

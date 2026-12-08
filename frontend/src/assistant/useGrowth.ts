@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { getCached, sameJson, setCached } from '../dataCache';
-import { AGENDA_CHANGED } from '../home/useTodayAgenda';
+import { useCallback } from 'react';
+import { useSeeded } from '../dataCache';
+import { useReloads } from '../home/useTodayAgenda';
 import type { GrowthDto, MedalEarnedDto, MedalKind } from '../types';
 
 export type Growth = {
@@ -26,32 +26,11 @@ const GROWTH_SEED = 'seed:growth';
 
 /** Growth and medals, read on open and focus and after picks change, since a finish can earn a medal. */
 export function useGrowth(): Growth {
-  const [growth, setGrowth] = useState<GrowthDto | null>(() => getCached<GrowthDto>(GROWTH_SEED) ?? null);
-  const request = useRef(0);
-  const show = useCallback((ticket: number, value: GrowthDto) => {
-    if (ticket !== request.current) return;
-    setCached(GROWTH_SEED, value);
-    setGrowth(shown => sameJson(shown, value) ? shown : value);
-  }, []);
-  const load = useCallback(() => {
-    const ticket = ++request.current;
-    // A failed read keeps what is on screen; a bridge without it, such as a test fixture's, draws no Growth.
-    void Promise.resolve().then(() => window.bridge.getGrowth()).then(value => show(ticket, value), () => undefined);
-  }, [show]);
-  useEffect(() => {
-    load();
-    window.addEventListener('focus', load);
-    window.addEventListener(AGENDA_CHANGED, load);
-    return () => {
-      request.current += 1;
-      window.removeEventListener('focus', load);
-      window.removeEventListener(AGENDA_CHANGED, load);
-    };
-  }, [load]);
-  const see = useCallback(async () => {
-    const ticket = ++request.current;
-    show(ticket, await window.bridge.seeMedals());
-  }, [show]);
+  const { value: growth, run, request } = useSeeded<GrowthDto>(GROWTH_SEED);
+  // A failed read keeps what is on screen; a bridge without it, such as a test fixture's, draws no Growth.
+  const load = useCallback(() => run(() => window.bridge.getGrowth()).catch(() => undefined), [run]);
+  useReloads(load, request);
+  const see = useCallback(async () => { await run(() => window.bridge.seeMedals()); }, [run]);
   return { growth, see };
 }
 

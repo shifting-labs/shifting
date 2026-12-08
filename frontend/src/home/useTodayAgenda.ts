@@ -11,12 +11,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { AgendaDto, HoldUntil } from '../types';
 import { useHandled } from './useHandled';
 import { withoutSnoozed } from './today';
 import { errorMessage } from '../errorMessage';
-import { getCached, sameJson, setCached } from '../dataCache';
+import { useSeeded } from '../dataCache';
 import { pollVisible } from '../ide/pollVisible';
 
 /** Pull request refreshes arrive every few seconds; done states only need a look now and then. */
@@ -42,24 +42,36 @@ export type TodayAgenda = {
   reload: () => void;
 };
 
+/** Runs `load` on mount, on focus and on {@link AGENDA_CHANGED}; a read still out when the view goes shows nothing. */
+export function useReloads(load: () => unknown, request: RefObject<number>): void {
+  useEffect(() => {
+    const reload = () => { void load(); };
+    reload();
+    window.addEventListener('focus', reload);
+    window.addEventListener(AGENDA_CHANGED, reload);
+    return () => {
+      request.current += 1;
+      window.removeEventListener('focus', reload);
+      window.removeEventListener(AGENDA_CHANGED, reload);
+    };
+  }, [load, request]);
+}
+
 /** Today's picks for one Home: read on open and focus, after pull request refreshes, and after every mark. */
 export function useTodayAgenda(workspaceId?: string): TodayAgenda {
   // The last picks read draw at once when Home comes back; the read on open brings them up to date.
-  const [agenda, setAgenda] = useState<AgendaDto | null>(() => getCached<AgendaDto>(`seed:agenda:${workspaceId ?? ''}`) ?? null);
+  const { value: agenda, run, request } = useSeeded<AgendaDto>(`seed:agenda:${workspaceId ?? ''}`);
   const [error, setError] = useState<string | null>(null);
-  const request = useRef(0);
   const loadedAt = useRef(0);
-  const show = useCallback((value: AgendaDto) => {
-    loadedAt.current = Date.now();
-    setCached(`seed:agenda:${workspaceId ?? ''}`, value);
-    setAgenda(shown => sameJson(shown, value) ? shown : value);
-  }, [workspaceId]);
+  const show = useCallback(async (step: () => Promise<AgendaDto>) => {
+    const shown = await run(step);
+    if (shown) loadedAt.current = Date.now();
+    return shown;
+  }, [run]);
 
   const load = useCallback(async () => {
-    const ticket = ++request.current;
     try {
-      const value = await window.bridge.getAgendaToday(workspaceId);
-      if (ticket === request.current) show(value);
+      await show(() => window.bridge.getAgendaToday(workspaceId));
     }
     catch {
       // A failed background read keeps what is on screen and the next read retries; a bridge without Today, such as a test
@@ -67,19 +79,11 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
     }
   }, [workspaceId, show]);
 
+  useReloads(load, request);
   useEffect(() => {
-    void load();
-    const focused = () => { void load(); };
     const refreshed = () => { if (Date.now() - loadedAt.current >= ATTENTION_REFRESH_MS) void load(); };
-    window.addEventListener('focus', focused);
-    window.addEventListener(AGENDA_CHANGED, focused);
     window.addEventListener('shifting:pr-attention-updated', refreshed);
-    return () => {
-      request.current += 1;
-      window.removeEventListener('focus', focused);
-      window.removeEventListener(AGENDA_CHANGED, focused);
-      window.removeEventListener('shifting:pr-attention-updated', refreshed);
-    };
+    return () => window.removeEventListener('shifting:pr-attention-updated', refreshed);
   }, [load]);
 
   const waitingOnHoldEvent = agenda?.waitingOnHoldEvent === true;
@@ -113,7 +117,7 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
     step().then(() => load()).catch((failure: unknown) => {
       if (ticket === request.current) setError(errorMessage(failure));
     });
-  }, [load]);
+  }, [load, request]);
   const mark = useCallback((ref: string, value: PickMark | null) => send(() => window.bridge.markAgendaItem(ref, value)), [send]);
   const gotIt = useCallback((ref: string) => send(() => window.bridge.gotItPick(ref)), [send]);
   const start = useCallback(async (ref: string) => {
@@ -121,10 +125,7 @@ export function useTodayAgenda(workspaceId?: string): TodayAgenda {
     await load();
   }, [load]);
   const hold = useCallback<TodayAgenda['hold']>(async (ref, until, time, pullRef) => {
-    const ticket = ++request.current;
-    const value = await window.bridge.holdAgendaItem(ref, until, time, pullRef);
-    if (ticket === request.current) show(value);
-    else await load();
+    if (!await show(() => window.bridge.holdAgendaItem(ref, until, time, pullRef))) await load();
   }, [load, show]);
   const reload = useCallback(() => { void load(); }, [load]);
 
