@@ -145,9 +145,7 @@ struct AvatarImagesTests {
     var requested: Set<String> {
       Set(HostingStub.requests("").map(\.url).filter { $0.contains(run) })
     }
-    for _ in 0 ..< 100 where !requested.isSuperset(of: faces) {
-      try await Task.sleep(for: .milliseconds(50))
-    }
+    #expect(await waitUntil { requested.isSuperset(of: faces) })
     try await Task.sleep(for: .milliseconds(200))
     #expect(requested == faces)
   }
@@ -182,9 +180,11 @@ struct AvatarImagesTests {
     let downloaded = try #require(URL(string: "https://github.com/sample-\(UUID().uuidString).png?size=120"))
     _ = await AvatarImages.load(downloaded)
     let file = try #require(AvatarImages.file(downloaded))
-    // The save and its cleanup run at utility priority, which a busy test run can hold back for seconds.
-    for _ in 0 ..< 200 where FileManager.default.fileExists(atPath: stale.path) {
-      try await Task.sleep(for: .milliseconds(50))
+    // The save and its cleanup run at utility priority, which a busy test run can hold back for seconds. Faces other suites' views
+    // download meanwhile land in this folder too and can clear the stale face first, so this waits for the whole outcome.
+    _ = await waitUntil {
+      FileManager.default.fileExists(atPath: file.path) && !FileManager.default.fileExists(atPath: stale.path)
+        && (try? FileManager.default.contentsOfDirectory(atPath: directory.path).count) == AvatarImages.maximumFiles
     }
     #expect(FileManager.default.fileExists(atPath: file.path) && !FileManager.default.fileExists(atPath: stale.path))
     #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == AvatarImages.maximumFiles)

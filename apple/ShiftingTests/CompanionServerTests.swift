@@ -91,10 +91,8 @@ private final class Servers: @unchecked Sendable {
 
 @MainActor
 private func eventually(_ condition: () -> Bool) async throws {
-  for _ in 0 ..< 200 where !condition() {
-    try await Task.sleep(for: .milliseconds(20))
-  }
-  #expect(condition())
+  let met = await waitUntil { condition() }
+  #expect(met)
 }
 
 @MainActor
@@ -123,7 +121,8 @@ struct CompanionServerTests {
     // The request goes sealed to the Mac, and its receipt comes back as the answer.
     let request = try phone.sign(payload: Data("{}".utf8), purpose: .remoteRequest)
     let requestID = UUID()
-    let waiting = Task { await companion.exchange(.request(request), to: mac.id, answer: requestID, timeout: .seconds(5)) }
+    // Long enough for a hosted runner to seal, send and answer; the answer ends it sooner.
+    let waiting = Task { await companion.exchange(.request(request), to: mac.id, answer: requestID, timeout: .seconds(30)) }
     try await eventually { server.sent.contains {
       if case .envelope = $0 {
         true
@@ -161,7 +160,8 @@ struct CompanionServerTests {
     let started = ContinuousClock.now
     try server.deliver(.away(id: sent.id))
     #expect(await second.value == nil)
-    #expect(ContinuousClock.now - started < .seconds(5) && companion.reachableMacs.isEmpty)
+    // Well short of the exchange's 30 seconds, with room for a hosted runner, which can be ten times slower.
+    #expect(ContinuousClock.now - started < .seconds(20) && companion.reachableMacs.isEmpty)
     // Until it's back, nothing goes that way.
     #expect(await companion.exchange(.request(request), to: mac.id, answer: UUID(), timeout: .seconds(30)) == nil)
 

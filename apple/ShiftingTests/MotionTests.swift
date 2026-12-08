@@ -44,13 +44,15 @@ final class MotionTests: XCTestCase {
     }
     CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     defer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
-    var quietest = Int.max
+    var quietest = Double.infinity
     for _ in 0 ..< 10 {
       let start = count.value
+      let began = ContinuousClock.now
       try await Task.sleep(for: .milliseconds(300))
-      quietest = min(quietest, count.value - start)
+      // Over the window's real length, which a busy machine can stretch well past 0.3 s.
+      quietest = min(quietest, Double(count.value - start) / ((ContinuousClock.now - began) / .seconds(1)))
     }
-    return quietest * 10 / 3
+    return Int(quietest)
   }
 
   @MainActor

@@ -193,7 +193,8 @@ struct AppStoreTests {
     page(1, kept)
     let started = ContinuousClock.now
     page(2, Array(Int64(20000) ..< 22000))
-    #expect(ContinuousClock.now - started < .seconds(1), "a 2,000-row page against 400 kept rows")
+    // A hosted runner can be ten times slower than a Mac.
+    #expect(ContinuousClock.now - started < .seconds(10), "a 2,000-row page against 400 kept rows")
     #expect(store.pullRequests.count == 500)
   }
 

@@ -350,9 +350,7 @@ struct ShellAlertTests {
     memory.frozen = true
     memory.holds = [merge]
     actions.release(merge.key, startedAt: merge.startedAt)
-    for _ in 0 ..< 100 where opened.count < 2 {
-      try await Task.sleep(for: .milliseconds(10))
-    }
+    _ = await waitUntil { opened.count >= 2 }
     #expect(opened == [page, page] && shell.assistantPath.isEmpty)
   }
 

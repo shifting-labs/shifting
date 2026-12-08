@@ -59,18 +59,8 @@ struct TaskCardReadsTests {
       .environment(memory).environment(\.scenePhase, .active))
     phone.window.isHidden = false
     let query = ReadQuery.task(workspaceID: row.row.workspaceID, taskID: row.row.taskID)
-    #expect(await until { sync.reads.state(query, macID: fixture.mac.id).data != nil }, "the open card read its task")
+    #expect(await waitUntil { sync.reads.state(query, macID: fixture.mac.id).data != nil }, "the open card read its task")
     return phone
-  }
-
-  private func until(_ done: () async -> Bool) async -> Bool {
-    for _ in 0 ..< 150 {
-      if await done() {
-        return true
-      }
-      try? await Task.sleep(for: .milliseconds(100))
-    }
-    return false
   }
 
   /// Once its task finished, an open card goes, withdraws its read and asks iCloud for nothing more: no save, and no look for an
@@ -87,8 +77,8 @@ struct TaskCardReadsTests {
     phone.memory.drafts[id] = "Keep the old column too"
     try await phone.cloud.end(.completed)
     await phone.update()
-    #expect(await until { phone.memory.openTasks.isEmpty }, "the card is gone")
-    #expect(await until { await phone.cloud.waitingTaskReads == 0 }, "its read is withdrawn")
+    #expect(await waitUntil { phone.memory.openTasks.isEmpty }, "the card is gone")
+    #expect(await waitUntil { await phone.cloud.waitingTaskReads == 0 }, "its read is withdrawn")
     #expect(phone.memory.drafts[id] == "Keep the old column too" && phone.overlays.toast != nil)
     let asked = await phone.cloud.taskRequests
     #expect(asked > 0)

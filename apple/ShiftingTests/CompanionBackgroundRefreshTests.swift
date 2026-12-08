@@ -39,7 +39,12 @@ struct CompanionBackgroundRefreshTests {
   @Test func deadlineCompletesOnceEvenWhenTheReadIgnoresCancellation() async {
     let latch = RefreshLatch()
     var completions = 0
-    let refresh = CompanionBackgroundRefresh(timeout: .milliseconds(5)) { _ in await latch.wait(); return .newData }
+    var returned = false
+    let refresh = CompanionBackgroundRefresh(timeout: .milliseconds(5)) { _ in
+      await latch.wait()
+      returned = true
+      return .newData
+    }
     let result = await withCheckedContinuation { continuation in
       refresh.receive {
         completions += 1
@@ -48,7 +53,7 @@ struct CompanionBackgroundRefreshTests {
     }
     #expect(result == .noData && refresh.needsRefresh)
     await latch.resume()
-    await Task.yield()
+    #expect(await waitUntil { returned })
     #expect(completions == 1 && refresh.needsRefresh)
   }
 
@@ -86,9 +91,7 @@ struct CompanionBackgroundRefreshTests {
     #expect(await refresh.push().value == .noData)
     await latch.resume()
     #expect(await running.value == .noData)
-    for _ in 0 ..< 40 where refresh.needsRefresh {
-      try? await Task.sleep(for: .milliseconds(500))
-    }
+    _ = await waitUntil(timeout: .seconds(20)) { !refresh.needsRefresh }
     #expect(starts.count == 4 && starts[3] - starts[2] >= gap && !refresh.needsRefresh)
     // Closed, or left as a refresh ends, the app keeps the hint for its next refresh instead.
     for isOpen in [false, true] {
@@ -99,10 +102,15 @@ struct CompanionBackgroundRefreshTests {
         await late.wait()
         return .noData
       }
-      left.receive { _ in left.leave() }
+      var ended = false
+      left.receive { _ in
+        left.leave()
+        ended = true
+      }
       await late.waitForCall()
       #expect(await left.push().value == .noData)
       await late.resume()
+      #expect(await waitUntil { ended })
       try? await Task.sleep(for: .milliseconds(500))
       #expect(calls == 1 && left.needsRefresh)
     }
@@ -135,10 +143,12 @@ struct CompanionBackgroundRefreshTests {
   @Test func cancellationCannotCompleteOrClearALaterRefresh() async {
     let latch = RefreshLatch()
     var calls = 0
+    var firstReturned = false
     let refresh = CompanionBackgroundRefresh { _ in
       calls += 1
       if calls == 1 {
         await latch.wait()
+        firstReturned = true
       }
       return .newData
     }
@@ -153,7 +163,7 @@ struct CompanionBackgroundRefreshTests {
     }
     #expect(next == .newData && !refresh.needsRefresh)
     await latch.resume()
-    await Task.yield()
+    #expect(await waitUntil { firstReturned })
     #expect(!refresh.needsRefresh)
   }
 }

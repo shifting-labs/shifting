@@ -49,13 +49,11 @@ struct HiddenTabTests {
       window.rootViewController = nil
     }
     // Home's scroll views; a hidden SwiftUI view keeps them in the window.
+    #expect(await waitUntil { !Self.scrollViews(in: window).isEmpty }, "Home's scroll views")
     let home = Self.scrollViews(in: window)
-    #expect(!home.isEmpty, "Home's scroll views")
     shell.select(.work)
-    try await Task.sleep(for: .milliseconds(500))
-    #expect(home.allSatisfy { $0.window == nil }, "Home is still in the window")
+    #expect(await waitUntil { home.allSatisfy { $0.window == nil } }, "Home is still in the window")
     shell.select(.assistant)
-    try await Task.sleep(for: .milliseconds(500))
-    #expect(home.allSatisfy { $0.window === window }, "Home came back as it was")
+    #expect(await waitUntil { home.allSatisfy { $0.window === window } }, "Home came back as it was")
   }
 }

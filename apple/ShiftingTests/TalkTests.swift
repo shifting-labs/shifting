@@ -465,7 +465,11 @@ struct TalkTests {
             #expect(field.text == "Fix it Use 64" && field.edits == 1 && field.sent.isEmpty, "delay \(delay)")
           } else {
             #expect(talk.phase == .pending(left: delay > 0 ? delay : nil) && field.text == typed && field.edits == 0)
-            try await Task.sleep(for: .milliseconds(1300))
+            if delay > 0 {
+              #expect(await waitUntil { !field.sent.isEmpty }, "delay \(delay)")
+            } else {
+              try await Task.sleep(for: .milliseconds(1300))
+            }
             #expect(field.sent == (delay > 0 ? ["Use 64"] : []) && field.text == typed, "delay \(delay)")
             talk.sendNow()
             #expect(field.sent == ["Use 64"] && field.edits == 0 && talk.phase == nil, "delay \(delay)")
@@ -725,6 +729,10 @@ struct TalkTests {
             default:
               card.subject = "second"
               try await settle()
+              // The prompt's talk ends once SwiftUI has taken the change, which a busy machine can leave for longer than a settle.
+              if target == "prompt" {
+                try await until { talk.phase == nil }
+              }
               if closing == "switched back" {
                 card.subject = "first"
                 try await settle()
@@ -805,6 +813,9 @@ struct TalkTests {
           #expect(before != nil && talk.phase == before, "\(step) moved")
           card.mac = SampleData.travel
           try await settle()
+          if target == HomeComposer.fieldID {
+            try await until { talk.phase == nil }
+          }
           card.mac = SampleData.studio
           try await settle()
           if target == HomeComposer.fieldID {
@@ -1184,6 +1195,7 @@ struct TalkTests {
     for _ in 0 ..< 4 {
       driver.close()
     }
+    try await until { !driver.isOn && driver.calls.last == .cancel }
     // Leaving can ask for more than one close, so this waits until nothing more is asked for, rather than for a number of them.
     try await quiet(driver)
     #expect(driver.count(.start) == 1 && driver.calls.last == .cancel && !driver.isOn && stays.ended == [1, 2] && talk.phase == nil, "\(driver.calls)")
@@ -1305,20 +1317,22 @@ struct TalkTests {
   }
 
   private func until(_ condition: () -> Bool) async throws {
-    for _ in 0 ..< 200 where !condition() {
-      try await Task.sleep(for: .milliseconds(30))
-    }
-    #expect(condition())
+    let met = await waitUntil { condition() }
+    #expect(met)
   }
 
   /// Until a driver has been asked for nothing new for a while, and so has done all it was asked for.
   private func quiet(_ driver: VoiceDriverStub) async throws {
     var calls: [VoiceDriverStub.Call] = []
-    for _ in 0 ..< 30 where calls.isEmpty || calls != driver.calls {
-      calls = driver.calls
-      try await Task.sleep(for: .milliseconds(300))
+    var since = ContinuousClock.now
+    let settled = await waitUntil {
+      if calls != driver.calls {
+        calls = driver.calls
+        since = .now
+      }
+      return !calls.isEmpty && ContinuousClock.now - since >= .milliseconds(300)
     }
-    #expect(calls == driver.calls && !calls.isEmpty, "still being asked")
+    #expect(settled, "still being asked")
   }
 
   /// Long enough for anything late to show.

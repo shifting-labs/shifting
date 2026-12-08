@@ -41,7 +41,7 @@ struct MeasuredOnceTests {
       window.isHidden = true
       window.rootViewController = nil
     }
-    try await Task.sleep(for: .milliseconds(500))
+    #expect(await waitUntil { !TextLayouts.textViews(in: controller.view).isEmpty })
     let field = try #require(TextLayouts.textViews(in: controller.view).first)
     field.becomeFirstResponder()
     try await Task.sleep(for: .milliseconds(300))

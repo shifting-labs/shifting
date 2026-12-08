@@ -48,9 +48,7 @@ struct FilesTabTests {
     // Rows are 52 points high.
     let first = height(in: window)
     #expect(first < 100 * 52, "\(Int(first)) points of page in the first frame")
-    for _ in 0 ..< 100 where height(in: window) < 300 * 52 {
-      try await Task.sleep(for: .milliseconds(50))
-    }
+    _ = await waitUntil { height(in: window) >= 300 * 52 }
     #expect(height(in: window) >= 300 * 52, "\(Int(height(in: window))) points of page once drawn")
   }
 

@@ -105,9 +105,7 @@ struct HomeFeedTests {
                           icon: "sunrise", hue: .grey, text: nil, findings: nil, startedAt: now)
       memory.holds = [hold]
       actions.release(hold.key, startedAt: hold.startedAt)
-      for _ in 0 ..< 100 where memory.previewPhases[pick.id] == nil {
-        try await Task.sleep(for: .milliseconds(10))
-      }
+      #expect(await waitUntil { memory.previewPhases[pick.id] != nil })
       #expect(memory.previewPhases[pick.id]?.option == option)
       #expect((memory.previewPhases[other]?.option == option) == copied, "\(option)")
     }

@@ -444,9 +444,7 @@ final class ConnectedPullRequestRenderTests: XCTestCase {
     for section in [ReadQuery.pullRequestDiscussion(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 20),
                     .pullRequestFiles(workspaceID: "workspace", number: 12, expectedHead: fixture.head, page: 1, pageSize: 30)]
     {
-      for _ in 0 ..< 100 where sync.reads.state(section, macID: fixture.mac.id).data == nil {
-        try await Task.sleep(for: .milliseconds(50))
-      }
+      _ = await waitUntil { sync.reads.state(section, macID: fixture.mac.id).data != nil }
       XCTAssertNotNil(sync.reads.state(section, macID: fixture.mac.id).data)
     }
     let interests = await cloud.interests

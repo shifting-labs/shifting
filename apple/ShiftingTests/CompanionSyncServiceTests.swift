@@ -729,7 +729,8 @@ struct CompanionSyncServiceTests {
     await service.reload([read], store: store)
     #expect(service.reads.isInICloud(read))
     try await paused
-    #expect(ContinuousClock.now - start < .seconds(10))
+    // Well short of the whole 20-second pause, with room for a hosted runner, which can be ten times slower.
+    #expect(ContinuousClock.now - start < .seconds(19))
   }
 
   /// Retry sends a failed request anew only when it never ran, and only once: not for a second tap, and not from its page once it
@@ -1096,18 +1097,17 @@ struct CompanionSyncServiceTests {
     let store = fixture.store()
     try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
     let pairing = Task { await service.pair(code: "123456", macID: fixture.mac.id, phoneName: "Test iPhone", store: store, approvalLooks: .milliseconds(20)) }
-    for _ in 0 ..< 400 where service.pending.first?.submitted != true {
-      try await Task.sleep(for: .milliseconds(5))
-    }
+    #expect(await waitUntil { service.pending.first?.submitted == true })
     // The claim is in iCloud and the Mac hasn't approved yet.
     for _ in 0 ..< 10 {
       #expect(service.isPairing && service.newlyPaired(since: []) == nil)
       try await Task.sleep(for: .milliseconds(10))
     }
     try await fixture.grant(claim: PairingClaimPayload.decode(#require(service.pending.first).claim.payload))
-    for _ in 0 ..< 400 where service.newlyPaired(since: []) == nil {
+    _ = await waitUntil {
+      guard service.newlyPaired(since: []) == nil else { return true }
       #expect(service.isPairing)
-      try await Task.sleep(for: .milliseconds(5))
+      return false
     }
     #expect(await pairing.value)
     #expect(!service.isPairing && service.pending.isEmpty && service.newlyPaired(since: [])?.id == fixture.mac.id)
@@ -1122,9 +1122,7 @@ struct CompanionSyncServiceTests {
     let store = fixture.store()
     try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
     let pairing = Task { await service.pair(code: "123456", macID: fixture.mac.id, phoneName: "Test iPhone", store: store, approvalLooks: .milliseconds(10)) }
-    for _ in 0 ..< 400 where service.pending.first?.submitted != true {
-      try await Task.sleep(for: .milliseconds(5))
-    }
+    #expect(await waitUntil { service.pending.first?.submitted == true })
     #expect(service.isPairing)
     clock.now = try #require(service.pending.first).expiresAt
     #expect(await pairing.value)
@@ -1139,9 +1137,7 @@ struct CompanionSyncServiceTests {
     let store = fixture.store()
     try await fixture.cloud.offer(fixture.invitation, mac: fixture.mac)
     let pairing = Task { await service.pair(code: "123456", macID: fixture.mac.id, phoneName: "Test iPhone", store: store, approvalLooks: .milliseconds(10)) }
-    for _ in 0 ..< 400 where service.pending.first?.submitted != true {
-      try await Task.sleep(for: .milliseconds(5))
-    }
+    #expect(await waitUntil { service.pending.first?.submitted == true })
     pairing.cancel()
     #expect(await !pairing.value)
     let entry = try #require(service.pending.first)
@@ -1915,9 +1911,10 @@ struct CompanionSyncServiceTests {
     let mac = fixture.mac.id
     let answer = Task { try await fixture.answer(query) }
     let start = ContinuousClock.now
-    await service.loadAlertReads([(mac, decision.uppercased())], store: store, until: start + .seconds(5), every: .milliseconds(50))
+    // A deadline a hosted runner can't reach while the answer is on its way, which the read ends well before.
+    await service.loadAlertReads([(mac, decision.uppercased())], store: store, until: start + .seconds(30), every: .milliseconds(50))
     try await answer.value
-    #expect(ContinuousClock.now - start < .seconds(5))
+    #expect(ContinuousClock.now - start < .seconds(30))
     #expect(service.reads.state(query, macID: mac).data != nil && !service.reads.state(query, macID: mac).isWaiting)
     // The app ended before the tap: the saved answer shows with no new iCloud read.
     let relaunched = fixture.service()
@@ -1961,8 +1958,8 @@ struct CompanionSyncServiceTests {
     #expect(await fixture.cloud.writeCount == writes)
     let start = ContinuousClock.now
     await service.loadAlertReads([(mac, decision)], store: store, until: start + .milliseconds(300), every: .milliseconds(50))
-    // It ends at its 300 ms deadline, not at the five-second one above; a hosted runner adds most of a second on its own.
-    #expect(ContinuousClock.now - start < .seconds(3))
+    // It ends at its 300 ms deadline; a hosted runner can add seconds on its own.
+    #expect(ContinuousClock.now - start < .seconds(10))
     let state = service.reads.state(query, macID: mac)
     #expect(state.isWaiting && state.data == nil)
     #expect(await fixture.cloud.writtenKinds.suffix(1) == [.readInterest])

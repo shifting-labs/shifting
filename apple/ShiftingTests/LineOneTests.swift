@@ -100,10 +100,10 @@ struct LineOneTests {
       window.isHidden = true
       window.rootViewController = nil
     }
-    try await Task.sleep(for: .milliseconds(300))
+    _ = await waitUntil { ticks.chipWidth > 0 }
     let before = ticks.chipWidth
     ticks.chip = "3 days 14 hours"
-    try await Task.sleep(for: .milliseconds(300))
+    _ = await waitUntil { ticks.chipWidth > before * 3 }
     let after = ticks.chipWidth
     #expect(before > 0 && after > before * 3, "chip \(before) → \(after)")
   }

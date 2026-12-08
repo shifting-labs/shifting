@@ -808,9 +808,7 @@ private extension FailedAnswerTests {
                           past: "Tomorrow", icon: "sunrise", hue: .grey, text: nil, findings: nil, startedAt: f.now)
       memory.holds = [away]
       actions.release(away.key, startedAt: away.startedAt)
-      for _ in 0 ..< 100 where memory.saving[pick.id] != nil {
-        try await Task.sleep(for: .milliseconds(10))
-      }
+      #expect(await waitUntil { memory.saving[pick.id] == nil }, "\(state)")
       #expect(actions.phase(away) == .queued(option: "tomorrow"), "\(state)")
       if case let .lingering(at)? = memory.hold(pick.id)?.phase {
         actions.fade(pick.id, at: at)

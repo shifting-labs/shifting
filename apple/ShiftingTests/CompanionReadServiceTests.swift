@@ -479,12 +479,7 @@ struct CompanionReadServiceTests {
     let decision = ReadQuery.task(workspaceID: "workspace", taskID: UUID().uuidString)
     await service.load(decision, grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(2))
     #expect(await f.cloud.writes.count == 9)
-    var tries = 0
-    while await f.cloud.documents[first.key] != nil, tries < 100 {
-      tries += 1
-      await Task.yield()
-    }
-    #expect(await f.cloud.documents[first.key] == nil)
+    #expect(await waitUntil { await f.cloud.documents[first.key] == nil })
     await service.load(background[0], grant: f.grant, phone: f.phone, via: f.cloud, now: f.now.addingTimeInterval(3), background: true)
     #expect(await f.cloud.writes.count == 9)
 
@@ -794,11 +789,9 @@ private final class CheckGate: Sendable {
     return .now
   }
 
-  /// Whether a check is held, waiting up to 2 seconds for one; when none comes, no later check is held either.
+  /// Whether a check is held, waiting up to 15 seconds for one; when none comes, no later check is held either.
   @MainActor func waitUntilHeld() async -> Bool {
-    for _ in 0 ..< 400 where !state.withLock({ $0.held }) {
-      try? await Task.sleep(for: .milliseconds(5))
-    }
+    _ = await waitUntil { state.withLock { $0.held } }
     return state.withLock { state in
       state.armed = false
       return state.held

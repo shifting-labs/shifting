@@ -128,11 +128,9 @@ struct FindingSkipTests {
     #expect(all == 16, "\(all) of 16 findings drawn")
   }
 
-  /// The findings' fields drawn in `window` once `count` are, or after 5 seconds: a busy machine draws them a frame apart slowly.
+  /// The findings' fields drawn in `window` once `count` are, or after 15 seconds: a busy machine draws them a frame apart slowly.
   private func drawn(_ count: Int, in window: UIWindow) async throws -> Int {
-    for _ in 0 ..< 100 where TextLayouts.textViews(in: window).count < count {
-      try await Task.sleep(for: .milliseconds(50))
-    }
+    _ = await waitUntil { TextLayouts.textViews(in: window).count >= count }
     return TextLayouts.textViews(in: window).count
   }
 }

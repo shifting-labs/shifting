@@ -101,9 +101,7 @@ struct ReadRetentionTests {
     store.retainSources([macID: source])
     store.activateRecent(scope: scope, now: now)
     #expect(store.filteredPullRequests(section: .recent, now: now).count == 1)
-    for _ in 0 ..< 60 where !store.pullRequests.isEmpty {
-      try await Task.sleep(for: .milliseconds(100))
-    }
+    _ = await waitUntil { store.pullRequests.isEmpty }
     let cards = try #require((JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])?["cards"] as? [[String: Any]])
     #expect(cards.isEmpty)
     #expect(store.pullRequests.isEmpty)

@@ -74,10 +74,7 @@ struct VoicePlaybackServiceTests {
     let service = VoicePlaybackService(driver: driver, notifications: center)
     try service.play(#require(VoicePlaybackService.Reply(message: playbackMessage(), macID: UUID(), conversationID: "conversation")))
     center.post(name: notification, object: nil)
-    for _ in 0 ..< 100 where service.isSpeaking {
-      await Task.yield()
-    }
-    #expect(!service.isSpeaking)
+    #expect(await waitUntil { !service.isSpeaking })
     #expect(service.reply == nil)
     center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
     await Task.yield()

@@ -153,9 +153,7 @@ struct VoiceInputServiceTests {
   }
 
   private func until(_ condition: () -> Bool) async {
-    for _ in 0 ..< 200 where !condition() {
-      try? await Task.sleep(for: .milliseconds(30))
-    }
-    #expect(condition())
+    let met = await waitUntil { condition() }
+    #expect(met)
   }
 }

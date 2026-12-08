@@ -66,6 +66,8 @@ struct ClockTests {
   @Test(arguments: [DynamicTypeSize.large, .accessibility3]) func theClockTakesItsTextsPlace(size: DynamicTypeSize) async throws {
     await OnScreen.take()
     defer { OnScreen.free() }
+    // The last size's run left its sizes here.
+    Layouts.sizes = [:]
     let (window, _) = try show(VStack {
       Text(verbatim: "18:29").monospacedDigit().slateText(.caption).fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { Layouts.sizes["text"] = $0 }
@@ -77,9 +79,15 @@ struct ClockTests {
       window.isHidden = true
       window.rootViewController = nil
     }
-    try await Task.sleep(for: .milliseconds(400))
-    let text = try #require(Layouts.sizes["text"]), clock = try #require(Layouts.sizes["clock"])
     // Within a pixel: the clock's own controller comes out in whole pixels, and its text is centred in it.
-    #expect(abs(text.width - clock.width) <= 0.34 && abs(text.height - clock.height) <= 0.34, "text \(text), clock \(clock)")
+    func fit(_ text: CGSize, _ clock: CGSize) -> Bool {
+      abs(text.width - clock.width) <= 0.34 && abs(text.height - clock.height) <= 0.34
+    }
+    _ = await waitUntil {
+      guard let text = Layouts.sizes["text"], let clock = Layouts.sizes["clock"] else { return false }
+      return fit(text, clock)
+    }
+    let text = try #require(Layouts.sizes["text"]), clock = try #require(Layouts.sizes["clock"])
+    #expect(fit(text, clock), "text \(text), clock \(clock)")
   }
 }
