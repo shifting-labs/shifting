@@ -560,9 +560,9 @@ final class PullRequestDiscoverySync
             PullRequest cached = row.orElseThrow();
             Instant source = store.findDiscussionActivityAt(cached.id()).filter(at -> at.isAfter(cached.updatedAt())).orElse(cached.updatedAt());
             // Running checks are read every minute on the viewer's own pull requests and on ones that ask them or that they follow; on every
-            // open pull request of a busy watched repository they would take the slot left for other cards each tick.
-            boolean minute = cached.origin() == AUTHORED
-                    || cached.ciStatus() == PullRequestDetail.CiStatus.PENDING && (cached.origin() != OTHER || cached.monitoredAt() != null);
+            // open pull request of a busy watched repository they would take the slot left for other cards each tick. A quiet card waits
+            // ten minutes: the inbox reports its reviews and comments within a tick.
+            boolean minute = cached.ciStatus() == PullRequestDetail.CiStatus.PENDING && (cached.origin() != OTHER || cached.monitoredAt() != null);
             Duration interval = minute ? Duration.ofMinutes(1) : Duration.ofMinutes(10);
             // A notification's time trails the activity it reports, so the provider's timeline can stay behind that marker for good;
             // a summary read a while after the notification already holds the activity.

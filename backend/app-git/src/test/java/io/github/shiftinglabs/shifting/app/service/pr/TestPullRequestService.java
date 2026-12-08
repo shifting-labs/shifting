@@ -1180,12 +1180,32 @@ class TestPullRequestService
 
         now.set(REVIEWED_AT.plusSeconds(60));
         service.syncAttentionSummaries();
-        verify(summaries, times(origin == PullRequest.Origin.AUTHORED ? 2 : 1)).fetchSummaries("pat", ImmutableList.of(ref), "me");
+        verify(summaries).fetchSummaries("pat", ImmutableList.of(ref), "me");
 
         now.set(REVIEWED_AT.plusSeconds(600));
         service.syncAttentionSummaries();
-        verify(summaries, times(origin == PullRequest.Origin.AUTHORED ? 3 : 2)).fetchSummaries("pat", ImmutableList.of(ref), "me");
+        verify(summaries, times(2)).fetchSummaries("pat", ImmutableList.of(ref), "me");
         verifyNoInteractions(detailStore, diffStore, actions);
+    }
+
+    @Test
+    void ownRunningChecksAreReadEveryMinute()
+    {
+        FetchedPullRequest fetched = pullRequest().withOrigin(PullRequest.Origin.AUTHORED);
+        PullRequest row = checksRunning(storedPullRequest(fetched));
+        PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
+        AtomicReference<Instant> now = new AtomicReference<>(REVIEWED_AT);
+        service = serviceAt(now);
+        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
+                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
+        when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
+        when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary(fetched, PullRequestDetail.CiStatus.PENDING, "v1")));
+
+        service.syncAttentionSummaries();
+        now.set(REVIEWED_AT.plusSeconds(60));
+        service.syncAttentionSummaries();
+        verify(summaries, times(2)).fetchSummaries("pat", ImmutableList.of(ref), "me");
     }
 
     @Test
