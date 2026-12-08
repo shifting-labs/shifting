@@ -31,13 +31,13 @@ function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, '
   };
 }
 
-function mount(tabs: InAppBrowserTab[], spaces = [WORK]) {
+function mount(tabs: InAppBrowserTab[], spaces = [WORK], activeTabId: string | null = null) {
   const fixture = createFixtureRoot();
   const moves: [string, string | null, boolean][] = [];
   const mutes: [string, boolean][] = [];
   const newPages: (string | undefined)[] = [];
   const render = (next: InAppBrowserTab[]) => flushSync(() => fixture.root.render(
-    <BrowserRail state={{ tabs: next, activeTabId: null, spaces, linksSpace: null }} expanded error={null} onToggle={() => {}} places={null} tools={null}
+    <BrowserRail state={{ tabs: next, activeTabId, spaces, linksSpace: null }} expanded error={null} onToggle={() => {}} places={null} tools={null}
       onNewPage={space => newPages.push(space)}
       onSelect={() => {}} onClose={() => {}} onRename={() => {}}
       onMove={(id, before, pinned) => moves.push([id, before, pinned])} onMute={(id, muted) => mutes.push([id, muted])} />,
@@ -251,7 +251,28 @@ async function passwordsSettings() {
   finally { fixture.dispose(); }
 }
 
+async function foldSpaces() {
+  window.localStorage.removeItem('shifting.web-spaces-folded');
+  const rail = mount([page('a'), page('b', false, { spaceId: 'personal' }), page('c', false, { spaceId: 'personal' })], [WORK, PERSONAL], 'c');
+  try {
+    const fold = () => element<HTMLButtonElement>('[aria-label="Personal space"] .browser-rail__space-fold');
+    const personal = () => element('[aria-label="Personal space"]').textContent ?? '';
+    assert(fold().getAttribute('aria-expanded') === 'true' && element('.browser-rail__space-count', fold()).textContent === '2', 'An open space counts its pages');
+    fold().click();
+    await settle();
+    assert(fold().getAttribute('aria-expanded') === 'false' && !personal().includes('Page b') && personal().includes('Page c'),
+      'A folded space hides its pages but the one in front');
+    assert(window.localStorage.getItem('shifting.web-spaces-folded') === '["personal"]', 'The fold is remembered');
+    assert(element('[aria-label="Work space"]').textContent?.includes('Page a') === true, 'Other spaces stay open');
+    fold().click();
+    await settle();
+    assert(personal().includes('Page b') && window.localStorage.getItem('shifting.web-spaces-folded') === '[]', 'Opening it again shows every page');
+  }
+  finally { rail.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['A space folds to one line, keeps the page in front and remembers the fold', foldSpaces],
   ['Settings lists saved passwords, shows and copies them through main, deletes one and forgets a never-saved site', passwordsSettings],
   ['Settings makes Shifting the default browser, only in the installed app', defaultBrowser],
   ['With two spaces, the rail groups pages by space and keeps a page in its space', spacesInRail],

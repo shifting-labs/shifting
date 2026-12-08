@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Globe, History, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Globe, History, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
 import type { BrowserSpace, InAppBrowserState, InAppBrowserTab } from './types';
 
@@ -42,6 +42,19 @@ type Drop = { before: string | null; pinned: boolean; spaceId: string };
 
 const TONES = 6;
 
+const FOLDED_KEY = 'shifting.web-spaces-folded';
+const readFolded = (): string[] => {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? '[]');
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+  }
+  catch { return []; }
+};
+const saveFolded = (ids: string[]) => { try { localStorage.setItem(FOLDED_KEY, JSON.stringify(ids)); } catch { /* the fold is a preference */ } };
+
+/** Where a page lives, for its tooltip in the folded column. */
+const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
+
 /** A space's letter in its own tint, the same in the rail, the toolbar, the New page and Settings. */
 export function SpaceTile({ space, spaces }: { space: BrowserSpace; spaces: BrowserSpace[] }) {
   return <span className="space-tile" data-tone={Math.max(0, spaces.findIndex(other => other.id === space.id)) % TONES} aria-hidden="true">
@@ -61,8 +74,10 @@ export function PageIcon({ tab }: { tab: { favicon: string | null; loading?: boo
   );
 }
 
-function PageRow({ tab, active, expanded, dropBefore, onSelect, onClose, onRename, onMute, onKeyMove, drag }: {
+function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, onRename, onMute, onKeyMove, drag }: {
   tab: InAppBrowserTab;
+  /** The page's space, named in its tooltip when there is more than one. */
+  space: string | null;
   active: boolean;
   expanded: boolean;
   dropBefore: boolean;
@@ -82,7 +97,7 @@ function PageRow({ tab, active, expanded, dropBefore, onSelect, onClose, onRenam
         ? <span className="browser-rail__page"><PageIcon tab={tab} /><input className="browser-rail__rename" {...rename.inputProps} aria-label="Page name" /></span>
         : <>
           <button type="button" className="browser-rail__page" onClick={() => onSelect(tab.id)} onKeyDown={onKeyMove}
-            title={`${label}\n${tab.url}${tab.pinned ? '\nPinned' : ''}\nDrag or press ⌥↑ ⌥↓ to move`}
+            title={`${label}\n${[space, host(tab.url), tab.pinned ? 'pinned' : null].filter(Boolean).join(' · ')}\nDrag or press ⌥↑ ⌥↓ to move`}
             aria-label={`${label}${tab.pinned ? ' (pinned)' : ''}`}
             aria-current={active ? 'page' : undefined}>
             <PageIcon tab={tab} />
@@ -104,6 +119,12 @@ function PageRow({ tab, active, expanded, dropBefore, onSelect, onClose, onRenam
 
 export default function BrowserRail({ state, expanded, error, onToggle, showWork, places, tools, onNewPage, onSelect, onClose, onRename, onMove, onMute }: Props) {
   const [dragging, setDragging] = useState<string | null>(null);
+  const [folded, setFolded] = useState(readFolded);
+  const fold = (spaceId: string) => setFolded(current => {
+    const next = current.includes(spaceId) ? current.filter(id => id !== spaceId) : [...current, spaceId];
+    saveFolded(next);
+    return next;
+  });
   const draggedSpace = state.tabs.find(tab => tab.id === dragging)?.spaceId ?? null;
   const [drop, setDrop] = useState<Drop | null>(null);
   const finish = () => { setDragging(null); setDrop(null); };
@@ -136,7 +157,8 @@ export default function BrowserRail({ state, expanded, error, onToggle, showWork
       if (event.key === 'ArrowDown' && index < group.length - 1) onMove(tab.id, group[index + 2]?.id ?? null, tab.pinned);
     };
     return (
-      <PageRow key={tab.id} tab={tab} active={state.activeTabId === tab.id} expanded={expanded}
+      <PageRow key={tab.id} tab={tab} space={state.spaces.length < 2 ? null : state.spaces.find(space => space.id === tab.spaceId)?.name ?? null}
+        active={state.activeTabId === tab.id} expanded={expanded}
         dropBefore={dragging !== null && drop?.before === tab.id}
         onSelect={onSelect} onClose={onClose} onRename={onRename} onMute={onMute} onKeyMove={keyMove}
         drag={{
@@ -174,23 +196,33 @@ export default function BrowserRail({ state, expanded, error, onToggle, showWork
       {showWork}
       {places}
       <nav className="browser-rail__pages" aria-label="Web pages">
-        {state.spaces.length < 2 ? pages(state.tabs, state.spaces[0]?.id ?? '', '') : state.spaces.map(space => (
-          <section key={space.id} className="browser-rail__space" aria-label={`${space.name} space`}>
-            <div className="browser-rail__space-head" title={`Pages in ${space.name} share its sign-ins`}>
-              <SpaceTile space={space} spaces={state.spaces} />
-              {expanded && <span className="browser-rail__space-name">{space.name}</span>}
-              {expanded && <button type="button" className="browser-rail__tool browser-rail__space-new" onClick={() => onNewPage(space.id)}
-                title={`Open a new page in ${space.name}`} aria-label={`New page in ${space.name}`}><Plus size={14} /></button>}
-            </div>
-            {pages(state.tabs.filter(tab => tab.spaceId === space.id), space.id, `${space.name}: `)}
-          </section>
-        ))}
-        <button type="button" className="browser-rail__action browser-rail__new"
-          onClick={() => onNewPage()} title="Open a new web page" aria-label="Open a new web page">
-          <Plus size={18} strokeWidth={1.7} />{expanded && <span>New page</span>}
-        </button>
+        {state.spaces.length < 2 ? pages(state.tabs, state.spaces[0]?.id ?? '', '') : state.spaces.map(space => {
+          const own = state.tabs.filter(tab => tab.spaceId === space.id);
+          const open = !folded.includes(space.id);
+          return (
+            <section key={space.id} className="browser-rail__space" aria-label={`${space.name} space`}>
+              <div className="browser-rail__space-head">
+                <button type="button" className="browser-rail__space-fold" aria-expanded={open} onClick={() => fold(space.id)}
+                  title={`${open ? 'Fold' : 'Show'} ${space.name}: its pages share its sign-ins`}>
+                  {expanded && (open ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />)}
+                  <SpaceTile space={space} spaces={state.spaces} />
+                  {expanded && <span className="browser-rail__space-name">{space.name}</span>}
+                  {expanded && own.length > 0 && <span className="browser-rail__space-count">{own.length}</span>}
+                </button>
+                {expanded && <button type="button" className="browser-rail__tool browser-rail__space-new" onClick={() => onNewPage(space.id)}
+                  title={`Open a new page in ${space.name}`} aria-label={`New page in ${space.name}`}><Plus size={14} /></button>}
+              </div>
+              {/* A folded space still shows the page you are on. */}
+              {pages(open ? own : own.filter(tab => tab.id === state.activeTabId), space.id, `${space.name}: `)}
+            </section>
+          );
+        })}
         {expanded && state.tabs.length === 0 && <p className="browser-rail__empty">Open a page, then pin it here.</p>}
       </nav>
+      <button type="button" className="browser-rail__action browser-rail__new"
+        onClick={() => onNewPage()} title="Open a new web page" aria-label="Open a new web page">
+        <Plus size={18} strokeWidth={1.7} />{expanded && <span>New page</span>}
+      </button>
       {error && <div className="browser-rail__error" role="alert" title={error}><TriangleAlert size={16} strokeWidth={1.7} />{expanded && <span>{error}</span>}</div>}
       {tools}
     </div>

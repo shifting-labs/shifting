@@ -362,7 +362,8 @@
 .browser-rail__toggle { -webkit-app-region: no-drag; }
 .browser-rail.is-expanded .browser-rail__action { justify-content: flex-start; padding: 0 12px; font-size: var(--font-size-sm); }
 .browser-rail__action:hover, .browser-rail__row:hover { background: var(--sidebar-accent); }
-.browser-rail__action.is-active, .browser-rail__row.is-active { background: var(--sidebar-accent); color: var(--foreground); }
+/* The place or page in front is a raised tile, in both widths. */
+.browser-rail__action.is-active, .browser-rail__row.is-active, .browser-rail .app-sidebar__item.is-active { background: var(--background); color: var(--foreground); box-shadow: var(--shadow-xs); }
 .browser-rail__pages { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; min-height: 0; padding-top: 6px; border-top: 1px solid var(--border); }
 /* The app's places and tools use the sidebar's rows; folded, each is an icon with its name on hover. */
 .browser-rail .app-sidebar__nav { flex: none; gap: 2px; padding: 0; }
@@ -373,7 +374,6 @@
 .browser-rail__pages hr { border: 0; border-top: 1px solid var(--border); margin: 6px 4px; }
 .browser-rail__group { position: relative; display: flex; flex-direction: column; gap: 4px; }
 .browser-rail__row { display: flex; align-items: center; border-radius: var(--radius-sm); position: relative; min-height: 32px; }
-.browser-rail__row.is-active::before { content: ''; position: absolute; left: 0; width: 2px; height: 18px; border-radius: 2px; background: var(--primary); }
 .browser-rail__page { min-width: 0; flex: 1; min-height: 32px; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px; border-radius: var(--radius-sm); }
 .browser-rail.is-expanded .browser-rail__page { justify-content: flex-start; padding-left: 12px; }
 .browser-rail__icon { position: relative; display: inline-flex; flex: 0 0 16px; width: 16px; height: 16px; align-items: center; justify-content: center; }
@@ -402,6 +402,9 @@
 .browser-rail:not(.is-expanded) .browser-rail__space-head { justify-content: center; padding: 0; }
 .browser-rail__space-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .browser-rail__space-head .browser-rail__space-new { opacity: 1; margin-right: 4px; }
+.browser-rail__space-fold { display: flex; min-width: 0; min-height: 28px; flex: 1; align-items: center; gap: 8px; padding: 0; border-radius: var(--radius-sm); font-weight: inherit; text-align: left; }
+.browser-rail:not(.is-expanded) .browser-rail__space-fold { flex: none; justify-content: center; }
+.browser-rail__space-count { margin-left: auto; font-weight: 400; font-variant-numeric: tabular-nums; }
 .space-tile {
   display: inline-grid; place-items: center; flex: 0 0 16px; width: 16px; height: 16px; border-radius: 4px;
   font-size: 10px; font-weight: 600; line-height: 1; color: var(--tone); background: color-mix(in oklab, var(--tone) 16%, transparent);
