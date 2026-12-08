@@ -136,6 +136,7 @@ export async function run() {
   fold.click(); await settle();
   assert(rows().length === 1, 'Folding leaves the first row');
   fold.click(); await settle();
+  assert([...host.querySelectorAll('.task-row__popup')].every(popup => popup.getClientRects().length === 0), 'Closed menus draw nothing');
   rows()[0].querySelector<HTMLButtonElement>('.task-row__menu')?.click(); await settle();
   const items = [...rows()[0].querySelectorAll<HTMLButtonElement>('.task-row__popup [role="menuitem"]')];
   assert(items.map(item => item.textContent).join('|') === 'Pin|Rename|Fold nested tasks|Mark complete|Archive 1 finished under it|Archive with the 1 under it',
