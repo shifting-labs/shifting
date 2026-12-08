@@ -899,10 +899,12 @@ actor CompanionTransport {
     let alerts = PhoneAlerts.alerts(in: projection, previous: alertBaseline, now: now)
     let pending = Set(alerts.filter { $0.kind == .decision }.map(\.id))
     let raising = alerts.filter { !alertedDecisions.intersection(pending).contains($0.id) }
+    // A phone on the server that wants an alert's kind gets it pushed; iCloud carries the rest, so each phone gets one banner.
+    let forCloud = await push(raising, projection: projection, name: name, identity: identity, now: now)
     // One request, so a tapped alert always finds the status it names; a failed save leaves both for the next publish.
     // An alert is someone's news and never waits; status alone waits its turn.
     try await CloudBudget.$priority.withValue(raising.isEmpty ? .status : .urgent) {
-      try await cloud.publishStatus(document, alerts: raising, macID: identity.id, macName: name, accountScope: scope)
+      try await cloud.publishStatus(document, alerts: forCloud, macID: identity.id, macName: name, accountScope: scope)
     }
     alertedDecisions = alertedDecisions.intersection(pending).union(raising.filter { $0.kind == .decision }.map(\.id))
     alertBaseline = projection
@@ -912,6 +914,36 @@ actor CompanionTransport {
     lastSnapshotAt = .now
     publishedAsleep = sleeping
     lastPublished = (projection, source, name, identity, scope)
+  }
+
+  /// Pushes each new alert, sealed and signed, to each phone on the server that said it wants its kind, and waits for Apple's
+  /// answers, at most 3 s: the alerts iCloud still carries.
+  private func push(_ alerts: [PhoneAlerts.Alert], projection: SnapshotProjection, name: String, identity: DeviceIdentity,
+                    now: Int64) async -> [PhoneAlerts.Alert]
+  {
+    guard let server, !alerts.isEmpty else { return alerts }
+    let kinds = Dictionary(uniqueKeysWithValues: server.currentPeers.map { ($0, server.wantedKinds(of: $0)) })
+    var pushes: [(key: PhoneAlerts.Pushed, message: LinkMessage, expiresAt: Int64)] = []
+    for alert in alerts {
+      for (phone, wanted) in kinds where wanted?.contains(alert.kind) == true {
+        let note = MacAlert(macID: identity.id, phoneID: phone, alertID: alert.id, kind: alert.kind, label: alert.label, macName: name,
+                            content: AlertContent.make(alertID: alert.id, snapshot: projection, now: now), expiresAt: alert.expiresAt)
+        if let signed = try? note.signed(by: identity) {
+          pushes.append((PhoneAlerts.Pushed(alertID: alert.id, phone: phone), .alert(signed), alert.expiresAt))
+        }
+      }
+    }
+    let pushed = await withTaskGroup(of: PhoneAlerts.Pushed?.self) { group in
+      for push in pushes {
+        group.addTask { await server.push(push.message, to: push.key.phone, expiresAt: push.expiresAt) ? push.key : nil }
+      }
+      return await group.reduce(into: Set<PhoneAlerts.Pushed>()) { all, next in
+        if let next {
+          all.insert(next)
+        }
+      }
+    }
+    return PhoneAlerts.forCloud(alerts, kinds: kinds, pushed: pushed)
   }
 
   private func resetAccount() {

@@ -188,3 +188,27 @@ private func pushed(_ signed: SignedPayload, from mac: UUID, to phone: UUID, sea
   // Opened, a notification names its Mac and alert, for a tap and for clearing it once handled.
   #expect(PhoneAlerts.alert(fromNotification: [PhoneAlerts.pushedKey: ["mac": mac.id.uuidString, "id": "d1"]])?.macID == mac.id)
 }
+
+@Test func iCloudCarriesWhatAPhoneWantsAndDidntGetByPush() {
+  let decision = PhoneAlerts.Alert(id: "d1", kind: .decision, label: "Approval", expiresAt: now + 60000)
+  let result = PhoneAlerts.Alert(id: "result-r1", kind: .result, label: "Delivered", expiresAt: now + 60000)
+  let (first, second) = (UUID(), UUID())
+  let pushedBoth: Set<PhoneAlerts.Pushed> = [.init(alertID: "d1", phone: first), .init(alertID: "d1", phone: second)]
+  // Pushed to every phone that wants it: no record. A phone that turned results off needs none for them.
+  #expect(PhoneAlerts.forCloud([decision, result], kinds: [first: [.decision, .result], second: [.decision]],
+                               pushed: pushedBoth.union([.init(alertID: "result-r1", phone: first)])).isEmpty)
+  // One phone's push failed, or one hasn't said what it wants: a record, as today.
+  #expect(PhoneAlerts.forCloud([decision], kinds: [first: [.decision], second: [.decision]], pushed: [.init(alertID: "d1", phone: first)]) == [decision])
+  #expect(PhoneAlerts.forCloud([decision], kinds: [first: [.decision], second: nil], pushed: pushedBoth) == [decision])
+  // No phone on the server: every alert goes to iCloud.
+  #expect(PhoneAlerts.forCloud([decision, result], kinds: [:], pushed: []) == [decision, result])
+}
+
+@Test func aPhonesAlertKindsOpenOnlyWithItsOwnKey() throws {
+  let phone = DeviceIdentity(), other = DeviceIdentity()
+  let kinds = AlertKinds(phoneID: phone.id, kinds: [.result, .decision], issuedAt: now)
+  #expect(kinds.kinds == [.decision, .result])
+  #expect(try AlertKinds.open(kinds.signed(by: phone), phoneID: phone.id, publicKey: phone.publicIdentity.publicKey) == kinds)
+  #expect(throws: (any Error).self) { try AlertKinds.open(kinds.signed(by: other), phoneID: phone.id, publicKey: phone.publicIdentity.publicKey) }
+  #expect(throws: (any Error).self) { try AlertKinds.open(kinds.signed(by: phone), phoneID: other.id, publicKey: phone.publicIdentity.publicKey) }
+}

@@ -54,3 +54,32 @@ public struct MacAlert: Codable, Equatable, Sendable {
     return alert
   }
 }
+
+public extension SignaturePurpose {
+  static let alertKinds = SignaturePurpose("alertKinds")
+}
+
+/// The alert kinds a phone wants, as Settings › Notifications says, signed by the phone: its Macs push only those through their
+/// server. iCloud filters the same kinds by the phone's own subscription.
+public struct AlertKinds: Codable, Equatable, Sendable {
+  public let phoneID: UUID
+  public let kinds: [PhoneAlerts.Kind]
+  public let issuedAt: Int64
+
+  public init(phoneID: UUID, kinds: Set<PhoneAlerts.Kind>, issuedAt: Int64) {
+    self.phoneID = phoneID
+    self.kinds = kinds.sorted { $0.rawValue < $1.rawValue }
+    self.issuedAt = issuedAt
+  }
+
+  public func signed(by phone: DeviceIdentity) throws -> SignedPayload {
+    try phone.sign(payload: PairingCodec.encode(self), purpose: .alertKinds)
+  }
+
+  /// Only from this phone's key.
+  public static func open(_ signed: SignedPayload, phoneID: UUID, publicKey: Data) throws -> AlertKinds {
+    let kinds = try PairingCodec.decode(AlertKinds.self, from: signed.verify(publicKey: publicKey, purpose: .alertKinds))
+    guard kinds.phoneID == phoneID else { throw PairingError.invalidData }
+    return kinds
+  }
+}

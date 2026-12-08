@@ -211,12 +211,30 @@ final class CompanionServer {
   }
 
   private func reached(_ key: String, _ macs: Set<UUID>) {
-    guard links[key] != nil else { return }
+    guard let link = links[key] else { return }
+    // A Mac newly reachable hears which alerts this phone wants pushed; it pushes none until it does.
+    tellAlertKinds(macs.subtracting(reach[key] ?? []), on: link)
     reach[key] = macs
     reachable(reach.values.reduce(into: []) { $0.formUnion($1) })
     // A Mac the server just said is away answers nothing: its waiting requests go by iCloud now.
     for (id, waiting) in answers where !reachableMacs.contains(waiting.mac) {
       answer(id, with: nil)
+    }
+  }
+
+  /// Settings › Notifications changed: every Mac on a server hears the kinds now wanted.
+  func tellAlertKinds() {
+    for (key, macs) in reach {
+      links[key].map { tellAlertKinds(macs, on: $0) }
+    }
+  }
+
+  private func tellAlertKinds(_ macs: Set<UUID>, on link: ServerLink) {
+    guard let phone = started?.phone, !macs.isEmpty,
+          let signed = try? AlertKinds(phoneID: phone.id, kinds: PhoneAlerts.enabledKinds(), issuedAt: Int64(clock().timeIntervalSince1970 * 1000))
+            .signed(by: phone) else { return }
+    for mac in macs {
+      _ = link.send(.alertKinds(signed), to: mac)
     }
   }
 

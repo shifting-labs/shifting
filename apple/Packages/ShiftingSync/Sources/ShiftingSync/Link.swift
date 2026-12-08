@@ -65,6 +65,8 @@ public enum LinkMessage: Equatable, Sendable {
   case unwatch(SignedPayload)
   /// Mac → phone, pushed through Apple by a Remote server: a signed `MacAlert`.
   case alert(SignedPayload)
+  /// Phone → Mac, through a Remote server: the signed `AlertKinds` it wants pushed.
+  case alertKinds(SignedPayload)
   /// A newer peer's frame, skipped so both sides can add frames without breaking the other.
   case unknown
 
@@ -87,6 +89,7 @@ public enum LinkMessage: Equatable, Sendable {
     case let .watch(signed): Wire(type: "watch", signed: signed)
     case let .unwatch(signed): Wire(type: "unwatch", signed: signed)
     case let .alert(signed): Wire(type: "alert", signed: signed)
+    case let .alertKinds(signed): Wire(type: "alertKinds", signed: signed)
     case .unknown: throw LinkError.invalidFrame
     }
     return try PairingCodec.encode(wire)
@@ -101,7 +104,8 @@ public enum LinkMessage: Equatable, Sendable {
     let known: [String: (SignedPayload) -> LinkMessage] = ["hello": { .hello($0) }, "welcome": { .welcome($0) }, "request": { .request($0) },
                                                            "interest": { .interest($0) }, "receipt": { .receipt($0) },
                                                            "projection": { .projection($0) }, "snapshot": { .snapshot($0) },
-                                                           "watch": { .watch($0) }, "unwatch": { .unwatch($0) }, "alert": { .alert($0) }]
+                                                           "watch": { .watch($0) }, "unwatch": { .unwatch($0) }, "alert": { .alert($0) },
+                                                           "alertKinds": { .alertKinds($0) }]
     guard let make = known[wire.type] else { return .unknown }
     guard let signed = wire.signed else { throw LinkError.invalidFrame }
     return make(signed)

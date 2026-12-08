@@ -116,6 +116,30 @@ public enum PhoneAlerts {
     return String(recordName.dropFirst(prefix))
   }
 
+  /// A new alert a Remote server pushed to one phone, as Apple took it.
+  public struct Pushed: Hashable, Sendable {
+    public let alertID: String
+    public let phone: UUID
+
+    public init(alertID: String, phone: UUID) {
+      self.alertID = alertID
+      self.phone = phone
+    }
+  }
+
+  /// The new alerts that go as iCloud records once the pushes are done, so each phone gets one banner: an alert a phone wants and
+  /// didn't get by push, or any alert for a phone that hasn't said which kinds it wants, which its own subscription then filters.
+  /// With no phone on the server, all of them.
+  public static func forCloud(_ alerts: [Alert], kinds: [UUID: Set<Kind>?], pushed: Set<Pushed>) -> [Alert] {
+    guard !kinds.isEmpty else { return alerts }
+    return alerts.filter { alert in
+      kinds.contains { phone, wanted in
+        guard let wanted else { return true }
+        return wanted.contains(alert.kind) && !pushed.contains(Pushed(alertID: alert.id, phone: phone))
+      }
+    }
+  }
+
   /// Where the notification service leaves the Mac and the alert a pushed notification named, once it opened it.
   public static let pushedKey = "shiftingAlert"
 

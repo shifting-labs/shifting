@@ -701,3 +701,71 @@ private final class Outcomes: @unchecked Sendable {
   }.count == 2)
   link.stop()
 }
+
+/// How many alerts the Mac has pushed on this connection.
+private func alertPushes(_ socket: FakeSocket) -> Int {
+  socket.sent.filter {
+    guard case let .envelope(envelope) = $0 else { return false }
+    return envelope.wake == .alert
+  }.count
+}
+
+/// What the alert envelope the Mac wrote last says, as the phone's notification extension opens it from the server's push.
+private func pushedAlert(_ connected: Connected, sealing: P256.KeyAgreement.PrivateKey) throws -> (id: UUID, alert: MacAlert?) {
+  guard case let .envelope(envelope) = connected.socket.sent.last, envelope.wake == .alert else { throw PairingError.invalidData }
+  let keys = try AlertKeys(accountScope: String(repeating: "a", count: 64), phoneID: connected.phone.id,
+                           macs: [.init(id: connected.mac.id, publicKey: connected.mac.publicIdentity.publicKey)])
+  let userInfo: [AnyHashable: Any] = ["envelope": ["id": envelope.id.uuidString, "from": envelope.from.uuidString, "sealed": envelope.sealed.base64EncodedString()]]
+  return (envelope.id, PhoneAlerts.open(pushed: userInfo, keys: keys, sealing: [sealing], now: Int64(Date.now.timeIntervalSince1970 * 1000)))
+}
+
+@Test func anAlertIsPushedOnceAndTheMacHearsWhatAppleSaid() async throws {
+  let connected = try await Connected()
+  let expiresAt = Int64(Date.now.timeIntervalSince1970 * 1000) + 60000
+  let note = MacAlert(macID: connected.mac.id, phoneID: connected.phone.id, alertID: "d1", kind: .decision, label: "Approval", macName: "Studio Mac",
+                      content: nil, expiresAt: expiresAt)
+  let message = try LinkMessage.alert(note.signed(by: connected.mac))
+
+  // Sealed to the phone, so its notification extension opens it; Apple's answer is the Mac's.
+  let taken = Task { await connected.link.push(message, to: connected.phone.id, expiresAt: expiresAt) }
+  try await eventually { alertPushes(connected.socket) == 1 }
+  let first = try pushedAlert(connected, sealing: connected.phoneSealing)
+  #expect(first.alert == note)
+  try connected.socket.deliver(.pushed(id: first.id))
+  #expect(await taken.value)
+
+  let refused = Task { await connected.link.push(message, to: connected.phone.id, expiresAt: expiresAt) }
+  try await eventually { (try? pushedAlert(connected, sealing: connected.phoneSealing).id) != first.id }
+  try connected.socket.deliver(.pushFailed(id: pushedAlert(connected, sealing: connected.phoneSealing).id))
+  #expect(await !refused.value)
+  // No answer in time, or a phone with no key: no push.
+  #expect(await !connected.link.push(message, to: connected.phone.id, expiresAt: expiresAt, answerWithin: 0.2))
+  #expect(await !connected.link.push(message, to: UUID(), expiresAt: expiresAt))
+
+  // A push isn't kept: after a restart lost what waited, it doesn't go again.
+  let alerts = alertPushes(connected.socket)
+  try connected.socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
+  try connected.socket.deliver(.caughtUp)
+  try await Task.sleep(for: .milliseconds(200))
+  #expect(alertPushes(connected.socket) == alerts)
+  connected.link.stop()
+}
+
+@Test func aMacKeepsTheAlertKindsEachPhoneSignedNewestFirst() async throws {
+  let connected = try await Connected()
+  func tell(_ kinds: AlertKinds, signer: DeviceIdentity) throws {
+    let id = UUID()
+    let sealed = try Sealing.seal(LinkMessage.alertKinds(kinds.signed(by: signer)).encoded(), to: connected.macSealing.key.publicKey,
+                                  info: Sealing.envelopeInfo(from: connected.phone.id, to: connected.mac.id, id: id))
+    try connected.socket.deliver(.envelope(.init(id: id, from: connected.phone.id, to: connected.mac.id, expiresAt: Int64.max, wake: .none, sealed: sealed)))
+  }
+  #expect(connected.link.wantedKinds(of: connected.phone.id) == nil)
+  try tell(AlertKinds(phoneID: connected.phone.id, kinds: [.decision, .result], issuedAt: 2000), signer: connected.phone)
+  try await eventually { connected.link.wantedKinds(of: connected.phone.id) == [.decision, .result] }
+  // Another key's, or an older word, changes nothing; a newer one does.
+  try tell(AlertKinds(phoneID: connected.phone.id, kinds: [.stopped], issuedAt: 3000), signer: DeviceIdentity())
+  try tell(AlertKinds(phoneID: connected.phone.id, kinds: [.result], issuedAt: 1000), signer: connected.phone)
+  try tell(AlertKinds(phoneID: connected.phone.id, kinds: [.decision], issuedAt: 4000), signer: connected.phone)
+  try await eventually { connected.link.wantedKinds(of: connected.phone.id) == [.decision] }
+  connected.link.stop()
+}

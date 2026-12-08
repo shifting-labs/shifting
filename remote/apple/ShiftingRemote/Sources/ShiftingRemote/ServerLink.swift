@@ -107,6 +107,8 @@ public final class ServerLink: @unchecked Sendable {
   private var run: UUID?
   private var lostRun = false
   private var pushToken: ServerFrame.PushToken?
+  /// On a Mac: the alert kinds each phone last said it wants pushed.
+  private var alertKinds: [UUID: AlertKinds] = [:]
 
   public init(host: String, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil, pin: String? = nil,
               socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
@@ -160,6 +162,16 @@ public final class ServerLink: @unchecked Sendable {
   /// Peers reachable through the server now.
   public var currentReach: Set<UUID> {
     queue.sync { reachable }
+  }
+
+  /// The devices this one may exchange envelopes with, reachable now or not.
+  public var currentPeers: Set<UUID> {
+    queue.sync { Set(peers.keys) }
+  }
+
+  /// On a Mac: the alert kinds a phone last said it wants pushed; nil until it says, as after this Mac restarts.
+  public func wantedKinds(of phone: UUID) -> Set<PhoneAlerts.Kind>? {
+    queue.sync { alertKinds[phone].map { Set($0.kinds) } }
   }
 
   /// Where each trusted peer is, as the server says; empty while this device isn't connected.
@@ -257,6 +269,25 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
+  /// Pushes one alert to a phone through Apple, by the server, which doesn't keep it for later: true once Apple took it; false when
+  /// there's no connection or key for the phone, Apple refused it, or no answer came within `answerWithin`.
+  public func push(_ message: LinkMessage, to phone: UUID, expiresAt: Int64, answerWithin: TimeInterval = 3) async -> Bool {
+    await withCheckedContinuation { continuation in
+      queue.async { [self] in
+        guard isConnected, let key = peerKeys[phone], let payload = try? message.encoded() else { return continuation.resume(returning: false) }
+        let id = UUID()
+        guard let sealed = try? Sealing.seal(payload, to: key, info: Sealing.envelopeInfo(from: identity.id, to: phone, id: id)) else {
+          return continuation.resume(returning: false)
+        }
+        outcomes[id] = { continuation.resume(returning: $0) }
+        write(.envelope(.init(id: id, from: identity.id, to: phone, expiresAt: expiresAt, wake: .alert, sealed: sealed)))
+        queue.asyncAfter(deadline: .now() + answerWithin) { [self] in
+          outcomes.removeValue(forKey: id)?(false)
+        }
+      }
+    }
+  }
+
   /// How long a frame may wait for its peer, and what a newer one replaces: requests, receipts and status wait up to a day, a phone
   /// that was away gets the newest status and the newest answer to each read only, reads and their answers go stale in ten
   /// minutes, and a watch outlives its two minutes nowhere.
@@ -266,6 +297,7 @@ public final class ServerLink: @unchecked Sendable {
     case let .projection(signed): (600_000, (try? ReadProjection.decode(signed.payload)).map { "read:\($0.requestID.uuidString.lowercased())" })
     case .interest: (600_000, nil)
     case .watch, .unwatch: (120_000, nil)
+    case .alertKinds: (86_400_000, "alertKinds")
     default: (86_400_000, nil)
     }
   }
@@ -396,6 +428,10 @@ public final class ServerLink: @unchecked Sendable {
       outcomes.removeValue(forKey: id)?(false)
     case let .delivered(id):
       kept.removeAll { $0.id == id }
+    case let .pushed(id):
+      outcomes.removeValue(forKey: id)?(true)
+    case let .pushFailed(id):
+      outcomes.removeValue(forKey: id)?(false)
     default:
       break
     }
@@ -416,9 +452,15 @@ public final class ServerLink: @unchecked Sendable {
     if let grant, peer.grants.contains(grant), inbox.add(message) {
       onInput()
     }
-    // What a Mac sends its phone: answers, later receipts, and status.
+    // What a Mac sends its phone: answers, later receipts, and status. What a phone tells its Mac: the alerts it wants pushed.
     switch message {
     case .receipt, .projection, .snapshot: onMessage(peer.id, message)
+    case let .alertKinds(signed):
+      if isMac, let kinds = try? AlertKinds.open(signed, phoneID: peer.id, publicKey: peer.publicKey),
+         kinds.issuedAt >= alertKinds[peer.id]?.issuedAt ?? 0
+      {
+        alertKinds[peer.id] = kinds
+      }
     default: break
     }
   }
