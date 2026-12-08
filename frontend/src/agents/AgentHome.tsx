@@ -15,7 +15,6 @@
 import { useAgentAvailability } from './availability';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, EyeOff, Pencil, SquareCheck, Sun } from 'lucide-react';
-import RepoAvatar from '../RepoAvatar';
 import AttentionList from '../home/AttentionList';
 import TodayList, { ACTION_ICONS, openTarget, useWideWindow } from '../home/TodayList';
 import { showsToday, todayKeys } from '../home/today';
@@ -232,9 +231,6 @@ export function AgentHomeView({
   const wide = useWideWindow();
   const attentionScope = useMemo(() => ({ workspaceId, repository }), [workspaceId, repository]);
   if (busy && !attaching) return <StartingAgentTask {...{ draft, images, laneId, providers, models, selection, startup, error, headerAction }} />;
-  const slash = repository.lastIndexOf('/');
-  const owner = repository.slice(0, slash);
-  const repo = repository.slice(slash + 1);
   const onToday = todayKeys(today?.agenda ?? null);
   // Open items only: a chip opens the work, and a done or set-aside one has nothing left to start.
   const startHere = today?.agenda?.items.filter(item => item.status === 'open') ?? [];
@@ -248,8 +244,8 @@ export function AgentHomeView({
     <div className="agt-home">
       <div className="agt-page">
         <div className="agt-page-head">
-          <RepoAvatar owner={owner} repo={repo} size={28} radius={8} />
-          <h1>{repository}</h1>
+          {/* The workspace bar above names the workspace; the page is named like its tab, as Tasks and Memory are. */}
+          <h1>Overview</h1>
           <span className="agt-spacer" />
           {headerAction}
         </div>

@@ -228,7 +228,7 @@ describe('watched repository workspace UI', () => {
     expect(tasks).toContain('agt-headbtn agt-overview-toggle"');
     expect(tasks).toContain('title="upstream/project · tasks start in this repo"');
     const home = renderToStaticMarkup(<WorkspaceShell {...props} tab="home" />);
-    expect(home).toContain('<h1>upstream/project</h1>');
+    expect(home).toContain('<h1>Overview</h1>');
     expect(home).toContain('title="upstream/project · tasks start in this repo"');
     expect(home).toContain('Open tasks · 0');
     expect(home).toContain('aria-label="Describe a task"');

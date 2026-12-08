@@ -130,7 +130,7 @@ describe('agent home and overview', () => {
   };
   const bridge = () => createPreviewBridge('workspace-1');
 
-  it('names the repository, docks the composer under the page, and lays the open tasks out as a grid', () => {
+  it('names the page Overview, docks the composer under the page, and lays the open tasks out as a grid', () => {
     const markup = renderToStaticMarkup(
       <AgentHomeView
         {...homeProps}
@@ -141,7 +141,7 @@ describe('agent home and overview', () => {
       />);
 
     expect(markup).toContain('aria-label="riley/repository"');
-    expect(markup).toContain('<h1>riley/repository</h1>');
+    expect(markup).toContain('<h1>Overview</h1>');
     // The chip over the composer names where new tasks start.
     expect(markup).toContain('title="riley/repository · tasks start in this repo"');
     expect(markup).not.toContain('What should the agent do');
