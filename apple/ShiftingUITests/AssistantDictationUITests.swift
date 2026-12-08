@@ -27,7 +27,7 @@ final class AssistantDictationUITests: AssistantTestCase {
         let app = openField(field, more: XCUIApplication.heldTimers)
         holdToTalk(app, field)
         XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), "\(field.name) \(step)")
-        XCTAssertFalse(app.buttons["sendTyped"].exists, "\(field.name) \(step)")
+        XCTAssertTrue(app.buttons["sendTyped"].waitForNonExistence(timeout: 5), "\(field.name) \(step)")
         app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", step, "sendTyped")).firstMatch.tapWhenStill()
         // Its outcome, if any, before the countdown's time is past.
         if step == field.now {
@@ -88,20 +88,22 @@ final class AssistantDictationUITests: AssistantTestCase {
       switch change {
       case "tabs":
         for tab in ["Today", "Finished", "Decide"] {
-          app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", tab)).firstMatch.tap()
+          app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", tab)).firstMatch.tapWhenStill()
         }
       case "keyboard":
         // The box hides while another field is typed in. Talking in the chat's message keeps the chat's end in view, which on a small
-        // screen leaves the question's field above the page, where XCTest can't scroll to it: the page is dragged down to it first.
+        // screen leaves the question's field above the page, where XCTest can't scroll to it: the page is dragged down to it first,
+        // once it has stopped moving there.
+        taskWords(app).waitUntilStill()
         for _ in 0 ..< 4 where !taskWords(app).isHittable {
           drag(app, from: 0.3, to: 0.6)
+          taskWords(app).settles()
         }
-        taskWords(app).tap()
+        taskWords(app).tapWhenStill()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.hideKeyboard()
       case "chat list":
-        app.buttons["Chats"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["New chat"].waitForExistence(timeout: 5))
+        openChats(app)
       default: break
       }
       // The countdown ends only now, after every change.

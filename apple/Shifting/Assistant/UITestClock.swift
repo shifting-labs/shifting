@@ -15,8 +15,8 @@
   import Foundation
   import notify
 
-  /// `--ui-clock <name>`, for UI tests: the timers a test would otherwise sit through, dictation's countdown and the fixture's slow
-  /// sends, stand still until the test sets the state of the Darwin notification `name`, and from then on end at once; the stand-in
+  /// `--ui-clock <name>`, for UI tests: the timers a test would otherwise sit through, dictation's countdown, Home's hold before a
+  /// card's answer goes and the fixture's slow sends, stand still until the test sets the state of the Darwin notification `name`, and from then on end at once; the stand-in
   /// microphone's late words come then too, and dictation's limits start to count. A test sees what follows them, or that nothing
   /// does, without waiting out their length, and has all the time it needs to act while they run, however slow the machine.
   enum UITestClock {

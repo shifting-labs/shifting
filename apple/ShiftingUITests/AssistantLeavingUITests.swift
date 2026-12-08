@@ -34,10 +34,8 @@ final class AssistantLeavingUITests: AssistantTestCase {
           holdToTalk(app, field)
           XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), "\(name), \(way), \(sign)")
           switch way {
-          case "page":
-            app.buttons["Chats"].firstMatch.tap()
-            app.buttons["Example conversation, Fixture Mac"].firstMatch.tapWhenStill()
-          case "back": app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Back to")).firstMatch.tap()
+          case "page": openChat(app, ready: app.staticTexts["What should I work on next?"], "\(name), \(way), \(sign)")
+          case "back": app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Back to")).firstMatch.tapWhenStill()
           default:
             XCUIDevice.shared.press(.home)
             XCTAssertTrue(waits(5) { app.state != .runningForeground })
@@ -72,7 +70,7 @@ final class AssistantLeavingUITests: AssistantTestCase {
     _ = waits(4) { false }
     XCTAssertFalse(app.staticTexts["Recording discarded"].exists)
     XCTAssertEqual(sent(app), "")
-    app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Send", "sendTyped")).firstMatch.tap()
+    app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Send", "sendTyped")).firstMatch.tapWhenStill()
     XCTAssertTrue(waits(10) { sent(app) == "What needs me" }, sent(app))
   }
 }

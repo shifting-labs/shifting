@@ -27,7 +27,7 @@ final class TaskDesignTests: XCTestCase {
         let app = launch(["--ui-task", state], dark: dark)
         switch state {
         case "chat": XCTAssertTrue(app.staticTexts["Is the storage reader ready to ship?"].waitForExistence(timeout: 10), state)
-        case "steps": XCTAssertTrue(app.staticTexts["Summary"].waitForExistence(timeout: 10) || app.staticTexts["Run"].exists, state)
+        case "steps": XCTAssertTrue(app.staticTexts["Summary"].waitForExistence(timeout: 10) || app.staticTexts["Run"].waitForExistence(timeout: 5), state)
         case "changes": XCTAssertTrue(app.buttons["Next file"].waitForExistence(timeout: 10), state)
         default: XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 10), state)
         }
@@ -50,9 +50,9 @@ final class TaskDesignTests: XCTestCase {
         let app = launch(["--ui-task", state], dark: dark)
         let notice = app.staticTexts.matching(failed).firstMatch
         XCTAssertTrue((shown.map { app.staticTexts[$0] } ?? notice).waitForExistence(timeout: 10), state)
-        XCTAssertEqual(app.staticTexts["Loading"].exists, state.hasSuffix("Loading"), state)
-        XCTAssertEqual(notice.exists, state.hasSuffix("Failed"), state)
-        XCTAssertEqual(app.buttons["Refresh"].exists, state.hasSuffix("Failed"), state)
+        XCTAssertTrue(waits(5) { app.staticTexts["Loading"].exists == state.hasSuffix("Loading") }, state)
+        XCTAssertTrue(waits(5) { notice.exists == state.hasSuffix("Failed") }, state)
+        XCTAssertTrue(waits(5) { app.buttons["Refresh"].exists == state.hasSuffix("Failed") }, state)
         if state.hasSuffix("Failed") {
           XCTAssertGreaterThanOrEqual(app.buttons["Refresh"].frame.height, 44)
         }
@@ -75,11 +75,11 @@ final class TaskDesignTests: XCTestCase {
         XCTAssertTrue(last.waitForExistence(timeout: 10), state)
         let steps = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "(Read|Search|Create|Edit|Run), .*"))
         XCTAssertEqual(steps.allElementsBoundByIndex.map { $0.label.components(separatedBy: ",")[0] }, ["Read", "Read", "Search", "Create", "Edit", "Edit", "Run", "Run"], state)
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label MATCHES %@", "(Read|Search|Create|Edit|Run), .*")).firstMatch.exists, state)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label MATCHES %@", "(Read|Search|Create|Edit|Run), .*")).firstMatch.waitForNonExistence(timeout: 5), state)
         let first = steps.firstMatch
         let (top, bottom) = (first.frame, last.frame)
-        first.tap()
-        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Anything that opens has opened")], timeout: 1)
+        first.tapWhenStill()
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Anything that opens has opened")], timeout: 1 * waitScale)
         XCTAssertEqual(first.frame, top, state)
         XCTAssertEqual(last.frame, bottom, state)
         capture(app, "\(state)-\(dark ? "dark" : "light")")
@@ -93,15 +93,15 @@ final class TaskDesignTests: XCTestCase {
   func testAFinishedTurnIsItsSummary() {
     let done = launch(["--ui-task", "donePR"], dark: false)
     XCTAssertTrue(done.staticTexts["Completed · 4 steps · 2 files changed"].waitForExistence(timeout: 10))
-    XCTAssertTrue(done.staticTexts["2 min 05 s · 4 steps"].exists)
+    XCTAssertTrue(done.staticTexts["2 min 05 s · 4 steps"].waitForExistence(timeout: 5))
     for text in ["Completed · 4 steps · 2 files changed", "2 min 05 s · 4 steps"] {
-      XCTAssertFalse(done.buttons[text].exists, text)
+      XCTAssertTrue(done.buttons[text].waitForNonExistence(timeout: 5), text)
     }
-    XCTAssertFalse(done.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Run, ")).firstMatch.exists)
+    XCTAssertTrue(done.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Run, ")).firstMatch.waitForNonExistence(timeout: 5))
     done.terminate()
     let stopped = launch(["--ui-task", "stopped"], dark: false)
     XCTAssertTrue(stopped.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Stopped by you · ")).firstMatch.waitForExistence(timeout: 10))
-    XCTAssertTrue(stopped.staticTexts["Stopped · 3 steps · 2 files changed"].exists)
+    XCTAssertTrue(stopped.staticTexts["Stopped · 3 steps · 2 files changed"].waitForExistence(timeout: 5))
   }
 
   /// A chat says one thing about the newest message or its reply. A failed message shows its whole reason, with Retry only where
@@ -116,10 +116,10 @@ final class TaskDesignTests: XCTestCase {
       for dark in [false, true] {
         let app = launch(["--ui-task", state], dark: dark)
         XCTAssertTrue(app.staticTexts[lines[line]].waitForExistence(timeout: 10), state)
-        XCTAssertEqual(lines.filter { app.staticTexts[$0].exists }, [lines[line]], state)
-        XCTAssertEqual(app.staticTexts.matching(identifier: "Does it also fix #61 for partitioned tables?").count, 1, state)
-        XCTAssertEqual(app.buttons["Retry"].exists, retry, state)
-        XCTAssertEqual(app.buttons["Dismiss"].exists, line >= 4, state)
+        XCTAssertTrue(waits(5) { lines.filter { app.staticTexts[$0].exists } == [lines[line]] }, "\(state): \(lines.filter { app.staticTexts[$0].exists })")
+        XCTAssertTrue(waits(5) { app.staticTexts.matching(identifier: "Does it also fix #61 for partitioned tables?").count == 1 }, state)
+        XCTAssertTrue(waits(5) { app.buttons["Retry"].exists == retry }, state)
+        XCTAssertTrue(waits(5) { app.buttons["Dismiss"].exists == (line >= 4) }, state)
         for button in [app.buttons["Retry"], app.buttons["Dismiss"]] where button.exists {
           XCTAssertGreaterThanOrEqual(min(button.frame.width, button.frame.height), 44, state)
         }
@@ -135,7 +135,7 @@ final class TaskDesignTests: XCTestCase {
     // An answered chat says nothing.
     let app = launch(["--ui-task", "chat"], dark: false)
     XCTAssertTrue(app.staticTexts["Is the storage reader ready to ship?"].waitForExistence(timeout: 10))
-    XCTAssertFalse(lines.contains { app.staticTexts[$0].exists })
+    XCTAssertTrue(waits(5) { !lines.contains { app.staticTexts[$0].exists } })
   }
 
   /// A task message that failed has Retry only when it never ran; one that may have run says so in full, clear of the page's edges.
@@ -147,8 +147,8 @@ final class TaskDesignTests: XCTestCase {
       for dark in [false, true] {
         let app = launch(["--ui-task", state], dark: dark)
         XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 10), state)
-        XCTAssertEqual(app.buttons["Retry"].exists, retry, state)
-        XCTAssertTrue(app.buttons["Dismiss"].exists, state)
+        XCTAssertTrue(waits(5) { app.buttons["Retry"].exists == retry }, state)
+        XCTAssertTrue(app.buttons["Dismiss"].waitForExistence(timeout: 5), state)
         for button in [app.buttons["Retry"], app.buttons["Dismiss"]] where button.exists {
           XCTAssertGreaterThanOrEqual(min(button.frame.width, button.frame.height), 44, state)
           XCTAssertTrue(button.frame.minX >= 0 && button.frame.maxX <= app.frame.width, "\(state): \(button.frame)")
@@ -164,11 +164,11 @@ final class TaskDesignTests: XCTestCase {
   func testAQueuedMessageWaitsAfterTheTurnAndChangesPageThroughFiles() {
     let app = launch(["--ui-task", "runPlan"], dark: false)
     XCTAssertTrue(app.staticTexts["Queued · after this turn"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["Send now"].exists)
+    XCTAssertTrue(app.buttons["Send now"].waitForExistence(timeout: 5))
     app.terminate()
     let changes = launch(["--ui-task", "changes"], dark: false)
     XCTAssertTrue(changes.staticTexts["ManifestReader.java"].waitForExistence(timeout: 10))
-    changes.buttons["Next file"].tap()
+    changes.buttons["Next file"].tapWhenStill()
     XCTAssertTrue(changes.staticTexts["CatalogCache.java"].waitForExistence(timeout: 5))
   }
 
@@ -190,7 +190,7 @@ final class TaskDesignTests: XCTestCase {
       app.swipeDown()
     }
     let first = app.staticTexts["Parallelize manifest reads in plugin/storage. Keep the reader API unchanged."]
-    XCTAssertFalse(first.exists)
+    XCTAssertTrue(first.waitForNonExistence(timeout: 5))
     earlier.tapWhenStill()
     XCTAssertTrue(first.waitForExistence(timeout: 5))
   }
@@ -203,6 +203,7 @@ final class TaskDesignTests: XCTestCase {
     XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 10))
     for _ in 0 ..< 10 where !command.isHittable {
       app.swipeDown()
+      command.settles()
     }
     XCTAssertLessThanOrEqual(command.frame.height, 44)
     XCTAssertGreaterThanOrEqual(command.frame.minX, 0)
@@ -216,7 +217,7 @@ final class TaskDesignTests: XCTestCase {
     let app = launch(["--ui-task", "runPlan"], dark: false)
     let dock = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Step 4 of 5")).firstMatch
     XCTAssertTrue(dock.waitForExistence(timeout: 10))
-    dock.tap()
+    dock.tapWhenStill()
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "value CONTAINS %@", "Report the timings, Pending")).firstMatch.waitForExistence(timeout: 5))
   }
 
@@ -227,7 +228,7 @@ final class TaskDesignTests: XCTestCase {
       let app = launch(["--ui-task", state], dark: false)
       let shown = app.staticTexts.matching(NSPredicate(format: "label == %@", live))
       XCTAssertTrue(shown.firstMatch.waitForExistence(timeout: 10), state)
-      XCTAssertEqual(shown.count, 1, state)
+      XCTAssertTrue(waits(5) { shown.count == 1 }, "\(state): \(shown.count)")
       app.terminate()
     }
   }
@@ -238,7 +239,7 @@ final class TaskDesignTests: XCTestCase {
     let app = launch(["--ui-task", "answered"], dark: false)
     let shown = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Cap at 16"))
     XCTAssertTrue(shown.firstMatch.waitForExistence(timeout: 10))
-    XCTAssertEqual(shown.count, 1)
+    XCTAssertTrue(waits(5) { shown.count == 1 }, "\(shown.count)")
   }
 
   /// The newest ten of 34 steps say how many came before and when they came; the dock repeats the running step only once its row is
@@ -247,12 +248,13 @@ final class TaskDesignTests: XCTestCase {
   func testStepsAndAnAnswerSayWhatIsHappening() {
     var app = launch(["--ui-task", "runTen"], dark: false)
     XCTAssertTrue(app.staticTexts["24 earlier steps"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Updated ")).firstMatch.exists)
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Updated ")).firstMatch.waitForExistence(timeout: 5))
     let dock = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Run ./mvnw test")).firstMatch
-    XCTAssertFalse(dock.exists)
+    XCTAssertTrue(dock.waitForNonExistence(timeout: 5))
     let row = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Run, ./mvnw test -pl :catalog, 0:")).firstMatch
     for _ in 0 ..< 5 where row.isHittable {
       app.swipeDown()
+      row.settles()
     }
     XCTAssertTrue(dock.waitForExistence(timeout: 5))
     app.terminate()
@@ -262,8 +264,8 @@ final class TaskDesignTests: XCTestCase {
       app = launch(["--ui-task", state], dark: false)
       let status = app.buttons[words]
       XCTAssertTrue(status.waitForExistence(timeout: 10), state)
-      XCTAssertEqual(app.buttons["Cancel"].exists, cancel, state)
-      status.tap()
+      XCTAssertTrue(waits(5) { app.buttons["Cancel"].exists == cancel }, state)
+      status.tapWhenStill()
       XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Sent from this iPhone")).firstMatch.waitForExistence(timeout: 5), state)
       app.terminate()
     }
@@ -285,7 +287,7 @@ final class TaskDesignTests: XCTestCase {
   @MainActor
   private func capture(_ app: XCUIApplication, _ name: String) {
     guard let folder = ProcessInfo.processInfo.environment["SHIFTING_TASK_CAPTURE"] else { return }
-    _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Reads and the scroll settle")], timeout: 1.5)
+    _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Reads and the scroll settle")], timeout: 1.5 * waitScale)
     let frame = { (element: XCUIElement) -> [String: Any] in
       ["text": element.label, "x": element.frame.minX, "y": element.frame.minY, "w": element.frame.width, "h": element.frame.height]
     }

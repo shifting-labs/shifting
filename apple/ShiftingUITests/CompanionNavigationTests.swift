@@ -22,7 +22,7 @@ final class CompanionNavigationTests: XCTestCase {
     for (tab, title) in [("assistant", "Assistant"), ("work", "Work"), ("settings", "Settings")] {
       app.showArea(tab)
       // The areas fold into one button at the bottom, which names the one showing.
-      XCTAssertTrue(app.areas.waitForExistence(timeout: 5) && (app.areas.value as? String)?.hasPrefix(title) == true, title)
+      XCTAssertTrue(app.areas.waitForValue(startingWith: title, timeout: 5), title)
       capture("\(title) · Dark default")
     }
   }
@@ -35,7 +35,7 @@ final class CompanionNavigationTests: XCTestCase {
     capture("Unpaired")
     app.showArea("settings")
     reveal(app.buttons["Explore with sample data"], in: app)
-    app.buttons["Explore with sample data"].tap()
+    app.buttons["Explore with sample data"].tapWhenStill()
     // Sample data starts a fresh shell on the Assistant home.
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Decide")).firstMatch.waitForExistence(timeout: 5))
     app.showArea("work")
@@ -44,14 +44,16 @@ final class CompanionNavigationTests: XCTestCase {
 
     app.showArea("settings")
     // Settings' row, not Home's Mac button in the area kept behind it.
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Studio Mac")).allElementsBoundByIndex.first { $0.isHittable }?.tap()
+    let mac = { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Studio Mac")).allElementsBoundByIndex.first { $0.isHittable } }
+    _ = waits(5) { mac() != nil }
+    mac()?.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Payments"].waitForExistence(timeout: 5))
     capture("Mac")
-    app.buttons["Back"].firstMatch.tap()
+    app.buttons["Back"].firstMatch.tapWhenStill()
     reveal(app.buttons["Exit sample data"], in: app)
-    app.buttons["Exit sample data"].tap()
+    app.buttons["Exit sample data"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["No Macs yet"].waitForExistence(timeout: 5))
-    XCTAssertFalse(app.staticTexts["Studio Mac"].exists)
+    XCTAssertTrue(app.staticTexts["Studio Mac"].waitForNonExistence(timeout: 5))
   }
 
   @MainActor
@@ -62,24 +64,24 @@ final class CompanionNavigationTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Settings"].firstMatch.waitForExistence(timeout: 5))
 
     reveal(app.buttons["settingsCloud"], in: app)
-    app.buttons["settingsCloud"].tap()
+    app.buttons["settingsCloud"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["Not available"].waitForExistence(timeout: 5))
     let checkButton = app.buttons["checkCloudConnection"]
-    XCTAssertTrue(checkButton.exists)
-    XCTAssertFalse(checkButton.isEnabled)
-    XCTAssertFalse(app.staticTexts["Connected"].exists)
+    XCTAssertTrue(checkButton.waitForExistence(timeout: 5))
+    XCTAssertTrue(waits(5) { !checkButton.isEnabled })
+    XCTAssertTrue(app.staticTexts["Connected"].waitForNonExistence(timeout: 5))
     capture("iCloud connection unavailable in unsigned build")
 
-    app.buttons["Back"].firstMatch.tap()
+    app.buttons["Back"].firstMatch.tapWhenStill()
     reveal(app.buttons["Explore with sample data"], in: app)
-    app.buttons["Explore with sample data"].tap()
+    app.buttons["Explore with sample data"].tapWhenStill()
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Decide")).firstMatch.waitForExistence(timeout: 5))
     app.showArea("settings")
     reveal(app.buttons["settingsCloud"], in: app)
-    app.buttons["settingsCloud"].tap()
+    app.buttons["settingsCloud"].tapWhenStill()
     reveal(app.staticTexts["Exit sample data to check your iCloud connection. Sample data is never uploaded."], in: app)
-    XCTAssertTrue(app.staticTexts["Sample data"].exists)
-    XCTAssertFalse(checkButton.exists)
+    XCTAssertTrue(app.staticTexts["Sample data"].waitForExistence(timeout: 5))
+    XCTAssertTrue(checkButton.waitForNonExistence(timeout: 5))
     capture("Sample preview isolates iCloud connection")
   }
 
@@ -89,10 +91,10 @@ final class CompanionNavigationTests: XCTestCase {
     app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
     app.launch()
     app.showArea("settings")
-    app.buttons["pairMac"].tap()
+    app.buttons["pairMac"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["Pair a Mac"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.staticTexts["iCloud pairing is not available in this build."].exists)
-    XCTAssertFalse(app.descendants(matching: .any)["pairingCode"].exists)
+    XCTAssertTrue(app.staticTexts["iCloud pairing is not available in this build."].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["pairingCode"].waitForNonExistence(timeout: 5))
     capture("Pairing unavailable · Dark · Large text")
   }
 
@@ -103,10 +105,14 @@ final class CompanionNavigationTests: XCTestCase {
     func clear() -> Bool {
       element.exists && element.isHittable && (!areas.exists || element.frame.maxY < areas.frame.minY - 14)
     }
+    // Settings is built on its first visit, and a page slides in: swiping before the row is there and still scrolls past where it
+    // will be, or scrolls the page being left.
+    element.waitUntilStill()
     for _ in 0 ..< 8 where !clear() {
       app.swipeUp()
+      element.settles()
     }
-    XCTAssertTrue(clear(), "Expected settings content to become visible after scrolling.")
+    XCTAssertTrue(waits(5) { clear() }, "Expected settings content to become visible after scrolling.")
   }
 
   @MainActor

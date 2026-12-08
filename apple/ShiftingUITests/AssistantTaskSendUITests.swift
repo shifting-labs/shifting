@@ -38,7 +38,7 @@ final class AssistantTaskSendUITests: AssistantTestCase {
         let app = openTaskField(scenario, label, delay: 12, more: ["--assistant-ui-sends", sends] + XCUIApplication.heldTimers)
         type("Typed words", app, label)
         sendFromField(app, label)
-        app.buttons["Cancel"].firstMatch.tap()
+        app.buttons["Cancel"].firstMatch.tapWhenStill()
         XCTAssertTrue(app.buttons["holdToTalk"].firstMatch.waitForNonExistence(timeout: 2), "\(label) \(sends)")
         let early = sent(app)
         // The send goes or fails as it would have.

@@ -211,7 +211,12 @@ struct HomeActions {
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
     guard !memory.frozen else { return true }
     Task { @MainActor in
-      try? await Task.sleep(for: .seconds(HomeHold.holdFor))
+      // In a UI test with `--ui-clock`, until the test ends its timers: a slow look can outlast the hold's few seconds.
+      #if DEBUG
+        try? await UITestClock.sleep(for: .seconds(HomeHold.holdFor))
+      #else
+        try? await Task.sleep(for: .seconds(HomeHold.holdFor))
+      #endif
       release(hold.key, startedAt: hold.startedAt)
     }
     return true

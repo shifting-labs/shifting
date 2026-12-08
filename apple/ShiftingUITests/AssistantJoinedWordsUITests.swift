@@ -35,7 +35,7 @@ final class AssistantJoinedWordsUITests: AssistantTestCase {
       showFieldButtons(app, field)
       let button = app.buttons[field.send].firstMatch
       if button.waitForExistence(timeout: 3) {
-        button.tap()
+        button.tapWhenStill()
       }
       _ = waits(10) { !sent(app).isEmpty }
       app.afterTimers()
@@ -70,7 +70,7 @@ final class AssistantJoinedWordsUITests: AssistantTestCase {
       }
       let button = app.buttons[field.send].firstMatch
       XCTAssertTrue(button.waitForExistence(timeout: 3), "\(name) \(command)")
-      button.tap()
+      button.tapWhenStill()
       _ = waits(10) { !sent(app).isEmpty }
       app.afterTimers()
       results["\(name), \(command)"] = kept == all && waiting.isEmpty && sent(app) == all ? "as it reads, once" : "[\(kept)] waiting [\(waiting)] sent [\(sent(app))]"

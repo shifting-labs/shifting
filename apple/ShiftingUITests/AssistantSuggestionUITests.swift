@@ -27,7 +27,7 @@ final class AssistantSuggestionUITests: AssistantTestCase {
     let middle = suggestion.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     middle.tap()
     middle.tap()
-    XCTAssertTrue(suggestion.exists)
+    XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
     XCTAssertEqual(sent(app), "", "both taps before the first was sent")
     app.endTimers()
     XCTAssertTrue(waits(10) { !sent(app).isEmpty })
@@ -35,7 +35,7 @@ final class AssistantSuggestionUITests: AssistantTestCase {
     XCTAssertEqual(sent(app), "Add tests")
     app.buttons["Continue this work"].firstMatch.tapWhenStill()
     XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
-    suggestion.tap()
+    suggestion.tapWhenStill()
     XCTAssertTrue(waits(20) { sent(app) == "Add tests | Add tests" }, sent(app))
     app.terminate()
 
@@ -44,15 +44,15 @@ final class AssistantSuggestionUITests: AssistantTestCase {
     let again = app.buttons["Add tests"].firstMatch
     XCTAssertTrue(again.waitForExistence(timeout: 5))
     // It's in the field once it failed, and the field is empty while it's on its way.
-    again.tap()
+    again.tapWhenStill()
     XCTAssertTrue(waits(20) { taskWords(app).value as? String == "Add tests" }, "the first failed")
-    XCTAssertFalse(again.isEnabled)
+    XCTAssertTrue(waits(5) { !again.isEnabled })
     tapMiddle(again)
     _ = waits(5) { false }
     XCTAssertEqual(taskWords(app).value as? String, "Add tests", "a tap while it's off changes nothing")
     emptyField(app)
     XCTAssertTrue(waits(5) { again.isEnabled }, "emptied")
-    again.tap()
+    again.tapWhenStill()
     XCTAssertTrue(waits(5) { taskWords(app).value as? String != "Add tests" && !again.isEnabled }, "a second try starts")
     XCTAssertTrue(waits(20) { taskWords(app).value as? String == "Add tests" }, "and fails too")
     XCTAssertEqual(sent(app), "")
@@ -67,7 +67,7 @@ final class AssistantSuggestionUITests: AssistantTestCase {
     let suggestions = ["Add tests", "Update the docs"].map { app.buttons[$0].firstMatch }
     XCTAssertTrue(suggestions[0].waitForExistence(timeout: 5))
     XCTAssertEqual(suggestions.map(\.isEnabled), [true, true], "empty")
-    taskWords(app).tap()
+    taskWords(app).tapWhenStill()
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     _ = waits(1.5) { false }
     let frames = suggestions.map(\.frame)
@@ -176,7 +176,7 @@ final class AssistantSuggestionUITests: AssistantTestCase {
         app.hideKeyboard()
       }
       showTaskButtons(app, name)
-      app.buttons["sendTyped"].firstMatch.tap()
+      app.buttons["sendTyped"].firstMatch.tapWhenStill()
       _ = waits(10) { !sent(app).isEmpty }
       _ = waits(4) { false }
       results[name] = "\(state) · \(kept), sent [\(early)] · then sent [\(sent(app))]"

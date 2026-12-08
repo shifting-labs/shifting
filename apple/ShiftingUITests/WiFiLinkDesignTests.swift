@@ -41,6 +41,8 @@ final class WiFiLinkDesignTests: XCTestCase {
         app.launch()
         let shown = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         if name == "task-queued" {
+          // Its page first: swipes before it is drawn are spent on nothing, and the line further down is never reached.
+          _ = app.buttons["More"].waitForExistence(timeout: 10)
           for _ in 0 ..< 8 where !shown.exists {
             app.swipeUp()
           }
@@ -62,8 +64,8 @@ final class WiFiLinkDesignTests: XCTestCase {
     app.launchArguments = ["--ui-sample", "--ui-screen", "pair", "--ui-link", "explainer"]
     app.launch()
     XCTAssertTrue(app.staticTexts["Paired with Studio Mac"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["linkContinue"].exists)
-    app.buttons["Not now"].tap()
+    XCTAssertTrue(app.buttons["linkContinue"].waitForExistence(timeout: 5))
+    app.buttons["Not now"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["Settings"].firstMatch.waitForExistence(timeout: 5))
   }
 }

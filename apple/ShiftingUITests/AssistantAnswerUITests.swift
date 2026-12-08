@@ -29,7 +29,7 @@ final class AssistantAnswerUITests: AssistantTestCase {
       switch voice {
       case "ready":
         XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10))
-        app.buttons["Don’t send"].tap()
+        app.buttons["Don’t send"].tapWhenStill()
       case "slow":
         XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
       default:
@@ -38,8 +38,8 @@ final class AssistantAnswerUITests: AssistantTestCase {
       XCTAssertTrue(field.waitForExistence(timeout: 5), voice)
       let typing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
       typing.isInverted = true
-      wait(for: [typing], timeout: 1)
-      field.tap()
+      wait(for: [typing], timeout: 1 * waitScale)
+      field.tapWhenStill()
       wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)], timeout: 5 * waitScale)
       app.terminate()
     }
@@ -51,7 +51,7 @@ final class AssistantAnswerUITests: AssistantTestCase {
   func testAnsweringInYourOwnWordsByVoice() {
     continueAfterFailure = false
     let app = launch(["--ui-sample", "--ui-task", "waitQuestion", "--ui-voice", "ready", "-talkDelay", "<integer>0</integer>"])
-    let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+    let context = chatContext(app)
     XCTAssertTrue(context.waitForExistence(timeout: 10))
     context.tapWhenStill()
     let open = app.buttons["Answer in your own words"].firstMatch
@@ -62,10 +62,10 @@ final class AssistantAnswerUITests: AssistantTestCase {
     finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
     let words = app.staticTexts["What needs me"]
     XCTAssertTrue(words.waitForExistence(timeout: 10))
-    XCTAssertTrue(talk.exists)
-    app.buttons["Cancel"].firstMatch.tap()
+    XCTAssertTrue(talk.waitForExistence(timeout: 5))
+    app.buttons["Cancel"].firstMatch.tapWhenStill()
     XCTAssertTrue(open.waitForExistence(timeout: 5))
-    XCTAssertFalse(words.exists)
+    XCTAssertTrue(words.waitForNonExistence(timeout: 5))
   }
 
   /// Words dictated in your own words never follow an option as a second answer, and don't send once Context has closed over them and
@@ -77,7 +77,7 @@ final class AssistantAnswerUITests: AssistantTestCase {
       let name = option ? "option" : "context"
       let app = launch(["--ui-sample", "--ui-task", "waitQuestion", "--ui-link", "asleep", "--ui-voice", "ready", "-talkDelay", "<integer>12</integer>"]
         + XCUIApplication.heldTimers)
-      let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+      let context = chatContext(app)
       XCTAssertTrue(context.waitForExistence(timeout: 10), name)
       context.tapWhenStill()
       app.buttons["Answer in your own words"].firstMatch.tapWhenStill()
@@ -100,7 +100,7 @@ final class AssistantAnswerUITests: AssistantTestCase {
       let sent = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "What needs me")).firstMatch
       app.endTimers()
       XCTAssertFalse(sent.waitForExistence(timeout: 2), name)
-      XCTAssertTrue(answered.exists, name)
+      XCTAssertTrue(answered.waitForExistence(timeout: 5), name)
       app.terminate()
     }
   }
@@ -155,8 +155,7 @@ final class AssistantAnswerUITests: AssistantTestCase {
     {
       let app = launch(["--assistant-ui-fixture", "question", "--ui-voice", "ready", "-talkDelay", "<integer>3</integer>"] + more)
       XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 15), name)
-      app.buttons["Chats"].firstMatch.tap()
-      app.buttons["Example conversation, Fixture Mac"].firstMatch.tapWhenStill()
+      openChat(app, ready: chatContext(app), name)
       openOwnWords(app, name)
       if name == "dictated" {
         holdInTaskField(app, name)
@@ -165,7 +164,7 @@ final class AssistantAnswerUITests: AssistantTestCase {
         sendFromField(app, name)
       }
       // Its card shows that it waits, or goes, until it's saved or can't be.
-      let context = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Context")).firstMatch
+      let context = chatContext(app)
       XCTAssertTrue(waits(10) { !context.exists }, name)
       if name == "saved, then cancelled" {
         XCTAssertTrue(waits(20) { sent(app) == "Own answer" }, name)

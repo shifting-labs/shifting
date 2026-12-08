@@ -33,6 +33,18 @@ func waits(_ seconds: TimeInterval, every interval: TimeInterval = 0.5, until do
   return true
 }
 
+/// The last of `query`'s elements that can be tapped, after up to `seconds` (scaled) for one to be: a sheet or page still being
+/// drawn has none for a moment, and the one drawn behind it can't take a tap.
+@MainActor
+func lastHittable(_ query: XCUIElementQuery, within seconds: TimeInterval = 5) -> XCUIElement? {
+  var found: XCUIElement?
+  _ = waits(seconds) {
+    found = query.allElementsBoundByIndex.last { $0.isHittable }
+    return found != nil
+  }
+  return found
+}
+
 /// XCTest's own waits first look a second in, so each costs a second even for an element that is already there. These shadow them
 /// in this module: they look at once, then every 0.2 seconds, up to the same timeout. They are nonisolated as XCTest's are, so
 /// nonisolated helpers can call them; UI tests run on the main thread.
@@ -43,6 +55,38 @@ extension XCUIElement {
 
   nonisolated func waitForNonExistence(timeout: TimeInterval) -> Bool {
     MainActor.assumeIsolated { look("Waiting \(timeout)s for \(description) to not exist", timeout) { !self.exists } }
+  }
+
+  /// Taps once the element is there and has stopped moving. Sheets and menus spring in, a pushed page slides, a list coasts after a
+  /// swipe, and a slow machine draws a page seconds after the tap that opens it; XCTest's idle wait covers none of these, so a plain
+  /// tap can miss the element or land where it was mid-move.
+  func tapWhenStill(file: StaticString = #filePath, line: UInt = #line) {
+    guard waitForExistence(timeout: 10) else {
+      return XCTFail("\(description) never showed to be tapped", file: file, line: line)
+    }
+    waitUntilStill()
+    tap()
+  }
+
+  /// Waits for it to be drawn, then until it `settles()`.
+  func waitUntilStill() {
+    _ = waitForExistence(timeout: 5)
+    settles()
+  }
+
+  /// Returns once its frame is the same in two looks a tenth of a second apart, after two seconds of moving, or at once while it
+  /// isn't drawn. After a swipe a list coasts on: a look before it settles can find a row hittable that then moves on or under the
+  /// header.
+  func settles() {
+    var last = CGRect.null
+    for _ in 0 ..< 20 where exists {
+      let now = frame
+      if now == last {
+        return
+      }
+      last = now
+      usleep(100_000)
+    }
   }
 
   /// Types `words` here once this field has the keyboard's focus, which `typeText` needs. A field that took the focus itself as it

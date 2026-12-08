@@ -24,20 +24,20 @@ final class FailedAnswerUITests: XCTestCase {
     for dark in [true, false] {
       let app = launch("refused", dark: dark)
       XCTAssertTrue(element(app, "“Tomorrow” didn’t go through").waitForExistence(timeout: 20))
-      XCTAssertTrue(element(app, "That pick is no longer on today's list").exists)
-      XCTAssertFalse(app.buttons["Retry"].exists)
-      XCTAssertEqual(app.buttons.matching(identifier: "Dismiss").count, 1)
+      XCTAssertTrue(element(app, "That pick is no longer on today's list").waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["Retry"].waitForNonExistence(timeout: 5))
+      XCTAssertTrue(waits(5) { app.buttons.matching(identifier: "Dismiss").count == 1 })
       let dismiss = app.buttons["Dismiss"]
       checkTarget(dismiss, in: app)
       checkHeadline(app, beside: dismiss)
       // Another pick has the head while this one's failure shows.
-      XCTAssertTrue(element(app, "1 of 3").exists)
+      XCTAssertTrue(element(app, "1 of 3").waitForExistence(timeout: 5))
       shot("refused-\(dark ? "dark" : "light")")
-      dismiss.tap()
+      dismiss.tapWhenStill()
       XCTAssertTrue(element(app, "“Tomorrow” didn’t go through").waitForNonExistence(timeout: 5))
       XCTAssertTrue(element(app, "1 of 4").waitForExistence(timeout: 5))
-      XCTAssertTrue(element(app, pick).exists)
-      XCTAssertTrue(app.buttons["Tomorrow"].exists)
+      XCTAssertTrue(element(app, pick).waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["Tomorrow"].waitForExistence(timeout: 5))
       app.terminate()
     }
   }
@@ -46,10 +46,11 @@ final class FailedAnswerUITests: XCTestCase {
   @MainActor
   func testARetryThatCanWorkHoldsThenGoes() {
     for dark in [true, false] {
-      let app = launch("refusedAgain", dark: dark)
+      // The hold waits for the test to end it, so Undo can be tapped however slow the machine.
+      let app = launch("refusedAgain", dark: dark, more: XCUIApplication.heldTimers)
       let retry = app.buttons["Retry"]
       XCTAssertTrue(retry.waitForExistence(timeout: 20))
-      XCTAssertTrue(element(app, "This card has changed").exists)
+      XCTAssertTrue(element(app, "This card has changed").waitForExistence(timeout: 5))
       checkTarget(retry, in: app)
       checkTarget(app.buttons["Dismiss"], in: app)
       checkHeadline(app, beside: retry)
@@ -58,20 +59,21 @@ final class FailedAnswerUITests: XCTestCase {
         app.terminate()
         continue
       }
-      retry.tap()
+      retry.tapWhenStill()
       let undo = app.buttons["Undo Tomorrow"]
       XCTAssertTrue(undo.waitForExistence(timeout: 3))
-      XCTAssertTrue(element(app, "Setting aside").exists)
-      XCTAssertFalse(retry.exists)
-      undo.tap()
+      XCTAssertTrue(element(app, "Setting aside").waitForExistence(timeout: 5))
+      XCTAssertTrue(retry.waitForNonExistence(timeout: 5))
+      undo.tapWhenStill()
       XCTAssertTrue(retry.waitForExistence(timeout: 5))
-      retry.tap()
+      retry.tapWhenStill()
       XCTAssertTrue(undo.waitForExistence(timeout: 3))
       // Sent once the hold ends, its line says what it did, and the failure is gone.
+      app.endTimers()
       XCTAssertTrue(undo.waitForNonExistence(timeout: 12))
       XCTAssertTrue(element(app, "just now").waitForExistence(timeout: 5))
-      XCTAssertFalse(element(app, "“Tomorrow” didn’t go through").exists)
-      XCTAssertFalse(retry.exists)
+      XCTAssertTrue(element(app, "“Tomorrow” didn’t go through").waitForNonExistence(timeout: 5))
+      XCTAssertTrue(retry.waitForNonExistence(timeout: 5))
       app.terminate()
     }
   }
@@ -82,11 +84,11 @@ final class FailedAnswerUITests: XCTestCase {
     for dark in [true, false] {
       let app = launch("unanswered", dark: dark)
       XCTAssertTrue(element(app, "“Tomorrow” not sent").waitForExistence(timeout: 20))
-      XCTAssertTrue(element(app, "didn’t answer").exists)
-      XCTAssertTrue(app.buttons["Retry"].exists)
+      XCTAssertTrue(element(app, "didn’t answer").waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 5))
       checkTarget(app.buttons["Dismiss"], in: app)
       shot("unanswered-\(dark ? "dark" : "light")")
-      app.buttons["Dismiss"].tap()
+      app.buttons["Dismiss"].tapWhenStill()
       XCTAssertTrue(element(app, "“Tomorrow” not sent").waitForNonExistence(timeout: 5))
       XCTAssertTrue(element(app, pick).waitForExistence(timeout: 5))
       app.terminate()
@@ -122,6 +124,7 @@ final class FailedAnswerUITests: XCTestCase {
   /// At least 44 points each way, and wholly on the screen. A button on a half point reads one 3x pixel short.
   @MainActor
   private func checkTarget(_ button: XCUIElement, in app: XCUIApplication) {
+    button.waitUntilStill()
     XCTAssertGreaterThanOrEqual(button.frame.width, 43.6, button.label)
     XCTAssertGreaterThanOrEqual(button.frame.height, 43.6, button.label)
     XCTAssertGreaterThanOrEqual(button.frame.minX, 0, button.label)

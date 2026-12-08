@@ -24,36 +24,38 @@ final class SettingsPresentationUITests: XCTestCase {
       capture("Settings", largeText: largeText)
 
       // Settings' row, not Home's Mac button in the area kept behind it.
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Studio Mac")).allElementsBoundByIndex.first { $0.isHittable }?.tap()
+      let mac = { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Studio Mac")).allElementsBoundByIndex.first { $0.isHittable } }
+      _ = waits(5) { mac() != nil }
+      mac()?.tapWhenStill()
       XCTAssertTrue(app.staticTexts["Mac Studio"].waitForExistence(timeout: 5))
       reveal(app.staticTexts["Payments"], in: app)
       capture("Mac", largeText: largeText)
       reveal(app.buttons["Forget on this iPhone"], in: app)
-      app.buttons["Forget on this iPhone"].tap()
+      app.buttons["Forget on this iPhone"].tapWhenStill()
       XCTAssertTrue(app.buttons["Forget"].waitForExistence(timeout: 3))
-      app.buttons["Cancel"].firstMatch.tap()
-      app.buttons["Back"].firstMatch.tap()
+      app.buttons["Cancel"].firstMatch.tapWhenStill()
+      app.buttons["Back"].firstMatch.tapWhenStill()
 
       reveal(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Notifications")).firstMatch, in: app)
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Notifications")).firstMatch.tap()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Notifications")).firstMatch.tapWhenStill()
       XCTAssertTrue(app.switches["Decisions"].waitForExistence(timeout: 5))
-      XCTAssertTrue(app.switches["Stopped tasks"].exists)
+      XCTAssertTrue(app.switches["Stopped tasks"].waitForExistence(timeout: 5))
       capture("Notifications", largeText: largeText)
-      app.buttons["Back"].firstMatch.tap()
+      app.buttons["Back"].firstMatch.tapWhenStill()
 
       let recent = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recent history")).firstMatch
       reveal(recent, in: app)
-      recent.tap()
+      recent.tapWhenStill()
       let ninety = app.buttons["90 days"]
       XCTAssertTrue(ninety.waitForExistence(timeout: 5))
-      ninety.tap()
-      XCTAssertTrue(ninety.isSelected)
-      app.buttons["30 days"].tap()
+      ninety.tapWhenStill()
+      XCTAssertTrue(waits(5) { ninety.isSelected })
+      app.buttons["30 days"].tapWhenStill()
       capture("Recent history", largeText: largeText)
-      app.buttons["Back"].firstMatch.tap()
+      app.buttons["Back"].firstMatch.tapWhenStill()
 
       reveal(app.buttons["settingsCloud"], in: app)
-      app.buttons["settingsCloud"].tap()
+      app.buttons["settingsCloud"].tapWhenStill()
       XCTAssertTrue(app.staticTexts["Exit sample data to check your iCloud connection. Sample data is never uploaded."].waitForExistence(timeout: 5))
       capture("iCloud", largeText: largeText)
       app.terminate()
@@ -67,19 +69,19 @@ final class SettingsPresentationUITests: XCTestCase {
       let app = launch(largeText: largeText)
       app.showArea("settings")
       reveal(app.buttons["settingsVoice"], in: app)
-      app.buttons["settingsVoice"].tap()
+      app.buttons["settingsVoice"].tapWhenStill()
       XCTAssertTrue(app.staticTexts["Dictation language"].waitForExistence(timeout: 5))
-      XCTAssertTrue(app.switches["Read replies aloud"].exists)
+      XCTAssertTrue(app.switches["Read replies aloud"].waitForExistence(timeout: 5))
       let review = app.buttons["Review before sending"]
       reveal(review, in: app)
-      review.tap()
-      XCTAssertTrue(review.isSelected)
+      review.tapWhenStill()
+      XCTAssertTrue(waits(5) { review.isSelected })
       capture("Voice", largeText: largeText)
       let threeSeconds = app.buttons["Send after 3 seconds"]
-      threeSeconds.tap()
-      XCTAssertTrue(threeSeconds.isSelected && !review.isSelected)
-      app.buttons["Back"].firstMatch.tap()
-      XCTAssertTrue(app.areas.exists)
+      threeSeconds.tapWhenStill()
+      XCTAssertTrue(waits(5) { threeSeconds.isSelected && !review.isSelected })
+      app.buttons["Back"].firstMatch.tapWhenStill()
+      XCTAssertTrue(app.areas.waitForExistence(timeout: 5))
       app.terminate()
     }
   }
@@ -102,12 +104,14 @@ final class SettingsPresentationUITests: XCTestCase {
     func clear() -> Bool {
       element.exists && element.isHittable && (!areas.exists || element.frame.maxY < areas.frame.minY - 14)
     }
-    // A row a page reads in arrives after the page; swiping before it is there only scrolls past where it will be.
-    _ = element.waitForExistence(timeout: 5)
+    // A row a page reads in arrives after the page, and a page slides in: swiping before the row is there and still scrolls past
+    // where it will be, or scrolls the page being left.
+    element.waitUntilStill()
     for _ in 0 ..< 10 where !clear() {
       app.swipeUp()
+      element.settles()
     }
-    XCTAssertTrue(clear())
+    XCTAssertTrue(waits(5) { clear() })
   }
 
   @MainActor

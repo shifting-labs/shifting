@@ -25,18 +25,18 @@ final class IssuesAndTasksUITests: XCTestCase {
       let issue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
       XCTAssertTrue(issue.waitForExistence(timeout: 5))
       capture("Issues · \(suffix)")
-      app.buttons["Closed"].tap()
+      app.buttons["Closed"].tapWhenStill()
       XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Broken anchors")).firstMatch.waitForExistence(timeout: 3))
-      app.buttons["Open"].tap()
-      issue.tap()
+      app.buttons["Open"].tapWhenStill()
+      issue.tapWhenStill()
       XCTAssertTrue(app.staticTexts["Description"].waitForExistence(timeout: 5))
       capture("Issue · \(suffix)")
-      app.buttons["Start task"].tap()
+      app.buttons["Start task"].tapWhenStill()
       XCTAssertTrue(app.buttons["Start on Studio Mac"].waitForExistence(timeout: 5))
       let prompt = app.textInput("Prompt")
-      XCTAssertTrue((prompt.value as? String)?.hasPrefix("Show an estimated delivery date") == true)
+      XCTAssertTrue(prompt.waitForValue(startingWith: "Show an estimated delivery date", timeout: 5), prompt.value as? String ?? "")
       capture("Start task · \(suffix)")
-      app.buttons["Start on Studio Mac"].tap()
+      app.buttons["Start on Studio Mac"].tapWhenStill()
       XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
       app.terminate()
     }
@@ -55,6 +55,7 @@ final class IssuesAndTasksUITests: XCTestCase {
       capture("Tasks · \(suffix)")
       for _ in 0 ..< 6 where !running.isHittable {
         app.swipeUp()
+        running.settles()
       }
       // A swipe leaves the list coasting; a tap before it stops lands beside the row.
       running.tapWhenStill()
@@ -63,38 +64,43 @@ final class IssuesAndTasksUITests: XCTestCase {
         .waitForExistence(timeout: 5))
       let label = "Message, or press and hold to talk"
       let field = app.textInput(label)
-      XCTAssertTrue(app.buttons["Stop"].exists && field.placeholderValue == "Running · type to steer")
+      XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5) && waits(5) { field.placeholderValue == "Running · type to steer" })
       capture("Task · \(suffix)")
-      app.buttons["Back to Work"].firstMatch.tap()
+      app.buttons["Back to Work"].firstMatch.tapWhenStill()
+      // Until the task page has gone, a swipe can reach it rather than the list.
+      _ = app.buttons["Back to Work"].firstMatch.waitForNonExistence(timeout: 5)
 
       // Open: the Macs' older open tasks, five at first and the rest a tap away; search narrows every group.
       let more = app.buttons["Show 20 more · 6 left"]
       for _ in 0 ..< 8 where !more.exists || !more.isHittable {
         app.swipeUp()
+        more.settles()
       }
-      more.tap()
+      more.tapWhenStill()
+      // The rows come in where it was; a swipe before they do scrolls past them.
+      _ = more.waitForNonExistence(timeout: 5)
       let oldest = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Split the webhook worker into its own module")).firstMatch
       for _ in 0 ..< 6 where !oldest.exists {
         app.swipeUp()
       }
-      XCTAssertTrue(oldest.exists)
-      XCTAssertFalse(more.exists)
+      XCTAssertTrue(oldest.waitForExistence(timeout: 5))
+      XCTAssertTrue(more.waitForNonExistence(timeout: 5))
       let search = app.textFields["Search tasks"]
       search.typeWhenFocused("parquet")
       let parquet = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Add Parquet stats to the storage reader")).firstMatch
       XCTAssertTrue(parquet.waitForExistence(timeout: 3))
-      XCTAssertFalse(running.exists)
+      XCTAssertTrue(running.waitForNonExistence(timeout: 5))
       capture("Tasks search · \(suffix)")
-      parquet.tap()
+      parquet.tapWhenStill()
       XCTAssertTrue(app.buttons["Back to Work"].firstMatch.waitForExistence(timeout: 5))
-      app.buttons["Back to Work"].firstMatch.tap()
+      app.buttons["Back to Work"].firstMatch.tapWhenStill()
 
-      app.buttons["New task"].firstMatch.tap()
+      app.buttons["New task"].firstMatch.tapWhenStill()
       XCTAssertTrue(app.staticTexts["New task"].waitForExistence(timeout: 5))
       let prompt = app.textInput("Prompt")
       prompt.typeWhenFocused("Add a dark mode toggle to the account page")
       capture("New task · \(suffix)")
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Start on")).firstMatch.tap()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Start on")).firstMatch.tapWhenStill()
       XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
       app.terminate()
     }
@@ -109,7 +115,7 @@ final class IssuesAndTasksUITests: XCTestCase {
     let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull request sample/mobile#61, 7 of 8 checks pass")).firstMatch
     XCTAssertTrue(chip.waitForExistence(timeout: 10))
     capture("Task with its PR")
-    chip.tap()
+    chip.tapWhenStill()
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Cache the order list")).firstMatch.waitForExistence(timeout: 5))
   }
 
@@ -118,7 +124,7 @@ final class IssuesAndTasksUITests: XCTestCase {
   func testAnIssueRowShowsTheRepositoryAndAuthorFaces() {
     let app = launch(dark: false)
     app.showArea("work")
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tapWhenStill()
     let issue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
     XCTAssertTrue(issue.waitForExistence(timeout: 5))
     XCTAssertEqual(issue.identifier, "issueRow.faces2")
@@ -129,15 +135,15 @@ final class IssuesAndTasksUITests: XCTestCase {
   func testALocalWorkItemShowsItsContextAsItsDescription() {
     let app = launch(dark: false)
     app.showArea("work")
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tapWhenStill()
     let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Remove the legacy admin export")).firstMatch
     XCTAssertTrue(item.waitForExistence(timeout: 5))
-    item.tap()
+    item.tapWhenStill()
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "unused since 2.6")).firstMatch.waitForExistence(timeout: 5))
-    XCTAssertFalse(app.staticTexts["No description."].exists)
+    XCTAssertTrue(app.staticTexts["No description."].waitForNonExistence(timeout: 5))
     // Made on the Mac, it has no author to name or show.
-    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Updated ")).firstMatch.exists)
-    XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Unknown")).firstMatch.exists)
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Updated ")).firstMatch.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Unknown")).firstMatch.waitForNonExistence(timeout: 5))
   }
 
   @MainActor

@@ -26,7 +26,7 @@ extension XCUIApplication {
     let tab = buttons["tab-\(area)"]
     if !tab.exists {
       XCTAssertTrue(areas.waitForExistence(timeout: 10), "The areas button")
-      areas.tap()
+      areas.tapWhenStill()
       XCTAssertTrue(tab.waitForExistence(timeout: 3), "The areas unfold")
     }
     tab.tapWhenStill()

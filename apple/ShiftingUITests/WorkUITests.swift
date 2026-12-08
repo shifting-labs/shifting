@@ -29,20 +29,21 @@ final class WorkUITests: XCTestCase {
       var frames: [String: CGRect] = [:]
       for area in ["assistant", "work", "settings"] {
         app.showArea(area)
+        app.areas.waitUntilStill()
         frames[area] = app.areas.frame
         XCTAssertGreaterThan(app.areas.frame.minY, app.frame.height * 0.75, "\(area): at the bottom")
-        XCTAssertFalse(app.buttons["tab-work"].exists, "\(area): folded after the pick")
+        XCTAssertTrue(app.buttons["tab-work"].waitForNonExistence(timeout: 5), "\(area): folded after the pick")
         capture("Areas folded on \(area) · \(dark ? "Dark · Large text" : "Light")")
       }
       XCTAssertEqual(frames["work"], frames["assistant"], "Work")
       XCTAssertEqual(frames["settings"], frames["assistant"], "Settings")
-      app.areas.tap()
-      XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 3) && app.buttons["tab-work"].exists && app.buttons["tab-settings"].isSelected)
+      app.areas.tapWhenStill()
+      XCTAssertTrue(app.buttons["tab-assistant"].waitForExistence(timeout: 3) && app.buttons["tab-work"].waitForExistence(timeout: 5) && waits(5) { app.buttons["tab-settings"].isSelected })
       capture("Areas unfolded · \(dark ? "Dark · Large text" : "Light")")
       // A tap on the page folds them without changing the area.
-      app.staticTexts["Settings"].firstMatch.tap()
+      app.staticTexts["Settings"].firstMatch.tapWhenStill()
       XCTAssertTrue(app.buttons["tab-work"].waitForNonExistence(timeout: 3))
-      XCTAssertEqual((app.areas.value as? String)?.hasPrefix("Settings"), true)
+      XCTAssertTrue(app.areas.waitForValue(startingWith: "Settings", timeout: 5), app.areas.value as? String ?? "")
       app.terminate()
     }
   }
@@ -57,22 +58,16 @@ final class WorkUITests: XCTestCase {
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.waitForExistence(timeout: 5))
     let filter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Show work from")).firstMatch
     XCTAssertTrue(filter.waitForExistence(timeout: 5))
+    filter.waitUntilStill()
+    app.areas.waitUntilStill()
     let shown = filter.frame
     let dock = app.areas.frame
-    // Whether `done` holds within three seconds, as the header slides.
-    func soon(_ done: () -> Bool) -> Bool {
-      let end = Date.now.addingTimeInterval(3)
-      while !done(), Date.now < end {
-        RunLoop.current.run(until: .now.addingTimeInterval(0.1))
-      }
-      return done()
-    }
     app.swipeUp()
-    XCTAssertTrue(soon { filter.frame.minY < shown.minY - 30 }, "Slides up")
-    XCTAssertEqual(app.areas.frame, dock, "The areas stay")
+    XCTAssertTrue(waits(3, every: 0.1) { filter.frame.minY < shown.minY - 30 }, "Slides up")
+    XCTAssertTrue(waits(5) { app.areas.frame == dock }, "The areas stay")
     capture("Header hidden after scrolling down")
     app.swipeDown()
-    XCTAssertTrue(soon { filter.frame == shown }, "Comes back")
+    XCTAssertTrue(waits(3, every: 0.1) { filter.frame == shown }, "Comes back")
   }
 
   @MainActor
@@ -88,37 +83,38 @@ final class WorkUITests: XCTestCase {
       let suffix = dark ? "Dark · Large text" : "Light"
       app.showArea("work")
       XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.waitForExistence(timeout: 5))
-      XCTAssertTrue(app.buttons["New task"].exists)
+      XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 5))
       capture("Work · \(suffix)")
 
-      app.buttons["Show work from All Macs"].tap()
+      app.buttons["Show work from All Macs"].tapWhenStill()
       XCTAssertTrue(app.staticTexts["Show work from"].waitForExistence(timeout: 3))
       capture("Mac filter · \(suffix)")
-      app.buttons["Travel Mac"].tap()
+      app.buttons["Travel Mac"].tapWhenStill()
       XCTAssertTrue(app.buttons["Show work from Travel Mac"].waitForExistence(timeout: 3))
-      app.buttons["Show work from Travel Mac"].tap()
-      app.buttons["All Macs"].tap()
+      app.buttons["Show work from Travel Mac"].tapWhenStill()
+      app.buttons["All Macs"].tapWhenStill()
 
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.tap()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull requests")).firstMatch.tapWhenStill()
       let cache = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Cache tax rates per region")).firstMatch
       XCTAssertTrue(cache.waitForExistence(timeout: 5))
       capture("Review requested · \(suffix)")
       reach(app.buttons["Circle"], from: app.buttons["Repository"])
-      app.buttons["Circle"].tap()
+      app.buttons["Circle"].tapWhenStill()
       XCTAssertTrue(app.buttons["Everyone"].waitForExistence(timeout: 3))
       capture("Circle menu · \(suffix)")
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mobile")).firstMatch.tap()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mobile")).firstMatch.tapWhenStill()
       XCTAssertTrue(app.staticTexts["No matches"].waitForExistence(timeout: 3))
       // The filter count leads the chips; its menu clears them.
       let filters = app.buttons["1 filter"]
+      filters.waitUntilStill()
       for _ in 0 ..< 3 where filters.frame.minX < app.frame.minX {
         app.buttons["Mobile"].swipeRight()
       }
-      filters.tap()
+      filters.tapWhenStill()
       app.buttons["Clear all filters"].tapWhenStill()
       XCTAssertTrue(cache.waitForExistence(timeout: 5))
       reach(app.buttons["Recent"], from: app.buttons["Review requested"])
-      app.buttons["Recent"].tap()
+      app.buttons["Recent"].tapWhenStill()
       XCTAssertTrue(app.buttons.matching(NSPredicate(format: "value CONTAINS %@", "Viewed")).firstMatch.waitForExistence(timeout: 3))
       capture("Recent · \(suffix)")
       app.terminate()
@@ -129,6 +125,7 @@ final class WorkUITests: XCTestCase {
   @MainActor
   private func reach(_ element: XCUIElement, from chip: XCUIElement) {
     let screen = XCUIApplication().frame
+    element.waitUntilStill()
     for _ in 0 ..< 3 where element.frame.maxX > screen.maxX {
       chip.swipeLeft()
     }
@@ -140,28 +137,6 @@ final class WorkUITests: XCTestCase {
     attachment.name = name
     attachment.lifetime = .keepAlways
     add(attachment)
-  }
-}
-
-extension XCUIElement {
-  /// Taps once the element stops moving: the app's sheets and menus spring in, and XCTest's idle wait doesn't cover a SwiftUI
-  /// spring, so a plain tap can land where the row was mid-slide.
-  func tapWhenStill() {
-    waitUntilStill()
-    tap()
-  }
-
-  func waitUntilStill() {
-    _ = waitForExistence(timeout: 5)
-    var last = CGRect.null
-    for _ in 0 ..< 20 {
-      let now = frame
-      if now == last {
-        break
-      }
-      last = now
-      usleep(100_000)
-    }
   }
 }
 
@@ -197,6 +172,6 @@ extension XCUIApplication {
         .press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.98)))
       _ = keyboard.waitForNonExistence(timeout: timeout)
     }
-    XCTAssertFalse(keyboard.exists, "the keyboard closed")
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard closed")
   }
 }

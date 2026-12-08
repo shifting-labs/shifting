@@ -25,32 +25,35 @@ final class FinishedUITests: XCTestCase {
     let row = button(app, merged)
     let chip = app.buttons[mergedChip]
     XCTAssertTrue(row.waitForExistence(timeout: 20))
-    XCTAssertFalse(chip.exists)
-    row.tap()
-    XCTAssertTrue(chip.waitForExistence(timeout: 5))
-    XCTAssertEqual(row.value as? String, "Expanded")
-    row.tap()
     XCTAssertTrue(chip.waitForNonExistence(timeout: 5))
-    XCTAssertEqual(row.value as? String, "Collapsed")
-    row.tap()
+    row.tapWhenStill()
+    XCTAssertTrue(chip.waitForExistence(timeout: 5))
+    XCTAssertTrue(row.waitForValue("Expanded", timeout: 5), row.value as? String ?? "")
+    row.tapWhenStill()
+    XCTAssertTrue(chip.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(row.waitForValue("Collapsed", timeout: 5), row.value as? String ?? "")
+    row.tapWhenStill()
     XCTAssertTrue(chip.waitForExistence(timeout: 5))
 
     // VoiceOver reads two buttons, neither inside the other.
-    XCTAssertTrue(row.isHittable && chip.isHittable)
-    XCTAssertFalse(row.buttons[mergedChip].exists)
+    XCTAssertTrue(waits(5) { row.isHittable && chip.isHittable })
+    XCTAssertTrue(row.buttons[mergedChip].waitForNonExistence(timeout: 5))
+    chip.waitUntilStill()
     XCTAssertFalse(row.frame.intersects(chip.frame))
 
     let finished = button(app, "Finished")
     for edge in [-20.0, 0, 20] {
-      if !chip.exists {
-        finished.tap()
+      // Home keeps the row open. One look while Home slides back can miss the chip, and a tap on the row would then fold it.
+      if !chip.waitForExistence(timeout: 5) {
+        finished.tapWhenStill()
         XCTAssertTrue(row.waitForExistence(timeout: 5), "\(edge)")
-        row.tap()
+        row.tapWhenStill()
         XCTAssertTrue(chip.waitForExistence(timeout: 5), "\(edge)")
       }
+      chip.waitUntilStill()
       chip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: edge)).tap()
       XCTAssertTrue(app.staticTexts["sample/app #36"].waitForExistence(timeout: 10), "\(edge)")
-      app.buttons["Back"].firstMatch.tap()
+      app.buttons["Back"].firstMatch.tapWhenStill()
       XCTAssertTrue(finished.waitForExistence(timeout: 10), "\(edge)")
     }
   }
@@ -62,14 +65,15 @@ final class FinishedUITests: XCTestCase {
     let all = app.buttons["Show all 5"]
     XCTAssertTrue(all.waitForExistence(timeout: 20))
     scroll(app, to: all)
-    all.tap()
+    all.tapWhenStill()
     for (label, chip) in [("Tomorrow, Add Parquet stats to plugin/storage", "Open task Add Parquet stats to plugin/storage"),
                           ("Fewer picks like this, Bump the parquet reader", "Open pull request owner/repo#29, Bump the parquet reader")]
     {
       let row = button(app, label)
       scroll(app, to: row)
-      row.tap()
+      row.tapWhenStill()
       XCTAssertTrue(app.buttons[chip].waitForExistence(timeout: 5), chip)
+      app.buttons[chip].waitUntilStill()
       XCTAssertLessThanOrEqual(app.buttons[chip].frame.maxX, app.frame.width, chip)
     }
   }
@@ -81,6 +85,7 @@ final class FinishedUITests: XCTestCase {
   /// Until it is above the dock, which floats over the page's end and would take the tap.
   @MainActor
   private func scroll(_ app: XCUIApplication, to element: XCUIElement) {
+    element.waitUntilStill()
     for _ in 0 ..< 20 where !element.isHittable || element.frame.maxY > app.frame.height * 0.75 {
       let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
       start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)), withVelocity: .slow, thenHoldForDuration: 0.3)

@@ -25,14 +25,13 @@ final class AssistantUITests: AssistantTestCase {
       XCTAssertTrue(decideTab(app).waitForExistence(timeout: 5))
       capture("Assistant home · \(suffix)")
 
-      app.buttons["Chats"].firstMatch.tap()
-      XCTAssertTrue(app.buttons["New chat"].waitForExistence(timeout: 5))
+      openChats(app)
       capture("Chats · \(suffix)")
-      app.buttons["Webhook retries, Studio Mac"].tap()
+      app.buttons["Webhook retries, Studio Mac"].tapWhenStill()
       XCTAssertTrue(app.staticTexts["Webhook retries"].waitForExistence(timeout: 5))
       XCTAssertTrue(app.areas.waitForNonExistence(timeout: 5), "A conversation hides the areas")
       capture("Conversation · \(suffix)")
-      app.buttons["Back to Home"].firstMatch.tap()
+      app.buttons["Back to Home"].firstMatch.tapWhenStill()
       XCTAssertTrue(app.areas.waitForExistence(timeout: 5))
       app.terminate()
     }
@@ -46,7 +45,7 @@ final class AssistantUITests: AssistantTestCase {
     XCTAssertTrue(decideTab(app).waitForExistence(timeout: 10))
     let mac = app.staticTexts.matching(identifier: "card-mac").firstMatch
     XCTAssertTrue(mac.waitForExistence(timeout: 5))
-    XCTAssertEqual(mac.label, "Studio Mac")
+    XCTAssertTrue(waits(5) { mac.label == "Studio Mac" }, mac.label)
     app.terminate()
   }
 
@@ -56,10 +55,10 @@ final class AssistantUITests: AssistantTestCase {
     let app = launch(["--ui-sample"])
     let field = homeField(app)
     XCTAssertTrue(field.waitForExistence(timeout: 10))
-    XCTAssertEqual(field.placeholderValue, "Ask Studio Mac")
+    XCTAssertTrue(waits(5) { field.placeholderValue == "Ask Studio Mac" }, field.placeholderValue ?? "")
     // "+" offers New task, the "@" shortcuts and, with two Macs, Choose Mac.
     func choose(_ name: String) {
-      app.buttons["New task, attach, choose Mac"].tap()
+      app.buttons["New task, attach, choose Mac"].tapWhenStill()
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose Mac")).firstMatch.tapWhenStill()
       // The sheet's row says how the Mac is reached; the header's Mac button is only its name.
       app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND (label CONTAINS %@ OR label CONTAINS %@)", name, "Wi-Fi link", "iCloud")).firstMatch.tapWhenStill()
@@ -67,10 +66,10 @@ final class AssistantUITests: AssistantTestCase {
     field.typeWhenFocused("Keep this draft")
     choose("Travel Mac")
     XCTAssertTrue(homeField(app).waitForExistence(timeout: 5))
-    XCTAssertNotEqual(homeField(app).value as? String, "Keep this draft")
-    XCTAssertEqual(homeField(app).placeholderValue, "Ask Travel Mac")
+    XCTAssertTrue(waits(5) { homeField(app).value as? String != "Keep this draft" })
+    XCTAssertTrue(waits(5) { homeField(app).placeholderValue == "Ask Travel Mac" }, homeField(app).placeholderValue ?? "")
     choose("Studio Mac")
-    XCTAssertEqual(homeField(app).value as? String, "Keep this draft")
+    XCTAssertTrue(homeField(app).waitForValue("Keep this draft", timeout: 5), homeField(app).value as? String ?? "")
   }
 
   @MainActor
@@ -79,7 +78,7 @@ final class AssistantUITests: AssistantTestCase {
     app.buttons["New task"].tapWhenStill()
     let talk = app.buttons["Hold to talk"].firstMatch
     XCTAssertTrue(talk.waitForExistence(timeout: 10))
-    talk.tap()
+    talk.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Hold to talk"].waitForExistence(timeout: 3))
   }
 
@@ -92,7 +91,7 @@ final class AssistantUITests: AssistantTestCase {
     XCTAssertTrue(ask.waitForExistence(timeout: 10))
     ask.press(forDuration: talkHold)
     XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "value == %@", "What needs me")).firstMatch.waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["Leave"].exists)
+    XCTAssertTrue(app.buttons["Leave"].waitForExistence(timeout: 5))
   }
 
   /// The keyboard's Send key sends once and empties the field at once, wherever it sends, and pressed again it sends nothing more. Words
@@ -137,8 +136,10 @@ final class AssistantUITests: AssistantTestCase {
         }
         var after = name == "Own words" && sends == "slow" ? "closed" : shows()
         if name == "Home", sends == "slow" {
-          app.buttons["Back to Home"].firstMatch.tap()
+          app.buttons["Back to Home"].firstMatch.tapWhenStill()
           XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 5), key)
+          // The chat's field has Home's name and is still found for a moment after Back.
+          _ = app.buttons["Back to Home"].firstMatch.waitForNonExistence(timeout: 5)
           after += ", Home \(shows())"
         }
         results[key] = "\(first), sent [\(early)] · then \(after), sent [\(sent(app))]"
@@ -158,19 +159,19 @@ final class AssistantUITests: AssistantTestCase {
     let plus = app.buttons["New task, attach, choose Mac"]
     XCTAssertTrue(plus.waitForExistence(timeout: 10))
     let contribute = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "/contribute")).firstMatch
-    XCTAssertFalse(contribute.exists)
+    XCTAssertTrue(contribute.waitForNonExistence(timeout: 5))
     let send = app.buttons.matching(identifier: "sendTyped").firstMatch
-    XCTAssertFalse(send.exists)
-    plus.tap()
+    XCTAssertTrue(send.waitForNonExistence(timeout: 5))
+    plus.tapWhenStill()
     app.buttons["Attach an issue or pull request"].tapWhenStill()
     XCTAssertTrue(contribute.waitForExistence(timeout: 3))
     capture("Shortcuts open")
-    contribute.tap()
+    contribute.tapWhenStill()
     let repository = app.buttons["sample/app"]
     XCTAssertTrue(repository.waitForExistence(timeout: 5))
-    repository.tap()
-    XCTAssertEqual(homeField(app).value as? String, "/contribute @repo-app ")
-    send.tap()
+    repository.tapWhenStill()
+    XCTAssertTrue(homeField(app).waitForValue("/contribute @repo-app ", timeout: 5), homeField(app).value as? String ?? "")
+    send.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
@@ -183,21 +184,21 @@ final class AssistantUITests: AssistantTestCase {
     field.typeWhenFocused("@")
     let tag = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "@repo-")).firstMatch
     XCTAssertTrue(tag.waitForExistence(timeout: 3))
-    tag.tap()
+    tag.tapWhenStill()
     let repository = app.buttons["sample/app"]
     XCTAssertTrue(repository.waitForExistence(timeout: 5))
-    repository.tap()
-    XCTAssertEqual(homeField(app).value as? String, "@repo-app ")
+    repository.tapWhenStill()
+    XCTAssertTrue(homeField(app).waitForValue("@repo-app ", timeout: 5), homeField(app).value as? String ?? "")
     homeField(app).typeText("/")
     let contribute = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "/contribute")).firstMatch
     XCTAssertTrue(contribute.waitForExistence(timeout: 3))
-    contribute.tap()
-    XCTAssertEqual(homeField(app).value as? String, "@repo-app /contribute ")
+    contribute.tapWhenStill()
+    XCTAssertTrue(homeField(app).waitForValue("@repo-app /contribute ", timeout: 5), homeField(app).value as? String ?? "")
     let bug = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "bug")).firstMatch
     XCTAssertTrue(bug.waitForExistence(timeout: 3))
     capture("Contribution focus")
-    bug.tap()
-    XCTAssertEqual(homeField(app).value as? String, "@repo-app /contribute bug ")
+    bug.tapWhenStill()
+    XCTAssertTrue(homeField(app).waitForValue("@repo-app /contribute bug ", timeout: 5), homeField(app).value as? String ?? "")
   }
 
   /// After @backport and a repository, the composer lists its merged pull requests, as the Mac does; one puts its title and
@@ -207,23 +208,25 @@ final class AssistantUITests: AssistantTestCase {
     let app = launch(["--ui-sample"])
     let plus = app.buttons["New task, attach, choose Mac"]
     XCTAssertTrue(plus.waitForExistence(timeout: 10))
-    plus.tap()
+    plus.tapWhenStill()
     app.buttons["Attach an issue or pull request"].tapWhenStill()
     let backport = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "@backport")).firstMatch
     XCTAssertTrue(backport.waitForExistence(timeout: 3))
-    backport.tap()
+    backport.tapWhenStill()
     let repository = app.buttons["sample/app"]
     XCTAssertTrue(repository.waitForExistence(timeout: 5))
-    repository.tap()
+    repository.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Merged pull requests"].waitForExistence(timeout: 5))
     let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", " · ")).firstMatch
     XCTAssertTrue(item.waitForExistence(timeout: 5))
     capture("Backport suggestions")
-    item.tap()
+    item.tapWhenStill()
     let field = homeField(app)
     // The pull request reads as its title and number, as on the Mac.
-    let text = field.value as? String ?? ""
-    XCTAssertTrue(text.hasPrefix("@backport sample/app ") && text.range(of: #" #\d+ $"#, options: .regularExpression) != nil, text)
+    XCTAssertTrue(waits(5) {
+      let text = field.value as? String ?? ""
+      return text.hasPrefix("@backport sample/app ") && text.range(of: #" #\d+ $"#, options: .regularExpression) != nil
+    }, field.value as? String ?? "")
   }
 
   /// Every composer is Home's: one line at rest and while typing, growing with the text up to twelve lines.
@@ -237,20 +240,20 @@ final class AssistantUITests: AssistantTestCase {
       let label = "Message, or press and hold to talk"
       XCTAssertTrue(app.descendants(matching: .any)[label].waitForExistence(timeout: 10), prompt)
       // One composer answers, even with other areas kept alive behind this one.
-      XCTAssertEqual(app.textFields.matching(identifier: label).count + app.textViews.matching(identifier: label).count, 1, prompt)
+      XCTAssertTrue(waits(5) { app.textFields.matching(identifier: label).count + app.textViews.matching(identifier: label).count == 1 }, prompt)
       let field = homeField(app)
-      XCTAssertEqual(field.placeholderValue, prompt)
+      XCTAssertTrue(waits(5) { field.placeholderValue == prompt }, field.placeholderValue ?? "")
       // One line of 17-point text, as the design draws it.
-      XCTAssertLessThan(field.frame.height, 50, prompt)
+      XCTAssertTrue(waits(5) { field.frame.height < 50 }, prompt)
       let empty = field.frame.height
-      field.tap()
+      field.tapWhenStill()
       let typed = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
       XCTAssertTrue(typed.waitForExistence(timeout: 5), prompt)
-      XCTAssertLessThan(typed.frame.height, 50, prompt)
+      XCTAssertTrue(waits(5) { typed.frame.height < 50 }, prompt)
       typed.typeText("Short")
-      XCTAssertLessThan(typed.frame.height, 50, prompt)
+      XCTAssertTrue(waits(5) { typed.frame.height < 50 }, prompt)
       typed.typeText(" " + long)
-      XCTAssertGreaterThan(typed.frame.height, empty + 22, prompt)
+      XCTAssertTrue(waits(5) { typed.frame.height > empty + 22 }, prompt)
       XCTAssertLessThanOrEqual(typed.frame.height, 12 * 22 + 24, prompt)
       capture("Long composer · \(screen ?? "home")")
       app.terminate()
@@ -265,10 +268,8 @@ final class AssistantUITests: AssistantTestCase {
     // Home's read goes to iCloud and is looked for again seconds later, as a real Mac's answer takes that long.
     XCTAssertTrue(app.staticTexts["Run the schema migration on the staging catalog?"].waitForExistence(timeout: 10))
     capture("Connected home")
-    app.buttons["Chats"].firstMatch.tap()
-    app.buttons["Example conversation, Fixture Mac"].tap()
-    XCTAssertTrue(app.staticTexts["What should I work on next?"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts["Prepare a focused search task."].exists)
+    openChat(app, ready: app.staticTexts["What should I work on next?"], "Connected conversation")
+    XCTAssertTrue(app.staticTexts["Prepare a focused search task."].waitForExistence(timeout: 5))
     capture("Connected conversation")
   }
 
@@ -280,21 +281,19 @@ final class AssistantUITests: AssistantTestCase {
       let app = launch(["--assistant-ui-fixture", "loaded"] + arguments)
       XCTAssertTrue(decideTab(app).waitForExistence(timeout: 10))
       XCTAssertTrue(app.staticTexts["Run the schema migration on the staging catalog?"].waitForExistence(timeout: 10))
-      app.buttons["Chats"].firstMatch.tap()
-      app.buttons["Example conversation, Fixture Mac"].tap()
       let card = app.buttons["Pull request #43, Retry the upload"]
-      XCTAssertTrue(card.waitForExistence(timeout: 10))
+      openChat(app, ready: card, reason)
       // The other card names its repository once the list is here.
       let listed = app.buttons["Pull request sample/app#42, Cache manifest lists"]
       if arguments.isEmpty {
         XCTAssertTrue(listed.waitForExistence(timeout: 30))
       }
-      card.tap()
+      card.tapWhenStill()
       XCTAssertTrue(app.staticTexts[reason].waitForExistence(timeout: 5), reason)
-      XCTAssertTrue(card.exists)
+      XCTAssertTrue(card.waitForExistence(timeout: 5))
       capture(reason)
       if arguments.isEmpty {
-        listed.tap()
+        listed.tapWhenStill()
         XCTAssertTrue(app.staticTexts["sample/app #42"].waitForExistence(timeout: 5))
       }
       app.terminate()
@@ -312,10 +311,10 @@ final class AssistantUITests: AssistantTestCase {
     let replying = app.staticTexts["Assistant is replying…"]
     XCTAssertTrue(replying.waitForExistence(timeout: 15))
     // By label: the fixture's badge holds the sent words as its value, which an identifier match also counts.
-    XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Fixture reply check.")).count, 1)
+    XCTAssertTrue(waits(5) { app.staticTexts.matching(NSPredicate(format: "label == %@", "Fixture reply check.")).count == 1 })
     capture("Replying in new conversation")
     XCTAssertTrue(app.staticTexts["This fixture reply belongs to your new conversation."].waitForExistence(timeout: 45))
-    XCTAssertFalse(replying.exists)
+    XCTAssertTrue(replying.waitForNonExistence(timeout: 5))
     capture("Reply in new conversation")
   }
 
@@ -323,11 +322,11 @@ final class AssistantUITests: AssistantTestCase {
   func testConnectedEmptyHomeShowsNoEmptySections() {
     let app = launch(["--assistant-ui-fixture", "empty"])
     XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 10))
-    _ = XCTWaiter.wait(for: [XCTestExpectation(description: "The fixture's empty Mac data arrives")], timeout: 3)
+    _ = XCTWaiter.wait(for: [XCTestExpectation(description: "The fixture's empty Mac data arrives")], timeout: 3 * waitScale)
     // One Mac and nothing from it yet: its name and Connected, no headers and no zeros.
     XCTAssertTrue(app.staticTexts["Connected"].waitForExistence(timeout: 5))
-    XCTAssertFalse(decideTab(app).exists)
-    XCTAssertFalse(app.staticTexts["Tasks"].exists)
+    XCTAssertTrue(decideTab(app).waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Tasks"].waitForNonExistence(timeout: 5))
     capture("Connected empty home")
   }
 
@@ -341,7 +340,7 @@ final class AssistantUITests: AssistantTestCase {
 
     let ask = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ask about")).firstMatch
     XCTAssertTrue(ask.waitForExistence(timeout: 5))
-    ask.tap()
+    ask.tapWhenStill()
     let leave = app.buttons["Leave"].firstMatch
     XCTAssertTrue(leave.waitForExistence(timeout: 3))
     // The page's margin beside the card, not a button.
@@ -357,26 +356,31 @@ final class AssistantUITests: AssistantTestCase {
     }
     let rows = app.scrollViews.firstMatch.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", running")).allElementsBoundByIndex
     let row = try XCTUnwrap(rows.max { $0.frame.minY < $1.frame.minY })
+    row.waitUntilStill()
     XCTAssertLessThan(row.frame.maxY, field.frame.minY)
     XCTAssertGreaterThan(row.frame.maxY, field.frame.minY - 120)
-    row.tap()
-    // The card's last row: the lowest View conversation, below Up front's.
-    let last = { app.buttons.matching(NSPredicate(format: "label == %@", "View conversation")).allElementsBoundByIndex.max { $0.frame.minY < $1.frame.minY } }
-    XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 5))
-    // The opened card's last row starts under the composer, and the page scrolls it up.
-    XCTAssertTrue(waits(10) { last()?.frame.maxY ?? .infinity <= field.frame.minY }, "the card's last row ends above the composer")
+    row.tapWhenStill()
+    // The card's last row: the lowest View conversation, below Up front's. Each frame is a snapshot of its own, read once a look,
+    // so a slow machine still gets several looks in the wait.
+    let last = { app.buttons.matching(NSPredicate(format: "label == %@", "View conversation")).allElementsBoundByIndex.map(\.frame.maxY).max() ?? .infinity }
+    let close = app.buttons["Close"].firstMatch
+    XCTAssertTrue(close.waitForExistence(timeout: 5))
+    // The opened card's last row starts under the composer, and the page scrolls it up a quarter second after the card opens: the
+    // card, whose Close moves with it, is let stop first.
+    close.waitUntilStill()
+    XCTAssertTrue(waits(10) { last() <= field.frame.minY }, "the card's last row ends above the composer: \(last()) > \(field.frame.minY)")
     capture("Task opened whole")
 
     // The header scrolls with the page.
     for _ in 0 ..< 5 {
       drag(app, from: 0.3, to: 0.65)
     }
-    let mac = app.buttons.matching(NSPredicate(format: "label == %@", "Studio Mac")).allElementsBoundByIndex.first { $0.isHittable }
-    XCTAssertNotNil(mac)
-    mac?.tap()
+    let mac = { app.buttons.matching(NSPredicate(format: "label == %@", "Studio Mac")).allElementsBoundByIndex.first { $0.isHittable } }
+    XCTAssertTrue(waits(5) { mac() != nil })
+    mac()?.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Payments"].waitForExistence(timeout: 5))
-    app.buttons["Back"].firstMatch.tap()
+    app.buttons["Back"].firstMatch.tapWhenStill()
     XCTAssertTrue(decideTab(app).waitForExistence(timeout: 5))
-    XCTAssertFalse(app.staticTexts["Payments"].exists)
+    XCTAssertTrue(app.staticTexts["Payments"].waitForNonExistence(timeout: 5))
   }
 }

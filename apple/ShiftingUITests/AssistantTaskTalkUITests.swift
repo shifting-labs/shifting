@@ -31,11 +31,11 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
       holdInTaskField(app, label)
       let words = app.staticTexts["What needs me"]
       XCTAssertTrue(words.waitForExistence(timeout: 10), label)
-      XCTAssertTrue(homeField(app).exists, "\(label): the chat's message isn't the one talking")
-      app.buttons["Cancel"].firstMatch.tap()
+      XCTAssertTrue(homeField(app).waitForExistence(timeout: 5), "\(label): the chat's message isn't the one talking")
+      app.buttons["Cancel"].firstMatch.tapWhenStill()
       open.tapWhenStill()
       XCTAssertTrue(talk.waitForExistence(timeout: 5), label)
-      XCTAssertFalse(words.exists, label)
+      XCTAssertTrue(words.waitForNonExistence(timeout: 5), label)
       app.terminate()
     }
   }
@@ -92,7 +92,7 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
         let send = app.buttons["sendTyped"].firstMatch
         send.doubleTap()
         XCTAssertTrue(waits(3) { !send.exists }, "\(label) \(sends): the typed words left the field")
-        XCTAssertTrue(app.buttons["holdToTalk"].firstMatch.exists, "\(label) \(sends): the field is still open")
+        XCTAssertTrue(app.buttons["holdToTalk"].firstMatch.waitForExistence(timeout: 5), "\(label) \(sends): the field is still open")
         holdInTaskField(app, label)
         XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 10), "\(label) \(sends): heard before the send is over")
         XCTAssertEqual(sent(app), "", "\(label) \(sends): heard before the send is over")
@@ -112,7 +112,7 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
   /// Going back from Guide or Continue while its words count down drops them.
   @MainActor
   func testGoingBackDropsWhatATaskFieldHeard() {
-    XCTAssertEqual(heardThenLeft { app in app.buttons["Back to Home"].firstMatch.tap() }, ["Guide": "", "Continue this work": ""])
+    XCTAssertEqual(heardThenLeft { app in app.buttons["Back to Home"].firstMatch.tapWhenStill() }, ["Guide": "", "Continue this work": ""])
   }
 
   /// Leaving the app while Guide's or Continue's words count down drops them, also once it's open again.
@@ -131,18 +131,19 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
   func testATaskFieldsOwnButtonsWorkWhileItTalks() {
     continueAfterFailure = false
     for (scenario, label) in taskFields {
-      var app = openTaskField(scenario, label, delay: 12)
+      // The countdown waits for the test, so its Send can be tapped while it counts however slow the machine.
+      var app = openTaskField(scenario, label, delay: 12, more: XCUIApplication.heldTimers)
       holdInTaskField(app, label)
       app.buttons["Don’t send"].firstMatch.tapWhenStill()
       XCTAssertTrue(waits(5) { taskWords(app).exists && !app.staticTexts["What needs me"].exists && !app.buttons["sendTyped"].exists }, label)
       XCTAssertEqual(sent(app), "", label)
       holdInTaskField(app, label)
-      XCTAssertTrue(waits(20, every: 0.05) { app.staticTexts["Sending in 1"].exists }, label)
-      let now = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Send", "sendTyped")).firstMatch
-      if now.exists {
-        now.tap()
-      }
-      _ = waits(4) { false }
+      let counting = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Sending in")).firstMatch
+      XCTAssertTrue(counting.waitForExistence(timeout: 20), label)
+      app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Send", "sendTyped")).firstMatch.tapWhenStill()
+      XCTAssertTrue(waits(5) { sent(app) == "What needs me" }, label)
+      // With its countdown over too, it went once.
+      app.afterTimers()
       XCTAssertEqual(sent(app), "What needs me", label)
       app.terminate()
 
@@ -157,9 +158,9 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
       type("Typed words", app, label)
       holdInTaskField(app, label)
       XCTAssertTrue(app.staticTexts["Transcribing"].waitForExistence(timeout: 3), label)
-      XCTAssertFalse(app.buttons["sendTyped"].exists, "\(label): Send while transcribing")
+      XCTAssertTrue(app.buttons["sendTyped"].waitForNonExistence(timeout: 5), "\(label): Send while transcribing")
       XCTAssertTrue(app.buttons["sendTyped"].waitForExistence(timeout: 10), label)
-      XCTAssertEqual(taskWords(app).value as? String, "Typed words", label)
+      XCTAssertTrue(taskWords(app).waitForValue("Typed words", timeout: 5), label)
       XCTAssertEqual(sent(app), "", label)
       app.terminate()
     }

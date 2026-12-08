@@ -29,50 +29,52 @@ final class PullRequestUITests: XCTestCase {
       capture("PR · \(suffix)")
 
       // Files opens a file's diff in place.
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Files")).firstMatch.tap()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Files")).firstMatch.tapWhenStill()
       let rates = app.buttons["src/tax/rates.ts, 12 additions, 7 deletions"]
       XCTAssertTrue(rates.waitForExistence(timeout: 5))
-      rates.tap()
+      rates.tapWhenStill()
       XCTAssertTrue(app.staticTexts["@@ -12,9 +12,14 @@"].waitForExistence(timeout: 5))
       capture("Diff · \(suffix)")
-      rates.tap()
+      rates.tapWhenStill()
 
       // The host review: Request changes needs words; Approve goes without; the findings in your review go with it.
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Review")).firstMatch.tap()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Review")).firstMatch.tapWhenStill()
       let submit = app.buttons["Submit review · 1 comment"]
       XCTAssertTrue(submit.waitForExistence(timeout: 5))
-      XCTAssertTrue(app.staticTexts["1 comment in this review"].exists)
-      app.buttons["Request changes"].tap()
-      XCTAssertFalse(submit.isEnabled)
+      XCTAssertTrue(app.staticTexts["1 comment in this review"].waitForExistence(timeout: 5))
+      app.buttons["Request changes"].tapWhenStill()
+      XCTAssertTrue(waits(5) { !submit.isEnabled })
       capture("Review · \(suffix)")
-      app.buttons["Approve"].tap()
-      XCTAssertTrue(submit.isEnabled)
-      submit.tap()
+      app.buttons["Approve"].tapWhenStill()
+      XCTAssertTrue(waits(5) { submit.isEnabled })
+      submit.tapWhenStill()
       XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
 
       // Review stands beside the field; ··· offers AI review.
-      app.buttons["More actions"].firstMatch.tap()
+      app.buttons["More actions"].firstMatch.tapWhenStill()
       app.buttons["AI review"].tapWhenStill()
       XCTAssertTrue(app.staticTexts["Request a private review?"].waitForExistence(timeout: 5))
-      XCTAssertTrue(app.buttons["Review all 3 commits"].exists)
+      XCTAssertTrue(app.buttons["Review all 3 commits"].waitForExistence(timeout: 5))
       let second = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Read tax rates through the cache")).firstMatch
       let third = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Invalidate a region")).firstMatch
+      third.waitUntilStill()
       for _ in 0 ..< 4 where !third.isHittable {
         app.swipeUp()
+        third.settles()
       }
-      second.tap()
-      third.tap()
+      second.tapWhenStill()
+      third.tapWhenStill()
       XCTAssertTrue(app.buttons["Review 2 commits"].waitForExistence(timeout: 3))
       capture("Review range · \(suffix)")
-      app.buttons["Cancel"].firstMatch.tap()
+      app.buttons["Cancel"].firstMatch.tapWhenStill()
 
-      app.buttons["More actions"].firstMatch.tap()
+      app.buttons["More actions"].firstMatch.tapWhenStill()
       XCTAssertTrue(app.buttons["Copy link"].waitForExistence(timeout: 5))
-      XCTAssertTrue(app.buttons["Share"].exists && app.buttons["Open in browser"].exists)
+      XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 5) && app.buttons["Open in browser"].waitForExistence(timeout: 5))
       capture("More · \(suffix)")
-      app.buttons["Merge"].tap()
+      app.buttons["Merge"].tapWhenStill()
       XCTAssertTrue(app.staticTexts["Merge #142?"].waitForExistence(timeout: 5))
-      XCTAssertTrue(app.staticTexts["main · rebase"].exists && app.buttons["Merge when ready"].exists)
+      XCTAssertTrue(app.staticTexts["main · rebase"].waitForExistence(timeout: 5) && app.buttons["Merge when ready"].waitForExistence(timeout: 5))
       capture("Merge · \(suffix)")
       app.terminate()
     }
@@ -88,21 +90,23 @@ final class PullRequestUITests: XCTestCase {
     showWholeTimeline(app)
     let path = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "src/tax/rates.ts, line 16")).firstMatch
     XCTAssertTrue(path.waitForExistence(timeout: 10))
+    path.waitUntilStill()
     for _ in 0 ..< 8 where !path.isHittable {
       app.swipeUp()
+      path.settles()
     }
-    path.tap()
+    path.tapWhenStill()
     XCTAssertTrue(app.staticTexts["No — admin reads straight from the service."].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.staticTexts["This filtered the active rates twice."].exists)
+    XCTAssertTrue(app.staticTexts["This filtered the active rates twice."].waitForExistence(timeout: 5))
     capture("Review thread in the diff")
     // Line 14's resolved thread folds to one line until tapped.
     let line = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "if (cached) return cached")).firstMatch
     XCTAssertTrue(line.waitForExistence(timeout: 3))
-    line.tap()
+    line.tapWhenStill()
     let folded = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Resolved · 2 comments")).firstMatch
     XCTAssertTrue(folded.waitForExistence(timeout: 3))
-    XCTAssertFalse(app.staticTexts["Done."].exists)
-    folded.tap()
+    XCTAssertTrue(app.staticTexts["Done."].waitForNonExistence(timeout: 5))
+    folded.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Done."].waitForExistence(timeout: 3))
   }
 
@@ -116,17 +120,19 @@ final class PullRequestUITests: XCTestCase {
     showWholeTimeline(app)
     let body = app.staticTexts["A couple of small things before this lands."]
     XCTAssertTrue(body.waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "jules requested changes")).firstMatch.exists)
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "jules requested changes")).firstMatch.waitForExistence(timeout: 5))
     let folded = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Resolved · Conversation on src/tax/rates.ts, line 14")).firstMatch
+    folded.waitUntilStill()
     // Under the comment bar it still counts as hittable, but the bar takes the tap.
     for _ in 0 ..< 6 where !folded.isHittable || folded.frame.maxY > app.windows.firstMatch.frame.maxY - 110 {
       app.swipeUp()
+      folded.settles()
     }
-    XCTAssertFalse(app.staticTexts["Done."].exists)
+    XCTAssertTrue(app.staticTexts["Done."].waitForNonExistence(timeout: 5))
     capture("Review with its comments")
-    folded.tap()
+    folded.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Done."].waitForExistence(timeout: 3))
-    XCTAssertTrue(app.buttons["Fold"].exists && app.buttons["Unresolve"].exists)
+    XCTAssertTrue(app.buttons["Fold"].waitForExistence(timeout: 5) && app.buttons["Unresolve"].waitForExistence(timeout: 5))
   }
 
   /// More than 8 entries keep the first and the latest 6 behind "Load N more items"; a thread with more than 3 comments shows the
@@ -140,17 +146,18 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(more.waitForExistence(timeout: 10))
     for _ in 0 ..< 8 where !more.isHittable {
       app.swipeUp()
+      more.settles()
     }
     let middle = app.staticTexts["Follow the timeout. 2 s is what the cart allows."]
-    XCTAssertFalse(middle.exists)
-    XCTAssertTrue(app.staticTexts["Capped at 3 tries in 4e1c9a2."].exists)
-    more.tap()
+    XCTAssertTrue(middle.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Capped at 3 tries in 4e1c9a2."].waitForExistence(timeout: 5))
+    more.tapWhenStill()
     XCTAssertTrue(middle.waitForExistence(timeout: 3))
     capture("Replies open")
-    app.buttons["Fold replies"].tap()
+    app.buttons["Fold replies"].tapWhenStill()
     XCTAssertTrue(middle.waitForNonExistence(timeout: 1))
     let review = app.staticTexts["A couple of small things before this lands."]
-    XCTAssertFalse(review.exists)
+    XCTAssertTrue(review.waitForNonExistence(timeout: 5))
     showWholeTimeline(app)
     XCTAssertTrue(review.waitForExistence(timeout: 3))
   }
@@ -165,11 +172,12 @@ final class PullRequestUITests: XCTestCase {
     XCTAssertTrue(post.waitForExistence(timeout: 10))
     for _ in 0 ..< 6 where !post.isHittable || post.frame.maxY > app.windows.firstMatch.frame.maxY - 110 {
       app.swipeUp()
+      post.settles()
     }
-    XCTAssertTrue(app.buttons["In your review"].exists && app.staticTexts["Posted"].exists)
-    XCTAssertTrue(app.staticTexts["No. The cart already retries the whole update, so a miss just reads the rates again."].exists)
+    XCTAssertTrue(app.buttons["In your review"].waitForExistence(timeout: 5) && app.staticTexts["Posted"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["No. The cart already retries the whole update, so a miss just reads the rates again."].waitForExistence(timeout: 5))
     capture("Findings")
-    post.tap()
+    post.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
@@ -193,28 +201,30 @@ final class PullRequestUITests: XCTestCase {
     let ask = app.buttons["Ask"].firstMatch
     XCTAssertTrue(ask.waitForExistence(timeout: 5))
     // A hold talks only with the keyboard closed.
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "High, Cached rates never expire")).firstMatch.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "High, Cached rates never expire")).firstMatch.tapWhenStill()
     XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
     for (slide, expected) in [(CGVector(dx: 0, dy: -260), "Typed words"), (CGVector(dx: 3, dy: 0), "Typed words What needs me")] {
       field().waitUntilStill()
       let finger = field().coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
       finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(slide), withVelocity: .slow, thenHoldForDuration: 0.4)
       // Past any countdown.
-      _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: 6)
-      XCTAssertEqual(field().value as? String, expected)
-      XCTAssertFalse(app.staticTexts["Sample data · nothing was sent"].exists, expected)
+      _ = XCTWaiter.wait(for: [XCTestExpectation(description: "A moment passes")], timeout: 6 * waitScale)
+      XCTAssertTrue(field().waitForValue(expected, timeout: 5), field().value as? String ?? "")
+      XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForNonExistence(timeout: 5), expected)
     }
     // A hold leaves the finding's field typed in again, and the page hides its bar while one is.
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "High, Cached rates never expire")).firstMatch.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "High, Cached rates never expire")).firstMatch.tapWhenStill()
     XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
     // XCTest calls a button behind the page's bar hittable, but a tap there reaches the bar.
     let bar = app.buttons["Add a comment, or press and hold to talk"].firstMatch
     XCTAssertTrue(bar.waitForExistence(timeout: 3))
+    bar.waitUntilStill()
     for _ in 0 ..< 4 where ask.frame.maxY > bar.frame.minY - 16 {
       app.swipeUp(velocity: .slow)
     }
+    ask.waitUntilStill()
     XCTAssertLessThan(ask.frame.maxY, bar.frame.minY - 16)
-    ask.tap()
+    ask.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
@@ -231,7 +241,7 @@ final class PullRequestUITests: XCTestCase {
     let controls = [place, app.buttons["Fold finding"], app.buttons["Dismiss finding"], header, app.buttons["Fold"], app.buttons["Resolve conversation"],
                     app.buttons["Reply, or press and hold to talk"], app.buttons["Fold comment"]]
     for control in controls.map(\.firstMatch) {
-      XCTAssertTrue(control.exists, control.description)
+      XCTAssertTrue(control.waitForExistence(timeout: 5), control.description)
       // A frame comes back from pixel positions, so a 44-point side can read a hair under 44 where it starts between pixels.
       XCTAssertGreaterThanOrEqual(control.frame.width, 44 - 0.001, control.label)
       XCTAssertGreaterThanOrEqual(control.frame.height, 44 - 0.001, control.label)
@@ -243,10 +253,12 @@ final class PullRequestUITests: XCTestCase {
   private func showWholeTimeline(_ app: XCUIApplication) {
     let gap = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Load", "more items")).firstMatch
     XCTAssertTrue(gap.waitForExistence(timeout: 10))
+    gap.waitUntilStill()
     for _ in 0 ..< 8 where !gap.isHittable || gap.frame.maxY > app.windows.firstMatch.frame.maxY - 110 {
       app.swipeUp()
+      gap.settles()
     }
-    gap.tap()
+    gap.tapWhenStill()
     XCTAssertTrue(gap.waitForNonExistence(timeout: 1))
   }
 
@@ -259,13 +271,13 @@ final class PullRequestUITests: XCTestCase {
     app.launch()
     let details = app.buttons["Details"]
     XCTAssertTrue(details.waitForExistence(timeout: 10))
-    details.tap()
+    details.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Changes requested"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.staticTexts["Commented"].exists && app.staticTexts["Requested"].exists)
-    XCTAssertTrue(app.staticTexts["Spring release"].exists && app.staticTexts["Cart recalculates tax on every update #131"].exists)
+    XCTAssertTrue(app.staticTexts["Commented"].waitForExistence(timeout: 5) && app.staticTexts["Requested"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Spring release"].waitForExistence(timeout: 5) && app.staticTexts["Cart recalculates tax on every update #131"].waitForExistence(timeout: 5))
     capture("Details")
-    app.buttons["Done"].tap()
-    app.buttons["Add a comment, or press and hold to talk"].tap()
+    app.buttons["Done"].tapWhenStill()
+    app.buttons["Add a comment, or press and hold to talk"].tapWhenStill()
     XCTAssertTrue(app.textInput("Add a comment").waitForExistence(timeout: 5))
   }
 
@@ -277,14 +289,14 @@ final class PullRequestUITests: XCTestCase {
     app.launch()
     let checks = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Checks")).firstMatch
     XCTAssertTrue(checks.waitForExistence(timeout: 10))
-    checks.tap()
+    checks.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Can’t merge yet · Changes were requested"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.staticTexts["1 running · 11 passed"].exists)
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "typecheck")).firstMatch.tap()
+    XCTAssertTrue(app.staticTexts["1 running · 11 passed"].waitForExistence(timeout: 5))
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "typecheck")).firstMatch.tapWhenStill()
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Tests: 42 passed")).firstMatch.waitForExistence(timeout: 5))
-    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Run typecheck")).firstMatch.exists)
+    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Run typecheck")).firstMatch.waitForExistence(timeout: 5))
     capture("Check")
-    app.buttons["Re-run"].tap()
+    app.buttons["Re-run"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
@@ -296,20 +308,21 @@ final class PullRequestUITests: XCTestCase {
     app.launch()
     let files = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Files")).firstMatch
     XCTAssertTrue(files.waitForExistence(timeout: 10))
-    files.tap()
+    files.tapWhenStill()
     let cache = app.buttons["src/tax/cache.ts, 84 additions, 0 deletions"]
     XCTAssertTrue(cache.waitForExistence(timeout: 5))
-    XCTAssertEqual(cache.value as? String, "added")
-    XCTAssertEqual(app.buttons["src/tax/rates.ts, 12 additions, 7 deletions"].value as? String, "modified")
+    XCTAssertTrue(cache.waitForValue("added", timeout: 5), cache.value as? String ?? "")
+    let rates = app.buttons["src/tax/rates.ts, 12 additions, 7 deletions"]
+    XCTAssertTrue(rates.waitForValue("modified", timeout: 5), rates.value as? String ?? "")
     // ··· opens the file's page, which steps to the files beside it.
-    app.buttons["open:src/tax/rates.ts"].tap()
+    app.buttons["open:src/tax/rates.ts"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["src/tax/rates.ts"].waitForExistence(timeout: 5))
-    app.buttons["Next file"].tap()
+    app.buttons["Next file"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["src/admin/regions/save.ts"].waitForExistence(timeout: 5))
-    app.buttons["Previous file"].tap()
-    app.buttons["Previous file"].tap()
+    app.buttons["Previous file"].tapWhenStill()
+    app.buttons["Previous file"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["src/tax/cache.ts"].waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["Previous file"].isEnabled)
+    XCTAssertTrue(waits(5) { !app.buttons["Previous file"].isEnabled })
     capture("Diff steps")
   }
 
@@ -321,14 +334,14 @@ final class PullRequestUITests: XCTestCase {
     app.launch()
     let asked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "number 142:")).firstMatch
     XCTAssertTrue(asked.waitForExistence(timeout: 10))
-    XCTAssertTrue((asked.value as? String ?? "").contains("Review requested, performance"))
+    XCTAssertTrue(waits(5) { (asked.value as? String ?? "").contains("Review requested, performance") }, asked.value as? String ?? "")
     capture("Rows")
     app.terminate()
     app.launchArguments = ["--ui-sample", "--ui-screen", "prs-yours"]
     app.launch()
     let approved = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "number 145:")).firstMatch
     XCTAssertTrue(approved.waitForExistence(timeout: 10))
-    XCTAssertTrue((approved.value as? String ?? "").hasPrefix("Approved") || (approved.value as? String ?? "").contains(", Approved"))
+    XCTAssertTrue(waits(5) { (approved.value as? String ?? "").hasPrefix("Approved") || (approved.value as? String ?? "").contains(", Approved") }, approved.value as? String ?? "")
   }
 
   /// Changes lists the commits; Update branch merges the base in by default or rebases, and sends nothing in sample mode.
@@ -345,19 +358,19 @@ final class PullRequestUITests: XCTestCase {
       let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
       start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 0.3)
     }
-    commits.tap()
+    commits.tapWhenStill()
     XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Read tax rates through the cache")).firstMatch
       .waitForExistence(timeout: 5))
     capture("Commits")
-    app.buttons["Done"].tap()
-    app.buttons["More actions"].firstMatch.tap()
+    app.buttons["Done"].tapWhenStill()
+    app.buttons["More actions"].firstMatch.tapWhenStill()
     app.buttons["Update branch"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["Update branch?"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.staticTexts["Merge main into it"].exists)
+    XCTAssertTrue(app.staticTexts["Merge main into it"].waitForExistence(timeout: 5))
     app.buttons["Rebase"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["Rebase onto main"].waitForExistence(timeout: 3))
     capture("Update branch")
-    app.buttons["Update branch"].tap()
+    app.buttons["Update branch"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
   }
 
@@ -369,16 +382,16 @@ final class PullRequestUITests: XCTestCase {
     app.launch()
     let open = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Open")).firstMatch
     XCTAssertTrue(open.waitForExistence(timeout: 10))
-    XCTAssertFalse(app.buttons["1 filter"].exists)
-    open.tap()
+    XCTAssertTrue(app.buttons["1 filter"].waitForNonExistence(timeout: 5))
+    open.tapWhenStill()
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Closed")).firstMatch.tapWhenStill()
     let count = app.buttons["1 filter"]
     XCTAssertTrue(count.waitForExistence(timeout: 5))
-    count.tap()
+    count.tapWhenStill()
     app.buttons["Clear all filters"].tapWhenStill()
     // Cleared: the state chip reads Open again and the count is gone.
     XCTAssertTrue(app.buttons["Open"].waitForExistence(timeout: 3))
-    XCTAssertFalse(count.exists)
+    XCTAssertTrue(count.waitForNonExistence(timeout: 5))
     app.terminate()
 
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-145"]
@@ -397,27 +410,27 @@ final class PullRequestUITests: XCTestCase {
     let developer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Developer")).firstMatch
     XCTAssertTrue(developer.waitForExistence(timeout: 10))
     let reviewer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Reviewer", "3")).firstMatch
-    XCTAssertTrue(reviewer.exists)
+    XCTAssertTrue(reviewer.waitForExistence(timeout: 5))
     capture("Linked tasks")
-    developer.tap()
+    developer.tapWhenStill()
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Retry failed webhook deliveries with exponential backoff and keep the existing"))
       .firstMatch.waitForExistence(timeout: 5))
     capture("Developer sheet")
-    app.buttons["Reviewer"].firstMatch.tap()
+    app.buttons["Reviewer"].firstMatch.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Review sample/app #147"].waitForExistence(timeout: 5))
-    app.buttons["Open task page"].tap()
+    app.buttons["Open task page"].tapWhenStill()
     let back = app.buttons["Back to #147"]
     XCTAssertTrue(back.waitForExistence(timeout: 5))
     // The task's pull request card returns to the page it came from.
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull request sample/app#147")).firstMatch.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull request sample/app#147")).firstMatch.tapWhenStill()
     XCTAssertTrue(developer.waitForExistence(timeout: 5))
-    XCTAssertFalse(back.exists)
+    XCTAssertTrue(back.waitForNonExistence(timeout: 5))
     app.terminate()
 
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     XCTAssertTrue(app.staticTexts["Description"].waitForExistence(timeout: 10))
-    XCTAssertFalse(developer.exists)
+    XCTAssertTrue(developer.waitForNonExistence(timeout: 5))
   }
 
   /// Closing a pull request's agent sheet, choosing its other role, opening its task's page or leaving the app drops what its message
@@ -436,7 +449,7 @@ final class PullRequestUITests: XCTestCase {
         let name = "\(way), \(sign)"
         let developer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Developer")).firstMatch
         XCTAssertTrue(developer.waitForExistence(timeout: 10), name)
-        developer.tap()
+        developer.tapWhenStill()
         let field = app.otherElements["Developer conversation"].descendants(matching: .any)
           .matching(NSPredicate(format: "label == %@", "Message, or press and hold to talk")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), name)
@@ -444,12 +457,15 @@ final class PullRequestUITests: XCTestCase {
         finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
         XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), name)
         switch way {
-        case "close": app.buttons.matching(identifier: "Close").allElementsBoundByIndex.last { $0.isHittable }?.tap()
-        case "role": app.buttons["Reviewer"].firstMatch.tap()
-        case "page": app.buttons["Open task page"].tap()
+        case "close":
+          let close = lastHittable(app.buttons.matching(identifier: "Close"))
+          XCTAssertNotNil(close, name)
+          close?.tapWhenStill()
+        case "role": app.buttons["Reviewer"].firstMatch.tapWhenStill()
+        case "page": app.buttons["Open task page"].tapWhenStill()
         case "app":
           XCUIDevice.shared.press(.home)
-          XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state != .runningForeground, name)
+          XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5 * waitScale) || app.state != .runningForeground, name)
           app.activate()
         default: break
         }
@@ -488,42 +504,44 @@ final class PullRequestUITests: XCTestCase {
     }
     let developer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Developer")).firstMatch
     XCTAssertTrue(developer.waitForExistence(timeout: 10))
-    developer.tap()
+    developer.tapWhenStill()
     XCTAssertTrue(field(in: sheet("Developer")).waitForExistence(timeout: 5))
     field(in: sheet("Developer")).typeWhenFocused("Keep the header")
-    app.buttons["Reviewer"].firstMatch.tap()
+    app.buttons["Reviewer"].firstMatch.tapWhenStill()
     let reviewers = field(in: sheet("Reviewer"))
     XCTAssertTrue(reviewers.waitForExistence(timeout: 5))
-    XCTAssertNotEqual(reviewers.value as? String, "Keep the header")
+    XCTAssertTrue(waits(5) { reviewers.value as? String != "Keep the header" })
 
-    app.buttons["Developer"].firstMatch.tap()
+    app.buttons["Developer"].firstMatch.tapWhenStill()
     let developers = field(in: sheet("Developer"))
     XCTAssertTrue(developers.waitForExistence(timeout: 5))
-    XCTAssertEqual(developers.value as? String, "Keep the header")
+    XCTAssertTrue(developers.waitForValue("Keep the header", timeout: 5), developers.value as? String ?? "")
     // Holding it talks; the words wait, as Voice is set to review them first.
     developers.press(forDuration: talkHold)
     let heard = app.staticTexts["What needs me"]
     XCTAssertTrue(heard.waitForExistence(timeout: 10))
-    app.buttons["Reviewer"].firstMatch.tap()
+    app.buttons["Reviewer"].firstMatch.tapWhenStill()
     XCTAssertTrue(reviewers.waitForExistence(timeout: 5))
-    XCTAssertFalse(heard.exists)
-    XCTAssertNotEqual(reviewers.value as? String, "Keep the header")
-    app.buttons["Developer"].firstMatch.tap()
+    XCTAssertTrue(heard.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(waits(5) { reviewers.value as? String != "Keep the header" })
+    app.buttons["Developer"].firstMatch.tapWhenStill()
     XCTAssertTrue(heard.waitForExistence(timeout: 5))
-    app.buttons["Edit"].firstMatch.tap()
+    app.buttons["Edit"].firstMatch.tapWhenStill()
     XCTAssertTrue(developers.waitForExistence(timeout: 5))
-    XCTAssertEqual(developers.value as? String, "Keep the header What needs me")
+    XCTAssertTrue(developers.waitForValue("Keep the header What needs me", timeout: 5), developers.value as? String ?? "")
 
-    app.buttons["Open task page"].tap()
+    app.buttons["Open task page"].tapWhenStill()
     XCTAssertTrue(app.buttons["Back to #147"].waitForExistence(timeout: 5))
-    XCTAssertEqual(field(in: app).value as? String, "Keep the header What needs me")
-    app.buttons["Back to #147"].firstMatch.tap()
+    // The sheet's field reads the same and stays found for a moment while the task page opens over it.
+    _ = sheet("Developer").waitForNonExistence(timeout: 5)
+    XCTAssertTrue(field(in: app).waitForValue("Keep the header What needs me", timeout: 5), field(in: app).value as? String ?? "")
+    app.buttons["Back to #147"].firstMatch.tapWhenStill()
     XCTAssertTrue(developer.waitForExistence(timeout: 5))
     if !sheet("Developer").exists {
-      developer.tap()
+      developer.tapWhenStill()
     }
     XCTAssertTrue(developers.waitForExistence(timeout: 5))
-    XCTAssertEqual(developers.value as? String, "Keep the header What needs me")
+    XCTAssertTrue(developers.waitForValue("Keep the header What needs me", timeout: 5), developers.value as? String ?? "")
   }
 
   /// The conversation and Files read every page, so the timeline's latest entry shows and the file list is whole.
@@ -534,7 +552,7 @@ final class PullRequestUITests: XCTestCase {
     app.launch()
     let requested = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "requested a review")).firstMatch
     XCTAssertTrue(requested.waitForExistence(timeout: 10))
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Files")).firstMatch.tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Files")).firstMatch.tapWhenStill()
     XCTAssertTrue(app.buttons["test/tax/cache.test.ts, 61 additions, 0 deletions"].waitForExistence(timeout: 5))
     capture("Every file")
   }
@@ -547,11 +565,11 @@ final class PullRequestUITests: XCTestCase {
     app.launch()
     let cache = app.buttons["src/tax/cache.ts, 84 additions, 0 deletions"]
     XCTAssertTrue(cache.waitForExistence(timeout: 10))
-    cache.tap()
+    cache.tapWhenStill()
     XCTAssertTrue(app.staticTexts["@@ -0,0 +1,9 @@"].waitForExistence(timeout: 5))
-    app.buttons["Viewed"].firstMatch.tap()
+    app.buttons["Viewed"].firstMatch.tapWhenStill()
     XCTAssertTrue(app.staticTexts["1 of 4 viewed"].waitForExistence(timeout: 3))
-    XCTAssertFalse(app.staticTexts["@@ -0,0 +1,9 @@"].exists)
+    XCTAssertTrue(app.staticTexts["@@ -0,0 +1,9 @@"].waitForNonExistence(timeout: 5))
     capture("Viewed")
   }
 
@@ -564,24 +582,26 @@ final class PullRequestUITests: XCTestCase {
     app.launch()
     let add = app.buttons["Add a comment, or press and hold to talk"]
     XCTAssertTrue(add.waitForExistence(timeout: 10))
-    add.tap()
+    add.tapWhenStill()
     let field = app.textInput("Add a comment")
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.typeWhenFocused("Thanks @ri")
     // The suggestion itself, not the branch chip whose name starts with riley/.
     let riley = app.buttons.matching(NSPredicate(format: "label == %@", "riley")).firstMatch
     XCTAssertTrue(riley.waitForExistence(timeout: 5))
-    riley.tap()
-    XCTAssertEqual(field.value as? String, "Thanks @riley ")
+    riley.tapWhenStill()
+    XCTAssertTrue(field.waitForValue("Thanks @riley ", timeout: 5), field.value as? String ?? "")
     capture("Composer")
-    app.buttons["Post"].tap()
+    app.buttons["Post"].tapWhenStill()
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
 
     let reply = app.buttons["Reply, or press and hold to talk"].firstMatch
+    reply.waitUntilStill()
     for _ in 0 ..< 8 where !reply.isHittable {
       app.swipeUp()
+      reply.settles()
     }
-    reply.tap()
+    reply.tapWhenStill()
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Reply to jules · rates.ts:19")).firstMatch.waitForExistence(timeout: 5))
     capture("Reply")
   }

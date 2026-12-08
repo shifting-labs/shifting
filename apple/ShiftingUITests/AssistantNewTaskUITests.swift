@@ -25,29 +25,32 @@ final class AssistantNewTaskUITests: AssistantTestCase {
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tapWhenStill()
     let issue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
     XCTAssertTrue(issue.waitForExistence(timeout: 5))
-    issue.tap()
+    issue.tapWhenStill()
     app.buttons["Start task"].firstMatch.tapWhenStill()
     let start = app.buttons["Start on Studio Mac"]
     XCTAssertTrue(start.waitForExistence(timeout: 5))
     let prompt = app.textInput("Prompt")
+    XCTAssertTrue(prompt.waitForValue(startingWith: "Show an estimated delivery date", timeout: 5), prompt.value as? String ?? "")
     let title = prompt.value as? String ?? ""
-    XCTAssertTrue(title.hasPrefix("Show an estimated delivery date"))
     // What the sheet says it starts.
     let shown = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", " · Show an estimated delivery date in the cart")).firstMatch
+    XCTAssertTrue(shown.waitForExistence(timeout: 5))
     let item = shown.label
-    let finger = app.buttons["holdToTalk"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    let talk = app.buttons["holdToTalk"].firstMatch
+    talk.waitUntilStill()
+    let finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .slow, thenHoldForDuration: 0.4)
     app.afterTimers()
-    XCTAssertEqual(prompt.value as? String, title, "slid away")
+    XCTAssertTrue(prompt.waitForValue(title, timeout: 5), "slid away: \(prompt.value as? String ?? "")")
     finger.press(forDuration: talkHold, thenDragTo: finger.withOffset(CGVector(dx: 3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.4)
     XCTAssertTrue(waits(5) { prompt.value as? String == "\(title) What needs me" }, prompt.value as? String ?? "")
     // Its timers ended already, so a countdown would have gone at once.
     XCTAssertFalse(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 2), "Started by itself")
-    XCTAssertEqual(prompt.value as? String, "\(title) What needs me")
+    XCTAssertTrue(prompt.waitForValue("\(title) What needs me", timeout: 5), prompt.value as? String ?? "")
     XCTAssertEqual(shown.label, item)
-    start.tap()
+    start.tapWhenStill()
     XCTAssertTrue(app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 5))
-    XCTAssertFalse(start.exists)
+    XCTAssertTrue(start.waitForNonExistence(timeout: 5))
   }
 
   /// Closing New task, by a tap outside or a swipe down, or choosing another repository there, also when the first is chosen again,
@@ -69,9 +72,9 @@ final class AssistantNewTaskUITests: AssistantTestCase {
           let title = app.staticTexts["New task"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
           title.press(forDuration: 0.05, thenDragTo: title.withOffset(CGVector(dx: 0, dy: 300)))
         default:
-          app.buttons["sample/other"].firstMatch.tap()
+          app.buttons["sample/other"].firstMatch.tapWhenStill()
           if way == "repository and back" {
-            app.buttons["sample/app"].firstMatch.tap()
+            app.buttons["sample/app"].firstMatch.tapWhenStill()
           }
         }
         if ["outside", "swipe"].contains(way) {
@@ -101,7 +104,7 @@ final class AssistantNewTaskUITests: AssistantTestCase {
         var finger = homeField(app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         switch place {
         case "New task":
-          app.buttons["New task, attach, choose Mac"].tap()
+          app.buttons["New task, attach, choose Mac"].tapWhenStill()
           app.buttons["New task"].firstMatch.tapWhenStill()
         case "Start":
           app.showArea("work")
@@ -111,6 +114,7 @@ final class AssistantNewTaskUITests: AssistantTestCase {
           XCTAssertTrue(app.buttons["Start on Studio Mac"].waitForExistence(timeout: 5), name)
           // Its words start as the issue's title; only an empty field counts down.
           let prompt = app.textInput("Prompt")
+          _ = prompt.waitForValue(startingWith: "Show an estimated delivery date", timeout: 5)
           // From its end, as a tap in the middle leaves the caret before the title and the deletes take nothing.
           prompt.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.25)).tap()
           prompt.typeWhenFocused(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (prompt.value as? String)?.count ?? 0))
@@ -126,9 +130,11 @@ final class AssistantNewTaskUITests: AssistantTestCase {
         XCTAssertTrue(app.staticTexts[sign].waitForExistence(timeout: 5), name)
         switch place {
         case "New task":
-          app.buttons.matching(NSPredicate(format: "label == %@", "Travel Mac")).allElementsBoundByIndex.last { $0.isHittable }?.tap()
+          let travel = lastHittable(app.buttons.matching(NSPredicate(format: "label == %@", "Travel Mac")))
+          XCTAssertNotNil(travel, name)
+          travel?.tapWhenStill()
         case "Home":
-          app.buttons["New task, attach, choose Mac"].tap()
+          app.buttons["New task, attach, choose Mac"].tapWhenStill()
           app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose Mac")).firstMatch.tapWhenStill()
           app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND (label CONTAINS %@ OR label CONTAINS %@)", "Travel Mac", "Wi-Fi link", "iCloud")).firstMatch
             .tapWhenStill()
@@ -138,10 +144,10 @@ final class AssistantNewTaskUITests: AssistantTestCase {
         let tried = app.staticTexts["Sample data · nothing was sent"].waitForExistence(timeout: 2)
         var words = ""
         if place == "Home" {
-          XCTAssertEqual(homeField(app).placeholderValue, "Ask Travel Mac", name)
+          XCTAssertTrue(waits(5) { homeField(app).placeholderValue == "Ask Travel Mac" }, name)
           words = homeField(app).value as? String == "What needs me" ? ", in the other Mac's draft" : ""
         } else if place == "New task" {
-          XCTAssertTrue(tried || app.buttons["Start on Travel Mac"].exists, name)
+          XCTAssertTrue(tried || app.buttons["Start on Travel Mac"].waitForExistence(timeout: 5), name)
         }
         results[name] = (tried ? "tried" : "nothing") + words
         app.terminate()
@@ -156,12 +162,13 @@ final class AssistantNewTaskUITests: AssistantTestCase {
   func testAHoldThatClosesTheKeyboardIsKept() {
     let newTask = talkFields[0]
     let app = openField(newTask, delay: 10)
-    fieldWords(app, newTask).tap()
+    fieldWords(app, newTask).tapWhenStill()
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    app.buttons["holdToTalk"].firstMatch.waitUntilStill()
     let before = app.buttons["holdToTalk"].firstMatch.frame.minY
     holdToTalk(app, newTask)
     XCTAssertTrue(app.staticTexts["What needs me"].waitForExistence(timeout: 5))
-    XCTAssertNotEqual(app.buttons["holdToTalk"].firstMatch.frame.minY, before, "the button didn't move")
-    XCTAssertFalse(app.staticTexts["Recording discarded"].exists)
+    XCTAssertTrue(waits(5) { app.buttons["holdToTalk"].firstMatch.frame.minY != before }, "the button didn't move")
+    XCTAssertTrue(app.staticTexts["Recording discarded"].waitForNonExistence(timeout: 5))
   }
 }

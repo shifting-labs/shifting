@@ -48,12 +48,12 @@ class AssistantTestCase: XCTestCase {
         }
         if way != "dictated" {
           XCTAssertTrue(waits(3) { taskWords(app).value as? String != words }, "\(name): its words left the field")
-          taskWords(app).tap()
+          taskWords(app).tapWhenStill()
           XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), name)
           app.hideKeyboard()
         }
         // Still on its way: not saved, and its words aren't back.
-        let open = app.buttons["holdToTalk"].exists
+        let open = app.buttons["holdToTalk"].waitForExistence(timeout: 5)
         let back = open && taskWords(app).value as? String == words
         let during = "\(open ? "open" : "closed")\(back ? " with its words" : ""), sent [\(sent(app))]"
         letGo(held)
@@ -136,7 +136,9 @@ class AssistantTestCase: XCTestCase {
       // button and would take the tap: the page is dragged down first.
       let answer = app.buttons["Answer in your own words"].firstMatch
       let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Back to")).firstMatch
-      if answer.waitForExistence(timeout: 3), back.exists, answer.frame.midY < back.frame.maxY + 60 {
+      // Context opens with an animation, and a frame read while it runs isn't where the button stops.
+      answer.waitUntilStill()
+      if answer.exists, back.exists, answer.frame.midY < back.frame.maxY + 60 {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 250)), withVelocity: .slow, thenHoldForDuration: 0.3)
       }
@@ -156,9 +158,7 @@ class AssistantTestCase: XCTestCase {
       // Its repository is read from the Mac first.
       XCTAssertTrue(app.buttons["sample/app"].firstMatch.waitForExistence(timeout: 20), field.name)
     case "Chat":
-      app.buttons["Chats"].firstMatch.tap()
-      app.buttons["Example conversation, Fixture Mac"].firstMatch.tapWhenStill()
-      XCTAssertTrue(app.staticTexts["What should I work on next?"].waitForExistence(timeout: 20), field.name)
+      openChat(app, ready: app.staticTexts["What should I work on next?"], field.name)
     default: break
     }
     XCTAssertTrue(fieldWords(app, field).waitForExistence(timeout: 10), field.name)
@@ -228,17 +228,9 @@ class AssistantTestCase: XCTestCase {
   func openTaskField(_ scenario: String, _ label: String?, delay: Int, voice: String = "ready", more: [String] = []) -> XCUIApplication {
     let app = launch(["--assistant-ui-fixture", scenario, "--ui-voice", voice, "-talkDelay", "<integer>\(delay)</integer>"] + more)
     XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 15), scenario)
-    app.buttons["Chats"].firstMatch.tap()
-    let chat = app.buttons["Example conversation, Fixture Mac"].firstMatch
-    XCTAssertTrue(chat.waitForExistence(timeout: 15), scenario)
-    chat.tapWhenStill()
     // A waiting task's question has no Guide: its card's Context, which opens its own words, says the chat is there.
     let ready = label.map { app.buttons[$0].firstMatch } ?? (scenario == "question" ? chatContext(app) : app.buttons["Guide"].firstMatch)
-    // On a crawling machine a tap can land before Chats takes it, which leaves its row there to tap again.
-    if !ready.waitForExistence(timeout: 20), chat.exists, chat.isHittable {
-      chat.tap()
-    }
-    XCTAssertTrue(ready.waitForExistence(timeout: 20), label ?? scenario)
+    openChat(app, ready: ready, label ?? scenario)
     if label != nil {
       ready.tapWhenStill()
     }
@@ -287,11 +279,11 @@ class AssistantTestCase: XCTestCase {
     if name == "Home" {
       return app
     }
-    app.buttons["Chats"].firstMatch.tap()
-    app.buttons["Example conversation, Fixture Mac"].firstMatch.tapWhenStill()
+    // The chat's only task: the whole card is its button on Slate, else only its chevron, "Open task".
+    let task = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label == %@", "Improve repository cache", "Open task")).firstMatch
+    openChat(app, ready: name == "Own words" ? chatContext(app) : name == "Task page" ? task : app.buttons["Guide"].firstMatch, name)
     if name == "Task page" {
-      // The chat's only task: the whole card is its button on Slate, else only its chevron, "Open task".
-      app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label == %@", "Improve repository cache", "Open task")).firstMatch.tapWhenStill()
+      task.tapWhenStill()
       XCTAssertTrue(app.staticTexts["The stored result is ready for review."].firstMatch.waitForExistence(timeout: 10), name)
     } else if name == "Own words" {
       openOwnWords(app, name)
@@ -299,7 +291,33 @@ class AssistantTestCase: XCTestCase {
     return app
   }
 
-  /// The Context of the question's card in its chat. Home's card has one too, ending in Read, until the opening chat covers it.
+  /// Opens Chats. On a crawling machine a tap can land before the page takes it, which leaves the button there to tap again.
+  @MainActor
+  func openChats(_ app: XCUIApplication) {
+    let chats = app.buttons["Chats"].firstMatch
+    let list = app.buttons["New chat"].firstMatch
+    chats.tapWhenStill()
+    if !list.waitForExistence(timeout: 10), chats.exists, chats.isHittable {
+      chats.tapWhenStill()
+    }
+    XCTAssertTrue(list.waitForExistence(timeout: 10), "Chats opened")
+  }
+
+  /// Opens the example chat from Chats and waits for `ready`, something only that chat shows; its row, like Chats, is tapped again
+  /// if the tap didn't take.
+  @MainActor
+  func openChat(_ app: XCUIApplication, ready: XCUIElement, _ label: String) {
+    let chat = app.buttons["Example conversation, Fixture Mac"].firstMatch
+    openChats(app)
+    chat.tapWhenStill()
+    if !ready.waitForExistence(timeout: 20), chat.exists, chat.isHittable {
+      chat.tapWhenStill()
+    }
+    XCTAssertTrue(ready.waitForExistence(timeout: 20), label)
+  }
+
+  /// The Context of the question's card in its chat or on its task's page. Home's card has one too, ending in Read, until the page
+  /// opening over Home covers it.
   @MainActor
   func chatContext(_ app: XCUIApplication) -> XCUIElement {
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT label ENDSWITH %@", "Context", ", Read")).firstMatch
@@ -332,7 +350,7 @@ class AssistantTestCase: XCTestCase {
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), label)
     app.hideKeyboard()
     showTaskButtons(app, label)
-    app.buttons["sendTyped"].firstMatch.tap()
+    app.buttons["sendTyped"].firstMatch.tapWhenStill()
   }
 
   /// Holds Guide's or Continue's Hold to talk, once it is still, as a finger that moves a little does.
@@ -367,7 +385,7 @@ class AssistantTestCase: XCTestCase {
       let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: move < 0 ? low - 30 : high))
       start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: move)), withVelocity: .slow, thenHoldForDuration: 0.3)
     }
-    XCTAssertLessThan(talk.frame.maxY, message.frame.minY, label)
+    XCTAssertTrue(waits(5) { talk.frame.maxY < message.frame.minY }, label)
   }
 
   /// The words of each request the phone saved to send, the oldest first.
