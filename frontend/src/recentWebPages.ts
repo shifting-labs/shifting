@@ -36,6 +36,25 @@ export function safeToKeep(address: string): boolean {
   catch { return false; }
 }
 
+/** Whether the address names a sign-in step, which Ask never reads. */
+export function signInAddress(address: string): boolean {
+  try {
+    const { hostname, pathname } = new URL(address);
+    return SIGN_IN_HOST.test(hostname) || SIGN_IN_PATH.test(pathname);
+  }
+  catch { return false; }
+}
+
+/** The address without the one-time codes and tokens History leaves out, so Ask never sends one. */
+export function withoutSecrets(address: string): string {
+  const url = new URL(address);
+  for (const name of [...new Set(url.searchParams.keys())]) {
+    if (SECRET_PARAMETER.test(`?${name}=`)) url.searchParams.delete(name);
+  }
+  if (SECRET_PARAMETER.test(url.hash)) url.hash = '';
+  return url.href;
+}
+
 /** The same page at another heading keeps its title; a site that routes by hash, such as Gmail, changes it. */
 function samePage(left: RecentWebPage, right: RecentWebPage): boolean {
   return left.spaceId === right.spaceId

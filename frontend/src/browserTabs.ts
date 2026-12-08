@@ -15,7 +15,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session as sessio
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { InAppBrowserState, InAppBrowserTab, PermissionChoice, RecentWebPage, SitePermission, SiteSettings } from './types';
+import type { InAppBrowserState, InAppBrowserTab, PermissionChoice, RecentWebPage, SitePermission, SiteSettings, WebPageRead } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
 import { BrowserDownloads } from './browserDownloads';
 import { BrowserPasswords, type SavedLogin } from './browserPasswords';
@@ -27,7 +27,7 @@ import { openInOtherBrowser, otherBrowsers } from './otherBrowsers';
 import { contextMenuEntries, type MenuEntry } from './pageContextMenu';
 import { markdownLink } from './markdownLink';
 import { writePrivateJson } from './privateFile';
-import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
+import { RecentWebPages, safeToKeep, signInAddress, withoutSecrets, type HistoryRange } from './recentWebPages';
 import { faviconUrl, normalizeWebAddress } from './webAddress';
 
 type Tab = {
@@ -82,6 +82,20 @@ type ClosedPage = Pick<InAppBrowserTab, 'title' | 'name' | 'favicon' | 'spaceId'
 const QUOTE_LIMIT = 2_000;
 /** An isolated world of Shifting's own, apart from the sign-in preload's. */
 const QUOTE_WORLD = 1_001;
+const READ_WORLD = 1_002;
+const SIGN_IN_PRELOAD = 'shifting-sign-in';
+/** About six pages of a book: what Ask sends of one page, cut at a paragraph. */
+export const PAGE_TEXT_LIMIT = 24_000;
+// ponytail: a page's first 200,000 characters cross from the page; Ask sends far fewer anyway.
+const READ_PAGE = `(() => {
+  const visible = input => input.getClientRects().length > 0 && !input.disabled;
+  const password = [...document.querySelectorAll('input[type="password"]')].some(visible);
+  const pdf = document.contentType === 'application/pdf';
+  if (password || pdf || !document.body) return { password, pdf, text: '', headings: [] };
+  const headings = [...document.querySelectorAll('h1, h2, h3')].map(heading => heading.innerText.trim().slice(0, 300)).filter(Boolean).slice(0, 500);
+  return { password, pdf, text: document.body.innerText.slice(0, 200000), headings };
+})()`;
+const PAGE_LOAD_MS = 10_000;
 
 /** How many closed pages ⇧⌘T can bring back, newest first. */
 const CLOSED_PAGES = 10;
@@ -294,7 +308,6 @@ export class BrowserTabs {
   private readonly certExceptions = new Set<string>();
   /** A sign-in a page just sent, waiting for the save bar's answer; its password stays in main. */
   private readonly offers = new Map<string, { origin: string; username: string; password: string }>();
-  private readonly preloaded = new WeakSet<Session>();
   /** A page's open question, answered by its bar. */
   private readonly asking = new Map<string, (allowed: boolean) => void>();
   /** "Allow this time": until the page closes or leaves the site. */
@@ -632,11 +645,44 @@ export class BrowserTabs {
     tab.state.logins = origin?.startsWith('https:') ? this.passwords.forOrigin(origin).length : 0;
   }
 
-  /** Every space's pages get the sign-in preload, in Electron's isolated world. */
+  /** Every space's pages get the sign-in preload, in Electron's isolated world; a session refuses the same one twice. */
   private preloadSignIns(session: Session): void {
-    if (this.preloaded.has(session)) return;
-    this.preloaded.add(session);
-    session.registerPreloadScript({ type: 'frame', id: 'shifting-sign-in', filePath: path.join(__dirname, 'webPagePreload.js') });
+    if (session.getPreloadScripts().some(script => script.id === SIGN_IN_PRELOAD)) return;
+    session.registerPreloadScript({ type: 'frame', id: SIGN_IN_PRELOAD, filePath: path.join(__dirname, 'webPagePreload.js') });
+  }
+
+  /**
+   * What Ask sends of one page: its address without secrets, its title, and its visible text when it may be read. Sign-in pages are never
+   * read. A page not opened since launch loads quietly first; one that doesn't load in time sends its address.
+   */
+  async readPage(id: string, withText: unknown): Promise<WebPageRead> {
+    const tab = this.requireTab(id);
+    const address = tab.committedUrl || tab.state.url;
+    if (!/^https?:/i.test(address)) throw new Error('This page has no web address.');
+    const page = { url: withoutSecrets(address), title: tab.state.title };
+    if (withText !== true) return { ...page, read: 'LEFT_OUT' };
+    if (signInAddress(address)) return { ...page, read: 'SIGN_IN' };
+    if (/\.pdf(?:[?#]|$)/i.test(new URL(address).pathname)) return { ...page, read: 'PDF' };
+    if (tab.state.error || tab.state.certError) return { ...page, read: 'NOT_LOADED' };
+    let contents = tab.view?.webContents;
+    if (!contents || contents.isDestroyed()) {
+      this.createView(tab);
+      contents = tab.view?.webContents;
+      if (!contents) return { ...page, read: 'NOT_LOADED' };
+      const loading = loaded(contents, PAGE_LOAD_MS);
+      void this.load(tab, address);
+      if (!await loading) return { ...page, read: 'NOT_LOADED' };
+    }
+    else if (contents.isLoading() && !await loaded(contents, PAGE_LOAD_MS)) {
+      return { ...page, read: 'NOT_LOADED' };
+    }
+    const found: unknown = await contents.executeJavaScriptInIsolatedWorld(READ_WORLD, [{ code: READ_PAGE }]).catch(() => null);
+    if (!found || typeof found !== 'object') return { ...page, read: 'NOT_LOADED' };
+    const { password, pdf, text, headings } = found as { password?: unknown; pdf?: unknown; text?: unknown; headings?: unknown };
+    if (password === true) return { ...page, read: 'SIGN_IN' };
+    if (pdf === true) return { ...page, read: 'PDF' };
+    const cut = cutPageText(typeof text === 'string' ? text : '', Array.isArray(headings) ? headings.filter(value => typeof value === 'string') : []);
+    return { ...page, title: contents.getTitle() || page.title, ...cut };
   }
 
   /** The text selected on the page, for Ask; read in an isolated world so the page can't change the answer's shape. */
@@ -1453,6 +1499,41 @@ export class BrowserTabs {
   }
 }
 
+/**
+ * A long page's first part, cut at a paragraph near the limit, with the last heading it reaches; a short one whole. Blank runs fold, since
+ * what counts is the words.
+ */
+export function cutPageText(text: string, headings: string[], limit = PAGE_TEXT_LIMIT): Pick<WebPageRead, 'read' | 'text' | 'stopsAt'> {
+  const clean = text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (clean.length <= limit) return { read: 'WHOLE', text: clean };
+  const paragraph = clean.lastIndexOf('\n', limit);
+  const part = clean.slice(0, paragraph > limit / 2 ? paragraph : limit).trimEnd();
+  let stopsAt: string | undefined;
+  let at = -1;
+  for (const heading of headings) {
+    const found = part.lastIndexOf(heading);
+    if (found > at) [at, stopsAt] = [found, heading];
+  }
+  return { read: 'PART', text: part, ...(stopsAt === undefined ? {} : { stopsAt }) };
+}
+
+/** Whether the page finished loading in time; a failed load or the time running out is false. */
+function loaded(contents: WebContents, ms: number): Promise<boolean> {
+  return new Promise(resolve => {
+    const done = (ok: boolean) => {
+      clearTimeout(timer);
+      contents.off('did-stop-loading', stop);
+      contents.off('did-fail-load', fail);
+      resolve(ok);
+    };
+    const stop = () => done(true);
+    const fail = (_event: unknown, code: number, _description: string, _url: string, mainFrame: boolean) => { if (mainFrame && code !== -3) done(false); };
+    const timer = setTimeout(() => done(false), ms);
+    contents.on('did-stop-loading', stop);
+    contents.on('did-fail-load', fail);
+  });
+}
+
 export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWindow | null): void {
   const trusted = (event: IpcMainInvokeEvent) => {
     const current = window();
@@ -1495,6 +1576,7 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:reload', (event, id: string) => { trusted(event); tabs.reload(id); });
   ipcMain.handle('inapp:stop', (event, id: string) => { trusted(event); tabs.stop(id); });
   ipcMain.handle('inapp:selection', (event, id: string) => { trusted(event); return tabs.selection(id); });
+  ipcMain.handle('inapp:read', (event, id: string, withText: unknown) => { trusted(event); return tabs.readPage(id, withText); });
   ipcMain.handle('inapp:passkey', (event, id: string, credentialId: unknown) => { trusted(event); tabs.answerPasskey(id, credentialId); });
   ipcMain.handle('inapp:login', (event, id: string, answer: unknown) => { trusted(event); tabs.answerLogin(id, answer); });
   ipcMain.handle('inapp:cert:continue', (event, id: string) => { trusted(event); tabs.continueWithCertificate(id); });

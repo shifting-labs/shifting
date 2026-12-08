@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import type { EventEmitter } from 'node:events';
-import { BrowserTabs, browserBounds, pageKey, pullRequestLink, registerBrowserTabIpc, siteTitle, turnOnPasskeys } from './browserTabs';
+import { BrowserTabs, browserBounds, cutPageText, pageKey, pullRequestLink, registerBrowserTabIpc, siteTitle, turnOnPasskeys } from './browserTabs';
 
 const electron = vi.hoisted(() => ({
   views: [] as unknown[], handlers: new Map<string, (...args: unknown[]) => unknown>(), appForProtocol: vi.fn(), showMessageBox: vi.fn(), showMessageBoxSync: vi.fn(),
@@ -44,7 +44,7 @@ vi.mock('electron', async () => {
     WebContentsView: class {
       webContents = Object.assign(new EventEmitter(), {
         url: '', title: '', destroyed: false, preventUnload: false, formValue: '', scrollY: 0, history: [] as Electron.NavigationEntry[],
-        session: Object.assign(new EventEmitter(), { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), registerPreloadScript: vi.fn() }),
+        session: Object.assign(new EventEmitter(), { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), registerPreloadScript: vi.fn(), getPreloadScripts: () => [] }),
         mainFrame: {}, send: vi.fn(),
         isDestroyed: () => this.webContents.destroyed,
         getURL: () => this.webContents.url,
@@ -1385,4 +1385,26 @@ it('stops at an untrusted certificate, and trusts that one certificate for the s
   const changed = vi.fn();
   contents.emit('certificate-error', { preventDefault: vi.fn() }, 'https://repo.internal.example.com/', 'net::ERR_CERT_AUTHORITY_INVALID', other, changed, true);
   expect(changed).toHaveBeenCalledWith(false);
+});
+
+it('sends a page\'s address alone, without secrets, when its text is left out or must not be read', async () => {
+  const id = open('https://ci.example.com/job?code=abc123&view=log#access_token=xyz');
+  view(0).webContents.title = 'Nightly';
+  view(0).webContents.emit('did-navigate');
+  expect(await tabs.readPage(id, false)).toEqual({ url: 'https://ci.example.com/job?view=log', title: 'Nightly', read: 'LEFT_OUT' });
+  const signIn = open('https://sso.example.com/login');
+  expect(await tabs.readPage(signIn, true)).toMatchObject({ url: 'https://sso.example.com/login', read: 'SIGN_IN' });
+  const pdf = open('https://docs.example.com/files/notes.pdf');
+  expect(await tabs.readPage(pdf, true)).toMatchObject({ read: 'PDF' });
+  tabs.newPage();
+  await expect(tabs.readPage(tabs.getState().activeTabId as string, true)).rejects.toThrow('no web address');
+});
+
+it('cuts a long page at a paragraph and names the last heading it reaches', () => {
+  expect(cutPageText('  Intro\n\n\n\nBody   \n', [])).toEqual({ read: 'WHOLE', text: 'Intro\n\nBody' });
+  const page = ['Overview', 'a'.repeat(30), 'Pull requests', 'b'.repeat(30), 'Checks', 'c'.repeat(30)].join('\n');
+  expect(cutPageText(page, ['Overview', 'Pull requests', 'Checks'], 90)).toEqual({
+    read: 'PART', text: ['Overview', 'a'.repeat(30), 'Pull requests', 'b'.repeat(30)].join('\n'), stopsAt: 'Pull requests',
+  });
+  expect(cutPageText('x'.repeat(100), [], 40)).toEqual({ read: 'PART', text: 'x'.repeat(40) });
 });

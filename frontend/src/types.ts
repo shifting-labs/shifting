@@ -1368,6 +1368,16 @@ type CommitHistorySnapshotDto = {
   refresh: CommitRefreshStatusDto;
 };
 
+/** What Ask sends of a page: whole text, its first part, or its address alone and why. */
+export type WebPageRead = {
+  url: string;
+  title: string;
+  read: 'WHOLE' | 'PART' | 'LEFT_OUT' | 'SIGN_IN' | 'PDF' | 'NOT_LOADED';
+  text?: string;
+  /** The last heading of the part sent, when a long page was cut. */
+  stopsAt?: string;
+};
+
 export type AgentModelType = 'DEVELOPMENT' | 'REVIEW' | 'BROWSER';
 
 /**
@@ -2591,6 +2601,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   continueWithCertificate: (id: string) => Promise<void>;
   /** The text selected on the page, for Ask. */
   getPageSelection: (id: string) => Promise<string>;
+  readInAppPage: (id: string, withText: boolean) => Promise<WebPageRead>;
   /** "Ask about this" from a page's right-click menu: its selected text or a link. */
   onInAppBrowserAsk: (callback: (ask: { tabId: string; quote: string; link: string | null }) => void) => () => void;
   /** The saved names for the page's site, to pick one to fill. */

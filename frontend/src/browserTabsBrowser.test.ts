@@ -62,6 +62,12 @@ it('protects real page drafts, searches native page content and creates empty pa
             ? new Response(pdf, { headers: { 'content-type': 'application/pdf' } })
             : request.url.endsWith('/file.bin') ? new Response('hello', { headers: { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="report.bin"' } })
             : request.url.endsWith('/links') ? new Response(links, { headers: { 'content-type': 'text/html' } })
+            : request.url.includes('/ask') ? new Response('<!doctype html><title>Release checklist</title><h1>Release checklist</h1><p>Tag after the nightly build passes.</p>'
+              + '<p style="display:none">Hidden words</p>', { headers: { 'content-type': 'text/html' } })
+            : request.url.endsWith('/account') ? new Response('<!doctype html><title>Account</title><p>Your plan</p><input type="password">',
+              { headers: { 'content-type': 'text/html' } })
+            : request.url.endsWith('/long') ? new Response('<!doctype html><title>Long</title>' + ['Part 1', 'Part 2', 'Part 3']
+              .map(heading => '<h2>' + heading + '</h2>' + '<p>' + 'word '.repeat(2000) + '</p>').join(''), { headers: { 'content-type': 'text/html' } })
             : request.url.includes('/sign-in') ? new Response('<!doctype html><title>Sign in</title><form><input id="user" type="email"><input id="pass" type="password">'
               + '<button type="submit">Sign in</button></form>', { headers: { 'content-type': 'text/html' } })
             : new Response('<!doctype html><title>Draft page</title><h1>Needle</h1><p>Another Needle</p><textarea id="draft"></textarea>',
@@ -236,8 +242,30 @@ it('protects real page drafts, searches native page content and creates empty pa
           assert.equal(tabs.downloads.list().length, downloadsBefore);
           assert.equal(tabs.getState().tabs.find(tab => tab.id === pdfPage).error, null);
           assert.ok(pdfContents.mainFrame.framesInSubtree.some(frame => frame.url.startsWith('chrome-extension://')), 'the PDF viewer');
+          // Ask sends a PDF's address alone.
+          assert.equal((await tabs.readPage(pdfPage, true)).read, 'PDF');
           tabs.close(pdfPage);
           await until(() => !tabs.getState().tabs.some(tab => tab.id === pdfPage), 'closing the PDF page');
+          // Ask reads a page's visible text, with no secret in its address; it never reads a page with a password field; a long page goes cut.
+          tabs.newPage();
+          const askPage = tabs.getState().activeTabId;
+          const shown = url => until(() => webContents.getAllWebContents().find(entry => entry.getURL() === url && !entry.isLoading()), url);
+          await tabs.navigate(askPage, 'https://fixture.test/ask?code=secret');
+          await shown('https://fixture.test/ask?code=secret');
+          const askRead = await tabs.readPage(askPage, true);
+          assert.deepEqual([askRead.url, askRead.title, askRead.read], ['https://fixture.test/ask', 'Release checklist', 'WHOLE']);
+          assert.equal(askRead.text, 'Release checklist\\n\\nTag after the nightly build passes.');
+          await tabs.navigate(askPage, 'https://fixture.test/account');
+          await shown('https://fixture.test/account');
+          const accountRead = await tabs.readPage(askPage, true);
+          assert.deepEqual([accountRead.read, accountRead.text], ['SIGN_IN', undefined]);
+          await tabs.navigate(askPage, 'https://fixture.test/long');
+          await shown('https://fixture.test/long');
+          const longRead = await tabs.readPage(askPage, true);
+          assert.deepEqual([longRead.read, longRead.stopsAt], ['PART', 'Part 3']);
+          assert.ok(longRead.text.length <= 24000 && longRead.text.length > 20000, String(longRead.text.length));
+          tabs.close(askPage);
+          await until(() => !tabs.getState().tabs.some(tab => tab.id === askPage), 'closing the page asked about');
           // A closed page comes back with its back history, and open pages come back after a restart.
           await tabs.navigate(first, 'https://fixture.test/one');
           await tabs.navigate(first, 'https://fixture.test/two');
@@ -247,6 +275,10 @@ it('protects real page drafts, searches native page content and creates empty pa
           await until(() => tabs.getState().tabs.find(tab => tab.url === 'https://fixture.test/two' && tab.canGoBack && !tab.loading), 'the reopened page and its back history');
           const restarted = new BrowserTabs(() => window, () => ${JSON.stringify(join(directory, 'tabs.json'))});
           assert.deepEqual(restarted.getState().tabs.map(tab => [tab.url, tab.pinned]), [['https://fixture.test/two', false]]);
+          // A page not opened since launch loads quietly when Ask reads it.
+          const notOpened = await restarted.readPage(restarted.getState().tabs[0].id, true);
+          assert.deepEqual([notOpened.read, notOpened.text], ['WHOLE', 'Needle\\n\\nAnother Needle']);
+          restarted.close(restarted.getState().tabs[0].id);
           // Each space is its own session: a cookie set in one is never sent in another.
           tabs.addSpace('Personal');
           const personal = tabs.getState().spaces[1].id;

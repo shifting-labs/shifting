@@ -303,6 +303,7 @@ const bridge: Bridge = {
   answerLogin: invoke('inapp:login'),
   continueWithCertificate: invoke('inapp:cert:continue'),
   getPageSelection: invoke('inapp:selection'),
+  readInAppPage: invoke('inapp:read'),
   onInAppBrowserAsk: callback => subscribe('inapp:ask', callback),
   getPageLogins: invoke('inapp:password:logins'),
   fillPassword: invoke('inapp:password:fill'),

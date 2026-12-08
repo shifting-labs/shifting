@@ -15,7 +15,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { RecentWebPages } from './recentWebPages';
+import { RecentWebPages, signInAddress, withoutSecrets } from './recentWebPages';
 
 let directory: string;
 let file: string;
@@ -139,4 +139,13 @@ it('starts empty when the file cannot be read, and skips damaged entries', () =>
   fs.writeFileSync(file, JSON.stringify([null, { url: 'https://example.com/' }, { ...page('https://example.com/when'), visitedAt: 'never' },
     { url: 'https://example.com/ok', title: 'OK', favicon: 'javascript:alert(1)', visitedAt }]));
   expect(recent().list()).toEqual([{ url: 'https://example.com/ok', title: 'OK', favicon: null, visitedAt, spaceId: 'default' }]);
+});
+
+it('names sign-in steps and takes one-time codes and tokens out of an address', () => {
+  expect(signInAddress('https://accounts.example.com/x')).toBe(true);
+  expect(signInAddress('https://example.com/oauth/authorize')).toBe(true);
+  expect(signInAddress('https://example.com/docs/login-flow-guide')).toBe(false);
+  expect(withoutSecrets('https://example.com/cb?code=1&state=2&api_token=3&page=4')).toBe('https://example.com/cb?state=2&page=4');
+  expect(withoutSecrets('https://example.com/#id_token=abc')).toBe('https://example.com/');
+  expect(withoutSecrets('https://example.com/docs#install')).toBe('https://example.com/docs#install');
 });
