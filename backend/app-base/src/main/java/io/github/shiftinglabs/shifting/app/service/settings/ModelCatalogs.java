@@ -113,7 +113,7 @@ public class ModelCatalogs
                 .map(stored -> stored.version().equals(CLAUDE_SEED.version()))
                 .orElse(false);
         if (!current) {
-            writeJson(CATALOG_PREFIX + CLAUDE_LANE, CLAUDE_SEED);
+            JsonSettings.write(settings, mapper, CATALOG_PREFIX + CLAUDE_LANE, CLAUDE_SEED);
         }
     }
 
@@ -216,7 +216,7 @@ public class ModelCatalogs
                     .findFirst()
                     .orElse(models.getFirst())
                     .id();
-            writeJson(CATALOG_PREFIX + id, new StoredCatalog(status.version().orElse(""), defaultModelId, options));
+            JsonSettings.write(settings, mapper, CATALOG_PREFIX + id, new StoredCatalog(status.version().orElse(""), defaultModelId, options));
         }
     }
 
@@ -294,16 +294,6 @@ public class ModelCatalogs
         }
         catch (JsonProcessingException corrupt) {
             return Optional.empty();
-        }
-    }
-
-    private void writeJson(String key, Object value)
-    {
-        try {
-            settings.put(key, mapper.writeValueAsString(value));
-        }
-        catch (JsonProcessingException failure) {
-            throw new IllegalStateException("setting could not be encoded", failure);
         }
     }
 

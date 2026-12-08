@@ -17,6 +17,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
+import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
 import io.github.shiftinglabs.shifting.app.team.TeamCircle.Avatar;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryContributor;
 import io.github.shiftinglabs.shifting.core.hosting.HostingPerson;
@@ -175,12 +176,7 @@ public class TeamService
         // ponytail: one local directory lock; split by account only if concurrent account editing becomes a feature.
         synchronized (directoryLock) {
             Saved updated = new Saved(edit.apply(read(owner).circles()));
-            try {
-                settings.put(PREFIX + owner.id(), mapper.writeValueAsString(updated));
-            }
-            catch (JsonProcessingException failure) {
-                throw new IllegalStateException("Private circles could not be saved", failure);
-            }
+            JsonSettings.write(settings, mapper, PREFIX + owner.id(), updated);
             return directory(owner, updated.circles());
         }
     }

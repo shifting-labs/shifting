@@ -46,6 +46,7 @@ import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
+import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceOperationLocks;
@@ -505,12 +506,7 @@ public class RelatedWorkspaceWork
             List<Link> next = ImmutableList.<Link>builder().addAll(links(workspaceId).stream()
                             .filter(value -> !value.targetTaskId().equals(link.targetTaskId())).collect(toImmutableList()))
                     .add(link).build();
-            try {
-                settings.put(PREFIX + workspaceId, mapper.writeValueAsString(next));
-            }
-            catch (JsonProcessingException failure) {
-                throw new IllegalStateException("Cannot save linked work", failure);
-            }
+            JsonSettings.write(settings, mapper, PREFIX + workspaceId, next);
         });
     }
 

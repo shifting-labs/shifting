@@ -13,13 +13,15 @@
  */
 package io.github.shiftinglabs.shifting.app.agenda;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.agenda.PickSettings.Dismissed;
+import io.github.shiftinglabs.shifting.app.agenda.PickSettings.Hold;
+import io.github.shiftinglabs.shifting.app.agenda.PickSettings.Less;
+import io.github.shiftinglabs.shifting.app.agenda.PickSettings.Seen;
+import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
 import io.github.shiftinglabs.shifting.core.domain.AgendaItem;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -27,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -36,7 +39,6 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class PickSettingsService
 {
-    private static final Logger log = LoggerFactory.getLogger(PickSettingsService.class);
     private static final String KEY = "picks.settings";
     /** A Got it or a hold older than this no longer matters: anything still asked by then has newer activity, or is gone. */
     private static final Duration SEEN_KEPT = Duration.ofDays(30);
@@ -56,72 +58,52 @@ public class PickSettingsService
 
     public synchronized PickSettings get()
     {
-        return settings.get(KEY).map(value -> {
-            try {
-                return mapper.readValue(value, PickSettings.class);
-            }
-            catch (JsonProcessingException | IllegalArgumentException unreadable) {
-                log.warn("Ignoring unreadable pick settings: {}", unreadable.getMessage());
-                return PickSettings.DEFAULT;
-            }
-        }).orElse(PickSettings.DEFAULT);
+        return JsonSettings.read(settings, mapper, KEY, PickSettings.class, PickSettings.DEFAULT);
     }
 
     public synchronized PickSettings save(List<String> pinned, List<String> muted, boolean personalized)
     {
-        PickSettings current = get();
-        return put(new PickSettings(pinned, muted, personalized, current.less(), current.forgetBefore(), current.seen(), current.held(), current.dismissed()));
+        return put(get().withPinned(pinned).withMuted(muted).withPersonalized(personalized));
     }
 
     synchronized void less(AgendaItem item)
     {
         PickSettings current = get();
-        List<PickSettings.Less> less = Stream.concat(current.less().stream().filter(entry -> !entry.ref().equals(item.ref())),
-                Stream.of(new PickSettings.Less(item.ref(), item.title(), item.area(), clock.instant()))).collect(toImmutableList());
-        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), less, current.forgetBefore(), current.seen(), current.held(), current.dismissed()));
+        put(current.withLess(replace(current.less(), Less::ref, item.ref(), Optional.of(new Less(item.ref(), item.title(), item.area(), clock.instant())))));
     }
 
     /** Clears an item with Got it until something newer happens on it. */
     synchronized void seen(String ref)
     {
         PickSettings current = get();
-        List<PickSettings.Seen> seen = Stream.concat(current.seen().stream().filter(entry -> !entry.ref().equals(ref)),
-                Stream.of(new PickSettings.Seen(ref, clock.instant()))).collect(toImmutableList());
-        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), current.less(), current.forgetBefore(), seen, current.held(), current.dismissed()));
+        put(current.withSeen(replace(current.seen(), Seen::ref, ref, Optional.of(new Seen(ref, clock.instant())))));
     }
 
     /** Takes back a Got it. */
     synchronized void unseen(String ref)
     {
         PickSettings current = get();
-        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), current.less(), current.forgetBefore(),
-                current.seen().stream().filter(entry -> !entry.ref().equals(ref)).collect(toImmutableList()), current.held(), current.dismissed()));
+        put(current.withSeen(replace(current.seen(), Seen::ref, ref, Optional.empty())));
     }
 
     /** Holds an item of the queue until a time or a fact; a newer hold of the same item replaces it. */
-    synchronized void hold(String ref, PickSettings.Hold.Kind kind, Optional<Instant> until, Optional<String> pullRef)
+    synchronized void hold(String ref, Hold.Kind kind, Optional<Instant> until, Optional<String> pullRef)
     {
         PickSettings current = get();
-        List<PickSettings.Hold> held = Stream.concat(current.held().stream().filter(entry -> !entry.ref().equals(ref)),
-                Stream.of(new PickSettings.Hold(ref, kind, until, clock.instant(), pullRef))).collect(toImmutableList());
-        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), current.less(), current.forgetBefore(), current.seen(), held, current.dismissed()));
+        put(current.withHeld(replace(current.held(), Hold::ref, ref, Optional.of(new Hold(ref, kind, until, clock.instant(), pullRef)))));
     }
 
     /** Marks a pull request of the queue Not interested: it stays out for a year, whatever happens on it. */
     synchronized void dismiss(String ref)
     {
         PickSettings current = get();
-        List<PickSettings.Dismissed> dismissed = Stream.concat(current.dismissed().stream().filter(entry -> !entry.ref().equals(ref)),
-                Stream.of(new PickSettings.Dismissed(ref, clock.instant()))).collect(toImmutableList());
-        put(new PickSettings(current.pinned(), current.muted(), current.personalized(), current.less(), current.forgetBefore(), current.seen(), current.held(), dismissed));
+        put(current.withDismissed(replace(current.dismissed(), Dismissed::ref, ref, Optional.of(new Dismissed(ref, clock.instant())))));
     }
 
     public synchronized PickSettings undoLess(String ref)
     {
         PickSettings current = get();
-        return put(new PickSettings(current.pinned(), current.muted(), current.personalized(),
-                current.less().stream().filter(entry -> !entry.ref().equals(ref)).collect(toImmutableList()), current.forgetBefore(), current.seen(), current.held(),
-                current.dismissed()));
+        return put(current.withLess(replace(current.less(), Less::ref, ref, Optional.empty())));
     }
 
     /**
@@ -130,9 +112,7 @@ public class PickSettingsService
      */
     public synchronized PickSettings reset()
     {
-        PickSettings current = get();
-        return put(new PickSettings(ImmutableList.of(), ImmutableList.of(), current.personalized(), ImmutableList.of(), Optional.of(clock.instant()), current.seen(),
-                current.held(), current.dismissed()));
+        return put(get().withPinned(ImmutableList.of()).withMuted(ImmutableList.of()).withLess(ImmutableList.of()).withForgetBefore(Optional.of(clock.instant())));
     }
 
     private PickSettings put(PickSettings next)
@@ -140,17 +120,17 @@ public class PickSettingsService
         Instant after = clock.instant().minus(Picks.FEEDBACK);
         Instant seenAfter = clock.instant().minus(SEEN_KEPT);
         Instant dismissedAfter = clock.instant().minus(DISMISSED_KEPT);
-        PickSettings kept = new PickSettings(next.pinned(), next.muted(), next.personalized(),
-                next.less().stream().filter(entry -> entry.at().isAfter(after)).collect(toImmutableList()), next.forgetBefore(),
-                next.seen().stream().filter(entry -> entry.at().isAfter(seenAfter)).collect(toImmutableList()),
-                next.held().stream().filter(entry -> entry.at().isAfter(seenAfter)).collect(toImmutableList()),
-                next.dismissed().stream().filter(entry -> entry.at().isAfter(dismissedAfter)).collect(toImmutableList()));
-        try {
-            settings.put(KEY, mapper.writeValueAsString(kept));
-        }
-        catch (JsonProcessingException impossible) {
-            throw new IllegalStateException("Could not save the pick settings", impossible);
-        }
+        PickSettings kept = next.withLess(next.less().stream().filter(entry -> entry.at().isAfter(after)).collect(toImmutableList()))
+                .withSeen(next.seen().stream().filter(entry -> entry.at().isAfter(seenAfter)).collect(toImmutableList()))
+                .withHeld(next.held().stream().filter(entry -> entry.at().isAfter(seenAfter)).collect(toImmutableList()))
+                .withDismissed(next.dismissed().stream().filter(entry -> entry.at().isAfter(dismissedAfter)).collect(toImmutableList()));
+        JsonSettings.write(settings, mapper, KEY, kept);
         return kept;
+    }
+
+    /** The entries of other items, then the item's new entry, if any. */
+    private static <T> List<T> replace(List<T> entries, Function<T, String> refOf, String ref, Optional<T> entry)
+    {
+        return Stream.concat(entries.stream().filter(value -> !refOf.apply(value).equals(ref)), entry.stream()).collect(toImmutableList());
     }
 }

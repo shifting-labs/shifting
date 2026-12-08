@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.agenda;
 
 import com.google.common.collect.ImmutableList;
+import lombok.With;
 
 import java.time.Instant;
 import java.util.Comparator;
@@ -32,6 +33,7 @@ import static java.util.Objects.requireNonNull;
  * @param held the items of the queue the user held until a time or a fact, the newest hold of each
  * @param dismissed the pull requests the user marked Not interested, which stay out of the queue and the picks for a year
  */
+@With
 public record PickSettings(List<String> pinned, List<String> muted, boolean personalized, List<Less> less, Optional<Instant> forgetBefore, List<Seen> seen,
         List<Hold> held, List<Dismissed> dismissed)
 {

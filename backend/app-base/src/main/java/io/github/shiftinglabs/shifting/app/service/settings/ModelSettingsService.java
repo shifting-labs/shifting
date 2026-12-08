@@ -223,7 +223,7 @@ public class ModelSettingsService
         requireNonNull(type, "type is null");
         validateWorkspaceAccess(configId, Optional.empty());
         requireAgentSelection(configId, model, effort);
-        writeJson(AGENT_MODEL_PREFIX + type.name(), new StoredOverride(configId, model, effort));
+        JsonSettings.write(settings, mapper, AGENT_MODEL_PREFIX + type.name(), new StoredOverride(configId, model, effort));
         return agentModel(type);
     }
 
@@ -261,7 +261,7 @@ public class ModelSettingsService
         checkArgument(requireNonNull(type, "type is null").workspaceScoped(), "%s has no workspace override", type);
         validateWorkspaceAccess(configId, Optional.of(workspaceId));
         requireAgentSelection(configId, model, effort);
-        writeJson(workspaceKey(workspaceId, type), new StoredOverride(configId, model, effort));
+        JsonSettings.write(settings, mapper, workspaceKey(workspaceId, type), new StoredOverride(configId, model, effort));
         return agentModel(type, Optional.of(workspaceId));
     }
 
@@ -544,16 +544,6 @@ public class ModelSettingsService
         }
         catch (JsonProcessingException corrupt) {
             return Optional.empty();
-        }
-    }
-
-    private void writeJson(String key, Object value)
-    {
-        try {
-            settings.put(key, mapper.writeValueAsString(value));
-        }
-        catch (JsonProcessingException failure) {
-            throw new IllegalStateException("setting could not be encoded", failure);
         }
     }
 

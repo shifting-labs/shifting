@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantDecisions.Level;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantDecisions.Move;
+import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick.Kind;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import org.slf4j.Logger;
@@ -79,12 +80,7 @@ public class AssistantSettings
     public AssistantPermissions save(AssistantPermissions permissions)
     {
         requireNonNull(permissions, "permissions is null");
-        try {
-            settings.put(KEY, mapper.writeValueAsString(permissions));
-        }
-        catch (JsonProcessingException impossible) {
-            throw new IllegalStateException("Could not save the assistant permissions", impossible);
-        }
+        JsonSettings.write(settings, mapper, KEY, permissions);
         return permissions;
     }
 
@@ -110,11 +106,6 @@ public class AssistantSettings
         Map<Kind, Move> moves = new EnumMap<>(Kind.class);
         moves.putAll(moves());
         moves.put(kind, move);
-        try {
-            settings.put(MOVES, mapper.writeValueAsString(moves));
-        }
-        catch (JsonProcessingException impossible) {
-            throw new IllegalStateException("Could not save the Decide for me moves", impossible);
-        }
+        JsonSettings.write(settings, mapper, MOVES, moves);
     }
 }

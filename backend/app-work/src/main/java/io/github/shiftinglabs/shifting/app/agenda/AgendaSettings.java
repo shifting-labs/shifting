@@ -13,11 +13,9 @@
  */
 package io.github.shiftinglabs.shifting.app.agenda;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import static java.util.Objects.requireNonNull;
@@ -25,7 +23,6 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class AgendaSettings
 {
-    private static final Logger log = LoggerFactory.getLogger(AgendaSettings.class);
     private static final String KEY = "agenda.schedule";
 
     private final AppSettingsStore settings;
@@ -39,26 +36,13 @@ public class AgendaSettings
 
     public AgendaSchedule schedule()
     {
-        return settings.get(KEY).map(value -> {
-            try {
-                return mapper.readValue(value, AgendaSchedule.class);
-            }
-            catch (JsonProcessingException | IllegalArgumentException unreadable) {
-                log.warn("Ignoring an unreadable agenda schedule: {}", unreadable.getMessage());
-                return AgendaSchedule.DEFAULT;
-            }
-        }).orElse(AgendaSchedule.DEFAULT);
+        return JsonSettings.read(settings, mapper, KEY, AgendaSchedule.class, AgendaSchedule.DEFAULT);
     }
 
     public AgendaSchedule save(AgendaSchedule schedule)
     {
         requireNonNull(schedule, "schedule is null");
-        try {
-            settings.put(KEY, mapper.writeValueAsString(schedule));
-        }
-        catch (JsonProcessingException impossible) {
-            throw new IllegalStateException("Could not save the agenda schedule", impossible);
-        }
+        JsonSettings.write(settings, mapper, KEY, schedule);
         return schedule;
     }
 }

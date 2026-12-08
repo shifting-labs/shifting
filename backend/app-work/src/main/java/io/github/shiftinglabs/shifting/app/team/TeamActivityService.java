@@ -19,6 +19,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
+import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
 import io.github.shiftinglabs.shifting.app.team.TeamActivitySnapshot.Coverage;
 import io.github.shiftinglabs.shifting.app.team.TeamActivitySnapshot.Day;
 import io.github.shiftinglabs.shifting.app.team.TeamActivitySnapshot.PersonStatistics;
@@ -399,12 +400,7 @@ public class TeamActivityService
 
     private void writeState(long accountId, CollectionState state)
     {
-        try {
-            settings.put("teams.activity." + accountId, mapper.writeValueAsString(state));
-        }
-        catch (JsonProcessingException failure) {
-            throw new IllegalStateException("Could not save circle activity coverage", failure);
-        }
+        JsonSettings.write(settings, mapper, "teams.activity." + accountId, state);
     }
 
     private static void validate(int days, int limit, String filter)
