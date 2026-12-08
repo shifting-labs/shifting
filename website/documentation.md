@@ -57,8 +57,8 @@ updates itself from then on. In-app updates are available in signed macOS downlo
    `repo` and `read:user`. For GitLab, select **GitLab** and connect the account
    on GitLab.com or your company server.
 2. **Agent:** sign in to Codex, Claude Code, or Antigravity CLI, or add a
-   DeepSeek API key, then pick the Development model. Review follows it unless
-   you change it.
+   DeepSeek API key, then pick the Development model. Review and Browser follow
+   it unless you change them.
 3. **Automation:** choose how far new tasks go, from a local commit to a merged
    PR. New installations start at **Auto-Commit**.
 4. **Features:** turn on the Assistant if you want it. It uses your Development
@@ -1065,10 +1065,20 @@ a warning instead of loading; **Go back** leaves, and **Continue** under
 **Details** trusts that one certificate for that site until you quit, with the
 address marked Not secure.
 
-**Ask** in the toolbar, or **Ask about this** when you right-click selected text
-or a link, sends the page's title and address, with the text or link quoted, and
-your question to the Assistant, or drafts it as a new task in your last
-workspace. Nothing else from the page is sent.
+**Ask** in the toolbar, or **⇧⌘A**, opens a column beside the page; the page
+stays live and narrows. Ask about the page you are on: **This page** sends its
+address, title and text when you send the question. Remove that chip and only the
+address goes. Text you selected, or picked with **Ask about this** on the
+right-click menu, goes as a quote. Type **@** or choose **Add pages** to ask about
+up to five open pages at once. Sign-in pages are never read, and a PDF or a page
+that didn't load sends only its address; a very long page sends its first part.
+Answers come from the Assistant, in the same conversations as **⌘J**, and say
+what they read. Under an answer, **Open owner/repo#123** opens a pull request it
+names, **Start a task with this** drafts a task, and **Copy** copies it. Because a
+page's words could ask for things, the Assistant only reads and answers in a
+conversation about pages; acting is your click. Ask answers with the **Browser**
+model in **Settings → Models**, which follows Development until you choose
+another. In a narrow window Ask takes the page area, with **Back to page**.
 
 While a page is in front, the usual browser keys work on it: **⌘L** for the
 address, **⌘T** and **⌘W** to open and close a page, **⌘R** to reload it,
@@ -1133,8 +1143,9 @@ Open **Settings → Agents → Models**.
   **Check**.
 - **API key:** choose **Add API key** and a provider, such as DeepSeek.
   DeepSeek tasks run through Shifting's Codex, with no Codex account.
-- Once it shows **Ready**, pick your Development and Review models. Repository
-  **Model overrides** can choose differently.
+- Once it shows **Ready**, pick your Development, Review and Browser models.
+  Browser answers Ask about this page. Repository **Model overrides** can choose
+  differently for Development and Review.
 
 Keys are stored encrypted on your Mac.
 

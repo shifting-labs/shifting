@@ -45,6 +45,18 @@ Keychain, in a file only the user can read, beside the browser's other files;
 the app's renderer never receives one except to show it in Settings after Touch
 ID.
 
+Ask about this page reads a page in main, in another isolated world, only when a
+question is sent: its visible text, cut near 24,000 characters at a paragraph.
+It never reads a page with a visible password field or a sign-in address, sends
+a PDF or a page that didn't load by its address alone, and strips one-time codes
+and tokens from every address it sends. The Assistant answers such a question
+with the Browser model, inherited from Development until chosen, and fences each
+page's title and text in its prompt as data. A conversation that holds any page,
+title or selected text runs without the Assistant's acting tool, in Ask and in
+the Assistant panel alike, so a page's words can't start or change work; the
+answer's buttons act on the user's click. The page text stays with its message;
+the conversation view and history leave it out.
+
 Packaged apps own their Java runtime alongside the backend JAR. The release
 build creates it from JDK 25 for the target Mac architecture, and Electron
 starts that bundled executable directly. Installed system Java does not
