@@ -46,6 +46,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -512,8 +513,10 @@ class TestSqliteAssistantStore
         AssistantAssessment queued = new AssistantAssessment("read-1", Optional.empty(), "task-1", "turn-1", AT, "PR #5 · checks pass", report, "", true, false,
                 AssistantAssessment.State.QUEUED);
         AssistantRead decided = AssistantRead.answered(AT.plusSeconds(9), Optional.of("sonnet"), "instructions-hash", AssistantRead.Attention.DECISION,
-                AssistantRead.HandBack.PUSH);
-        AssistantRead failed = AssistantRead.unanswered(AT.plusSeconds(9), Optional.empty(), "instructions-hash", AssistantRead.Outcome.FAILED);
+                AssistantRead.HandBack.PUSH, Optional.of("claude"), Optional.of("high"), Optional.of("0123456789ab"),
+                new AssistantRead.Input("prompt-hash", "evidence-hash", OptionalLong.of(42)));
+        AssistantRead failed = AssistantRead.unanswered(AT.plusSeconds(9), Optional.empty(), "instructions-hash", AssistantRead.Outcome.FAILED, Optional.empty(),
+                Optional.empty(), Optional.of("0123456789ab"), Optional.empty());
         follows.save(queued.assessed(report, AssistantAssessment.State.PUBLISHED, Optional.of(decided)));
         follows.save(new AssistantAssessment("read-2", Optional.empty(), "task-2", "turn-2", AT, "Result ready", report, "", true, false, AssistantAssessment.State.QUEUED)
                 .assessed(report, AssistantAssessment.State.QUIET, Optional.of(failed)));
@@ -527,6 +530,13 @@ class TestSqliteAssistantStore
         ObjectNode stored = JsonColumns.mapper().valueToTree(queued);
         stored.remove("read");
         assertThat(JsonColumns.mapper().treeToValue(stored, AssistantAssessment.class).read()).isEmpty();
+
+        // A read kept without what ran it or what it was given reads back with neither.
+        ObjectNode bare = JsonColumns.mapper().valueToTree(decided);
+        bare.remove(ImmutableList.of("lane", "effort", "build", "input"));
+        assertThat(JsonColumns.mapper().treeToValue(bare, AssistantRead.class)).isEqualTo(new AssistantRead(AT.plusSeconds(9), AssistantRead.Outcome.ANSWERED,
+                Optional.of("sonnet"), "instructions-hash", Optional.of(AssistantRead.Attention.DECISION), Optional.of(AssistantRead.HandBack.PUSH), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty()));
     }
 
     @Test

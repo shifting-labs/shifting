@@ -102,8 +102,9 @@ python3 study/replay.py study/data/sample-A.jsonl --model MODEL --instructions S
 groups; once the sample is drawn, two more runs read the sampled finishes again, for the read's stability (the sample
 holds whole records). A replay writes one line for each run of
 each finish: the read's `outcome` (`ANSWERED`, `UNREADABLE`, `FAILED`, or `NOT_READ`), its `attention`, `handBack`
-and `nextStep`, the model's whole answer, `read` (`INTERRUPT` or `PASSIVE`), and each policy's decision
-(`ANNOUNCE`, `INTERRUPT` or `PASSIVE`):
+and `nextStep`, the model's whole answer, `read` (`INTERRUPT` or `PASSIVE`), `input` (the SHA-256 of the prompt and of
+its evidence, and the newest event of the page the evidence drew on, as the app keeps them on each read), and each
+policy's decision (`ANNOUNCE`, `INTERRUPT` or `PASSIVE`):
 
 - `every`: quiet finishes off. Every finish tells the developer once, and one the read flags asks them.
 - `no_model`: only delivered work and questions reach the developer.
@@ -126,7 +127,12 @@ A question and delivered work are not read, since no policy's call on them depen
   app read through another agent is replayed through Claude Code too, so the comparison with live reads is given
   for each agent apart.
 
-Replaying finishes the app also read live shows how often the two calls agree.
+Replaying finishes the app also read live shows how often the two calls agree, and whether the two reads were given
+the same input. The app keeps on each read the outcome, attention and hand-back of its answer, the hash of its
+instructions, the hashes of its prompt and of its evidence, the newest event of its log page, the agent, the model and
+effort the task's settings name (none named means the agent's own default ran), and the build: `dev.sh` names the
+commit it built, with `+changes` when `backend/` differs from it. A read that fails before it reaches the model is kept
+as failed. It keeps none of the task's words and not the model's whole answer.
 
 ## Labeling
 
@@ -169,6 +175,8 @@ share to the rest. Each item is the whole record, with its group and weight. `re
 - with `--finishes`, for this set's finishes only, how often the replayed call matches the live app's, overall and
   for each agent the app read through. The live call is the verdict of the app's first inbox read of the finish that
   ran (with `--instructions`, with the frozen instructions); a finish without one counts as unread by the live app.
+  Where the app's read kept its input, the share of those finishes whose replay got the same prompt, the same
+  evidence and the same newest event.
 
 Every estimate comes with a 95% percentile interval from 10,000 resamples drawn within each group. `behavior` gives,
 for flagged, quiet and delivered events, the Kaplan–Meier median hours to a person's first response and the share

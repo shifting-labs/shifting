@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.assistant;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.hash.Hashing;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventEnvelope;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventSource;
@@ -82,6 +83,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Comparator.comparing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -106,6 +108,8 @@ class TestAssistantFollowing
     private static final String CONVERSATION = UUID.randomUUID().toString();
     private static final TaskId TASK = TaskId.random();
     private static final TurnId TURN = TurnId.random();
+    private static final String BUILD = "0123456789ab+changes";
+    private static final String EVIDENCE = "Retained evidence (bounded, not a complete transcript):\n";
     private final MemoryAssistantStore conversations = new MemoryAssistantStore();
     private final MemoryFollows follows = new MemoryFollows();
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
@@ -164,7 +168,21 @@ class TestAssistantFollowing
     private AssistantFollowing create()
     {
         return new AssistantFollowing(follows, conversations, tasks, turns, logs, workItems, approvals, reviews, continuation, new ObjectMapper(), notices, setup,
-                lanes, textOnly, publications, Clock.fixed(NOW, ZoneOffset.UTC), writes, executor, ownership);
+                lanes, textOnly, publications, Clock.fixed(NOW, ZoneOffset.UTC), writes, executor, ownership, BUILD);
+    }
+
+    /** What the one read so far was given, as the follower keeps it: hashes of the prompt and of its evidence, here an empty log's. */
+    private AssistantRead.Input given()
+    {
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(textOnly).answer(any(), any(), any(), prompt.capture(), any(), any(), any());
+        return new AssistantRead.Input(sha256(prompt.getValue()), sha256(prompt.getValue().substring(prompt.getValue().indexOf(EVIDENCE) + EVIDENCE.length())),
+                OptionalLong.empty());
+    }
+
+    private static String sha256(String text)
+    {
+        return Hashing.sha256().hashString(text, UTF_8).toString();
     }
 
     @Test
@@ -286,9 +304,9 @@ class TestAssistantFollowing
             assertThat(job.state()).isEqualTo(AssistantAssessment.State.PUBLISHED);
             assertThat(job.report().delivery()).isEqualTo(AssistantReport.Delivery.INTERRUPT);
             assertThat(job.report().options()).containsExactly("Update the description", "Leave it", "Open the pull request");
-            // The read is kept as the model gave it, with the model the task names, apart from the delivery the app made of it.
+            // The read is kept as the model gave it, with what ran it and what it was given, apart from the delivery the app made of it.
             assertThat(job.read()).contains(AssistantRead.answered(NOW, Optional.of("sonnet"), AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Attention.DECISION,
-                    AssistantRead.HandBack.NONE));
+                    AssistantRead.HandBack.NONE, Optional.of("claude"), Optional.empty(), Optional.of(BUILD), given()));
         });
 
         // Nothing is read again until a turn, a task or a pull request changes.
@@ -400,8 +418,8 @@ class TestAssistantFollowing
         following.poll(conversations::add);
         queued.removeFirst().run();
         assertThat(conversations.items(CONVERSATION).getFirst().report().orElseThrow().assessment()).isEmpty();
-        assertThat(follows.jobs.values()).singleElement().satisfies(job -> assertThat(job.read())
-                .contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"), AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Outcome.UNREADABLE)));
+        assertThat(follows.jobs.values()).singleElement().satisfies(job -> assertThat(job.read()).contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"),
+                AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Outcome.UNREADABLE, Optional.of("claude"), Optional.empty(), Optional.of(BUILD), Optional.of(given()))));
     }
 
     @Test
@@ -414,7 +432,8 @@ class TestAssistantFollowing
         assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
             assertThat(job.state()).isEqualTo(AssistantAssessment.State.QUIET);
             assertThat(job.report().delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE);
-            assertThat(job.read()).contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"), AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Outcome.FAILED));
+            assertThat(job.read()).contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"), AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Outcome.FAILED,
+                    Optional.of("claude"), Optional.empty(), Optional.of(BUILD), Optional.of(given())));
         });
     }
 
@@ -432,7 +451,7 @@ class TestAssistantFollowing
         assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
             assertThat(job.state()).isEqualTo(AssistantAssessment.State.SUPERSEDED);
             assertThat(job.read()).contains(AssistantRead.answered(NOW, Optional.of("sonnet"), AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Attention.REQUESTED_NOTIFICATION,
-                    AssistantRead.HandBack.NONE));
+                    AssistantRead.HandBack.NONE, Optional.of("claude"), Optional.empty(), Optional.of(BUILD), given()));
         });
         following.poll(conversations::add);
         assertThat(queued).hasSize(1);
@@ -831,6 +850,9 @@ class TestAssistantFollowing
             assertThat(job.state()).isEqualTo(AssistantAssessment.State.PUBLISHED);
             assertThat(job.report().assessment()).isEmpty();
             assertThat(job.sourceLine()).contains("The private review is ready");
+            // Failing before the model, the read is still kept as failed, apart from a finish the Assistant was off for.
+            assertThat(job.read()).contains(AssistantRead.unanswered(NOW, Optional.empty(), AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Outcome.FAILED,
+                    Optional.empty(), Optional.empty(), Optional.of(BUILD), Optional.empty()));
         });
     }
 
@@ -893,6 +915,27 @@ class TestAssistantFollowing
                 "The private review is ready. Read the full review for its findings and verification.", "owner/repository", "codex-account-review", Optional.empty(), NOW,
                 Optional.empty(), Optional.of(rule.finished(RuleRun.Outcome.RESULT_READY)));
         when(notices.current(anyCollection())).thenReturn(ImmutableList.of(notice));
+    }
+
+    @Test
+    void keepsTheEvidenceAndNewestEventAReadWasGivenByHashAlone()
+    {
+        AgentEventPayload.ApprovalResolved resolved = new AgentEventPayload.ApprovalResolved(UUID.randomUUID().toString(), AgentEventPayload.ApprovalOutcome.DENIED, false);
+        List<AgentEventEnvelope> page = ImmutableList.of(7L, 9L).stream().map(sequence -> new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(),
+                sequence, TASK, Optional.of(TURN), AgentEventSource.root(), NOW, resolved)).collect(toImmutableList());
+        when(logs.readHistory(any(), any(), any())).thenReturn(new AgentHistoryPage(page, OptionalLong.empty(), OptionalLong.empty(), 0));
+        when(task.defaults()).thenReturn(new AgentTaskDefaults(Optional.of("opus"), Optional.of("high"), AgentPermissionPolicy.AUTO));
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(textOnly).answer(any(), any(), any(), prompt.capture(), any(), any(), any());
+        String evidence = prompt.getValue().substring(prompt.getValue().indexOf(EVIDENCE) + EVIDENCE.length());
+        assertThat(evidence).startsWith("[event 7] Approval: DENIED").contains("[event 9] ");
+        // The read keeps the model and effort the task names and no word of the task: only hashes, and the page's newest event.
+        assertThat(follows.jobs.values()).singleElement().satisfies(job -> assertThat(job.read()).contains(AssistantRead.answered(NOW, Optional.of("opus"),
+                AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Attention.REQUESTED_NOTIFICATION, AssistantRead.HandBack.NONE, Optional.of("claude"), Optional.of("high"),
+                Optional.of(BUILD), new AssistantRead.Input(sha256(prompt.getValue()), sha256(evidence), OptionalLong.of(9)))));
     }
 
     @Test

@@ -63,7 +63,10 @@ MIRRORED = {
         r'"User request or activated rule: " + clip(job.context(), 4000) + "\nApp facts: " + job.sourceLine() + "\nCard state: " + job.report().state()',
         r'.map(pr -> "\nPull request facts (as last synced): " + pullRequestFacts(pr))',
         r'+ "\nRule actions already recorded (bounded): " + clip(resultReport(job).ruleActions().toString(), 8000)',
-        r'+ "\nRetained evidence (bounded, not a complete transcript):\n" + evidence,',
+        r'+ "\nRetained evidence (bounded, not a complete transcript):\n" + evidence.text();',
+        "AssistantRead.Input input = new AssistantRead.Input(sha256(prompt), sha256(evidence.text()), evidence.lastEvent());",
+        "return Hashing.sha256().hashString(text, UTF_8).toString();",
+        "OptionalLong newest = history.events().isEmpty() ? OptionalLong.empty() : OptionalLong.of(history.events().getLast().sequence());",
         'INSTRUCTIONS, "The Assistant could not read the result", Duration.ofMinutes(2));',
         "Interpretation answer = mapper.readValue(unfence(answered), Interpretation.class);",
         'case AgentEventPayload.UserMessage message -> "User: " + clip(message.words(), 2500);',
@@ -75,7 +78,7 @@ MIRRORED = {
         'case AgentEventPayload.Lifecycle lifecycle -> "Lifecycle: " + lifecycle.phase() + " · " + clip(lifecycle.message(), 500);',
         "if (text.length() + line.length() > EVIDENCE_CHARACTERS) {",
         r'text.insert(0, "[event " + event.sequence() + "] " + line + "\n");',
-        'return text.isEmpty() ? "No retained evidence was available." : text.toString();',
+        'return new Evidence(text.isEmpty() ? "No retained evidence was available." : text.toString(), newest);',
         'String merges = pr.mergeable() == null ? "mergeability unknown" : pr.mergeable() ? "merges cleanly" : "conflicts with its base";',
         'String checks = pr.ciStatus() == null ? "checks unknown" : switch (pr.ciStatus()) {',
         'case PASSING -> "checks pass";',
@@ -277,6 +280,18 @@ def pull_request_facts(pr):
     return f"{pr['repo']}#{pr['number']}: " + ", ".join((pr["state"], merges, checks, review))
 
 
+def sha256(text):
+    """Guava's sha256 of a Java string's UTF-8, which turns a lone surrogate into "?" as this does."""
+    return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
+
+
+def given(finish, judge):
+    """What the read is given, as the app keeps it on each read (AssistantRead.Input): the hashes of the whole prompt and of
+    its evidence, and the newest event of the page the evidence draws on."""
+    drawn = page(finish["events"])
+    return {"prompt": sha256(read_input(finish, judge)), "evidence": sha256(evidence(finish["events"])), "lastEvent": drawn[-1]["seq"] if drawn else None}
+
+
 def read_input(finish, judge):
     """AssistantFollowing.assess's prompt for an inbox read of a development turn."""
     pr = finish.get("pull_request")
@@ -399,7 +414,7 @@ def stop(group):
 
 def replay(finish, run, instructions, judge, model, effort, program="claude", hashed=None):
     """One run of one finish: the read, as the app would keep it, and each policy's decision."""
-    out = {"id": finish["id"], "run": run, "model": model, "effort": effort, "instructions": hashed}
+    out = {"id": finish["id"], "run": run, "model": model, "effort": effort, "instructions": hashed, "input": given(finish, judge)}
     if finish["kind"] in UNREAD:
         return {**out, "outcome": "NOT_READ", "read": None, "decisions": decisions(finish["kind"], None)}
     answered, details = ask(read_input(finish, judge), instructions, model, effort, program)
@@ -488,6 +503,8 @@ def self_test():
                                              "Rule actions already recorded (bounded): []\nRetained evidence (bounded, not a complete transcript):\n"
                                              "[event 1] User: Fix the parser\n")
     assert "Pull request facts" not in read_input({**finish, "pull_request": None}, "Say it.")
+    assert sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" and sha256("\ud800") == sha256("?")
+    assert given({**finish, "events": []}, "Say it.")["lastEvent"] is None
 
     # Reading the answer
     good = {"summary": "Fixed.", "options": [], "attention": "DECISION", "reason": "Needs a push.", "nextStep": "NONE", "handBack": "PUSH", "checked": [], "notChecked": []}
@@ -533,11 +550,12 @@ def self_test():
                 del os.environ["CLAUDE_CODE_ENTRYPOINT"]
             else:
                 os.environ["CLAUDE_CODE_ENTRYPOINT"] = before
-        given = json.loads(seen.read_text())
-        assert given["stdin"] == read_input(finish, "Say it.") and "replay-read-" in given["cwd"] and "CLAUDE_CODE_ENTRYPOINT" not in given["env"]
-        assert given["argv"][given["argv"].index("--effort") + 1] == "xhigh" and given["argv"][-2:] == ["--append-system-prompt", "Be brief."]
-        assert {"--tools=", "--setting-sources=", "--no-session-persistence", "--strict-mcp-config"} <= set(given["argv"])
+        call = json.loads(seen.read_text())
+        assert call["stdin"] == read_input(finish, "Say it.") and "replay-read-" in call["cwd"] and "CLAUDE_CODE_ENTRYPOINT" not in call["env"]
+        assert call["argv"][call["argv"].index("--effort") + 1] == "xhigh" and call["argv"][-2:] == ["--append-system-prompt", "Be brief."]
+        assert {"--tools=", "--setting-sources=", "--no-session-persistence", "--strict-mcp-config"} <= set(call["argv"])
         assert out["outcome"] == "ANSWERED" and out["read"] == "INTERRUPT" and out["decisions"]["full"] == "INTERRUPT" and out["models"] == ["m1"]
+        assert out["input"] == {"prompt": sha256(call["stdin"]), "evidence": sha256("[event 1] User: Fix the parser\n"), "lastEvent": 1}
         failing = Path(folder) / "failing"
         failing.write_text("#!/bin/sh\necho 'not signed in' >&2\nexit 1\n")
         failing.chmod(0o755)

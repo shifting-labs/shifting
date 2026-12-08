@@ -135,6 +135,13 @@ fi
 
 export SHIFTING_IDE_HOME="$ROOT/frontend/vendor/ide"
 
+# Each kept Assistant read names the source it was built from: the commit, and
+# "+changes" when the backend differs from it, as a shared checkout can.
+build="$(git -C "$ROOT" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
+if [[ -n "$(git -C "$ROOT" status --porcelain -- backend 2>/dev/null)" ]]; then
+  build+="+changes"
+fi
+
 echo "[dev] building backend..."
 # Keep compilation outside the readiness timeout and show Maven's progress.
 # A separate process group lets cleanup() stop the build on Ctrl+C.
@@ -167,6 +174,7 @@ echo "[dev] starting backend (Spring Boot prefers :9527, then an available OS-as
 # restores. The session makes the JVM a group leader for cleanup().
 JVM_ARGS=(--enable-native-access=ALL-UNNAMED -Xmx2000m -Xms64m -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m -XX:+ExitOnOutOfMemoryError
     -XX:G1PeriodicGCInterval=60000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:GCTimeRatio=4 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1)
+JVM_ARGS+=(-Dshifting.build="$build")
 if [[ "$reset_data" == true ]]; then
   JVM_ARGS+=(-Dshifting.dev.reset-data=true)
 fi

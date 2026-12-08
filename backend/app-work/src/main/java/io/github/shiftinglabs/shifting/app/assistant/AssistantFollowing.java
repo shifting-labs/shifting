@@ -68,6 +68,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -172,6 +173,7 @@ class AssistantFollowing
     private final WriteVersion writes;
     private final ExecutorService executor;
     private final TaskPullRequestOwnership ownership;
+    private final Optional<String> build;
     private final Semaphore capacity = new Semaphore(2);
     private final Set<String> assessing = ConcurrentHashMap.newKeySet();
     private final Set<String> completing = ConcurrentHashMap.newKeySet();
@@ -181,7 +183,7 @@ class AssistantFollowing
             WorkItemStore workItems, AgentApprovalStore approvals, AgentReviewStore reviews, AssistantContinuation continuation, ObjectMapper mapper,
             AppNoticeService notices, SetupSettingsService setup, LaneAgents lanes, TextOnlyHelper textOnly,
             ObjectProvider<TaskPublicationService> publications, Clock clock, WriteVersion writes, @Qualifier(IO_EXECUTOR) ExecutorService executor,
-            TaskPullRequestOwnership ownership)
+            TaskPullRequestOwnership ownership, @Value("${shifting.build:}") String build)
     {
         this.follows = requireNonNull(follows, "follows is null");
         this.conversations = requireNonNull(conversations, "conversations is null");
@@ -202,6 +204,8 @@ class AssistantFollowing
         this.writes = requireNonNull(writes, "writes is null");
         this.executor = requireNonNull(executor, "executor is null");
         this.ownership = requireNonNull(ownership, "ownership is null");
+        // dev.sh names the commit it built, so each kept read says which code made it.
+        this.build = Optional.of(requireNonNull(build, "build is null")).filter(name -> !name.isBlank());
     }
 
     int assessing(String conversationId)
@@ -462,7 +466,7 @@ class AssistantFollowing
                     try {
                         Optional<Reading> reading = Optional.empty();
                         if (fresh(job)) {
-                            reading = Optional.of(assess(job));
+                            reading = Optional.of(read(job));
                         }
                         complete(job, reading, publish);
                     }
@@ -485,6 +489,19 @@ class AssistantFollowing
         }
     }
 
+    /** A read that fails before it reaches the model is kept as failed too, apart from a finish the Assistant was off for. */
+    private Reading read(AssistantAssessment job)
+    {
+        try {
+            return assess(job);
+        }
+        catch (RuntimeException failure) {
+            log.warn("Could not interpret assistant result {}", job.id(), failure);
+            return new Reading(Optional.empty(), AssistantRead.unanswered(clock.instant(), Optional.empty(), READ_INSTRUCTIONS, AssistantRead.Outcome.FAILED,
+                    Optional.empty(), Optional.empty(), build, Optional.empty()));
+        }
+    }
+
     private Reading assess(AssistantAssessment job)
     {
         Optional<ReviewRun> review = reviewResult(job);
@@ -495,32 +512,41 @@ class AssistantFollowing
         Optional<String> effort = settings.map(AgentTurnSettings::effort).orElseGet(() -> task.defaults().effort());
         // Private evidence stays with its originating account, including after repository defaults change.
         lanes.checkWorkspaceAccess(lane, task.workspaceId());
-        String evidence = review.map(this::reviewEvidence).orElseGet(() -> evidence(TaskId.valueOf(job.taskId())));
+        Evidence evidence = review.map(run -> new Evidence(reviewEvidence(run), OptionalLong.empty())).orElseGet(() -> evidence(TaskId.valueOf(job.taskId())));
         // A review's pull request waits on the user's own review, so only a development task's pull request settles what its turn left.
         String pullRequest = review.isPresent() ? "" : ownership.linkedPullRequest(task).map(pr -> "\nPull request facts (as last synced): " + pullRequestFacts(pr))
                 .orElse("");
+        String prompt = "User request or activated rule: " + clip(job.context(), 4000) + "\nApp facts: " + job.sourceLine() + "\nCard state: " + job.report().state()
+                + pullRequest
+                + "\nRule actions already recorded (bounded): " + clip(resultReport(job).ruleActions().toString(), 8000)
+                + "\nRetained evidence (bounded, not a complete transcript):\n" + evidence.text();
+        AssistantRead.Input input = new AssistantRead.Input(sha256(prompt), sha256(evidence.text()), evidence.lastEvent());
+        Optional<String> agent = Optional.of(lane.value());
         String answered;
         try {
-            answered = textOnly.answer(lane, model, effort,
-                    "User request or activated rule: " + clip(job.context(), 4000) + "\nApp facts: " + job.sourceLine() + "\nCard state: " + job.report().state()
-                            + pullRequest
-                            + "\nRule actions already recorded (bounded): " + clip(resultReport(job).ruleActions().toString(), 8000)
-                            + "\nRetained evidence (bounded, not a complete transcript):\n" + evidence,
-                    INSTRUCTIONS, "The Assistant could not read the result", Duration.ofMinutes(2));
+            answered = textOnly.answer(lane, model, effort, prompt, INSTRUCTIONS, "The Assistant could not read the result", Duration.ofMinutes(2));
         }
         catch (RuntimeException failure) {
             log.warn("Could not interpret assistant result {}", job.id(), failure);
-            return new Reading(Optional.empty(), AssistantRead.unanswered(clock.instant(), model, READ_INSTRUCTIONS, AssistantRead.Outcome.FAILED));
+            return new Reading(Optional.empty(), AssistantRead.unanswered(clock.instant(), model, READ_INSTRUCTIONS, AssistantRead.Outcome.FAILED, agent, effort, build,
+                    Optional.of(input)));
         }
         try {
             // Claude wraps its JSON in a Markdown code fence, as every other model answer read here allows.
             Interpretation answer = mapper.readValue(unfence(answered), Interpretation.class);
-            return new Reading(Optional.of(answer), AssistantRead.answered(clock.instant(), model, READ_INSTRUCTIONS, answer.attention(), answer.handBack()));
+            return new Reading(Optional.of(answer), AssistantRead.answered(clock.instant(), model, READ_INSTRUCTIONS, answer.attention(), answer.handBack(), agent, effort,
+                    build, input));
         }
         catch (JsonProcessingException invalid) {
             log.warn("Could not read the Assistant's assessment of task {}: {}", job.taskId(), invalid.getOriginalMessage());
-            return new Reading(Optional.empty(), AssistantRead.unanswered(clock.instant(), model, READ_INSTRUCTIONS, AssistantRead.Outcome.UNREADABLE));
+            return new Reading(Optional.empty(), AssistantRead.unanswered(clock.instant(), model, READ_INSTRUCTIONS, AssistantRead.Outcome.UNREADABLE, agent, effort, build,
+                    Optional.of(input)));
         }
+    }
+
+    private static String sha256(String text)
+    {
+        return Hashing.sha256().hashString(text, UTF_8).toString();
     }
 
     /**
@@ -580,7 +606,7 @@ class AssistantFollowing
     }
 
     /** Read only selected normalized evidence; raw tool output and blobs are not copied into another durable transcript. */
-    private String evidence(TaskId taskId)
+    private Evidence evidence(TaskId taskId)
     {
         AgentHistoryPage history = logs.readHistory(taskId, OptionalLong.empty(), OptionalLong.empty());
         StringBuilder text = new StringBuilder();
@@ -602,8 +628,12 @@ class AssistantFollowing
                 text.insert(0, "[event " + event.sequence() + "] " + line + "\n");
             }
         }
-        return text.isEmpty() ? "No retained evidence was available." : text.toString();
+        OptionalLong newest = history.events().isEmpty() ? OptionalLong.empty() : OptionalLong.of(history.events().getLast().sequence());
+        return new Evidence(text.isEmpty() ? "No retained evidence was available." : text.toString(), newest);
     }
+
+    /** A read's retained evidence, and the newest event of the task's log page it drew on; a review's read draws on the review instead. */
+    private record Evidence(String text, OptionalLong lastEvent) {}
 
     private static List<AssistantRuleAction> ruleActions(AgentEventPayload.ApprovalResolved resolved)
     {
