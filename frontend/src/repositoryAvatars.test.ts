@@ -14,7 +14,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { repositoryAvatar, siteLogo } from './repositoryAvatars';
 
-vi.mock('./backendProcess', () => ({ backendBase: () => 'http://127.0.0.1:12345', sessionToken: () => 'desktop-only-token' }));
+vi.mock('./backendProcess', () => ({ backendBase: () => 'http://127.0.0.1:12345' }));
+vi.mock('./backendSession', () => ({ sessionToken: () => 'desktop-only-token' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 it('reads the existing local cache separately while a shared owner refresh is pending', async () => {

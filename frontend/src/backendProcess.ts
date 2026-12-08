@@ -13,31 +13,16 @@
  */
 import { app, dialog } from 'electron';
 import { ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { sessionToken } from './backendSession';
 import { errorMessage } from './errorMessage';
 
 declare const __SHIFTING_JIRA_AUTH_URL__: string;
 
 const PORT_MESSAGE = 'SHIFTING_BACKEND_PORT=';
-
-/**
- * Shared secret for the backend's agent, CI Autofix, and cherry-pick endpoints.
- * dev.sh exports it before starting both processes; a packaged app is the only
- * launcher of its own backend, so it mints one per launch. Main-process only —
- * the renderer never receives it, which is what keeps a page in the embedded
- * GitHub view from reaching those endpoints.
- */
-const desktopSessionToken =
-  process.env.SHIFTING_DESKTOP_SESSION_TOKEN || randomBytes(32).toString('hex');
-
-/** Value for the backend's `X-Shifting-Session` header. */
-export function sessionToken(): string {
-  return desktopSessionToken;
-}
 
 let child: ChildProcess | null = null;
 let failure: string | null = null;
@@ -163,7 +148,7 @@ export function spawnBackend(): void {
     detached: false,
     env: {
       ...process.env,
-      SHIFTING_DESKTOP_SESSION_TOKEN: desktopSessionToken,
+      SHIFTING_DESKTOP_SESSION_TOKEN: sessionToken(),
       SHIFTING_JIRA_AUTH_URL: process.env.SHIFTING_JIRA_AUTH_URL ?? (typeof __SHIFTING_JIRA_AUTH_URL__ === 'string' ? __SHIFTING_JIRA_AUTH_URL__ : ''),
       SHIFTING_IDE_HOME: path.join(process.resourcesPath, 'ide'),
       // Every Codex lane runs the Codex this release carries, never one on the PATH.

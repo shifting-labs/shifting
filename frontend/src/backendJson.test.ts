@@ -16,7 +16,7 @@ import { UNCONFIRMED_REQUEST } from './agents/contracts';
 import { BackendHttpError } from './backendHttpError';
 import { backendJson, backendJsonIfChanged, sharedRead } from './backendJson';
 
-vi.mock('./backendProcess', () => ({ sessionToken: () => 'desktop-session' }));
+vi.mock('./backendSession', () => ({ sessionToken: () => 'desktop-session' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 it.each<HeadersInit>([{ 'Content-Type': 'application/json', 'X-Shifting-Session': 'forged' },

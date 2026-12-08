@@ -146,11 +146,11 @@ import {
   backendBase,
   killBackend,
   reportBackendFailure,
-  sessionToken,
   spawnBackend,
   stopBackend,
   waitForBackendReady,
 } from './backendProcess';
+import { sessionToken } from './backendSession';
 
 declare const __SHIFTING_PASSKEY_KEYCHAIN_GROUP__: string;
 

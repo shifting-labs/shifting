@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { BackendHttpError } from './backendHttpError';
-import { sessionToken } from './backendProcess';
+import { sessionToken } from './backendSession';
 import { parseAgentProviderUnavailable, UNCONFIRMED_REQUEST } from './agents/contracts';
 
 /** Authenticated localhost JSON transport. The session secret stays in the main process. */

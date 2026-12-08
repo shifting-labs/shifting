@@ -11,7 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { backendBase, sessionToken } from './backendProcess';
+import { backendBase } from './backendProcess';
+import { sessionToken } from './backendSession';
 
 const pending = new Map<string, Promise<string | null>>();
 const DOMAIN = /^(?=.{1,253}$)[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)+$/i;

@@ -81,8 +81,9 @@ vi.mock('electron', async () => {
   };
 });
 
+vi.mock('./backendSession', () => ({ sessionToken: () => 'test-session' }));
 vi.mock('./backendProcess', () => ({
-  backendBase: () => 'http://127.0.0.1:9527', sessionToken: () => 'test-session',
+  backendBase: () => 'http://127.0.0.1:9527',
   spawnBackend: vi.fn(), waitForBackendReady: desktop.ready, reportBackendFailure: desktop.reportBackendFailure, killBackend: vi.fn(),
 }));
 

@@ -67,8 +67,9 @@ vi.mock('electron', () => ({
   nativeImage: { createFromBuffer: desktop.createImage },
 }));
 
+vi.mock('./backendSession', () => ({ sessionToken: () => 'test-session' }));
 vi.mock('./backendProcess', () => ({
-  backendBase: () => 'http://127.0.0.1:9527', sessionToken: () => 'test-session', spawnBackend: vi.fn(),
+  backendBase: () => 'http://127.0.0.1:9527', spawnBackend: vi.fn(),
   // Register the real IPC handlers, then stop startup before windows or background readers run.
   waitForBackendReady: async () => { throw new Error('End test startup'); },
 }));

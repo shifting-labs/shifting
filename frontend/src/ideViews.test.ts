@@ -77,7 +77,8 @@ vi.mock('electron', async () => {
   };
 });
 vi.mock('node:fs/promises', () => ({ realpath: async (path: string) => path }));
-vi.mock('./backendProcess', () => ({ backendBase: () => 'http://127.0.0.1:9527', sessionToken: () => 'desktop-only-token' }));
+vi.mock('./backendProcess', () => ({ backendBase: () => 'http://127.0.0.1:9527' }));
+vi.mock('./backendSession', () => ({ sessionToken: () => 'desktop-only-token' }));
 const connection = { taskId: 'task', sessionId: 'session', authority: '127.0.0.1:5210', root: '/task', bundleRoot: '/bundle',
   cacheRoot: '/cache', connectionToken: 'server-only-token', commit: 'a'.repeat(40) };
 const host = { kind: 'task', workspaceId: 'workspace', taskId: 'task' };
