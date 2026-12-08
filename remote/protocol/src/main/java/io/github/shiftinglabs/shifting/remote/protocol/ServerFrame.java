@@ -61,7 +61,8 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ServerFrame.Pushed.class, name = "pushed"),
         @JsonSubTypes.Type(value = ServerFrame.PushFailed.class, name = "pushFailed"),
         @JsonSubTypes.Type(value = ServerFrame.ActivityToken.class, name = "activityToken"),
-        @JsonSubTypes.Type(value = ServerFrame.ActivityEnded.class, name = "activityEnded")})
+        @JsonSubTypes.Type(value = ServerFrame.ActivityEnded.class, name = "activityEnded"),
+        @JsonSubTypes.Type(value = ServerFrame.ActivityUpdate.class, name = "activityUpdate")})
 public sealed interface ServerFrame
 {
     int PROTOCOL = 1;
@@ -393,6 +394,56 @@ public sealed interface ServerFrame
         public ActivityEnded
         {
             requireNonNull(activityId, "activityId is null");
+        }
+    }
+
+    /**
+     * Mac to server: a Live Activity's new state, which the server pushes to its phone through Apple. Plain, so Apple can draw it: the
+     * server sees an activity's phase, step count and start, never its task.
+     */
+    record ActivityUpdate(@JsonProperty("phoneID") UUID phoneId, @JsonProperty("activityID") UUID activityId, State state, Priority priority)
+            implements ServerFrame
+    {
+        public ActivityUpdate
+        {
+            requireNonNull(phoneId, "phoneId is null");
+            requireNonNull(activityId, "activityId is null");
+            requireNonNull(state, "state is null");
+            requireNonNull(priority, "priority is null");
+        }
+
+        /** What the activity shows, as Apple's {@code content-state}. */
+        public record State(Phase phase, Optional<Integer> steps, long startedAt)
+        {
+            public State
+            {
+                requireNonNull(phase, "phase is null");
+                requireNonNull(steps, "steps is null");
+                checkArgument(steps.map(count -> count >= 0 && count <= 1_000_000).orElse(true), "Invalid step count");
+                checkArgument(startedAt >= 0, "Invalid start");
+            }
+        }
+
+        public enum Phase
+        {
+            @JsonProperty("working") WORKING,
+            @JsonProperty("needsYou") NEEDS_YOU,
+            @JsonProperty("done") DONE,
+            @JsonProperty("failed") FAILED,
+            @JsonProperty("stopped") STOPPED;
+
+            /** Done, failed and stopped end the activity. */
+            public boolean ends()
+            {
+                return this == DONE || this == FAILED || this == STOPPED;
+            }
+        }
+
+        /** A phase change goes at high priority; a step count at low priority, which Apple spends no budget on. */
+        public enum Priority
+        {
+            @JsonProperty("high") HIGH,
+            @JsonProperty("low") LOW
         }
     }
 

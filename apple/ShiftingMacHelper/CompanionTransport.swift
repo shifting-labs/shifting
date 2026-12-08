@@ -178,7 +178,7 @@ actor CompanionTransport {
           response.message = note
           presence(&response, authorized: true)
         }
-      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .configureServer, .serverStatus, .serverRetry, .serverDecide:
+      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .serverStatus, .serverRetry, .serverDecide:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
@@ -236,6 +236,10 @@ actor CompanionTransport {
         {
           logRead(interest, by: directPath)
         }
+      // An update for an activity no trusted phone follows now, or one the server can't take now, goes nowhere: the next one replaces it.
+      case let .activityUpdates(state, updates):
+        _ = try await validateLink(state)
+        updates.forEach { server?.update(activity: $0) }
       case let .configureServer(host, fingerprint, setupCode, email, name):
         try await configureServer(host: host, fingerprint: fingerprint, setupCode: setupCode, email: email, name: name)
         response.server = serverStatus()
@@ -437,6 +441,7 @@ actor CompanionTransport {
     response.linkedPhones = authorized ? link.linkedPhones : []
     response.serverPhones = authorized ? Array(server?.currentReach ?? []) : []
     response.watchedReads = authorized ? core.watches() : []
+    response.activityFollows = authorized ? server?.currentFollows ?? [] : []
     let heard = core.takeReached()
     response.reachedPhones = authorized ? heard : []
     response.localNetworkDenied = authorized && link.isLocalNetworkDenied

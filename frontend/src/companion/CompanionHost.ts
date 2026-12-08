@@ -38,6 +38,9 @@ const STATUS_GAP = 2_000;
 const WATCH_GAP = 250;
 /** A watched read: its last answer sent, whether a run is under way or due again, and when the last one began. */
 type Watch = { read: WatchedRead; until: number; last: string | null; running: boolean; again: boolean; ranAt: number; timer?: ReturnType<typeof setTimeout> };
+/** A Live Activity's step count goes at most this often, as Apple budgets updates; a new phase goes at once. */
+const ACTIVITY_STEPS_GAP = 30_000;
+const ACTIVITY_ENDS = new Set(['done', 'failed', 'stopped']);
 /** Each status save in iCloud wakes the phones. A change with no new decision, result or stop waits this long after the last save: the
  * shorter while a phone was active in the last ten minutes. A linked phone gets each change at once. */
 const ACTIVE_STATUS_GAP = 10_000;
@@ -57,6 +60,34 @@ export function hardwareModel(report: string): string | null {
     return typeof name === 'string' && name.trim() && Buffer.byteLength(name) <= 64 ? name.trim() : null;
   }
   catch { return null; }
+}
+
+/** A Live Activity a phone follows one of this Mac's tasks with, through its Remote server, as the helper says. */
+export interface ActivityFollow { phoneID: string; activityID: string; taskID: string; expiresAt: number }
+export type ActivityPhase = 'working' | 'needsYou' | 'done' | 'failed' | 'stopped';
+/** What a Live Activity shows, as the phone's widget reads it: plain, never the task's words. */
+interface ActivityState { phase: ActivityPhase; steps: number | null; startedAt: number }
+
+export function activityFollows(value: unknown): ActivityFollow[] {
+  if (!Array.isArray(value) || value.length > 64) throw new Error('Invalid activity follows.');
+  return value.map(item => {
+    const row = object(item);
+    if (typeof row.taskID !== 'string' || !row.taskID || Buffer.byteLength(row.taskID) > 256 || !Number.isSafeInteger(row.expiresAt)) {
+      throw new Error('Invalid activity follow.');
+    }
+    return { phoneID: companionID(row.phoneID), activityID: companionID(row.activityID), taskID: row.taskID, expiresAt: row.expiresAt as number };
+  });
+}
+
+/** A task's status as its activity's phase, as the phone reads status: waiting or blocked needs you. */
+export function activityPhase(status: string): ActivityPhase {
+  switch (status) {
+    case 'RUNNING': return 'working';
+    case 'COMPLETED': return 'done';
+    case 'FAILED': return 'failed';
+    case 'STOPPED': return 'stopped';
+    default: return 'needsYou';
+  }
 }
 
 interface Host {
@@ -174,6 +205,10 @@ export class CompanionHost {
   private linkedPhones = new Set<string>();
   /** Reads phones watch, by their signed interest. */
   private watches = new Map<string, Watch>();
+  /** Live Activities phones follow this Mac's tasks with; what each was last sent, and when its task was last looked at. */
+  private follows: ActivityFollow[] = [];
+  private activities = new Map<string, { sent: ActivityState | null; at: number }>();
+  private activityTimer?: ReturnType<typeof setTimeout>;
   private serverPhones = new Set<string>();
   private phones = new Map<string, { name: string | null; pairedAt: number | null; reachedAt: number | null }>();
   private localNetworkDenied = false;
@@ -396,6 +431,7 @@ export class CompanionHost {
     const source = await this.exchangeSources(generation);
     if (source === null) return;
     const snapshot = taskSnapshot(await this.host.backend('/snapshot'));
+    if (this.follows.length > 0) await this.updateActivities(generation, snapshot).catch(() => undefined);
     const state = this.activeState(generation);
     const json = JSON.stringify(snapshot);
     if (state === null || json === this.published) return;
@@ -424,6 +460,53 @@ export class CompanionHost {
     }
   }
 
+  /** Each followed task's Live Activity gets a new phase at once, and a new step count once ACTIVITY_STEPS_GAP has passed since its task
+   * was last looked at; one that ended gets nothing more. A count held back goes when its gap is over. */
+  private async updateActivities(generation: number, snapshot: object): Promise<void> {
+    const tasks = (snapshot as { tasks: { id: string; workspaceID: string; status: string; startedAt: number }[] }).tasks;
+    const now = this.now();
+    const looked: string[] = [];
+    const updates: { phoneID: string; activityID: string; state: ActivityState; priority: 'high' | 'low' }[] = [];
+    let due = Number.POSITIVE_INFINITY;
+    for (const follow of this.follows) {
+      const task = tasks.find(row => row.id.toLowerCase() === follow.taskID.toLowerCase());
+      const known = this.activities.get(follow.activityID) ?? { sent: null, at: Number.NEGATIVE_INFINITY };
+      if (task === undefined || follow.expiresAt <= Date.now() || known.sent !== null && ACTIVITY_ENDS.has(known.sent.phase)) continue;
+      const phase = activityPhase(task.status);
+      const moved = known.sent === null || known.sent.phase !== phase || known.sent.startedAt !== task.startedAt;
+      if (!moved && now - known.at < ACTIVITY_STEPS_GAP) {
+        due = Math.min(due, known.at + ACTIVITY_STEPS_GAP);
+        continue;
+      }
+      looked.push(follow.activityID);
+      const state = { phase, steps: await this.stepCount(task) ?? known.sent?.steps ?? null, startedAt: task.startedAt };
+      if (moved || state.steps !== known.sent?.steps) updates.push({ phoneID: follow.phoneID, activityID: follow.activityID, state, priority: moved ? 'high' : 'low' });
+    }
+    for (const activity of looked) this.activities.set(activity, { sent: this.activities.get(activity)?.sent ?? null, at: now });
+    const state = this.activeState(generation);
+    if (updates.length > 0 && state !== null) {
+      await this.host.helper.request('activityUpdates', { state, updates });
+      for (const update of updates) this.activities.set(update.activityID, { sent: update.state, at: now });
+    }
+    if (due < Number.POSITIVE_INFINITY && this.activityTimer === undefined) {
+      this.activityTimer = setTimeout(() => {
+        this.activityTimer = undefined;
+        this.statusHint();
+      }, due - now);
+      this.activityTimer.unref();
+    }
+  }
+
+  /** The running turn's step count, as the task's page shows it; null when it has none or can't be read. */
+  private async stepCount(task: { id: string; workspaceID: string }): Promise<number | null> {
+    try {
+      const turn = object(await this.host.backend(readRoute({ kind: 'task', workspaceID: task.workspaceID, taskID: task.id }))).currentTurn;
+      const count = turn === null || turn === undefined ? null : object(turn).activityCount;
+      return Number.isSafeInteger(count) && (count as number) >= 0 ? count as number : null;
+    }
+    catch { return null; }
+  }
+
   /** iCloud has this status, and with it the alerts it names. */
   private statusSent(snapshot: object): void {
     this.published = JSON.stringify(snapshot);
@@ -437,6 +520,7 @@ export class CompanionHost {
     this.generation += 1;
     clearTimeout(this.statusTimer);
     clearTimeout(this.trailingStatus);
+    clearTimeout(this.activityTimer);
     clearTimeout(this.lookTimer);
     clearInterval(this.timer);
     clearTimeout(this.continuation);
@@ -583,10 +667,15 @@ export class CompanionHost {
     if (sessions > 0) this.phoneSeen();
   }
 
-  private presence(reply: { linkedPhones?: unknown; reachedPhones?: unknown; serverPhones?: unknown; watchedReads?: unknown; localNetworkDenied?: unknown }): void {
+  private presence(reply: { linkedPhones?: unknown; reachedPhones?: unknown; serverPhones?: unknown; watchedReads?: unknown; activityFollows?: unknown;
+    localNetworkDenied?: unknown }): void {
     if (reply.watchedReads !== undefined) {
       try { this.watching(watchedReads(reply.watchedReads)); }
       catch { /* the watches stand until a reply that reads */ }
+    }
+    if (reply.activityFollows !== undefined) {
+      try { this.following(activityFollows(reply.activityFollows)); }
+      catch { /* the follows stand until a reply that reads */ }
     }
     const ids = (value: unknown) => Array.isArray(value) ? value.slice(0, 64).map(companionID) : [];
     const linked = new Set(ids(reply.linkedPhones));
@@ -960,6 +1049,16 @@ export class CompanionHost {
       state = this.activeState(generation);
       if (state !== null) await this.host.helper.request('linkReadResult', { state, request: read.request, ...result, source: sources.current });
     }));
+  }
+
+  /** The helper's follows as they stand: a new one gets its first state at once; what gone ones were sent is forgotten. */
+  private following(follows: ActivityFollow[]): void {
+    const fresh = follows.some(follow => !this.follows.some(known => known.activityID === follow.activityID));
+    this.follows = follows;
+    for (const activity of this.activities.keys()) {
+      if (!follows.some(follow => follow.activityID === activity)) this.activities.delete(activity);
+    }
+    if (fresh) this.statusHint();
   }
 
   /** The helper's watches as they stand: a new one runs at once, which tells its phone this Mac answers watches; gone ones stop. */

@@ -43,6 +43,8 @@ public struct HelperRequest: Decodable, Sendable {
     case linkReadResult(HelperState, HelperReadResult)
     /// Status for a linked phone only, between the iCloud saves Electron spaces out.
     case linkStatus(HelperState, SnapshotProjection, SourceRevision)
+    /// New states of Live Activities phones follow this Mac's tasks with, for the Remote server to push through Apple.
+    case activityUpdates(HelperState, [ActivityUpdate])
     /// The Remote server this Mac joins, as whose email and with which name: the admin's own Mac with the setup line's code, any
     /// other Mac by asking. A private address names its key's fingerprint. No host leaves the server and forgets it.
     case configureServer(host: String?, fingerprint: String?, setupCode: String?, email: String?, name: String?)
@@ -55,7 +57,7 @@ public struct HelperRequest: Decodable, Sendable {
     public var isControl: Bool {
       switch self {
       case .synchronize, .publishStatus, .publishReceipts, .publishReadResult, .publishSources, .cloudCheck, .linkInbox, .linkReceipts, .linkReadResult,
-           .linkStatus: false
+           .linkStatus, .activityUpdates: false
       default: true
       }
     }
@@ -63,7 +65,7 @@ public struct HelperRequest: Decodable, Sendable {
     /// Link and server operations never wait behind an iCloud turn.
     public var isLink: Bool {
       switch self {
-      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .configureServer, .serverStatus, .serverRetry, .serverDecide: true
+      case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .serverStatus, .serverRetry, .serverDecide: true
       default: false
       }
     }
@@ -127,6 +129,13 @@ public struct HelperRequest: Decodable, Sendable {
                                         message: payload.decodeIfPresent(String.self, forKey: Field("message")))
       let state = try payload.decode(HelperState.self, forKey: Field("state"))
       operation = name == "linkReadResult" ? .linkReadResult(state, result) : .publishReadResult(state, result)
+    case "activityUpdates":
+      guard keys == ["state", "updates"] else { throw HelperError.invalidRequest }
+      let updates = try payload.decode([ActivityUpdate].self, forKey: Field("updates"))
+      guard updates.count <= 16, Set(updates.map(\.activityID)).count == updates.count,
+            updates.allSatisfy({ $0.state.startedAt >= 0 && ($0.state.steps.map { (0 ... 1_000_000).contains($0) } ?? true) })
+      else { throw HelperError.invalidRequest }
+      operation = try .activityUpdates(payload.decode(HelperState.self, forKey: Field("state")), updates)
     case "cloudCheck":
       guard keys == ["state"] else { throw HelperError.invalidRequest }
       operation = try .cloudCheck(payload.decode(HelperState.self, forKey: Field("state")))
@@ -332,6 +341,8 @@ public struct HelperResponse: Encodable, Sendable {
   public var serverPhones: [UUID]?
   /// The reads phones watch now, on the link or the server.
   public var watchedReads: [HelperWatch]?
+  /// The Live Activities phones follow this Mac's tasks with now, through its Remote server.
+  public var activityFollows: [ActivityFollow]?
   /// macOS seems to keep Local Network off for Shifting, so phones reach this Mac only through iCloud.
   public var localNetworkDenied: Bool?
   /// A light check found phone work that the last turn didn't have.

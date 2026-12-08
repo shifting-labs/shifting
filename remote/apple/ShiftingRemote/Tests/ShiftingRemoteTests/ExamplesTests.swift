@@ -32,7 +32,7 @@ private struct Devices: Decodable {
 
 @Test func everyExampleReadsAndWritesBack() throws {
   let names = try FileManager.default.contentsOfDirectory(atPath: examples.path).filter { $0.hasSuffix(".json") && $0 != "devices.json" }
-  #expect(names.count == 25)
+  #expect(names.count == 26)
   for name in names {
     let value = try frame(String(name.dropLast(5)))
     if case .unknown = value {

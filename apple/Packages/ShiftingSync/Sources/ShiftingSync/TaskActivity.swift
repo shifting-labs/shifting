@@ -127,3 +127,24 @@ public struct ActivityFollow: Codable, Equatable, Sendable {
     return follow
   }
 }
+
+/// One Live Activity's new state, from the Mac to its server, which pushes it to the phone through Apple. Plain, so Apple can draw
+/// it: the server sees an activity's phase, step count and start, never its task.
+public struct ActivityUpdate: Codable, Equatable, Sendable {
+  /// A phase change goes at high priority; a step count at low priority, which Apple spends no budget on.
+  public enum Priority: String, Codable, Sendable {
+    case high, low
+  }
+
+  public let phoneID: UUID
+  public let activityID: UUID
+  public let state: TaskActivityState
+  public let priority: Priority
+
+  public init(phoneID: UUID, activityID: UUID, state: TaskActivityState, priority: Priority) {
+    self.phoneID = phoneID
+    self.activityID = activityID
+    self.state = state
+    self.priority = priority
+  }
+}

@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityEnded;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityToken;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityUpdate;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
@@ -447,6 +448,8 @@ public class ServerSocket
             case PushToken token when sender.role() == Role.PHONE -> devices.savePushToken(sender.id(), token);
             case ActivityToken token when sender.role() == Role.PHONE -> devices.saveActivityToken(sender.id(), token);
             case ActivityEnded ended when sender.role() == Role.PHONE -> devices.endActivity(sender.id(), ended.activityId());
+            // Taken from a Mac; nothing pushes it through Apple yet.
+            case ActivityUpdate ignored when sender.role() == Role.MAC -> {}
             case Envelope envelope -> envelope(connection, sender, envelope);
             case Received received -> received(sender, received);
             default -> throw new Refused(CloseCode.BAD_FRAME);

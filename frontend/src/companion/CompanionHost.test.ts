@@ -13,7 +13,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BackendHttpError } from '../backendHttpError';
-import { CompanionHost, hardwareModel, taskSnapshot } from './CompanionHost';
+import { activityFollows, activityPhase, CompanionHost, hardwareModel, taskSnapshot } from './CompanionHost';
 import { HelperFailure, type HelperReply, type HelperOperation } from './HelperClient';
 import type { CompanionState, CompanionView } from './contracts';
 
@@ -1096,6 +1096,83 @@ it.each(['linkedPhones', 'serverPhones'])('sends a task change to a phone in %s 
   await taskChanged();
   expect(count('publishStatus')).toBe(2);
   expect(count('synchronize')).toBe(1);
+});
+
+it('sends a followed task\'s activity its phase at once, its step count once 30 seconds have passed, and one end', async () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+  const { host, helper, backend, changes } = commandFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  const activityID = '55555555-5555-4555-8555-555555555555';
+  const taskID = '66666666-6666-4666-8666-666666666666';
+  let status = 'RUNNING';
+  let steps = 3;
+  let reads = 0;
+  const task = () => ({ id: taskID, workspaceID: 'workspace', title: 'Check the build', repository: 'sample/project', kind: 'TASK', targetID: taskID,
+    status, startedAt: 1000, expiresAt: null, pullRequestNumber: null, agent: 'Claude' });
+  backend.mockImplementation(async path => {
+    if (path === '/snapshot') return { version: 1, tasks: [task()], truncated: false, attention: [], attentionTruncated: false };
+    if (path === `/read/workspaces/workspace/tasks/${taskID}`) {
+      reads += 1;
+      return { currentTurn: status === 'COMPLETED' ? null : { activityCount: steps } };
+    }
+    if (path === '/receipts') return { version: 1, receipts: [], truncated: false };
+    return normal(path);
+  });
+  const follow = { phoneID, macID: id, activityID, taskID, issuedAt: Date.now(), expiresAt: Date.now() + 3_600_000 };
+  helper.request.mockImplementation(async operation => operation === 'synchronize'
+    ? { id, status: 'ok', requests: [], contentBytes: 0, serverPhones: [phoneID], activityFollows: [follow] } : { id, status: 'ok' });
+  const announce = announcer(changes);
+  let version = 0;
+  const taskChanged = () => announce({ version: ++version, tasks: version, requests: 0 });
+  const updates = () => helper.request.mock.calls.filter(([operation]) => operation === 'activityUpdates').flatMap(([, payload]) =>
+    (payload as { updates: { phoneID: string; activityID: string; state: object; priority: string }[] }).updates
+      .map(update => ({ ...update.state, priority: update.priority, to: `${update.phoneID}/${update.activityID}` })));
+  const to = `${phoneID}/${activityID}`;
+  await host.start();
+  // A new follow gets its first state at once, at high priority.
+  await vi.waitFor(() => expect(updates()).toEqual([{ phase: 'working', steps: 3, startedAt: 1000, priority: 'high', to }]));
+
+  // Steps within 30 seconds wait, with no read of the task; the newest goes once they're over, at low priority.
+  const before = reads;
+  steps = 5;
+  await vi.advanceTimersByTimeAsync(5_000);
+  await taskChanged();
+  steps = 7;
+  await vi.advanceTimersByTimeAsync(5_000);
+  await taskChanged();
+  expect([updates().length, reads]).toEqual([1, before]);
+  await vi.advanceTimersByTimeAsync(25_000);
+  expect(updates().at(-1)).toEqual({ phase: 'working', steps: 7, startedAt: 1000, priority: 'low', to });
+  expect(reads).toBe(before + 1);
+
+  // A new phase goes at once, at high priority.
+  status = 'WAITING';
+  await vi.advanceTimersByTimeAsync(2_000);
+  await taskChanged();
+  expect(updates().at(-1)).toEqual({ phase: 'needsYou', steps: 7, startedAt: 1000, priority: 'high', to });
+
+  // Done ends it, once: a later turn of the same task sends nothing.
+  status = 'COMPLETED';
+  await vi.advanceTimersByTimeAsync(2_000);
+  await taskChanged();
+  expect(updates().at(-1)).toEqual({ phase: 'done', steps: 7, startedAt: 1000, priority: 'high', to });
+  const sent = updates().length;
+  status = 'RUNNING';
+  await vi.advanceTimersByTimeAsync(40_000);
+  await taskChanged();
+  await vi.advanceTimersByTimeAsync(40_000);
+  expect(updates()).toHaveLength(sent);
+});
+
+it('reads only well-formed activity follows and maps task status as the phone does', () => {
+  const follow = { phoneID, activityID: id, taskID: 'task-41', expiresAt: 2_000 };
+  expect(activityFollows([{ ...follow, macID: id, issuedAt: 1_000 }])).toEqual([follow]);
+  for (const bad of [{ ...follow, taskID: '' }, { ...follow, activityID: 'activity' }, { ...follow, expiresAt: 1.5 }]) {
+    expect(() => activityFollows([bad])).toThrow();
+  }
+  expect(['RUNNING', 'WAITING', 'BLOCKED', 'COMPLETED', 'FAILED', 'STOPPED'].map(activityPhase))
+    .toEqual(['working', 'needsYou', 'needsYou', 'done', 'failed', 'stopped']);
 });
 
 it('saves fresh status at once when a phone opens the app, and looks at the inbox every 5 seconds while it stays open', async () => {

@@ -18,6 +18,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityEnded;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityToken;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityUpdate;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
@@ -74,6 +75,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -449,6 +451,12 @@ class TestServerSocket
         assertThat(devices.activityToken(activity).orElseThrow().token().token()).containsExactly(1);
         phone.send(new ActivityEnded(activity));
         await(() -> devices.activityToken(activity).isEmpty());
+        // Its updates come from a Mac only.
+        ActivityUpdate update = new ActivityUpdate(phone.id, activity, new ActivityUpdate.State(ActivityUpdate.Phase.WORKING, Optional.of(3), now),
+                ActivityUpdate.Priority.LOW);
+        mac.send(update);
+        phone.send(update);
+        assertThat(phone.closeCode()).isEqualTo(4400);
         mac.send(activityToken(activity, 1));
         assertThat(mac.closeCode()).isEqualTo(4400);
 

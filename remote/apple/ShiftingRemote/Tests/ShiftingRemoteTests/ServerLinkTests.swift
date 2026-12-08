@@ -867,6 +867,13 @@ private final class KeptKinds: @unchecked Sendable {
   let second = follow("task-42")
   try tell(second, signer: connected.phone)
   try await eventually { Set(connected.link.currentFollows.map(\.taskID)) == ["task-41", "task-42"] }
+  // An update goes for an activity a trusted phone follows, as that phone's only; nothing goes for one no phone follows.
+  let state = TaskActivityState(phase: .working, steps: 4, startedAt: now)
+  let update = ActivityUpdate(phoneID: connected.phone.id, activityID: running.activityID, state: state, priority: .low)
+  #expect(connected.link.update(activity: update))
+  try await eventually { connected.socket.sent.contains(.activityUpdate(update)) }
+  #expect(!connected.link.update(activity: ActivityUpdate(phoneID: UUID(), activityID: running.activityID, state: state, priority: .low)))
+  #expect(!connected.link.update(activity: ActivityUpdate(phoneID: connected.phone.id, activityID: UUID(), state: state, priority: .low)))
   connected.link.stop()
 
   // Kept, they come back after a restart, each checked against its phone's key; not to a Mac that no longer trusts the phone.

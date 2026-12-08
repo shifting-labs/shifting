@@ -70,6 +70,8 @@ public enum ServerFrame: Equatable, Sendable {
   case activityToken(ActivityToken)
   /// Phone to server: the Live Activity ended, so its token goes.
   case activityEnded(activityID: UUID)
+  /// Mac to server: a Live Activity's new state, which the server pushes to its phone through Apple.
+  case activityUpdate(ActivityUpdate)
   /// A type from a newer server, skipped.
   case unknown(String)
 
@@ -229,6 +231,7 @@ extension ServerFrame: Codable {
     case "pushFailed": self = try .pushFailed(id: values.decode(UUID.self, forKey: .id))
     case "activityToken": self = try .activityToken(ActivityToken(from: decoder))
     case "activityEnded": self = try .activityEnded(activityID: values.decode(UUID.self, forKey: .activityID))
+    case "activityUpdate": self = try .activityUpdate(ActivityUpdate(from: decoder))
     default: self = .unknown(type)
     }
   }
@@ -308,6 +311,9 @@ extension ServerFrame: Codable {
     case let .activityEnded(activityID):
       try values.encode("activityEnded", forKey: .type)
       try values.encode(activityID, forKey: .activityID)
+    case let .activityUpdate(update):
+      try values.encode("activityUpdate", forKey: .type)
+      try update.encode(to: encoder)
     case let .unknown(type): try values.encode(type, forKey: .type)
     }
   }

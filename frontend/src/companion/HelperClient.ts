@@ -17,10 +17,10 @@ import { companionID } from './contracts';
 
 export const FRAME_BYTES = 512 * 1024;
 export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishStatus' | 'publishReceipts' | 'publishReadResult'
-  | 'publishSources' | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult' | 'linkStatus'
+  | 'publishSources' | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult' | 'linkStatus' | 'activityUpdates'
   | 'configureServer' | 'serverStatus' | 'serverRetry' | 'serverDecide';
 // The same-Wi-Fi link and the Remote server never call iCloud, so an iCloud cooldown doesn't hold them.
-const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult', 'linkStatus', 'configureServer', 'serverStatus', 'serverRetry',
+const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult', 'linkStatus', 'activityUpdates', 'configureServer', 'serverStatus', 'serverRetry',
   'serverDecide'];
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
@@ -30,6 +30,8 @@ export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' |
   serverPhones?: unknown;
   /** Reads phones watch now, each answered again when it changes. */
   watchedReads?: unknown;
+  /** Live Activities phones follow this Mac's tasks with now, through its Remote server. */
+  activityFollows?: unknown;
   /** Phones whose app is open, by their session marks in this Mac's inbox. */
   sessions?: number;
   /** The Remote server this Mac uses, as `@shifting/remote` reads it. */

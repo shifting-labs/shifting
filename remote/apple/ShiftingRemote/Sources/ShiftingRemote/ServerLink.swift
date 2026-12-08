@@ -307,6 +307,19 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
+  /// On a Mac: a Live Activity's new state, for the server to push through Apple; false when not connected, or when no trusted
+  /// phone follows one of this Mac's tasks with that activity now. Not kept: the next update replaces a lost one.
+  @discardableResult
+  public func update(activity update: ActivityUpdate) -> Bool {
+    queue.sync {
+      let now = Self.milliseconds()
+      guard isMac, isConnected, let follow = follows[update.activityID]?.follow, follow.phoneID == update.phoneID, follow.expiresAt > now,
+            peers[follow.phoneID] != nil else { return false }
+      write(.activityUpdate(update))
+      return true
+    }
+  }
+
   /// On a phone: the Live Activity ended, so the server forgets its token, now or at the next welcome.
   public func endActivity(_ id: UUID) {
     queue.async { [self] in

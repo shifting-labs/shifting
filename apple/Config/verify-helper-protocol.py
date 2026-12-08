@@ -105,6 +105,8 @@ source_publish = request("publishSources", {"state": state, "sources": source_fe
 # signature, current-time and CloudKit publication checks need a signed runtime.
 # A decoded valid request must stop at the disabled guard before creating a
 # CloudKit container, loading Keychain identity, or reading local authority.
+activity_update = {"phoneID": "2B9A6F1C-4E3D-4A5F-9C6B-1B2C7D8E9F0A", "activityID": "6F1C2B9A-3D4E-4F5A-8B6C-7D8E9F0A1B2C",
+                   "state": {"phase": "working", "steps": 12, "startedAt": 2000000000000}, "priority": "high"}
 cases = [
     ("missing fields", b"{}", "invalidRequest", False),
     ("unknown operation", request("execute"), "invalidRequest", False),
@@ -164,6 +166,9 @@ cases = [
     ("read publication requires source", request("publishReadResult", {key: value for key, value in read_payload.items() if key != "source"}), "invalidRequest", False),
     ("sync rejects malformed source epoch", request("synchronize", {"state": state, "snapshot": snapshot, "source": {"epoch": "invalid", "revision": 1}}), "invalidRequest", False),
     ("source publication requires state", request("publishSources", {"sources": source_feed}), "invalidRequest", False),
+    ("activity updates reject an unknown phase", request("activityUpdates", {"state": state, "updates": [{**activity_update, "state": {**activity_update["state"], "phase": "thinking"}}]}), "invalidRequest", False),
+    ("activity updates reject a negative step count", request("activityUpdates", {"state": state, "updates": [{**activity_update, "state": {**activity_update["state"], "steps": -1}}]}), "invalidRequest", False),
+    ("activity updates reject two for one activity", request("activityUpdates", {"state": state, "updates": [activity_update, activity_update]}), "invalidRequest", False),
     ("source publication requires feed", request("publishSources", {"state": state}), "invalidRequest", False),
     ("source publication rejects extra operation field", request("publishSources", {"state": state, "sources": source_feed, "extra": sentinel}), "invalidRequest", False),
     ("source publication rejects malformed generation", request("publishSources", {"state": state, "sources": {**source_feed, "current": {"epoch": "invalid", "revision": 1}}}), "invalidRequest", False),
