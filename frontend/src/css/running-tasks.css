@@ -41,14 +41,15 @@
 .task-row__fact.is-waiting { color: var(--warning-text); }
 .task-row__fold { position: absolute; right: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 1px; height: 18px; padding: 0 5px; border: 0; border-radius: 5px; background: var(--muted); color: var(--foreground); font: inherit; font-size: 12px; cursor: pointer; }
 .task-row__fold > svg { width: 12px; height: 12px; }
-.task-row__menu-host { position: absolute; top: 4px; right: 4px; }
-.task-row__menu { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--sidebar-accent); color: var(--muted-foreground); cursor: pointer; opacity: 0; }
+.task-row__menu-host { position: absolute; top: 4px; right: 4px; anchor-scope: --task-menu; }
+.task-row__menu { anchor-name: --task-menu; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--sidebar-accent); color: var(--muted-foreground); cursor: pointer; opacity: 0; }
 .task-row__menu:hover { color: var(--foreground); }
 .task-row__menu > svg { width: 14px; height: 14px; }
 .task-row:hover .task-row__menu, .task-row:focus-within .task-row__menu, .task-row__menu[aria-expanded="true"],
 .task-section-head:hover .task-row__menu, .task-section-head:focus-within .task-row__menu { opacity: 1; }
 .task-row:hover .task-row__time, .task-row:focus-within .task-row__time { visibility: hidden; }
-.task-row__popup { top: calc(100% + 2px); right: 0; left: auto; }
+/* The menu sits in the top layer, held to its button; with no room below the button it opens upward. */
+.task-row__popup { position: fixed; inset: auto; margin: 0; position-anchor: --task-menu; top: calc(anchor(bottom) + 2px); right: anchor(right); position-try-fallbacks: flip-block; }
 .task-row__error { display: block; padding: 0 8px 4px calc(33px + var(--task-depth, 0) * 14px); color: var(--destructive); font-size: 12px; }
 .task-row__rename { box-sizing: border-box; width: calc(100% - 8px - var(--task-depth, 0) * 14px); height: 30px; margin: 2px 4px 2px calc(4px + var(--task-depth, 0) * 14px); padding: 0 8px; border: 1px solid var(--ring); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); font: inherit; font-size: 14px; }
 /* A task's finished nested tasks, folded into one quiet line. */

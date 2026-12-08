@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
 import { Archive, CheckCircle2, ChevronDown, ChevronRight, CircleDot, CirclePause, CircleX, Ellipsis, GitPullRequest, Hourglass, LoaderCircle,
   TriangleAlert } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
@@ -314,6 +314,7 @@ function TaskRowMenu({ node, folded, onFold, onRename, act }: {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const menu = usePopoverDismiss<HTMLDivElement>(close, true, open);
+  useTopLayer(menu, open);
   const pin: PinnedItem = { key: `task:${task.id}`, title: task.title, reference: 'Task', target: { kind: 'task', workspaceId: task.workspaceId, taskId: task.id } };
   const pinned = usePinnedItems().some(item => item.key === pin.key);
   const under = descendants(node);
@@ -324,7 +325,7 @@ function TaskRowMenu({ node, folded, onFold, onRename, act }: {
   return <span className="task-row__menu-host">
     <button type="button" className="task-row__menu" aria-haspopup="menu" aria-expanded={open} aria-label={`More for ${task.title}`} title="More"
       onClick={() => setOpen(value => !value)}><Ellipsis aria-hidden="true" /></button>
-    <div ref={menu} className="tb-menu task-row__popup" role="menu" aria-label={task.title} hidden={!open}>
+    <div ref={menu} className="tb-menu task-row__popup" role="menu" aria-label={task.title} popover="manual">
       <button type="button" role="menuitem" onClick={run(() => setPinned(pin, !pinned))}>{pinned ? 'Unpin' : 'Pin'}</button>
       <button type="button" role="menuitem" onClick={run(onRename)}>Rename</button>
       {node.children.length > 0 && <button type="button" role="menuitem" onClick={run(onFold)}>{folded ? 'Show nested tasks' : 'Fold nested tasks'}</button>}
@@ -347,6 +348,7 @@ function WorkingMenu({ roots }: { roots: TaskNode[] }) {
   const [foldedIds, setFolded] = useFoldedTasks();
   const close = useCallback(() => setOpen(false), []);
   const menu = usePopoverDismiss<HTMLDivElement>(close, true, open);
+  useTopLayer(menu, open);
   const nodes = roots.flatMap(function all(node): TaskNode[] { return [node, ...node.children.flatMap(all)]; });
   const finished = nodes.filter(node => node.task.kind === 'TASK' && settledBranch(node)).map(node => node.task);
   const branches = nodes.filter(node => node.children.length > 0).map(node => node.task.id);
@@ -355,7 +357,7 @@ function WorkingMenu({ roots }: { roots: TaskNode[] }) {
   return <span className="task-row__menu-host task-section-head__menu">
     <button type="button" className="task-row__menu" aria-haspopup="menu" aria-expanded={open} aria-label="More for Working" title="More"
       onClick={() => setOpen(value => !value)}><Ellipsis aria-hidden="true" /></button>
-    <div ref={menu} className="tb-menu task-row__popup" role="menu" aria-label="Working" hidden={!open}>
+    <div ref={menu} className="tb-menu task-row__popup" role="menu" aria-label="Working" popover="manual">
       <button type="button" role="menuitem" aria-disabled={finished.length === 0}
         onClick={finished.length === 0 ? undefined : run(() => { setError(null); archiveTasks(finished).catch((failure: unknown) => setError(errorMessage(failure))); })}>
         Archive finished ({finished.length})</button>
@@ -364,6 +366,11 @@ function WorkingMenu({ roots }: { roots: TaskNode[] }) {
     </div>
     {error !== null && <span role="alert" className="task-row__error">{error}</span>}
   </span>;
+}
+
+/** Lifts an open menu into the top layer, where the sidebar's scrolling list cannot cut it off. */
+function useTopLayer(menu: RefObject<HTMLElement | null>, open: boolean) {
+  useEffect(() => { menu.current?.togglePopover(open); }, [menu, open]);
 }
 
 /** Only agent tasks archive here; a review or cherry-pick row leaves with its own work. */

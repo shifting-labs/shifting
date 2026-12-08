@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { createRoot } from 'react-dom/client';
-import { assert, settle } from '../../fixtures/harness';
+import { assert, element, settle } from '../../fixtures/harness';
 import { RunningTaskList, useRunningTasks } from '../RunningTasks';
 import { saveSidebarRowStyle } from '../sidebarRowStyle';
 import type { RunningTask } from '../runningTaskModel';
@@ -140,6 +140,10 @@ export async function run() {
   const items = [...rows()[0].querySelectorAll<HTMLButtonElement>('.task-row__popup [role="menuitem"]')];
   assert(items.map(item => item.textContent).join('|') === 'Pin|Rename|Fold nested tasks|Mark complete|Archive 1 finished under it|Archive with the 1 under it',
     `Row menu (${items.map(item => item.textContent).join('|')})`);
+  const popup = element('.task-row__popup:popover-open', rows()[0], 'The row menu opens in the top layer').getBoundingClientRect();
+  const trigger = element('.task-row__menu', rows()[0]).getBoundingClientRect();
+  assert(Math.round(popup.top - trigger.bottom) === 2
+    && Math.round(popup.right) === Math.round(trigger.right), `The row menu opens under its button (${popup.top},${popup.right} vs ${trigger.bottom},${trigger.right})`);
   items.at(-1)?.click(); await settle(); await settle();
   assert(archived.join() === 'parent@3:true,child@3:true', `Archive takes the task and the one under it (${archived.join()})`);
   assert(host.textContent === '', 'Archived tasks leave the sidebar at once');
