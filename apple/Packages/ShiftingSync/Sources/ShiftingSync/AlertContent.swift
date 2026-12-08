@@ -95,35 +95,4 @@ public struct AlertKeys: Codable, Equatable, Sendable {
   }
 
   public static let appGroup = "group.io.github.shifting-labs.shifting"
-
-  public static var file: URL? {
-    FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?.appending(path: "alert-keys.json")
-  }
-
-  public func save() throws {
-    guard let file = Self.file else { return }
-    try JSONEncoder().encode(self).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-  }
-
-  /// Nil before the phone's first unlock, or with nothing paired.
-  public static func load() -> AlertKeys? {
-    guard let file, let data = try? Data(contentsOf: file) else { return nil }
-    return try? JSONDecoder().decode(AlertKeys.self, from: data)
-  }
-
-  public static func remove() {
-    if let file {
-      try? FileManager.default.removeItem(at: file)
-    }
-  }
-}
-
-public extension CloudKitConnection {
-  /// A Mac's current signed status, checked against the Mac's key: what an alert's content and the clearing of handled alerts read.
-  func macStatus(macID: UUID, keys: AlertKeys, now: Int64) async -> MacSnapshot? {
-    guard let mac = keys.macs.first(where: { $0.id == macID }), let identity = try? DevicePublicIdentity(id: mac.id, publicKey: mac.publicKey),
-          let document = try? await document(for: CloudDocument.key(.macSnapshot, id: macID), macID: macID, accountScope: keys.accountScope)
-    else { return nil }
-    return try? SignedPayload.decode(document.payload).verifiedSnapshot(mac: identity, accountScope: keys.accountScope, now: now)
-  }
 }

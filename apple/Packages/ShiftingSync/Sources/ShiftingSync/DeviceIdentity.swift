@@ -11,9 +11,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import CryptoKit
+#if canImport(CryptoKit)
+  import CryptoKit
+#else
+  import Crypto
+#endif
 import Foundation
-import Security
 
 public enum PairingError: Error, LocalizedError, Equatable, Sendable {
   case invalidData, unsupportedVersion, expired, notYetValid, wrongAccount, wrongDevice
@@ -218,7 +221,48 @@ enum PairingValidation {
 
   static func randomSecret() throws -> Data {
     var bytes = [UInt8](repeating: 0, count: 32)
-    guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { throw PairingError.randomGenerationFailed }
+    var generator = SystemRandomNumberGenerator()
+    for index in bytes.indices {
+      bytes[index] = generator.next()
+    }
     return Data(bytes)
+  }
+}
+
+public enum DeviceRole: String, Sendable {
+  case phone, mac
+}
+
+/// One of this device's sealing keys and when it was made; others seal envelopes to its public key.
+public struct SealingKeyPair: Sendable {
+  /// A new key each week.
+  public static let rotation: TimeInterval = 7 * 86400
+  public let key: P256.KeyAgreement.PrivateKey
+  public let createdAt: Date
+
+  public init(key: P256.KeyAgreement.PrivateKey, createdAt: Date) {
+    self.key = key
+    self.createdAt = createdAt
+  }
+
+  /// A new key once the newest is a week old, with the one before it kept; nil while the newest is younger.
+  static func rotated(_ keys: [SealingKeyPair], now: Date) -> [SealingKeyPair]? {
+    guard keys.first.map({ now.timeIntervalSince($0.createdAt) >= rotation }) ?? true else { return nil }
+    return [SealingKeyPair(key: P256.KeyAgreement.PrivateKey(), createdAt: now)] + keys.prefix(1)
+  }
+
+  static func encode(_ keys: [SealingKeyPair]) throws -> Data {
+    try PairingCodec.encode(keys.map { Stored(createdAt: Int64($0.createdAt.timeIntervalSince1970 * 1000), privateKey: $0.key.rawRepresentation) })
+  }
+
+  static func decode(_ data: Data) throws -> [SealingKeyPair] {
+    try PairingCodec.decode([Stored].self, from: data, maximumBytes: 1024).map {
+      try SealingKeyPair(key: P256.KeyAgreement.PrivateKey(rawRepresentation: $0.privateKey), createdAt: Date(timeIntervalSince1970: Double($0.createdAt) / 1000))
+    }
+  }
+
+  private struct Stored: Codable {
+    let createdAt: Int64
+    let privateKey: Data
   }
 }

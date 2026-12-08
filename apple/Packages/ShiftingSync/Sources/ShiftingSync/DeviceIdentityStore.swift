@@ -11,13 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// swiftformat:options --ifdef no-indent
+#if canImport(Security)
 import CryptoKit
 import Foundation
 import Security
-
-public enum DeviceRole: String, Sendable {
-  case phone, mac
-}
 
 public actor DeviceIdentityStore {
   private let role: DeviceRole
@@ -107,9 +105,8 @@ public actor DeviceIdentityStore {
   /// service opens pushed alerts with them.
   public func sealingKeys(now: Date = .now) throws -> [SealingKeyPair] {
     let (keys, status) = try storedSealingKeys()
-    guard keys.first.map({ now.timeIntervalSince($0.createdAt) >= SealingKeyPair.rotation }) ?? true else { return keys }
-    let rotated = [SealingKeyPair(key: P256.KeyAgreement.PrivateKey(), createdAt: now)] + keys.prefix(1)
-    let data = try PairingCodec.encode(rotated.map { StoredSealingKey(createdAt: Int64($0.createdAt.timeIntervalSince1970 * 1000), privateKey: $0.key.rawRepresentation) })
+    guard let rotated = SealingKeyPair.rotated(keys, now: now) else { return keys }
+    let data = try SealingKeyPair.encode(rotated)
     if status == errSecSuccess {
       guard SecItemUpdate(sealingQuery as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecSuccess else {
         throw PairingError.keychainUnavailable
@@ -139,15 +136,8 @@ public actor DeviceIdentityStore {
       return ([], status)
     }
     do {
-      return try (PairingCodec.decode([StoredSealingKey].self, from: data, maximumBytes: 1024).map {
-        try SealingKeyPair(key: P256.KeyAgreement.PrivateKey(rawRepresentation: $0.privateKey), createdAt: Date(timeIntervalSince1970: Double($0.createdAt) / 1000))
-      }, status)
+      return try (SealingKeyPair.decode(data), status)
     } catch { throw PairingError.keychainUnavailable }
-  }
-
-  private struct StoredSealingKey: Codable {
-    let createdAt: Int64
-    let privateKey: Data
   }
 
   private var sealingQuery: [String: Any] {
@@ -190,16 +180,4 @@ public actor DeviceIdentityStore {
     ]
   }
 }
-
-/// One of this device's sealing keys and when it was made; others seal envelopes to its public key.
-public struct SealingKeyPair: Sendable {
-  /// A new key each week.
-  public static let rotation: TimeInterval = 7 * 86400
-  public let key: P256.KeyAgreement.PrivateKey
-  public let createdAt: Date
-
-  public init(key: P256.KeyAgreement.PrivateKey, createdAt: Date) {
-    self.key = key
-    self.createdAt = createdAt
-  }
-}
+#endif

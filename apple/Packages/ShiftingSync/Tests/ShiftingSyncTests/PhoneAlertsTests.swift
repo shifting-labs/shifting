@@ -11,6 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// swiftformat:options --ifdef no-indent
+#if canImport(CloudKit)
 import CloudKit
 import CryptoKit
 import Foundation
@@ -212,3 +214,4 @@ private func pushed(_ signed: SignedPayload, from mac: UUID, to phone: UUID, sea
   #expect(throws: (any Error).self) { try AlertKinds.open(kinds.signed(by: other), phoneID: phone.id, publicKey: phone.publicIdentity.publicKey) }
   #expect(throws: (any Error).self) { try AlertKinds.open(kinds.signed(by: phone), phoneID: other.id, publicKey: phone.publicIdentity.publicKey) }
 }
+#endif

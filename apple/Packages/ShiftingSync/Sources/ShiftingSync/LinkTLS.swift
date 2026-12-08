@@ -11,6 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// swiftformat:options --ifdef no-indent
+#if canImport(Network)
 import Foundation
 import Network
 import Security
@@ -53,3 +55,4 @@ public enum LinkTLS {
     return parameters
   }
 }
+#endif

@@ -11,6 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// swiftformat:options --ifdef no-indent
+#if canImport(CloudKit)
 import CloudKit
 import Foundation
 
@@ -207,3 +209,4 @@ struct CloudSubscriptionState {
     checked = checked.filter { !$0.hasPrefix(prefix) }
   }
 }
+#endif

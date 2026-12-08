@@ -11,7 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import CryptoKit
+#if canImport(CryptoKit)
+  import CryptoKit
+#else
+  import Crypto
+#endif
 import Foundation
 
 /// Sealing to one recipient's P-256 key-agreement key, the way a Mac seals sign-ins: ECDH with a one-time sender key, HKDF-SHA256

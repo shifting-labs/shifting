@@ -11,6 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// swiftformat:options --ifdef no-indent
+#if canImport(CloudKit)
 import CloudKit
 import Foundation
 
@@ -41,24 +43,6 @@ public struct CloudDocumentChange: Sendable {
           record.recordID.recordName == CloudDocument.key(kind, id: id)
     else { throw CloudKitConnectionError.invalidCloudData }
     return Self(key: record.recordID.recordName, kind: kind, macID: mac, expiresAt: expiry)
-  }
-}
-
-/// One read of a zone's changes, with the changed documents whole; each still requires signature and authority checks.
-public struct CloudDocumentPage: Sendable {
-  public let documents: [CloudDocument]
-  public let deletedKeys: [String]
-  /// Changed records the page could not read; their keys are fetched again by name.
-  public let unreadableKeys: [String]
-  public let cursor: Data
-  public let moreComing: Bool
-
-  public init(documents: [CloudDocument], deletedKeys: [String], unreadableKeys: [String] = [], cursor: Data, moreComing: Bool) {
-    self.documents = documents
-    self.deletedKeys = deletedKeys
-    self.unreadableKeys = unreadableKeys
-    self.cursor = cursor
-    self.moreComing = moreComing
   }
 }
 
@@ -139,3 +123,4 @@ extension CloudKitConnection {
     return decoder.error == nil ? token : nil
   }
 }
+#endif

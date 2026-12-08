@@ -178,8 +178,6 @@ public protocol CompanionDocuments: Sendable {
   func removeDocument(_ key: String, macID: UUID, accountScope: String, matchingPayload: Data?) async throws
 }
 
-extension CloudKitConnection: CompanionDocuments {}
-
 public enum ReadAnswer {
   /// How a Mac answers a phone's read that came through iCloud: one save of its signed answer, which wakes the phone once. The
   /// read stays in iCloud until the phone's next read replaces it, its screen lets it go, or it expires. Checking it again

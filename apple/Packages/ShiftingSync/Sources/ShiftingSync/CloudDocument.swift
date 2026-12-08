@@ -11,7 +11,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import CloudKit
 import Foundation
 
 public struct CloudDocument: Equatable, Sendable {
@@ -122,10 +121,6 @@ public struct CloudDocument: Equatable, Sendable {
 public enum CloudZone: Hashable, Sendable {
   case shared, inbox(UUID), outbox(UUID)
 
-  var id: CKRecordZone.ID {
-    CKRecordZone.ID(zoneName: name, ownerName: CKCurrentUserDefaultName)
-  }
-
   var name: String {
     switch self {
     case .shared: "ShiftingCompanion"
@@ -144,41 +139,20 @@ public enum CloudZone: Hashable, Sendable {
   }
 }
 
-enum DocumentRecords {
-  static let recordType = "ShiftingDocument"
-  static let keys: Set<String> = ["version", "kind", "macID", "expiresAt", "retained", "size", "payload"]
+/// One read of a zone's changes, with the changed documents whole; each still requires signature and authority checks.
+public struct CloudDocumentPage: Sendable {
+  public let documents: [CloudDocument]
+  public let deletedKeys: [String]
+  /// Changed records the page could not read; their keys are fetched again by name.
+  public let unreadableKeys: [String]
+  public let cursor: Data
+  public let moreComing: Bool
 
-  /// A record's name is its key; the zone comes from its kind and its Mac.
-  static func id(_ key: String, macID: UUID) throws -> CKRecord.ID {
-    guard let kind = CloudDocument.Kind.of(key: key), key.utf8.count <= 64 else { throw CloudKitConnectionError.invalidCloudData }
-    return CKRecord.ID(recordName: key, zoneID: kind.zone(macID).id)
-  }
-
-  static func decode(_ record: CKRecord) throws -> CloudDocument {
-    // The payload is end-to-end encrypted, and only some systems list encrypted keys in allKeys().
-    guard record.recordType == recordType, Set(record.allKeys()).union(["payload"]) == keys, let version = ProbeRecords.integer(record["version"])
-    else { throw CloudKitConnectionError.invalidCloudData }
-    guard version == 1 else { throw CloudKitConnectionError.unsupportedVersion }
-    guard let rawKind = record["kind"] as? String, let kind = CloudDocument.Kind(rawValue: rawKind),
-          let rawMac = record["macID"] as? String, let mac = UUID(uuidString: rawMac),
-          rawMac == mac.uuidString.lowercased(), record.recordID.zoneID == kind.zone(mac).id, let expiry = record["expiresAt"] as? Date,
-          let retained = ProbeRecords.integer(record["retained"]), [0, 1].contains(retained),
-          record["payload"] == nil, let payload = record.encryptedValues["payload"] as? Data,
-          ProbeRecords.integer(record["size"]) == Int64(payload.count)
-    else { throw CloudKitConnectionError.invalidCloudData }
-    return try CloudDocument(key: record.recordID.recordName, kind: kind, macID: mac,
-                             expiresAt: expiry, retainWhileActive: retained == 1, payload: payload)
-  }
-
-  static func apply(_ document: CloudDocument, to record: CKRecord) {
-    record["version"] = Int64(1)
-    record["kind"] = document.kind.rawValue
-    record["macID"] = document.macID.uuidString.lowercased()
-    record["expiresAt"] = document.expiresAt
-    record["retained"] = Int64(document.retainWhileActive ? 1 : 0)
-    // A plain size lets the cleanup sweep add up the zone without downloading payloads.
-    record["size"] = Int64(document.payload.count)
-    // Only the user's own devices can read prompts, replies, and task text; Apple stores ciphertext.
-    record.encryptedValues["payload"] = document.payload
+  public init(documents: [CloudDocument], deletedKeys: [String], unreadableKeys: [String] = [], cursor: Data, moreComing: Bool) {
+    self.documents = documents
+    self.deletedKeys = deletedKeys
+    self.unreadableKeys = unreadableKeys
+    self.cursor = cursor
+    self.moreComing = moreComing
   }
 }

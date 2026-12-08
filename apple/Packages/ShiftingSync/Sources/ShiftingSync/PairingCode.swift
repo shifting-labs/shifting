@@ -13,8 +13,12 @@
  */
 // The C module is internal to exact-pinned Swift Crypto; review this import when upgrading it.
 import CCryptoBoringSSL
-import CryptoKit
 import Foundation
+#if canImport(CryptoKit)
+  import CryptoKit
+#else
+  import Crypto
+#endif
 
 /// One Mac offer accepts one password guess. The helper bounds the entire invitation to five offers.
 public final class PairingCodeHost {

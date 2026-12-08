@@ -11,11 +11,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import CryptoKit
+#if canImport(CryptoKit)
+  import CryptoKit
+#else
+  import Crypto
+#endif
 import Foundation
-import Security
 @testable import ShiftingSync
 import Testing
+#if canImport(Security)
+  import Security
+#endif
 
 private let now: Int64 = 2_000_000_000_000
 private let scope = String(repeating: "a", count: 64)
@@ -164,21 +170,24 @@ private struct LinkFixture {
   #expect(!mac.uuidString.lowercased().contains(tag))
 }
 
-@Test func theCertificateCarriesTheKeyThatSignsIt() throws {
-  let key = P256.Signing.PrivateKey()
-  let der = try LinkCertificate.der(publicKey: key.publicKey.x963Representation, serial: Data(repeating: 0xFF, count: 8),
-                                    notBefore: Date(timeIntervalSince1970: 1_700_000_000), notAfter: Date(timeIntervalSince1970: 4_000_000_000))
-  {
-    try key.signature(for: $0).derRepresentation
+#if canImport(Security)
+  /// Linux has no certificate parser here; the link's TLS is Apple-only.
+  @Test func theCertificateCarriesTheKeyThatSignsIt() throws {
+    let key = P256.Signing.PrivateKey()
+    let der = try LinkCertificate.der(publicKey: key.publicKey.x963Representation, serial: Data(repeating: 0xFF, count: 8),
+                                      notBefore: Date(timeIntervalSince1970: 1_700_000_000), notAfter: Date(timeIntervalSince1970: 4_000_000_000))
+    {
+      try key.signature(for: $0).derRepresentation
+    }
+    let certificate = try #require(SecCertificateCreateWithData(nil, der as CFData))
+    #expect(SecCertificateCopySubjectSummary(certificate) as String? == "Shifting")
+    // UTCTime before 2050, GeneralizedTime from then on.
+    #expect(der.range(of: Data([0x17, 13]) + Data("231114221320Z".utf8)) != nil)
+    #expect(der.range(of: Data([0x18, 15]) + Data("20961002070640Z".utf8)) != nil)
+    let publicKey = try #require(SecCertificateCopyKey(certificate))
+    #expect(SecKeyCopyExternalRepresentation(publicKey, nil) as Data? == key.publicKey.x963Representation)
   }
-  let certificate = try #require(SecCertificateCreateWithData(nil, der as CFData))
-  #expect(SecCertificateCopySubjectSummary(certificate) as String? == "Shifting")
-  // UTCTime before 2050, GeneralizedTime from then on.
-  #expect(der.range(of: Data([0x17, 13]) + Data("231114221320Z".utf8)) != nil)
-  #expect(der.range(of: Data([0x18, 15]) + Data("20961002070640Z".utf8)) != nil)
-  let publicKey = try #require(SecCertificateCopyKey(certificate))
-  #expect(SecKeyCopyExternalRepresentation(publicKey, nil) as Data? == key.publicKey.x963Representation)
-}
+#endif
 
 @Test func thePhoneTrustsALinkOnlyAfterItsMacsWelcomeOnTheCertificateTLSShowed() throws {
   let fixture = try LinkFixture()

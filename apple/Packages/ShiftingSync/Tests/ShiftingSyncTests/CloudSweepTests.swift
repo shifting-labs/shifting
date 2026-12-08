@@ -11,6 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// swiftformat:options --ifdef no-indent
+#if canImport(CloudKit)
 import CloudKit
 import Foundation
 @testable import ShiftingSync
@@ -106,3 +108,4 @@ private func sweepRecord(_ kind: CloudDocument.Kind, expiresAt: Date, retained: 
     #expect(throws: CloudKitConnectionError.invalidCloudData) { try PresenceRecords.read(mark, macID: mac) }
   }
 }
+#endif

@@ -11,7 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import CryptoKit
+#if canImport(CryptoKit)
+  import CryptoKit
+#else
+  import Crypto
+#endif
 import Foundation
 
 /// One of a Mac's GitHub or GitLab sign-ins, handed to a paired phone. The Mac seals the list to the phone's one-time

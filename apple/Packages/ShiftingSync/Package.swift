@@ -20,10 +20,14 @@ let package = Package(
   products: [.library(name: "ShiftingSync", targets: ["ShiftingSync"])],
   dependencies: [.package(url: "https://github.com/apple/swift-crypto.git", exact: "4.5.2")],
   targets: [
-    .target(name: "ShiftingSync", dependencies: [.product(name: "CryptoExtras", package: "swift-crypto")]),
+    .target(name: "ShiftingSync", dependencies: [
+      .product(name: "CryptoExtras", package: "swift-crypto"),
+      // CryptoKit on Apple platforms; the same API from swift-crypto on Linux.
+      .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
+    ]),
     .testTarget(
       name: "ShiftingSyncTests",
-      dependencies: ["ShiftingSync"],
+      dependencies: ["ShiftingSync", .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux]))],
       resources: [.copy("Fixtures")]
     ),
   ]

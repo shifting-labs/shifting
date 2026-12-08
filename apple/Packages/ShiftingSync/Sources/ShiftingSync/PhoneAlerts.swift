@@ -11,6 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// swiftformat:options --ifdef no-indent
+#if canImport(CloudKit)
 import CloudKit
 import CryptoKit
 import Foundation
@@ -19,13 +21,8 @@ import UserNotifications
 /// A mark that a Mac raised a decision, a result or a stopped task. Its record type has a query subscription that shows the phone
 /// a visible notification naming only the Mac and the kind; what happened stays in the Mac's signed snapshot. Like presence, it is
 /// unsigned and never authority: tapping it only opens the app, which shows what the signed snapshot says.
-public enum PhoneAlerts {
-  /// The kinds Settings › Notifications turns on and off.
-  public enum Kind: String, CaseIterable, Codable, Sendable {
-    case decision, result, stopped
-  }
-
-  public struct Alert: Equatable, Sendable {
+public extension PhoneAlerts {
+  struct Alert: Equatable, Sendable {
     /// One per event, so raising it again only updates its record, which the subscription does not announce.
     public let id: String
     public let kind: Kind
@@ -34,22 +31,22 @@ public enum PhoneAlerts {
     public let expiresAt: Int64
   }
 
-  static let recordType = "ShiftingAlert"
+  internal static let recordType = "ShiftingAlert"
   // Kept from when only decisions alerted, so saving the subscription replaces the earlier one on a phone that has it.
-  static let subscriptionID = "io.github.shifting-labs.shifting.iphone.decision-alerts.v1"
-  static let enabledKey = "phoneAlerts.enabledKinds"
-  public static let defaultKinds: Set<Kind> = [.decision, .result]
+  internal static let subscriptionID = "io.github.shifting-labs.shifting.iphone.decision-alerts.v1"
+  internal static let enabledKey = "phoneAlerts.enabledKinds"
+  static let defaultKinds: Set<Kind> = [.decision, .result]
 
   /// The lock-screen text: the Mac and the kind, never the question or the task.
-  public static func title(macName: String, label: String) -> String {
+  static func title(macName: String, label: String) -> String {
     "\(macName) · \(label)"
   }
 
-  static func id(macID: UUID, alertID: String) -> CKRecord.ID {
+  internal static func id(macID: UUID, alertID: String) -> CKRecord.ID {
     CKRecord.ID(recordName: "alert-\(macID.uuidString.lowercased())-\(alertID.lowercased())", zoneID: ProbeRecords.zoneID)
   }
 
-  static func record(macID: UUID, macName: String, alert: Alert) -> CKRecord {
+  internal static func record(macID: UUID, macName: String, alert: Alert) -> CKRecord {
     let record = CKRecord(recordType: recordType, recordID: id(macID: macID, alertID: alert.id))
     record["expiresAt"] = Date(timeIntervalSince1970: Double(alert.expiresAt) / 1000)
     record["kind"] = alert.kind.rawValue
@@ -59,7 +56,7 @@ public enum PhoneAlerts {
 
   /// Pending decisions every time, since an existing record is not announced again; results and stops only when they are new
   /// since `previous`. Without a previous snapshot nothing but decisions alerts, so a restart never repeats old news.
-  public static func alerts(in projection: SnapshotProjection, previous: SnapshotProjection?, now: Int64) -> [Alert] {
+  static func alerts(in projection: SnapshotProjection, previous: SnapshotProjection?, now: Int64) -> [Alert] {
     var alerts: [Alert] = projection.attention.compactMap { item in
       guard item.kind == .decision, item.status == .pending, let deadline = item.deadline, deadline > now else { return nil }
       return Alert(id: item.id, kind: .decision, label: item.ask == .question ? "Question" : "Approval", expiresAt: deadline)
@@ -76,7 +73,7 @@ public enum PhoneAlerts {
   }
 
   /// The task an alert's card reads, named as `alerts(in:previous:now:)` names its alert; nil until the snapshot holds it.
-  public static func task(alertID: String, in projection: SnapshotProjection) -> (workspaceID: String, taskID: String)? {
+  static func task(alertID: String, in projection: SnapshotProjection) -> (workspaceID: String, taskID: String)? {
     let id = alertID.lowercased()
     if let item = projection.attention.first(where: { ($0.kind == .decision ? $0.id : "result-\($0.id)").lowercased() == id }) {
       return (item.workspaceID, item.taskID)
@@ -90,34 +87,34 @@ public enum PhoneAlerts {
   }
 
   /// The kinds this phone shows.
-  public static func enabledKinds(_ defaults: UserDefaults = .standard) -> Set<Kind> {
+  static func enabledKinds(_ defaults: UserDefaults = .standard) -> Set<Kind> {
     guard let saved = defaults.stringArray(forKey: enabledKey) else { return defaultKinds }
     return Set(saved.compactMap(Kind.init))
   }
 
-  public static func setEnabledKinds(_ kinds: Set<Kind>, defaults: UserDefaults = .standard) {
+  static func setEnabledKinds(_ kinds: Set<Kind>, defaults: UserDefaults = .standard) {
     defaults.set(kinds.map(\.rawValue).sorted(), forKey: enabledKey)
   }
 
-  static func predicate(_ kinds: Set<Kind>) -> NSPredicate {
+  internal static func predicate(_ kinds: Set<Kind>) -> NSPredicate {
     NSPredicate(format: "kind IN %@", kinds.map(\.rawValue).sorted())
   }
 
   /// The Mac an alert names, or nil for any other notification.
-  public static func macID(subscriptionID: String?, recordName: String?) -> UUID? {
+  static func macID(subscriptionID: String?, recordName: String?) -> UUID? {
     guard subscriptionID == self.subscriptionID, let recordName, recordName.hasPrefix("alert-") else { return nil }
     return UUID(uuidString: String(recordName.dropFirst("alert-".count).prefix(36)))
   }
 
   /// The alert's own id from its record name: a decision's id, or `result-…` or `stopped-…`.
-  public static func alertID(recordName: String) -> String? {
+  static func alertID(recordName: String) -> String? {
     let prefix = "alert-".count + 36 + 1
     guard recordName.hasPrefix("alert-"), recordName.count > prefix else { return nil }
     return String(recordName.dropFirst(prefix))
   }
 
   /// A new alert a Remote server pushed to one phone, as Apple took it.
-  public struct Pushed: Hashable, Sendable {
+  struct Pushed: Hashable, Sendable {
     public let alertID: String
     public let phone: UUID
 
@@ -130,7 +127,7 @@ public enum PhoneAlerts {
   /// The new alerts that go as iCloud records once the pushes are done, so each phone gets one banner: an alert a phone wants and
   /// didn't get by push, or any alert for a phone that hasn't said which kinds it wants, which its own subscription then filters.
   /// With no phone on the server, all of them.
-  public static func forCloud(_ alerts: [Alert], kinds: [UUID: Set<Kind>?], pushed: Set<Pushed>) -> [Alert] {
+  static func forCloud(_ alerts: [Alert], kinds: [UUID: Set<Kind>?], pushed: Set<Pushed>) -> [Alert] {
     guard !kinds.isEmpty else { return alerts }
     return alerts.filter { alert in
       kinds.contains { phone, wanted in
@@ -141,11 +138,11 @@ public enum PhoneAlerts {
   }
 
   /// Where the notification service leaves the Mac and the alert a pushed notification named, once it opened it.
-  public static let pushedKey = "shiftingAlert"
+  static let pushedKey = "shiftingAlert"
 
   /// A Remote server's push: its sealed alert, opened with one of this phone's sealing keys and checked against its Mac's key.
   /// Nil for any other notification, or one that doesn't check out.
-  public static func open(pushed userInfo: [AnyHashable: Any], keys: AlertKeys, sealing: [P256.KeyAgreement.PrivateKey], now: Int64) -> MacAlert? {
+  static func open(pushed userInfo: [AnyHashable: Any], keys: AlertKeys, sealing: [P256.KeyAgreement.PrivateKey], now: Int64) -> MacAlert? {
     guard let envelope = userInfo["envelope"] as? [String: Any], let id = (envelope["id"] as? String).flatMap(UUID.init(uuidString:)),
           let from = (envelope["from"] as? String).flatMap(UUID.init(uuidString:)), let mac = keys.macs.first(where: { $0.id == from }),
           let sealed = (envelope["sealed"] as? String).flatMap({ Data(base64Encoded: $0) }) else { return nil }
@@ -155,12 +152,12 @@ public enum PhoneAlerts {
     return try? MacAlert.open(signed, mac: mac, phoneID: keys.phoneID, now: now)
   }
 
-  public static func macID(fromNotification userInfo: [AnyHashable: Any]) -> UUID? {
+  static func macID(fromNotification userInfo: [AnyHashable: Any]) -> UUID? {
     alert(fromNotification: userInfo)?.macID
   }
 
   /// The Mac and the alert a notification names, or nil for any other notification.
-  public static func alert(fromNotification userInfo: [AnyHashable: Any]) -> (macID: UUID, alertID: String)? {
+  static func alert(fromNotification userInfo: [AnyHashable: Any]) -> (macID: UUID, alertID: String)? {
     if let pushed = userInfo[pushedKey] as? [String: String], let macID = pushed["mac"].flatMap(UUID.init(uuidString:)), let alertID = pushed["id"] {
       return (macID, alertID)
     }
@@ -171,7 +168,7 @@ public enum PhoneAlerts {
   }
 
   /// A notification iOS still shows for one of these alerts, and when it showed it by this phone's clock.
-  public struct Shown: Equatable, Sendable {
+  struct Shown: Equatable, Sendable {
     public let identifier: String
     public let macID: UUID
     public let alertID: String
@@ -192,7 +189,7 @@ public enum PhoneAlerts {
   /// - a stop once its own Mac's status lists that task started again;
   /// - a result or a stop once it was shown a day ago.
   /// Missing from a status proves nothing, since a status can be old or cut short, so only this phone's clock times an alert out.
-  public static func handled(_ shown: [Shown], statuses: [MacSnapshot], now: Int64) -> [String] {
+  static func handled(_ shown: [Shown], statuses: [MacSnapshot], now: Int64) -> [String] {
     let settled = Set(statuses.flatMap { status in
       status.snapshot.attention.compactMap { item -> String? in
         switch item.kind {
@@ -219,7 +216,7 @@ public enum PhoneAlerts {
 
   /// Takes the handled alerts off this phone. Only this app may remove what iOS already shows, so the app and its notification
   /// extension call this whenever they hold their Macs' status.
-  public static func clearHandled(statuses: [MacSnapshot], now: Date = .now) async {
+  static func clearHandled(statuses: [MacSnapshot], now: Date = .now) async {
     let center = UNUserNotificationCenter.current()
     let shown = await center.deliveredNotifications().compactMap { notification in
       alert(fromNotification: notification.request.content.userInfo).map {
@@ -247,3 +244,4 @@ public extension CloudKitConnection {
     try await ensureChangeSubscription(accountScope: accountScope, client: .phoneAlerts)
   }
 }
+#endif
