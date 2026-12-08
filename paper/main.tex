@@ -172,8 +172,9 @@ Section~\ref{sec:impl} describes how Shifting implements it.
 
 We use a few terms in one sense only.
 A \emph{turn} is one request to a coding agent and the work the agent does in response.
-A \emph{finish} is the end of a turn that completed; a turn that failed, got stuck, or was stopped by the developer is not a finish.
-An agent can also pause during a turn to ask approval for an action; we count such a pause as a finish too, since it also stops the agent until the developer answers.
+After a developer's turn, the app may run turns of its own for the same request, such as publishing a pull request.
+A \emph{finish} is the end of a request whose turns all completed, the app's own included; a request whose last turn failed, got stuck, or was stopped by the developer has no finish.
+An agent can also pause during a turn to ask approval for an action; we count such a pause as a finish too, since it also stops the agent until the developer answers, unless a rule the developer set answers it as it is asked.
 An \emph{alert} tells the developer about a finish: inside the app when the app is in front, and as a system notification when it is not.
 An alert \emph{interrupts} when it also waits for the developer: it counts toward a badge on the app's icon until they act.
 An alert that does not interrupt is shown once.
@@ -315,7 +316,7 @@ The code is open source under the Apache 2.0 license.
 A read runs as a short, separate session of a coding agent, in an empty folder with no checkout of the code, under the developer's account.
 In the app it uses the agent, model and effort the finished turn kept, or the task's where the turn kept none; the replay reads every finish through Claude Code with one pinned model and effort (Section~\ref{sec:replay}).
 At most two reads run at once, and a read that has not answered within two minutes fails.
-Its evidence is the task's most recent events that fit in 24,000 characters, in order; a single developer message is cut at 2,500 characters, an agent message at 4,000 and a command line at 500.
+It draws on the newest page of the task's log, at most 1,000 events and 2~MiB, and its evidence is the most recent events of that page that fit in 24,000 characters, in order; a single developer message is cut at 2,500 characters, an agent message at 4,000 and a command line at 500.
 Appendix~\ref{app:prompts} gives the read's instructions.
 
 \subsection{Which Finishes Are Read}
@@ -361,10 +362,14 @@ If the task took a newer turn, or the finish's line changed, while the read ran,
 The app derives its alerts from stored state rather than storing them.
 An alert appears inside the app when the app is in front and as a macOS notification when it is not, and items already waiting when the app starts are listed without an alert.
 
-\subsection{What the Replay Needs}
+\subsection{What the App Keeps of Each Read}
 
-The app keeps each read's full answer with the hash of the instructions it used, including answers that a newer turn superseded and reads that failed.
-With the task's history, which the app keeps until the developer deletes the task, this is all the replay needs.
+For each read, the app keeps its outcome (answered, unreadable or failed), the answer's attention level and any step by hand it names, and the SHA-256 hashes of the instructions, of the whole prompt and of its evidence.
+It also keeps the newest event of the task's log that the evidence drew on, the agent, the model and effort the settings named for the read, and, where the app's launch names it, the commit the app was built from, marked when its code differed from that commit.
+It keeps reads that a newer turn superseded and reads that failed, also those that failed before reaching the model.
+It keeps none of the task's words and not the answer's text.
+When the settings name no model, the agent's own default ran, and the record does not say which.
+With the task's history, which the app keeps until the developer deletes the task, these records let the replay compare its calls with the app's, and check by the hashes whether it rebuilt the same input.
 
 \subsection{What the Rule Does Not See}
 \label{sec:gaps}
@@ -376,7 +381,7 @@ The replay counts them rather than hides them.
     A finish missed this way has no read, so it stays quiet.
     The replay reads every finish that delivered nothing and asked nothing, so it measures the rule's call itself; from the kept reads, we count how many such finishes in set~A the live app left unread.
   \item A newer turn can supersede a read before its answer arrives.
-    The app keeps the superseded answer, and the replay reads these finishes like any other.
+    The app keeps a record of the superseded read, and the replay reads these finishes like any other.
   \item The app does not keep whether a pull request merged cleanly, its checks or its reviews at a past time, so a replayed read in set~A sees all three as unknown.
     Comparing replayed calls with live ones in set~A shows how much this changes the calls.
 \end{enumerate}
@@ -431,8 +436,9 @@ For 2,512 of these, set B takes the whole timeline from the dataset's later rele
 
 Set B differs from set A in what the read sees.
 The app reads a task's own history: the developer's requests, the agent's messages, its commands and its report.
-Set B has no such history, so the read sees the pull request's record up to the event instead: the linked issues; the agent's description and comments; the comments, reviews and comments on files that people and bots left; and the timeline's changes of state, such as a request for review, a force push, a merge, or Copilot starting or finishing work.
-The pull request's state is what the record shows at the event: open, merged or closed, whether it is a draft, and the reviews' decision so far, from people's approvals and requests for changes; whether it merges cleanly, its checks and whose review it waits on are unknown.
+Set B has no such history, so the read sees the pull request's record up to the event instead: the linked issues; the agent's description, comments and comments on files; the comments, reviews and comments on files that people and bots left; and the timeline's changes of state, such as a request for review, a force push, a merge, or Copilot starting or finishing work.
+The pull request's state is what the record shows at the event: open, merged or closed; whether it is a draft, Copilot's counting as drafts until the timeline shows a change; and the reviews' decision so far, from people's approvals and requests for changes, unknown where a review was later dismissed.
+Whether it merges cleanly, its checks and whose review it waits on are unknown.
 As in the app, where only the turn that published the work delivered it, one event per pull request counts as delivered: its opening, or Copilot's first finish; the other events go to the read.
 Set B's records carry no structured sign that the agent asked something, so a question there can be found only by the read.
 Set B therefore tests the read on other agents' work, not the app as it runs.
@@ -466,7 +472,8 @@ Set B therefore tests the read on other agents' work, not the app as it runs.
 The replay runs the read on a past finish as the app would have run it at that moment (Algorithm~\ref{alg:replay}).
 No policy's call on delivered work or on a question depends on a read, so the replay reads neither.
 It reads every other finish in a set, including those the live app did not read (Section~\ref{sec:gaps}), so the results measure the rule's call itself.
-For set A, it works on a copy of the app's database, with the task's history cut at the end of the finish and the pull request's state rebuilt for that time: whether it was open, merged or closed, and whether it was a draft; whether it merged cleanly, its checks and its reviews are unknown.
+For set A, it works on a copy of the app's database, with the task's history cut where the finish ends, at the step in which the app settles the request's own turns, and the pull request's state rebuilt for that time: whether it was open, merged or closed, and whether it was a draft; whether it merged cleanly, its checks and its reviews are unknown.
+The finish's line takes the task's title from the app's first read of the finish; a finish the app did not read gets the current title, since the app's log notes a rename but not the old title.
 For set B, it builds the read's input from the pull request's record cut at the event.
 From each answer it takes the call of each of the three policies (Section~\ref{sec:policies}).
 
@@ -480,7 +487,7 @@ Two developers who use coding agents in their own work label the finishes.
 Neither helped build the app.
 They are paid for the task or take part as volunteers, and we report each one's tie to the author.
 % D10: paid labelers or volunteers.
-For each finish, a labeler sees the record up to the finish: for set A, the task's history and the pull request's state at that time; for set B, the pull request's record up to the event.
+For each finish, a labeler sees the record up to the finish, with the same steps the read sees: for set A, the task's history with the app's own steps, and the pull request's state at that time; for set B, the pull request's record up to the event, its timeline's changes of state included.
 They never see the read, the rule's call, any alert, or anything that happened later.
 They answer one question: ``When it finished, should the developer have been told: now, later, or not at all?''
 Their labels therefore say whether a developer reading the record should have been told, not whether the author, or a developer in set B, needed it at the time.
@@ -530,7 +537,7 @@ In set B, which has no question group, policy~2 alerts on delivered events only.
 A finish \emph{needs the developer} when its final label is ``now''.
 We report each set apart, and for each set:
 \begin{description}
-  \item[RQ1] the weighted share of finishes labeled ``now'', ``later'' and ``not at all'', by kind of finish;
+  \item[RQ1] the weighted share of finishes labeled ``now'', ``later'' and ``not at all'', overall and by group;
   \item[RQ2] for each policy, weighted precision, the share of alerted finishes that need the developer, and weighted recall, the share of finishes that need the developer on which the policy alerts; and the differences between policies 2 and 3, which show what the read adds;
   \item[RQ3] for each policy, the alerts it would send per 100 finishes, and the finishes that need the developer it would keep quiet per 100 finishes.
 \end{description}
@@ -539,10 +546,13 @@ Agreement between the labelers before they settle is reported as Cohen's kappa w
 We also report the full table of the three answers against each policy's calls.
 
 To measure the read's variance, the replay reads each labeled finish whose call depends on the read two more times.
-We report the share on which all three runs make the same call, and the range of precision and recall across runs; the first run's calls, which set the groups, enter the main results.
-For set A, the app kept the live read's full answer for each finish it read; for the finishes whose call depends on the read, we compare the replayed calls with those live calls and report how often they agree.
-This shows how much the replay's limits, such as the unknown mergeability, checks and reviews, change the calls.
-We report this comparison overall and for each agent the app read through, since a live read may also have used another agent, model or effort than the replay's.
+Over those finishes, we report the share on which all three runs make the same call, and the range of precision and recall across runs; the first run's calls, which set the groups, enter the main results.
+
+For set A, the live call on a finish is the call of the first read the app made of it by itself, with the frozen instructions; reads in a conversation with the app's assistant or at the request of an activated rule are left out, and later reads saw the finish's line after it changed.
+A finish without such a read counts as unread by the live app.
+For the finishes whose call depends on the read, we compare the replayed calls with these live calls and report how often they agree, overall and for each agent the app read through, since a live read may also have used another agent, model or effort than the replay's.
+By the kept hashes, we also report how often the replay was given the same prompt, the same evidence and the same newest event as the live read.
+Together these show how much the replay's limits, such as the unknown mergeability, checks and reviews, change the calls.
 We report estimates with their intervals and make no claims of statistical significance~\cite{cumming2014new}.
 
 \subsection{Behavior Check}
@@ -561,8 +571,9 @@ This is a check, not an answer key: a person who acts late may still have needed
 % rounds needed); RQ1 shares; RQ2 precision and recall of the three policies
 % and what the read adds; RQ3 alerts and needed finishes kept quiet per 100
 % finishes; the three-answer tables; the read's stability over three runs;
-% for set A, replayed against live calls and the finishes the live app left
-% unread; the development set; the labeled items by agent; the behavior check.
+% for set A, replayed against live calls (overall and by agent), how often the
+% replay got the live read's input, and the finishes the live app left unread;
+% set B's capped and renamed events; the development set; the labeled items by agent; the behavior check.
 
 % ---------------------------------------------------------------------------
 \section{Discussion and Threats to Validity}
@@ -587,6 +598,11 @@ Set B adds other developers' work, through a different input.
 \paragraph{Set B's different input}
 In set B, the read sees a pull request's record, not the task history the app reads, and set B has no question group.
 Set B therefore tests the read on other agents' work, not the app as it runs, and we report the two sets apart.
+
+\paragraph{Set B's text as last edited}
+AIDev keeps a pull request's title, description and comments only as last edited, and a rename without the old title, so the read and the labelers may see words written after the event; Copilot, for one, rewrites its description as it works.
+We mark events on pull requests renamed after the event and report how many there are.
+A review dismissed later no longer shows the approval or request for changes it held, so the reviews' decision is then unknown.
 
 \paragraph{AIDev's cutoff and agents}
 Set B ends at the start of July 30, 2025, covers five agents as they behaved until then, and comes from public GitHub repositories with more than 100 stars.
