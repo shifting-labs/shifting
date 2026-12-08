@@ -1797,7 +1797,7 @@ struct CompanionSyncServiceTests {
     #expect(entry.id == id && entry.onServer)
     #expect(try await fixture.cloud.document(for: CloudDocument.key(.remoteRequest, id: id), macID: fixture.mac.id, accountScope: fixture.scope) != nil)
     // It's the request, sealed for the Mac alone.
-    let opened = try Sealing.open(envelope.sealed, with: macSealing, info: ServerLink.envelopeInfo(from: fixture.phone.id, to: fixture.mac.id, id: envelope.id))
+    let opened = try Sealing.open(envelope.sealed, with: macSealing, info: Sealing.envelopeInfo(from: fixture.phone.id, to: fixture.mac.id, id: envelope.id))
     #expect(try LinkMessage.decode(opened) == .request(entry.signedRequest))
     #expect(RequestPresentation(entry: entry).title == "On your server · Waiting for Mac")
     #expect(TaskDelivery(entry, linked: false, turns: [])?.stage == .onServer)

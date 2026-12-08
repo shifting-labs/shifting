@@ -103,23 +103,10 @@ public actor DeviceIdentityStore {
   }
 
   /// This device's P-256 key-agreement keys for sealed envelopes, newest first: a new one each week, and the one before kept a week
-  /// longer, so envelopes still on their way open. Kept beside the pairing key, readable after first unlock.
+  /// longer, so envelopes still on their way open. Readable after first unlock; a phone's are in its app group, so its notification
+  /// service opens pushed alerts with them.
   public func sealingKeys(now: Date = .now) throws -> [SealingKeyPair] {
-    var query = sealingQuery
-    query[kSecReturnData as String] = true
-    query[kSecMatchLimit as String] = kSecMatchLimitOne
-    var value: CFTypeRef?
-    let status = SecItemCopyMatching(query as CFDictionary, &value)
-    var keys: [SealingKeyPair] = []
-    if status == errSecSuccess, let data = value as? Data {
-      do {
-        keys = try PairingCodec.decode([StoredSealingKey].self, from: data, maximumBytes: 1024).map {
-          try SealingKeyPair(key: P256.KeyAgreement.PrivateKey(rawRepresentation: $0.privateKey), createdAt: Date(timeIntervalSince1970: Double($0.createdAt) / 1000))
-        }
-      } catch { throw PairingError.keychainUnavailable }
-    } else if status != errSecItemNotFound {
-      throw PairingError.keychainUnavailable
-    }
+    let (keys, status) = try storedSealingKeys()
     guard keys.first.map({ now.timeIntervalSince($0.createdAt) >= SealingKeyPair.rotation }) ?? true else { return keys }
     let rotated = [SealingKeyPair(key: P256.KeyAgreement.PrivateKey(), createdAt: now)] + keys.prefix(1)
     let data = try PairingCodec.encode(rotated.map { StoredSealingKey(createdAt: Int64($0.createdAt.timeIntervalSince1970 * 1000), privateKey: $0.key.rawRepresentation) })
@@ -136,6 +123,28 @@ public actor DeviceIdentityStore {
     return rotated
   }
 
+  /// The sealing keys as they are, never a new one: only the app makes keys, and tells its server.
+  public func currentSealingKeys() throws -> [SealingKeyPair] {
+    try storedSealingKeys().keys
+  }
+
+  private func storedSealingKeys() throws -> (keys: [SealingKeyPair], status: OSStatus) {
+    var query = sealingQuery
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    var value: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &value)
+    guard status == errSecSuccess, let data = value as? Data else {
+      guard status == errSecItemNotFound else { throw PairingError.keychainUnavailable }
+      return ([], status)
+    }
+    do {
+      return try (PairingCodec.decode([StoredSealingKey].self, from: data, maximumBytes: 1024).map {
+        try SealingKeyPair(key: P256.KeyAgreement.PrivateKey(rawRepresentation: $0.privateKey), createdAt: Date(timeIntervalSince1970: Double($0.createdAt) / 1000))
+      }, status)
+    } catch { throw PairingError.keychainUnavailable }
+  }
+
   private struct StoredSealingKey: Codable {
     let createdAt: Int64
     let privateKey: Data
@@ -144,6 +153,9 @@ public actor DeviceIdentityStore {
   private var sealingQuery: [String: Any] {
     var query = keychainQuery
     query[kSecAttrService as String] = "io.github.shifting-labs.shifting.companion.sealing-keys.v1"
+    if role == .phone {
+      query[kSecAttrAccessGroup as String] = AlertKeys.appGroup
+    }
     return query
   }
 

@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import CloudKit
+import CryptoKit
 import Foundation
 import UserNotifications
 
@@ -115,12 +116,30 @@ public enum PhoneAlerts {
     return String(recordName.dropFirst(prefix))
   }
 
+  /// Where the notification service leaves the Mac and the alert a pushed notification named, once it opened it.
+  public static let pushedKey = "shiftingAlert"
+
+  /// A Remote server's push: its sealed alert, opened with one of this phone's sealing keys and checked against its Mac's key.
+  /// Nil for any other notification, or one that doesn't check out.
+  public static func open(pushed userInfo: [AnyHashable: Any], keys: AlertKeys, sealing: [P256.KeyAgreement.PrivateKey], now: Int64) -> MacAlert? {
+    guard let envelope = userInfo["envelope"] as? [String: Any], let id = (envelope["id"] as? String).flatMap(UUID.init(uuidString:)),
+          let from = (envelope["from"] as? String).flatMap(UUID.init(uuidString:)), let mac = keys.macs.first(where: { $0.id == from }),
+          let sealed = (envelope["sealed"] as? String).flatMap({ Data(base64Encoded: $0) }) else { return nil }
+    let info = Sealing.envelopeInfo(from: from, to: keys.phoneID, id: id)
+    guard let payload = sealing.lazy.compactMap({ try? Sealing.open(sealed, with: $0, info: info) }).first,
+          case let .alert(signed) = try? LinkMessage.decode(payload) else { return nil }
+    return try? MacAlert.open(signed, mac: mac, phoneID: keys.phoneID, now: now)
+  }
+
   public static func macID(fromNotification userInfo: [AnyHashable: Any]) -> UUID? {
     alert(fromNotification: userInfo)?.macID
   }
 
   /// The Mac and the alert a notification names, or nil for any other notification.
   public static func alert(fromNotification userInfo: [AnyHashable: Any]) -> (macID: UUID, alertID: String)? {
+    if let pushed = userInfo[pushedKey] as? [String: String], let macID = pushed["mac"].flatMap(UUID.init(uuidString:)), let alertID = pushed["id"] {
+      return (macID, alertID)
+    }
     guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) as? CKQueryNotification,
           notification.containerIdentifier == CloudKitConnection.containerIdentifier, let recordName = notification.recordID?.recordName,
           let macID = macID(subscriptionID: notification.subscriptionID, recordName: recordName), let alertID = alertID(recordName: recordName) else { return nil }

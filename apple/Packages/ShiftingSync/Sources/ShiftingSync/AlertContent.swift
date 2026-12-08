@@ -71,8 +71,8 @@ public struct AlertContent: Codable, Equatable, Sendable {
   }
 }
 
-/// The paired Macs' public keys and the account they belong to, which the notification service reads to check a Mac's status.
-/// The app saves it with complete file protection, so a locked phone can't open it and its notifications stay "Mac · kind".
+/// This phone, the paired Macs' public keys and the account they belong to, which the notification service reads to open a pushed
+/// alert and to check a Mac's status. Readable after the phone's first unlock, so a locked phone opens pushed alerts too.
 public struct AlertKeys: Codable, Equatable, Sendable {
   public struct Mac: Codable, Equatable, Sendable {
     public let id: UUID
@@ -85,10 +85,12 @@ public struct AlertKeys: Codable, Equatable, Sendable {
   }
 
   public let accountScope: String
+  public let phoneID: UUID
   public let macs: [Mac]
 
-  public init(accountScope: String, macs: [Mac]) {
+  public init(accountScope: String, phoneID: UUID, macs: [Mac]) {
     self.accountScope = accountScope
+    self.phoneID = phoneID
     self.macs = macs
   }
 
@@ -100,10 +102,10 @@ public struct AlertKeys: Codable, Equatable, Sendable {
 
   public func save() throws {
     guard let file = Self.file else { return }
-    try JSONEncoder().encode(self).write(to: file, options: [.atomic, .completeFileProtection])
+    try JSONEncoder().encode(self).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
   }
 
-  /// Nil while the phone is locked, or with nothing paired.
+  /// Nil before the phone's first unlock, or with nothing paired.
   public static func load() -> AlertKeys? {
     guard let file, let data = try? Data(contentsOf: file) else { return nil }
     return try? JSONDecoder().decode(AlertKeys.self, from: data)

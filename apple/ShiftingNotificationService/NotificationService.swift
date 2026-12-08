@@ -14,9 +14,10 @@
 import ShiftingSync
 import UserNotifications
 
-/// Turns "Mac · kind" into "Mac · kind" over the verdict, when the phone is unlocked: the verdict comes from the Mac's signed
-/// status in the private iCloud zone, checked against the Mac's key. A locked phone can't open the keys, so its notification
-/// stays as the push sent it. Either way, before handing it over, it clears the alerts already handled.
+/// Shows "Mac · kind" over the verdict. A Remote server's push carries the alert sealed to this phone: opened with the phone's
+/// sealing key and checked against the Mac's key, even while the phone is locked; unopened, it stays "Shifting". An iCloud push
+/// names only the Mac and the kind: the verdict then comes from the Mac's signed status in the private iCloud zone, checked
+/// against the Mac's key. Either way, before handing it over, it clears the alerts already handled.
 final class NotificationService: UNNotificationServiceExtension {
   private var content: UNMutableNotificationContent?
   private var deliver: ((UNNotificationContent) -> Void)?
@@ -31,9 +32,25 @@ final class NotificationService: UNNotificationServiceExtension {
     nonisolated(unsafe) let userInfo = request.content.userInfo
     Task {
       let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+      let keys = AlertKeys.load()
+      if let keys, userInfo["envelope"] != nil {
+        let sealing = await (try? DeviceIdentityStore(role: .phone).currentSealingKeys()) ?? []
+        if let pushed = PhoneAlerts.open(pushed: userInfo, keys: keys, sealing: sealing.map(\.key), now: now) {
+          let title = PhoneAlerts.title(macName: pushed.macName, label: pushed.label)
+          content.title = pushed.content == nil ? "" : title
+          content.body = pushed.content?.verdict ?? title
+          content.userInfo[PhoneAlerts.pushedKey] = ["mac": pushed.macID.uuidString, "id": pushed.alertID]
+          if let found = pushed.content, let encoded = try? JSONEncoder().encode(found) {
+            content.categoryIdentifier = AlertContent.category
+            content.userInfo[AlertContent.userInfoKey] = encoded.base64EncodedString()
+          }
+        }
+        await PhoneAlerts.clearHandled(statuses: [])
+        return handler(content)
+      }
       let alert = PhoneAlerts.alert(fromNotification: userInfo)
       var status: MacSnapshot?
-      if let alert, let keys = AlertKeys.load() {
+      if let alert, let keys {
         status = await CloudKitConnection().macStatus(macID: alert.macID, keys: keys, now: now)
       }
       if let alert, let status, let found = AlertContent.make(alertID: alert.alertID, snapshot: status.snapshot, now: now),

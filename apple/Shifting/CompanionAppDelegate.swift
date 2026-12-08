@@ -121,6 +121,11 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
     }
   }
 
+  /// iOS registered this app for pushes, for iCloud's and a Remote server's alike.
+  func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+    sync.server.adopt(deviceToken: deviceToken)
+  }
+
   func application(_: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void)
   {

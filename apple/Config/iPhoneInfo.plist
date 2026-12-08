@@ -21,6 +21,8 @@
 	<string>$(SHIFTING_CLOUDKIT_ENABLED)</string>
 	<key>ShiftingCloudKitEnvironment</key>
 	<string>$(SHIFTING_CLOUDKIT_ENVIRONMENT)</string>
+	<key>ShiftingPushEnvironment</key>
+	<string>$(SHIFTING_APS_ENVIRONMENT)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSBonjourServices</key>

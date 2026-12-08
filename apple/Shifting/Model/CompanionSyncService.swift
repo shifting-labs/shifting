@@ -1836,10 +1836,11 @@ final class CompanionSyncService {
     }
     saveKept()
     saveServers()
-    // The notification service checks a Mac's status against these keys; with none, its notifications stay "Mac · kind".
+    // The notification service opens pushed alerts and checks a Mac's status with these keys; with none, its notifications stay as
+    // the push sent them.
     let active = paired.filter { $0.grant.status == .active }
     if isEnabled, let scope = savedScope, !active.isEmpty {
-      try? AlertKeys(accountScope: scope, macs: active.map { AlertKeys.Mac(id: $0.id, publicKey: $0.grant.macPublicKey) }).save()
+      try? AlertKeys(accountScope: scope, phoneID: active[0].grant.phoneID, macs: active.map { AlertKeys.Mac(id: $0.id, publicKey: $0.grant.macPublicKey) }).save()
     } else if isEnabled {
       AlertKeys.remove()
     }

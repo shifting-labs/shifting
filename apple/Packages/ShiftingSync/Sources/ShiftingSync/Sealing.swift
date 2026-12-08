@@ -35,6 +35,12 @@ public enum Sealing {
                             authenticating: header)
   }
 
+  /// The info line of an envelope one device sealed for another through a Remote server: bound to both devices and its ID, so the
+  /// server can't redirect it or pass it off as another.
+  public static func envelopeInfo(from: UUID, to: UUID, id: UUID) -> Data {
+    Data("Shifting.envelope.v1\n\(from.uuidString.lowercased())\n\(to.uuidString.lowercased())\n\(id.uuidString.lowercased())".utf8)
+  }
+
   private static func symmetricKey(_ secret: SharedSecret, senderKey: Data, info: Data) -> SymmetricKey {
     secret.hkdfDerivedSymmetricKey(using: SHA256.self, salt: senderKey, sharedInfo: info, outputByteCount: 32)
   }

@@ -157,7 +157,7 @@ private struct Connected {
     let authorization = try RemoteRequestAuthorization(grantID: grant, request: request.encoded())
     let signed = try phone.sign(payload: PairingCodec.encode(authorization), purpose: .remoteRequest)
     let sealed = try Sealing.seal(LinkMessage.request(signed).encoded(), to: macSealing.key.publicKey,
-                                  info: ServerLink.envelopeInfo(from: phone.id, to: mac.id, id: id))
+                                  info: Sealing.envelopeInfo(from: phone.id, to: mac.id, id: id))
     return .envelope(.init(id: id, from: phone.id, to: mac.id, expiresAt: Int64.max, wake: .none, sealed: sealed))
   }
 }
@@ -233,7 +233,7 @@ private struct Connected {
   for message in [LinkMessage.watch(signed), .unwatch(signed)] {
     let id = UUID()
     let sealed = try Sealing.seal(message.encoded(), to: connected.macSealing.key.publicKey,
-                                  info: ServerLink.envelopeInfo(from: connected.phone.id, to: connected.mac.id, id: id))
+                                  info: Sealing.envelopeInfo(from: connected.phone.id, to: connected.mac.id, id: id))
     try connected.socket.deliver(.envelope(.init(id: id, from: connected.phone.id, to: connected.mac.id, expiresAt: Int64.max, wake: .none, sealed: sealed)))
     try await eventually { connected.socket.sent.contains(.received(id: id)) }
   }
@@ -262,7 +262,7 @@ private struct Connected {
     }
   }) else { return }
   let opened = try Sealing.open(envelope.sealed, with: connected.phoneSealing,
-                                info: ServerLink.envelopeInfo(from: connected.mac.id, to: connected.phone.id, id: envelope.id))
+                                info: Sealing.envelopeInfo(from: connected.mac.id, to: connected.phone.id, id: envelope.id))
   #expect(try LinkMessage.decode(opened) == receipt)
 
   link.trust([])
@@ -296,7 +296,7 @@ private struct Connected {
     }
   }) else { return }
   #expect(throws: Never.self) {
-    try Sealing.open(envelope.sealed, with: connected.phoneSealing, info: ServerLink.envelopeInfo(from: connected.mac.id, to: connected.phone.id, id: envelope.id))
+    try Sealing.open(envelope.sealed, with: connected.phoneSealing, info: Sealing.envelopeInfo(from: connected.mac.id, to: connected.phone.id, id: envelope.id))
   }
 
   connected.socket.end(code: 4403)
@@ -506,7 +506,7 @@ private final class Heard: @unchecked Sendable {
       false
     }
   }) else { return }
-  #expect(try LinkMessage.decode(Sealing.open(sent.sealed, with: macSealing, info: ServerLink.envelopeInfo(from: phone.id, to: mac.id, id: sent.id))) == request)
+  #expect(try LinkMessage.decode(Sealing.open(sent.sealed, with: macSealing, info: Sealing.envelopeInfo(from: phone.id, to: mac.id, id: sent.id))) == request)
 
   // The Mac goes to sleep: the phone stops counting on it, and knows since when.
   let asleep = ServerFrame.Presence(deviceID: mac.id, state: .asleep, since: now + 1000)
@@ -518,7 +518,7 @@ private final class Heard: @unchecked Sendable {
   try await eventually { heard.reachable == [mac.id] }
   let receipt = try LinkMessage.receipt(mac.sign(payload: Data("{}".utf8), purpose: .remoteReceipt))
   let id = UUID()
-  let sealed = try Sealing.seal(receipt.encoded(), to: phoneSealing.key.publicKey, info: ServerLink.envelopeInfo(from: mac.id, to: phone.id, id: id))
+  let sealed = try Sealing.seal(receipt.encoded(), to: phoneSealing.key.publicKey, info: Sealing.envelopeInfo(from: mac.id, to: phone.id, id: id))
   try socket.deliver(.envelope(.init(id: id, from: mac.id, to: phone.id, expiresAt: Int64.max, wake: .none, sealed: sealed)))
   try await eventually { heard.all.count == 1 && socket.sent.contains(.received(id: id)) }
   #expect(heard.all.first?.0 == mac.id && heard.all.first?.1 == receipt)
@@ -673,4 +673,31 @@ private final class Outcomes: @unchecked Sendable {
   try await eventually { sockets.all.count == 2 }
   sockets.all[1].end(code: 4426)
   try await eventually { link.currentState == .refused(4426) }
+}
+
+@Test func aPhoneGivesItsServerItsPushTokenAtEachWelcomeAndWhenItChanges() async throws {
+  let sockets = Sockets()
+  let link = ServerLink(host: host, identity: DeviceIdentity(), isMac: false, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                        socket: { sockets.make($0, $1) })
+  let token = ServerFrame.PushToken(token: Data([1, 2, 3]), topic: "io.github.shifting-labs.shifting.iphone", environment: .development)
+  link.update(pushToken: token)
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  let socket = sockets.all[0]
+  try socket.deliver(.challenge(nonce: nonce))
+  try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
+  try await eventually { socket.sent.contains(.pushToken(token)) }
+  // The same token isn't sent again; a new one goes at once.
+  link.update(pushToken: token)
+  let newer = ServerFrame.PushToken(token: Data([4, 5, 6]), topic: token.topic, environment: .development)
+  link.update(pushToken: newer)
+  try await eventually { socket.sent.contains(.pushToken(newer)) }
+  #expect(socket.sent.filter {
+    if case .pushToken = $0 {
+      true
+    } else {
+      false
+    }
+  }.count == 2)
+  link.stop()
 }

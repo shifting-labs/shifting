@@ -141,7 +141,7 @@ struct CompanionServerTests {
                                                        result: nil).encoded(), purpose: .remoteReceipt)
     let id = UUID()
     let sealed = try Sealing.seal(LinkMessage.receipt(receipt).encoded(), to: phoneSealing.key.publicKey,
-                                  info: ServerLink.envelopeInfo(from: mac.id, to: phone.id, id: id))
+                                  info: Sealing.envelopeInfo(from: mac.id, to: phone.id, id: id))
     try server.deliver(.envelope(.init(id: id, from: mac.id, to: phone.id, expiresAt: Int64.max, wake: .none, sealed: sealed)))
     #expect(await waiting.value == receipt)
 

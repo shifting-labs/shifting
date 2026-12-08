@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import CloudKit
+import CryptoKit
 import Foundation
 @testable import ShiftingSync
 import Testing
@@ -148,4 +149,42 @@ private func run(_ status: SnapshotProjection.Task.Status, startedAt: Int64 = no
   #expect(PhoneAlerts.enabledKinds(defaults) == [.stopped])
   PhoneAlerts.setEnabledKinds([], defaults: defaults)
   #expect(PhoneAlerts.enabledKinds(defaults).isEmpty)
+}
+
+/// What a Remote server pushes: its payload around one `alert` frame sealed for a phone.
+private func pushed(_ signed: SignedPayload, from mac: UUID, to phone: UUID, sealingKey: P256.KeyAgreement.PublicKey, id: UUID = UUID()) throws
+  -> [AnyHashable: Any]
+{
+  let sealed = try Sealing.seal(LinkMessage.alert(signed).encoded(), to: sealingKey, info: Sealing.envelopeInfo(from: mac, to: phone, id: id))
+  return ["aps": ["alert": ["body": "Shifting"], "mutable-content": 1],
+          "envelope": ["id": id.uuidString, "from": mac.uuidString, "sealed": sealed.base64EncodedString()]]
+}
+
+@Test func aPushedAlertOpensOnlyFromItsOwnMacAndForThisPhone() throws {
+  let mac = DeviceIdentity(), other = DeviceIdentity()
+  let phone = UUID()
+  let sealing = P256.KeyAgreement.PrivateKey()
+  let keys = try AlertKeys(accountScope: String(repeating: "a", count: 64), phoneID: phone,
+                           macs: [.init(id: mac.id, publicKey: mac.publicIdentity.publicKey), .init(id: other.id, publicKey: other.publicIdentity.publicKey)])
+  let content = AlertContent(verdict: "Run the migration on staging?", command: "make migrate", facts: [], option: .init(id: "allowOnce", label: "Allow once"),
+                             card: "decision:d1")
+  let alert = MacAlert(macID: mac.id, phoneID: phone, alertID: "d1", kind: .decision, label: "Approval", macName: "Studio Mac", content: content,
+                       expiresAt: now + 60000)
+  let userInfo = try pushed(alert.signed(by: mac), from: mac.id, to: phone, sealingKey: sealing.publicKey)
+  #expect(PhoneAlerts.open(pushed: userInfo, keys: keys, sealing: [P256.KeyAgreement.PrivateKey(), sealing], now: now) == alert)
+
+  // Not with another key, nor sealed to another phone, nor once it expired.
+  #expect(PhoneAlerts.open(pushed: userInfo, keys: keys, sealing: [P256.KeyAgreement.PrivateKey()], now: now) == nil)
+  #expect(try PhoneAlerts.open(pushed: pushed(alert.signed(by: mac), from: mac.id, to: UUID(), sealingKey: sealing.publicKey), keys: keys,
+                               sealing: [sealing], now: now) == nil)
+  #expect(PhoneAlerts.open(pushed: userInfo, keys: keys, sealing: [sealing], now: alert.expiresAt) == nil)
+  // The server can't pass another Mac's alert off as this one's, nor one meant for another phone.
+  #expect(try PhoneAlerts.open(pushed: pushed(alert.signed(by: other), from: mac.id, to: phone, sealingKey: sealing.publicKey), keys: keys,
+                               sealing: [sealing], now: now) == nil)
+  let elsewhere = MacAlert(macID: mac.id, phoneID: UUID(), alertID: "d1", kind: .decision, label: "Approval", macName: "Studio Mac", content: content,
+                           expiresAt: now + 60000)
+  #expect(try PhoneAlerts.open(pushed: pushed(elsewhere.signed(by: mac), from: mac.id, to: phone, sealingKey: sealing.publicKey), keys: keys,
+                               sealing: [sealing], now: now) == nil)
+  // Opened, a notification names its Mac and alert, for a tap and for clearing it once handled.
+  #expect(PhoneAlerts.alert(fromNotification: [PhoneAlerts.pushedKey: ["mac": mac.id.uuidString, "id": "d1"]])?.macID == mac.id)
 }

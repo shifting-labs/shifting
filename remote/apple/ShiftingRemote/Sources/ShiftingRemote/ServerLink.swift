@@ -106,6 +106,7 @@ public final class ServerLink: @unchecked Sendable {
   /// The server's run this device last connected in; a new one means the server restarted and lost what waited.
   private var run: UUID?
   private var lostRun = false
+  private var pushToken: ServerFrame.PushToken?
 
   public init(host: String, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil, pin: String? = nil,
               socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
@@ -228,13 +229,24 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
+  /// How Apple reaches this phone's app, given to the server at each welcome and again when it changes. Never set on a Mac.
+  public func update(pushToken token: ServerFrame.PushToken?) {
+    queue.async { [self] in
+      guard token != pushToken else { return }
+      pushToken = token
+      if isConnected, let token {
+        write(.pushToken(token))
+      }
+    }
+  }
+
   /// Seals one link frame for a peer, which the server keeps until the peer is back if it isn't connected; false when there is no
   /// connection or no sealing key for it yet. `taken` hears whether the server took it.
   public func send(_ message: LinkMessage, to peer: UUID, taken: (@Sendable (Bool) -> Void)? = nil) -> Bool {
     queue.sync {
       guard isConnected, let key = peerKeys[peer], let payload = try? message.encoded() else { return false }
       let id = UUID()
-      guard let sealed = try? Sealing.seal(payload, to: key, info: Self.envelopeInfo(from: identity.id, to: peer, id: id)) else { return false }
+      guard let sealed = try? Sealing.seal(payload, to: key, info: Sealing.envelopeInfo(from: identity.id, to: peer, id: id)) else { return false }
       let (lifetime, collapse) = Self.waiting(message)
       let envelope = ServerFrame.Envelope(id: id, from: identity.id, to: peer, expiresAt: Self.milliseconds() + lifetime, wake: .none, sealed: sealed,
                                           collapse: collapse)
@@ -279,10 +291,6 @@ public final class ServerLink: @unchecked Sendable {
   }
 
   /// What an envelope's sealing is bound to, so the server can't redirect one or pass it off as another.
-  public static func envelopeInfo(from: UUID, to: UUID, id: UUID) -> Data {
-    Data("Shifting.envelope.v1\n\(from.uuidString.lowercased())\n\(to.uuidString.lowercased())\n\(id.uuidString.lowercased())".utf8)
-  }
-
   private func connect() {
     // A private address's own TLS is checked against its pin, even on this Mac.
     guard socket == nil, let url = URL(string: (pin == nil && Self.isLoopback(host) ? "ws://" : "wss://") + host + "/v1/connect") else { return }
@@ -362,6 +370,7 @@ public final class ServerLink: @unchecked Sendable {
       membersSentAt.removeAll()
       sendKey()
       sendMembers()
+      pushToken.map { write(.pushToken($0)) }
       startPing()
     case let .key(signed):
       take(note: signed)
@@ -394,7 +403,7 @@ public final class ServerLink: @unchecked Sendable {
 
   private func open(_ envelope: ServerFrame.Envelope) {
     guard envelope.to == identity.id, let peer = peers[envelope.from] else { return }
-    let info = Self.envelopeInfo(from: envelope.from, to: envelope.to, id: envelope.id)
+    let info = Sealing.envelopeInfo(from: envelope.from, to: envelope.to, id: envelope.id)
     guard let payload = sealing.lazy.compactMap({ try? Sealing.open(envelope.sealed, with: $0.key, info: info) }).first,
           let message = try? LinkMessage.decode(payload) else { return }
     write(.received(id: envelope.id))

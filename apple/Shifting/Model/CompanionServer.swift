@@ -45,6 +45,20 @@ final class CompanionServer {
   @ObservationIgnored private var posts: [UUID: CheckedContinuation<Bool, Never>] = [:]
   /// The server each paired Mac names, by the address's key.
   @ObservationIgnored private var macServers: [UUID: String] = [:]
+  /// How Apple reaches this app, as iOS last gave it: each server gets it, so a Mac's alerts reach the phone while the app is closed.
+  @ObservationIgnored var pushToken: ServerFrame.PushToken? {
+    didSet {
+      links.values.forEach { $0.update(pushToken: pushToken) }
+    }
+  }
+
+  /// The token iOS gave this app, with its bundle ID and whether this build reaches Apple's development or production push service.
+  func adopt(deviceToken: Data) {
+    guard let topic = Bundle.main.bundleIdentifier else { return }
+    let production = Bundle.main.object(forInfoDictionaryKey: "ShiftingPushEnvironment") as? String == "production"
+    pushToken = ServerFrame.PushToken(token: deviceToken, topic: topic, environment: production ? .production : .development)
+  }
+
   /// When each Mac last left this phone's reach through its server: it was there until then.
   @ObservationIgnored private(set) var leftAt: [UUID: Date] = [:]
   @ObservationIgnored private let clock: @MainActor () -> Date
@@ -98,6 +112,7 @@ final class CompanionServer {
                               }
                             })
       link.trust(server.macs)
+      link.update(pushToken: pushToken)
       link.start()
       links[key] = link
       connected[key] = false
