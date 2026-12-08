@@ -15,7 +15,7 @@ import { GitPullRequest, Search } from 'lucide-react';
 import { PageIcon } from './BrowserRail';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import type { InAppBrowserTab, RecentWebPage } from './types';
-import { typedWebAddress } from './webAddress';
+import { host, typedWebAddress } from './webAddress';
 
 export type Suggestion =
   | { kind: 'pull'; repo: string; number: number; url: string }
@@ -60,11 +60,6 @@ export function suggest(text: string, tabs: InAppBrowserTab[], history: RecentWe
   return [...pages.map(tab => ({ kind: 'page' as const, tab })), ...visits.map(page => ({ kind: 'visit' as const, page })), ...go];
 }
 
-function host(url: string): string {
-  try { return new URL(url).host.replace(/^www\./, ''); }
-  catch { return url; }
-}
-
 /** The list under the address bar; the field keeps focus and drives it with the arrow keys. */
 export function SuggestionList({ id, items, active, text, onPick }: {
   id: string;
@@ -83,7 +78,7 @@ export function SuggestionList({ id, items, active, text, onPick }: {
         ? [<PageIcon key="icon" tab={item.tab} />, item.tab.name ?? (item.tab.title || item.tab.url), item.tab.url, 'Go to page']
         : item.kind === 'visit'
           ? [<PageIcon key="icon" tab={item.page} />, item.page.title || item.page.url, item.page.url, relativeTime(item.page.visitedAt, { suffix: true })]
-          : [<Search key="icon" size={14} />, item.search ? text.trim() : host(item.url), item.search ? null : item.url, item.search ? 'Search Google' : 'Go to address'];
+          : [<Search key="icon" size={14} />, item.search ? text.trim() : host(item.url, true), item.search ? null : item.url, item.search ? 'Search Google' : 'Go to address'];
       return <div key={`${item.kind} ${index}`}>
         {heading && <div className="address-suggest__heading" role="presentation">{heading}</div>}
         <div id={`${id}-${index}`} role="option" aria-selected={index === active} className={`address-suggest__row${index === active ? ' is-active' : ''}`}

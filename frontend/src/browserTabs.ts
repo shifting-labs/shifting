@@ -29,7 +29,7 @@ import { markdownLink } from './markdownLink';
 import { writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { signInAddress, withoutSecrets } from './webPageRules';
-import { faviconUrl, normalizeWebAddress } from './webAddress';
+import { faviconUrl, host, normalizeWebAddress } from './webAddress';
 
 type Tab = {
   state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout;
@@ -1357,13 +1357,13 @@ export class BrowserTabs {
     let pendingCert: { url: string; warning: NonNullable<InAppBrowserTab['certError']> } | null = null;
     contents.on('certificate-error', (event, url, error, certificate, callback, isMainFrame) => {
       if (!current() || !isMainFrame) return callback(false);
-      const host = (() => { try { return new URL(url).host; } catch { return url; } })();
-      if (this.certExceptions.has(`${host} ${certificate.fingerprint}`)) {
+      const site = host(url);
+      if (this.certExceptions.has(`${site} ${certificate.fingerprint}`)) {
         event.preventDefault();
         tab.state.certException = true;
         return callback(true);
       }
-      pendingCert = { url, warning: { host, error, issuer: certificate.issuerName, validUntil: new Date(certificate.validExpiry * 1000).toISOString(), fingerprint: certificate.fingerprint } };
+      pendingCert = { url, warning: { host: site, error, issuer: certificate.issuerName, validUntil: new Date(certificate.validExpiry * 1000).toISOString(), fingerprint: certificate.fingerprint } };
       callback(false);
     });
     // Without preventDefault Electron cancels the sign-in itself.

@@ -17,14 +17,10 @@ import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { SpaceTile } from './BrowserRail';
 import WebChoices from './WebChoices';
 import type { BrowserSpace, InAppBrowserTab, PermissionChoice, SitePermission } from './types';
+import { host } from './webAddress';
 import { zoomLabel } from './zoomSteps';
 
 const WANTS: Record<SitePermission, string> = { notifications: 'wants to show notifications', geolocation: 'wants to know your location' };
-
-export function host(url: string): string {
-  try { return new URL(url).host; }
-  catch { return url; }
-}
 
 /** A site's question, as a bar under the toolbar that pushes the page down. */
 export function PermissionBar({ tab, run }: { tab: InAppBrowserTab; run: (action: Promise<void>) => void }) {

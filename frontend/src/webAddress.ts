@@ -29,6 +29,15 @@ export function normalizeWebAddress(value: unknown): string {
   return url.href;
 }
 
+/** An address's site, as example.com:8080, without its www. when `bare`; text that is no URL comes back as it is. */
+export function host(url: string, bare = false): string {
+  try {
+    const { host } = new URL(url);
+    return bare ? host.replace(/^www\./, '') : host;
+  }
+  catch { return url; }
+}
+
 export function faviconUrl(value: unknown): string | null {
   if (typeof value !== 'string' || !/^https?:/i.test(value)) return null;
   try { return normalizeWebAddress(value); }

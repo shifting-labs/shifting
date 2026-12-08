@@ -20,6 +20,7 @@ import { linkRefs, openAssistant, refFromHref } from './assistant/model';
 import { useAssistant } from './assistant/useAssistant';
 import { openTarget } from './home/TodayList';
 import { settingsRoute } from './settings/routes';
+import { host } from './webAddress';
 import { signInAddress } from './webPageRules';
 import type { AgendaTargetDto, AssistantAskDto, AssistantItemDto, AssistantPageDto, AssistantSummaryDto, BrowserSpace, InAppBrowserTab,
   WebPageRead } from './types';
@@ -53,12 +54,7 @@ function saveAskWidth(width: number) {
 let askConversation: string = crypto.randomUUID();
 
 const webPage = (tab: InAppBrowserTab) => /^https?:/i.test(tab.url) && !tab.history;
-const pageName = (tab: InAppBrowserTab) => tab.name || tab.title || hostOf(tab.url);
-
-function hostOf(url: string): string {
-  try { return new URL(url).host.replace(/^www\./, ''); }
-  catch { return url; }
-}
+const pageName = (tab: InAppBrowserTab) => tab.name || tab.title || host(tab.url, true);
 
 /** What a page in front sends, when it can't send its text: said before the question goes. */
 function pageNote(tab: InAppBrowserTab, withText: boolean): string | null {
@@ -269,7 +265,7 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
                         <span className={`ask-box${chosen ? ' is-on' : ''}`} aria-hidden="true">{chosen && <Check size={12} />}</span>
                         <PageIcon tab={each} />
                         <span className="ask-two ask-grow"><span className="ask-cut">{pageName(each)}</span>
-                          <span className="ask-sub ask-cut">{signIn ? 'Sign-in pages are never read' : hostOf(each.url)}</span></span>
+                          <span className="ask-sub ask-cut">{signIn ? 'Sign-in pages are never read' : host(each.url, true)}</span></span>
                       </button>;
                     })}
                   </div>)}
@@ -283,7 +279,7 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
               <div className="ask-compose">
                 {(front !== null || added.length > 0) && <div className="ask-chips">
                   {front !== null && thisPage && <span className="ask-chip" title={front.url}><PageIcon tab={front} /><span>This page</span>
-                    <span className="ask-muted ask-cut">{hostOf(front.url)}</span>
+                    <span className="ask-muted ask-cut">{host(front.url, true)}</span>
                     <button type="button" className="ask-x" aria-label="Remove this page" title="Remove this page. Only the address goes." onClick={() => setThisPage(false)}>
                       <X size={12} aria-hidden="true" /></button></span>}
                   {added.map(each => <span key={each.id} className="ask-chip" title={each.url}><PageIcon tab={each} /><span className="ask-cut">{pageName(each)}</span>
@@ -471,7 +467,7 @@ function SentPage({ page, tabs }: { page: AssistantPageDto; tabs: InAppBrowserTa
   const open = tabs.find(each => each.url === page.url);
   const stops = page.read === 'PART' && page.stopsAt ? ` It stops at “${page.stopsAt}”.` : '';
   return <span className="ask-mini" title={`${page.url}\n${SENT[page.read]}${stops}`}>
-    <PageIcon tab={{ favicon: open?.favicon ?? null, url: page.url }} /><span className="ask-cut">{page.title || hostOf(page.url)}</span>
+    <PageIcon tab={{ favicon: open?.favicon ?? null, url: page.url }} /><span className="ask-cut">{page.title || host(page.url, true)}</span>
   </span>;
 }
 
@@ -508,7 +504,7 @@ function Earlier({ conversations, current, onChoose }: { conversations: Assistan
         {group.rows.map(each => <button key={each.id} type="button" className={`ask-hrow${each.id === current ? ' is-current' : ''}`} aria-current={each.id === current}
           onClick={() => onChoose(each.id)}>
           {each.page ? <Globe size={16} aria-hidden="true" /> : <MessageSquare size={16} aria-hidden="true" />}
-          <span className="ask-two"><span className="ask-cut">{each.title}</span>{each.page && <span className="ask-sub ask-cut">{hostOf(each.page.url)}</span>}</span>
+          <span className="ask-two"><span className="ask-cut">{each.title}</span>{each.page && <span className="ask-sub ask-cut">{host(each.page.url, true)}</span>}</span>
           <span className="ask-time">{new Date(each.updatedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
         </button>)}
       </div>)}

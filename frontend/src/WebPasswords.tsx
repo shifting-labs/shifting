@@ -14,7 +14,7 @@
 import { ChevronRight, Fingerprint, KeyRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import { host } from './SitePanel';
+import { host } from './webAddress';
 import type { InAppBrowserTab, SavedLogin } from './types';
 
 /** After a sign-in, a bar under the toolbar offers to save it: the name can be edited, the password stays hidden. */

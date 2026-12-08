@@ -15,6 +15,7 @@ import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 're
 import { ChevronDown, ChevronRight, Globe, History, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
 import type { BrowserSpace, InAppBrowserState, InAppBrowserTab } from './types';
+import { host } from './webAddress';
 
 type Props = {
   state: InAppBrowserState;
@@ -53,8 +54,6 @@ const readFolded = (): string[] => {
 const saveFolded = (ids: string[]) => { try { localStorage.setItem(FOLDED_KEY, JSON.stringify(ids)); } catch { /* the fold is a preference */ } };
 
 /** Where a page lives, for its tooltip in the folded column. */
-const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
-
 /** A space's letter in its own tint, the same in the rail, the toolbar, the New page and Settings. */
 export function SpaceTile({ space, spaces }: { space: BrowserSpace; spaces: BrowserSpace[] }) {
   return <span className="space-tile" data-tone={Math.max(0, spaces.findIndex(other => other.id === space.id)) % TONES} aria-hidden="true">
