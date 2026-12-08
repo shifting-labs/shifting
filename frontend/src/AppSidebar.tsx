@@ -11,10 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  BookMarked, Bot, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleUser, FileText, GitBranch, Globe, KeyRound,
-  Keyboard, LayoutDashboard, ListChecks, PanelLeft, ScrollText, Search, Settings, SquareCheck,
+  Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, CircleUser, Globe, KeyRound,
+  Keyboard, LayoutGrid, ListChecks, PanelLeft, ScrollText, Search, Settings, SquareCheck,
   Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert,
 } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
@@ -29,9 +29,8 @@ import {
   type SettingsSection,
   matchesSearch,
 } from './settings/routes';
-import { workspaceHasReadableCode, type WorkspaceTab } from './workspaces/model';
+import { workspaceRoute } from './workspaces/model';
 import PinButton from './home/PinButton';
-import { useMemoryNeeds } from './memory/needs';
 import { openPinned, usePinnedItems } from './home/pinned';
 import { PinnedTaskBranch, pinIsWorking, RunningTaskList, useAllRunningTasks, useRunningTasks, WorkingLabel } from './agents/RunningTasks';
 
@@ -124,15 +123,6 @@ export function NavRow({ label, icon, active, disabled, working, title, badge, s
   );
 }
 
-const WORKSPACE_TABS: Array<{ tab: WorkspaceTab; label: string; icon: ReactNode }> = [
-  { tab: 'home', label: 'Workspace home', icon: <LayoutDashboard size={16} strokeWidth={1.7} aria-hidden="true" /> },
-  { tab: 'tasks', label: 'Tasks', icon: <SquareCheck size={16} strokeWidth={1.7} aria-hidden="true" /> },
-  { tab: 'prs', label: 'Pull requests', icon: <PullsIcon /> },
-  { tab: 'issues', label: 'Work items', icon: <CircleDot size={16} strokeWidth={1.7} aria-hidden="true" /> },
-  { tab: 'commits', label: 'Commits', icon: <GitBranch size={16} strokeWidth={1.7} aria-hidden="true" /> },
-  { tab: 'context', label: 'Memory', icon: <BookMarked size={16} strokeWidth={1.7} aria-hidden="true" /> },
-  { tab: 'artifacts', label: 'Artifacts', icon: <FileText size={16} strokeWidth={1.7} aria-hidden="true" /> },
-];
 
 export default function AppSidebar({
   canGoBack,
@@ -140,10 +130,6 @@ export default function AppSidebar({
   onBack,
   onForward,
   workspace,
-  tasksWaiting = 0,
-  workspaceTab,
-  relatedWorkspaceId = null,
-  onWorkspaceTab,
   settings,
 }: {
   canGoBack: boolean;
@@ -151,10 +137,6 @@ export default function AppSidebar({
   onBack: () => void;
   onForward: () => void;
   workspace: WorkspaceDto | null;
-  tasksWaiting?: number;
-  workspaceTab: WorkspaceTab;
-  relatedWorkspaceId?: string | null;
-  onWorkspaceTab: (tab: WorkspaceTab) => void;
   /** Present only while settings is open, when the sidebar becomes its category nav. */
   settings?: SettingsNav;
 }) {
@@ -171,7 +153,6 @@ export default function AppSidebar({
     if (pickerOpen) pickerMenu.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [pickerOpen]);
   const sidebar = useResizablePane(320, 200, 420);
-  const memoryNeeds = useMemoryNeeds(workspace?.id ?? null, workspaceTab) ?? 0;
 
   const historyControls = (
     <div className="app-sidebar__history" role="group" aria-label="View history">
@@ -181,29 +162,6 @@ export default function AppSidebar({
   );
 
   const row = ({ key, ...props }: NavRowProps & { key: string }) => <NavRow key={key} {...props} />;
-
-  const disabledReason = (tab: WorkspaceTab): string | null => {
-    if (!workspace) return null;
-    if (tab === 'commits' && !workspaceHasReadableCode(workspace)) {
-      return 'Available after the repository is cloned.';
-    }
-    return null;
-  };
-
-  const workspaceItem = ({ tab, label, icon }: typeof WORKSPACE_TABS[number]) => {
-    const reason = disabledReason(tab);
-    return row({
-      key: tab,
-      label,
-      icon,
-      active: relatedWorkspaceId === null && (workspaceTab === tab || tab === 'issues' && workspaceTab === 'jira'),
-      disabled: reason !== null,
-      title: reason ?? label,
-      badge: tab === 'context' && memoryNeeds > 0 ? { count: memoryNeeds, label: `${memoryNeeds} need you` }
-        : tab === 'tasks' && tasksWaiting > 0 ? { count: tasksWaiting, label: `${tasksWaiting} need you` } : undefined,
-      onClick: () => onWorkspaceTab(tab),
-    });
-  };
 
   const settingsBody = settings === undefined ? null : (() => {
     const visible = SETTINGS_ENTRIES.filter(entry => matchesSearch(entry, query));
@@ -313,24 +271,7 @@ export default function AppSidebar({
       </div>
       {collapsed && historyControls}
       {settingsBody !== null ? settingsBody : <>
-      {workspace !== null && (
-        <>
-          <button
-            type="button"
-            className="app-sidebar__ws-head"
-            aria-label={`${workspace.name} workspace home`}
-            title={workspace.localRepositoryPath}
-            onClick={() => onWorkspaceTab('home')}
-          >
-            <HostMark className="app-sidebar__label" gitlab={workspace.hostingServer.provider === 'GITLAB'} />
-            <RepoAvatar github={workspace.hostingServer.provider !== 'GITLAB'} owner={workspace.monitoredOwner} repo={workspace.monitoredRepo} size={18} />
-            <span className="app-sidebar__ws-name app-sidebar__label" title={workspace.name}>{shortWorkspaceName(workspace.name)}</span>
-          </button>
-          <nav className="app-sidebar__nav" aria-label="Workspace navigation">
-            {WORKSPACE_TABS.map(workspaceItem)}
-          </nav>
-        </>
-      )}
+      {workspace !== null && <WorkspaceSwitcher workspace={workspace} />}
       <div className="app-sidebar__task-sections">
       {pinnedItems.length > 0 && <section className="app-sidebar__pinned" aria-label="Pinned">
         <button type="button" className="app-sidebar__pinned-heading" aria-label="Pinned items"
@@ -377,6 +318,43 @@ export default function AppSidebar({
   );
 }
 
-function PullsIcon() {
-  return <ListChecks size={16} strokeWidth={1.7} aria-hidden="true" />;
+/** The open workspace's name; it opens a list of the others and the Workspaces page. */
+function WorkspaceSwitcher({ workspace }: { workspace: WorkspaceDto }) {
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState<WorkspaceDto[] | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    window.bridge.listWorkspaces().then(list => { if (live) setAll(list); }).catch(() => { if (live) setAll(null); });
+    return () => { live = false; };
+  }, [open]);
+  const go = (hash: string) => { setOpen(false); window.location.hash = hash; };
+  return (
+    <div className="app-sidebar__picker app-sidebar__switcher"
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false); }}
+      onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
+      <button type="button" className="app-sidebar__ws-head" aria-haspopup="listbox" aria-expanded={open}
+        aria-label={`${workspace.name}, switch workspace`} title={workspace.localRepositoryPath} onClick={() => setOpen(value => !value)}>
+        <HostMark className="app-sidebar__label" gitlab={workspace.hostingServer.provider === 'GITLAB'} />
+        <RepoAvatar github={workspace.hostingServer.provider !== 'GITLAB'} owner={workspace.monitoredOwner} repo={workspace.monitoredRepo} size={18} />
+        <span className="app-sidebar__ws-name app-sidebar__label" title={workspace.name}>{shortWorkspaceName(workspace.name)}</span>
+        <ChevronsUpDown className="app-sidebar__fold" size={14} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="setw-menu is-left is-full" role="listbox" aria-label="Workspaces">
+          {(all ?? [workspace]).map(candidate => (
+            <button type="button" key={candidate.id} role="option" aria-selected={candidate.id === workspace.id} className="setw-menu-item"
+              onClick={() => go(workspaceRoute(candidate.id))}>
+              <RepoAvatar github={candidate.hostingServer.provider !== 'GITLAB'} owner={candidate.monitoredOwner} repo={candidate.monitoredRepo} size={19} />
+              <span className="setw-menu-label">{candidate.name}</span>
+            </button>
+          ))}
+          <button type="button" role="option" aria-selected={false} className="setw-menu-item" onClick={() => go('#/workspaces')}>
+            <LayoutGrid size={16} strokeWidth={1.7} aria-hidden="true" />
+            <span className="setw-menu-label">All workspaces</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }

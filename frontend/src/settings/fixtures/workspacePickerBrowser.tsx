@@ -78,8 +78,6 @@ function Harness({ exits }: { exits: () => void }) {
         onBack={() => {}}
         onForward={() => {}}
         workspace={null}
-        workspaceTab="home"
-        onWorkspaceTab={() => {}}
         settings={{
           section: 'ws-repository',
           workspaces: WORKSPACES as WorkspaceDto[],

@@ -15,6 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppSidebar, { type AppPage } from './AppSidebar';
 import { RailPlaces, RailTools } from './RailPlaces';
+import WorkspaceBar from './workspaces/WorkspaceBar';
 import { loadPinned, openPinned, PINNED_CHANGED, setPinned, type PinnedItem } from './home/pinned';
 import { ZOOM_REFERENCE } from './githubReference';
 import type { WorkspaceDto } from './types';
@@ -31,7 +32,7 @@ const WORKSPACE = {
   topology: 'DIRECT',
 } as unknown as WorkspaceDto;
 
-function render(workspace: WorkspaceDto | null, { settings = false, workspaceTab = 'home' }: { settings?: boolean; workspaceTab?: WorkspaceTab } = {}) {
+function render(workspace: WorkspaceDto | null, { settings = false }: { settings?: boolean } = {}) {
   return renderToStaticMarkup(
     <AppSidebar
       canGoBack={false}
@@ -39,8 +40,6 @@ function render(workspace: WorkspaceDto | null, { settings = false, workspaceTab
       onBack={vi.fn()}
       onForward={vi.fn()}
       workspace={workspace}
-      workspaceTab={workspaceTab}
-      onWorkspaceTab={vi.fn()}
       settings={settings ? {
         section: 'models',
         workspaces: [WORKSPACE],
@@ -70,6 +69,24 @@ function navLabels(markup: string, label: string): string[] {
   const nav = markup.split(`aria-label="${label}">`)[1]?.split('</nav>')[0] ?? '';
   return [...nav.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map(match => match[1]);
 }
+
+describe('workspace bar', () => {
+  const bar = (tab: WorkspaceTab, { relatedWorkspaceId = null as string | null, tasksWaiting = 0 } = {}) => renderToStaticMarkup(
+    <WorkspaceBar workspace={WORKSPACE} tab={tab} relatedWorkspaceId={relatedWorkspaceId} tasksWaiting={tasksWaiting} onSelectTab={vi.fn()} />);
+
+  it('lists the tabs over the page and lights Work items for Jira too', () => {
+    expect(navLabels(bar('home'), 'Workspace navigation')).toEqual(['Overview', 'Tasks', 'Pull requests', 'Work items', 'Commits', 'Memory', 'Artifacts']);
+    expect(bar('home')).toContain('aria-current="page" aria-label="Overview"');
+    expect(bar('issues')).toContain('aria-current="page" aria-label="Work items"');
+    expect(bar('jira')).toContain('aria-current="page" aria-label="Work items"');
+    expect(bar('home', { relatedWorkspaceId: 'ws-2' })).not.toContain('aria-current="page"');
+  });
+
+  it('counts tasks that need you, and shows no count at zero', () => {
+    expect(bar('home', { tasksWaiting: 2 })).toContain('aria-label="Tasks, 2 need you"');
+    expect(bar('home')).not.toContain('need you');
+  });
+});
 
 describe('places in the column', () => {
   it('lists Home, Pull requests, Workspaces, Circles, Recent and Calendar in that order, with Resources and Settings below', () => {
@@ -116,12 +133,10 @@ describe('app sidebar', () => {
     }
   });
 
-  it('lists a workspace\'s tabs and lights Work items for Jira too', () => {
-    expect(navLabels(workspace, 'Workspace navigation')).toEqual(['Workspace home', 'Tasks', 'Pull requests', 'Work items', 'Commits', 'Memory',
-      'Artifacts']);
-    expect(workspace).toContain('aria-label="Workspace home" aria-current="page"');
-    expect(render(WORKSPACE, { workspaceTab: 'issues' })).toContain('aria-label="Work items" aria-current="page"');
-    expect(render(WORKSPACE, { workspaceTab: 'jira' })).toContain('aria-label="Work items" aria-current="page"');
+  it('names the open workspace in a switcher instead of listing its tabs', () => {
+    expect(workspace).toContain('aria-label="owner/repository, switch workspace"');
+    expect(workspace).toContain('aria-expanded="false"');
+    expect(workspace).not.toContain('aria-label="Workspace navigation"');
   });
 
   it('keeps its own tabs out of settings and supplies the category nav instead', () => {
@@ -133,14 +148,14 @@ describe('app sidebar', () => {
   });
 
   it('renders every shape through the same row, so they share size and markup', () => {
-    for (const markup of [column('home'), workspace, settings]) {
+    for (const markup of [column('home'), settings]) {
       expect(rowCount(markup)).toBeGreaterThan(2);
       // One row shape everywhere: an aria-hidden icon slot plus the collapsible label.
       expect(markup).toContain('<span aria-hidden="true">');
       expect(markup).toContain('class="app-sidebar__label"');
     }
     expect(settings).toContain('class="app-sidebar__item is-active"');
-    expect(workspace).toContain('class="app-sidebar__item is-active"');
+    expect(column('home')).toContain('class="app-sidebar__item is-active"');
   });
 
   it('shares the chrome that makes the boundary draggable', () => {

@@ -4,6 +4,24 @@
 
 .ws-head { display: flex; align-items: baseline; gap: 12px; }
 
+/* The workspace's name and tabs over each of its pages; the page fills what is left. */
+.ws-frame { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.ws-frame__body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.ws-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 48px; box-sizing: border-box; padding: 8px 20px; border-bottom: 1px solid var(--border); }
+.ws-bar__name { display: inline-flex; min-width: 0; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; }
+.ws-bar__owner { color: var(--muted-foreground); }
+.ws-bar__repo { color: var(--foreground); font-weight: 500; }
+.ws-bar__tabs { display: flex; min-width: 0; flex-wrap: wrap; gap: 2px; }
+.ws-bar__tab {
+  display: inline-flex; height: 30px; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--radius-md);
+  background: transparent; color: var(--muted-foreground); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer;
+}
+.ws-bar__tab:hover:not(:disabled) { color: var(--foreground); }
+.ws-bar__tab.is-on { background: var(--accent); color: var(--foreground); }
+.ws-bar__tab:disabled { cursor: help; opacity: 0.5; }
+.ws-bar__tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.ws-bar__count { padding: 0 6px; border-radius: 9999px; background: var(--warning-subtle); color: var(--warning-text); font-size: 12px; font-weight: 600; line-height: 18px; }
+
 .ws-head h1 { margin: 0; font-size: 24px; font-weight: 600; color: var(--foreground); }
 
 .ws-tabs { display: flex; gap: 6px; margin: 20px 0 12px; }

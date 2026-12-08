@@ -63,6 +63,7 @@ import { AccountPullRequestScope, PullRequestWorkspaceProvider } from './pulls/P
 import WorkspaceIssuesScreen from './workspaces/WorkspaceIssuesScreen';
 import WorkspacesPage from './workspaces/WorkspacesPage';
 import WorkspaceShell from './workspaces/WorkspaceShell';
+import WorkspaceBar from './workspaces/WorkspaceBar';
 import WorkspaceItemLayer from './workspaces/WorkspaceItemLayer';
 import { LayerCovered } from './Zoom';
 import { AGENDA_CHANGED } from './home/useTodayAgenda';
@@ -859,10 +860,6 @@ function AppContent() {
             onExit: () => { window.location.hash = '#/home'; },
           }}
           workspace={inWorkspace ? workspace : null}
-          tasksWaiting={tasksWaiting}
-          workspaceTab={workspaceTab}
-          relatedWorkspaceId={relatedWorkspaceId}
-          onWorkspaceTab={selectWorkspaceTab}
         />
         <main className="app-content">
           {githubConnected && (page === 'home' || page === 'work') && (
@@ -897,6 +894,10 @@ function AppContent() {
             />
           )}
           {inWorkspace && workspace !== null && (
+            <div className="ws-frame">
+            <WorkspaceBar workspace={workspace} tab={workspaceTab} relatedWorkspaceId={relatedWorkspaceId} tasksWaiting={tasksWaiting}
+              onSelectTab={selectWorkspaceTab} />
+            <div className="ws-frame__body">
             <WorkspaceShell
               key={workspace.id}
               workspace={workspace}
@@ -919,6 +920,8 @@ function AppContent() {
               onSelectAgentTask={selectAgentTask}
               onSelectIssue={selectWorkspaceIssue}
             />
+            </div>
+            </div>
           )}
           {settingsPage !== null && (
           <SettingsWindow

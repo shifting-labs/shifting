@@ -155,8 +155,7 @@ function render() {
     <div className="browser-workspace is-web-rail-hidden">
       <div className="app-surfaces">
         <div className="app-shell">
-          <AppSidebar canGoBack={false} canGoForward={false} onBack={() => {}} onForward={() => {}} workspace={null}
-            workspaceTab="tasks" onWorkspaceTab={() => {}} />
+          <AppSidebar canGoBack={false} canGoForward={false} onBack={() => {}} onForward={() => {}} workspace={null} />
           <main className="app-content">
             <HomePage assistantChat notices={notices} onSelectRepo={() => {}} />
           </main>

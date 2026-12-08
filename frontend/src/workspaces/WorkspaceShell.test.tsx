@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { workspaceFixture } from './fixtures/workspace';
 import { ZOOM_REFERENCE } from '../githubReference';
 import AppSidebar from '../AppSidebar';
+import WorkspaceBar from './WorkspaceBar';
 import type { TaskAttention } from '../agents/attention';
 import WorkItemsScreen from '../workitems/WorkItemsScreen';
 import type { WorkspaceDto } from '../types';
@@ -45,34 +46,26 @@ function captureZoom() {
 }
 
 describe('watched repository workspace UI', () => {
-  it('names the workspace above its tabs', () => {
-    const workspaceSidebar = renderToStaticMarkup(<AppSidebar
-      canGoBack={false}
-      canGoForward={false}
-      onBack={() => {}}
-      onForward={() => {}}
-      workspaceTab="home"
-      onWorkspaceTab={() => {}}
-      workspace={workspace('FORK')}
-    />);
+  it('names the workspace in the sidebar and over its tabs', () => {
+    const fork = workspace('FORK');
+    const workspaceSidebar = renderToStaticMarkup(<AppSidebar canGoBack={false} canGoForward={false} onBack={() => {}} onForward={() => {}} workspace={fork} />);
+    const bar = renderToStaticMarkup(<WorkspaceBar workspace={fork} tab="home" relatedWorkspaceId={null} tasksWaiting={0} onSelectTab={() => {}} />);
 
     expect(workspaceSidebar).not.toContain('SHIFTING');
-    expect(workspaceSidebar).toMatch(/class="app-sidebar__ws-head".*aria-label="Workspace navigation"/);
-    expect(workspaceSidebar).toContain('class="app-sidebar__item is-active" aria-label="Workspace home"');
-    expect(workspaceSidebar).toContain('aria-label="contributor/project workspace home"');
+    expect(workspaceSidebar).toContain('aria-label="contributor/project, switch workspace"');
     expect(workspaceSidebar).toContain('aria-label="upstream/project"');
     expect(workspaceSidebar).not.toContain('contributor.png');
+    expect(bar).toContain('class="ws-bar__tab is-on" aria-current="page"');
+    expect(bar).toContain('>project</span>');
   });
 
   it('offers cached merge requests before a GitLab workspace is cloned', () => {
-    const html = renderToStaticMarkup(<AppSidebar
-      canGoBack={false} canGoForward={false} onBack={() => {}} onForward={() => {}}
-      workspaceTab="prs" onWorkspaceTab={() => {}} workspace={workspaceFixture({
-        hostingServer: { provider: 'GITLAB', webBaseUrl: 'https://gitlab.example.com', apiBaseUrl: 'https://gitlab.example.com/api/v4' },
-        lastCodeSyncAt: null,
-      })} />);
+    const html = renderToStaticMarkup(<WorkspaceBar tab="prs" relatedWorkspaceId={null} tasksWaiting={0} onSelectTab={() => {}} workspace={workspaceFixture({
+      hostingServer: { provider: 'GITLAB', webBaseUrl: 'https://gitlab.example.com', apiBaseUrl: 'https://gitlab.example.com/api/v4' },
+      lastCodeSyncAt: null,
+    })} />);
     // "Pull request" is Shifting's word on every provider, as the request pages say.
-    expect(html).toContain('aria-label="Pull requests" aria-current="page"');
+    expect(html).toContain('aria-current="page" aria-label="Pull requests"');
     expect(html).not.toContain('Merge requests');
     expect(html).not.toMatch(/aria-label="Pull requests"[^>]*disabled/);
   });

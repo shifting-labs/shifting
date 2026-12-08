@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { flushSync } from 'react-dom';
-import AppSidebar from '../../AppSidebar';
+import WorkspaceBar from '../../workspaces/WorkspaceBar';
 import { assert, element, settle, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import type { AgentTaskActivityDto, Bridge, WorkspaceDto } from '../../types';
@@ -37,8 +37,7 @@ function Surface({ workspace }: { workspace: WorkspaceDto }) {
   const attention = useTaskAttention([{ id: workspace.id, name: '', repository: `${workspace.monitoredOwner}/${workspace.monitoredRepo}` }]);
   const waiting = Object.values(attention.activity).filter(facts => facts.pendingApproval !== null).length;
   return <>
-    <AppSidebar workspace={workspace} workspaceTab="home" tasksWaiting={waiting}
-      onWorkspaceTab={noop} canGoBack={false} canGoForward={false} onBack={noop} onForward={noop} />
+    <WorkspaceBar workspace={workspace} tab="home" relatedWorkspaceId={null} tasksWaiting={waiting} onSelectTab={noop} />
     <output data-page>{attention.items.map(item => `${item.kind}:${item.task?.activity?.lastMessage?.text ?? ''}`).join(',')}</output>
     <button type="button" data-refresh onClick={attention.refresh}>Refresh task activity</button>
   </>;
@@ -93,12 +92,12 @@ export async function run(): Promise<boolean> {
     show(first);
     await until(() => page()?.includes('Initial message') === true, 'The shared initial read reaches the page');
     await settle();
-    assert(calls === 1, 'The page and sidebar share one initial read, including after the model catalog loads');
-    assert(!badge(), 'No pending approval shows no sidebar badge');
+    assert(calls === 1, 'The page and the workspace bar share one initial read, including after the model catalog loads');
+    assert(!badge(), 'No pending approval shows no Tasks badge');
     let before = calls;
     snapshot = activity(first.id, 'Please approve', true);
     tick();
-    await until(() => page() === 'approval:Please approve' && badge(), 'One refresh updates both the page and sidebar');
+    await until(() => page() === 'approval:Please approve' && badge(), 'One refresh updates both the page and the Tasks badge');
     assert(calls === before + 1, 'Each five-second tick makes one activity request for both consumers');
 
     for (const source of ['activity', 'tasks'] as const) {
@@ -111,7 +110,7 @@ export async function run(): Promise<boolean> {
       tick();
       await settle();
       assert(calls === before + 1 && page() === `approval:Approval before ${source} failure` && badge(),
-        `A failed ${source} read preserves both the page and sidebar approval`);
+        `A failed ${source} read preserves both the page and the Tasks badge`);
       failure = null;
       snapshot = activity(first.id, `Recovered ${source}`);
       tick();
@@ -139,7 +138,7 @@ export async function run(): Promise<boolean> {
     before = calls;
     snapshot = activity(first.id, 'Manual update');
     element<HTMLButtonElement>('[data-refresh]', host).click();
-    await until(() => page() === 'updated:Manual update' && !badge(), 'An explicit page refresh also updates the sidebar');
+    await until(() => page() === 'updated:Manual update' && !badge(), 'An explicit page refresh also updates the Tasks badge');
     assert(calls === before + 1, 'An explicit refresh reads activity once');
 
     snapshot = activity(first.id, 'First workspace approval', true);
