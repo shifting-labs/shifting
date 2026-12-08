@@ -20,10 +20,12 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.hash.Hashing;
+import io.github.shiftinglabs.shifting.core.hosting.WriteAuthorization;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpRequest;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpRequestExecution;
@@ -134,7 +136,7 @@ public final class GitHubRateLimitInterceptor
         try {
             // A sibling may have established a cooldown while this request waited for capacity.
             rejectWhileBlocked(credential, resource);
-            response = execution.execute(request, body);
+            response = send(request, body, execution, background);
         }
         catch (IOException | RuntimeException | Error failure) {
             release(background);
@@ -167,6 +169,37 @@ public final class GitHubRateLimitInterceptor
             tracked.close();
             throw failure;
         }
+    }
+
+    /**
+     * A background read the network dropped is sent once more: HTTP/1.1 closed the stalled connection, so the retry opens a fresh one.
+     * A write may have landed, and a request someone waits for must stay within the frontend's one-minute limit, so neither repeats.
+     */
+    private static ClientHttpResponse send(HttpRequest request, byte[] body, ClientHttpRequestExecution execution, boolean background)
+            throws IOException
+    {
+        try {
+            return execution.execute(request, body);
+        }
+        catch (IOException failure) {
+            if (!background || failure instanceof InterruptedIOException || Thread.currentThread().isInterrupted() || !read(request, body)) {
+                throw failure;
+            }
+            log.info("Retrying GitHub {} {} once after: {}", request.getMethod(), endpoint(request.getURI().getPath()), failure.getMessage());
+            return execution.execute(request, body);
+        }
+    }
+
+    private static boolean read(HttpRequest request, byte[] body)
+    {
+        if (request.getAttributes().containsKey(WriteAuthorization.class.getName())) {
+            return false;
+        }
+        if (request.getMethod().equals(HttpMethod.GET) || request.getMethod().equals(HttpMethod.HEAD)) {
+            return true;
+        }
+        return request.getMethod().equals(HttpMethod.POST) && request.getURI().getPath().equals("/graphql")
+                && parse(body).map(value -> value.path("query").asText()).filter(query -> !query.isBlank() && !query.contains("mutation")).isPresent();
     }
 
     private synchronized void rejectWhileBlocked(String credential, String resource)

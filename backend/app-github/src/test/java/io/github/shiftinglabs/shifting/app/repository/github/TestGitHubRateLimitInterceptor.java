@@ -13,8 +13,10 @@
  */
 package io.github.shiftinglabs.shifting.app.repository.github;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
+import io.github.shiftinglabs.shifting.core.hosting.WriteAuthorization;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -32,6 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -51,6 +54,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.MockRestServiceServer.bindTo;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -291,6 +295,50 @@ class TestGitHubRateLimitInterceptor
     }
 
     @Test
+    void aBackgroundReadTheNetworkDroppedIsSentOnceMore()
+            throws Exception
+    {
+        GitHubRateLimitInterceptor interceptor = interceptor(1);
+        MockClientHttpRequest query = new MockClientHttpRequest(POST, URI.create("https://api.github.com/graphql"));
+        query.getHeaders().setBearerAuth("pat");
+        for (HttpRequest read : ImmutableList.of(request("/repos/owner/repo/pulls/1", "pat"), query)) {
+            AtomicInteger attempts = new AtomicInteger();
+            byte[] body = read.getMethod() == POST ? "{\"query\":\"query { viewer { login } }\"}".getBytes(StandardCharsets.UTF_8) : new byte[0];
+            try (ClientHttpResponse response = interceptor.intercept(read, body, (request, sent) -> {
+                if (attempts.incrementAndGet() == 1) {
+                    throw new HttpTimeoutException("Request timed out");
+                }
+                return response(HttpStatus.OK, "{\"data\":{}}");
+            })) {
+                assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            }
+            assertThat(attempts).hasValue(2);
+        }
+        assertThat(interceptor.snapshot("pat").inFlight()).isZero();
+    }
+
+    @Test
+    void writesMutationsAndReadsSomeoneWaitsForAreNotRepeated()
+            throws Exception
+    {
+        GitHubRateLimitInterceptor interceptor = interceptor(1);
+        MockClientHttpRequest mutation = new MockClientHttpRequest(POST, URI.create("https://api.github.com/graphql"));
+        mutation.getHeaders().setBearerAuth("pat");
+        assertSentOnce(interceptor, mutation, "{\"query\":\"mutation { resolveReviewThread(input: {}) { thread { id } } }\"}");
+        HttpRequest authorized = request("/repos/owner/repo/pulls/1", "pat");
+        authorized.getAttributes().put(WriteAuthorization.class.getName(), new WriteAuthorization(() -> {}));
+        assertSentOnce(interceptor, authorized, "");
+        RequestContextHolder.setRequestAttributes(mock(RequestAttributes.class));
+        try {
+            assertSentOnce(interceptor, request("/repos/owner/repo/pulls/1", "pat"), "");
+        }
+        finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+        assertThat(interceptor.snapshot("pat").inFlight()).isZero();
+    }
+
+    @Test
     void restClientClosesTheBufferedGraphqlResponseAndRecordsSummaryFamily()
     {
         GitHubRateLimitInterceptor interceptor = interceptor(1);
@@ -388,6 +436,16 @@ class TestGitHubRateLimitInterceptor
         MockClientHttpRequest request = new MockClientHttpRequest(GET, URI.create("https://api.github.com" + path));
         request.getHeaders().setBearerAuth(pat);
         return request;
+    }
+
+    private static void assertSentOnce(GitHubRateLimitInterceptor interceptor, HttpRequest request, String body)
+    {
+        AtomicInteger attempts = new AtomicInteger();
+        assertThatThrownBy(() -> interceptor.intercept(request, body.getBytes(StandardCharsets.UTF_8), (sent, bytes) -> {
+            attempts.incrementAndGet();
+            throw new IOException("connection reset");
+        })).isInstanceOf(IOException.class);
+        assertThat(attempts).hasValue(1);
     }
 
     private static ClientHttpResponse call(GitHubRateLimitInterceptor interceptor, String path, String pat, ClientHttpResponse response)

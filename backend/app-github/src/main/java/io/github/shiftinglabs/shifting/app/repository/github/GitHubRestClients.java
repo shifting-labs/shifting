@@ -36,6 +36,8 @@ public class GitHubRestClients
     // network blips. This stays below the frontend's one-minute request timeout.
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(15);
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(45);
+    // GitHub ends a GraphQL query after ten seconds itself, and its answers are small, so a longer wait only holds a dead connection.
+    private static final Duration GRAPHQL_READ_TIMEOUT = Duration.ofSeconds(20);
 
     @Bean
     public RestClient gitHubRestClient(GitHubRateLimitInterceptor rateLimit)
@@ -81,7 +83,7 @@ public class GitHubRestClients
                 .defaultHeader("Content-Type", "application/json")
                 .defaultHeader("User-Agent", USER_AGENT)
                 .requestInterceptor(rateLimit)
-                .requestFactory(newTimeoutRequestFactory(CONNECT_TIMEOUT, READ_TIMEOUT, HttpClient.Redirect.NEVER))
+                .requestFactory(newTimeoutRequestFactory(CONNECT_TIMEOUT, GRAPHQL_READ_TIMEOUT, HttpClient.Redirect.NEVER))
                 .build();
     }
 
