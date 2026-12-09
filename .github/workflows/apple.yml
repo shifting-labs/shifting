@@ -4,7 +4,7 @@ name: Apple
 # Run workflow with an empty "only", the release gate.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev/apple-ci-pick-base]
     paths:
       - 'apple/**'
       - 'remote/apple/**'
