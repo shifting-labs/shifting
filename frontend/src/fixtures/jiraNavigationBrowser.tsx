@@ -63,6 +63,8 @@ export async function run(): Promise<{ name: string }[]> {
     getInAppBrowserState: async () => browser,
     onInAppBrowserPull: () => () => {},
     onInAppBrowserState: callback => { browserChanged = callback; return () => { browserChanged = () => {}; }; },
+    getWindowState: async () => ({ fullScreen: false, focused: true }),
+    onWindowState: () => () => {},
     hideInAppBrowser: async () => {
       browserHidden++;
       if (!deferBrowserHide) { browser = { ...browser, activeTabId: null }; browserChanged(browser); }
@@ -84,10 +86,13 @@ export async function run(): Promise<{ name: string }[]> {
     getWorkspace: async () => workspace,
     getWorkspaceSettings: async () => { throw new Error('No workspace settings in this navigation fixture'); },
     getAppVersion: async () => ({ version: '0.0.0' }),
-    getAppPreferences: async () => ({ taskRetentionDays: 14, recentRetentionDays: 14, prWarmCount: 10 as const, autoMergeDelayMinutes: 0, theme: 'SYSTEM' as const }),
+    getAppPreferences: async () => ({ taskRetentionDays: 14, recentRetentionDays: 14, prWarmCount: 10 as const, autoMergeDelayMinutes: 0, focusWindowDays: 2, theme: 'SYSTEM' as const }),
     listCherryPickExecutions: async () => [],
     fetchRecentChanges: async () => [],
-    fetchRecent: async () => ({ day: null, rows: [], nextCursor: null, endOfWindow: true, activeDays: [], retentionDays: 14 }),
+    // One row in the work list, opening a page this fixture already serves.
+    fetchRecent: async () => ({ day: null, rows: [{ id: 'c1', type: 'COMMIT', itemKey: 'commit:c1', number: null, title: 'Tidy manifest writer', repo: 'acme/lakehouse',
+      workspaceId: 'workspace', mine: true, touchedAt: new Date().toISOString(), reason: 'READ', reasonLabel: 'Read', htmlUrl: null, subtitle: null, snippet: null,
+      textId: null, pullRequest: null }], nextCursor: null, endOfWindow: true, activeDays: [], retentionDays: 14 }),
     fetchAttentionPrs: async () => [],
     onPullRequestsSynced: () => () => {},
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
@@ -142,12 +147,12 @@ export async function run(): Promise<{ name: string }[]> {
     await at('#/recent', true, false);
 
     const places = [...document.querySelectorAll('[aria-label="Places"] button')].map(button => button.getAttribute('aria-label'));
-    assert(JSON.stringify(places) === JSON.stringify(['Home', 'Pull requests', 'Workspaces', 'Circles', 'Calendar', 'Jira']), 'The places keep their order, Jira last');
+    assert(JSON.stringify(places) === JSON.stringify(['Home', 'Recent', 'Pull requests', 'Workspaces', 'Circles', 'Calendar', 'Jira']), 'The places keep their order, Jira last');
     element<HTMLButtonElement>('[aria-label="Show names"]').click();
     await settle();
     const label = jiraButton()?.querySelector('.app-sidebar__label');
     assert(label !== null && label !== undefined && getComputedStyle(label).display !== 'none'
-      && label.getBoundingClientRect().right <= (jiraButton()?.getBoundingClientRect().right ?? 0), 'The Jira label fits the opened column');
+      && label.getBoundingClientRect().right <= (jiraButton()?.getBoundingClientRect().right ?? 0), 'The Jira label fits the popped-out column');
     element<HTMLButtonElement>('[aria-label="Hide names"]').click();
     await settle();
 
@@ -202,7 +207,18 @@ export async function run(): Promise<{ name: string }[]> {
     await settle();
     await go('settings', '#/settings');
     assert(document.querySelector('.setw-page h1')?.textContent === 'Keyboard shortcuts', 'Settings reopens the last section outside a workspace');
+    assert(document.querySelector('#browser-rail') === null && document.querySelector('[aria-label="Search settings"]') !== null,
+      'Settings takes the whole left side: its own nav, and no column of places');
     await go('recent');
+    navigate('work-list');
+    await until(() => document.querySelector('.app-sidebar') === null, 'The work list hides');
+    await go('settings', '#/settings');
+    assert(document.querySelector('[aria-label="Search settings"]') !== null, 'Settings shows its nav even while the work list is hidden');
+    await go('recent');
+    assert(document.querySelector('.app-sidebar') === null && document.querySelector('#browser-rail') !== null,
+      'Leaving Settings brings the column back and keeps the work list hidden');
+    navigate('work-list');
+    await until(() => document.querySelector('.app-sidebar') !== null, 'The work list comes back');
 
     const dialog = document.createElement('dialog');
     document.body.append(dialog);
@@ -250,11 +266,12 @@ export async function run(): Promise<{ name: string }[]> {
     assert(Math.abs(overlay.left - workList.right) <= 1, 'The page opens beside the work list, not over it');
     assert(element<HTMLElement>('.app-sidebar').closest('[inert]') === null && element<HTMLElement>('.app-content').inert, 'The work list stays in reach while the page covers the app');
     const shown = browserHidden;
-    element<HTMLButtonElement>('.app-sidebar .app-sidebar__find').click();
+    element<HTMLButtonElement>('.app-sidebar [aria-label="Tidy manifest writer"]').click();
     await settle();
     assert(browserHidden > shown, 'Picking something in the work list brings the app back');
-    element<HTMLElement>('[role="dialog"][aria-label="Recent"]', document, 'The search opened').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    await until(() => document.querySelector('[role="dialog"][aria-label="Recent"]') === null, 'The search closes');
+    await until(() => window.location.hash === '#/workspaces/workspace/commits', 'The row opens its page');
+    window.location.hash = '#/recent';
+    await until(() => window.location.hash === '#/recent', 'Recent opens again');
     browser = { ...browser, activeTabId: 'docs' };
     browserChanged(browser);
     await until(() => document.querySelector('.inapp-browser') !== null, 'The browser shows again');

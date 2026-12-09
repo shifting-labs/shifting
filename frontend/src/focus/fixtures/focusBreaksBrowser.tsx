@@ -40,7 +40,7 @@ function mount(saved: FocusBreakPreferences | null = null, capture: () => Promis
   flushSync(() => view.root.render(<FocusBreakProvider>
     <textarea aria-label="Unfinished work" defaultValue="Keep this draft." />
     <button type="button" style={{ position: 'fixed', top: 8, left: 8 }} onClick={() => { workClicks++; }}>Keep working</button>
-    <GeneralPage preferences={{ theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60 }}
+    <GeneralPage preferences={{ theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2 }}
       quietHours={null} quietHoursBusy={false} version="test" clearing={false} error={null} onChange={() => {}} onQuietHours={() => {}} onClearRecent={() => {}} />
   </FocusBreakProvider>));
   return { ...view, workClicks: () => workClicks };
@@ -86,7 +86,7 @@ function mountBrowser(capture: (tabId: string | null, url: string, loading: bool
         <button type="button" style={{ position: 'fixed', left: 320, top: 220, width: 180, height: 40 }} onClick={() => { workClicks++; }}>Current app action</button>
       </div>
       {tabId !== null && <InAppBrowser tab={{ id: tabId, url, title: tabId, canGoBack: false, canGoForward: false,
-        loading, pinned: false, name: null, favicon: null, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1 }} tabs={[]} spaces={[{ id: 'default', name: 'Work' }]} railExpanded={false} error={null} onError={onError} onBack={() => setTabId(null)} assistantOn onStartTask={() => {}} />}
+        loading, pinned: false, name: null, favicon: null, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1 }} tabs={[]} spaces={[{ id: 'default', name: 'Work' }]} railPeek={false} error={null} onError={onError} onBack={() => setTabId(null)} assistantOn onStartTask={() => {}} />}
     </>;
   }
   flushSync(() => view.root.render(<FocusBreakProvider><BrowserPage /></FocusBreakProvider>));

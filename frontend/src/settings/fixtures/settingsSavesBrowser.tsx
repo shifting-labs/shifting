@@ -17,7 +17,7 @@ import type { AgentSkillInput, AppPreferencesDto, DevelopmentAutomationDto } fro
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
 
-const preferences: AppPreferencesDto = { theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60 };
+const preferences: AppPreferencesDto = { theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2 };
 
 export async function run() {
   return runScenarios([

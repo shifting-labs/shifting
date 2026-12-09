@@ -48,7 +48,7 @@ function captureZoom() {
 describe('watched repository workspace UI', () => {
   it('names the workspace in the sidebar and over its tabs', () => {
     const fork = workspace('FORK');
-    const workspaceSidebar = renderToStaticMarkup(<AppSidebar onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} workspace={fork} />);
+    const workspaceSidebar = renderToStaticMarkup(<AppSidebar onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} workspace={fork} />);
     const bar = renderToStaticMarkup(<WorkspaceBar workspace={fork} tab="home" relatedWorkspaceId={null} tasksWaiting={0} onSelectTab={() => {}} />);
 
     expect(workspaceSidebar).not.toContain('SHIFTING');

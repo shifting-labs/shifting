@@ -30,10 +30,10 @@ import static java.util.Objects.requireNonNull;
  * settings row cannot stop the retention jobs or hammer the provider, not to express
  * a product rule.
  */
-public record AppPreferences(int taskRetentionDays, int recentRetentionDays, AppTheme theme, int prWarmCount, int autoMergeDelayMinutes)
+public record AppPreferences(int taskRetentionDays, int recentRetentionDays, AppTheme theme, int prWarmCount, int autoMergeDelayMinutes, int focusWindowDays)
 {
     public static final Set<Integer> AUTO_MERGE_DELAYS = ImmutableSet.of(0, 10, 30, 60, 120, 1440);
-    public static final AppPreferences DEFAULT = new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 60);
+    public static final AppPreferences DEFAULT = new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 60, 2);
 
     public AppPreferences
     {
@@ -42,5 +42,6 @@ public record AppPreferences(int taskRetentionDays, int recentRetentionDays, App
         requireNonNull(theme, "theme is null");
         checkArgument(prWarmCount == 10 || prWarmCount == 30, "prWarmCount must be 10 or 30");
         checkArgument(AUTO_MERGE_DELAYS.contains(autoMergeDelayMinutes), "autoMergeDelayMinutes must be one of %s", AUTO_MERGE_DELAYS);
+        checkArgument(focusWindowDays >= 1 && focusWindowDays <= 7, "focusWindowDays is out of range");
     }
 }

@@ -36,7 +36,7 @@ const CATALOG: ModelSettingsDto = {
 
 function harness(step: SetupStep = 'APPEARANCE', available = true, connected = false, revisit = false) {
   let setup: SetupPreferencesDto = { step, assistantEnabled: false };
-  let preferences: AppPreferencesDto = { theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60 };
+  let preferences: AppPreferencesDto = { theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2 };
   let models: ModelSettingsDto = { ...CATALOG, providers: CATALOG.providers.map(provider => ({ ...provider, readiness: available ? 'READY' : 'CLI_MISSING' })) };
   let automation = { ...LOCAL_COMMITS_ONLY };
   let permissions = { startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: true, decideForMe: true,
@@ -70,6 +70,8 @@ function harness(step: SetupStep = 'APPEARANCE', available = true, connected = f
     getInAppBrowserState: async () => ({ tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null }),
     onInAppBrowserPull: () => () => {},
     onInAppBrowserState: () => () => {},
+    getWindowState: async () => ({ fullScreen: false, focused: true }),
+    onWindowState: () => () => {},
     onCompanionOpenTask: () => () => {},
     setPrAttentionHandled: async () => {}, onPrAttentionUpdated: () => () => {}, onPrNotificationOpen: () => () => {},
     onFindResult: () => () => {}, stopFindInPage: async () => {}, listJiraConnections: async () => [], listJiraAttention: async () => [],

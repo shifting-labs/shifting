@@ -40,6 +40,8 @@ export async function run(): Promise<{ name: string }[]> {
     getInAppBrowserState: async () => ({ tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null }),
     onInAppBrowserPull: () => () => {},
     onInAppBrowserState: () => () => {},
+    getWindowState: async () => ({ fullScreen: false, focused: true }),
+    onWindowState: () => () => {},
     hideInAppBrowser: async () => {},
     setPrAttentionHandled: async () => {},
     onPrAttentionUpdated: () => () => {},

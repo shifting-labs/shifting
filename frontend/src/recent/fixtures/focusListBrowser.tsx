@@ -1,0 +1,138 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { flushSync } from 'react-dom';
+import AppSidebar from '../../AppSidebar';
+import { FocusSection, useFocusRows } from '../FocusList';
+import { noteOpened } from '../focus';
+import type { Bridge, RecentFilterQuery, RecentRowDto } from '../../types';
+import type { RunningTask } from '../../agents/runningTaskModel';
+import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
+import { createFixtureRoot } from '../../fixtures/reactFixture';
+import '../../index.css';
+
+const HOUR = 3_600_000;
+const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
+const row = (id: string, hoursAgo: number, workspaceId = 'a', extra: Partial<RecentRowDto> = {}): RecentRowDto => ({
+  id, type: 'PULL_REQUEST', itemKey: `pr:${id}`, number: 1, title: `Row ${id}`, repo: 'acme/lakehouse', workspaceId, mine: false, touchedAt: ago(hoursAgo),
+  reason: 'READ', reasonLabel: 'Read', htmlUrl: null, subtitle: null, snippet: null, textId: null, pullRequest: { state: 'OPEN', draft: false, queued: false }, ...extra,
+});
+const page = (rows: RecentRowDto[], nextCursor: string | null = null) =>
+  ({ day: null, rows, nextCursor, endOfWindow: nextCursor === null, activeDays: [], retentionDays: 14 });
+
+function bridge(fetchRecent: (query: RecentFilterQuery) => Promise<ReturnType<typeof page>>, extra: Partial<Bridge> = {}) {
+  window.bridge = {
+    fetchRecent,
+    fetchRecentChanges: async () => [],
+    getAppPreferences: async () => ({ theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2 }),
+    listRunningTasks: async () => [],
+    ...extra,
+  } satisfies Partial<Bridge> as unknown as Bridge;
+}
+
+function Host({ workspaceId, opened }: { workspaceId: string | null; opened: string[] }) {
+  const { focus, retiring, now } = useFocusRows(workspaceId, () => false);
+  return <>
+    <FocusSection label="Focus" items={focus} now={now} onOpenRow={each => opened.push(each.id)} />
+    <FocusSection label="Retiring" items={retiring} now={now} retiring onOpenRow={each => opened.push(each.id)} />
+  </>;
+}
+
+const titles = (label: string) => [...document.querySelectorAll(`[aria-label="${label} navigation"] .app-sidebar__label`)].map(each => each.textContent);
+
+async function hiddenScopeChange() {
+  // A window behind other apps is hidden; opening another workspace there must still show that workspace's items.
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+  const reads: (string | null)[] = [];
+  bridge(async ({ workspace }) => {
+    reads.push(workspace ?? null);
+    return page(workspace === 'b' ? [row('b1', 1, 'b')] : [row('a1', 1), row('b1', 1, 'b')]);
+  });
+  const fixture = createFixtureRoot();
+  const render = (workspaceId: string | null) => flushSync(() => fixture.root.render(<Host workspaceId={workspaceId} opened={[]} />));
+  try {
+    render(null);
+    await until(() => document.querySelector('[aria-label="Row a1"]') !== null, 'Every workspace\'s items show outside a workspace');
+    render('b');
+    assert(document.querySelector('[aria-label="Row a1"]') === null, 'Another scope\'s rows never show while the new ones are read');
+    await until(() => document.querySelector('[aria-label="Row b1"]') !== null, 'A hidden window still reads the open workspace');
+    assert(JSON.stringify(reads) === '[null,"b"]', `One read per scope: ${JSON.stringify(reads)}`);
+  }
+  finally {
+    fixture.dispose();
+    Reflect.deleteProperty(document, 'visibilityState');
+  }
+}
+
+async function windowAndRetiring() {
+  const queries: RecentFilterQuery[] = [];
+  bridge(async query => {
+    queries.push(query);
+    return query.cursor === undefined ? page([row('a1', 1), row('m3', 20)], 'older') : page([row('b2', 46), row('m3', 40)]);
+  }, { fetchRecentChanges: async () => [{ itemKey: 'pr:m3', moved: true, wantsYou: false, summary: '2 new replies' }] });
+  const opened: string[] = [];
+  const fixture = createFixtureRoot();
+  try {
+    flushSync(() => fixture.root.render(<Host workspaceId={null} opened={opened} />));
+    await until(() => titles('Retiring').length === 1, 'The window\'s last three hours show under Retiring');
+    const today = new Date().toISOString().slice(0, 10);
+    assert(queries.length === 2 && queries[1].cursor === 'older' && queries[0].to !== undefined && queries[0].from !== undefined && queries[0].from < today,
+      `Focus reads day by day back to the window's start: ${JSON.stringify(queries)}`);
+    assert(JSON.stringify(titles('Focus')) === '["Row m3","Row a1"]', `What others moved comes first, then the newest: ${titles('Focus').join()}`);
+    assert(element('[aria-label="Retiring navigation"] .app-sidebar__meta').textContent === '2h left', 'A retiring row says how long it has');
+    assert(element('[aria-label="Focus navigation"] .app-sidebar__day').textContent === 'Today', 'Focus groups its rows by day');
+    noteOpened(row('z9', 80, 'a', { title: 'Row z9' }));
+    await until(() => titles('Focus')[0] === 'Row z9', 'What you just opened from ⌘K tops Focus at once');
+    button('Row b2').click();
+    assert(opened.join() === 'b2', 'A row opens its item');
+  }
+  finally { fixture.dispose(); }
+}
+
+async function filterAndRunning() {
+  const task = { id: 't1', workspaceId: 'a', title: 'Bump Parquet to 1.15', repository: 'acme/lakehouse', kind: 'TASK', targetId: 't1', status: 'RUNNING',
+    startedAt: ago(1), expiresAt: null, pullRequestNumber: null, branch: null, parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false } satisfies RunningTask;
+  bridge(async () => page([row('a1', 1, 'a', { title: 'Cache Parquet footers' }), row('b2', 2, 'a', { title: 'Reject invalid table properties' }),
+    row('t1', 1, 'a', { type: 'TASK', itemKey: 'task:t1', title: 'Bump Parquet to 1.15' })]), { listRunningTasks: async () => [task] });
+  const fixture = createFixtureRoot();
+  flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
+  try {
+    await until(() => titles('Focus').length === 2, 'Focus lists the window\'s work');
+    assert(document.querySelector('.app-sidebar [role="tablist"]') === null
+      && element('.app-sidebar__traffic').nextElementSibling?.classList.contains('work-filter') === true, 'The work list starts with its filter, no icons above it');
+    assert(document.querySelector('[aria-label="Running tasks"]') !== null && !titles('Focus').includes('Bump Parquet to 1.15'),
+      'A running task shows under Running, not again under Focus');
+
+    const filter = element<HTMLInputElement>('[aria-label="Filter your work"]');
+    changeInput(filter, 'parquet');
+    await settle();
+    assert(JSON.stringify(titles('Focus')) === '["Cache Parquet footers"]' && document.querySelector('[aria-label="Running tasks"]') !== null,
+      `Typing narrows every section: ${titles('Focus').join()}`);
+    assert(element('.work-filter__count').textContent === '2', 'The box counts what still shows');
+    changeInput(filter, 'parquet orc');
+    await settle();
+    assert(document.querySelector('section[aria-label="Focus"]') === null && element('.app-sidebar__empty').textContent?.includes('parquet orc') === true,
+      'Every word must match; nothing left says so');
+    filter.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    assert(filter.value === '' && titles('Focus').length === 2, 'Escape clears the filter');
+  }
+  finally { fixture.dispose(); }
+}
+
+export const run = () => runScenarios([
+  ['A workspace change reads its own items even while the window is hidden', hiddenScopeChange],
+  ['The work list starts with its filter, which narrows every section', filterAndRunning],
+  // Last: what it opens stays noted for the rest of the page's life.
+  ['Focus reads the window, puts moved work first, retires its last hours and tops what you just opened', windowAndRetiring],
+]);

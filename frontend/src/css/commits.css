@@ -37,7 +37,7 @@
   align-items: flex-end;
   gap: 6px;
   padding: 8px 14px 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--divider-width) solid var(--border);
   background: var(--background);
   flex: none;
 }

@@ -202,7 +202,7 @@ class TestAutoMergeService
     {
         PullRequestRead route = ruleReady(HEAD);
         service.mergeAuthorized(route, pullRequest(), HEAD, "rule-run", fresh -> true, () -> true);
-        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0));
+        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0, 2));
 
         service.advance(task);
 
@@ -277,7 +277,7 @@ class TestAutoMergeService
         when(pullRequests.findStoredId(taskRoute)).thenReturn(Optional.of(12L));
         when(pullRequests.automaticMergeStrategy(taskRoute, "main")).thenReturn("default");
         when(reviewFixes.settled(any(), any())).thenReturn(true);
-        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 60));
+        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 60, 2));
         when(pullRequests.mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString())).thenReturn(new MergeResult(HEAD, true, "Merged"));
         cache(HEAD, false, "clean");
     }
@@ -305,7 +305,7 @@ class TestAutoMergeService
     @Test
     void joinsTheMergeQueueWhenTheBaseBranchHasOne()
     {
-        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0));
+        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0, 2));
         when(pullRequests.automaticMergeStrategy(taskRoute, "main")).thenReturn("queue");
         when(pullRequests.mergePullRequest(taskRoute, 12L, "queue", HEAD)).thenReturn(MergeResult.enqueued("Queued at position 2"));
 
@@ -317,7 +317,7 @@ class TestAutoMergeService
     @Test
     void aFailedStrategyCheckLeavesTheMergeAvailableToRetry()
     {
-        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0));
+        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0, 2));
         when(pullRequests.automaticMergeStrategy(taskRoute, "main")).thenThrow(new IllegalStateException("Provider unavailable")).thenReturn("default");
 
         assertThatThrownBy(() -> service.advance(task)).hasMessage("Provider unavailable");
@@ -333,7 +333,7 @@ class TestAutoMergeService
     @Test
     void aMergeGitHubTurnsIntoAQueueEntryIsQueued()
     {
-        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0));
+        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0, 2));
         when(pullRequests.mergePullRequest(taskRoute, 12L, "default", HEAD)).thenReturn(MergeResult.enqueued("Queued at position 1"));
 
         service.advance(task);
@@ -406,7 +406,7 @@ class TestAutoMergeService
     /** Sends the merge to the base branch's queue at once and returns when it was sent. */
     private Instant joinQueue()
     {
-        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0));
+        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0, 2));
         when(pullRequests.automaticMergeStrategy(taskRoute, "main")).thenReturn("queue");
         when(pullRequests.mergePullRequest(taskRoute, 12L, "queue", HEAD)).thenReturn(MergeResult.enqueued("Queued at position 2"));
         Instant sent = clock.instant();
@@ -504,7 +504,7 @@ class TestAutoMergeService
     @Test
     void aFailedMergeWaitsForANewHeadAndAnUnfinishedOneIsNeverSentAgain()
     {
-        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0));
+        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0, 2));
         when(pullRequests.mergePullRequest(taskRoute, 12L, "default", HEAD)).thenReturn(new MergeResult(HEAD, false, "Head branch was modified"));
 
         service.advance(task);

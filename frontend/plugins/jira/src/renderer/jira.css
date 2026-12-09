@@ -20,7 +20,7 @@
 .jira-dim { color: var(--muted-foreground); }
 .jira-contents { display: contents; }
 
-.jira-header { flex: none; display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 24px; border-bottom: 1px solid var(--border); box-sizing: border-box; }
+.jira-header { flex: none; display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 24px; border-bottom: var(--divider-width, 0.5px) solid var(--border); box-sizing: border-box; }
 .jira-header h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.2px; white-space: nowrap; }
 .jira-tabs { align-self: stretch; display: flex; gap: 18px; margin-left: 10px; }
 .jira-tabs button { display: flex; align-items: center; gap: 6px; margin-bottom: -1px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted-foreground); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }

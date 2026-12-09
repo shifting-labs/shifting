@@ -17,7 +17,7 @@ import { AppearancePage } from './PersonalPages';
 
 describe('Appearance', () => {
   it('offers the sidebar row styles as previews, full by default', () => {
-    const html = renderToStaticMarkup(<AppearancePage preferences={{ taskRetentionDays: 30, recentRetentionDays: 14, prWarmCount: 10, autoMergeDelayMinutes: 5, theme: 'SYSTEM' }}
+    const html = renderToStaticMarkup(<AppearancePage preferences={{ taskRetentionDays: 30, recentRetentionDays: 14, prWarmCount: 10, autoMergeDelayMinutes: 5, focusWindowDays: 2, theme: 'SYSTEM' }}
       error={null} onChange={() => {}} />);
     expect(html).toContain('role="radiogroup" aria-label="Sidebar rows"');
     expect(html.match(/class="task-preview"/g)).toHaveLength(2);

@@ -11,17 +11,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Globe, History, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, Globe, History, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
 import type { BrowserSpace, InAppBrowserState, InAppBrowserTab } from './types';
 import { host } from './webAddress';
 
 type Props = {
   state: InAppBrowserState;
-  expanded: boolean;
+  /** Popped out from its foot: the column shows its names over the page beside it, moving nothing. */
+  peek: boolean;
+  onPeek: (open: boolean) => void;
   error: string | null;
-  onToggle: () => void;
   /** The app's places, above the pages. */
   places: ReactNode;
   /** The app's tools, below the pages. */
@@ -63,9 +64,9 @@ export function PageIcon({ tab }: { tab: { favicon: string | null; loading?: boo
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   return (
     <span className="browser-rail__icon" aria-hidden="true">
-      {tab.history ? <History size={16} strokeWidth={1.7} /> : tab.favicon && tab.favicon !== failedUrl
+      {tab.history ? <History size={16} /> : tab.favicon && tab.favicon !== failedUrl
         ? <img src={tab.favicon} alt="" referrerPolicy="no-referrer" onError={() => setFailedUrl(tab.favicon)} />
-        : <Globe size={16} strokeWidth={1.7} />}
+        : <Globe size={16} />}
       {tab.loading && <span className="browser-rail__loading" />}
     </span>
   );
@@ -106,7 +107,7 @@ function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, 
             {tab.muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
           </button>}
           {expanded && <button type="button" className="browser-rail__tool" onClick={rename.start}
-            title="Rename this page" aria-label={`Rename ${label}`}><Pencil size={13} /></button>}
+            title="Rename this page" aria-label={`Rename ${label}`}><Pencil size={14} /></button>}
           {expanded && <button type="button" className="browser-rail__tool browser-rail__close" onClick={() => onClose(tab.id)}
             title={tab.pinned ? 'Minimize page and keep pin' : 'Close page'} aria-label={`${tab.pinned ? 'Minimize' : 'Close'} ${label}`}><X size={14} /></button>}
         </>}
@@ -114,8 +115,29 @@ function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, 
   );
 }
 
-export default function BrowserRail({ state, expanded, error, onToggle, places, tools, onNewPage, onSelect, onClose, onRename, onMove, onMute }: Props) {
+export default function BrowserRail({ state, peek, onPeek, error, places, tools, onNewPage, onSelect, onClose, onRename, onMove, onMute }: Props) {
   const [dragging, setDragging] = useState<string | null>(null);
+  const expanded = peek;
+  const rail = useRef<HTMLDivElement>(null);
+  const peekButton = useRef<HTMLButtonElement>(null);
+  const closing = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(closing.current), []);
+  // Each icon's name, shown at once beside it. Native title tips come late and would double this one,
+  // so the column takes a title over the first time it is pointed at.
+  const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
+  const showTip = (target: EventTarget) => {
+    const item = target instanceof Element ? target.closest<HTMLElement>('[title], [data-tip]') : null;
+    if (peek || item === null || !rail.current?.contains(item) || item.closest('[popover]') !== null) {
+      setTip(null);
+      return;
+    }
+    if (item.title) {
+      item.dataset.tip = item.title.split('\n')[0];
+      item.removeAttribute('title');
+    }
+    const rect = item.getBoundingClientRect();
+    setTip({ text: item.dataset.tip ?? '', top: rect.top + rect.height / 2 });
+  };
   const [folded, setFolded] = useState(readFolded);
   const fold = (spaceId: string) => setFolded(current => {
     const next = current.includes(spaceId) ? current.filter(id => id !== spaceId) : [...current, spaceId];
@@ -185,11 +207,24 @@ export default function BrowserRail({ state, expanded, error, onToggle, places, 
     </>;
   };
   return (
-    <div id="browser-rail" className={`browser-rail${expanded ? ' is-expanded' : ''}`}>
-      <button type="button" className="browser-rail__action browser-rail__toggle" onClick={onToggle}
-        title={expanded ? 'Hide names' : 'Show names'} aria-label={expanded ? 'Hide names' : 'Show names'} aria-expanded={expanded}>
-        {expanded ? <PanelLeftClose size={16} strokeWidth={1.7} /> : <PanelLeftOpen size={16} strokeWidth={1.7} />}
-      </button>
+    <div id="browser-rail" ref={rail} className={`browser-rail${peek ? ' is-expanded is-peek' : ''}`}
+      onPointerOver={event => showTip(event.target)} onFocus={event => showTip(event.target)} onScroll={() => setTip(null)}
+      onPointerEnter={() => window.clearTimeout(closing.current)}
+      onPointerLeave={() => {
+        setTip(null);
+        if (peek) closing.current = window.setTimeout(() => onPeek(false), 200);
+      }}
+      onBlur={event => { if (peek && !event.currentTarget.contains(event.relatedTarget as Node | null)) onPeek(false); }}
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || !peek) return;
+        event.preventDefault();
+        onPeek(false);
+        peekButton.current?.focus();
+      }}
+      // Picking a place or a page while popped out goes there and puts the column back.
+      onClickCapture={event => {
+        if (peek && (event.target as Element).closest('.app-sidebar__item:not([aria-expanded]), .browser-rail__page, .browser-rail__new')) onPeek(false);
+      }}>
       {places}
       <nav className="browser-rail__pages" aria-label="Web pages">
         {state.spaces.length < 2 ? pages(state.tabs, state.spaces[0]?.id ?? '', '') : state.spaces.map(space => {
@@ -217,10 +252,15 @@ export default function BrowserRail({ state, expanded, error, onToggle, places, 
       </nav>
       <button type="button" className="browser-rail__action browser-rail__new"
         onClick={() => onNewPage()} title="Open a new web page" aria-label="Open a new web page">
-        <Plus size={18} strokeWidth={1.7} />{expanded && <span>New page</span>}
+        <Plus size={16} />{expanded && <span>New page</span>}
       </button>
-      {error && <div className="browser-rail__error" role="alert" title={error}><TriangleAlert size={16} strokeWidth={1.7} />{expanded && <span>{error}</span>}</div>}
+      {error && <div className="browser-rail__error" role="alert" title={error}><TriangleAlert size={16} />{expanded && <span>{error}</span>}</div>}
       {tools}
+      <button type="button" ref={peekButton} className="browser-rail__action browser-rail__peek" aria-label={peek ? 'Hide names' : 'Show names'} aria-expanded={peek}
+        onPointerEnter={() => onPeek(true)} onClick={() => onPeek(!peek)}>
+        {peek ? <ChevronsLeft size={16} aria-hidden="true" /> : <ChevronsRight size={16} aria-hidden="true" />}
+      </button>
+      {tip && !peek && <div className="browser-rail__tip" aria-hidden="true" style={{ top: tip.top }}>{tip.text}</div>}
     </div>
   );
 }

@@ -73,6 +73,8 @@ function installBridge(overrides: Partial<Bridge> = {}) {
     getInAppBrowserState: async () => browser,
     onInAppBrowserPull: () => () => {},
     onInAppBrowserState: (listener: (state: InAppBrowserState) => void) => { showBrowser = listener; return () => {}; },
+    getWindowState: async () => ({ fullScreen: false, focused: true }),
+    onWindowState: () => () => {},
     onAssistantToggle: (listener: () => void) => { toggleAssistant = listener; return () => { toggleAssistant = () => {}; }; },
     openInAppBrowser: async (url: string) => {
       opened.push(url);

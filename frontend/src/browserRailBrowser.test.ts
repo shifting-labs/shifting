@@ -14,11 +14,11 @@
 import { expect, it } from 'vitest';
 import { deadline, runBrowserFixture, type ScenarioResult } from './fixtures/browserFixture';
 
-it('moves, pins and mutes pages, and groups them by sign-in space', async () => {
+it('moves, pins and mutes pages, groups them by space, names icons and pops the column out', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
     prefix: 'shifting-browser-rail-', entry: 'src/fixtures/browserRail.tsx', global: 'BrowserRail',
     styles: true, width: 900, height: 700,
   });
-  expect(results).toHaveLength(10);
+  expect(results).toHaveLength(11);
   expect(results.filter(result => result.error)).toEqual([]);
 }, deadline(30_000));

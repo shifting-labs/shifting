@@ -1,0 +1,75 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { describe, expect, it } from 'vitest';
+import type { RunningTask } from '../agents/runningTaskModel';
+import type { RecentRowDto } from '../types';
+import { focusRows, leftLabel, matchesFilter, shownAbove } from './focus';
+
+const HOUR = 3_600_000;
+const now = Date.parse('2026-12-09T12:00:00Z');
+const ago = (hours: number) => new Date(now - hours * HOUR).toISOString();
+const row = (id: string, hoursAgo: number, extra: Partial<RecentRowDto> = {}) =>
+  ({ id, itemKey: `pr:${id}`, type: 'PULL_REQUEST', repo: 'acme/lakehouse', number: Number(id.replace(/\D/g, '') || 1), title: id, touchedAt: ago(hoursAgo), ...extra } as RecentRowDto);
+const task = (id: string, endedHoursAgo: number) => ({ id, endedAt: ago(endedHoursAgo) } as RunningTask);
+const run = (rows: RecentRowDto[], options: Partial<Parameters<typeof focusRows>[0]> = {}) => {
+  const { focus, retiring } = focusRows({ rows, opens: [], tasks: [], moved: new Map(), days: 2, now, hide: () => false, ...options });
+  return { focus: focus.map(item => item.row.id), retiring: retiring.map(item => item.row.id) };
+};
+
+describe('the work list\'s Focus', () => {
+  it('keeps two days of work, newest first, and retires the last three hours of it', () => {
+    expect(run([row('a1', 1), row('b2', 30), row('c3', 46), row('d4', 50)])).toEqual({ focus: ['a1', 'b2'], retiring: ['c3'] });
+  });
+
+  it('follows the window the user set', () => {
+    expect(run([row('a1', 30), row('b2', 100)], { days: 1 })).toEqual({ focus: [], retiring: [] });
+    expect(run([row('a1', 30), row('b2', 100)], { days: 7 })).toEqual({ focus: ['a1', 'b2'], retiring: [] });
+  });
+
+  it('counts each item once, at its latest touch', () => {
+    expect(run([row('a1', 47), row('a1', 2, { id: 'a1' })])).toEqual({ focus: ['a1'], retiring: [] });
+  });
+
+  it('brings back a task that replied and an item opened from ⌘K before the backend records it', () => {
+    const replied = row('t1', 47, { type: 'TASK', itemKey: 'task:t1' });
+    const opened = row('o9', 0, { touchedAt: ago(80) });
+    expect(run([replied, row('a1', 5)], { tasks: [task('t1', 1)], opens: [{ row: opened, at: now }] }))
+      .toEqual({ focus: ['o9', 't1', 'a1'], retiring: [] });
+  });
+
+  it('brings back work others moved, from when the list saw it, and keeps it until you look', () => {
+    expect(run([row('a1', 1), row('b2', 47)], { moved: new Map([['pr:b2', now - HOUR / 2]]) })).toEqual({ focus: ['b2', 'a1'], retiring: [] });
+    expect(run([row('b2', 60)], { moved: new Map([['pr:b2', now - 47 * HOUR]]) })).toEqual({ focus: ['b2'], retiring: [] });
+    const opened = row('o9', 90);
+    expect(run([row('b2', 47)], { moved: new Map([['pr:b2', now - HOUR]]), opens: [{ row: opened, at: now }] })).toEqual({ focus: ['o9', 'b2'], retiring: [] });
+  });
+
+  it('leaves out what Pinned and Running already show', () => {
+    const pinned = [{ key: 'acme/lakehouse#2', title: 'b2', target: { kind: 'pull' as const, repo: 'ACME/lakehouse', number: 2 } }];
+    const taskRow = row('t1', 1, { type: 'TASK', itemKey: 'task:t1' });
+    expect(run([row('a1', 1), row('b2', 1), taskRow], { hide: each => shownAbove(each, pinned, new Set(['t1'])) })).toEqual({ focus: ['a1'], retiring: [] });
+  });
+
+  it('filters by every word typed, across title, number and repository', () => {
+    expect(matchesFilter('parquet 2207', 'Read Parquet footers', 2207, 'acme/lakehouse')).toBe(true);
+    expect(matchesFilter('parquet orc', 'Read Parquet footers', 2207)).toBe(false);
+    expect(matchesFilter('  ', 'anything')).toBe(true);
+  });
+
+  it('says how long a retiring item has', () => {
+    expect(leftLabel(2 * HOUR + 10 * 60_000)).toBe('2h left');
+    expect(leftLabel(40 * 60_000)).toBe('40m left');
+    expect(leftLabel(10_000)).toBe('1m left');
+  });
+});

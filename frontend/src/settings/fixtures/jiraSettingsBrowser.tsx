@@ -74,7 +74,7 @@ export async function mountPreview(values: JiraConnection[] = [connected, { ...c
   nextRefresh = async value => ({ ...connected, id: value.id });
   nextToken = async (request, id) => ({ ...tokenConnected, id: id ?? tokenConnected.id, tokenEmail: request.email });
   const saveToken = async (request: JiraTokenRequest, id?: string) => { tokenRequests.push({ request, id }); const value = await nextToken(request, id); accounts = [...accounts.filter(account => account.id !== value.id), value]; return value; };
-  let preferences: AppPreferencesDto = { taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, theme: 'SYSTEM' };
+  let preferences: AppPreferencesDto = { taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2, theme: 'SYSTEM' };
   const fake = {
     getAppVersion: async () => ({ version: '0.4.0' }),
     getAppPreferences: async () => ({ ...preferences }),
@@ -99,7 +99,7 @@ export async function mountPreview(values: JiraConnection[] = [connected, { ...c
   function SettingsHarness() {
     const [section, setSection] = useState<SettingsSection>('jira');
     useEffect(() => { const changed = () => setSection(settingsLocationFromRoute(window.location.hash)?.section ?? 'jira'); window.addEventListener('hashchange', changed); return () => window.removeEventListener('hashchange', changed); }, []);
-    return <><AppSidebar onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} workspace={null} settings={{ section, workspaces: [], workspaceId: null, onSection: value => { window.location.hash = settingsRoute(value); }, onWorkspace: () => {}, onExit: () => {} }} /><main className="app-content"><SettingsWindow section={section} workspace={null} onWorkspacesChanged={() => {}} /></main></>;
+    return <><AppSidebar onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} workspace={null} settings={{ section, workspaces: [], workspaceId: null, onSection: value => { window.location.hash = settingsRoute(value); }, onWorkspace: () => {}, onExit: () => {} }} /><main className="app-content"><SettingsWindow section={section} workspace={null} onWorkspacesChanged={() => {}} /></main></>;
   }
   const mounted = root; flushSync(() => mounted.render(<FocusBreakProvider><SettingsHarness /></FocusBreakProvider>));
   await settled();

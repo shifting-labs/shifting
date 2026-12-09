@@ -39,7 +39,7 @@ const repository = (id = 8, server = SERVER, fullPath = 'group/subgroup/project'
   id, instanceId: 1, remoteId: '42', fullPath, webUrl: `${server.webBaseUrl}/${fullPath}`,
   httpCloneUrl: `${server.webBaseUrl}/${fullPath}.git`, sshCloneUrl: null, defaultBranch: 'main',
 });
-const preferences: AppPreferencesDto = { theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60 };
+const preferences: AppPreferencesDto = { theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2 };
 
 function select(host: HTMLElement, id: number) {
   const field = element<HTMLSelectElement>('[aria-label="GitLab account"]', host);

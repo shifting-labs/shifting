@@ -158,6 +158,8 @@
   --left-nav-row-gap: 8px;
   --left-nav-row-radius: var(--radius-md);
   --left-nav-row-line-height: 20px;
+  /* The shell's dividers, the columns' edges and each page's top bar, are one hairline: a single device pixel on a Retina screen. */
+  --divider-width: 0.5px;
   --left-nav-group-padding: 6px 8px;
   --left-nav-group-gap: 1px;
 
@@ -244,7 +246,6 @@ svg.lucide { stroke-width: 1.7; }
   width: 14px;
   height: 14px;
   flex: none;
-  stroke-width: 2;
 }
 
 .sh-button:hover:not(:disabled) {
@@ -691,7 +692,7 @@ samp {
   flex: 0 0 320px;
   min-height: 0;
   flex-direction: column;
-  border-right: 1px solid var(--border);
+  border-right: var(--divider-width) solid var(--border);
   background: var(--sidebar);
   color: var(--foreground);
   font-family: var(--font-sans);
@@ -723,24 +724,20 @@ samp {
 .app-sidebar__resize:hover::after,
 .app-sidebar.is-resizing .app-sidebar__resize::after { background: var(--info); }
 
-.app-sidebar__traffic {
-  display: flex;
-  align-items: center;
-  height: 40px;
-  flex: 0 0 40px;
-  padding: 0 14px;
-}
+/* The window row sits over this band. */
+.app-sidebar__traffic { flex: 0 0 40px; }
 
+/* macOS's own sizes: 12 px buttons, 20 px apart. */
 .app-sidebar__lights {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .app-sidebar__lights button {
   display: grid;
   place-items: center;
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -761,29 +758,23 @@ samp {
 .app-sidebar__lights:hover svg,
 .app-sidebar__lights:has(:focus-visible) svg { opacity: 1; }
 
-.app-sidebar__toggle { margin-left: 8px; }
+/* A window in the background greys its buttons until the pointer is over them, as macOS does. */
+.browser-workspace.is-inactive .app-sidebar__lights:not(:hover, :has(:focus-visible)) button { background: var(--input); }
+
+.window-bar .app-sidebar__lights { margin-right: 12px; }
 
 .app-sidebar__history {
   display: flex;
-  height: 38px;
-  flex: 0 0 38px;
   align-items: center;
-  gap: 0;
-  padding: 0 8px 4px;
+  gap: 2px;
+  margin-left: 2px;
 }
 
-.window-bar .app-sidebar__history {
-  height: auto;
-  flex: none;
-  padding: 0;
-}
-
-/* The same 34px icon buttons as the top bar beside the sidebar. */
 .app-sidebar__toggle,
 .app-sidebar__history button {
   display: inline-flex;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   flex: none;
   align-items: center;
   justify-content: center;
@@ -794,9 +785,8 @@ samp {
   color: var(--foreground);
 }
 
-/* The same icon size and weight as the column beside it. */
 .app-sidebar__toggle > svg,
-.app-sidebar__history svg { width: 16px; height: 16px; stroke-width: 1.7; }
+.app-sidebar__history svg { width: 16px; height: 16px; }
 .app-sidebar__toggle:hover,
 .app-sidebar__history button:hover:not(:disabled) { background: var(--sidebar-accent); }
 .app-sidebar__toggle:focus-visible,
@@ -888,14 +878,16 @@ samp {
 .app-sidebar__update-error { margin: 4px 10px 8px; font-size: 12px; line-height: 1.4; color: var(--muted-foreground); }
 
 .app-sidebar__pinned { min-height: 0; flex: 0 1 auto; }
-/* The work list's header: the open workspace or "Your work", then New task. */
+/* The work list's header: the open workspace, when there is one. */
 .app-sidebar__head { display: flex; align-items: center; gap: 4px; padding-right: 10px; }
+.work-filter__count { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.work-filter__clear { display: inline-flex; flex: none; padding: 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); }
+.work-filter__clear:hover { color: var(--foreground); background: var(--sidebar-accent); }
+/* Focus groups its rows by day; Retiring's rows are on their way out. */
+.app-sidebar__day { padding: 6px 16px 2px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.app-sidebar__focus.is-retiring .app-sidebar__item { color: var(--muted-foreground); }
+.app-sidebar__focus.is-retiring .app-sidebar__meta { color: var(--warning-text); }
 .app-sidebar__head > .app-sidebar__switcher { min-width: 0; flex: 1; }
-.app-sidebar__title { min-width: 0; flex: 1; padding: 8px 16px; }
-.app-sidebar__find { width: auto; font: inherit; text-align: left; cursor: pointer; }
-.app-sidebar__find:hover { border-color: var(--input); }
-.app-sidebar__find > .app-sidebar__label { flex: 1; color: var(--muted-foreground); font-size: 13px; }
-.app-sidebar__find:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .app-sidebar__item > .app-sidebar__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work-toggle { position: relative; }
 .work-toggle__dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px var(--sidebar); }

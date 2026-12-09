@@ -132,6 +132,8 @@ async function navigationScenario() {
     getInAppBrowserState: async () => ({ tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null }),
     onInAppBrowserPull: () => () => {},
     onInAppBrowserState: () => () => {},
+    getWindowState: async () => ({ fullScreen: false, focused: true }),
+    onWindowState: () => () => {},
     setPrAttentionHandled: async () => {},
     onPrAttentionUpdated: () => () => {},
     onPrNotificationOpen: () => () => {},

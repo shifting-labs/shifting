@@ -52,7 +52,7 @@ export async function run() {
   const root = createRoot(host);
   root.render(<RunningTasks />);
   await settle();
-  assert(!host.textContent?.includes('Working'), 'Empty sidebar should hide Working');
+  assert(!host.textContent?.includes('Running'), 'Empty sidebar should hide Running');
   const refresh = async () => { window.dispatchEvent(new Event('focus')); await settle(); };
   snapshot = [task]; await refresh();
   const row = () => host.querySelector<HTMLButtonElement>('.app-sidebar__running-item');
@@ -64,7 +64,7 @@ export async function run() {
   row()?.click();
   assert(window.location.hash === '#/workspaces/ws-2/tasks/agent/one', 'Click should navigate to the owning workspace');
   const button = host.querySelector<HTMLButtonElement>('[aria-controls="running-tasks"]');
-  assert(button?.textContent === 'Working', 'Sidebar heading should say Working');
+  assert(button?.textContent === 'Running', 'Sidebar heading should say Running');
   button?.click(); await settle(); assert(row() === null, 'Section should collapse');
   button?.click(); await settle(); assert(row() !== null, 'Section should expand');
   now += 60_000;

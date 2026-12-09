@@ -151,7 +151,7 @@
   min-height: 40px;
   box-sizing: border-box;
   padding: 6px 8px 8px 20px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--divider-width) solid var(--border);
 }
 
 .agt-screen-head__title {
@@ -1084,7 +1084,6 @@
   flex: none;
   width: 14px;
   height: 14px;
-  stroke-width: 1.75;
   color: var(--muted-foreground);
 }
 
@@ -1152,9 +1151,8 @@
 }
 
 .agt-queue__remove > svg {
-  width: 13px;
-  height: 13px;
-  stroke-width: 1.75;
+  width: 14px;
+  height: 14px;
 }
 
 /* Connecting: the transcript's shape, pulsing, until the history arrives. */
@@ -1270,8 +1268,8 @@
 }
 
 .agt-recovery.is-auth .agt-recovery__head > svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   color: var(--warning-text);
 }
 
@@ -1394,8 +1392,8 @@
 
 .agt-user__delivery .agt-icon,
 .agt-user__delivery .agt-icon svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
 }
 
 .agt-right {
@@ -1438,7 +1436,6 @@
   height: 14px;
   flex: none;
   color: var(--muted-foreground);
-  stroke-width: 1.75;
 }
 
 .agt-state .agt-spin {
@@ -1485,7 +1482,6 @@
 .agt-icon svg {
   width: 16px;
   height: 16px;
-  stroke-width: 1.75;
   transform-origin: center;
 }
 
@@ -2237,7 +2233,6 @@
   flex: none;
   width: 14px;
   height: 14px;
-  stroke-width: 1.75;
   color: var(--muted-foreground);
 }
 
@@ -2366,9 +2361,8 @@
 
 .agt-draft__remove > svg {
   display: block;
-  width: 13px;
-  height: 13px;
-  stroke-width: 1.75;
+  width: 14px;
+  height: 14px;
 }
 
 .agt-image-button:focus-visible,
@@ -2621,7 +2615,6 @@
 .agt-headbtn > svg {
   width: 14px;
   height: 14px;
-  stroke-width: 1.75;
 }
 
 .agt-headbtn:hover:not(:disabled, [aria-pressed="true"]) {
@@ -2748,7 +2741,6 @@
 .agt-panel__outcome > svg {
   width: 12px;
   height: 12px;
-  stroke-width: 1.75;
 }
 
 .agt-panel__outcome.is-done {
@@ -4000,7 +3992,7 @@ button:is(.agt-type-chip, .agt-type-tile) {
 .agt-instruction__open:focus-visible,
 .agt-instruction__toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; border-radius: var(--radius-sm); }
 .agt-instruction__icon { flex: none; width: 14px; height: 14px; color: var(--muted-foreground); }
-.agt-instruction__icon.lucide-git-pull-request { width: 15px; height: 15px; color: var(--success-text); }
+.agt-instruction__icon.lucide-git-pull-request { width: 16px; height: 16px; color: var(--success-text); }
 .agt-instruction__action { flex: none; max-width: 70%; font-size: 14px; font-weight: 600; }
 .agt-instruction__action,
 .agt-instruction__topic,
@@ -4016,7 +4008,7 @@ button:is(.agt-type-chip, .agt-type-tile) {
 .agt-instruction__link { display: inline-flex; flex: none; min-width: 0; align-items: center; gap: 4px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--brand-text); font: inherit; cursor: pointer; }
 .agt-instruction__link:first-of-type { flex: 0 1 auto; min-width: 56px; }
 .agt-instruction__link > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.agt-instruction__link > svg { flex: none; width: 13px; height: 13px; }
+.agt-instruction__link > svg { flex: none; width: 14px; height: 14px; }
 .agt-instruction__link:hover > span { text-decoration: underline; }
 .agt-instruction__link:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .agt-instruction__meta { padding: 10px 12px 0; color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
@@ -4030,7 +4022,7 @@ button:is(.agt-type-chip, .agt-type-tile) {
 .agt-instruction__prompt > .pr-copy-button { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--muted); color: var(--foreground); cursor: pointer; }
 .agt-instruction__prompt > .pr-copy-button:hover { background: var(--accent); color: var(--foreground); }
 .agt-instruction__prompt > .pr-copy-button.is-copied { color: var(--success-text); }
-.agt-instruction__prompt > .pr-copy-button svg { width: 13px; height: 13px; }
+.agt-instruction__prompt > .pr-copy-button svg { width: 14px; height: 14px; }
 .agt-instruction__prompt .pr-copy-button__message { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; }
 
 /* A jump focuses its card only to move the reading place; like a jumped-to comment, it draws no frame. */

@@ -233,7 +233,7 @@ it('explains stop using the matching active turn policy instead of mutable task 
 });
 
 it('shows the chosen step with its slider and keeps CI repair for CI steps', () => {
-  const preferences = { taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30 as const, autoMergeDelayMinutes: 120, theme: 'SYSTEM' as const };
+  const preferences = { taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30 as const, autoMergeDelayMinutes: 120, focusWindowDays: 2, theme: 'SYSTEM' as const };
   const page = renderToStaticMarkup(<WorkflowPage value={defaults} providers={[]} preferences={preferences} error={null} onChange={() => {}} onPreferences={() => {}} />);
   expect(page).toContain('Auto-CI fix');
   expect(page).toContain('mark the draft ready');

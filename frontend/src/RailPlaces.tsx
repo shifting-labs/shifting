@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useState, type ReactNode } from 'react';
-import { Activity, Calendar, CalendarDays, House, LayoutGrid, ListChecks, Mail, Settings, Users } from 'lucide-react';
+import { Activity, Calendar, CalendarDays, History, House, LayoutGrid, ListChecks, Mail, Settings, Users } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { GoogleMark } from '@shifting/google/renderer';
 import type { AppPage } from './AppSidebar';
@@ -21,7 +21,7 @@ import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
 import UsageMeter from './usage/UsageMeter';
 import UpdateButton from './updates/UpdateButton';
 
-const icon = (Icon: typeof House) => <Icon size={16} strokeWidth={1.7} aria-hidden="true" />;
+const icon = (Icon: typeof House) => <Icon size={16} aria-hidden="true" />;
 
 const GOOGLE_OPEN_KEY = 'shifting.sidebar.google-open';
 const readGoogleOpen = () => { try { return localStorage.getItem(GOOGLE_OPEN_KEY) !== 'false'; } catch { return true; } };
@@ -51,6 +51,7 @@ export function RailPlaces(props: PlaceProps & {
   return (
     <nav className="app-sidebar__nav browser-rail__places" aria-label="Places">
       {props.githubConnected && place(props, 'home', 'Home', icon(House))}
+      {place(props, 'recent', 'Recent', icon(History))}
       {place(props, 'pulls', 'Pull requests', icon(ListChecks))}
       {place(props, 'workspaces', 'Workspaces', icon(LayoutGrid))}
       {place(props, 'teams', 'Circles', icon(Users))}

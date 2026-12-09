@@ -482,7 +482,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
               onRemoveKey={alias => saveModels(() => window.bridge.removeModelApiKey(alias))}
             />
           )}
-          {section === 'features' && <FeaturesPage />}
+          {section === 'features' && <FeaturesPage preferences={preferences} onPreferences={savePreferences} />}
           {section === 'workflow' && <WorkflowPage value={automation} providers={modelsScope === modelWorkspaceId ? models?.providers ?? [] : []} error={error}
             preferences={preferences} onPreferences={savePreferences}
             onChange={next => {

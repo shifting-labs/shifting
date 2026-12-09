@@ -14,15 +14,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
   Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, CircleUser, Globe, KeyRound,
-  Keyboard, LayoutGrid, ListChecks, PanelLeft, ScrollText, Search, Settings, SquareCheck, SquarePen,
-  Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert,
+  Keyboard, LayoutGrid, ListChecks, ListFilter, PanelLeft, ScrollText, Search, Settings, SquareCheck,
+  Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, X,
 } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { GoogleMark } from '@shifting/google/renderer';
 import { SlackMark } from './slack/SlackMark';
 import RepoAvatar, { HostMark, shortWorkspaceName } from './RepoAvatar';
 import type { RecentRowDto, WorkspaceDto } from './types';
-import RecentToday from './recent/RecentToday';
+import { FocusSection, useFocusRows } from './recent/FocusList';
+import { matchesFilter, shownAbove } from './recent/focus';
 import { StoredPullRequestIcon } from './pulls/PullRequestStateIcon';
 import {
   SETTINGS_ENTRIES,
@@ -47,26 +48,26 @@ export type SettingsNav = {
 };
 
 const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
-  general: <Settings size={16} strokeWidth={1.7} aria-hidden="true" />,
-  'remote-access': <Smartphone size={16} strokeWidth={1.7} aria-hidden="true" />,
-  'remote-server': <Server size={16} strokeWidth={1.7} aria-hidden="true" />,
-  appearance: <Sun size={16} strokeWidth={1.7} aria-hidden="true" />,
-  browser: <Globe size={16} strokeWidth={1.7} aria-hidden="true" />,
-  shortcuts: <Keyboard size={16} strokeWidth={1.7} aria-hidden="true" />,
-  models: <Sparkles size={16} strokeWidth={1.7} aria-hidden="true" />,
-  workflow: <ListChecks size={16} strokeWidth={1.7} aria-hidden="true" />,
-  features: <ToggleRight size={16} strokeWidth={1.7} aria-hidden="true" />,
-  mcp: <Plug size={16} strokeWidth={1.7} aria-hidden="true" />,
-  rules: <ScrollText size={16} strokeWidth={1.7} aria-hidden="true" />,
+  general: <Settings size={16} aria-hidden="true" />,
+  'remote-access': <Smartphone size={16} aria-hidden="true" />,
+  'remote-server': <Server size={16} aria-hidden="true" />,
+  appearance: <Sun size={16} aria-hidden="true" />,
+  browser: <Globe size={16} aria-hidden="true" />,
+  shortcuts: <Keyboard size={16} aria-hidden="true" />,
+  models: <Sparkles size={16} aria-hidden="true" />,
+  workflow: <ListChecks size={16} aria-hidden="true" />,
+  features: <ToggleRight size={16} aria-hidden="true" />,
+  mcp: <Plug size={16} aria-hidden="true" />,
+  rules: <ScrollText size={16} aria-hidden="true" />,
   jira: <JiraIcon size={16} />,
   slack: <SlackMark size={16} />,
   google: <GoogleMark size={16} />,
-  gitlab: <CircleUser size={16} strokeWidth={1.7} aria-hidden="true" />,
-  github: <CircleUser size={16} strokeWidth={1.7} aria-hidden="true" />,
-  'ws-repository': <Tags size={16} strokeWidth={1.7} aria-hidden="true" />,
-  'ws-agents': <Bot size={16} strokeWidth={1.7} aria-hidden="true" />,
-  'ws-account': <KeyRound size={16} strokeWidth={1.7} aria-hidden="true" />,
-  'ws-advanced': <TriangleAlert size={16} strokeWidth={1.7} aria-hidden="true" />,
+  gitlab: <CircleUser size={16} aria-hidden="true" />,
+  github: <CircleUser size={16} aria-hidden="true" />,
+  'ws-repository': <Tags size={16} aria-hidden="true" />,
+  'ws-agents': <Bot size={16} aria-hidden="true" />,
+  'ws-account': <KeyRound size={16} aria-hidden="true" />,
+  'ws-advanced': <TriangleAlert size={16} aria-hidden="true" />,
 };
 
 /** The window buttons: in the window row, and in onboarding's sidebar. */
@@ -79,7 +80,7 @@ export function WindowControls() {
       <button type="button" aria-label="Minimize" onClick={() => { void window.bridge.controlWindow('minimize'); }}>
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6h7" stroke="currentColor" strokeWidth="1.3" /></svg>
       </button>
-      <button type="button" aria-label="Toggle fullscreen" onClick={() => { void window.bridge.controlWindow('zoom'); }}>
+      <button type="button" aria-label="Full screen" onClick={() => { void window.bridge.controlWindow('zoom'); }}>
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.3 3.3h3.9L3.3 7.2zM8.7 8.7H4.8l3.9-3.9z" fill="currentColor" /></svg>
       </button>
     </div>
@@ -87,8 +88,13 @@ export function WindowControls() {
 }
 
 /** The window's own row at its top-left, outside both columns, so nothing in it moves when the work list hides. */
-export function WindowBar({ workListHidden, onToggleWorkList, canGoBack, canGoForward, onBack, onForward }: {
-  workListHidden: boolean;
+export function WindowBar({ fullScreen, settings = false, folded, onToggleWorkList, canGoBack, canGoForward, onBack, onForward }: {
+  /** Full screen leaves the window buttons to macOS, which shows them with the menu bar when the pointer reaches the top. */
+  fullScreen: boolean;
+  /** In settings the list column is settings' own nav, so the button names that instead. */
+  settings?: boolean;
+  /** Whether the work list is hidden (in settings: whether settings' own nav is). */
+  folded: boolean;
   onToggleWorkList: () => void;
   canGoBack: boolean;
   canGoForward: boolean;
@@ -97,8 +103,8 @@ export function WindowBar({ workListHidden, onToggleWorkList, canGoBack, canGoFo
 }) {
   return (
     <div className="window-bar">
-      <WindowControls />
-      <WorkListToggle hidden={workListHidden} onToggle={onToggleWorkList} />
+      {!fullScreen && <WindowControls />}
+      <WorkListToggle hidden={folded} settings={settings} onToggle={onToggleWorkList} />
       <div className="app-sidebar__history" role="group" aria-label="View history">
         <button type="button" aria-label="Back" title="Back (⌘[)" disabled={!canGoBack} onClick={onBack}><ChevronLeft aria-hidden="true" /></button>
         <button type="button" aria-label="Forward" title="Forward (⌘])" disabled={!canGoForward} onClick={onForward}><ChevronRight aria-hidden="true" /></button>
@@ -114,20 +120,12 @@ export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'works
 
 export default function AppSidebar({
   workspace,
-  onNewTask,
-  onSearch,
   onOpenRecent,
-  onAllRecent,
   pane: sidebar,
   settings,
 }: {
   workspace: WorkspaceDto | null;
-  /** Starts a task, in the open workspace when there is one. */
-  onNewTask: () => void;
-  /** Opens ⌘K's search. */
-  onSearch: () => void;
   onOpenRecent: (row: RecentRowDto) => void;
-  onAllRecent: () => void;
   /** The list's width, which App also uses to place a web page beside it. */
   pane: { width: number; resizing: boolean; startResize: (event: ReactMouseEvent) => void };
   /** Present only while settings is open, when the sidebar becomes its category nav. */
@@ -140,6 +138,16 @@ export default function AppSidebar({
   const runningTasks = useRunningTasks();
   const allRunningTasks = useAllRunningTasks();
   const pinnedTaskIds = useMemo(() => new Set(pinnedItems.flatMap(item => item.target.kind === 'task' ? [item.target.taskId] : [])), [pinnedItems]);
+  // Typing narrows every section to rows that hold each word, in their title, number or repository.
+  const [filter, setFilter] = useState('');
+  const shownPins = pinnedItems.filter(item => matchesFilter(filter, item.title, item.reference, 'repo' in item.target ? item.target.repo : null));
+  const shownTasks = runningTasks.filter(task => matchesFilter(filter, task.title, task.repository, task.pullRequestNumber));
+  const runningIds = useMemo(() => new Set(runningTasks.map(task => task.id)), [runningTasks]);
+  const { focus, retiring, now } = useFocusRows(workspace?.id ?? null, row => shownAbove(row, pinnedItems, runningIds));
+  const matches = <T extends { row: RecentRowDto }>(items: T[]) => items.filter(({ row }) => matchesFilter(filter, row.title, row.number, row.repo));
+  const shownFocus = matches(focus);
+  const shownRetiring = matches(retiring);
+  const found = shownPins.length + shownTasks.filter(task => !pinnedTaskIds.has(task.id)).length + shownFocus.length + shownRetiring.length;
   const pickerMenu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (pickerOpen) pickerMenu.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -157,12 +165,12 @@ export default function AppSidebar({
         {row({
           key: 'back',
           label: 'Back to app',
-          icon: <ChevronLeft size={16} strokeWidth={1.7} aria-hidden="true" />,
+          icon: <ChevronLeft size={16} aria-hidden="true" />,
           active: false,
           onClick: settings.onExit,
         })}
         <div className="app-sidebar__search">
-          <Search size={13} strokeWidth={2.2} aria-hidden="true" />
+          <Search size={14} aria-hidden="true" />
           <input
             value={query}
             placeholder="Search settings"
@@ -193,7 +201,7 @@ export default function AppSidebar({
                       <span className="setw-ws-name">
                         {picked === null ? 'No workspace' : `${picked.selectedOwner}/${picked.selectedRepo}`}
                       </span>
-                      <ChevronDown size={12} strokeWidth={2.4} aria-hidden="true" />
+                      <ChevronDown size={12} aria-hidden="true" />
                     </button>
                     {pickerOpen && (
                       <div className="setw-menu is-left is-full" role="listbox" ref={pickerMenu}>
@@ -240,19 +248,18 @@ export default function AppSidebar({
       {/* The window row sits over this band. */}
       <div className="app-sidebar__traffic" />
       {settingsBody !== null ? settingsBody : <>
-      <div className="app-sidebar__head">
-        {workspace !== null ? <WorkspaceSwitcher workspace={workspace} /> : <span className="app-sidebar__title app-sidebar__label">Your work</span>}
-        <button type="button" className="app-sidebar__toggle" aria-label="New task" title="New task (⇧⌘N)" onClick={onNewTask}>
-          <SquarePen aria-hidden="true" />
-        </button>
+      {workspace !== null && <div className="app-sidebar__head"><WorkspaceSwitcher workspace={workspace} /></div>}
+      <div className="app-sidebar__search work-filter">
+        <ListFilter size={14} aria-hidden="true" />
+        <input value={filter} placeholder="Filter" aria-label="Filter your work" onChange={event => setFilter(event.target.value)}
+          onKeyDown={event => { if (event.key === 'Escape' && filter !== '') { event.preventDefault(); setFilter(''); } }} />
+        {filter !== '' && <>
+          <span className="work-filter__count" aria-label={`${found} found`}>{found}</span>
+          <button type="button" className="work-filter__clear" aria-label="Clear filter" onClick={() => setFilter('')}><X size={14} aria-hidden="true" /></button>
+        </>}
       </div>
-      <button type="button" className="app-sidebar__search app-sidebar__find" title="Search or jump to (⌘K)" onClick={onSearch}>
-        <Search size={13} strokeWidth={2.2} aria-hidden="true" />
-        <span className="app-sidebar__label">Search or jump to</span>
-        <kbd>⌘K</kbd>
-      </button>
       <div className="app-sidebar__task-sections">
-      {pinnedItems.length > 0 && <section className="app-sidebar__pinned" aria-label="Pinned">
+      {shownPins.length > 0 && <section className="app-sidebar__pinned" aria-label="Pinned">
         <button type="button" className="app-sidebar__pinned-heading" aria-label="Pinned items"
           aria-expanded={pinsExpanded} aria-controls="pinned-items" onClick={() => setPinsExpanded(value => !value)}>
           <Pin size={14} aria-hidden="true" />
@@ -260,7 +267,7 @@ export default function AppSidebar({
           {pinsExpanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
         </button>
         {pinsExpanded && <nav id="pinned-items" className="app-sidebar__nav app-sidebar__pinned-list" aria-label="Pinned navigation">
-          {pinnedItems.map(item => {
+          {shownPins.map(item => {
             // A pinned task the read knows draws as a Working row, with the tasks split from it under it.
             const facts = item.target.kind === 'task' ? allRunningTasks.find(task => item.target.kind === 'task' && task.id === item.target.taskId) : undefined;
             if (facts !== undefined) return <PinnedTaskBranch key={item.key} pinned={facts} tasks={runningTasks} />;
@@ -280,8 +287,10 @@ export default function AppSidebar({
           })}
         </nav>}
       </section>}
-      <RunningTaskList tasks={runningTasks} pinnedTaskIds={pinnedTaskIds} />
-      <RecentToday workspaceId={workspace?.id ?? null} onOpenRow={onOpenRecent} onAll={onAllRecent} />
+      <RunningTaskList tasks={shownTasks} pinnedTaskIds={pinnedTaskIds} />
+      <FocusSection label="Focus" items={shownFocus} now={now} onOpenRow={onOpenRecent} />
+      <FocusSection label="Retiring" items={shownRetiring} now={now} retiring onOpenRow={onOpenRecent} />
+      {filter !== '' && found === 0 && <div className="app-sidebar__empty">Nothing matches “{filter}”.</div>}
       </div>
       </>}
       <div
@@ -328,7 +337,7 @@ function WorkspaceSwitcher({ workspace }: { workspace: WorkspaceDto }) {
             </button>
           ))}
           <button type="button" role="option" aria-selected={false} className="setw-menu-item" onClick={() => go('#/workspaces')}>
-            <LayoutGrid size={16} strokeWidth={1.7} aria-hidden="true" />
+            <LayoutGrid size={16} aria-hidden="true" />
             <span className="setw-menu-label">All workspaces</span>
           </button>
         </div>
@@ -338,9 +347,10 @@ function WorkspaceSwitcher({ workspace }: { workspace: WorkspaceDto }) {
 }
 
 /** Hides the work list or brings it back; while it is hidden, a dot says a task waits for you. */
-function WorkListToggle({ hidden, onToggle }: { hidden: boolean; onToggle: () => void }) {
+function WorkListToggle({ hidden, settings, onToggle }: { hidden: boolean; settings: boolean; onToggle: () => void }) {
   const waiting = useRunningTasks().filter(task => task.status === 'WAITING' || task.status === 'BLOCKED').length;
-  const label = !hidden ? 'Hide your work' : waiting > 0 ? `Show your work, ${waiting} need you` : 'Show your work';
+  const list = settings ? 'the settings list' : 'your work';
+  const label = `${hidden ? 'Show' : 'Hide'} ${list}${hidden && waiting > 0 ? `, ${waiting} need you` : ''}`;
   return (
     <button type="button" className="app-sidebar__toggle work-toggle" aria-label={label} title={`${label} (⌃⌘S)`} onClick={onToggle}>
       <PanelLeft aria-hidden="true" />

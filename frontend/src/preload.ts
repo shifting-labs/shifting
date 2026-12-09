@@ -18,7 +18,7 @@ import { createGoogleBridge } from '@shifting/google/preload';
 import type { IdeDesktopBridge } from './ide/contracts';
 import { contextBridge, ipcRenderer } from 'electron';
 import { createAgentStreamReceiver } from './agents/sse';
-import type { AgentStreamMessage, Bridge } from './types';
+import type { AgentStreamMessage, Bridge, WindowState } from './types';
 import { observeNoticeOcclusion } from './notices/occlusion';
 
 ipcRenderer.on('github:account-changed', () => window.dispatchEvent(new Event('shifting:github-account-changed')));
@@ -355,6 +355,8 @@ const bridge: Bridge = {
   onInAppBrowserPull: callback => subscribe('inapp:pull', callback),
 
   controlWindow: invoke('window:control'),
+  getWindowState: invoke('window:state'),
+  onWindowState: callback => subscribe<WindowState>('window:state', callback),
   getAppVersion: invoke('app:version'),
   findInPage: invoke('find:start'),
   stopFindInPage: invoke('find:stop'),

@@ -35,8 +35,8 @@ describe('Working sidebar', () => {
     const items = visibleRunningTasks([done, older, task], now);
     expect(items.map(item => item.id)).toEqual(['one', 'old', 'done']);
     const html = renderToStaticMarkup(<RunningTaskList tasks={items} />);
-    expect(html).toContain('aria-label="Working tasks" aria-expanded="true"');
-    expect(html).toContain('>Working</span>');
+    expect(html).toContain('aria-label="Running tasks" aria-expanded="true"');
+    expect(html).toContain('>Running</span>');
     expect(html).toContain('is-completed');
     expect(html).toContain('Finished');
     expect(html).toContain('Fix the connector, Development, Running, owner/repo');

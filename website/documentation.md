@@ -107,19 +107,28 @@ editor. **⌘** means Command, **⌥** Option, **⇧** Shift, and **⌃** Contro
 
 ## Home and workspaces
 
-The column on the far left holds where you go: **Home**, **Pull requests**,
-**Workspaces**, **Circles** and **Calendar**, then your web pages, with
-**Usage**, **Resources** and **Settings** at the bottom. **Show names** at its
-top opens it to show each name. Beside it, the work list holds your work:
-**Pinned**, **Working**, and **Recent** with what you opened today, then **All
-recent**. Its top has **New task** and **Search or jump to** (**⌘K**). In a
+The column on the far left holds where you go: **Home**, **Recent**, **Pull
+requests**, **Workspaces**, **Circles** and **Calendar**, then your web pages, with
+**Usage**, **Resources** and **Settings** at the bottom. Point at an icon to see
+its name. Point at **»** at its foot to see every name in a panel over the page;
+pick from it, or move away to close it. Beside it, the work list holds your work.
+At its top, type a few words to narrow every section to the rows that hold
+them; **Esc** clears it. It lists, top to bottom, **Pinned**, **Running** tasks,
+**Focus**, and **Retiring**. Focus is the work you opened, did something on, or that a task
+replied in or others moved, within the last two days, newest first by day;
+whatever you open from ⌘K goes to its top. Work spends its last three hours
+under Retiring, then leaves; pin it to keep it. **Settings → Features →
+Focus window** sets the two days, up to seven. Start a task with **⇧⌘N**. In a
 workspace, the work list's header switches to another workspace, and the
 workspace's tabs, **Overview**, **Tasks**, **Pull requests**, **Work items**,
 **Commits**, **Memory** and **Artifacts**, sit over its page. The window's top
 left keeps the window buttons, the work list button, and **Back** and
 **Forward** in the same place whether the work list shows or not. That button,
 or **⌃⌘S**, hides the work list and brings it back, with a dot while a task
-waits on you.
+waits on you. With the work list hidden, the page's own top bar moves up beside
+those buttons. In full screen, the window buttons come down with the menu bar
+when you point at the top edge, as in any Mac app. **Settings** takes the whole
+left side with its own list of sections; **Back to app** returns.
 
 Home puts what waits on you first, one card at a time. The tabs above the card
 are **Decide**, **Today**, **My work**, **Updates**, and **Week**; the card
@@ -1336,17 +1345,17 @@ while it is idle. The two pull requests say **Waits on** and **Unblocks**, My
 work lists the fix under the pull request it unblocks, and Recent names the
 link on each line.
 
-The work list's **Working** section keeps active tasks visible. A row shows the
+The work list's **Running** section keeps active tasks visible. A row shows the
 task's state and time, then its model and its pull request, issue or Jira
 ticket by number; **Settings → Appearance → Sidebar rows** switches to a single
 line with the title and state only. A task split from another sits under it. Finished tasks stay
-for eight hours after work ends, then leave the list; a task and the tasks
-split from it share that time and leave together. Finished tasks under a task
+for eight hours after work ends, then move to **Focus** while its window lasts;
+a task and the tasks split from it share that time and move together. Finished tasks under a task
 fold into one line, and the count beside a task folds everything under it.
 They remain available in **Tasks**.
 
 A row's **…** menu pins, renames, folds, marks complete or archives the task.
-The **Working** heading's menu archives every finished task at once. To keep an
+The **Running** heading's menu archives every finished task at once. To keep an
 older task in the work list, pin it from its title menu or from **Recent**: a
 pinned task keeps its row, with the tasks split from it, under **Pinned**.
 

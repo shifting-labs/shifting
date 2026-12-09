@@ -12,9 +12,10 @@
  * limitations under the License.
  */
 import { flushSync } from 'react-dom';
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { WindowBar } from '../AppSidebar';
 import BrowserRail from '../BrowserRail';
+import { RailPlaces } from '../RailPlaces';
 import { BrowserSpacesCard } from '../settings/BrowserSpacesCard';
 import { DefaultBrowserCard } from '../settings/DefaultBrowserCard';
 import { PasswordsPage } from '../settings/PasswordsPages';
@@ -40,7 +41,7 @@ function mount(tabs: InAppBrowserTab[], spaces = [WORK], activeTabId: string | n
   const mutes: [string, boolean][] = [];
   const newPages: (string | undefined)[] = [];
   const render = (next: InAppBrowserTab[]) => flushSync(() => fixture.root.render(
-    <BrowserRail state={{ tabs: next, activeTabId, spaces, linksSpace: null }} expanded error={null} onToggle={() => {}} places={null} tools={null}
+    <BrowserRail state={{ tabs: next, activeTabId, spaces, linksSpace: null }} peek onPeek={() => {}} error={null} places={null} tools={null}
       onNewPage={space => newPages.push(space)}
       onSelect={() => {}} onClose={() => {}} onRename={() => {}}
       onMove={(id, before, pinned) => moves.push([id, before, pinned])} onMute={(id, muted) => mutes.push([id, muted])} />,
@@ -281,54 +282,132 @@ async function windowRow() {
     controlWindow: async action => { calls.push(action); },
     listRunningTasks: async () => [],
   } satisfies Partial<Bridge> as unknown as Bridge;
-  // As App lays it out; App adds is-banded for a folded column with the list hidden.
-  const render = (expanded: boolean, hidden: boolean) => flushSync(() => fixture.root.render(
-    <div className={`browser-workspace${hidden && !expanded ? ' is-banded' : ''}`}
-      style={{ '--browser-rail-width': expanded ? '220px' : '52px', '--work-list-width': hidden ? '0px' : '320px' } as CSSProperties}>
-      <BrowserRail state={{ tabs: [], activeTabId: null, spaces: [WORK], linksSpace: null }} expanded={expanded} error={null} onToggle={() => {}}
+  // As App lays it out; App adds is-banded while the work list is hidden.
+  const render = (hidden: boolean, fullScreen = false, inactive = false) => flushSync(() => fixture.root.render(
+    <div className={`browser-workspace${hidden ? ' is-banded' : ''}${fullScreen ? ' is-full-screen' : ''}${inactive ? ' is-inactive' : ''}`}
+      style={{ '--browser-rail-width': '40px', '--work-list-width': hidden ? '0px' : '320px' } as CSSProperties}>
+      <BrowserRail state={{ tabs: [], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={false} onPeek={() => {}} error={null}
         places={null} tools={null} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />
       <div className="app-surfaces"><div className="app-shell">
         {!hidden && <aside className="app-sidebar" style={{ width: 320, flexBasis: 320 }}><div className="app-sidebar__traffic" /></aside>}
-        <main className="app-content"><button type="button">Page action</button></main>
+        <main className="app-content"><header className="ws-bar"><button type="button">Page action</button></header></main>
       </div></div>
       <div className="assistant-panel is-docked"><button type="button">Dock tab</button></div>
-      <WindowBar workListHidden={hidden} onToggleWorkList={() => calls.push('toggle')} canGoBack canGoForward={false} onBack={() => {}} onForward={() => {}} />
+      <WindowBar fullScreen={fullScreen} folded={hidden} onToggleWorkList={() => calls.push('toggle')} canGoBack canGoForward={false} onBack={() => {}} onForward={() => {}} />
     </div>,
   ));
-  const names = ['Close', 'Minimize', 'Toggle fullscreen', 'Back', 'Forward'];
-  const spots = () => [...names.map(name => button(name)), element('.window-bar .work-toggle')].map(control => {
+  const onTop = (control: Element) => {
     const rect = control.getBoundingClientRect();
     assert(control.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)), `${control.getAttribute('aria-label')} is on top`);
-    return `${Math.round(rect.x)},${Math.round(rect.y)}`;
-  }).join(' ');
+    return rect;
+  };
+  const names = ['Close', 'Minimize', 'Full screen', 'Back', 'Forward'];
+  const spots = () => [...names.map(name => button(name)), element('.window-bar .work-toggle')]
+    .map(control => { const rect = onTop(control); return `${Math.round(rect.x)},${Math.round(rect.y)}`; }).join(' ');
   try {
     let first: string | null = null;
-    for (const [expanded, hidden] of [[false, false], [false, true], [true, false], [true, true]]) {
-      render(expanded, hidden);
-      const state = `${expanded ? 'Opened' : 'Folded'} column, list ${hidden ? 'hidden' : 'shown'}`;
+    for (const hidden of [false, true]) {
+      render(hidden);
+      const state = `Work list ${hidden ? 'hidden' : 'shown'}`;
       first ??= spots();
       assert(spots() === first, `${state}: the row's buttons stay where they were: ${spots()} vs ${first}`);
       const page = element('.app-content').getBoundingClientRect();
-      const row = element('.window-bar').getBoundingClientRect();
-      assert(hidden && !expanded ? page.top >= row.bottom : page.top === 0 && button('Forward').getBoundingClientRect().right <= page.left,
-        `${state}: the row never covers the page (page ${page.left},${page.top}; row ends ${row.right},${row.bottom})`);
-      assert(button(expanded ? 'Hide names' : 'Show names').getBoundingClientRect().top >= 40, `${state}: the column starts under the row`);
-      const dock = button('Dock tab').getBoundingClientRect();
-      assert(button('Dock tab').contains(document.elementFromPoint(dock.x + dock.width / 2, dock.y + dock.height / 2)) && dock.top === page.top,
-        `${state}: the Home dock is not covered and lines up with the page (dock ${dock.top}, page ${page.top})`);
-      if (hidden && !expanded) assert(element('.browser-rail').getBoundingClientRect().top >= row.bottom, `${state}: the column starts under the band, so the row sits on one colour`);
+      // In the narrow fixture the Home dock covers the page's right side; only the row could cover its left.
+      const action = hidden ? onTop(button('Page action')) : button('Page action').getBoundingClientRect();
+      const forward = button('Forward').getBoundingClientRect();
+      assert(page.top === 0 && (hidden ? action.left - forward.right === 12 : forward.right <= page.left),
+        `${state}: the page starts at the top, and its own bar starts after the row's buttons (action ${action.left}, Forward ends ${forward.right})`);
+      if (hidden) assert(Math.abs((action.top + action.bottom) / 2 - (forward.top + forward.bottom) / 2) <= 1, `${state}: the page's bar lines up with the row`);
+      const edgeTop = element('.browser-rail').getBoundingClientRect().top + parseFloat(getComputedStyle(element('.browser-rail'), '::after').top);
+      assert(element('.browser-rail').getBoundingClientRect().width === 40 && edgeTop === 40,
+        `${state}: the column stays 40 px and its edge starts under the row's buttons (${edgeTop})`);
+      const railColor = getComputedStyle(element('.browser-rail')).backgroundColor;
+      assert((railColor === getComputedStyle(document.body).backgroundColor) === hidden,
+        `${state}: the column takes the page's colour only when it is all that is left beside the page (${railColor})`);
+      assert(element('.browser-rail__pages').getBoundingClientRect().top >= 40, `${state}: the column starts under the row`);
+      const dock = onTop(button('Dock tab'));
+      assert(dock.top === page.top, `${state}: the Home dock lines up with the page (dock ${dock.top}, page ${page.top})`);
       const colors = [...element('[aria-label="Window controls"]').querySelectorAll('button')].map(light => getComputedStyle(light).backgroundColor);
       assert(colors.join() === 'rgb(255, 95, 87),rgb(254, 188, 46),rgb(40, 200, 64)', `${state}: red, yellow and green: ${colors.join(' ')}`);
     }
     button('Minimize').click();
     element('.window-bar .work-toggle').click();
     assert(calls.join() === 'minimize,toggle', `The row's buttons reach main and the list: ${calls.join()}`);
+    render(true, false, true);
+    assert(getComputedStyle(button('Close')).backgroundColor !== 'rgb(255, 95, 87)', 'A window in the background greys its buttons');
+    render(true, true);
+    assert(document.querySelector('[aria-label="Window controls"]') === null, 'Full screen has no window buttons, as in macOS');
+    const fold = onTop(element('.window-bar .work-toggle'));
+    const icon = element('.browser-rail__pages').getBoundingClientRect();
+    assert(fold.left === 4 && Math.abs(fold.left + fold.width / 2 - (icon.left + icon.right) / 2) <= 1,
+      `Full screen: the work list button lines up with the column (${fold.left})`);
+    assert(button('Page action').getBoundingClientRect().left - button('Forward').getBoundingClientRect().right === 12, 'Full screen: the page bar follows the row');
+  }
+  finally { fixture.dispose(); }
+}
+
+async function peekAndTips() {
+  const fixture = createFixtureRoot();
+  const visits: string[] = [];
+  function Host() {
+    const [peek, setPeek] = useState(false);
+    return (
+      <div className="browser-workspace is-banded" style={{ '--browser-rail-width': '40px', '--work-list-width': '0px' } as CSSProperties}>
+        <BrowserRail state={{ tabs: [page('a')], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={peek} onPeek={setPeek} error={null}
+          places={<RailPlaces current="pulls" onNavigate={place => visits.push(place)} githubConnected jiraConnected={false} googleConnected={false} />}
+          tools={null} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />
+        <div className="app-surfaces"><div className="app-shell">
+          <main className="app-content"><header className="ws-bar"><button type="button">Page action</button></header></main>
+        </div></div>
+      </div>
+    );
+  }
+  flushSync(() => fixture.root.render(<Host />));
+  const over = (target: Element, from: Element = document.body) => target.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: from }));
+  const out = (target: Element, to: Element) => target.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: to }));
+  const rail = () => element('.browser-rail');
+  try {
+    const home = button('Home');
+    over(home);
+    await settle();
+    const tip = element('.browser-rail__tip');
+    assert(tip.textContent?.startsWith('Home') === true && tip.getBoundingClientRect().left > rail().getBoundingClientRect().right,
+      `Pointing at an icon shows its name beside the column at once: ${tip.textContent}`);
+    assert(!home.hasAttribute('title'), 'The slow native tip does not show as well');
+    const tipTop = tip.getBoundingClientRect();
+    const homeRect = home.getBoundingClientRect();
+    assert(Math.abs((tipTop.top + tipTop.bottom) / 2 - (homeRect.top + homeRect.bottom) / 2) <= 1, 'The name lines up with its icon');
+    over(button('Page a'), home);
+    await settle();
+    assert(element('.browser-rail__tip').textContent === 'Page a', 'A web page shows its name, not its whole tooltip');
+
+    const action = button('Page action').getBoundingClientRect();
+    // A real pointer sends out then over; React reads entering from the element being left.
+    out(button('Page a'), button('Show names'));
+    await until(() => document.querySelector('.browser-rail.is-peek') !== null, 'Pointing at the column\'s foot pops its names out');
+    assert(rail().getBoundingClientRect().width === 220 && getComputedStyle(element('.app-sidebar__label', home)).display !== 'none',
+      'Popped out, the column shows every name');
+    assert(button('Page action').getBoundingClientRect().left === action.left && document.querySelector('.browser-rail__tip') === null,
+      'It floats over the page and moves nothing');
+    out(rail(), button('Page action'));
+    await until(() => document.querySelector('.browser-rail.is-peek') === null, 'Leaving it puts the column back');
+
+    button('Show names').click();
+    await until(() => document.querySelector('.browser-rail.is-peek') !== null, 'A click pops it out too');
+    button('Home').click();
+    await until(() => document.querySelector('.browser-rail.is-peek') === null && visits.join() === 'home', 'Picking a place goes there and puts the column back');
+    button('Show names').click();
+    await settle();
+    button('Home').focus();
+    button('Home').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await until(() => document.querySelector('.browser-rail.is-peek') === null && document.activeElement === button('Show names'), 'Escape puts it back');
   }
   finally { fixture.dispose(); }
 }
 
 export const run = () => runScenarios([
-  ['The window row keeps its buttons in one place in every column and list state, and never covers the page', windowRow],
+  ['The window row keeps its buttons in one place, and a page\'s own bar moves up beside them when the list is hidden', windowRow],
+  ['The column names an icon at once, and pops all its names out over the page from its foot', peekAndTips],
   ['A space folds to one line, keeps the page in front and remembers the fold', foldSpaces],
   ['Settings lists saved passwords, shows and copies them through main, deletes one and forgets a never-saved site', passwordsSettings],
   ['Settings makes Shifting the default browser, only in the installed app', defaultBrowser],

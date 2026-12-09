@@ -13,7 +13,7 @@
  */
 /* One 44px bar over both panes; each half draws its own part and they share the bottom rule. */
 .agt-screen-head.is-topbar,
-.tb-panel { height: 44px; min-height: 44px; box-sizing: border-box; border-bottom: 1px solid var(--border); }
+.tb-panel { height: 44px; min-height: 44px; box-sizing: border-box; border-bottom: var(--divider-width) solid var(--border); }
 .agt-screen-head.is-topbar { padding: 0 10px 0 8px; gap: 4px; }
 .agt-screen-head.is-topbar .agt-screen-head__title { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 6px; }
 
@@ -40,7 +40,7 @@ button.tb-title:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(i
 .tb-state { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 230px; height: 20px; align-items: center; gap: 4px; padding: 0 8px; border-radius: 9999px; font-size: 12px; line-height: 1; }
 .tb-state > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tb-state > i { flex: none; width: 6px; height: 6px; border-radius: 4px; background: currentColor; }
-.tb-state > svg { flex: none; width: 11px; height: 11px; stroke-width: 2.2; }
+.tb-state > svg { flex: none; width: 12px; height: 12px; }
 .tb-state.is-running { color: var(--info-text); background: var(--info-subtle); }
 .tb-state.is-approval, .tb-state.is-waiting { color: var(--warning-text); background: var(--warning-subtle); }
 .tb-state.is-idle { color: var(--success-text); background: var(--success-subtle); }
@@ -51,7 +51,7 @@ button.tb-title:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(i
 button.tb-split { cursor: pointer; }
 button.tb-split:hover { background: var(--accent); }
 .tb-split > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tb-split > svg { flex: none; width: 12px; height: 12px; stroke-width: 2; }
+.tb-split > svg { flex: none; width: 12px; height: 12px; }
 .tb-split.is-waiting { color: var(--warning-text); background: var(--warning-subtle); }
 /* Only the source's name can be long; it gives way before the other marks do. */
 .tb-split.is-from { flex: 0 1 auto; }
@@ -61,7 +61,7 @@ button.tb-split:hover { background: var(--accent); }
 .tb-panel { display: flex; flex: none; min-width: 0; align-items: center; gap: 4px; padding: 0 6px; }
 .tb-view { position: relative; display: inline-flex; flex: none; min-width: 34px; height: 34px; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border: 0; border-radius: var(--radius-md); background: none; color: var(--foreground); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
 /* Full-strength color and a 1.5px line at 18px, so the icons read dark and crisp rather than gray and hairline. */
-.tb-view > svg { width: 18px; height: 18px; stroke-width: 2; }
+.tb-view > svg { width: 16px; height: 16px; }
 .tb-view:hover:not([aria-disabled="true"]) { background: var(--fill); }
 .tb-view[aria-selected="true"] { background: var(--fill); }
 .tb-view[aria-disabled="true"] { opacity: 0.4; cursor: default; }
@@ -77,14 +77,14 @@ button.tb-split:hover { background: var(--accent); }
 .tb-extra.is-active { background: var(--fill); }
 .tb-extra.is-active > .tb-view { background: none; }
 .tb-extra__close { display: none; width: 20px; height: 20px; margin: 0 6px 0 -4px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }
-.tb-extra__close > svg { width: 14px; height: 14px; stroke-width: 2; }
+.tb-extra__close > svg { width: 14px; height: 14px; }
 .tb-extra.is-active > .tb-extra__close, .tb-extra:hover > .tb-extra__close, .tb-extra:focus-within > .tb-extra__close { display: grid; place-items: center; }
 .tb-extra__close:hover { color: var(--foreground); background: var(--fill); }
 
 /* Rows under the bar (the Changes toolbar), and the PR controls that ride in the bar itself. */
 .tb-subrow { display: flex; flex: none; height: 40px; min-width: 0; align-items: center; gap: 6px; padding: 0 6px 0 10px; box-sizing: border-box; border-bottom: 1px solid var(--border); font-size: 14px; }
 .tb-pr { display: inline-flex; flex: 0 1 auto; min-width: 0; height: 34px; align-items: center; gap: 6px; padding: 0 8px; color: var(--foreground); font-size: 14px; font-variant-numeric: tabular-nums; }
-.tb-pr > svg { flex: none; width: 18px; height: 18px; }
+.tb-pr > svg { flex: none; width: 16px; height: 16px; }
 .tb-pr.is-open > svg { color: var(--success-text); }
 .tb-pr.is-draft > svg { color: var(--draft); }
 .tb-pr.is-merged > svg { color: var(--merged-text); }
@@ -93,11 +93,11 @@ button.tb-split:hover { background: var(--accent); }
 .tb-pr.is-none > svg { color: var(--muted-foreground); }
 /* The Changes row grows to a second line in a narrow panel instead of pushing its controls off the edge. */
 .tb-subrow.pull-detail__changes-tools { position: relative; height: auto; min-height: 40px; flex-wrap: wrap; padding-block: 4px; }
-.tb-icon .sh-spinner svg { width: 18px; height: 18px; stroke-width: 2; }
+.tb-icon .sh-spinner svg { width: 16px; height: 16px; }
 /* The task half's Back, panel toggle, overview and zoom buttons match the panel half's. */
 .agt-screen-head.is-topbar .agt-headbtn { height: 34px; min-width: 34px; border-radius: var(--radius-md); }
 .agt-screen-head.is-topbar .agt-headbtn:not(:disabled) { color: var(--foreground); }
-.agt-screen-head.is-topbar .agt-headbtn > svg { width: 18px; height: 18px; stroke-width: 2; }
+.agt-screen-head.is-topbar .agt-headbtn > svg { width: 16px; height: 16px; }
 /* Renaming shares the row with the state chip instead of pushing it out of the bar. */
 .agt-screen-head.is-topbar .agt-title-edit { flex: 1 1 auto; width: auto; min-width: 80px; height: 28px; box-sizing: border-box; font-size: 14px; }
 
@@ -112,7 +112,7 @@ button.tb-split:hover { background: var(--accent); }
 .pull-detail__bar .tb-title-host ~ .tb-gap { flex: none; }
 .tb-title__suffix { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .tb-link { position: relative; display: inline-flex; flex: none; height: 34px; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--foreground); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
-.tb-link > svg { width: 18px; height: 18px; stroke-width: 2; }
+.tb-link > svg { width: 16px; height: 16px; }
 .tb-link:hover { background: var(--fill); }
 .tb-link:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent); }
 .tb-link > .tb-dot { top: 3px; right: 2px; }

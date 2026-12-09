@@ -150,17 +150,17 @@ export function RunningTaskList({ tasks, pinnedTaskIds: pinned = NO_PINS }: { ta
   const [expanded, setExpanded] = useState(true);
   const roots = taskTree(tasks).filter(node => !pinned.has(node.task.id));
   if (roots.length === 0) return null;
-  return <section className="app-sidebar__running" aria-label="Working tasks">
+  return <section className="app-sidebar__running" aria-label="Running tasks">
     <div className="task-section-head">
-      <button type="button" className="app-sidebar__pinned-heading" aria-label="Working tasks"
+      <button type="button" className="app-sidebar__pinned-heading" aria-label="Running tasks"
         aria-expanded={expanded} aria-controls="running-tasks" onClick={() => setExpanded(value => !value)}>
         <LoaderCircle size={14} aria-hidden="true" />
-        <span className="app-sidebar__label">Working</span>
+        <span className="app-sidebar__label">Running</span>
         {expanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
       </button>
       <WorkingMenu roots={roots} />
     </div>
-    {expanded && <nav id="running-tasks" className="app-sidebar__nav app-sidebar__running-list" aria-label="Working task navigation">
+    {expanded && <nav id="running-tasks" className="app-sidebar__nav app-sidebar__running-list" aria-label="Running task navigation">
       {roots.map(node => <TaskBranch key={node.task.id} node={node} depth={0} />)}
     </nav>}
   </section>;
@@ -355,9 +355,9 @@ function WorkingMenu({ roots }: { roots: TaskNode[] }) {
   const allFolded = branches.length > 0 && branches.every(id => foldedIds.has(id));
   const run = (action: () => void) => () => { setOpen(false); action(); };
   return <span className="task-row__menu-host task-section-head__menu">
-    <button type="button" className="task-row__menu" aria-haspopup="menu" aria-expanded={open} aria-label="More for Working" title="More"
+    <button type="button" className="task-row__menu" aria-haspopup="menu" aria-expanded={open} aria-label="More for Running" title="More"
       onClick={() => setOpen(value => !value)}><Ellipsis aria-hidden="true" /></button>
-    <div ref={menu} className="tb-menu task-row__popup" role="menu" aria-label="Working" popover="manual">
+    <div ref={menu} className="tb-menu task-row__popup" role="menu" aria-label="Running menu" popover="manual">
       <button type="button" role="menuitem" aria-disabled={finished.length === 0}
         onClick={finished.length === 0 ? undefined : run(() => { setError(null); archiveTasks(finished).catch((failure: unknown) => setError(errorMessage(failure))); })}>
         Archive finished ({finished.length})</button>

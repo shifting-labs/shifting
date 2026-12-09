@@ -1721,6 +1721,8 @@ export type AppPreferencesDto = {
   /** How long Auto-merge waits once a pull request can merge. */
   autoMergeDelayMinutes: number;
   theme: AppThemeDto;
+  /** Days work stays in the work list's Focus without being opened or heard from, 1 to 7. */
+  focusWindowDays: number;
 };
 
 /** A workspace folder no workspace in the current database owns. */
@@ -2387,6 +2389,8 @@ export type RecentDraftRequest = {
 /** New words for a comment, by how they say it. `LIKE_YOU` is as the user writes on that repository. */
 export type CommentWordChoice = { style: 'LIKE_YOU' | 'SHORTER' | 'CLEARER'; text: string };
 
+export type WindowState = { fullScreen: boolean; focused: boolean };
+
 export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge & ArtifactBridge & VoiceBridge & CompanionBridge & {
   readAppUpdate: () => Promise<import('./updates/contracts').AppUpdateState>;
   installAppUpdate: () => Promise<void>;
@@ -2746,6 +2750,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   inAppPopOut: (id: string) => Promise<void>;
 
   controlWindow: (action: 'close' | 'minimize' | 'zoom') => Promise<void>;
+  /** Full screen hides the drawn window buttons; a window in the background greys them, as macOS does. */
+  getWindowState: () => Promise<WindowState>;
+  onWindowState: (callback: (state: WindowState) => void) => () => void;
   getAppVersion: () => Promise<{ version: string }>;
   findInPage: (text: string, options: { forward: boolean; findNext: boolean }, tabId?: string) => Promise<void>;
   stopFindInPage: (tabId?: string) => Promise<void>;

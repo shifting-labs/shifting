@@ -47,7 +47,7 @@ function stubBridge(reads: string[]) {
     getAppVersion: async () => ({ version: '0.4.0' }),
     listWorkspaces: async () => WORKSPACES,
     getWorkspaceRelationships: async (): Promise<WorkspaceRelationshipsDto> => ({ links: [], related: [], line: [] }),
-    getAppPreferences: async () => ({ taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30 as const, autoMergeDelayMinutes: 60, theme: 'SYSTEM' }),
+    getAppPreferences: async () => ({ taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30 as const, autoMergeDelayMinutes: 60, focusWindowDays: 2, theme: 'SYSTEM' }),
     getGitHubAccount: async () => ({ configured: false }),
     getWorkspaceSettings: async (id: string): Promise<WorkspaceSettingsDto> => {
       reads.push(id);
@@ -74,8 +74,7 @@ function Harness({ exits }: { exits: () => void }) {
   const picked = (WORKSPACES.find(candidate => candidate.id === workspaceId) ?? WORKSPACES[0]) as WorkspaceDto;
   return (
     <>
-      <AppSidebar
-        onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}} pane={pane}
+      <AppSidebar onOpenRecent={() => {}} pane={pane}
         workspace={null}
         settings={{
           section: 'ws-repository',

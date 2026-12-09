@@ -32,7 +32,7 @@
   align-items: center;
   gap: 4px;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--divider-width) solid var(--border);
 }
 
 .pulls-tabs {
@@ -91,7 +91,7 @@
   align-items: center;
   gap: 4px;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--divider-width) solid var(--border);
 }
 
 /* Anchors the overflow menu, so no ancestor of the strip may clip. */
@@ -351,11 +351,11 @@
 
 .pull-detail__header {
   flex: 0 0 auto;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--divider-width) solid var(--border);
   background: var(--background);
   padding: 16px 20px 0;
 }
-.pull-detail__header--tabs { overflow: visible; border-bottom: 1px solid var(--border); padding: 8px 10px; }
+.pull-detail__header--tabs { overflow: visible; border-bottom: var(--divider-width) solid var(--border); padding: 8px 10px; }
 .pull-detail__toolbar { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 
 .pull-detail__header-actions { display: flex; flex: 0 0 auto; gap: 6px; }
@@ -523,7 +523,7 @@
 .pull-detail__tabs > button.is-active,
 .pull-detail__tabs .pull-detail__utility.is-active,
 .pull-changes__toolbar .pull-changes__files-toggle.is-active { background: var(--accent); color: var(--foreground); box-shadow: inset 0 0 0 1px var(--border); }
-.pull-detail__tabs svg { width: 17px; height: 17px; }
+.pull-detail__tabs svg { width: 16px; height: 16px; }
 /* One pill: the label and its × share the fill, so the buttons inside stay transparent. */
 .pull-detail__utility { display: inline-flex; align-items: center; border-radius: var(--radius-xl); }
 .pull-detail__utility:hover { background: var(--fill); }

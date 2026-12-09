@@ -105,31 +105,34 @@ class TestAppSettingsService
         assertThat(settings.taskRuntimeRetention()).isEqualTo(Duration.ofDays(7));
         assertThat(settings.recentRetentionDays()).isEqualTo(14);
 
-        settings.savePreferences(new AppPreferences(30, 21, AppTheme.LIGHT, 30, 120));
+        settings.savePreferences(new AppPreferences(30, 21, AppTheme.LIGHT, 30, 120, 5));
 
         assertThat(settings.taskRuntimeRetention()).isEqualTo(Duration.ofDays(30));
         assertThat(settings.recentRetentionDays()).isEqualTo(21);
+        assertThat(settings.preferences().focusWindowDays()).isEqualTo(5);
         assertThat(store.snapshot()).containsKey("app.preferences");
         assertThat(store.get("app.preferences").orElseThrow()).doesNotContain("refreshIntervalMinutes");
     }
 
     @Test
-    void oldPreferencesKeepTheirValuesAndDefaultToThirtyWarmPullRequestsAndAnHourBeforeMerging()
+    void oldPreferencesKeepTheirValuesAndDefaultToThirtyWarmPullRequestsAnHourBeforeMergingAndTwoFocusDays()
     {
         store.put("app.preferences", "{\"taskRetentionDays\":30,\"recentRetentionDays\":21,\"refreshIntervalMinutes\":15,\"theme\":\"LIGHT\"}");
-        assertThat(settings.preferences()).isEqualTo(new AppPreferences(30, 21, AppTheme.LIGHT, 30, 60));
+        assertThat(settings.preferences()).isEqualTo(new AppPreferences(30, 21, AppTheme.LIGHT, 30, 60, 2));
     }
 
     @Test
     void smallerWarmCountRoundTripsAndInvalidCountsAreRejected()
     {
-        AppPreferences fewer = new AppPreferences(7, 14, AppTheme.SYSTEM, 10, 0);
+        AppPreferences fewer = new AppPreferences(7, 14, AppTheme.SYSTEM, 10, 0, 2);
         settings.savePreferences(fewer);
         assertThat(settings.preferences()).isEqualTo(fewer);
-        assertThatThrownBy(() -> new AppPreferences(7, 14, AppTheme.SYSTEM, 11, 60))
+        assertThatThrownBy(() -> new AppPreferences(7, 14, AppTheme.SYSTEM, 11, 60, 2))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("prWarmCount");
-        assertThatThrownBy(() -> new AppPreferences(7, 14, AppTheme.SYSTEM, 10, 45))
+        assertThatThrownBy(() -> new AppPreferences(7, 14, AppTheme.SYSTEM, 10, 45, 2))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("autoMergeDelayMinutes");
+        assertThatThrownBy(() -> new AppPreferences(7, 14, AppTheme.SYSTEM, 10, 60, 8))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("focusWindowDays");
     }
 
     @Test

@@ -34,7 +34,8 @@ type Props = {
   /** Every page, for the address bar's suggestions. */
   tabs: InAppBrowserTab[];
   spaces: BrowserSpace[];
-  railExpanded: boolean;
+  /** The column of places is popped out over the page, so the live page gives way to its picture. */
+  railPeek: boolean;
   error: string | null;
   onError: (message: string | null) => void;
   onBack: () => void;
@@ -63,7 +64,7 @@ function coveredByModal(slot: HTMLElement | null): boolean {
     .some(dialog => !dialog.contains(slot) && !browser?.contains(dialog) && dialog.checkVisibility());
 }
 
-export default function InAppBrowser({ tab, tabs, spaces, railExpanded, error, onError, onBack, assistantOn, onStartTask }: Props) {
+export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onError, onBack, assistantOn, onStartTask }: Props) {
   // One space needs no mark; with more, the page's own sign-ins are worth knowing.
   const space = spaces.length > 1 ? spaces.find(other => other.id === tab.spaceId) : undefined;
   useFocusBreakSurface(JSON.stringify([tab.id, tab.url, tab.loading]));
@@ -138,7 +139,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railExpanded, error, o
     return () => window.removeEventListener('keydown', onKey);
   }, [toggleAsk]);
   useEffect(() => window.bridge.onInAppBrowserFill(id => { if (id === tabId) setFillOpen(true); }), [tabId]);
-  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
+  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || railPeek || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
   useEffect(() => {
     if (!covered) {
       setFrozen(null);
@@ -218,7 +219,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railExpanded, error, o
       // Detach the native surface; its live page belongs to the tab, not this component.
       void window.bridge.unmountInAppBrowser(tabId).catch(() => {});
     };
-  }, [tabId, pageError, railExpanded, displayMode, onError, isFrozen, takeover]);
+  }, [tabId, pageError, displayMode, onError, isFrozen, takeover]);
 
   return (
     <div className={`inapp-browser-overlay${zoomed ? ' is-zoomed' : ''}`}>
@@ -265,7 +266,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railExpanded, error, o
           onClick={() => run(window.bridge.pinInAppBrowserTab(tab.id, !tab.pinned))}
           title={tab.pinned ? 'Unpin this page so you can close it permanently' : 'Pin this page to the left bar and keep it after restarting'}
           aria-pressed={tab.pinned} aria-label={tab.pinned ? 'Unpin page' : 'Pin page'}>
-          <Pin size={15} />{tab.pinned ? 'Pinned' : 'Pin'}
+          <Pin size={16} />{tab.pinned ? 'Pinned' : 'Pin'}
         </button>
         <button type="button" className={`inapp-browser__ask${askOpen ? ' is-open' : ''}`} aria-label="Ask about this page" aria-pressed={askOpen}
           title="Ask about this page (⇧⌘A)" onClick={toggleAsk}><Sparkles size={14} aria-hidden="true" /><span>Ask</span></button>

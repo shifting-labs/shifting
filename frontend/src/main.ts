@@ -142,6 +142,7 @@ import type {
   SteerAgentTurnRequest,
   WatchRepositoryCommand,
   WatchRepositoryTopology,
+  WindowState,
 } from './types';
 import {
   backendBase,
@@ -578,6 +579,17 @@ async function createWindow(): Promise<void> {
     artifactView.releaseWindow();
     mainWindow = null;
   });
+  const sendWindowState = () => mainWindow?.webContents.send('window:state', windowState());
+  // The page draws the window buttons, but in full screen macOS brings its own down with the menu bar when the pointer reaches the top.
+  const fullScreen = (on: boolean) => () => {
+    if (process.platform === 'darwin') mainWindow?.setWindowButtonVisibility(on);
+    sendWindowState();
+  };
+  mainWindow.on('enter-full-screen', fullScreen(true));
+  mainWindow.on('leave-full-screen', fullScreen(false));
+  // The window's own focus, not the page's: typing in a web page beside the app keeps the window in front.
+  mainWindow.on('focus', sendWindowState);
+  mainWindow.on('blur', sendWindowState);
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     requestBrowser(url);
     return { action: 'deny' };
@@ -770,8 +782,13 @@ function prDiffUrl(pathname: string, repo: string, number: number, baseSha?: str
 }
 
 
+function windowState(): WindowState {
+  return { fullScreen: mainWindow?.isFullScreen() ?? false, focused: mainWindow?.isFocused() ?? false };
+}
+
 function registerIpc(): void {
   registerCompanionIpc(ipcMain, () => mainWindow, companion);
+  ipcMain.handle('window:state', () => windowState());
   ipcMain.handle('window:control', (_event, action: string) => {
     if (!mainWindow) return;
     if (action === 'close') mainWindow.close();

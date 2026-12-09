@@ -49,6 +49,7 @@ import ResourcesPage from './resources/ResourcesPage';
 import { useScreenTimeFocus } from './resources/useScreenTimeFocus';
 import RecentPalette, { scrollToWrittenText } from './recent/RecentPalette';
 import { recentItemTarget } from './recent/routes';
+import { noteOpened } from './recent/focus';
 import SettingsWindow from './settings/SettingsWindow';
 import {
   isWorkspaceSection,
@@ -58,7 +59,7 @@ import {
   settingsRoute,
   type SettingsSection,
 } from './settings/routes';
-import type { InAppBrowserState, PullRequestDto, RecentRowDto, RecentWordHitDto, SetupPreferencesDto, WorkspaceDto } from './types';
+import type { InAppBrowserState, PullRequestDto, RecentRowDto, RecentWordHitDto, SetupPreferencesDto, WindowState, WorkspaceDto } from './types';
 import { applyAttentionUpdate } from './attentionUpdates';
 import { AccountPullRequestScope, PullRequestWorkspaceProvider } from './pulls/PullRequestWorkspace';
 import WorkspaceIssuesScreen from './workspaces/WorkspaceIssuesScreen';
@@ -148,15 +149,15 @@ function AppContent() {
     try { return localStorage.getItem('shifting.work-list-hidden') === 'true'; }
     catch { return false; }
   });
+  const workListPane = useResizablePane(320, 200, 420);
+  // Settings shows its own nav whether or not the work list is hidden; hiding it there lasts until settings closes.
+  const [settingsNavHidden, setSettingsNavHidden] = useState(false);
   const toggleWorkList = useCallback(() => setWorkListHidden(value => {
     try { localStorage.setItem('shifting.work-list-hidden', String(!value)); } catch { /* preference is optional */ }
     return !value;
   }), []);
-  const workListPane = useResizablePane(320, 200, 420);
-  const [railExpanded, setRailExpanded] = useState(() => {
-    try { return localStorage.getItem('shifting.browser-rail-expanded') === 'true'; }
-    catch { return false; }
-  });
+  // The column of places never widens; its foot pops its names out over the page instead, until the pointer leaves.
+  const [railPeek, setRailPeek] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   // On Home the Assistant is a dock, closed until the user opens it, and remembered across launches.
   const [dockOpen, setDockOpenState] = useState(() => {
@@ -221,6 +222,7 @@ function AppContent() {
   const [pageComposerFocus, setPageComposerFocus] = useState(false);
   const workspaceRef = useRef(workspace);
   const [navigation, setNavigation] = useState({ canGoBack: false, canGoForward: false });
+  const [windowState, setWindowState] = useState<WindowState>({ fullScreen: false, focused: true });
 
   const updateWorkspace = useCallback((next: WorkspaceDto | null) => {
     workspaceRef.current = next;
@@ -302,9 +304,12 @@ function AppContent() {
     void window.bridge.getInAppBrowserState().then(next => {
       if (!receivedState) setBrowser(next);
     }).catch(cause => setBrowserError(cause instanceof Error ? cause.message : 'Unable to load web pages.'));
+    const stopWindowState = window.bridge.onWindowState(setWindowState);
+    void window.bridge.getWindowState().then(setWindowState);
     return () => {
       receivedState = true;
       stopBrowser();
+      stopWindowState();
     };
   }, []);
 
@@ -586,8 +591,16 @@ function AppContent() {
     else zoomReference(target);
     if (item.type === 'PULL_REQUEST') scrollToWrittenText(textId);
   };
-  const openRecentRow = (row: RecentRowDto) => { void openRecentItem(row, row.textId); };
-  const openRecentWordHit = (hit: RecentWordHitDto) => { void openRecentItem(hit, hit.id); };
+  // Whatever opens from ⌘K or a list goes to the top of the work list's Focus at once.
+  const openRecentRow = (row: RecentRowDto) => {
+    noteOpened(row);
+    void openRecentItem(row, row.textId);
+  };
+  const openRecentWordHit = (hit: RecentWordHitDto) => {
+    noteOpened({ id: hit.id, type: hit.type, itemKey: hit.itemKey, number: hit.number, title: hit.title ?? hit.sentence, repo: hit.repo, workspaceId: hit.workspaceId,
+      mine: true, touchedAt: new Date().toISOString(), reason: 'READ', reasonLabel: 'Opened', htmlUrl: hit.htmlUrl, subtitle: null, snippet: null, textId: hit.id, pullRequest: null });
+    void openRecentItem(hit, hit.id);
+  };
 
   // A bare `#/settings` reopens whichever page was last open.
   const settingsPage = page === 'settings' ? settingsSection ?? readLastSection() : null;
@@ -596,9 +609,20 @@ function AppContent() {
     ?? null;
 
   useEffect(() => {
-    if (settingsPage === null) return;
+    if (settingsPage === null) {
+      setSettingsNavHidden(false);
+      return;
+    }
     rememberSection(settingsPage);
   }, [settingsPage]);
+
+  // Settings takes the whole left side: its nav in place of the work list, and no column of places beside it.
+  const inSettings = settingsPage !== null;
+  const listHidden = inSettings ? settingsNavHidden : workListHidden;
+  const toggleList = useCallback(() => {
+    if (inSettings) setSettingsNavHidden(value => !value);
+    else toggleWorkList();
+  }, [inSettings, toggleWorkList]);
 
   const loadSettingsWorkspaces = useCallback(() => {
     void window.bridge.listWorkspaces().then(setSettingsWorkspaces).catch(() => {});
@@ -744,7 +768,7 @@ function AppContent() {
   useEffect(() => window.bridge.onAppNavigation?.(target => {
     if (status !== 'ready') return;
     if (target === 'work-list') {
-      toggleWorkList();
+      toggleList();
       return;
     }
     // Native accelerators bypass dialog handlers; reference layers allow navigation, but their form dialogs do not.
@@ -770,7 +794,7 @@ function AppContent() {
       navigateTo(settingsRoute('shortcuts'), 'push');
     }
     else navigatePage(target);
-  }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, status, taskSwitcher, toggleWorkList, workspace]);
+  }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, status, taskSwitcher, toggleList, workspace]);
 
   const inWorkspace = page === 'workspaces' && workspace !== null;
   const currentPlace: AppPage | null = browserOpen ? null : settingsPage !== null ? 'settings' : page === 'work' ? 'home' : page;
@@ -838,15 +862,11 @@ function AppContent() {
 
   return (
     <FocusBreakProvider>
-    <div className={`browser-workspace${browserOpen ? ' is-browsing' : ''}${workListHidden && !railExpanded ? ' is-banded' : ''}`} style={{
-      '--browser-rail-width': railExpanded ? '220px' : '52px',
-      '--work-list-width': workListHidden ? '0px' : `${workListPane.width}px`,
+    <div className={`browser-workspace${browserOpen ? ' is-browsing' : ''}${listHidden && !inSettings ? ' is-banded' : ''}${windowState.fullScreen ? ' is-full-screen' : ''}${windowState.focused ? '' : ' is-inactive'}`} style={{
+      '--browser-rail-width': inSettings ? '0px' : '40px',
+      '--work-list-width': listHidden ? '0px' : `${workListPane.width}px`,
     } as CSSProperties}>
-      <BrowserRail state={browser} expanded={railExpanded} error={browserError}
-        onToggle={() => setRailExpanded(value => {
-          try { localStorage.setItem('shifting.browser-rail-expanded', String(!value)); } catch { /* preference is optional */ }
-          return !value;
-        })}
+      {!inSettings && <BrowserRail state={browser} peek={railPeek} onPeek={setRailPeek} error={browserError}
         places={<RailPlaces current={currentPlace} onNavigate={openPlace} githubConnected={githubConnected} jiraConnected={jiraConnected}
           googleConnected={(googleStatus?.accounts.length ?? 0) > 0} />}
         tools={<RailTools current={currentPlace} onNavigate={openPlace} />}
@@ -855,13 +875,13 @@ function AppContent() {
         onClose={id => browserAction(window.bridge.closeInAppBrowserTab(id))}
         onRename={(id, name) => browserAction(window.bridge.renameInAppBrowserTab(id, name))}
         onMove={(id, before, pinned) => browserAction(window.bridge.moveInAppBrowserTab(id, before, pinned))}
-        onMute={(id, muted) => browserAction(window.bridge.muteInAppBrowserTab(id, muted))} />
+        onMute={(id, muted) => browserAction(window.bridge.muteInAppBrowserTab(id, muted))} />}
       <div className="app-surfaces">
     <LayerCovered.Provider value={browserOpen || assistantShown || layers.length > 0}>
     <div className="app-shell" inert={layers.length > 0}>
         {/* A web page sits beside the work list; a row picked there brings the app back first. */}
-        {!workListHidden && <div style={{ display: 'contents' }} onClickCapture={event => {
-          if (browserOpen && (event.target as Element).closest('.app-sidebar__item, .app-sidebar__find, .setw-menu-item')) backToApp();
+        {!listHidden && <div style={{ display: 'contents' }} onClickCapture={event => {
+          if (browserOpen && (event.target as Element).closest('.app-sidebar__item, .setw-menu-item')) backToApp();
         }}><AppSidebar
           pane={workListPane}
           settings={settingsPage === null ? undefined : {
@@ -873,10 +893,7 @@ function AppContent() {
             onExit: () => { window.location.hash = '#/home'; },
           }}
           workspace={inWorkspace ? workspace : null}
-          onNewTask={() => { if (browserOpen) backToApp(); openTaskComposer(inWorkspace ? workspace.id : null); }}
-          onSearch={() => setPaletteOpen(true)}
           onOpenRecent={row => { if (browserOpen) backToApp(); openRecentRow(row); }}
-          onAllRecent={() => openPlace('recent')}
         /></div>}
         <main className="app-content" inert={browserOpen}>
           {githubConnected && (page === 'home' || page === 'work') && (
@@ -1002,9 +1019,9 @@ function AppContent() {
         }}
         onNewTask={() => openTaskComposer(taskSwitcher.workspaceId)} onDismiss={() => setTaskSwitcher(null)} />}
       </div>
-      <WindowBar workListHidden={workListHidden} onToggleWorkList={toggleWorkList} canGoBack={navigation.canGoBack} canGoForward={navigation.canGoForward}
+      <WindowBar fullScreen={windowState.fullScreen} settings={inSettings} folded={inSettings ? settingsNavHidden : workListHidden} onToggleWorkList={toggleList} canGoBack={navigation.canGoBack} canGoForward={navigation.canGoForward}
         onBack={() => window.history.back()} onForward={() => window.history.forward()} />
-      {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} railExpanded={railExpanded}
+      {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} railPeek={railPeek && !inSettings}
         error={browserError} onError={setBrowserError} onBack={backToApp}
         assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)} />}
       <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} raised={onHome && dockRaised} beneath={onHome && layers.length > 0 && !dockRaised} chatEnabled={assistantAvailable} notices={notices}

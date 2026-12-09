@@ -35,8 +35,7 @@ const WORKSPACE = {
 
 function render(workspace: WorkspaceDto | null, { settings = false }: { settings?: boolean } = {}) {
   return renderToStaticMarkup(
-    <AppSidebar
-      onNewTask={vi.fn()} onSearch={vi.fn()} onOpenRecent={vi.fn()} onAllRecent={vi.fn()} pane={{ width: 320, resizing: false, startResize: () => {} }}
+    <AppSidebar onOpenRecent={vi.fn()} pane={{ width: 320, resizing: false, startResize: () => {} }}
       workspace={workspace}
       settings={settings ? {
         section: 'models',
@@ -87,14 +86,15 @@ describe('workspace bar', () => {
 });
 
 describe('places in the column', () => {
-  it('lists Home, Pull requests, Workspaces, Circles and Calendar in that order, with Resources and Settings below', () => {
-    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Pull requests', 'Workspaces', 'Circles', 'Calendar']);
-    expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Pull requests', 'Workspaces', 'Circles', 'Calendar']);
+  it('lists Home, Recent, Pull requests, Workspaces, Circles and Calendar in that order, with Resources and Settings below', () => {
+    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Recent', 'Pull requests', 'Workspaces', 'Circles', 'Calendar']);
+    expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Recent', 'Pull requests', 'Workspaces', 'Circles', 'Calendar']);
     expect(navLabels(column('home'), 'Tools')).toEqual(['Account usage', 'Resources', 'Settings']);
   });
 
   it('marks the place whose page shows, and none while a web page covers the app', () => {
     expect(column('teams')).toContain('aria-label="Circles" aria-current="page"');
+    expect(column('recent')).toContain('aria-label="Recent" aria-current="page"');
     expect(column('workspaces')).toContain('aria-label="Workspaces" aria-current="page"');
     expect(column('settings')).toContain('aria-label="Settings" aria-current="page"');
     expect(column(null)).not.toContain('aria-current="page"');
@@ -124,17 +124,20 @@ describe('app sidebar', () => {
   const workspace = render(WORKSPACE);
   const settings = render(null, { settings: true });
 
-  it('heads the work with New task and the search', () => {
-    expect(app).toContain('>Your work</span>');
-    expect(app).toContain('aria-label="New task"');
-    expect(app).toContain('>Search or jump to</span><kbd>⌘K</kbd>');
-    expect(workspace).not.toContain('>Your work</span>');
-    expect(settings).not.toContain('aria-label="New task"');
+  it('starts the work with its filter, with no icons, title or New task of its own', () => {
+    for (const markup of [app, workspace, settings]) {
+      expect(markup).not.toContain('Your work</span>');
+      expect(markup).not.toContain('aria-label="New task"');
+    }
+    expect(app).not.toContain('role="tablist"');
+    expect(app).not.toContain('aria-label="Search or jump to"');
+    expect(app).toContain('placeholder="Filter" aria-label="Filter your work"');
+    expect(settings).not.toContain('aria-label="Filter your work"');
   });
 
   it('hides itself in place of folding to icons, and comes back from the same button in the window row or ⌃⌘S', () => {
-    const bar = (hidden: boolean) => renderToStaticMarkup(
-      <WindowBar workListHidden={hidden} onToggleWorkList={vi.fn()} canGoBack={false} canGoForward onBack={vi.fn()} onForward={vi.fn()} />);
+    const bar = (hidden: boolean, fullScreen = false) => renderToStaticMarkup(
+      <WindowBar fullScreen={fullScreen} folded={hidden} onToggleWorkList={vi.fn()} canGoBack={false} canGoForward onBack={vi.fn()} onForward={vi.fn()} />);
     expect(bar(false)).toContain('aria-label="Hide your work" title="Hide your work (⌃⌘S)"');
     expect(bar(true)).toContain('aria-label="Show your work" title="Show your work (⌃⌘S)"');
     expect(bar(true)).not.toContain('work-toggle__dot');
@@ -142,6 +145,8 @@ describe('app sidebar', () => {
       expect(markup).toContain('aria-label="Window controls"');
       expect(markup).toContain('aria-label="Back" title="Back (⌘[)" disabled=""');
     }
+    expect(bar(true, true)).not.toContain('aria-label="Window controls"');
+    expect(bar(true, true)).toContain('aria-label="Show your work"');
     expect(app).not.toContain('aria-label="Window controls"');
     expect(app).not.toContain('Hide your work');
     expect(app).not.toContain('Collapse sidebar');

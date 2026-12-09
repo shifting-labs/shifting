@@ -232,7 +232,7 @@ class TestSettingsController
             throws Exception
     {
         when(settings.preferences()).thenReturn(AppPreferences.DEFAULT);
-        AppPreferences saved = new AppPreferences(30, 21, AppTheme.LIGHT, 30, 10);
+        AppPreferences saved = new AppPreferences(30, 21, AppTheme.LIGHT, 30, 10, 2);
         when(settings.savePreferences(saved)).thenReturn(saved);
         MockMvc mvc = mvc();
 
@@ -243,9 +243,10 @@ class TestSettingsController
                 .andExpect(jsonPath("$.refreshIntervalMinutes").doesNotExist())
                 .andExpect(jsonPath("$.theme").value("SYSTEM"))
                 .andExpect(jsonPath("$.prWarmCount").value(30))
-                .andExpect(jsonPath("$.autoMergeDelayMinutes").value(60));
+                .andExpect(jsonPath("$.autoMergeDelayMinutes").value(60))
+                .andExpect(jsonPath("$.focusWindowDays").value(2));
         mvc.perform(put("/api/settings/app").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"taskRetentionDays\":30,\"recentRetentionDays\":21,\"theme\":\"LIGHT\",\"prWarmCount\":30,\"autoMergeDelayMinutes\":10}"))
+                        .content("{\"taskRetentionDays\":30,\"recentRetentionDays\":21,\"theme\":\"LIGHT\",\"prWarmCount\":30,\"autoMergeDelayMinutes\":10,\"focusWindowDays\":2}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.taskRetentionDays").value(30))
                 .andExpect(jsonPath("$.theme").value("LIGHT"));
