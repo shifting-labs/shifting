@@ -666,3 +666,12 @@
   padding: 0 14px; }
 .assistant-card.is-sheet > .assistant-actions :is(.assistant-button:not(.is-primary, .is-boxed), .assistant-text-button):hover:not(:disabled),
 .upfront-pick.is-sheet > .upfront-pick__foot .upfront-button:not(.is-primary):hover:not(:disabled) { border-color: transparent; background: var(--accent); color: var(--foreground); }
+
+/* A Slack question an agent works on, out of the queue until it needs the user; a click brings its card back. */
+.upfront__handoff { display: inline-flex; min-width: 0; height: 28px; align-items: center; gap: 6px; padding: 0 8px; border: 0; border-radius: var(--radius-md);
+  background: transparent; color: var(--foreground); font: inherit; font-size: 12px; cursor: pointer; }
+.upfront__handoff:hover { background: var(--fill); }
+.upfront__handoff > .agt-spin { flex: none; color: var(--info-text); }
+.upfront__handoff > svg { flex: none; }
+.upfront__handoff-text { min-width: 0; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upfront__handoff + .upfront__position { padding-left: 8px; border-left: 1px solid var(--border); }

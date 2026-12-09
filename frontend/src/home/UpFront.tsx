@@ -16,8 +16,8 @@ import Avatar from '../Avatar';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlarmClock, ArrowUpRight, AtSign, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, CircleDot, CircleMinus, CircleX, Clock, Ellipsis, Eye,
-  EyeOff, FileDiff, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Hourglass, Info, Link, MessageSquareReply, MessagesSquare, RefreshCw, Scale, Send, Sparkles, SquareKanban, Sun, Undo2, Wrench,
+  AlarmClock, ArrowUpRight, AtSign, Bell, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, CircleDot, CircleMinus, CircleX, Clock, Ellipsis, Eye,
+  EyeOff, FileDiff, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Hourglass, Info, Link, LoaderCircle, MessageSquareReply, MessagesSquare, RefreshCw, Scale, Send, Sparkles, SquareKanban, Sun, Undo2, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
@@ -63,6 +63,7 @@ import { PullFolds } from './PullFolds';
 import { ItemKey, ItemLine, ItemState } from './ItemKey';
 import { dayText, pickKey, waitedText } from './today';
 import { SlackDecideCard, slackKind, slackVerdict } from './SlackDecideCard';
+import { handoffBack, handoffChip, handoffLive } from './SlackHandoffTalk';
 import { useSlackCards } from './useSlackCards';
 import { openTarget, pullTask, usePickStep, workState } from './TodayList';
 import { ChoiceMenu } from './AttentionList';
@@ -133,8 +134,11 @@ export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], workin
     .filter(({ key, entry }) => key === asking
       || !spoken.has(`${entry.item.target.repo ?? ''}#${entry.item.target.number ?? ''}`.toLowerCase()) && !working(entry.item.target));
   const open = (group: AgendaCard['group']) => items.filter(card => !card.fyi && card.group === group).sort((left, right) => left.at - right.at);
-  const people: (AgendaCard | SlackQueueCard)[] = [...open('people'), ...slack.map(card => ({ key: card.key, at: slackSince(card), slack: card }))];
-  return [...people.sort((left, right) => left.at - right.at), ...agents.filter(card => !isFyi(card)), ...open('work'), ...agents.filter(isFyi),
+  // A hand-off that needs the user, answered or could not start brings its card back to the front.
+  const back: SlackQueueCard[] = slack.filter(card => handoffBack(card.handoff)).map(card => ({ key: card.key, at: slackSince(card), slack: card }));
+  const people: (AgendaCard | SlackQueueCard)[] = [...open('people'),
+    ...slack.filter(card => !handoffBack(card.handoff)).map(card => ({ key: card.key, at: slackSince(card), slack: card }))];
+  return [...back, ...people.sort((left, right) => left.at - right.at), ...agents.filter(card => !isFyi(card)), ...open('work'), ...agents.filter(isFyi),
     ...items.filter(card => card.fyi)];
 }
 
@@ -417,14 +421,20 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     .toSorted((left, right) => (left.item.at === null ? Infinity : Date.parse(left.item.at)) - (right.item.at === null ? Infinity : Date.parse(right.item.at)));
   const heldNotices = new Set(today.agenda?.heldNotices);
   // Build the queue before hiding held notices, so an agenda card for the same PR does not take the notice's place.
+  // The card on screen, kept first while Decide shows.
+  const onScreenKey = useRef<string | null>(null);
+  // A Slack card whose question an agent works on leaves Decide once the user moves on; its chip in the bar brings it back.
+  const [openedHandoff, setOpenedHandoff] = useState<string | null>(null);
+  const handedOff = slackCards.filter(card => handoffLive(card.handoff));
   const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined, engaged, slackCards)
-    .filter(card => !ran(card.key) && heldOf(card.key) === null && (isAgendaCard(card) || !heldNotices.has(card.key)));
+    .filter(card => !ran(card.key) && heldOf(card.key) === null && (isAgendaCard(card) || !heldNotices.has(card.key)))
+    .filter(card => !isSlackCard(card) || !handoffLive(card.slack.handoff) || card.key === onScreenKey.current || card.key === openedHandoff);
   const count = natural.filter(card => !isFyi(card)).length;
   const fyi = natural.filter(isFyi).length;
   const tab = shownTab(state, count);
   // The card on screen stays first while Decide shows; whatever arrives queues behind it. An alert's card takes its place once it is in
   // the queue, and is let go once shown or once the reads say it waits no more.
-  const onScreen = useRef<string | null>(null);
+  const onScreen = onScreenKey;
   // Next steps past the card on screen: it waits behind the others until they have had their turn.
   const [passed, setPassed] = useState<readonly string[]>([]);
   const ordered = steppedQueue(natural, passed);
@@ -439,6 +449,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     // Past the last card the queue's own first card leads again.
     onScreen.current = next.length === 0 ? natural[0]?.key ?? null : second.key;
     setPassed(next);
+    setOpenedHandoff(null);
     leaveAsk();
   };
   const stepBack = () => {
@@ -446,7 +457,14 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     if (back === null) return;
     onScreen.current = back.head;
     setPassed(back.passed);
+    setOpenedHandoff(null);
     leaveAsk();
+  };
+  const openHandoff = (key: string) => {
+    setOpenedHandoff(key);
+    onScreen.current = key;
+    setPassed([]);
+    pick('decide');
   };
   // Where the card on screen stands among the decisions; an FYI card says how many are left to read instead.
   const before = ordered === natural ? 0 : passed.filter(key => natural.some(card => card.key === key && !isFyi(card))).length;
@@ -609,6 +627,16 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
         ))}
       </div>
       <span className="upfront__spacer" />
+      {!chatting && handedOff.length > 0 && (() => {
+        const [first] = handedOff;
+        const words = handedOff.length === 1 && first.handoff !== null ? handoffChip(first.handoff, now) : `${handedOff.length} running`;
+        const tip = handedOff.map(card => card.handoff === null ? '' : `${card.handoff.title}: ${handoffChip(card.handoff, now)}`).join('\n');
+        return (
+          <button type="button" className="upfront__handoff" title={`${tip}\nOpens its Slack card`} onClick={() => openHandoff(first.key)}>
+            <LoaderCircle size={14} className="agt-spin" aria-hidden="true" /><Bot size={14} aria-hidden="true" /><span className="upfront__handoff-text">{words}</span>
+          </button>
+        );
+      })()}
       {noted !== undefined && (
         <span className="upfront__note" role="status">
           {noted.phase === 'held' && <HoldRing left={undoSeconds(noted, now)} />}

@@ -18,8 +18,9 @@ import { Choices, HoldStatus } from '../assistant/Cards';
 import type { WaitingCard } from '../assistant/model';
 import type { AppNotice } from '../notices/contracts';
 import { CommitsAndChecks, Delivered, MergeFacts, MoveUp, waitLeft } from './HomeCard';
+import { handoffChip } from './SlackHandoffTalk';
 import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, type Held } from './hold';
-import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, SlackCardDto, WaitingDto } from '../types';
+import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, SlackCardDto, SlackHandoffDto, WaitingDto } from '../types';
 import { finishedHistory, minutesText } from '../assistant/AssistantRows';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
@@ -101,6 +102,19 @@ describe('The whole queue', () => {
       [slack('slack:C0REL:2', '2026-11-24T10:00:00Z'), slack('slack:C0REL:1', '2026-11-24T08:00:00Z')]);
     expect(keys(queue)).toEqual(['slack:C0REL:1', 'wait:pr:owner/repo#34', 'slack:C0REL:2', 'question', 'wait:pr:owner/repo#12']);
     expect(queue.filter(card => !isFyi(card)).length).toBe(5);
+  });
+
+  it('brings a Slack card back to the front once its hand-off needs the user or answered', () => {
+    const slack = (key: string, status: SlackHandoffDto['status'] | null): SlackCardDto => ({ key, channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100',
+      kind: 'MENTION', group: null, posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: 'can you check?',
+        permalink: 'https://example.slack.com/p', sentAt: '2026-11-24T08:00:00Z' }],
+      handoff: status === null ? null : { taskId: 't1', workspaceId: 'ws1', title: 'Hive 403 setting', agent: 'Claude Code', turnId: null, model: null, repository: 'acme/engine',
+        branch: null, status, steps: [{ text: 'Reproduce it — fails', state: 'COMPLETED' }, { text: 'Time it', state: 'IN_PROGRESS' }], approvalId: null, answer: null,
+        reason: null, questions: ['Is it a bug?'], plan: 'Reproduce it', letThemKnow: null, at: '2026-11-24T09:00:00Z', endedAt: null } });
+    const queue = upFrontQueue([decision('question', 2)], [], () => false, null, [slack('slack:C0REL:1', null), slack('slack:C0REL:2', 'ANSWERED')]);
+    expect(keys(queue)).toEqual(['slack:C0REL:2', 'slack:C0REL:1', 'question']);
+    const running = slack('slack:C0REL:3', 'RUNNING').handoff;
+    expect(running === null ? '' : handoffChip(running, Date.parse('2026-11-24T09:06:00Z'))).toBe('Hive 403 setting · 1 of 2 · 6m');
   });
 
   it('leaves out an item an agent\'s card speaks for, or one an agent works on', () => {

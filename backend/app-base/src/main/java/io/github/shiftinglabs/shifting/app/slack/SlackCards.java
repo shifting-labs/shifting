@@ -43,7 +43,7 @@ import static java.util.stream.Collectors.groupingBy;
 /**
  * Home's Slack cards: one per thread, or per DM conversation, that has messages for the user since their own last word there. A card
  * leaves when the user replies, from Shifting or in Slack, while it is snoozed, and after Done until a newer message comes. A card handed
- * to an agent stays through the user's replies, which may only tell the sender someone is on it.
+ * to an agent stays through the user's replies until the agent's turn ends, since those may only tell the sender someone is on it.
  */
 @Service
 public class SlackCards
@@ -110,17 +110,11 @@ public class SlackCards
                 .filter(card -> Optional.ofNullable(acknowledged.get(card.card().key().toLowerCase(Locale.ROOT)))
                         .map(mark -> seenAfter(card.newest(), mark)).orElse(true))
                 .sorted(Comparator.comparing((Open card) -> card.card().posts().getFirst().sentAt()))
-                .map(open -> Optional.ofNullable(handedOff.get(open.card().key())).flatMap(handoffs::view).map(open::handedOff).orElse(open.card()))
+                .map(Open::card)
                 .collect(toImmutableList());
     }
 
-    private record Open(Card card, Instant newest)
-    {
-        Card handedOff(SlackHandoffView handoff)
-        {
-            return new Card(card.key(), card.channelId(), card.channelName(), card.threadTs(), card.kind(), card.group(), card.posts(), Optional.of(handoff));
-        }
-    }
+    private record Open(Card card, Instant newest) {}
 
     /** A thread, or, in a DM conversation, everything outside a thread, which the user's own messages there answer too. */
     private static String conversation(SlackMessage message, Set<String> dms)
@@ -128,14 +122,19 @@ public class SlackCards
         return message.channelId() + ":" + (dms.contains(message.channelId()) && message.threadTs().isEmpty() ? "" : message.threadRoot());
     }
 
-    private static Optional<Open> card(List<SlackMessage> conversation, Map<String, SlackHandoff> handedOff)
+    private Optional<Open> card(List<SlackMessage> conversation, Map<String, SlackHandoff> handedOff)
     {
         List<SlackMessage> sorted = conversation.stream().sorted(Comparator.comparing(message -> new BigDecimal(message.ts()))).collect(toImmutableList());
         Optional<SlackHandoff> handoff = sorted.stream().map(message -> handedOff.get(key(message))).filter(Objects::nonNull).findFirst();
+        Optional<SlackHandoffView> view = handoff.flatMap(handoffs::view);
+        // While the agent works, the user's words in the thread leave the card; once its turn ended, a reply answers the card as any reply does.
+        Optional<Instant> working = handoff.map(SlackHandoff::at);
+        Optional<Instant> ended = view.flatMap(SlackHandoffView::endedAt);
         int lastOwn = -1;
         for (int index = 0; index < sorted.size(); index++) {
             SlackMessage message = sorted.get(index);
-            if (message.kind() == SlackMessage.Kind.OWN && handoff.map(handed -> sentAt(message.ts()).isBefore(handed.at())).orElse(true)) {
+            Instant sent = sentAt(message.ts());
+            if (message.kind() == SlackMessage.Kind.OWN && (working.isEmpty() || sent.isBefore(working.orElseThrow()) || ended.filter(sent::isAfter).isPresent())) {
                 lastOwn = index;
             }
         }
@@ -152,7 +151,8 @@ public class SlackCards
                 .map(message -> new Post(message.ts(), message.authorId(), message.authorName(), message.text(), message.permalink(), sentAt(message.ts())))
                 .collect(toImmutableList());
         Instant newest = open.stream().map(SlackMessage::firstSeen).max(Comparator.naturalOrder()).orElseThrow();
-        return Optional.of(new Open(new Card(key, first.channelId(), first.channelName(), threadTs, strongest.kind(), strongest.group(), posts, Optional.empty()), newest));
+        return Optional.of(new Open(new Card(key, first.channelId(), first.channelName(), threadTs, strongest.kind(), strongest.group(), posts,
+                view.filter(_ -> handoff.orElseThrow().card().equals(key))), newest));
     }
 
     /** The key of the card a message would head. */

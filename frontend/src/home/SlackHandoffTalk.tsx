@@ -43,6 +43,16 @@ export function stepParts(text: string): { step: string; result: string | null }
 /** Whether the task is still working on the question, so the card has no place in Decide until it needs the user. */
 export const handoffLive = (handoff: SlackHandoffDto | null): boolean => handoff?.status === 'STARTING' || handoff?.status === 'RUNNING';
 
+/** Whether the task needs the user, answered or could not start, which brings its card back to the front of Decide. */
+export const handoffBack = (handoff: SlackHandoffDto | null): boolean => handoff?.status === 'NEEDS_YOU' || handoff?.status === 'ANSWERED' || handoff?.status === 'FAILED';
+
+/** The Decide bar's words for a working hand-off: its task, how far it is, and for how long. */
+export function handoffChip(handoff: SlackHandoffDto, now: number): string {
+  const done = handoff.steps.filter(step => step.state === 'COMPLETED').length;
+  return [handoff.title, handoff.steps.length === 0 ? null : `${done} of ${handoff.steps.length}`, relativeTime(handoff.at, { suffix: false, now })]
+    .filter(Boolean).join(' · ');
+}
+
 /** The fold's one line: who has the question now, and how far it is. */
 export function handoffLine(handoff: SlackHandoffDto | null, handingOff: boolean, now: number): { icon: LucideIcon; tone: string; spin: boolean; text: string } {
   if (handingOff || handoff === null) return { icon: LoaderCircle, tone: 'is-ai', spin: true, text: 'Assistant, handing off · now' };
