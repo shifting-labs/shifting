@@ -2304,26 +2304,34 @@ class TestPullRequestService
     }
 
     @Test
-    void workspaceRechecksOnlyTheViewersUnchangedCardsOnATimer()
+    void scansLeaveTimerRechecksToTheInboxTick()
     {
-        WorkspaceHostingRead route = workspaceRoute();
         AtomicReference<Instant> now = new AtomicReference<>(REVIEWED_AT);
         service = serviceAt(now);
-        PullRequest mine = storedPullRequest(pullRequestNumber(7));
-        PullRequest others = storedPullRequest(pullRequestNumber(8).withOrigin(PullRequest.Origin.OTHER));
-        when(requests.refreshPage(eq(route.session()), eq(1L), anyBoolean(), eq(1), eq(100)))
-                .thenReturn(new PullRequestListPage(ImmutableList.of(pullRequestNumber(8), pullRequestNumber(7)), false));
-        when(store.findByHostingRepository(1, 7)).thenReturn(Optional.of(mine));
-        when(store.findByHostingRepository(1, 8)).thenReturn(Optional.of(others));
+        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100))).thenAnswer(invocation -> {
+            String query = invocation.getArgument(1);
+            if (query.equals("is:pr is:open author:@me")) {
+                return new PullRequestHistoryPage(ImmutableList.of(pullRequestNumber(7)), false);
+            }
+            return new PullRequestHistoryPage(query.contains("involves:") ? ImmutableList.of(pullRequestNumber(8)) : ImmutableList.of(), false);
+        });
         when(summaries.fetchSummaries(eq("pat"), anyList(), eq("me"))).thenAnswer(invocation -> invocation.<List<PullRequestRef>>getArgument(1).stream()
                 .map(ref -> summary(pullRequestNumber(ref.number()), PullRequestDetail.CiStatus.PASSING, "v1")).toList());
+        when(store.findAttentionCandidates()).thenAnswer(ignored -> ImmutableList.copyOf(hostedRows.values()));
+        PullRequestRef mine = PullRequestRef.of("owner", "repo", 7);
+        PullRequestRef others = PullRequestRef.of("owner", "repo", 8);
 
-        service.syncWorkspace("workspace");
+        service.discoverAccountPullRequests();
         now.set(REVIEWED_AT.plus(Duration.ofMinutes(11)));
-        service.syncWorkspace("workspace");
+        service.discoverAccountPullRequests();
 
-        verify(summaries).fetchSummaries("pat", ImmutableList.of(PullRequestRef.of("owner", "repo", 8), PullRequestRef.of("owner", "repo", 7)), "me");
-        verify(summaries).fetchSummaries("pat", ImmutableList.of(PullRequestRef.of("owner", "repo", 7)), "me");
+        verify(summaries).fetchSummaries("pat", ImmutableList.of(mine, others), "me");
+        verifyNoMoreInteractions(summaries);
+
+        // The inbox tick rereads the viewer's unchanged card on its timer; someone else's waits for activity.
+        service.syncAttentionSummaries();
+
+        verify(summaries).fetchSummaries("pat", ImmutableList.of(mine), "me");
         verifyNoMoreInteractions(summaries);
     }
 

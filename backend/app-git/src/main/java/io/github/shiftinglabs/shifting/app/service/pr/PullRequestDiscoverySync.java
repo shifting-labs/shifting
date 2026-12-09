@@ -459,15 +459,19 @@ final class PullRequestDiscoverySync
         return !settled(row) && (row.origin() != OTHER || row.monitoredAt() != null || row.ciStatus() == PullRequestDetail.CiStatus.PENDING);
     }
 
+    /**
+     * A scan reads only the cards it finds new or changed. The inbox tick rereads cards on their timer, so a scan never sweeps up
+     * the timed cards that tick has not reached yet: that sweep was most of a scan's time.
+     */
     private void enrichCards(HostingReadSession session, String login, List<PullRequestRef> candidates)
     {
         int size = discovery(session).summaryBatchSize();
-        List<PullRequestRef> refs = dueSummaries(session, candidates);
+        List<PullRequestRef> refs = dueSummaries(session, candidates, false);
         for (int offset = 0; offset < refs.size(); offset += size) {
             Duration ran;
             summaryLock.lock();
             try {
-                List<PullRequestRef> batch = dueSummaries(session, refs.subList(offset, Math.min(offset + size, refs.size())));
+                List<PullRequestRef> batch = dueSummaries(session, refs.subList(offset, Math.min(offset + size, refs.size())), false);
                 ran = enrichCardBatch(session, login, batch);
             }
             finally {
@@ -489,7 +493,7 @@ final class PullRequestDiscoverySync
         }
         Duration ran = Duration.ZERO;
         try {
-            List<PullRequestRef> due = dueSummaries(session, candidates);
+            List<PullRequestRef> due = dueSummaries(session, candidates, true);
             if (due.isEmpty()) {
                 return;
             }
@@ -548,7 +552,7 @@ final class PullRequestDiscoverySync
         return batch.build();
     }
 
-    private List<PullRequestRef> dueSummaries(HostingReadSession session, List<PullRequestRef> candidates)
+    private List<PullRequestRef> dueSummaries(HostingReadSession session, List<PullRequestRef> candidates, boolean timers)
     {
         String pat = session.access().token();
         Map<PullRequestRef, SummaryStamp> stamps = stamps(session);
@@ -569,7 +573,7 @@ final class PullRequestDiscoverySync
             // A notification's time trails the activity it reports, so the provider's timeline can stay behind that marker for good;
             // a summary read a while after the notification already holds the activity.
             boolean behind = source.isAfter(stamp.sourceAt()) && stamp.checkedAt().isBefore(source.plus(NOTIFICATION_SETTLE));
-            return behind || (timed(cached) && !now.isBefore(stamp.checkedAt().plus(interval)));
+            return behind || timers && timed(cached) && !now.isBefore(stamp.checkedAt().plus(interval));
         }).collect(toImmutableList());
     }
 
