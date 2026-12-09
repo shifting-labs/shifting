@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspacePaths;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
@@ -28,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 import static io.github.shiftinglabs.shifting.app.resources.ProcessRoot.Role.AGENT;
 import static io.github.shiftinglabs.shifting.app.resources.ProcessRoot.Role.EDITOR;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.condition.OS.MAC;
 
 final class TestResourceProcessService
 {
@@ -68,7 +70,9 @@ final class TestResourceProcessService
                 .containsExactly(new ProcessRoot(11, REVIEWER.toString(), AGENT));
     }
 
+    // The readers call macOS libproc, which other systems lack; there they find nothing.
     @Test
+    @EnabledOnOs(MAC)
     void readsAnotherProcessWorkingDirectory(@TempDir Path temporary)
             throws Exception
     {
@@ -83,7 +87,9 @@ final class TestResourceProcessService
         assertThat(WorkingDirectories.of(Long.MAX_VALUE)).isEmpty();
     }
 
+    // The readers call macOS libproc, which other systems lack; there they find nothing.
     @Test
+    @EnabledOnOs(MAC)
     void readsMemoryFootprintsOfThisUsersProcesses()
             throws Exception
     {
