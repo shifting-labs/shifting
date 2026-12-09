@@ -164,6 +164,12 @@ back into the same page. A command's output is left out, text that looks like a 
 masked, and the home folder in paths shows as `~`. The guide in `GUIDE` is the one the paper's appendix gives word for
 word: change both together, and never once labeling has begun.
 
+Text written in Markdown shows formatted, as GitHub shows it, and Mermaid diagrams are drawn as the app draws them:
+the page carries the app's own copies of mermaid and of the marked and DOMPurify it comes with, read from
+`frontend/node_modules` (run `npm install` there first, or name another folder with `--modules`), so it still works
+offline, at 4 to 5 MB. Only safe HTML is kept: links do not open, the address shows on hover, and no image or other
+outside content loads.
+
 `agreement` gives, over the items both labelers answered, kappa on "now" and on all three answers, and positive and
 negative agreement. Below a kappa of 0.6 on "now", the two discuss the question and label a fresh practice round.
 
