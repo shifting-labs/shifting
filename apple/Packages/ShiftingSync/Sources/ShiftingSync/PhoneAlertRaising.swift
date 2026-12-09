@@ -25,20 +25,22 @@ public extension PhoneAlerts {
     /// One per event, so raising it again only updates its record, which the subscription does not announce.
     public let id: String
     public let kind: Kind
-    /// Approval, Question, Delivered or Stopped.
+    /// Approval, Question, Delivered, Stopped or Reminder.
     public let label: String
     public let expiresAt: Int64
   }
 
-  /// Pending decisions every time, since an existing record is not announced again; results and stops only when they are new
-  /// since `previous`. Without a previous snapshot nothing but decisions alerts, so a restart never repeats old news.
+  /// Pending decisions and ringing reminders every time, since an existing record is not announced again; results and stops only
+  /// when they are new since `previous`. Without a previous snapshot only decisions and reminders alert, so a restart never repeats
+  /// old news.
   static func alerts(in projection: SnapshotProjection, previous: SnapshotProjection?, now: Int64) -> [Alert] {
+    let day: Int64 = 86_400_000
     var alerts: [Alert] = projection.attention.compactMap { item in
       guard item.kind == .decision, item.status == .pending, let deadline = item.deadline, deadline > now else { return nil }
       return Alert(id: item.id, kind: .decision, label: item.ask == .question ? "Question" : "Approval", expiresAt: deadline)
     }
+    alerts += projection.reminders.map { Alert(id: $0.alertID, kind: .reminder, label: "Reminder", expiresAt: now + day) }
     guard let previous else { return alerts }
-    let day: Int64 = 86_400_000
     let results = Set(previous.attention.filter { $0.kind == .result }.map(\.id))
     alerts += projection.attention.filter { $0.kind == .result && !results.contains($0.id) }
       .map { Alert(id: "result-\($0.id)", kind: .result, label: "Delivered", expiresAt: now + day) }

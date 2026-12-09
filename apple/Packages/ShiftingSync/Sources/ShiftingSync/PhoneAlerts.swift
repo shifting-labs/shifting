@@ -25,7 +25,7 @@ public extension PhoneAlerts {
   // Kept from when only decisions alerted, so saving the subscription replaces the earlier one on a phone that has it.
   internal static let subscriptionID = "io.github.shifting-labs.shifting.iphone.decision-alerts.v1"
   internal static let enabledKey = "phoneAlerts.enabledKinds"
-  static let defaultKinds: Set<Kind> = [.decision, .result]
+  static let defaultKinds: Set<Kind> = [.decision, .result, .reminder]
 
   /// The lock-screen text: the Mac and the kind, never the question or the task.
   static func title(macName: String, label: String) -> String {
@@ -109,7 +109,8 @@ public extension PhoneAlerts {
   ///   plus a minute for the trip and the two clocks;
   /// - a result once its own Mac's status lists it cleared from Home, there or on a phone;
   /// - a stop once its own Mac's status lists that task started again;
-  /// - a result or a stop once it was shown a day ago.
+  /// - a reminder once its own Mac's status, published a minute or more after it rang, no longer lists it: done or snoozed;
+  /// - a result, a stop or a reminder once it was shown a day ago.
   /// Missing from a status proves nothing, since a status can be old or cut short, so only this phone's clock times an alert out.
   static func handled(_ shown: [Shown], statuses: [MacSnapshot], now: Int64) -> [String] {
     let settled = Set(statuses.flatMap { status in
@@ -122,10 +123,17 @@ public extension PhoneAlerts {
     })
     let started = Dictionary(statuses.flatMap { status in status.snapshot.tasks.map { ("\(status.macID)/\($0.id.lowercased())", $0.startedAt) } },
                              uniquingKeysWith: max)
+    // A status the phone holds may come from before the reminder rang; only one published well after says it stopped.
+    let ringing = Set(statuses.flatMap { status in status.snapshot.reminders.map { "\(status.macID)/\($0.alertID)" } })
+    let lookedAt = Dictionary(statuses.map { ($0.macID, $0.publishedAt) }, uniquingKeysWith: max)
     let day: Int64 = 86_400_000
     return shown.filter { alert in
       let id = alert.alertID.lowercased()
       let age = now - alert.shownAt
+      if id.hasPrefix("reminder-") {
+        guard let rang = Int64(id[id.index(after: id.lastIndex(of: "-") ?? id.startIndex)...]) else { return age > day }
+        return age > day || lookedAt[alert.macID].map { $0 >= rang + 60000 } == true && !ringing.contains("\(alert.macID)/\(id)")
+      }
       if id.hasPrefix("stopped-") {
         // Named for the task and its run's start, so a later start is a new run.
         let run = id.dropFirst("stopped-".count)

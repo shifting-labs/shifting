@@ -46,6 +46,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       actions.append(UNNotificationAction(identifier: AlertContent.answerAction, title: option.label, options: [.authenticationRequired],
                                           icon: UNNotificationActionIcon(systemImageName: "lock")))
     }
+    if let secondary = content?.secondary {
+      actions.append(UNNotificationAction(identifier: AlertContent.secondaryAction, title: secondary.label, options: [.authenticationRequired],
+                                          icon: UNNotificationActionIcon(systemImageName: "lock")))
+    }
     actions.append(UNNotificationAction(identifier: AlertContent.openAction, title: String(localized: "Open in Shifting"), options: [.foreground],
                                         icon: UNNotificationActionIcon(systemImageName: "arrow.up.right")))
     extensionContext?.notificationActions = actions

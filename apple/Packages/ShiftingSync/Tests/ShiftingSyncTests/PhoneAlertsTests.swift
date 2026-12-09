@@ -53,6 +53,41 @@ private func run(_ status: SnapshotProjection.Task.Status, startedAt: Int64 = no
   #expect(alerts.first?.expiresAt == waiting.deadline && alerts.allSatisfy { $0.kind == .decision })
 }
 
+@Test func aRingingReminderAlertsInItsOwnWordsWithDoneAndSnooze() throws {
+  let id = UUID().uuidString
+  let reminder = try SnapshotProjection.Reminder(id: id, title: "Post standup notes", at: now + 600_000, ringsAt: now - 1000)
+  let projection = try SnapshotProjection(tasks: [], truncated: false, reminders: [reminder])
+  let alerts = PhoneAlerts.alerts(in: projection, previous: nil, now: now)
+  #expect(alerts.map(\.id) == ["reminder-\(id.lowercased())-\(now - 1000)"] && alerts.map(\.kind) == [.reminder] && alerts.map(\.label) == ["Reminder"])
+  let content = try #require(AlertContent.make(alertID: alerts[0].id, snapshot: projection, now: now))
+  #expect(content.verdict == "Post standup notes" && content.option?.id == "done" && content.secondary?.id == "snooze"
+    && content.card == "reminder:\(id.lowercased()):\(now + 600_000)")
+  // Snoozed, it rings again under a new id; the old one has no content left.
+  #expect(AlertContent.make(alertID: "reminder-\(id.lowercased())-\(now - 9000)", snapshot: projection, now: now) == nil)
+  #expect(throws: PairingError.self) { try SnapshotProjection.Reminder(id: "r1", title: "Post standup notes", at: now, ringsAt: now) }
+  #expect(throws: PairingError.self) { try SnapshotProjection.Reminder(id: id, title: "Two\nlines", at: now, ringsAt: now) }
+}
+
+@Test func aReminderLeavesThePhoneOnceAStatusPublishedAfterItRangNoLongerListsIt() throws {
+  let studio = UUID()
+  let rang = now - 120_000
+  let ringing = try SnapshotProjection.Reminder(id: UUID().uuidString, title: "Post standup notes", at: rang, ringsAt: rang)
+  let done = try SnapshotProjection.Reminder(id: UUID().uuidString, title: "Cut release notes", at: rang, ringsAt: rang)
+  func status(published: Int64) throws -> MacSnapshot {
+    try MacSnapshot(source: SourceRevision(epoch: UUID(), revision: 0), macID: studio, accountScope: String(repeating: "a", count: 64), macName: "Studio Mac",
+                    publishedAt: published, expiresAt: published + 30 * 86_400_000,
+                    snapshot: SnapshotProjection(tasks: [], truncated: false, reminders: [ringing]))
+  }
+  func shown(_ reminder: SnapshotProjection.Reminder, at time: Int64 = now - 100_000) -> PhoneAlerts.Shown {
+    PhoneAlerts.Shown(identifier: "\(reminder.alertID)/\(time)", macID: studio, alertID: reminder.alertID, shownAt: time)
+  }
+  let alerts = [shown(ringing), shown(done)]
+  #expect(try PhoneAlerts.handled(alerts, statuses: [status(published: now - 1000)], now: now) == [shown(done).identifier])
+  // A status from before it rang, or from the minute after, says nothing about it yet.
+  #expect(try PhoneAlerts.handled(alerts, statuses: [status(published: rang + 30000)], now: now).isEmpty)
+  #expect(PhoneAlerts.handled([shown(done, at: now - 86_400_001)], statuses: [], now: now) == [shown(done, at: now - 86_400_001).identifier])
+}
+
 @Test func resultsAndStopsAlertOnlyWhenNewSinceThePreviousSnapshot() throws {
   let old = try result()
   let fresh = try result()
@@ -144,9 +179,9 @@ private func run(_ status: SnapshotProjection.Task.Status, startedAt: Int64 = no
   #expect(PhoneAlerts.handled(alerts, statuses: [], now: now) == aged)
 }
 
-@Test func enabledKindsStartWithDecisionsAndResults() throws {
+@Test func enabledKindsStartWithDecisionsResultsAndReminders() throws {
   let defaults = try #require(UserDefaults(suiteName: "alerts-\(UUID())"))
-  #expect(PhoneAlerts.enabledKinds(defaults) == [.decision, .result])
+  #expect(PhoneAlerts.enabledKinds(defaults) == [.decision, .result, .reminder])
   PhoneAlerts.setEnabledKinds([.stopped], defaults: defaults)
   #expect(PhoneAlerts.enabledKinds(defaults) == [.stopped])
   PhoneAlerts.setEnabledKinds([], defaults: defaults)
@@ -169,7 +204,7 @@ private func pushed(_ signed: SignedPayload, from mac: UUID, to phone: UUID, sea
   let keys = try AlertKeys(accountScope: String(repeating: "a", count: 64), phoneID: phone,
                            macs: [.init(id: mac.id, publicKey: mac.publicIdentity.publicKey), .init(id: other.id, publicKey: other.publicIdentity.publicKey)])
   let content = AlertContent(verdict: "Run the migration on staging?", command: "make migrate", facts: [], option: .init(id: "allowOnce", label: "Allow once"),
-                             card: "decision:d1")
+                             card: "decision:d1", secondary: nil)
   let alert = MacAlert(macID: mac.id, phoneID: phone, alertID: "d1", kind: .decision, label: "Approval", macName: "Studio Mac", content: content,
                        expiresAt: now + 60000)
   let userInfo = try pushed(alert.signed(by: mac), from: mac.id, to: phone, sealingKey: sealing.publicKey)

@@ -243,14 +243,29 @@ public final class CompanionHttpContract
         }
     }
 
-    public record Snapshot(int version, List<Task> tasks, boolean truncated, List<CompanionAttentionContract.Entry> attention, boolean attentionTruncated)
+    /**
+     * What a phone shows of this Mac's work.
+     *
+     * @param reminders the reminders ringing on the phones now; each alerts once, and leaves once done or snoozed
+     */
+    public record Snapshot(int version, List<Task> tasks, boolean truncated, List<CompanionAttentionContract.Entry> attention, boolean attentionTruncated,
+            List<Ringing> reminders)
     {
         public Snapshot
         {
             tasks = ImmutableList.copyOf(tasks);
             attention = ImmutableList.copyOf(attention);
+            reminders = ImmutableList.copyOf(reminders);
         }
     }
+
+    /**
+     * A reminder whose alarm is going off. Its title is the user's own words, shown on the phone's notification.
+     *
+     * @param at the time it is for, which a phone's Done names so a late tap never marks a repeating reminder's next time
+     * @param ringsAt when its alarm went off, which names its alert, so a snooze rings again as a new one
+     */
+    public record Ringing(String id, String title, long at, long ringsAt) {}
 
     public record Task(String id, @JsonProperty("workspaceID") String workspaceId, String title, String repository, String kind,
             @JsonProperty("targetID") String targetId, String status, long startedAt, Optional<Long> expiresAt, Optional<Integer> pullRequestNumber, String agent) {}

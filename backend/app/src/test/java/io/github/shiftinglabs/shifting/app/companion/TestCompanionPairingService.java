@@ -85,7 +85,7 @@ class TestCompanionPairingService
         assertThatThrownBy(test.service::snapshot).isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(test.snapshots);
         assertThat(test.service.approve(new Approval(invitation.invitationId(), claim.claimId())).grants()).hasSize(1);
-        when(test.snapshots.current()).thenReturn(new Snapshot(1, ImmutableList.of(), false, ImmutableList.of(), false));
+        when(test.snapshots.current()).thenReturn(new Snapshot(1, ImmutableList.of(), false, ImmutableList.of(), false, ImmutableList.of()));
         assertThat(test.service.snapshot().tasks()).isEmpty();
     }
 
@@ -378,7 +378,7 @@ class TestCompanionPairingService
         assertThat(refreshed.issuedAt()).isLessThanOrEqualTo(test.now.get());
         assertThat(refreshed.expiresAt()).isGreaterThan(test.now.get());
         assertThat(test.writes.get()).isEqualTo(writes);
-        when(test.snapshots.current()).thenReturn(new Snapshot(1, ImmutableList.of(), false, ImmutableList.of(), false));
+        when(test.snapshots.current()).thenReturn(new Snapshot(1, ImmutableList.of(), false, ImmutableList.of(), false, ImmutableList.of()));
         assertThat(test.service.snapshot().tasks()).isEmpty();
         Grant revoked = test.service.revoke(new Revocation(original.grantId())).grants().getFirst();
         test.now.addAndGet(86_400_000);

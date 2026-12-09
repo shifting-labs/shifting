@@ -36,6 +36,7 @@ import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agenda.QueueFixes;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantFindings;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
+import io.github.shiftinglabs.shifting.app.calendar.ReminderService;
 import io.github.shiftinglabs.shifting.app.companion.CompanionCommandExecutor.Outcome;
 import io.github.shiftinglabs.shifting.app.companion.CompanionCommandExecutor.Refused;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Act;
@@ -76,6 +77,7 @@ import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
 import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
+import io.github.shiftinglabs.shifting.core.domain.Reminder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -111,6 +113,8 @@ public class CompanionHomeActions
     // Options that set something aside rather than act, which the log draws in grey.
     private static final Set<String> QUIET = ImmutableSet.of("dismiss", "tomorrow", "less", "keep", "stop");
     private static final String PICK = "pick:";
+    // A reminder's alert names `reminder:<id>:<the time it is for>`, and offers Done and Snooze.
+    private static final String REMINDER = "reminder:";
     // What a pick's own buttons send; the other options on its id are its Decide card's.
     private static final Set<String> PICK_OPTIONS = ImmutableSet.of("tomorrow", "later:tomorrow", "less", "start", "review", "rerun");
 
@@ -130,11 +134,13 @@ public class CompanionHomeActions
     private final CardThreads threads;
     private final AssistantService assistant;
     private final QueueFixes fixes;
+    private final ReminderService reminders;
     private final Clock clock;
 
     public CompanionHomeActions(CompanionHomeReader home, AgentApprovalStore approvals, AgentApprovalService decisions, AgentTaskStore tasks, AgentTurnService turns,
             AgendaService agenda, ItemTaskStarter starts, AgentReviewService reviews, ReviewFindingService reviewFindings, ReviewFixService reviewFixes,
-            AssistantFindings findings, PullRequestService pulls, HomeDecisions decided, CardThreads threads, AssistantService assistant, QueueFixes fixes, Clock clock)
+            AssistantFindings findings, PullRequestService pulls, HomeDecisions decided, CardThreads threads, AssistantService assistant, QueueFixes fixes,
+            ReminderService reminders, Clock clock)
     {
         this.home = requireNonNull(home, "home is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
@@ -152,6 +158,7 @@ public class CompanionHomeActions
         this.threads = requireNonNull(threads, "threads is null");
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.fixes = requireNonNull(fixes, "fixes is null");
+        this.reminders = requireNonNull(reminders, "reminders is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -161,6 +168,9 @@ public class CompanionHomeActions
      */
     Outcome run(HomeAction action, String key, Runnable authorize, Function<ContinueTask, Outcome> words)
     {
+        if (action.card().startsWith(REMINDER)) {
+            return remind(action, authorize);
+        }
         // What the card was, read before the step runs, as the step may take the card away.
         Optional<CompanionHomeReader.Logged> logged = home.logged(action.card());
         Optional<List<Option>> offered = home.offered(action.card());
@@ -372,6 +382,30 @@ public class CompanionHomeActions
             return new Outcome("Dismissed", new CompanionRequest.Result("homeAction", action.card(), Optional.empty()), false);
         }
         throw new Refused(pick ? "That pick is no longer on today's list" : "This card has changed");
+    }
+
+    /**
+     * Done or Snooze from a reminder's alert. One already done, moved on, edited to another time or deleted, here or on the Mac, is left as
+     * it is: the tap answers as done, so a late Done never marks a repeating reminder's next time.
+     */
+    private Outcome remind(HomeAction action, Runnable authorize)
+    {
+        require(action.text().isEmpty() && (action.option().equals("done") || action.option().equals("snooze")), "This card has changed");
+        String[] parts = action.card().substring(REMINDER.length()).split(":", -1);
+        require(parts.length == 2 && parts[1].matches("[0-9]{1,15}"), "This card has changed");
+        Instant at = Instant.ofEpochMilli(Long.parseLong(parts[1]));
+        CompanionRequest.Result result = new CompanionRequest.Result("homeAction", action.card(), Optional.empty());
+        Optional<Reminder> current = reminders.find(parts[0]).filter(reminder -> reminder.doneAt().isEmpty() && reminder.at().equals(at));
+        authorize.run();
+        if (current.isEmpty()) {
+            return new Outcome("Already done", result, false);
+        }
+        if (action.option().equals("done")) {
+            reminders.done(parts[0]);
+            return new Outcome("Done", result, false);
+        }
+        reminders.snooze(parts[0], Optional.empty());
+        return new Outcome("Snoozed for 10 minutes", result, false);
     }
 
     /** Keeps the decision for both Finished tabs; the step already ran, so a log that fails only loses its row. */

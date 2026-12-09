@@ -34,6 +34,8 @@ public struct AlertContent: Codable, Equatable, Sendable {
   /// The notification category whose long-press shows it, and its two actions.
   public static let category = "ShiftingAlert"
   public static let answerAction = "answer"
+  /// A second answer, as a ringing reminder's Snooze.
+  public static let secondaryAction = "secondary"
   public static let openAction = "open"
 
   public let verdict: String
@@ -42,13 +44,19 @@ public struct AlertContent: Codable, Equatable, Sendable {
   public let option: Option?
   /// The Home card it is about, which an answer names.
   public let card: String
+  public let secondary: Option?
 
   /// The alert's entry in the Mac's status as the Home card would say it; nil when the status no longer has it.
   public static func make(alertID: String, snapshot: SnapshotProjection, now: Int64) -> AlertContent? {
     let id = alertID.lowercased()
+    if id.hasPrefix("reminder-") {
+      guard let reminder = snapshot.reminders.first(where: { $0.alertID == id }) else { return nil }
+      return AlertContent(verdict: reminder.title, command: nil, facts: [], option: Option(id: "done", label: "Done"), card: "reminder:\(reminder.id):\(reminder.at)",
+                          secondary: Option(id: "snooze", label: "Snooze 10 min"))
+    }
     if id.hasPrefix("result-") {
       guard let entry = snapshot.attention.first(where: { $0.kind == .result && id == "result-\($0.id)" }) else { return nil }
-      return AlertContent(verdict: entry.verdict ?? entry.title, command: nil, facts: [], option: nil, card: "result:\(entry.id)")
+      return AlertContent(verdict: entry.verdict ?? entry.title, command: nil, facts: [], option: nil, card: "result:\(entry.id)", secondary: nil)
     }
     guard let entry = snapshot.attention.first(where: { $0.kind == .decision && $0.status == .pending && $0.id == id }) else { return nil }
     var facts: [Fact] = []
@@ -62,12 +70,12 @@ public struct AlertContent: Codable, Equatable, Sendable {
     let card = "decision:\(entry.id)"
     if let question = entry.question {
       return AlertContent(verdict: entry.verdict ?? question.text, command: nil, facts: facts,
-                          option: question.options.first.map { Option(id: "choice.0", label: $0) }, card: card)
+                          option: question.options.first.map { Option(id: "choice.0", label: $0) }, card: card, secondary: nil)
     }
     let agent = snapshot.tasks.first { $0.id.lowercased() == entry.taskID }?.agent ?? "The agent"
     return AlertContent(verdict: entry.verdict ?? (entry.approval?.command == nil ? entry.title : "\(agent) wants to run a command."),
                         command: entry.approval?.command, facts: facts,
-                        option: Option(id: "allowOnce", label: "Allow once"), card: card)
+                        option: Option(id: "allowOnce", label: "Allow once"), card: card, secondary: nil)
   }
 }
 

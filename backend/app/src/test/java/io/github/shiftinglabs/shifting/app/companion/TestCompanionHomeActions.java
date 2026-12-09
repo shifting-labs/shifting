@@ -44,6 +44,7 @@ import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agenda.QueueFixes;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantFindings;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
+import io.github.shiftinglabs.shifting.app.calendar.ReminderService;
 import io.github.shiftinglabs.shifting.app.companion.CompanionCommandExecutor.Outcome;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Act;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Card;
@@ -79,6 +80,7 @@ import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
 import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
+import io.github.shiftinglabs.shifting.core.domain.Reminder;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -137,8 +139,9 @@ class TestCompanionHomeActions
     private final AssistantFindings findings = mock(AssistantFindings.class);
     private final QueueFixes fixes = mock(QueueFixes.class);
     private final ItemTaskStarter starts = mock(ItemTaskStarter.class);
+    private final ReminderService reminders = mock(ReminderService.class);
     private final CompanionHomeActions actions = new CompanionHomeActions(home, approvals, decisions, tasks, turns, agenda, starts,
-            reviews, reviewFindings, mock(ReviewFixService.class), findings, pulls, log, threads, assistant, fixes, Clock.fixed(NOW, ZoneOffset.UTC));
+            reviews, reviewFindings, mock(ReviewFixService.class), findings, pulls, log, threads, assistant, fixes, reminders, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AtomicInteger authorized = new AtomicInteger();
     private final AtomicReference<ContinueTask> sent = new AtomicReference<>();
     private final Function<ContinueTask, Outcome> words = input -> {
@@ -157,6 +160,33 @@ class TestCompanionHomeActions
         assertThatThrownBy(() -> run("pick:pr:owner/repo#12", "open", Optional.empty())).hasMessage("That opens on the phone");
         assertThat(authorized).hasValue(0);
         verifyNoInteractions(decisions, agenda);
+    }
+
+    @Test
+    void marksAReminderDoneOrSnoozesItOnlyAtTheTimeItsAlertNamed()
+    {
+        Instant at = Instant.parse("2026-12-09T03:30:00Z");
+        Reminder ringing = new Reminder("r1", "Post standup notes", "", Optional.empty(), at, 0, Reminder.Repeat.WEEKDAYS, true, true, Optional.empty(), Optional.empty());
+        when(reminders.find("r1")).thenReturn(Optional.of(ringing));
+        String card = "reminder:r1:" + at.toEpochMilli();
+
+        assertThat(run(card, "snooze", Optional.empty()).message()).isEqualTo("Snoozed for 10 minutes");
+        verify(reminders).snooze("r1", Optional.empty());
+        assertThat(run(card, "done", Optional.empty()).message()).isEqualTo("Done");
+        verify(reminders).done("r1");
+        assertThat(authorized).hasValue(2);
+
+        // Moved on to its next time by a Done on the Mac: this late tap changes nothing.
+        when(reminders.find("r1")).thenReturn(Optional.of(ringing.at(at.plusSeconds(86_400))));
+        assertThat(run(card, "done", Optional.empty()).message()).isEqualTo("Already done");
+        when(reminders.find("r1")).thenReturn(Optional.empty());
+        assertThat(run(card, "snooze", Optional.empty()).message()).isEqualTo("Already done");
+        verify(reminders, Mockito.times(1)).done("r1");
+        verify(reminders, Mockito.times(1)).snooze("r1", Optional.empty());
+
+        assertThatThrownBy(() -> run(card, "dismiss", Optional.empty())).hasMessage("This card has changed");
+        assertThatThrownBy(() -> run("reminder:r1", "done", Optional.empty())).hasMessage("This card has changed");
+        verifyNoInteractions(home);
     }
 
     @Test

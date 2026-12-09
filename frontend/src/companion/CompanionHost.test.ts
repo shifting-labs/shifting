@@ -243,6 +243,17 @@ it('allowlists task fields and rejects unbounded snapshots', () => {
   expect(() => taskSnapshot({ version: 1, tasks: [{ ...task, agent: undefined }], truncated: false, attention: [], attentionTruncated: false })).toThrow();
 });
 
+it('passes ringing reminders on with their own words, and refuses one it cannot bound', () => {
+  const empty = { version: 1, tasks: [], truncated: false, attention: [], attentionTruncated: false };
+  const reminder = { id: id.toUpperCase(), title: 'Post standup notes', at: 1_800_000_600_000, ringsAt: 1_800_000_000_000, note: 'stays on the Mac' };
+  expect(taskSnapshot({ ...empty, reminders: [] })).toEqual(empty);
+  expect(taskSnapshot({ ...empty, reminders: [reminder] })).toEqual({ ...empty, reminders: [{ id, title: 'Post standup notes', at: 1_800_000_600_000, ringsAt: 1_800_000_000_000 }] });
+  expect(() => taskSnapshot({ ...empty, reminders: [{ ...reminder, title: 'x'.repeat(257) }] })).toThrow('Invalid mobile reminder.');
+  expect(() => taskSnapshot({ ...empty, reminders: [{ ...reminder, title: 'Two\nlines' }] })).toThrow('Invalid mobile reminder.');
+  expect(() => taskSnapshot({ ...empty, reminders: [{ ...reminder, id: 'r1' }] })).toThrow();
+  expect(() => taskSnapshot({ ...empty, reminders: Array(21).fill(reminder) })).toThrow('Invalid mobile reminders.');
+});
+
 
 const phoneID = '22222222-2222-4222-8222-222222222222';
 const grantID = '33333333-3333-4333-8333-333333333333';

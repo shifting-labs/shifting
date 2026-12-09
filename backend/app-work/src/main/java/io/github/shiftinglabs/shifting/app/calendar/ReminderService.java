@@ -27,6 +27,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -82,8 +83,25 @@ public class ReminderService
     /** The reminders whose alarm goes off on the Mac now, the earliest first. */
     public List<Reminder> ringing()
     {
+        return ringing(Reminder::notifyMac);
+    }
+
+    /** The reminders whose alarm goes off on the paired phones now, the earliest first. */
+    public List<Reminder> ringingOnPhone()
+    {
+        return ringing(Reminder::notifyPhone);
+    }
+
+    private List<Reminder> ringing(Predicate<Reminder> notified)
+    {
         Instant now = clock.instant();
-        return reminders.open().stream().filter(reminder -> reminder.ringsOnMac(now)).sorted(Comparator.comparing(Reminder::ringsAt)).collect(toImmutableList());
+        return reminders.open().stream().filter(reminder -> notified.test(reminder) && reminder.rings(now)).sorted(Comparator.comparing(Reminder::ringsAt))
+                .collect(toImmutableList());
+    }
+
+    public Optional<Reminder> find(String id)
+    {
+        return reminders.find(id);
     }
 
     public Reminder create(Draft draft)

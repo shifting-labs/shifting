@@ -101,6 +101,7 @@ extension MacSnapshot {
       }
     }
     return try MacSnapshot(source: source, macID: macID, accountScope: accountScope, macName: macName, publishedAt: publishedAt, expiresAt: expiresAt,
-                           snapshot: SnapshotProjection(tasks: tasks, truncated: snapshot.truncated, attention: attention, attentionTruncated: snapshot.attentionTruncated))
+                           snapshot: SnapshotProjection(tasks: tasks, truncated: snapshot.truncated, attention: attention, attentionTruncated: snapshot.attentionTruncated,
+                                                        reminders: snapshot.reminders))
   }
 }

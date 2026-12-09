@@ -180,10 +180,22 @@ export function taskSnapshot(value: unknown): object {
       ...(typeof row.clearedAt === 'number' ? { clearedAt: row.clearedAt } : {}) };
   });
   if (Buffer.byteLength(JSON.stringify(attention)) > 64 * 1024) throw new Error('The mobile attention index is too large.');
-  const snapshot = { version: 1, tasks, truncated: data.truncated, attention, attentionTruncated: data.attentionTruncated };
+  // The reminders ringing on the phones: each alerts with its own words, and leaves once done or snoozed. Left out when none ring.
+  const ringing = data.reminders ?? [];
+  if (!Array.isArray(ringing) || ringing.length > 20) throw new Error('Invalid mobile reminders.');
+  const reminders = ringing.map(item => {
+    const row = object(item);
+    if (typeof row.title !== 'string' || !row.title.trim() || Buffer.byteLength(row.title) > 256 || [...row.title].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
+      || !Number.isSafeInteger(row.at) || (row.at as number) < 0 || !Number.isSafeInteger(row.ringsAt) || (row.ringsAt as number) < 0) throw new Error('Invalid mobile reminder.');
+    return { id: companionID(row.id), title: row.title, at: row.at, ringsAt: row.ringsAt };
+  });
+  const snapshot = { version: 1, tasks, truncated: data.truncated, attention, attentionTruncated: data.attentionTruncated, ...(reminders.length > 0 ? { reminders } : {}) };
   if (Buffer.byteLength(JSON.stringify(snapshot)) > 240 * 1024) throw new Error('The mobile task snapshot is too large.');
   return snapshot;
 }
+
+/** What goes to iCloud at once with its alerts, rather than waiting for the status gap: decisions, results and ringing reminders. */
+const urgent = (snapshot: object): string => JSON.stringify([(snapshot as { attention: unknown }).attention, (snapshot as { reminders?: unknown }).reminders ?? []]);
 
 export class CompanionHost {
   private state: CompanionState | null = null;
@@ -435,7 +447,7 @@ export class CompanionHost {
     const state = this.activeState(generation);
     const json = JSON.stringify(snapshot);
     if (state === null || json === this.published) return;
-    const attention = JSON.stringify((snapshot as { attention: unknown }).attention);
+    const attention = urgent(snapshot);
     const gap = this.now() - this.phoneActiveAt < 600_000 ? ACTIVE_STATUS_GAP : QUIET_STATUS_GAP;
     const wait = Math.max(this.cloudStatusAt + gap - this.now(), (this.cooldown.remainingSeconds() ?? 0) * 1000);
     if (attention !== this.publishedAttention && this.cooldown.remainingSeconds() === undefined || wait <= 0) {
@@ -512,7 +524,7 @@ export class CompanionHost {
   private statusSent(snapshot: object): void {
     this.published = JSON.stringify(snapshot);
     this.linked = this.published;
-    this.publishedAttention = JSON.stringify((snapshot as { attention: unknown }).attention);
+    this.publishedAttention = urgent(snapshot);
     this.cloudStatusAt = this.now();
   }
 

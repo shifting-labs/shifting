@@ -17,6 +17,6 @@ import Foundation
 public enum PhoneAlerts {
   /// The kinds Settings › Notifications turns on and off.
   public enum Kind: String, CaseIterable, Codable, Sendable {
-    case decision, result, stopped
+    case decision, result, stopped, reminder
   }
 }

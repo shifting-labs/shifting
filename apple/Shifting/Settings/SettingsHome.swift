@@ -590,7 +590,7 @@ private struct AccountPage: View {
   }
 }
 
-/// Which alerts reach this iPhone: decisions, results and stopped tasks.
+/// Which alerts reach this iPhone: decisions, results, stopped tasks and reminders.
 private struct NotificationsPage: View {
   @Environment(CompanionSyncService.self) private var sync
   @State private var kinds = PhoneAlerts.enabledKinds()
@@ -601,6 +601,7 @@ private struct NotificationsPage: View {
         toggle(.decision, String(localized: "Decisions"))
         toggle(.result, String(localized: "Results"))
         toggle(.stopped, String(localized: "Stopped tasks"))
+        toggle(.reminder, String(localized: "Reminders"))
       }
     }
   }

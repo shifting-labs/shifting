@@ -46,6 +46,7 @@ class TestReminderService
         service.create(draft("Cut release notes", local("2026-12-09T17:00"), 0, Reminder.Repeat.NEVER, true));
         service.create(draft("Only on the phone", local("2026-12-09T10:00"), 0, Reminder.Repeat.NEVER, false));
         assertThat(service.ringing()).extracting(Reminder::title).containsExactly("Reply on retry backoff");
+        assertThat(service.ringingOnPhone()).extracting(Reminder::title).containsExactly("Only on the phone", "Reply on retry backoff");
 
         Reminder snoozed = service.snooze(soon.id(), Optional.empty()).orElseThrow();
         assertThat(snoozed.ringsAt()).isEqualTo(NOW.plus(ReminderService.SNOOZE));

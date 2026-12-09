@@ -70,10 +70,10 @@ public record Reminder(
         return snoozedUntil.orElse(at.minus(Duration.ofMinutes(alarmMinutes)));
     }
 
-    /** Whether the Mac shows its alarm now: it is not done, the Mac is notified, and its time has come. */
-    public boolean ringsOnMac(Instant now)
+    /** Whether its alarm is going off now: it is not done and its time has come. */
+    public boolean rings(Instant now)
     {
-        return doneAt.isEmpty() && notifyMac && !ringsAt().isAfter(now);
+        return doneAt.isEmpty() && !ringsAt().isAfter(now);
     }
 
     public Reminder at(Instant time)

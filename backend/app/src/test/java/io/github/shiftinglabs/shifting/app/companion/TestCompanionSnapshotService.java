@@ -17,7 +17,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask;
 import io.github.shiftinglabs.shifting.app.agent.RunningTaskReader;
+import io.github.shiftinglabs.shifting.app.calendar.ReminderService;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Snapshot;
+import io.github.shiftinglabs.shifting.core.domain.Reminder;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -31,6 +33,8 @@ import java.util.stream.IntStream;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TestCompanionSnapshotService
@@ -51,6 +55,31 @@ class TestCompanionSnapshotService
                 "\"startedAt\":1800000000000", "\"pullRequestNumber\":42", "\"agent\":\"Claude\"");
         assertThat(json).doesNotContain("private-branch-value", "worktree", "history", "logs", "metrics", "macID");
         assertThat(snapshot.truncated()).isFalse();
+    }
+
+    @Test
+    void carriesTheRemindersRingingOnThePhonesAndTellsTheTransportWhenThatChanges()
+    {
+        RunningTaskReader reader = mock(RunningTaskReader.class);
+        when(reader.current()).thenReturn(ImmutableList.of());
+        CompanionAttentionReader attention = mock(CompanionAttentionReader.class);
+        when(attention.current()).thenReturn(new CompanionAttentionContract.Index(ImmutableList.of(), false));
+        ReminderService reminders = mock(ReminderService.class);
+        Reminder standup = new Reminder("r1", "Post standup notes", "Not shown on the phone", Optional.empty(), STARTED, 10, Reminder.Repeat.NEVER, false, true,
+                Optional.empty(), Optional.empty());
+        when(reminders.ringingOnPhone()).thenReturn(ImmutableList.of(standup));
+        CompanionSnapshotService service = new CompanionSnapshotService(reader, MAPPER, attention, reminders);
+        assertThat(service.current().reminders()).containsExactly(new CompanionHttpContract.Ringing("r1", "Post standup notes", STARTED.toEpochMilli(),
+                STARTED.minusSeconds(600).toEpochMilli()));
+
+        CompanionChanges changes = mock(CompanionChanges.class);
+        CompanionReminderBell bell = new CompanionReminderBell(service, changes);
+        bell.look();
+        bell.look();
+        verify(changes, times(1)).changed(CompanionChanges.Kind.TASKS);
+        when(reminders.ringingOnPhone()).thenReturn(ImmutableList.of());
+        bell.look();
+        verify(changes, times(2)).changed(CompanionChanges.Kind.TASKS);
     }
 
     @Test
@@ -107,7 +136,7 @@ class TestCompanionSnapshotService
                 .mapToObj(index -> task("task-" + index, "\u0001".repeat(2000), "\u0002".repeat(1600), RunningTask.Status.RUNNING)).collect(toImmutableList()));
         CompanionAttentionReader attention = mock(CompanionAttentionReader.class);
         when(attention.current()).thenReturn(new CompanionAttentionContract.Index(entries, true));
-        Snapshot snapshot = new CompanionSnapshotService(reader, MAPPER, attention).current();
+        Snapshot snapshot = new CompanionSnapshotService(reader, MAPPER, attention, mock(ReminderService.class)).current();
         assertThat(snapshot.attention()).containsExactlyElementsOf(entries);
         assertThat(snapshot.attentionTruncated()).isTrue();
         assertThat(snapshot.truncated()).isTrue();
@@ -120,7 +149,7 @@ class TestCompanionSnapshotService
         when(reader.current()).thenReturn(rows);
         CompanionAttentionReader attention = mock(CompanionAttentionReader.class);
         when(attention.current()).thenReturn(new CompanionAttentionContract.Index(ImmutableList.of(), false));
-        return new CompanionSnapshotService(reader, MAPPER, attention).current();
+        return new CompanionSnapshotService(reader, MAPPER, attention, mock(ReminderService.class)).current();
     }
 
     private static RunningTask task(String id, String title, String repository, RunningTask.Status status)

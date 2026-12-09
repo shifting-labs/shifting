@@ -17,6 +17,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask;
 import io.github.shiftinglabs.shifting.app.agent.RunningTaskReader;
+import io.github.shiftinglabs.shifting.app.calendar.ReminderService;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Ringing;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Snapshot;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Task;
 import org.springframework.stereotype.Service;
@@ -39,21 +41,34 @@ public class CompanionSnapshotService
     // Leave room for the Mac's identity and signature inside the transport's 256 KiB payload bound.
     static final int MAX_BYTES = 240 * 1024;
     private static final int MAX_TASKS = 200;
+    // A handful ring at once; this many keeps the snapshot's bound safe whatever their titles.
+    private static final int MAX_REMINDERS = 20;
 
     private final RunningTaskReader tasks;
     private final ObjectMapper mapper;
     private final CompanionAttentionReader attention;
+    private final ReminderService reminders;
 
-    public CompanionSnapshotService(RunningTaskReader tasks, ObjectMapper mapper, CompanionAttentionReader attention)
+    public CompanionSnapshotService(RunningTaskReader tasks, ObjectMapper mapper, CompanionAttentionReader attention, ReminderService reminders)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.attention = requireNonNull(attention, "attention is null");
+        this.reminders = requireNonNull(reminders, "reminders is null");
+    }
+
+    /** The reminders ringing on the phones, the earliest first. */
+    List<Ringing> ringing()
+    {
+        return reminders.ringingOnPhone().stream().limit(MAX_REMINDERS)
+                .map(reminder -> new Ringing(reminder.id(), CompanionReadBounds.text(reminder.title(), 256), reminder.at().toEpochMilli(), reminder.ringsAt().toEpochMilli()))
+                .collect(toImmutableList());
     }
 
     public Snapshot current()
     {
         CompanionAttentionContract.Index index = attention.current();
+        List<Ringing> ringing = ringing();
         List<Task> selected = new ArrayList<>();
         boolean truncated = false;
         List<RunningTask> ordered = tasks.current().stream().sorted(comparingInt(CompanionSnapshotService::priority)
@@ -70,12 +85,12 @@ public class CompanionSnapshotService
                     task.startedAt().toEpochMilli(), task.expiresAt().map(value -> value.toEpochMilli()),
                     task.pullRequestNumber().isPresent() ? Optional.of(task.pullRequestNumber().getAsInt()) : Optional.empty(), task.agent()));
             // false is one byte longer than true; reserve the larger envelope while selecting cards.
-            if (encodedSize(new Snapshot(1, selected, false, index.entries(), false)) > MAX_BYTES) {
+            if (encodedSize(new Snapshot(1, selected, false, index.entries(), false, ringing)) > MAX_BYTES) {
                 selected.removeLast();
                 truncated = true;
             }
         }
-        return new Snapshot(1, selected, truncated, index.entries(), index.truncated());
+        return new Snapshot(1, selected, truncated, index.entries(), index.truncated(), ringing);
     }
 
     private int encodedSize(Snapshot snapshot)

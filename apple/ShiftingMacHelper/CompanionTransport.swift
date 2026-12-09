@@ -819,9 +819,9 @@ actor CompanionTransport {
                                      macID: identity.id, expiresAt: date(expiry), retainWhileActive: projection.tasks.contains {
                                        ["RUNNING", "WAITING", "BLOCKED"].contains($0.status.rawValue)
                                      } || projection.attention.contains { $0.status == .pending && ($0.deadline ?? 0) > now }, payload: signed.encoded())
-    // A pending decision alerts once while it stays pending; new results and stops alert once against the last saved status.
+    // A pending decision or a ringing reminder alerts once while it stays; new results and stops alert once against the last saved status.
     let alerts = PhoneAlerts.alerts(in: projection, previous: alertBaseline, now: now)
-    let pending = Set(alerts.filter { $0.kind == .decision }.map(\.id))
+    let pending = Set(alerts.filter { $0.kind == .decision || $0.kind == .reminder }.map(\.id))
     let raising = alerts.filter { !alertedDecisions.intersection(pending).contains($0.id) }
     // A phone on the server that wants an alert's kind gets it pushed; iCloud carries the rest, so each phone gets one banner.
     let forCloud = await ServerPath.push(raising, via: server.link, projection: projection, name: name, identity: identity, now: now)
@@ -830,7 +830,7 @@ actor CompanionTransport {
     try await CloudBudget.$priority.withValue(raising.isEmpty ? .status : .urgent) {
       try await cloud.publishStatus(document, alerts: forCloud, macID: identity.id, macName: name, accountScope: scope)
     }
-    alertedDecisions = alertedDecisions.intersection(pending).union(raising.filter { $0.kind == .decision }.map(\.id))
+    alertedDecisions = alertedDecisions.intersection(pending).union(raising.filter { $0.kind == .decision || $0.kind == .reminder }.map(\.id))
     alertBaseline = projection
     snapshotAbsent = false
     lastProjection = data

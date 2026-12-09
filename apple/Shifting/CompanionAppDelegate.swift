@@ -191,12 +191,13 @@ extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
   {
     let userInfo = response.notification.request.content.userInfo
     let alert = PhoneAlerts.alert(fromNotification: userInfo)
-    // The long-press's recommended answer, which iOS let through only once the phone was unlocked.
-    let answer = response.actionIdentifier == AlertContent.answerAction ? (userInfo[AlertContent.userInfoKey] as? String).flatMap { Data(base64Encoded: $0) }
-      .flatMap { try? JSONDecoder().decode(AlertContent.self, from: $0) } : nil
+    // The long-press's recommended answer, or a reminder's Snooze, which iOS let through only once the phone was unlocked.
+    let content = (userInfo[AlertContent.userInfoKey] as? String).flatMap { Data(base64Encoded: $0) }.flatMap { try? JSONDecoder().decode(AlertContent.self, from: $0) }
+    let answer = [AlertContent.answerAction, AlertContent.secondaryAction].contains(response.actionIdentifier) ? content : nil
+    let chosen = response.actionIdentifier == AlertContent.secondaryAction ? answer?.secondary : answer?.option
     nonisolated(unsafe) let done = completionHandler
     Task { @MainActor in
-      if let alert, let answer, let option = answer.option {
+      if let alert, let answer, let option = chosen {
         _ = await sync.send(.homeAction(card: answer.card, option: option.id), macID: alert.macID, store: store)
       } else if let alert {
         open(alert: alert.alertID, macID: alert.macID)

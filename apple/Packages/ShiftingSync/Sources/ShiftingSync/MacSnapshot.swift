@@ -19,8 +19,12 @@ public struct SnapshotProjection: Codable, Equatable, Sendable {
   public let truncated: Bool
   public let attention: [Attention]
   public let attentionTruncated: Bool
+  /// The reminders ringing on the phones now; each alerts once, with its own words, and leaves once done or snoozed.
+  public let reminders: [Reminder]
 
-  public init(version: Int = 1, tasks: [Task], truncated: Bool, attention: [Attention] = [], attentionTruncated: Bool = false) throws {
+  public init(version: Int = 1, tasks: [Task], truncated: Bool, attention: [Attention] = [], attentionTruncated: Bool = false,
+              reminders: [Reminder] = []) throws
+  {
     try PairingValidation.version(version)
     guard tasks.count <= 200, Set(tasks.map(\.id)).count == tasks.count else { throw PairingError.invalidData }
     self.version = version
@@ -30,16 +34,49 @@ public struct SnapshotProjection: Codable, Equatable, Sendable {
           try PairingCodec.encode(attention).count <= 64 * 1024 else { throw PairingError.invalidData }
     self.attention = attention
     self.attentionTruncated = attentionTruncated
+    guard reminders.count <= 20, Set(reminders.map(\.id)).count == reminders.count else { throw PairingError.invalidData }
+    self.reminders = reminders
     guard try PairingCodec.encode(self).count <= 240 * 1024 else { throw PairingError.invalidData }
   }
 
-  private enum CodingKeys: String, CodingKey { case version, tasks, truncated, attention, attentionTruncated }
+  private enum CodingKeys: String, CodingKey { case version, tasks, truncated, attention, attentionTruncated, reminders }
 
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     try self.init(version: values.decode(Int.self, forKey: .version), tasks: values.decode([Task].self, forKey: .tasks),
                   truncated: values.decode(Bool.self, forKey: .truncated), attention: values.decode([Attention].self, forKey: .attention),
-                  attentionTruncated: values.decode(Bool.self, forKey: .attentionTruncated))
+                  attentionTruncated: values.decode(Bool.self, forKey: .attentionTruncated),
+                  reminders: values.decodeIfPresent([Reminder].self, forKey: .reminders) ?? [])
+  }
+
+  /// A reminder whose alarm is going off, in the user's own words.
+  public struct Reminder: Codable, Equatable, Sendable {
+    public let id: String
+    public let title: String
+    /// The time it is for, which Done names, so a late tap never marks a repeating reminder's next time.
+    public let at: Int64
+    /// When its alarm went off, which names its alert, so a snooze rings again as a new one.
+    public let ringsAt: Int64
+
+    public init(id: String, title: String, at: Int64, ringsAt: Int64) throws {
+      guard let uuid = UUID(uuidString: id), !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, title.utf8.count <= 256,
+            !title.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains), at >= 0, ringsAt >= 0 else { throw PairingError.invalidData }
+      self.id = uuid.uuidString.lowercased()
+      self.title = title
+      self.at = at
+      self.ringsAt = ringsAt
+    }
+
+    /// Its alert's id, which Done and Snooze answer and a later status no longer lists.
+    public var alertID: String {
+      "reminder-\(id)-\(ringsAt)"
+    }
+
+    public init(from decoder: any Decoder) throws {
+      let v = try decoder.container(keyedBy: CodingKeys.self)
+      try self.init(id: v.decode(String.self, forKey: .id), title: v.decode(String.self, forKey: .title), at: v.decode(Int64.self, forKey: .at),
+                    ringsAt: v.decode(Int64.self, forKey: .ringsAt))
+    }
   }
 
   public struct Task: Codable, Equatable, Sendable {
