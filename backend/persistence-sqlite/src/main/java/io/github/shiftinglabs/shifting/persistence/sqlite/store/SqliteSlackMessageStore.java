@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -66,5 +67,12 @@ public class SqliteSlackMessageStore
     public void deleteBefore(Instant firstSeen)
     {
         messages.deleteByFirstSeenBefore(firstSeen);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> serverId(String channelId)
+    {
+        return messages.findFirstByChannelIdOrderByFirstSeenAscTsAsc(channelId).map(entity -> entity.toDomain().serverId());
     }
 }

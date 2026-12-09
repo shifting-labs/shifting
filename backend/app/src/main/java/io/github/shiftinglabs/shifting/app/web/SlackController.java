@@ -63,7 +63,7 @@ public class SlackController
     @PostMapping("/polish")
     public Polished polish(@RequestBody ReplyRequest request)
     {
-        return new Polished(replies.polish(request.place(), request.conversationTs(), request.text()));
+        return new Polished(replies.polish(place(request), request.conversationTs(), request.text()));
     }
 
     /** A reply drafted from the agent's answer to the card's handed-off question; nothing is posted. */
@@ -99,13 +99,13 @@ public class SlackController
     @PostMapping("/send")
     public SlackReplies.Sent send(@RequestBody ReplyRequest request)
     {
-        return replies.send(request.place(), request.text());
+        return replies.send(place(request), request.text());
     }
 
     @PostMapping("/draft")
     public void saveDraft(@RequestBody ReplyRequest request)
     {
-        replies.saveDraft(request.place(), request.text());
+        replies.saveDraft(place(request), request.text());
     }
 
     @GetMapping("/cards")
@@ -167,11 +167,11 @@ public class SlackController
             requireNonNull(conversationTs, "conversationTs is null");
             requireNonNull(text, "text is null");
         }
+    }
 
-        SlackReplies.Place place()
-        {
-            return new SlackReplies.Place(channelId, threadTs);
-        }
+    private SlackReplies.Place place(ReplyRequest request)
+    {
+        return replies.place(request.channelId(), request.threadTs());
     }
 
     public record Polished(String text) {}

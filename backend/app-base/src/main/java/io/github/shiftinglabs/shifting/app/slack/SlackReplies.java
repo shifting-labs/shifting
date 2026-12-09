@@ -80,11 +80,12 @@ public class SlackReplies
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    /** Where a reply goes: a channel or DM, and the thread it answers, if any. */
-    public record Place(String channelId, Optional<String> threadTs)
+    /** Where a reply goes: the Slack workspace's server it is posted through, a channel or DM there, and the thread it answers, if any. */
+    public record Place(String serverId, String channelId, Optional<String> threadTs)
     {
         public Place
         {
+            requireNonNull(serverId, "serverId is null");
             checkArgument(channelId.matches("[A-Z0-9]{1,32}"), "Unknown Slack channel");
             threadTs.ifPresent(ts -> checkArgument(ts.matches("\\d{1,16}\\.\\d{1,8}"), "Unknown Slack thread"));
         }
@@ -96,6 +97,13 @@ public class SlackReplies
      * @param channelId where it landed, which for a new DM to a person is the DM, not the person's id
      */
     public record Sent(String permalink, String channelId, String ts) {}
+
+    /** Where a reply to a card's conversation goes: through the Slack workspace that found the card. */
+    public Place place(String channelId, Optional<String> threadTs)
+    {
+        return new Place(messages.serverId(channelId).orElseThrow(() -> new IllegalArgumentException("This Slack conversation is not on Home")), channelId,
+                threadTs);
+    }
 
     /** The draft in better words, for the user to use, change or drop; nothing is posted. */
     public String polish(Place place, String conversationTs, String draft)
@@ -131,7 +139,7 @@ public class SlackReplies
     public Sent send(Place place, String words)
     {
         checkText(words);
-        String serverId = turns.first();
+        String serverId = place.serverId();
         SlackProfile me = account.profile(serverId).orElseThrow(() -> new AgentUnavailableException("Sign in to Slack in Settings → Slack"));
         String request = "Call " + SEND + " once with exactly these arguments, changing nothing in the message:\n" + arguments(place, words);
         String result = turns.run(ImmutableList.of(serverId), ImmutableSet.of(SEND), request, SEND_LIMIT).getFirst().text();
@@ -147,7 +155,7 @@ public class SlackReplies
     {
         checkText(words);
         String request = "Call " + DRAFT + " once with exactly these arguments, changing nothing in the message:\n" + arguments(place, words);
-        String result = turns.run(ImmutableList.of(turns.first()), ImmutableSet.of(DRAFT), request, SEND_LIMIT).getFirst().text();
+        String result = turns.run(ImmutableList.of(place.serverId()), ImmutableSet.of(DRAFT), request, SEND_LIMIT).getFirst().text();
         if (result.contains("attached_draft_exists")) {
             throw new AgentUnavailableException("This conversation already has a Slack draft. Send or delete it in Slack first.");
         }

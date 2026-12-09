@@ -18,6 +18,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 public interface SlackMessageJpaRepository
         extends JpaRepository<SlackMessageEntity, String>
@@ -25,4 +26,6 @@ public interface SlackMessageJpaRepository
     List<SlackMessageEntity> findByFirstSeenGreaterThanEqualOrderByFirstSeenAscTsAsc(Instant since);
 
     void deleteByFirstSeenBefore(Instant before);
+
+    Optional<SlackMessageEntity> findFirstByChannelIdOrderByFirstSeenAscTsAsc(String channelId);
 }

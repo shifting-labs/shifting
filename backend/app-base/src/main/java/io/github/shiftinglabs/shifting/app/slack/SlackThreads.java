@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
+import io.github.shiftinglabs.shifting.core.store.SlackMessageStore;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -39,18 +40,20 @@ public class SlackThreads
     private static final Duration FRESH = Duration.ofMinutes(2);
 
     private final SlackTurns turns;
+    private final SlackMessageStore messages;
     private final Clock clock;
     private final Map<String, Read> recent = new ConcurrentHashMap<>();
 
     private record Read(Instant at, SlackThread thread) {}
 
-    public SlackThreads(SlackTurns turns, Clock clock)
+    public SlackThreads(SlackTurns turns, SlackMessageStore messages, Clock clock)
     {
         this.turns = requireNonNull(turns, "turns is null");
+        this.messages = requireNonNull(messages, "messages is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    /** The thread whose first message is {@code threadTs}, with every reply. */
+    /** The thread whose first message is {@code threadTs}, with every reply, read through the Slack workspace that found its card. */
     public SlackThread read(String channelId, String threadTs)
     {
         checkArgument(channelId.matches("[A-Z0-9]{1,32}") && threadTs.matches("\\d{1,16}\\.\\d{1,8}"), "Unknown Slack thread");
@@ -61,7 +64,8 @@ public class SlackThreads
             return read.thread();
         }
         String arguments = SlackResults.json(ImmutableMap.of("channel_id", channelId, "message_ts", threadTs, "limit", 200));
-        String result = turns.run(ImmutableList.of(turns.first()), ImmutableSet.of("slack_read_thread"), "Call slack_read_thread once with exactly these arguments:\n" + arguments,
+        String serverId = messages.serverId(channelId).orElseThrow(() -> new IllegalArgumentException("This Slack conversation is not on Home"));
+        String result = turns.run(ImmutableList.of(serverId), ImmutableSet.of("slack_read_thread"), "Call slack_read_thread once with exactly these arguments:\n" + arguments,
                 LIMIT).getFirst().text();
         SlackThread thread = SlackThread.parse(channelId, result).orElseThrow(() -> new AgentUnavailableException("Slack did not return the thread. Try again."));
         recent.values().removeIf(old -> old.at().isBefore(now.minus(FRESH)));

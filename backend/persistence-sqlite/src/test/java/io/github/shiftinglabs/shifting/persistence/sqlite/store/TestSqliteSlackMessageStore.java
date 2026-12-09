@@ -48,6 +48,18 @@ class TestSqliteSlackMessageStore
         assertThat(store.since(Instant.EPOCH)).containsExactly(reply);
     }
 
+    @Test
+    void namesTheWorkspaceThatFirstFoundAChannel()
+    {
+        SlackMessage partner = new SlackMessage("slack-2", "C0SHARED", "#shared", "1796725100.000100", Optional.empty(), "U0LEE", "Lee Park", "join the call?",
+                "https://partner.slack.com/archives/C0SHARED/p1796725100000100", SlackMessage.Kind.MENTION, Optional.empty(), MONDAY);
+        store.saveNew(ImmutableList.of(partner, message("C0SHARED", "1796725200.000100", Optional.empty(), SlackMessage.Kind.MENTION, Optional.empty(),
+                MONDAY.plusSeconds(60))));
+
+        assertThat(store.serverId("C0SHARED")).contains("slack-2");
+        assertThat(store.serverId("C0ELSEWHERE")).isEmpty();
+    }
+
     private static SlackMessage message(String channel, String ts, Optional<String> threadTs, SlackMessage.Kind kind, Optional<String> group, Instant seen)
     {
         return new SlackMessage("slack-1", channel, "#release", ts, threadTs, "U0PRIYA", "Priya Shah", "can you check the release notes before Friday?",

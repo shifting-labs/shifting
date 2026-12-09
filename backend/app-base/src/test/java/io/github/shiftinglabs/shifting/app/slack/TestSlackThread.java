@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TestSlackThread
 {
     // The shape slack_read_thread returns, with made-up people and ids.
-    private static final String THREAD = """
+    static final String THREAD = """
             === THREAD PARENT MESSAGE ===
             From: Priya Shah <priya@example.com> (U0PRIYA)
             Time: 2026-12-08 18:16:04 +08

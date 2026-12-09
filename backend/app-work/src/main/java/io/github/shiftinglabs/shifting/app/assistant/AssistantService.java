@@ -542,7 +542,7 @@ public class AssistantService
             }
         }
         try {
-            slackReplies.send(new SlackReplies.Place(send.channelId(), send.threadTs()), text.orElseThrow());
+            slackReplies.send(new SlackReplies.Place(slack.first(), send.channelId(), send.threadTs()), text.orElseThrow());
             append(AssistantItem.receipt(conversationId, clock.instant(), "Sent to " + send.to() + " in Slack",
                     AssistantReceipt.done(AssistantReceipt.Operation.COMMENT, Optional.empty()), key));
         }

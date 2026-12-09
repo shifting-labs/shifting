@@ -761,6 +761,7 @@ class TestAssistantConversation
         store.add(asked);
         store.add(offered);
         store.add(declined);
+        when(slackTurns.first()).thenReturn("slack-1");
         when(slackReplies.send(any(), any())).thenReturn(new SlackReplies.Sent("https://example.slack.com/archives/C0REL/p1796730000123456", "C0REL", "1796730000.123456"));
 
         MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class), mock(GrowthView.class),
@@ -775,7 +776,7 @@ class TestAssistantConversation
                         .content("{\"conversationId\": \"" + C1 + "\", \"itemId\": \"" + declined.id() + "\"}"))
                 .andExpect(status().isNoContent());
 
-        verify(slackReplies, times(1)).send(new SlackReplies.Place("C0REL", Optional.of("1796720000.000100")), "On it, Priya!");
+        verify(slackReplies, times(1)).send(new SlackReplies.Place("slack-1", "C0REL", Optional.of("1796720000.000100")), "On it, Priya!");
         assertThat(store.items(C1)).extracting(AssistantItem::kind).containsExactly(USER, AssistantItem.Kind.SLACK, AssistantItem.Kind.SLACK, RECEIPT, RECEIPT);
         assertThat(store.items(C1).get(3).text()).isEqualTo("Sent to #release in Slack");
         assertThat(store.items(C1).get(3).key()).contains("slack-offer:" + offered.id());

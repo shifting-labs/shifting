@@ -48,7 +48,7 @@ class TestSlackReplies
 {
     private static final Instant NOW = Instant.ofEpochSecond(1796730000);
     private static final SlackProfile SAM = new SlackProfile("U0SAM", "Sam Rivera", "Platform Co");
-    private static final SlackReplies.Place THREAD = new SlackReplies.Place("C0REL", Optional.of("1796720000.000100"));
+    private static final SlackReplies.Place THREAD = new SlackReplies.Place("slack-1", "C0REL", Optional.of("1796720000.000100"));
 
     private final SlackTurns turns = mock(SlackTurns.class);
     private final SlackThreads threads = mock(SlackThreads.class);
@@ -62,7 +62,6 @@ class TestSlackReplies
     @BeforeEach
     void setUp()
     {
-        when(turns.first()).thenReturn("slack-1");
         when(account.profile("slack-1")).thenReturn(Optional.of(SAM));
         when(messages.since(any())).thenReturn(ImmutableList.of());
     }
@@ -152,6 +151,15 @@ class TestSlackReplies
     {
         assertThatThrownBy(() -> replies.send(THREAD, "  ")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> replies.saveDraft(THREAD, "x".repeat(5001))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new SlackReplies.Place("../C0REL", Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new SlackReplies.Place("slack-1", "../C0REL", Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void repliesToACardThroughTheWorkspaceThatFoundIt()
+    {
+        when(messages.serverId("C0REL")).thenReturn(Optional.of("slack-2"));
+
+        assertThat(replies.place("C0REL", Optional.empty())).isEqualTo(new SlackReplies.Place("slack-2", "C0REL", Optional.empty()));
+        assertThatThrownBy(() -> replies.place("C0ELSEWHERE", Optional.empty())).hasMessageContaining("not on Home");
     }
 }

@@ -17,6 +17,7 @@ import io.github.shiftinglabs.shifting.core.domain.SlackMessage;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 public interface SlackMessageStore
 {
@@ -27,4 +28,7 @@ public interface SlackMessageStore
     List<SlackMessage> since(Instant since);
 
     void deleteBefore(Instant firstSeen);
+
+    /** The Slack workspace's server that first found a message kept from the channel, which its replies go through. */
+    Optional<String> serverId(String channelId);
 }
