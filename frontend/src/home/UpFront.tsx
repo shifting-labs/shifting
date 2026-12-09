@@ -629,8 +629,9 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
       <span className="upfront__spacer" />
       {!chatting && handedOff.length > 0 && (() => {
         const [first] = handedOff;
-        const words = handedOff.length === 1 && first.handoff !== null ? handoffChip(first.handoff, now) : `${handedOff.length} running`;
-        const tip = handedOff.map(card => card.handoff === null ? '' : `${card.handoff.title}: ${handoffChip(card.handoff, now)}`).join('\n');
+        // Decide's clock ticks only while an action is held; the cards are read every five seconds while one works, so this render's time is fresh.
+        const words = handedOff.length === 1 && first.handoff !== null ? handoffChip(first.handoff, clock) : `${handedOff.length} running`;
+        const tip = handedOff.map(card => card.handoff === null ? '' : `${card.handoff.title}: ${handoffChip(card.handoff, clock)}`).join('\n');
         return (
           <button type="button" className="upfront__handoff" title={`${tip}\nOpens its Slack card`} onClick={() => openHandoff(first.key)}>
             <LoaderCircle size={14} className="agt-spin" aria-hidden="true" /><Bot size={14} aria-hidden="true" /><span className="upfront__handoff-text">{words}</span>

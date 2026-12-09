@@ -150,7 +150,7 @@ function Answer({ card, handoff, now, actions }: { card: string; handoff: SlackH
       <div className="slack-text slack-task__answer">{answer === '' ? <p>The agent ended without an answer. Open the task to see what it did.</p> : renderMarkdown(answer)}</div>
       {evidence !== null && (
         <Folds>
-          <Fold item={card} name="evidence" label="Evidence" count={evidenceLines.length} hint={evidenceLines[0]?.replace(/^[-*\d.\s]+/, '')}>
+          <Fold item={card} name="evidence" label="Evidence" count={evidenceLines.length} hint={evidenceLines[0]?.replace(/^[-*\d.\s#>]+/, '').replace(/[*_`]/g, '')}>
             {() => <div className="slack-text slack-task__evidence">{renderMarkdown(evidence)}<FoldEnd item={card} name="evidence" label="Fold evidence" /></div>}
           </Fold>
         </Folds>

@@ -73,6 +73,20 @@ function SlackPost({ name, text, time, names }: { name: string; text: string; ti
   );
 }
 
+let myId: Promise<string | null> | null = null;
+
+/** The user's own Slack ID, read once from Settings → Slack. */
+function useSlackMe(): string | null {
+  const [me, setMe] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    myId ??= window.bridge.getSlack().then(view => view.profile?.userId ?? null, () => null);
+    void myId.then(found => { if (live) setMe(found); });
+    return () => { live = false; };
+  }, []);
+  return me;
+}
+
 // What the user typed for each conversation, and whether it was to the Assistant, stays while they step to other cards and back.
 const replies = new Map<string, string>();
 const toAssistant = new Set<string>();
@@ -119,6 +133,7 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
   const box = useRef<HTMLTextAreaElement>(null);
   const token = useRef<HTMLSpanElement>(null);
   const talk = useCardThread(card.key, false);
+  const me = useSlackMe();
   const dm = card.kind === 'DM' && card.channelName === 'DM';
   // The Assistant's turn saves the hand-off as it ends, so the cards are read again then.
   const wasRunning = useRef(talk.running);
@@ -163,7 +178,8 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
     if (on) toAssistant.add(card.key);
     else toAssistant.delete(card.key);
   };
-  const people = peopleIn([...card.posts, ...(thread?.posts ?? [])]);
+  // The user is in the thread too, but never mentions themself.
+  const people = peopleIn([...card.posts, ...(thread?.posts ?? [])]).filter(person => person.id !== me);
   const mention = caret === null ? null : mentionAt(text, caret);
   // Words to the Assistant stay in Shifting, so they mention no one in Slack.
   const options: (SlackPerson | 'assistant')[] = mention === null || assistant ? []
@@ -245,7 +261,9 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
   const send = () => {
     if (words === '') return;
     const body = withMentions(text, picked);
-    hold(card.key, { pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, subject, async () => {
+    // While the agent still has the question, a reply only tells the sender so: it is a part of the card, which stays on its hand-off.
+    const working = handoff !== null && (handoffLive(handoff) || handoff.status === 'NEEDS_YOU');
+    hold(working ? `${card.key}:reply` : card.key, { pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, subject, async () => {
       const sent = await window.bridge.sendSlackReply(reply(body));
       replies.delete(card.key);
       setPicked([]);

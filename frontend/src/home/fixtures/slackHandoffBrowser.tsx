@@ -63,7 +63,9 @@ function stub(calls: Calls): void {
     getSlackThread: async () => ({ channelId: 'C0ESC', posts: [
       { ts: '1796720000.000100', authorId: 'U0MORGAN', authorName: 'Morgan Ellis-Fairbanks', text: 'the ask' },
       { ts: '1796720100.000100', authorId: 'U0JORDAN', authorName: 'Jordan Mbeki', text: 'Might be the same 403 retry problem Alex posted in #connectors.' },
+      { ts: '1796720150.000100', authorId: 'U0SAM', authorName: 'Sam Rivera', text: 'Looking.' },
     ] }),
+    getSlack: async () => ({ serverId: 'slack', laneId: 'claude', laneLabel: 'Claude', claude: true, profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Demo' }, groups: [] }),
     cardThread: async (_key: string, create: boolean) => create ? 'conv-1' : null,
     cardTalk: async () => ({ answers: [], shares: [], offers: [], startsReview: false }),
     getAssistantConversation: async () => view(),
@@ -86,11 +88,14 @@ function stub(calls: Calls): void {
   } as unknown as Bridge;
 }
 
+// The keys Decide's hold was given, newest last: a reply that keeps its card holds as a part of it.
+const heldKeys: string[] = [];
+
 function show(card: SlackCardDto) {
   const fixture = createFixtureRoot();
   fixture.host.style.cssText = 'width:860px;margin:24px auto';
   flushSync(() => fixture.root.render(
-    <SlackDecideCard card={card} now={NOW} hold={(_key, _words, _subject, run) => void run()} more={() => null} />));
+    <SlackDecideCard card={card} now={NOW} hold={(key, _words, _subject, run) => { heldKeys.push(key); void run(); }} more={() => null} />));
   return fixture;
 }
 
@@ -109,8 +114,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         const box = element<HTMLTextAreaElement>('textarea', fixture.host);
         changeInput(box, '@'); await settle();
         const list = element('[role="listbox"]', fixture.host);
-        assert(text(list).startsWith('In Shifting, not postedAssistanthands it to an agent') && text(list).includes('Jordan Mbeki'),
-          `@ alone lists the Assistant first, then the thread's people: ${text(list)}`);
+        assert(text(list).startsWith('In Shifting, not postedAssistanthands it to an agent') && text(list).includes('Jordan Mbeki') && !text(list).includes('Sam Rivera'),
+          `@ alone lists the Assistant first, then the thread's people but not the user: ${text(list)}`);
         key(box, 'Enter'); await settle();
         assert(fixture.host.querySelector('.slack-token') !== null && text(fixture.host).includes('To the Assistant · stays in Shifting, not posted to Slack')
           && text(fixture.host).includes('Stays in Shifting') && button('Ask Assistant', fixture.host) !== null && box.value === '',
@@ -216,6 +221,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         await until(() => text(fixture.host).includes('Sent in thread'), 'The receipt shows under the box');
         assert(calls.sent[0]?.text === 'Looking into it. I’ll reply here before Thursday’s change window.' && !text(fixture.host).includes('Let Morgan know'),
           'Send posts it and the suggestion goes');
+        assert(heldKeys.at(-1) === `${KEY}:reply`, `While the agent works, the reply is a part of the card, which stays: ${heldKeys.at(-1)}`);
         button('Open in Slack', fixture.host).click();
         assert(calls.opened?.[0] === 'https://example.slack.com/p', 'Open in Slack opens the post');
         fixture.dispose();
