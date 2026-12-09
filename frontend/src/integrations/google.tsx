@@ -26,7 +26,8 @@ function isVideoCall(url: string): boolean {
 /** Opens the task composer about an email or event; absent while no repository workspace exists to run a task in. */
 export type AskAboutGoogle = ((subject: GoogleSubject) => void) | undefined;
 
-const host = (askAbout?: AskAboutGoogle, askBlocked?: string): GoogleHost => ({
+/** What the Google pages and the Calendar's event popover reach the app through. */
+export const googleHost = (askAbout?: AskAboutGoogle, askBlocked?: string): GoogleHost => ({
   bridge: window.bridge,
   ConfirmDialog,
   settingsUrl: settingsRoute('google'),
@@ -38,13 +39,13 @@ const host = (askAbout?: AskAboutGoogle, askBlocked?: string): GoogleHost => ({
 });
 
 export function GoogleSettings() {
-  return <Settings host={host()} />;
+  return <Settings host={googleHost()} />;
 }
 
 export function GmailScreen({ askAbout, askBlocked }: { askAbout?: AskAboutGoogle; askBlocked?: string }) {
-  return <Gmail host={host(askAbout, askBlocked)} />;
+  return <Gmail host={googleHost(askAbout, askBlocked)} />;
 }
 
 export function GoogleCalendarScreen({ askAbout, askBlocked }: { askAbout?: AskAboutGoogle; askBlocked?: string }) {
-  return <Calendar host={host(askAbout, askBlocked)} />;
+  return <Calendar host={googleHost(askAbout, askBlocked)} />;
 }

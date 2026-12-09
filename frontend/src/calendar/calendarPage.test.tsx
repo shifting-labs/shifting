@@ -14,9 +14,10 @@
 
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto, WeeklyReportMarkDto } from '../types';
-import { CalendarBody, type CalendarData } from './CalendarPage';
-import type { CalendarView, Dated } from './model';
+import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto, CalendarMeetingDto, WeeklyReportMarkDto } from '../types';
+import { CalendarBody } from './CalendarPage';
+import { DayView, PlanPick, type DayViewProps } from './DayView';
+import type { CalendarData, Dated } from './model';
 
 const TODAY = '2026-11-19';
 
@@ -39,7 +40,7 @@ const LONG = 'Handle 429 responses from the registry with exponential backoff an
 
 function days(): CalendarDayDto[] {
   const list: CalendarDayDto[] = [];
-  for (let date = 16; date <= 22; date += 1) list.push({ day: `2026-11-${date}`, old: false, finished: [], events: [], recap: null });
+  for (let date = 16; date <= 22; date += 1) list.push({ day: `2026-11-${date}`, old: false, finished: [], events: [], recap: null, commits: 0, tasksStarted: 0 });
   list[0].finished = [
     finished('merged', LONG, { subject: 'owner/repo#2184', repository: 'owner/repo', author: 'you', additions: 1204, deletions: 388, at: '2026-11-16T11:02:00' }),
     finished('approved', 'Rename StorageBackend.put to write', { subject: 'owner/repo#2190', repository: 'owner/repo', author: 'sam', additions: 96, deletions: 96,
@@ -72,9 +73,24 @@ function data(extra: Partial<CalendarData> = {}): CalendarData {
   };
 }
 
-const render = (view: CalendarView, cursor: string, from: string, shown: CalendarData | null, reports: WeeklyReportMarkDto[] = []) => renderToStaticMarkup(
+const render = (view: 'week' | 'month', cursor: string, from: string, shown: CalendarData | null, reports: WeeklyReportMarkDto[] = []) => renderToStaticMarkup(
   <CalendarBody view={view} cursor={cursor} from={from} data={shown} selected={null} reports={reports} onOpenReport={() => {}}
-    onOpenDay={() => {}} onSelect={() => {}} onMark={() => {}} onStart={async () => {}} />);
+    onOpenDay={() => {}} onSelect={() => {}} />);
+
+const local = (day: string, time: string) => new Date(`${day}T${time}:00`).toISOString();
+const meeting = (id: string, title: string, start: string, end: string, extra: Partial<CalendarMeetingDto> = {}): CalendarMeetingDto => ({
+  calendarKey: 'a1|you@example.com', color: 'blue', profile: 'p1', calendarId: 'you@example.com', id, title, start: local(TODAY, start), end: local(TODAY, end), allDay: false,
+  declined: false, mine: true, ...extra,
+});
+const MEETINGS = [meeting('standup', 'Standup', '10:00', '10:30'), meeting('review', 'Design review: query planner', '14:00', '15:00'),
+  meeting('pitch', 'Vendor pitch', '16:00', '17:00', { declined: true }),
+  { ...meeting('oncall', 'On call: you', '00:00', '00:00'), allDay: true, start: TODAY, end: '2026-11-20', color: 'teal' }];
+
+const day = (date: string, shown: CalendarData, extra: Partial<DayViewProps> = {}) => renderToStaticMarkup(
+  <DayView day={date} data={shown} now={new Date(`${TODAY}T13:40:00`)} meetings={MEETINGS} problems={[]} showWork openMeeting={null} onPickMeeting={() => {}}
+    onMark={() => {}} onStart={async () => {}} {...extra} />);
+
+const planPick = (item: AgendaItemDto) => renderToStaticMarkup(<PlanPick item={item} viewer="you" onMark={() => {}} onStart={async () => {}} />);
 
 describe('the Calendar page', () => {
   it('shows a week of finished days, today with its picks, and what comes back on coming days', () => {
@@ -97,76 +113,81 @@ describe('the Calendar page', () => {
     const week = render('week', TODAY, '2026-11-16', missing);
     expect(week).toContain('Google Calendar isn&#x27;t connected, so busy time isn&#x27;t shown.');
     expect(week).toContain('cal-pickrow__lead">Pick<');
-    const today = render('day', TODAY, TODAY, missing);
-    expect(today).toContain('isn&#x27;t connected');
-    expect(today).not.toContain('cal-plan__time');
     // Connected, but its busy times are turned off for the day's picks.
     expect(render('week', TODAY, '2026-11-16', data({ busy: { [TODAY]: turnedOff } }))).toContain('Your calendar&#x27;s busy times are turned off');
   });
 
-  it('opens a past day with its finished work, what happened on it, and its recap', () => {
-    const html = render('day', '2026-11-16', '2026-11-16', data());
-    expect(html).toContain('>FINISHED<');
-    expect(html).toContain('>ON MY WORK<');
-    expect(html).toContain('>RECAP<');
-    expect(html).toContain('>you<');
-    expect(html).toContain('+1,204');
-    expect(html).toContain('−388');
-    expect(html).toContain('Codex · 22 min');
-    expect(html).toContain('plugin/storage');
-    expect(html).toContain('Worth it?');
-    // The biggest change first, the lesson last.
-    expect(html.indexOf(LONG)).toBeLessThan(html.indexOf('Rename StorageBackend'));
-    expect(html.indexOf('Rename StorageBackend')).toBeLessThan(html.indexOf('Run the manifest migration on a copy of production'));
+  it('opens a past day with its finished work down the work lane, what others did on it, and its recap', () => {
+    const html = day('2026-11-16', data(), { meetings: [] });
+    expect(html).toContain('Finished · 5');
+    expect(html).toContain('aria-label="Work finished"');
+    expect(html.match(/class="cal-mark /g)).toHaveLength(5);
+    expect(html).toContain('title="1 pull request merged"');
+    expect(html).toContain('title="2 reviews (approved, changes requested or commented)"');
+    expect(html).toContain('>On my work<');
+    expect(html).toContain('>Recap<');
+    expect(html).toContain('Mon Nov 16');
+    // The list beside the grid puts the latest first.
+    const list = html.slice(html.indexOf('Finished · 5'));
+    expect(list.indexOf('Run the manifest migration on a copy of production')).toBeLessThan(list.indexOf(LONG));
+    expect(html).not.toContain('cal-now');
   });
 
   it('says plainly when a day finished nothing, and what an older day still knows', () => {
-    expect(render('day', '2026-11-18', '2026-11-18', data())).toContain('Nothing finished');
-    const old: CalendarDayDto = { day: '2026-08-06', old: true, events: [], recap: null,
+    expect(day('2026-11-18', data(), { meetings: [] })).toContain('Nothing finished');
+    const old: CalendarDayDto = { day: '2026-08-06', old: true, events: [], recap: null, commits: 0, tasksStarted: 0,
       finished: [finished('finished', 'Remove the v1 upload endpoint', { changedLines: 915 }), finished('lesson', 'Ask for the failing log first')] };
-    const html = render('day', '2026-08-06', '2026-08-06', data({ days: new Map([[old.day, old]]) }));
+    const html = day('2026-08-06', data({ days: new Map([[old.day, old]]) }), { meetings: [] });
     expect(html).toContain('Older than 90 days: only finished work with its size, and lessons, are kept.');
-    expect(html).toContain('915 lines');
-    expect(html).not.toContain('>RECAP<');
+    expect(html).toContain('Remove the v1 upload endpoint');
+    expect(html).not.toContain('>Recap<');
   });
 
-  it('plans today around the busy time, with each pick’s actions or its Undo', () => {
-    // A pick closed before the page opened shows where it belongs, not in the plan.
-    const fresh = render('day', TODAY, TODAY, data());
-    expect(fresh).toContain('cal-section__count">2<');
-    expect(fresh).not.toContain('Undo');
-    const html = render('day', TODAY, TODAY, data({ closedHere: new Set(['owner/repo#409']) }));
-    expect(html).toContain('>PICKS<');
-    expect(html).toContain('cal-section__count">3<');
-    expect(html).toContain('10:00–10:45');
-    expect(html).toContain('12:00–13:30');
-    expect(html).toContain('Free · ');
-    expect(html).toContain('>Busy<');
-    expect(html).toContain('>Review</button>');
-    expect(html).toContain('>Start</button>');
-    expect(html).toContain('>Done</button>');
-    expect(html).not.toContain('>Reply</button>');
-    expect(html).toContain('Less like this');
-    expect(html).toContain('Undo');
-    expect(html).toContain('>FINISHED SO FAR<');
+  it('puts today’s meetings on the grid and its picks in the free time around the ones the user goes to', () => {
+    const today = data({ days: new Map([[TODAY, { ...days()[3], commits: 14, tasksStarted: 2 }]]) });
+    const html = day(TODAY, today);
+    expect(html).toContain('aria-label="Design review: query planner, 14:00–15:00"');
+    expect(html).toContain('aria-label="Vendor pitch, 16:00–17:00, declined"');
+    expect(html).toContain('class="cal-ev is-past is-short"');
+    expect(html).toContain('>On call: you</button>');
+    expect(html).toContain('aria-label="Now, 13:40"');
+    // The 45-minute review fits before the standup; the 90-minute start waits until after it. The done pick stays off the grid.
+    expect(html.match(/class="cal-pick"/g)).toHaveLength(2);
+    expect(html).toContain('title="Review quota headers for storage responses 2215, today’s pick, about 45 min"');
+    expect(html).toContain(`top:${9 * 52 + 1}px`);
+    expect(html).toContain(`top:${10.5 * 52 + 1}px`);
+    expect(html).not.toContain('responses 409');
+    // Beside the grid: the next meeting, and the day as counts with the zeros left out.
+    expect(html).toContain('Design review: query planner</div><div class="cal-muted cal-small">14:00 · in 20 min');
+    expect(html).toContain('title="14 commits on GitHub"');
+    expect(html).toContain('title="2 agent tasks started"');
+    expect(html).not.toContain('opened');
   });
 
-  it('offers Open PR for a review pick outside a workspace', () => {
-    const review = pick(2215, 'review', 'L');
-    const html = render('day', TODAY, TODAY, data({ agenda: { day: TODAY, items: [{
-      ...review, workspaceId: null, target: { ...review.target, workspaceId: null },
-    }] } as AgendaDto }));
-    expect(html).toContain('>Open PR</button>');
-    expect(html).not.toContain('>Review</button>');
+  it('leaves the user’s own work off the grid when My work is hidden, and names a calendar that could not be read', () => {
+    const html = day(TODAY, data(), { showWork: false, problems: [{ email: 'you@example.com', calendar: 'Team on-call', message: 'Access to this calendar was denied.' }] });
+    expect(html).not.toContain('cal-pick');
+    expect(html).not.toContain('Work finished');
+    expect(html).toContain('Team on-call could not be read: Access to this calendar was denied.');
   });
 
-  it('shows what is dated on a coming day', () => {
-    const html = render('day', '2026-11-20', '2026-11-20', data());
-    expect(html).toContain('>DATED<');
+  it('gives each pick its next step, or its Undo once closed here', () => {
+    const [review, start] = [pick(2215, 'review', 'L'), pick(2198, 'start', 'L')];
+    expect(planPick(review)).toContain('>Review</button>');
+    expect(planPick(start)).toContain('>Start</button>');
+    expect(planPick(start)).toContain('>Done</button>');
+    expect(planPick(start)).toContain('Less like this');
+    expect(planPick(pick(409, 'reply', null, 'done'))).toContain('Undo');
+    expect(planPick({ ...review, workspaceId: null, target: { ...review.target, workspaceId: null } })).toContain('>Open PR</button>');
+  });
+
+  it('shows what comes back on a coming day', () => {
+    const html = day('2026-11-20', data(), { meetings: [] });
+    expect(html).toContain('Coming back · 1');
+    expect(html).toContain('Back: Add quota headers to storage responses');
     expect(html).toContain('Back 9:00');
-    expect(html).toContain('>BUSY<');
-    expect(html).not.toContain('>FINISHED<');
-    expect(render('day', '2026-11-21', '2026-11-21', data())).toContain('Nothing dated');
+    expect(html).not.toContain('Finished');
+    expect(day('2026-11-21', data(), { meetings: [] })).toContain('Nothing dated');
   });
 
   it('shades the month and keeps the picked day in a panel that opens it', () => {

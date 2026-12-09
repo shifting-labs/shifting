@@ -2024,6 +2024,13 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/calendar?${new URLSearchParams({ from: String(from), to: String(to) })}`));
   ipcMain.handle('calendar:busy', (_event, from: unknown, to: unknown) =>
     backendJson(`${backendBase()}/api/calendar/busy?${new URLSearchParams({ from: String(from), to: String(to) })}`));
+  ipcMain.handle('calendar:sources', () => backendJson(`${backendBase()}/api/calendar/sources`));
+  ipcMain.handle('calendar:sources:show', (_event, key: unknown, shown: unknown) => {
+    if (typeof key !== 'string' || typeof shown !== 'boolean') throw new Error('Invalid calendar');
+    return backendJson(`${backendBase()}/api/calendar/sources`, jsonInit('PUT', { key, shown }));
+  });
+  ipcMain.handle('calendar:meetings', (_event, from: unknown, to: unknown, fresh: unknown) =>
+    backendJson(`${backendBase()}/api/calendar/meetings?${new URLSearchParams({ from: String(from), to: String(to), fresh: String(fresh === true) })}`));
   ipcMain.handle('calendar:reports', (_event, from: unknown, to: unknown) =>
     backendJson(`${backendBase()}/api/calendar/reports?${new URLSearchParams({ from: String(from), to: String(to) })}`));
   const reportWeek = (week: unknown) => {

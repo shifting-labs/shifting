@@ -536,6 +536,10 @@ export type CalendarDayDto = {
   events: CalendarEventDto[];
   /** A past day's recap: the areas it grew by the effort it added, its lesson, and the "Worth it?" answer. */
   recap: { grew: { area: string; added: number }[]; lesson: string | null; worth: boolean | null } | null;
+  /** The commits GitHub credits the user with that day, in every repository. */
+  commits: number;
+  /** The agent tasks the user started that day. */
+  tasksStarted: number;
 };
 
 export type CalendarRangeDto = { today: string; days: CalendarDayDto[] };
@@ -566,6 +570,25 @@ export type WeeklyReportMarkDto = { week: string; drafting: boolean };
 
 /** Each day's busy times from today on, by yyyy-MM-dd. */
 export type CalendarBusyDto = { days: Record<string, AgendaCalendarDto> };
+
+/** One Google calendar on the Calendar page: its key names it when showing or hiding it, its colour is a Slate label name such as blue. */
+export type CalendarSourceDto = { key: string; id: string; name: string; primary: boolean; color: string; shown: boolean };
+
+/** Which of Shifting's own sources show, and every signed-in Google account with its calendars or what it needs. */
+export type CalendarSourcesDto = {
+  work: boolean;
+  reminders: boolean;
+  accounts: { accountId: string; email: string; state: 'READY' | 'EXPIRED' | 'BLOCKED'; problem: string | null; calendars: CalendarSourceDto[] }[];
+};
+
+/** A meeting from a shown Google calendar; start and end are RFC 3339 times, or ISO dates for an all-day event. */
+export type CalendarMeetingDto = {
+  calendarKey: string; color: string; profile: string; calendarId: string; id: string; title: string; start: string; end: string; allDay: boolean;
+  declined: boolean; mine: boolean;
+};
+
+/** The shown calendars' meetings, and the accounts or calendars that could not be read, with Google's words. */
+export type CalendarMeetingsDto = { meetings: CalendarMeetingDto[]; problems: { email: string; calendar: string | null; message: string }[] };
 
 export type AuthoredIssueDto = {
   repo: string;
@@ -2425,6 +2448,12 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getCalendarDays: (from: string, to: string) => Promise<CalendarRangeDto>;
   /** Busy times of the days from today on in a span, read from the user's calendar when it is turned on. */
   getCalendarBusy: (from: string, to: string) => Promise<CalendarBusyDto>;
+  /** Every Google account's calendars, and which of them and of Shifting's own sources the Calendar shows. */
+  getCalendarSources: () => Promise<CalendarSourcesDto>;
+  /** Shows or hides one source: work, reminders, or a calendar by its key. */
+  showCalendarSource: (key: string, shown: boolean) => Promise<CalendarSourcesDto>;
+  /** The shown calendars' meetings between two local days, inclusive; {@code fresh} reads Google again rather than reuse the last two minutes. */
+  getCalendarMeetings: (from: string, to: string, fresh: boolean) => Promise<CalendarMeetingsDto>;
   /** Drafts one story page in Artifacts from finished items, such as "owner/repo#12", and says where it is kept. */
   makeStory: (subjects: string[]) => Promise<{ workspaceId: string; artifactId: string }>;
   /** The weeks starting between two local days, as yyyy-MM-dd, that have a report. */

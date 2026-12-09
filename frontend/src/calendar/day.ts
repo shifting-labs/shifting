@@ -1,0 +1,85 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { dayLayout, eventHours } from '@shifting/google/contracts';
+import { plural } from '@shifting/ui/displayText';
+import { Bot, Eye, GitCommitHorizontal, GitMerge, GitPullRequestArrow, type LucideIcon } from 'lucide-react';
+import { isoDay, shiftDay } from '../recent/model';
+import type { CalendarDayDto, CalendarMeetingDto } from '../types';
+import { DAY_END, DAY_START, type Block, type Tone } from './model';
+
+/** One hour of the day grid, in pixels. */
+export const HOUR = 52;
+
+const midnight = (day: string): Date => new Date(`${day}T00:00:00`);
+
+/** "14:05", the grid's own 24-hour clock. */
+export function clock24(at: string | number | Date): string {
+  const date = new Date(at);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** Hours past midnight of a moment, on the local clock. */
+export const hoursOf = (at: string | number | Date): number => { const date = new Date(at); return date.getHours() + date.getMinutes() / 60; };
+
+/** Whether a timed meeting is on a day's grid at all. */
+export const meetingOnDay = (meeting: CalendarMeetingDto, day: string): boolean =>
+  !meeting.allDay && new Date(meeting.start) < midnight(shiftDay(day, 1)) && new Date(meeting.end) > midnight(day);
+
+/** Whether an all-day meeting covers a day; Google gives the day after its last as its end. */
+export const coversDay = (meeting: CalendarMeetingDto, day: string): boolean => meeting.allDay && meeting.start <= day && day < meeting.end;
+
+export type PlacedMeeting = { meeting: CalendarMeetingDto; start: number; end: number; column: number; columns: number };
+
+/** A day's timed meetings with their hours and side-by-side columns, so overlapping ones stay readable. */
+export function placeMeetings(meetings: CalendarMeetingDto[], day: string): PlacedMeeting[] {
+  const timed = meetings.filter(meeting => meetingOnDay(meeting, day));
+  const hours = timed.map(meeting => eventHours(meeting, day));
+  const layout = dayLayout(hours);
+  return timed.map((meeting, index) => ({ meeting, ...hours[index], ...layout[index] }));
+}
+
+/** The working day's busy stretches from its meetings, where picks can't go; a declined meeting leaves its time free. */
+export const meetingBlocks = (meetings: CalendarMeetingDto[], day: string): Block[] =>
+  placeMeetings(meetings.filter(meeting => !meeting.declined), day)
+    .map(({ start, end }) => ({ s: Math.max(DAY_START, start), e: Math.min(DAY_END, end) }))
+    .filter(block => block.e > block.s);
+
+/** Today's next meeting that hasn't started and that the user didn't decline. */
+export function nextMeeting(meetings: CalendarMeetingDto[], now: Date): CalendarMeetingDto | null {
+  const end = midnight(shiftDay(isoDay(now), 1));
+  return meetings.filter(meeting => !meeting.allDay && !meeting.declined && new Date(meeting.start) > now && new Date(meeting.start) < end)
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0] ?? null;
+}
+
+/** "in 20 min", "in 1 h" or "in 1 h 5 min". */
+export function startsIn(start: string, now: Date): string {
+  const minutes = Math.max(1, Math.round((Date.parse(start) - now.getTime()) / 60_000));
+  return minutes < 60 ? `in ${minutes} min` : `in ${Math.floor(minutes / 60)} h${minutes % 60 > 0 ? ` ${minutes % 60} min` : ''}`;
+}
+
+export type Count = { key: string; n: number; word: string; icon: LucideIcon; tone: Tone; tip: string };
+
+/** A day's work as icons and counts, zeros left out: changes merged and opened, commits, reviews, and agent tasks started. */
+export function dayCounts(day: CalendarDayDto): Count[] {
+  const rows = (kinds: string[]) => day.finished.filter(row => kinds.includes(row.kind)).length;
+  const counts: [string, number, string, LucideIcon, Tone, (n: number) => string][] = [
+    ['merged', rows(['merged']), 'merged', GitMerge, 'purple', n => `${plural(n, 'pull request')} merged`],
+    ['opened', rows(['opened']), 'opened', GitPullRequestArrow, 'green', n => `${plural(n, 'pull request')} opened`],
+    ['commits', day.commits, 'commits', GitCommitHorizontal, 'gray', n => `${plural(n, 'commit')} on GitHub`],
+    ['reviewed', rows(['approved', 'changes', 'reviewed']), 'reviewed', Eye, 'blue', n => `${plural(n, 'review')} (approved, changes requested or commented)`],
+    ['tasks', day.tasksStarted, 'tasks', Bot, 'blue', n => `${plural(n, 'agent task')} started`],
+  ];
+  return counts.filter(([, n]) => n > 0).map(([key, n, word, icon, tone, tip]) => ({ key, n, word, icon, tone, tip: tip(n) }));
+}

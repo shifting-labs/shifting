@@ -19,6 +19,22 @@ import { areaFolder } from '../home/today';
 import { isoDay, parseDay, shiftDay } from '../recent/model';
 import type { AgendaAction, AgendaCalendarDto, AgendaDto, AgendaItemDto, AgendaTargetDto, CalendarDayDto, CalendarEventDto, CalendarFinishedDto } from '../types';
 
+/** What the page draws from, read for the cursor's month; null until that read is back. */
+export type CalendarData = {
+  today: string;
+  days: Map<string, CalendarDayDto>;
+  /** Each day's calendar from today on, for the week and month; empty for a span that ended before today. */
+  busy: Record<string, AgendaCalendarDto>;
+  dated: Map<string, Dated[]>;
+  agenda: AgendaDto | null;
+  viewer: string | null;
+  /** Picks the user closed while on the page, which keep their place with Undo until they leave. */
+  closedHere: ReadonlySet<string>;
+};
+
+/** A pick's change as owner/repo#number, or nothing for one without a number. */
+export const pickRef = (item: AgendaItemDto): string => item.target.repo !== null && item.target.number !== null ? `${item.target.repo}#${item.target.number}` : '';
+
 export type CalendarView = 'day' | 'week' | 'month';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -267,7 +283,7 @@ export type Dated = {
   target: AgendaTargetDto | null;
 };
 
-/** Each coming day's dated things: snoozes that end on it, and for tomorrow, today's picks the user kept for it. */
+/** Each day's dated things from today on: snoozes that end on it, and for tomorrow, today's picks the user kept for it. */
 export function datedDays(handled: Handled, agenda: AgendaDto | null, today: string): Map<string, Dated[]> {
   const days = new Map<string, Dated[]>();
   const add = (day: string, dated: Dated) => days.set(day, [...days.get(day) ?? [], dated]);
@@ -275,7 +291,7 @@ export function datedDays(handled: Handled, agenda: AgendaDto | null, today: str
     const item = entry.snoozedItem;
     if (entry.kind !== 'snooze' || entry.until === null || item === undefined) return;
     const day = isoDay(new Date(entry.until));
-    if (daysAfter(day, today) <= 0) return;
+    if (daysAfter(day, today) < 0) return;
     const subject = item.type === 'task' ? item.key : `${item.repo}#${item.number}`;
     add(day, { kind: 'snooze', title: item.title, subject, repository: item.repo, author: item.author, at: entry.until, target: null });
   });

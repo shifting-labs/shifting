@@ -15,7 +15,7 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 
 testBrowserScenarios([
   {
-    name: 'opens Calendar in Month, works on Day picks, and opens weekly reports',
+    name: 'opens Calendar on today, works on its picks, and opens weekly reports',
     expected: 2, timeout: 20_000,
     fixture: { prefix: 'shifting-calendar-page-', entry: 'src/calendar/fixtures/calendarPageBrowser.tsx', global: 'CalendarPageTests' },
   },
