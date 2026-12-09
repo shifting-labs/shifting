@@ -902,6 +902,19 @@ export type McpLaneDto = {
   servers: { serverId: string; state: McpLaneState; detail: string | null; tools: string[] }[];
 };
 
+/** Who the user is in Slack, read through the agent's own Slack sign-in. */
+export type SlackProfileDto = { userId: string; name: string; workspace: string };
+
+/** Settings → Slack: the Slack MCP server, the Messages model's account that signs in to it, and the user's group handles. */
+export type SlackViewDto = {
+  serverId: string | null;
+  laneId: string;
+  laneLabel: string;
+  claude: boolean;
+  profile: SlackProfileDto | null;
+  groups: string[];
+};
+
 export type AgentTaskDefaultsDto = {
   mcpServerIds?: string[];
   developmentAutomation?: DevelopmentAutomationDto | null;
@@ -2790,6 +2803,12 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   signInMcpServer: (serverId: string, laneId: string) => Promise<void>;
   cancelMcpSignIn: (serverId: string, laneId: string) => Promise<McpLaneDto[]>;
   signOutMcpServer: (serverId: string, laneId: string) => Promise<McpLaneDto[]>;
+  getSlack: () => Promise<SlackViewDto>;
+  /** Reads who the user is in Slack through the agent's sign-in, and keeps it. */
+  readSlackProfile: () => Promise<SlackViewDto>;
+  /** Signs the agent out of Slack and forgets the profile, so Slack reads as signed out rather than expired. */
+  signOutSlack: () => Promise<SlackViewDto>;
+  saveSlackGroups: (groups: string[]) => Promise<SlackViewDto>;
   getAgentSkills: () => Promise<AgentSkillDto[]>;
   addAgentSkill: (skill: AgentSkillInput) => Promise<AgentSkillDto[]>;
   updateAgentSkill: (id: string, skill: AgentSkillInput) => Promise<AgentSkillDto[]>;

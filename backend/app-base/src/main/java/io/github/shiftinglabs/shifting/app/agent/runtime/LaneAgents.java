@@ -512,11 +512,18 @@ public class LaneAgents
      */
     public Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, String prompt, Duration limit)
     {
+        return answerInScratch(lane, folder, options, prompt, limit, _ -> {});
+    }
+
+    /** As {@link #answerInScratch(AgentLaneId, String, Function, String, Duration)}, with the turn's events going to {@code listener}. */
+    public Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, String prompt, Duration limit,
+            Consumer<AgentEvent> listener)
+    {
         TaskId scratchId = TaskId.random();
         TaskResources scratch = resources.allocate(scratchId);
         boolean stopped = false;
         try {
-            Answer answer = answer(lane, options.apply(scratchWorktree(scratch, folder)), Optional.empty(), prompt, limit, _ -> {}, _ -> {});
+            Answer answer = answer(lane, options.apply(scratchWorktree(scratch, folder)), Optional.empty(), prompt, limit, _ -> {}, listener);
             stopped = true;
             return answer;
         }

@@ -1,0 +1,43 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.slack;
+
+import com.google.common.collect.ImmutableList;
+
+import java.util.List;
+import java.util.Optional;
+
+import static java.util.Objects.requireNonNull;
+
+/**
+ * Slack as Settings shows it. Whether the account is signed in comes from the MCP server's own status for {@code laneId}.
+ *
+ * @param serverId the Slack MCP server, absent when a server of the user's took its name
+ * @param laneId the Messages model's agent account, which signs in to Slack
+ * @param laneLabel that account's name
+ * @param claude whether that account is a Claude one, the only kind that signs in to Slack
+ * @param profile who the user is in Slack, once read after a sign-in
+ * @param groups the group handles that mean the user, such as {@code @platform-team}
+ */
+public record SlackView(Optional<String> serverId, String laneId, String laneLabel, boolean claude, Optional<SlackProfile> profile, List<String> groups)
+{
+    public SlackView
+    {
+        requireNonNull(serverId, "serverId is null");
+        requireNonNull(laneId, "laneId is null");
+        requireNonNull(laneLabel, "laneLabel is null");
+        requireNonNull(profile, "profile is null");
+        groups = ImmutableList.copyOf(groups);
+    }
+}

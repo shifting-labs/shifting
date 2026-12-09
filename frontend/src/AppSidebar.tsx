@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { GoogleMark } from '@shifting/google/renderer';
+import { SlackMark } from './slack/SlackMark';
 import RepoAvatar, { HostMark, shortWorkspaceName } from './RepoAvatar';
 import type { RecentRowDto, WorkspaceDto } from './types';
 import RecentToday from './recent/RecentToday';
@@ -58,6 +59,7 @@ const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
   mcp: <Plug size={16} strokeWidth={1.7} aria-hidden="true" />,
   rules: <ScrollText size={16} strokeWidth={1.7} aria-hidden="true" />,
   jira: <JiraIcon size={16} />,
+  slack: <SlackMark size={16} />,
   google: <GoogleMark size={16} />,
   gitlab: <CircleUser size={16} strokeWidth={1.7} aria-hidden="true" />,
   github: <CircleUser size={16} strokeWidth={1.7} aria-hidden="true" />,

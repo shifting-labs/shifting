@@ -55,6 +55,8 @@ describe('settings routes', () => {
   it('places Jira accounts under Integrations', () => {
     expect(settingsRoute('jira')).toBe('#/settings/integrations/jira');
     expect(matchesSearch(entryFor('jira'), 'reconnect')).toBe(true);
+    expect(settingsRoute('slack')).toBe('#/settings/integrations/slack');
+    expect(matchesSearch(entryFor('slack'), 'groups that mean me')).toBe(true);
   });
 
   it('keeps optional Google Workspace setup under Integrations and finds both apps', () => {

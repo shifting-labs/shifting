@@ -1,0 +1,54 @@
+/* Settings → Slack: an icon tile on the account row, and the group handles as chips in one field. */
+.slack-tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.slack-tile.is-warn { background: var(--warning-subtle); color: var(--warning-text); }
+.slack-spin { animation: slack-spin 1s linear infinite; }
+@keyframes slack-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .slack-spin { animation: none; } }
+.slack-ok { flex: none; color: var(--success-text); }
+
+.slack-groups {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 3px 6px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+}
+.slack-groups:focus-within { border-color: var(--ring); }
+.slack-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 2px 0 10px;
+  border-radius: 9999px;
+  background: var(--muted);
+  font-size: 13px;
+}
+.slack-group-input {
+  flex: 1;
+  min-width: 160px;
+  height: 26px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.slack-group-input::placeholder { color: var(--muted-foreground); }
+.slack-note { margin: 8px 2px 0; color: var(--muted-foreground); font-size: 13px; }
+.slack-sr { position: absolute; overflow: hidden; width: 1px; height: 1px; margin: -1px; border: 0; padding: 0; clip-path: inset(50%); white-space: nowrap; }

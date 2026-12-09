@@ -32,6 +32,7 @@ import UnwatchWorkspaceDialog from '../workspaces/UnwatchWorkspaceDialog';
 import ModelsPage, { type ModelChoice } from './ModelsPage';
 import ProviderSignInDialog from '../agents/ProviderSignInDialog';
 import McpServersPage from './McpServersPage';
+import SlackPage from './SlackPage';
 import RulesPage from './RulesPage';
 import ShortcutsPage from './ShortcutsPage';
 import WorkflowPage from './WorkflowPage';
@@ -553,6 +554,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
           {section === 'gitlab' && <GitLabSettings />}
           {section === 'jira' && <JiraPage />}
           {section === 'google' && <GoogleSettings />}
+          {section === 'slack' && <SlackPage />}
           {section === 'github' && preferences !== null && (
             <GitHubPage
               account={account}

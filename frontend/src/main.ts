@@ -33,6 +33,7 @@ import { repositoryAvatar, siteLogo } from './repositoryAvatars';
 import { ARTIFACT_NOTICE } from './notices/contracts';
 import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
+import { parseSlackView, slackGroups } from './settings/slackContracts';
 import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
@@ -1645,6 +1646,17 @@ function registerIpc(): void {
     backendJson(mcpLaneUrl(event, serverId, laneId, 'cancel-sign-in'), { method: 'POST' }).then(parseMcpLanes));
   ipcMain.handle('mcp:sign-out', (event, serverId: string, laneId: string) =>
     backendJson(mcpLaneUrl(event, serverId, laneId, 'sign-out'), { method: 'POST' }).then(parseMcpLanes));
+  const slackUrl = (event: Electron.IpcMainInvokeEvent, action = '') => {
+    if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
+      throw new Error('Slack can only be managed from Shifting.');
+    }
+    return `${backendBase()}/api/slack${action}`;
+  };
+  ipcMain.handle('slack:get', event => backendJson(slackUrl(event)).then(parseSlackView));
+  ipcMain.handle('slack:profile', event => backendJson(slackUrl(event, '/profile'), { method: 'POST' }).then(parseSlackView));
+  ipcMain.handle('slack:sign-out', event => backendJson(slackUrl(event, '/sign-out'), { method: 'POST' }).then(parseSlackView));
+  ipcMain.handle('slack:groups', (event, groups: unknown) =>
+    backendJson(slackUrl(event, '/groups'), jsonInit('PUT', { groups: slackGroups(groups) })).then(parseSlackView));
   ipcMain.handle('settings:agent-skills', () =>
     backendJson(`${backendBase()}/api/settings/agent-skills`).then(parseAgentSkills));
   ipcMain.handle('settings:agent-skills:add', (_event, skill: unknown) =>

@@ -1,0 +1,166 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.slack;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.AgentEvent;
+import io.github.shiftinglabs.codej.Approval;
+import io.github.shiftinglabs.codej.Decision;
+import io.github.shiftinglabs.codej.McpServer;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.Source;
+import io.github.shiftinglabs.codej.TurnResult;
+import io.github.shiftinglabs.codej.Usage;
+import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
+import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
+import io.github.shiftinglabs.shifting.app.mcp.McpLaneView;
+import io.github.shiftinglabs.shifting.app.mcp.McpLanes;
+import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
+import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
+import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
+import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class TestSlackTurns
+{
+    private static final AgentLaneId CLAUDE = new AgentLaneId("claude");
+    private static final Set<String> READ = ImmutableSet.of("slack_read_user_profile");
+
+    private final SlackServer server = mock(SlackServer.class);
+    private final McpServerRegistry registry = mock(McpServerRegistry.class);
+    private final McpLanes mcpLanes = mock(McpLanes.class);
+    private final LaneAgents lanes = mock(LaneAgents.class);
+    private final ModelSettingsService models = mock(ModelSettingsService.class);
+    private final SlackTurns turns = new SlackTurns(server, registry, mcpLanes, lanes, models);
+
+    @TempDir
+    private Path folder;
+
+    @BeforeEach
+    void setUp()
+    {
+        when(server.id()).thenReturn(Optional.of("slack-1"));
+        when(registry.definition("slack-1")).thenReturn(new McpServer.Remote("slack", URI.create("https://mcp.slack.com/mcp")));
+        messagesModel("claude");
+    }
+
+    @Test
+    void offersOnlyTheNamedToolsAndReturnsWhatSlackGaveThem()
+    {
+        connected(ImmutableList.of("slack_read_user_profile", "slack_send_message", "slack_search_public"));
+        AtomicReference<SessionOptions> options = new AtomicReference<>();
+        when(lanes.answerInScratch(eq(CLAUDE), eq("slack"), any(), any(), any(), any())).thenAnswer(invocation -> {
+            Function<Path, SessionOptions> build = invocation.getArgument(2);
+            options.set(build.apply(folder));
+            Consumer<AgentEvent> listener = invocation.getArgument(5);
+            listener.accept(call("mcp__slack__slack_read_user_profile", AgentEvent.Activity.STARTED, "ignored"));
+            listener.accept(call("mcp__slack__slack_read_user_profile", AgentEvent.Activity.COMPLETED, "User ID: U0DEMO7"));
+            listener.accept(call("mcp__slack__slack_search_public", AgentEvent.Activity.COMPLETED, "not asked for"));
+            return new LaneAgents.Answer(new TurnResult.Completed("done", Usage.NONE, Duration.ZERO), Optional.empty());
+        });
+
+        assertThat(turns.run(READ, "Call slack_read_user_profile.", Duration.ofMinutes(1))).containsExactly("User ID: U0DEMO7");
+
+        assertThat(options.get().mcpServers()).singleElement()
+                .extracting(McpServer::deniedTools).isEqualTo(ImmutableList.of("slack_send_message", "slack_search_public"));
+        assertThat(options.get().approvals().decide(toolUse("mcp__slack__slack_read_user_profile")).toCompletableFuture().join()).isEqualTo(Decision.ALLOW_ONCE);
+        assertThat(options.get().approvals().decide(toolUse("mcp__slack__slack_send_message")).toCompletableFuture().join()).isEqualTo(Decision.DENY);
+    }
+
+    @Test
+    void refusesAnAccountThatIsNotClaude()
+    {
+        messagesModel("codex");
+
+        assertThatThrownBy(() -> turns.run(READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
+                .isInstanceOf(AgentUnavailableException.class)
+                .hasMessageContaining("Slack works with Claude only");
+        verify(mcpLanes, never()).status(any(), any());
+    }
+
+    @Test
+    void asksForASignInBeforeAnyTurn()
+    {
+        status(McpLaneView.State.SIGN_IN_NEEDED, ImmutableList.of());
+
+        assertThatThrownBy(() -> turns.run(READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
+                .isInstanceOf(AgentUnavailableException.class)
+                .hasMessage("Sign in to Slack in Settings → Slack");
+        verify(lanes, never()).answerInScratch(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void saysWhyWhenTheTurnReadNothing()
+    {
+        connected(ImmutableList.of("slack_read_user_profile"));
+        when(lanes.answerInScratch(eq(CLAUDE), eq("slack"), any(), any(), any(), any()))
+                .thenReturn(new LaneAgents.Answer(
+                        new TurnResult.Failed(TurnResult.Failure.TIME_LIMIT, "The model did not answer in time", false, Duration.ZERO), Optional.empty()));
+
+        assertThatThrownBy(() -> turns.run(READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
+                .isInstanceOf(AgentUnavailableException.class)
+                .hasMessage("Slack could not be read: The model did not answer in time");
+    }
+
+    private void messagesModel(String lane)
+    {
+        when(models.agentModel(AgentModelType.MESSAGES, Optional.empty()))
+                .thenReturn(new AgentModelSetting(AgentModelType.MESSAGES, false, lane, "Agent", "haiku", "Haiku", Optional.empty()));
+    }
+
+    private void connected(List<String> tools)
+    {
+        status(McpLaneView.State.CONNECTED, tools);
+    }
+
+    private void status(McpLaneView.State state, List<String> tools)
+    {
+        McpLaneView.Server slack = new McpLaneView.Server("slack-1", state, Optional.empty(), tools);
+        when(mcpLanes.status(ImmutableList.of("slack-1"), Optional.of(CLAUDE)))
+                .thenReturn(ImmutableList.of(new McpLaneView(CLAUDE.value(), "Claude", McpLaneView.Agent.CLAUDE, Optional.empty(), ImmutableList.of(slack))));
+    }
+
+    private static AgentEvent.ToolCall call(String tool, AgentEvent.Activity activity, String summary)
+    {
+        return new AgentEvent.ToolCall(Source.root(), "call-1", tool, activity, Optional.of(summary), Optional.empty(), Optional.empty());
+    }
+
+    private static Approval.ToolUse toolUse(String tool)
+    {
+        return new Approval.ToolUse(Source.root(), "", ImmutableSet.of(Decision.Kind.ALLOW_ONCE, Decision.Kind.DENY), tool, "{}");
+    }
+}
