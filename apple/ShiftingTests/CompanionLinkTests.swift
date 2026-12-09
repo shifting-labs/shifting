@@ -36,11 +36,12 @@ private struct LinkFixture {
   let mac = DeviceIdentity()
   let phone = DeviceIdentity()
   let certificate = LinkProtocol.certificateHash(Data("mac certificate".utf8))
-  let link = CompanionLink()
+  let link: CompanionLink
   let channel = StandInChannel()
   let grant: PairingGrant
 
-  init() throws {
+  init(clock: @escaping @MainActor () -> Date = { .now }) throws {
+    link = CompanionLink(clock: clock)
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
     grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: mac.id, accountScope: String(repeating: "a", count: 64), macName: "Test Mac",
                              macPublicKey: mac.publicIdentity.publicKey, phoneID: phone.id, phoneName: "Test iPhone",
@@ -139,22 +140,28 @@ struct CompanionLinkTests {
     #expect(fixture.channel.cancelled && fixture.link.linkedMacs.isEmpty)
   }
 
+  /// Its two seconds pass only when the test says, so a busy machine can't let them run out between a change and the check that
+  /// the next one hasn't shown yet.
   @Test func theRouteChangesAtMostOnceEveryTwoSecondsAndADropReconnectsBeforeICloud() async throws {
-    let fixture = try LinkFixture()
+    var now = Date.now
+    let fixture = try LinkFixture { now }
     let route = { fixture.link.route(fixture.mac.id) }
     #expect(route() == .iCloud)
     try fixture.handshake()
     // It showed iCloud a moment ago, so the link shows once two seconds have passed: never iCloud, link, iCloud in a blink.
     #expect(route() == .iCloud)
+    now += 2
     #expect(await waitUntil { route() == .link })
     fixture.link.failed(fixture.channel, to: fixture.mac.id)
     #expect(route() == .link)
+    now += 2
     #expect(await waitUntil { route() == .reconnecting })
     // The next try fails too: the Mac stays on iCloud.
     let retry = StandInChannel()
     fixture.link.attach(retry, to: fixture.mac.id)
     fixture.link.failed(retry, to: fixture.mac.id)
     #expect(route() == .reconnecting)
+    now += 2
     #expect(await waitUntil { route() == .iCloud })
   }
 

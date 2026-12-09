@@ -356,10 +356,10 @@ final class CompanionLink {
   private func settle(_ macID: UUID) {
     let next = raw(macID)
     guard routes[macID] != next else { return }
-    let wait = changedAt[macID].map { 2 - Date.now.timeIntervalSince($0) } ?? 0
+    let wait = changedAt[macID].map { 2 - clock().timeIntervalSince($0) } ?? 0
     if wait <= 0 || routes[macID] == nil || routes[macID] == .looking {
       routes[macID] = next
-      changedAt[macID] = .now
+      changedAt[macID] = clock()
     } else if settling.insert(macID).inserted {
       Task { [weak self] in
         try? await Task.sleep(for: .seconds(wait))
