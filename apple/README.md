@@ -102,8 +102,8 @@ xcodebuild test-without-building \
   CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
 ```
 
-On GitHub, the Apple workflow builds the app and tests once and splits the
-iPhone tests into the jobs listed in `.github/iphone-test-jobs.json`. A pull
+On GitHub, the Apple workflow splits the iPhone tests into the jobs listed in
+`.github/iphone-test-jobs.json`, and each job builds the app and tests. A pull
 request runs the jobs whose `paths` or test classes match a file it changes,
 with the unit tests added to them. A file no job names, such as one in `Design` or
 `Model`, the shared test waits, or the workflow itself, runs every job; files
