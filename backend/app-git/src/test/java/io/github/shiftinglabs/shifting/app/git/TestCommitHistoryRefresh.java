@@ -77,6 +77,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
@@ -125,7 +126,7 @@ class TestCommitHistoryRefresh
         readyWorkspace();
         when(workspaces.getWorkspace(WORKSPACE_ID)).thenReturn(summary(HostingServer.GITHUB_COM));
         when(provisioning.synchronizeCode(WORKSPACE_ID)).thenReturn(new WorkspaceCodeSyncResult(true, ImmutableSet.of()));
-        when(hosting.repositoryTarget(WORKSPACE_ID, SELECTED.fullName())).thenReturn(TARGET);
+        when(hosting.storedRepositoryTarget(eq(WORKSPACE_ID), anyLong(), eq(SELECTED.fullName()))).thenReturn(TARGET);
     }
 
     @Test
@@ -349,7 +350,7 @@ class TestCommitHistoryRefresh
         readyWorkspace(new RemoteSource(WORKSPACE_ID, "oss", "https://github.com/owner/repository.git", Optional.of(202L), Optional.of(repository)));
         Commit commit = commit("remote123", NOW.minusSeconds(60));
         Instant previousCheck = NOW.minusSeconds(86_400);
-        when(hosting.repositoryTarget(WORKSPACE_ID, repository.fullName())).thenReturn(target(9, "202", repository));
+        when(hosting.storedRepositoryTarget(eq(WORKSPACE_ID), anyLong(), eq(repository.fullName()))).thenReturn(target(9, "202", repository));
         store.upsertEnrichment(ImmutableList.of(new CommitEnrichment(9, commit.sha(), Optional.of("old-author"), Optional.of(AVATAR_KEY),
                 Optional.of("old-committer"), Optional.of(COMMITTER_AVATAR_KEY), Optional.of(42), Optional.of("Retained title"), Optional.of("https://example.invalid/pull/42"),
                 Optional.of(previousCheck), Optional.of(previousCheck), Optional.of(previousCheck), previousCheck)));
@@ -390,7 +391,7 @@ class TestCommitHistoryRefresh
         Commit commit = commit("abc123", NOW.minusSeconds(60));
         when(git.log(REPOSITORY, "origin/main", 300)).thenReturn(ImmutableList.of(commit));
         when(gitHub.fetchCommitAvatarSnapshot("test-token", SELECTED, commit.sha(), 1)).thenReturn(new CommitAvatarSnapshot(ImmutableList.of(), true));
-        when(hosting.repositoryTarget(WORKSPACE_ID, SELECTED.fullName())).thenReturn(target(HOSTED, "999", SELECTED));
+        when(hosting.storedRepositoryTarget(eq(WORKSPACE_ID), anyLong(), eq(SELECTED.fullName()))).thenReturn(target(HOSTED, "999", SELECTED));
 
         CommitRefreshStatus status = service.refresh(WORKSPACE_ID, ImmutableList.of(new CommitHistoryRef(Source.WORKSPACE, "main")));
 
@@ -431,7 +432,7 @@ class TestCommitHistoryRefresh
         HostingTarget project = new HostingTarget(new HostingAccess(instance, "gitlab-token"), new HostingRepository(6, 2, "101", SELECTED.fullName(),
                 URI.create("https://gitlab.example.test/team/" + SELECTED.fullName()), URI.create("https://gitlab.example.test/team/" + SELECTED.fullName() + ".git"),
                 Optional.empty(), Optional.of("main")));
-        when(hosting.repositoryTarget(WORKSPACE_ID, SELECTED.fullName())).thenReturn(project);
+        when(hosting.storedRepositoryTarget(eq(WORKSPACE_ID), anyLong(), eq(SELECTED.fullName()))).thenReturn(project);
         Commit commit = commit("gitlab-commit", NOW.minusSeconds(60));
         when(git.log(REPOSITORY, "origin/main", 300)).thenReturn(ImmutableList.of(commit));
         PullRequestAssociation request = new PullRequestAssociation(7, "Fix dates", "https://gitlab.example.test/team/example-owner/example-repository/-/merge_requests/7",

@@ -351,10 +351,13 @@ public class CommitHistoryService
                 .toList();
     }
 
-    /** The ref's repository read with the workspace's account, which also stores it; one renamed or replaced since the last sync waits for the next sync. */
+    /**
+     * The ref's repository as the code sync just before read and stored it; one the store lacks or knows under another path is read
+     * again. One replaced since the last sync waits for the next sync.
+     */
     private HostingTarget target(String workspaceId, long repositoryId, RepoRef repository)
     {
-        HostingTarget target = hosting.repositoryTarget(workspaceId, repository.fullName());
+        HostingTarget target = hosting.storedRepositoryTarget(workspaceId, repositoryId, repository.fullName());
         checkState(target.repository().remoteId().equals(Long.toString(repositoryId)), "commit history repository identity changed");
         return target;
     }

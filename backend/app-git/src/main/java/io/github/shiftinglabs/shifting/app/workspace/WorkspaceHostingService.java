@@ -176,6 +176,20 @@ public class WorkspaceHostingService
     }
 
     /**
+     * The repository as a target for the workspace's account, for a step that repeats right after a sync has read it: the stored copy
+     * when it still has this path, without contacting the provider; any other is read as {@link #repositoryTarget} reads it.
+     */
+    public HostingTarget storedRepositoryTarget(String workspaceId, long remoteId, String fullPath)
+    {
+        Workspace workspace = requireWorkspace(workspaces, workspaceId);
+        HostingReadSession session = session(workspace, binding(workspaceId));
+        HostingRepository repository = identities.findRepository(workspace.server(), Long.toString(remoteId))
+                .filter(stored -> stored.fullPath().equalsIgnoreCase(fullPath))
+                .orElseGet(() -> connections.resolveRepository(session, fullPath));
+        return new HostingTarget(session.access(), repository);
+    }
+
+    /**
      * The verified repository a workspace pushes its branches to: the read's own repository, or the fork the workspace selected. Both must
      * still have the workspace's coordinates, so a renamed or moved repository waits for a sync.
      */

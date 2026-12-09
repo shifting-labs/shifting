@@ -255,6 +255,21 @@ class TestWorkspaceHostingService
         verify(repositories).findById(any(), eq("200"));
     }
 
+    @Test
+    void storedRepositoryTargetReadsTheRepositoryOnlyWhenItsStoredPathDiffers()
+    {
+        service.bind("workspace", 20);
+        when(identities.findRepository(HostingServer.GITHUB_COM, "200")).thenReturn(Optional.of(retained(remote("200"))));
+        when(repositories.findByPath(any(), eq("moved/project"))).thenReturn(remote("200"));
+        clearInvocations(repositories);
+
+        assertThat(service.storedRepositoryTarget("workspace", 200, "renamed/project").repository()).isEqualTo(retained(remote("200")));
+        verifyNoInteractions(repositories);
+
+        service.storedRepositoryTarget("workspace", 200, "moved/project");
+        verify(repositories).findByPath(any(), eq("moved/project"));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void readsGitLabCacheThroughTheSharedProjectionWithoutConnectedCredentials(boolean hasProjection)
