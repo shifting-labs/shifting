@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.net.URI;
 import java.util.List;
@@ -33,8 +34,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -48,7 +51,8 @@ class TestMcpLanes
     private final McpServerRegistry servers = mock(McpServerRegistry.class);
     private final LaneAgents lanes = mock(LaneAgents.class);
     private final Agent claude = mock(Agent.class);
-    private final McpLanes mcp = new McpLanes(servers, lanes);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final McpLanes mcp = new McpLanes(servers, lanes, events);
 
     TestMcpLanes()
     {
@@ -86,14 +90,18 @@ class TestMcpLanes
 
         assertThat(mcp.signIn("docs-id", WORK)).isEqualTo(URI.create("https://mcp.example.com/authorize?state=1"));
         assertThat(state()).isEqualTo(McpLaneView.State.WAITING);
+        verify(events, never()).publishEvent(any(Object.class));
         result.complete(new McpServerStatus("docs", McpServerStatus.State.CONNECTED, Optional.empty(), ImmutableList.of()));
         assertThat(state()).isEqualTo(McpLaneView.State.SIGN_IN_NEEDED);
+        verify(events).publishEvent(new McpSignedIn("docs-id", WORK));
 
         CompletableFuture<McpServerStatus> second = new CompletableFuture<>();
         when(claude.mcpSignIn(DOCS)).thenReturn(signIn(second, cancelled));
         mcp.signIn("docs-id", WORK);
         mcp.cancel("docs-id", WORK);
         assertThat(cancelled).isTrue();
+        second.completeExceptionally(new IllegalStateException("cancelled"));
+        verify(events, times(1)).publishEvent(any(Object.class));
         assertThat(state()).isEqualTo(McpLaneView.State.SIGN_IN_NEEDED);
     }
 

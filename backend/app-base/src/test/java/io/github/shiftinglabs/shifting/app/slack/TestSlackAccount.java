@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.mcp.McpLanes;
+import io.github.shiftinglabs.shifting.app.mcp.McpSignedIn;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
@@ -33,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -73,6 +75,23 @@ class TestSlackAccount
 
         assertThat(account.signOut().profile()).isEmpty();
         verify(mcpLanes).signOut("slack-1", CLAUDE);
+    }
+
+    @Test
+    void readsTheProfileWhenSlacksSignInFinishesAnywhereInTheApp()
+            throws Exception
+    {
+        when(turns.run(eq(ImmutableSet.of("slack_read_user_profile")), any(), any(Duration.class)))
+                .thenReturn(ImmutableList.of("{\"result\":\"User ID: U0DEMO7\\nReal Name: Sam Rivera\\nOrganization Name: Platform Co\\n\"}"));
+
+        account.signedIn(new McpSignedIn("docs-1", CLAUDE));
+        account.signedIn(new McpSignedIn("slack-1", CLAUDE));
+
+        verify(turns, timeout(5_000).times(1)).run(any(), any(), any(Duration.class));
+        for (int wait = 0; wait < 100 && account.profile().isEmpty(); wait++) {
+            Thread.sleep(50);
+        }
+        assertThat(account.profile()).contains(new SlackProfile("U0DEMO7", "Sam Rivera", "Platform Co"));
     }
 
     @Test

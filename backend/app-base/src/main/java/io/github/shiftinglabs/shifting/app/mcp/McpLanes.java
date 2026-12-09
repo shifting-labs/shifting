@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import jakarta.annotation.PreDestroy;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -48,13 +49,15 @@ public class McpLanes
 {
     private final McpServerRegistry servers;
     private final LaneAgents lanes;
+    private final ApplicationEventPublisher events;
     private final Map<SignInKey, McpSignIn> waiting = new ConcurrentHashMap<>();
     private final ExecutorService checks = Executors.newVirtualThreadPerTaskExecutor();
 
-    public McpLanes(McpServerRegistry servers, LaneAgents lanes)
+    public McpLanes(McpServerRegistry servers, LaneAgents lanes, ApplicationEventPublisher events)
     {
         this.servers = requireNonNull(servers, "servers is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
+        this.events = requireNonNull(events, "events is null");
     }
 
     /** Every agent account's status for the servers, or for one account; accounts are checked side by side. */
@@ -97,6 +100,12 @@ public class McpLanes
         SignInKey key = new SignInKey(serverId, lane);
         waiting.put(key, signIn);
         signIn.result().whenComplete((_, _) -> waiting.remove(key, signIn));
+        // The page that started it may be gone by now; what a finished sign-in sets in motion must not depend on it.
+        signIn.result().thenAccept(status -> {
+            if (status.state() == McpServerStatus.State.CONNECTED) {
+                events.publishEvent(new McpSignedIn(serverId, lane));
+            }
+        });
         return signIn.url();
     }
 
