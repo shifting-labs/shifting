@@ -110,6 +110,9 @@ with the unit tests added to them. A file no job names, such as one in `Design` 
 under `skip`, such as the Mac helper and Markdown, run none. Every job runs
 nightly on `main`, and **Run workflow** with an empty **only** runs them all
 before a release. A new test class runs in the job that lists no classes.
+A test that fails runs once more, and passes if that run does; the job then
+names it as a **Flaky iPhone test** warning on the pull request's checks, to be
+fixed. A test still running after 40 minutes fails as hung.
 
 The `DEVELOPER_DIR` override selects full Xcode without changing the machine's
 global Command Line Tools setting. Install an iOS simulator runtime through

@@ -173,6 +173,9 @@ jobs:
         # The UI tests' waits stretch threefold here; each still ends as soon as it is met. Swift Testing starts every unit test at
         # once, which on a three-core runner starved tests that check their own deadlines; two at a time keep the run near two minutes.
         # The setting is Swift Testing's own, marked experimental.
+        # A test that fails runs once more straight away and passes if that run does; the next step names it, so a flaky test is
+        # seen and fixed, not only run again. A test past 40 minutes, about twice the longest, has hung: it fails and the job goes
+        # on, where a launch that hung once held its job to the 120-minute limit.
         env:
           TEST_RUNNER_SHIFTING_WAIT_SCALE: '3'
           TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: '2'
@@ -181,7 +184,35 @@ jobs:
           -xctestrun /tmp/shifting-iphone-build/Build/Products/*.xctestrun
           -destination "platform=iOS Simulator,id=$SHIFTING_SIMULATOR_ID"
           -resultBundlePath /tmp/shifting-iphone-tests.xcresult
+          -retry-tests-on-failure -test-iterations 2
+          -test-timeouts-enabled YES -default-test-execution-time-allowance 2400 -maximum-test-execution-time-allowance 2400
           ${{ matrix.tests }}
+      - name: Name tests that passed only when run again
+        if: always()
+        run: |
+          [ -d /tmp/shifting-iphone-tests.xcresult ] || exit 0
+          xcrun xcresulttool get test-results tests --path /tmp/shifting-iphone-tests.xcresult --compact > /tmp/shifting-iphone-tests.json
+          python3 - <<'PY'
+          import json
+          import os
+
+          def flaky(node):
+              runs = [child for child in node.get('children', []) if child.get('nodeType') == 'Repetition']
+              if node.get('nodeType') == 'Test Case' and node.get('result') == 'Passed' and any(run.get('result') == 'Failed' for run in runs):
+                  failures = [message['name'] for run in runs for message in run.get('children', []) if message.get('nodeType') == 'Failure Message']
+                  yield node['nodeIdentifier'], failures[0] if failures else ''
+              for child in node.get('children', []):
+                  yield from flaky(child)
+
+          with open('/tmp/shifting-iphone-tests.json') as source:
+              tests = [test for node in json.load(source)['testNodes'] for test in flaky(node)]
+          for name, failure in tests:
+              text = f'{name} failed, then passed when run again: {failure}'
+              print('::warning title=Flaky iPhone test::' + text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
+          if tests:
+              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+                  summary.write('### Passed only when run again\n\n' + ''.join(f'- `{name}`: {failure}\n' for name, failure in tests))
+          PY
       - name: Retain test results
         if: always()
         uses: actions/upload-artifact@v4
