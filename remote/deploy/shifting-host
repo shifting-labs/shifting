@@ -1,7 +1,8 @@
 #!/bin/bash
 # Starts the backend on 127.0.0.1 with the Linux tools, its data in SHIFTING_DATA_DIR, then the phone part, which joins the
 # server at SHIFTING_SERVER_URL as SHIFTING_SERVER_HOST names it. When either stops, the host stops, for Docker to start it again.
-# `shifting-host prepare` instead downloads the agent SDK's Codex into this user's cache, as the image build does.
+# `shifting-host pair` shows a code for a phone and approves the phone that answers it; `shifting-host prepare` downloads the agent
+# SDK's Codex into this user's cache, as the image build does.
 set -e
 launch() {
   exec java --enable-native-access=ALL-UNNAMED -Dloader.path=/app/shifting-worker.jar "$@" \
@@ -11,7 +12,13 @@ if [ "$1" = prepare ]; then
   launch -Dloader.main=io.github.shiftinglabs.shifting.remote.worker.PrepareCodex
 fi
 data="${SHIFTING_DATA_DIR:?Set SHIFTING_DATA_DIR to the data folder}"
+# Where `shifting-host pair` asks the running phone part for a code; only this user reaches it.
+export SHIFTING_HOST_CONTROL="$data/host-link/control.sock"
+if [ "$1" = pair ]; then
+  exec node /app/shifting-host.mjs pair
+fi
 umask 077
+mkdir -p "$data/host-link"
 mkdir -p "$data/logs"
 # A new token each start; what runs beside the backend reads it from the data folder.
 token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
