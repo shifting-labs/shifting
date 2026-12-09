@@ -15,7 +15,8 @@ import Foundation
 import ShiftingSync
 
 // A task host's link helper: the Mac helper's protocol, one JSON line each way on standard input and output, answered through the
-// Remote server alone. SHIFTING_HOST_LINK_DIR names the folder for its keys and settings.
+// Remote server alone. SHIFTING_HOST_LINK_DIR names the folder for its keys and settings; SHIFTING_SERVER_URL, when set, is where
+// it reaches the server, as ws://server:8080/v1/connect inside Docker's network.
 
 /// Standard input's bytes as they come, read on a thread of their own, since Linux's Foundation has no async bytes for a file.
 func standardInput() -> AsyncStream<UInt8> {
@@ -36,7 +37,8 @@ guard let path = ProcessInfo.processInfo.environment["SHIFTING_HOST_LINK_DIR"], 
 }
 
 let output = HelperOutput()
-let transport = HostTransport(folder: URL(fileURLWithPath: path, isDirectory: true), onInput: { Task { try? await output.linkHint() } },
+let endpoint = ProcessInfo.processInfo.environment["SHIFTING_SERVER_URL"].flatMap(URL.init(string:))
+let transport = HostTransport(folder: URL(fileURLWithPath: path, isDirectory: true), endpoint: endpoint, onInput: { Task { try? await output.linkHint() } },
                               onServerLost: { Task { try? await output.changeHint() } })
 do {
   try await HelperInput.serve(standardInput(), perform: { await transport.perform($0) }, reply: { try await output.reply($0) })

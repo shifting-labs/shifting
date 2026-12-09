@@ -97,6 +97,7 @@ private final class Sockets: @unchecked Sendable {
   private let lock = NSLock()
   private var made: [FakeSocket] = []
   private var pinned: [String?] = []
+  private var addresses: [URL] = []
 
   var all: [FakeSocket] {
     lock.withLock { made }
@@ -107,11 +108,17 @@ private final class Sockets: @unchecked Sendable {
     lock.withLock { pinned }
   }
 
-  func make(_: URL, _ pin: String?) -> any ServerSocket {
+  /// Where each socket connected.
+  var urls: [URL] {
+    lock.withLock { addresses }
+  }
+
+  func make(_ url: URL, _ pin: String?) -> any ServerSocket {
     let socket = FakeSocket()
     lock.withLock {
       made.append(socket)
       pinned.append(pin)
+      addresses.append(url)
     }
     return socket
   }
@@ -198,6 +205,22 @@ private struct Connected {
   try sockets.all[1].deliver(.challenge(nonce: nonce))
   try await eventually { !sockets.all[1].sent.isEmpty }
   guard case .hello = sockets.all[1].sent[0] else { throw PairingError.invalidData }
+}
+
+/// A task host reaches its server inside Docker's network, at an address of its own, while its hello names the server's host.
+@Test func aHostConnectsAtItsEndpointAndItsHelloNamesTheServer() async throws {
+  let identity = DeviceIdentity()
+  let sockets = Sockets()
+  let endpoint = try #require(URL(string: "ws://server:8080/v1/connect"))
+  let link = ServerLink(host: host, endpoint: endpoint, identity: identity, isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                        socket: { sockets.make($0, $1) })
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  #expect(sockets.urls == [endpoint])
+  try sockets.all[0].deliver(.challenge(nonce: nonce))
+  try await eventually { !sockets.all[0].sent.isEmpty }
+  guard case let .hello(signed) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
+  #expect(try ServerHello.open(signed, publicKey: identity.publicIdentity.publicKey).server == host)
 }
 
 @Test func aRequestFromATrustedPhoneWaitsInTheInboxOnce() async throws {

@@ -36,6 +36,8 @@ public final class ServerPath {
   public private(set) var serving: Bool?
   private var peers: [ServerLink.Peer] = []
   private var sealingCreatedAt: Date?
+  /// Where the connection goes, when not at the server's own address.
+  private let endpoint: URL?
   private let load: @Sendable () -> Settings?
   private let save: @Sendable (Settings?) -> Void
   private let signed: SignedFiles
@@ -45,10 +47,11 @@ public final class ServerPath {
 
   /// `load` and `save` keep the settings; `signed` keeps what phones signed. `onInput` hears that work or a phone arrived,
   /// `onServerLost` that the server restarted and lost what waited, and `onChange` that the connection's state changed, after
-  /// which the owner calls `changed()`.
-  public init(load: @escaping @Sendable () -> Settings?, save: @escaping @Sendable (Settings?) -> Void, signed: SignedFiles,
+  /// which the owner calls `changed()`. `endpoint` is where a task host reaches its server inside Docker's network.
+  public init(endpoint: URL? = nil, load: @escaping @Sendable () -> Settings?, save: @escaping @Sendable (Settings?) -> Void, signed: SignedFiles,
               onInput: @escaping @Sendable () -> Void, onServerLost: @escaping @Sendable () -> Void, onChange: @escaping @Sendable () -> Void)
   {
+    self.endpoint = endpoint
     self.load = load
     self.save = save
     self.signed = signed
@@ -98,7 +101,7 @@ public final class ServerPath {
   }
 
   public func start(_ settings: Settings, identity: DeviceIdentity, keys: [SealingKeyPair]) {
-    let started = ServerLink(host: settings.host, identity: identity, isMac: true, sealing: keys, join: settings.join, pin: settings.pin,
+    let started = ServerLink(host: settings.host, endpoint: endpoint, identity: identity, isMac: true, sealing: keys, join: settings.join, pin: settings.pin,
                              onInput: onInput, onState: { [onChange] _ in onChange() },
                              // The owner learns a phone is on the server, and sends it each change while it is.
                              onReach: { [onInput] _ in onInput() },

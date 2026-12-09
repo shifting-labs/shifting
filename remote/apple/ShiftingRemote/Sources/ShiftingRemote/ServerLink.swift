@@ -72,6 +72,9 @@ public final class ServerLink: @unchecked Sendable {
   public static let finalCodes: Set<Int> = [4401, 4403, 4409, 4426, 4429]
 
   public let host: String
+  /// Where to connect, when not at the host's own address: a task host reaches its server inside Docker's network, while its
+  /// hello still names the host.
+  private let endpoint: URL?
   private let identity: DeviceIdentity
   /// A Mac lets its phones in with member notes; a phone only says hello.
   private let isMac: Bool
@@ -125,8 +128,8 @@ public final class ServerLink: @unchecked Sendable {
   /// On a Mac: the Live Activities its phones started for its tasks, by activity, and as each phone signed it.
   private var follows: [UUID: (follow: ActivityFollow, signed: SignedPayload)] = [:]
 
-  public init(host: String, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil, pin: String? = nil,
-              socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
+  public init(host: String, endpoint: URL? = nil, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil,
+              pin: String? = nil, socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
               onInput: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (State) -> Void = { _ in },
               onMessage: @escaping @Sendable (UUID, LinkMessage) -> Void = { _, _ in }, onReach: @escaping @Sendable (Set<UUID>) -> Void = { _ in },
               onPresence: @escaping @Sendable ([UUID: ServerFrame.Presence]) -> Void = { _ in },
@@ -135,6 +138,7 @@ public final class ServerLink: @unchecked Sendable {
               onFollows: @escaping @Sendable ([SignedPayload]) -> Void = { _ in })
   {
     self.host = host
+    self.endpoint = endpoint
     self.identity = identity
     self.isMac = isMac
     self.sealing = sealing
@@ -412,7 +416,7 @@ public final class ServerLink: @unchecked Sendable {
   /// What an envelope's sealing is bound to, so the server can't redirect one or pass it off as another.
   private func connect() {
     // A private address's own TLS is checked against its pin, even on this Mac.
-    guard socket == nil, let url = URL(string: (pin == nil && Self.isLoopback(host) ? "ws://" : "wss://") + host + "/v1/connect") else { return }
+    guard socket == nil, let url = endpoint ?? URL(string: (pin == nil && Self.isLoopback(host) ? "ws://" : "wss://") + host + "/v1/connect") else { return }
     generation += 1
     let current = generation
     socket = socketFor(url, pin)

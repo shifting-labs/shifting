@@ -34,7 +34,8 @@ actor HostTransport {
   private var alertedDecisions: Set<String> = []
   /// The status new results and stops are compared with; nil after a start, so old news never alerts again.
   private var alertBaseline: SnapshotProjection?
-  private lazy var server = ServerPath(load: { [settingsFile] in
+  private let endpoint: URL?
+  private lazy var server = ServerPath(endpoint: endpoint, load: { [settingsFile] in
     (try? Data(contentsOf: settingsFile)).flatMap { try? JSONDecoder().decode(ServerPath.Settings.self, from: $0) }
   }, save: { [settingsFile] in
     if let bytes = try? $0.map({ try JSONEncoder().encode($0) }) {
@@ -44,7 +45,9 @@ actor HostTransport {
     }
   }, signed: signed, onInput: onInput, onServerLost: onServerLost, onChange: { [weak self] in Task { await self?.serverChanged() } })
 
-  init(folder: URL, onInput: @escaping @Sendable () -> Void, onServerLost: @escaping @Sendable () -> Void) {
+  /// `endpoint`, when given, is where the server is reached, as inside Docker's network.
+  init(folder: URL, endpoint: URL?, onInput: @escaping @Sendable () -> Void, onServerLost: @escaping @Sendable () -> Void) {
+    self.endpoint = endpoint
     identities = DeviceIdentityFileStore(role: .mac, folder: folder.appendingPathComponent("keys", isDirectory: true))
     settingsFile = folder.appendingPathComponent("server.json")
     signed = SignedFiles(folder: folder)
