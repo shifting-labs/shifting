@@ -150,6 +150,8 @@ jobs:
 
       - name: Test macOS update manifest
         run: node --test scripts/macos-update-manifest.test.mjs
+      - name: Test AtKit reviewer command
+        run: node --test scripts/atkit-reviewer.test.mjs
 
   frontend-test:
     name: Frontend tests · ${{ matrix.name }}

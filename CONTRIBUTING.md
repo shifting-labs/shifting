@@ -343,8 +343,9 @@ specifications. Implementation contracts and verification belong with source
 and tests. Keep user guides with the website and developer runbooks beside
 their scripts. Use GitHub Releases for published release notes.
 
-Developer runbooks: [agent shell](scripts/agent-e2e.md) and
-[CI Autofix shell](scripts/ci-autofix.md).
+Developer runbooks: [agent shell](scripts/agent-e2e.md),
+[CI Autofix shell](scripts/ci-autofix.md), and
+[AtKit reviewer](scripts/atkit-reviewer.md).
 
 Verify the touched modules or packages and their affected consumers during
 iteration and before committing or handing off. Scoped checks are sufficient
