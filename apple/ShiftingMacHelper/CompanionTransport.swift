@@ -55,26 +55,27 @@ actor CompanionTransport {
   /// Tells the server, then marks the Mac's status asleep, so a phone says so rather than "offline" and keeps its answers until
   /// the Mac wakes. Best effort: a Mac that sleeps before the write finishes simply shows as offline.
   func goingToSleep() async {
-    server?.sleep()
+    server.link?.sleep()
     guard let last = lastPublished else { return }
     try? await publish(last.projection, source: last.source, name: last.name, identity: last.identity, scope: last.scope, cloud: connection(), sleeping: true)
   }
 
   /// The server connection closed for sleep opens again at once.
   func wokeUp() {
-    server?.start()
+    server.link?.start()
   }
 
   private let link: LinkServer
   private let onInput: @Sendable () -> Void
   /// The server restarted and lost what waited for this Mac; Electron looks at iCloud, where phones keep it too.
   private let onServerLost: @Sendable () -> Void
-  /// The Remote server path, while iPhone access is on and a server is set.
-  private var server: ServerLink?
-  /// iPhone access is on, so a server that is set runs; nil until an iCloud turn after the helper starts says which.
-  private var serving: Bool?
-  private var serverPeers: [ServerLink.Peer] = []
-  private var serverSealingCreatedAt: Date?
+  /// The Remote server path, which runs while iPhone access is on and a server is set; its settings stay in the helper's defaults.
+  private lazy var server = ServerPath(load: {
+    UserDefaults.standard.data(forKey: "remoteServer").flatMap { try? JSONDecoder().decode(ServerPath.Settings.self, from: $0) }
+  }, save: {
+    UserDefaults.standard.set($0.flatMap { try? JSONEncoder().encode($0) }, forKey: "remoteServer")
+  }, signed: SignedFiles(folder: (try? companionFolder()) ?? FileManager.default.temporaryDirectory), onInput: onInput, onServerLost: onServerLost,
+  onChange: { [weak self] in Task { await self?.serverChanged() } })
   private var directPath = "link"
   /// Reads answered already, so the timing log tells a watched read's later answers from the first.
   private var answeredReads: Set<UUID> = []
@@ -170,7 +171,7 @@ actor CompanionTransport {
           var note: String?
           // A server this Mac just joined reaches its phones within a look, not at the next full sync; unchanged, it writes nothing.
           try await deferrable("Your iPhones could not be told about the Remote server. It will retry.", to: &note) {
-            try await shareServer(ServerSettings.saved, identity: identity, scope: scope, cloud: cloud)
+            try await shareServer(server.settings, identity: identity, scope: scope, cloud: cloud)
           }
           try await deferrable("Task status could not be published. It will retry.", to: &note) {
             try await markPresenceIfDue(identity: identity, scope: scope, cloud: cloud)
@@ -210,10 +211,10 @@ actor CompanionTransport {
         let (identity, scope) = try await validateLink(state)
         // The server's arrivals wait beside the link's, and pass the same checks.
         let byLink = link.drain()
-        let byServer = server?.drain() ?? (requests: [], interests: [], more: false)
+        let byServer = server.link?.drain() ?? (requests: [], interests: [], more: false)
         let checked = core.inbox((byLink.requests + byServer.requests, byLink.interests + byServer.interests, byLink.more || byServer.more),
                                  state: state, identity: identity, scope: scope)
-        core.watch(link.drainWatches() + (server?.drainWatches() ?? []), state: state, identity: identity, scope: scope)
+        core.watch(link.drainWatches() + (server.link?.drainWatches() ?? []), state: state, identity: identity, scope: scope)
         // Electron takes as many as one iCloud turn returns, and asks again at once while more wait.
         response.moreChanges = checked.more
         response.requests = checked.requests
@@ -239,18 +240,18 @@ actor CompanionTransport {
       // An update for an activity no trusted phone follows now, or one the server can't take now, goes nowhere: the next one replaces it.
       case let .activityUpdates(state, updates):
         _ = try await validateLink(state)
-        updates.forEach { server?.update(activity: $0) }
+        updates.forEach { server.link?.update(activity: $0) }
       case let .configureServer(host, fingerprint, setupCode, email, name):
         try await configureServer(host: host, fingerprint: fingerprint, setupCode: setupCode, email: email, name: name)
-        response.server = serverStatus()
+        response.server = server.status()
       case .serverStatus:
-        response.server = serverStatus()
+        response.server = server.status()
       case .serverRetry:
-        server?.retryNow()
-        response.server = serverStatus()
+        server.link?.retryNow()
+        response.server = server.status()
       case let .serverDecide(macID, choice):
-        guard let choice = ServerFrame.Choice(rawValue: choice), server?.decide(macID, choice) == true else { throw HelperError.invalidRequest }
-        response.server = serverStatus()
+        guard let choice = ServerFrame.Choice(rawValue: choice), server.link?.decide(macID, choice) == true else { throw HelperError.invalidRequest }
+        response.server = server.status()
       default:
         throw HelperError.invalidRequest
       }
@@ -337,8 +338,7 @@ actor CompanionTransport {
     if state.enabled {
       await serveServer(state, identity: identity)
     } else {
-      serving = false
-      stopServer()
+      server.pause()
     }
     if authorized {
       if let snapshot, let source {
@@ -355,7 +355,7 @@ actor CompanionTransport {
     }
     // Phones need the server only while they may reach this Mac.
     try await deferrable("Your iPhones could not be told about the Remote server. It will retry.", to: &maintenanceMessage) {
-      try await shareServer(authorized ? ServerSettings.saved : nil, identity: identity, scope: scope, cloud: cloud)
+      try await shareServer(authorized ? server.settings : nil, identity: identity, scope: scope, cloud: cloud)
     }
     if !authorized {
       guard snapshot == nil, source == nil else { throw HelperError.invalidRequest }
@@ -439,9 +439,9 @@ actor CompanionTransport {
   /// Which phones are on the link or the server now, which were heard from, and whether macOS keeps the link off.
   private func presence(_ response: inout HelperResponse, authorized: Bool) {
     response.linkedPhones = authorized ? link.linkedPhones : []
-    response.serverPhones = authorized ? Array(server?.currentReach ?? []) : []
+    response.serverPhones = authorized ? Array(server.link?.currentReach ?? []) : []
     response.watchedReads = authorized ? core.watches() : []
-    response.activityFollows = authorized ? server?.currentFollows ?? [] : []
+    response.activityFollows = authorized ? server.link?.currentFollows ?? [] : []
     let heard = core.takeReached()
     response.reachedPhones = authorized ? heard : []
     response.localNetworkDenied = authorized && link.isLocalNetworkDenied
@@ -460,88 +460,37 @@ actor CompanionTransport {
       return true
     }
     directPath = "server"
-    return server?.send(message, to: phone) == true
+    return server.link?.send(message, to: phone) == true
   }
 
   /// Keeps the server path running while iPhone access is on, trusting the phones the active grants name; a weekly new sealing
   /// key goes to the server too.
   private func serveServer(_ state: HelperState, identity: DeviceIdentity) async {
-    let now = milliseconds()
-    serverPeers = Dictionary(grouping: state.grants.filter { $0.status == .active && $0.expiresAt > now }, by: \.phoneID).compactMap { phone, grants in
-      grants.first.map { ServerLink.Peer(id: phone, publicKey: $0.phonePublicKey, grants: Set(grants.map(\.grantID)), expiresAt: grants.map(\.expiresAt).max() ?? $0.expiresAt) }
-    }
-    serving = true
-    guard let settings = ServerSettings.saved, let keys = try? await identities.sealingKeys() else { return }
-    if let server {
-      if keys.first?.createdAt != serverSealingCreatedAt {
-        server.update(sealing: keys)
-      }
-      serverSealingCreatedAt = keys.first?.createdAt
-      server.trust(serverPeers)
-    } else {
-      startServer(settings, identity: identity, keys: keys)
-    }
+    server.trust(state.grants, now: milliseconds())
+    guard server.settings != nil, let keys = try? await identities.sealingKeys() else { return }
+    server.serve(identity: identity, keys: keys)
+  }
+
+  /// Keeps the join and the pinned key as they stand, so a restart goes on from there.
+  private func serverChanged() {
+    server.changed()
   }
 
   /// A new server, joined by setting up as its admin or by asking, or none: this Mac leaves the old one first. While iPhone
   /// access is off, the new one waits for it.
   private func configureServer(host: String?, fingerprint: String?, setupCode: String?, email: String?, name: String?) async throws {
-    guard let host, let email, let name else {
-      server?.leave()
-      server = nil
-      ServerSettings.saved = nil
-      return
-    }
-    stopServer()
-    let settings = ServerSettings(host: host, pin: fingerprint?.replacingOccurrences(of: "-", with: ""), email: email, name: name,
-                                  join: setupCode.map { .setup(code: $0, email: email, name: name) } ?? .ask(email: email, name: name, again: true))
-    ServerSettings.saved = settings
-    if serving == true {
-      try await startServer(settings, identity: identities.loadOrCreate(), keys: identities.sealingKeys())
-    }
-  }
-
-  private func startServer(_ settings: ServerSettings, identity: DeviceIdentity, keys: [SealingKeyPair]) {
-    let started = ServerLink(host: settings.host, identity: identity, isMac: true, sealing: keys, join: settings.join, pin: settings.pin,
-                             onInput: onInput, onState: { [weak self] _ in Task { await self?.serverChanged() } },
-                             // Electron learns a phone is on the server, and sends it each change while it is.
-                             onReach: { [onInput] _ in onInput() },
-                             onCaughtUp: {
-                               [onServerLost] lost in if lost {
-                                 onServerLost()
-                               }
-                             },
-                             onAlertKinds: { SignedStore.save($0, as: SignedStore.alertKinds) },
-                             // Electron reads the follows in its next link turn, so a new activity gets its first state at once.
-                             onFollows: { [onInput] in
-                               SignedStore.save($0, as: SignedStore.follows)
-                               onInput()
-                             })
-    started.trust(serverPeers)
-    started.restore(alertKinds: SignedStore.load(SignedStore.alertKinds))
-    started.restore(follows: SignedStore.load(SignedStore.follows))
-    started.start()
-    server = started
-    serverSealingCreatedAt = keys.first?.createdAt
-  }
-
-  /// Keeps the join and the pinned key as they stand, so a restart goes on from there.
-  private func serverChanged() {
-    guard let server, var settings = ServerSettings.saved, settings.host == server.host else { return }
-    let before = settings
-    settings.join = server.currentJoin
-    settings.pin = server.currentPin
-    if settings != before {
-      ServerSettings.saved = settings
+    server.configure(host: host, fingerprint: fingerprint, setupCode: setupCode, email: email, name: name)
+    if server.serving == true, let settings = server.settings {
+      try await server.start(settings, identity: identities.loadOrCreate(), keys: identities.sealingKeys())
     }
   }
 
   /// Tells this Mac's phones its server once the server has let it in, renewing the note halfway through its life, and takes it back
   /// when the Mac leaves, is turned away, or has no phone to tell. A link that hasn't started yet changes nothing.
-  private func shareServer(_ settings: ServerSettings?, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws {
+  private func shareServer(_ settings: ServerPath.Settings?, identity: DeviceIdentity, scope: String, cloud: CloudKitConnection) async throws {
     let key = CloudDocument.key(.remoteServer, id: identity.id)
     var wanted = settings.flatMap { $0.join == nil ? $0 : nil }
-    switch server?.currentState {
+    switch server.link?.currentState {
     case .answered, .wrongKey, .refused: wanted = nil
     case nil where wanted != nil: return
     default: break
@@ -561,44 +510,6 @@ actor CompanionTransport {
       try await cloud.removeDocument(key, macID: identity.id, accountScope: scope)
       sharedServer = .none
     }
-  }
-
-  /// Stops the server path; what it's set to stays, so it starts again with iPhone access.
-  private func stopServer() {
-    server?.stop()
-    server = nil
-  }
-
-  private func serverStatus() -> HelperServerStatus? {
-    guard let settings = ServerSettings.saved else { return nil }
-    let fingerprint = settings.pin.map { "\($0.prefix(4))-\($0.dropFirst(4).prefix(4))" }
-    let setup = if case .setup = settings.join {
-      true
-    } else {
-      false
-    }
-    var status = HelperServerStatus(host: settings.host, fingerprint: fingerprint, email: settings.email, name: settings.name, setup: setup)
-    switch server?.currentState ?? .stopped {
-    // Just after the helper starts, it doesn't know yet whether iPhone access is on.
-    case .stopped: status.state = serving == false ? "paused" : "connecting"
-    case let .connecting(nextTry):
-      status.state = "connecting"
-      status.nextTryAt = nextTry.map { Int64($0.timeIntervalSince1970 * 1000) }
-    case let .waiting(code, expiresAt):
-      status.state = "waiting"
-      status.requestCode = code
-      status.expiresAt = expiresAt
-    case let .connected(admin):
-      status.state = "connected"
-      status.admin = admin
-      status.roster = admin ? server?.currentRoster : nil
-    case let .answered(answer): status.state = answer.rawValue
-    case .wrongKey: status.state = "wrongKey"
-    case let .refused(code):
-      status.state = "refused"
-      status.closeCode = code
-    }
-    return status
   }
 
   /// About once a minute, from the inbox checks Electron runs every 5 to 20 seconds.
@@ -887,7 +798,7 @@ actor CompanionTransport {
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     let data = try encoder.encode(projection)
     if cloud == nil {
-      guard data != core.linkedProjection, !link.linkedPhones.isEmpty || server?.currentReach.isEmpty == false else { return }
+      guard data != core.linkedProjection, !link.linkedPhones.isEmpty || server.link?.currentReach.isEmpty == false else { return }
     } else {
       // Status changes wake the phone, so publish only real changes, renewing weekly before the 30-day expiry. A renamed Mac is one:
       // phones name it from this snapshot.
@@ -899,8 +810,8 @@ actor CompanionTransport {
     // A phone on the link or the server has it first; the iCloud copy below is the same signed bytes.
     link.broadcast(.snapshot(signed))
     let linked = Set(link.linkedPhones)
-    for phone in server?.currentReach.subtracting(linked) ?? [] {
-      _ = server?.send(.snapshot(signed), to: phone)
+    for phone in server.link?.currentReach.subtracting(linked) ?? [] {
+      _ = server.link?.send(.snapshot(signed), to: phone)
     }
     core.linkedProjection = data
     guard let cloud else { return }
@@ -913,7 +824,7 @@ actor CompanionTransport {
     let pending = Set(alerts.filter { $0.kind == .decision }.map(\.id))
     let raising = alerts.filter { !alertedDecisions.intersection(pending).contains($0.id) }
     // A phone on the server that wants an alert's kind gets it pushed; iCloud carries the rest, so each phone gets one banner.
-    let forCloud = await push(raising, projection: projection, name: name, identity: identity, now: now)
+    let forCloud = await ServerPath.push(raising, via: server.link, projection: projection, name: name, identity: identity, now: now)
     // One request, so a tapped alert always finds the status it names; a failed save leaves both for the next publish.
     // An alert is someone's news and never waits; status alone waits its turn.
     try await CloudBudget.$priority.withValue(raising.isEmpty ? .status : .urgent) {
@@ -927,36 +838,6 @@ actor CompanionTransport {
     lastSnapshotAt = .now
     publishedAsleep = sleeping
     lastPublished = (projection, source, name, identity, scope)
-  }
-
-  /// Pushes each new alert, sealed and signed, to each phone on the server that said it wants its kind, and waits for Apple's
-  /// answers, at most 3 s: the alerts iCloud still carries.
-  private func push(_ alerts: [PhoneAlerts.Alert], projection: SnapshotProjection, name: String, identity: DeviceIdentity,
-                    now: Int64) async -> [PhoneAlerts.Alert]
-  {
-    guard let server, !alerts.isEmpty else { return alerts }
-    let kinds = Dictionary(uniqueKeysWithValues: server.currentPeers.map { ($0, server.wantedKinds(of: $0)) })
-    var pushes: [(key: PhoneAlerts.Pushed, message: LinkMessage, expiresAt: Int64)] = []
-    for alert in alerts {
-      for (phone, wanted) in kinds where wanted?.contains(alert.kind) == true {
-        let note = MacAlert(macID: identity.id, phoneID: phone, alertID: alert.id, kind: alert.kind, label: alert.label, macName: name,
-                            content: AlertContent.make(alertID: alert.id, snapshot: projection, now: now), expiresAt: alert.expiresAt)
-        if let signed = try? note.signed(by: identity) {
-          pushes.append((PhoneAlerts.Pushed(alertID: alert.id, phone: phone), .alert(signed), alert.expiresAt))
-        }
-      }
-    }
-    let pushed = await withTaskGroup(of: PhoneAlerts.Pushed?.self) { group in
-      for push in pushes {
-        group.addTask { await server.push(push.message, to: push.key.phone, expiresAt: push.expiresAt) ? push.key : nil }
-      }
-      return await group.reduce(into: Set<PhoneAlerts.Pushed>()) { all, next in
-        if let next {
-          all.insert(next)
-        }
-      }
-    }
-    return PhoneAlerts.forCloud(alerts, kinds: kinds, pushed: pushed)
   }
 
   private func resetAccount() {
@@ -989,23 +870,6 @@ actor CompanionTransport {
 
   private func date(_ milliseconds: Int64) -> Date {
     Date(timeIntervalSince1970: Double(milliseconds) / 1000)
-  }
-}
-
-/// The Remote server this Mac uses, in the helper's defaults so a restart keeps waiting: its address and the key it pins, who
-/// asks, and the join still under way.
-private struct ServerSettings: Codable, Equatable {
-  var host: String
-  /// The server's key hash in hex: the address's fingerprint at first, the whole hash once the server answered on it.
-  var pin: String?
-  var email: String
-  var name: String
-  /// The setup code or the ask, until the server welcomes this Mac.
-  var join: ServerLink.Join?
-
-  static var saved: ServerSettings? {
-    get { UserDefaults.standard.data(forKey: "remoteServer").flatMap { try? JSONDecoder().decode(ServerSettings.self, from: $0) } }
-    set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "remoteServer") }
   }
 }
 
