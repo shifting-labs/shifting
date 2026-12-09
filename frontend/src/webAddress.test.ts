@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { normalizeWebAddress, typedWebAddress } from './webAddress';
+import { normalizeWebAddress, onThisMac, typedWebAddress } from './webAddress';
 
 describe('typed browser addresses', () => {
   it.each([
@@ -54,4 +54,13 @@ describe('address-bar text', () => {
   it.each(['', '   ', 'javascript:alert(1)', 'file:///etc/passwd'])('still rejects %s', text => {
     expect(() => typedWebAddress(text)).toThrow();
   });
+});
+
+it('knows the addresses that are this Mac', () => {
+  for (const url of ['http://localhost:3118/callback', 'http://app.localhost/', 'http://127.0.0.1:8080/', 'http://127.2.3.4/', 'http://[::1]:5173/']) {
+    expect(onThisMac(url), url).toBe(true);
+  }
+  for (const url of ['http://localhost.example.com/', 'http://127.example.com/', 'http://10.0.0.1/', 'http://example.com/', 'not an address']) {
+    expect(onThisMac(url), url).toBe(false);
+  }
 });

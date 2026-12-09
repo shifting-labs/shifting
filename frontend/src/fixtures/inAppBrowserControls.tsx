@@ -463,6 +463,12 @@ async function sitePermissions() {
     await until(() => document.querySelector('[aria-label="Not secure: site information"]') !== null, 'A page without https says it is not secure');
   }
   finally { plain.dispose(); }
+  const local = mount({ ...page, url: 'http://localhost:3118/callback' });
+  try {
+    await until(() => document.querySelector('.web-address__site')?.getAttribute('aria-label') === 'Site information', 'A page on this Mac is not called not secure');
+    assert(!element('.web-address__site').classList.contains('is-bad') && !document.body.textContent?.includes('Not secure'), 'A page on this Mac shows no warning');
+  }
+  finally { local.dispose(); }
 }
 
 async function passwords() {

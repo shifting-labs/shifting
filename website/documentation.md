@@ -1080,7 +1080,8 @@ blocked** shows in the address bar; click it to open that address as a new page.
 A site whose certificate has expired or isn't trusted stops at
 a warning instead of loading; **Go back** leaves, and **Continue** under
 **Details** trusts that one certificate for that site until you quit, with the
-address marked Not secure.
+address marked Not secure. A plain http address is marked Not secure too, unless
+it is on this Mac, such as `localhost`.
 
 **Ask** in the toolbar, or **⇧⌘A**, opens a column beside the page; the page
 stays live and narrows. Ask about the page you are on: **This page** sends its
@@ -1140,7 +1141,8 @@ Links you open in Shifting, from a check, an email, an event, Jira or a guide,
 open as a page here. A video call link still opens in your other browser, since
 pages here have no camera or microphone. When a site opens its sign-in in a
 small window, such as **Sign in with Google**, that window closes by itself
-when you're done. The page menu's **Open in another browser** lists the
+when you're done. A page that closes itself, as some sign-ins' last page does,
+closes here too. The page menu's **Open in another browser** lists the
 browsers on your Mac.
 
 A link to a pull request on github.com, from a page, another app or the

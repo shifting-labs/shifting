@@ -11,13 +11,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Bell, Camera, Lock, MapPin, Minus, Plus, Settings, TriangleAlert } from 'lucide-react';
+import { Bell, Camera, Laptop, Lock, MapPin, Minus, Plus, Settings, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { SpaceTile } from './BrowserRail';
 import WebChoices from './WebChoices';
 import type { BrowserSpace, InAppBrowserTab, PermissionChoice, SitePermission } from './types';
-import { host } from './webAddress';
+import { host, onThisMac } from './webAddress';
 import { zoomLabel } from './zoomSteps';
 
 const WANTS: Record<SitePermission, string> = { notifications: 'wants to show notifications', geolocation: 'wants to know your location' };
@@ -39,6 +39,10 @@ export function PermissionBar({ tab, run }: { tab: InAppBrowserTab; run: (action
 /** The button at the start of the address: whether the connection is private, and the site's panel. */
 export function SiteButton({ tab, open, onToggle }: { tab: InAppBrowserTab; open: boolean; onToggle: () => void }) {
   if (!tab.url) return null;
+  if (!tab.url.startsWith('https:') && onThisMac(tab.url)) {
+    return <button type="button" className={`web-address__site${open ? ' is-open' : ''}`} aria-expanded={open} aria-label="Site information"
+      title="This page is on this Mac" onClick={onToggle}><Laptop size={14} /></button>;
+  }
   const secure = tab.url.startsWith('https:') && !tab.certException && !tab.certError;
   return <button type="button" className={`web-address__site${secure ? '' : ' is-bad'}${open ? ' is-open' : ''}`} aria-expanded={open}
     aria-label={secure ? 'Site information' : 'Not secure: site information'} title={secure ? 'Site information' : 'This connection is not private'} onClick={onToggle}>
@@ -74,7 +78,8 @@ export function SitePanel({ tab, spaces, run, onClose, onSettings }: {
   return <div ref={ref} className="site-panel" role="dialog" aria-label="Site information">
     <div className="site-panel__head">
       <span className="site-panel__host">{host(tab.url)}</span>
-      <span className="site-panel__sub">{tab.url.startsWith('https:') ? 'Connection is secure' : 'Not secure: others on the network can see this page'}</span>
+      <span className="site-panel__sub">{tab.url.startsWith('https:') ? 'Connection is secure' : onThisMac(tab.url) ? 'On this Mac: it never goes over the network'
+        : 'Not secure: others on the network can see this page'}</span>
     </div>
     {spaces.length > 1 && space && <div className="site-panel__row">
       <SpaceTile space={space} spaces={spaces} /><span className="site-panel__label">{space.name} space</span>

@@ -38,6 +38,12 @@ export function host(url: string, bare = false): string {
   catch { return url; }
 }
 
+/** Whether the address is this Mac itself, whose plain http never crosses the network, so it is not "Not secure". */
+export function onThisMac(url: string): boolean {
+  const hostname = URL.parse(url)?.hostname ?? '';
+  return hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(hostname);
+}
+
 export function faviconUrl(value: unknown): string | null {
   if (typeof value !== 'string' || !/^https?:/i.test(value)) return null;
   try { return normalizeWebAddress(value); }

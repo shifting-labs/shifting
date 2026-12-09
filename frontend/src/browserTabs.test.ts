@@ -851,19 +851,29 @@ it('reports rejected loads but ignores an older request after newer navigation o
   expect(tabs.getState().tabs).toEqual([]);
 });
 
-it('recreates a destroyed page on reload without retaining its native view', () => {
-  const id = open('https://example.com/start');
+it('closes a page that closed itself, and a pinned one loads again in a new native view when chosen', () => {
+  const destroy = (index: number) => {
+    const contents = view(index).webContents;
+    contents.destroyed = true;
+    Object.defineProperty(view(index), 'webContents', { value: undefined });
+    contents.emit('destroyed');
+  };
+  const id = open('https://example.com/signed-in');
   tabs.mount(id, bounds);
-  const contents = view(0).webContents;
-  contents.destroyed = true;
-  Object.defineProperty(view(0), 'webContents', { value: undefined });
-  contents.emit('destroyed');
-  expect(tabs.getState().tabs[0].error).toContain('stopped unexpectedly');
+  destroy(0);
+  expect(tabs.getState()).toMatchObject({ tabs: [], activeTabId: null });
   expect(contentView.removeChildView).toHaveBeenLastCalledWith(view(0));
-  tabs.reload(id);
-  expect(electron.views).toHaveLength(2);
-  expect(contentView.addChildView).toHaveBeenLastCalledWith(view(1));
-  expect(tabs.getState().tabs[0].error).toBeNull();
+  tabs.reopenClosed();
+  expect(tabs.getState().tabs[0]).toMatchObject({ url: 'https://example.com/signed-in', error: null });
+
+  const pinned = tabs.getState().tabs[0].id;
+  tabs.pin(pinned, true);
+  tabs.mount(pinned, bounds);
+  destroy(1);
+  expect(tabs.getState()).toMatchObject({ tabs: [{ id: pinned, pinned: true, error: null }], activeTabId: null });
+  tabs.select(pinned);
+  expect(electron.views).toHaveLength(3);
+  expect(view(2).webContents.loadURL).toHaveBeenCalledWith('https://example.com/signed-in');
 });
 
 
@@ -1357,6 +1367,7 @@ it('asks for an internal site\'s name and password in Shifting\'s dialog, saving
 it('names a sign-in window by its site, never by what the page calls itself', () => {
   expect(siteTitle('https://accounts.example.com')).toBe('accounts.example.com');
   expect(siteTitle('http://ci.example.com:8080')).toBe('Not secure · ci.example.com:8080');
+  expect(siteTitle('http://localhost:3118')).toBe('localhost:3118');
   expect(siteTitle('null')).toBe('Unknown site');
 });
 

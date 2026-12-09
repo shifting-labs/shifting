@@ -195,6 +195,15 @@ it('protects real page drafts, searches native page content and creates empty pa
           await until(() => popup.isDestroyed(), 'the sign-in window closing itself');
           tabs.close(opener);
           await until(() => !tabs.getState().tabs.some(tab => tab.id === opener), 'closing the opener page');
+          // A page that closes itself, as a sign-in's last page does, closes its page rather than showing it as stopped.
+          tabs.newPage();
+          const selfClosing = tabs.getState().activeTabId;
+          await tabs.navigate(selfClosing, 'https://fixture.test/one');
+          await tabs.navigate(selfClosing, 'https://fixture.test/signed-in');
+          const signedIn = await until(() => webContents.getAllWebContents().find(entry => entry.getURL() === 'https://fixture.test/signed-in' && !entry.isLoading()), 'the signed-in page');
+          await signedIn.executeJavaScript('window.close()');
+          await until(() => !tabs.getState().tabs.some(tab => tab.id === selfClosing), 'the page closing itself');
+          assert.equal(tabs.getState().activeTabId, null);
           // The page preload reports a sent sign-in form from the top frame, and fills one when told.
           require('electron').ipcMain.on('browser:sign-in', (event, data) => tabs.signedIn(event, data));
           tabs.newPage();

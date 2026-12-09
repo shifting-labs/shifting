@@ -29,7 +29,7 @@ import { markdownLink } from './markdownLink';
 import { writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { signInAddress, withoutSecrets } from './webPageRules';
-import { faviconUrl, host, normalizeWebAddress } from './webAddress';
+import { faviconUrl, host, normalizeWebAddress, onThisMac } from './webAddress';
 
 type Tab = {
   state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout;
@@ -206,7 +206,7 @@ export function userActivation(contents: WebContents): () => boolean {
 export function siteTitle(origin: string): string {
   const url = URL.parse(origin);
   if (url === null || (url.protocol !== 'https:' && url.protocol !== 'http:')) return 'Unknown site';
-  return url.protocol === 'https:' ? url.host : `Not secure · ${url.host}`;
+  return url.protocol === 'https:' || onThisMac(origin) ? url.host : `Not secure · ${url.host}`;
 }
 
 function webContentsOf(frame: Electron.WebFrameMain): WebContents | undefined {
@@ -1393,7 +1393,9 @@ export class BrowserTabs {
       // Electron clears view.webContents when it is destroyed; retries need a new native view.
       tab.view = null;
       if (tab.closing) this.removeTab(tab);
-      else this.fail(tab, 'This page stopped unexpectedly. Reload to try again.');
+      // Shifting marks every close of its own, and quitting destroys no view, so the page called window.close(), as a
+      // sign-in's last page does. Electron honors that where Chrome would not, and the page is gone, so it closes.
+      else this.close(tab.state.id);
     });
     contents.on('render-process-gone', () => {
       if (!current()) return;
