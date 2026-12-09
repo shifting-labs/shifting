@@ -133,7 +133,7 @@ public class DoneService
             }
         }
         items.sort(comparing(DoneItem::at).reversed());
-        return new DoneActivity(items, github.complete());
+        return new DoneActivity(items, github.commits(), github.complete());
     }
 
     /**
@@ -148,7 +148,7 @@ public class DoneService
             credential = credentials.resolveGitHubCredential();
         }
         catch (RuntimeException failure) {
-            return new DoneActivity(ImmutableList.of(), false);
+            return new DoneActivity(ImmutableList.of(), ImmutableList.of(), false);
         }
         Span span = new Span(lower(credential.profile().login()), start, end);
         Read cached = reads.get(span);
@@ -164,7 +164,7 @@ public class DoneService
         }
         catch (RuntimeException failure) {
             log.warn("Could not read finished work from GitHub for {}..{}: {}", start, end, failure.getMessage());
-            return cached == null ? new DoneActivity(ImmutableList.of(), false) : cached.activity();
+            return cached == null ? new DoneActivity(ImmutableList.of(), ImmutableList.of(), false) : cached.activity();
         }
     }
 

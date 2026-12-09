@@ -22,10 +22,14 @@ import java.util.List;
  *
  * @param complete false when part of GitHub could not be read, so the list may miss pull requests, reviews or issues
  */
-public record DoneActivity(List<DoneItem> items, boolean complete)
+/**
+ * @param commits the commits GitHub credits the user with in the span, by day and repository
+ */
+public record DoneActivity(List<DoneItem> items, List<CommitDay> commits, boolean complete)
 {
     public DoneActivity
     {
         items = ImmutableList.copyOf(items);
+        commits = ImmutableList.copyOf(commits);
     }
 }

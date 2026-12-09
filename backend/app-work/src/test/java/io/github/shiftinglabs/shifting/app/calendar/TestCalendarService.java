@@ -30,15 +30,19 @@ import io.github.shiftinglabs.shifting.app.service.done.DoneService;
 import io.github.shiftinglabs.shifting.core.domain.Activity;
 import io.github.shiftinglabs.shifting.core.domain.AgendaCalendar;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
+import io.github.shiftinglabs.shifting.core.domain.CommitDay;
 import io.github.shiftinglabs.shifting.core.domain.DoneActivity;
 import io.github.shiftinglabs.shifting.core.domain.DoneItem;
 import io.github.shiftinglabs.shifting.core.domain.Gain;
 import io.github.shiftinglabs.shifting.core.domain.GainRecord;
 import io.github.shiftinglabs.shifting.core.domain.LessonDraft;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
+import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.TeamActivityEvent;
+import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.ActivityStore;
 import io.github.shiftinglabs.shifting.core.store.AgendaStore;
+import io.github.shiftinglabs.shifting.core.store.CommitDayStore;
 import io.github.shiftinglabs.shifting.core.store.GainStore;
 import io.github.shiftinglabs.shifting.core.store.LessonDraftStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
@@ -75,6 +79,7 @@ class TestCalendarService
     private static final LocalDate TODAY = LocalDate.ofInstant(NOW, ZONE);
 
     private final ActivityStore activities = mock(ActivityStore.class);
+    private final CommitDayStore commits = mock(CommitDayStore.class);
     private final DoneService done = mock(DoneService.class);
     private final GainStore gains = mock(GainStore.class);
     private final PullRequestStore pullRequests = mock(PullRequestStore.class);
@@ -85,7 +90,7 @@ class TestCalendarService
     private final AgendaStore agenda = mock(AgendaStore.class);
     private final AgendaService agendaService = mock(AgendaService.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
-    private final CalendarService calendar = new CalendarService(activities, done, gains, pullRequests, tasks, team, credentials, lessons, agenda, agendaService,
+    private final CalendarService calendar = new CalendarService(activities, commits, done, gains, pullRequests, tasks, team, credentials, lessons, agenda, agendaService,
             workspaces, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
@@ -162,13 +167,51 @@ class TestCalendarService
         Instant merged = TODAY.atTime(8, 30).atZone(ZONE).toInstant();
         when(done.done(TODAY, TODAY)).thenReturn(new DoneActivity(ImmutableList.of(
                 DoneItem.github(DoneItem.Kind.APPROVED, "Add per-bucket quotas", "owner/repo", 40, merged),
-                DoneItem.github(DoneItem.Kind.MERGED, "Lower GC concurrency", "owner/repo", 41, merged)), true));
+                DoneItem.github(DoneItem.Kind.MERGED, "Lower GC concurrency", "owner/repo", 41, merged)), ImmutableList.of(), true));
 
         CalendarService.Day day = calendar.days(TODAY, TODAY).days().getFirst();
 
         assertThat(day.finished()).extracting(CalendarService.Finished::title).containsExactlyInAnyOrder("Add per-bucket quotas", "Lower GC concurrency");
         assertThat(day.events()).isEmpty();
         assertThat(day.recap()).isEmpty();
+    }
+
+    @Test
+    void eachDayCountsItsCommitsAndTheTasksStartedWithTodaysCommitsReadLive()
+    {
+        LocalDate yesterday = TODAY.minusDays(1);
+        when(activities.since(any())).thenReturn(ImmutableList.of());
+        when(pullRequests.findMergedBetween(any(), any())).thenReturn(ImmutableList.of());
+        when(pullRequests.findDashboardVisible()).thenReturn(ImmutableList.of());
+        when(gains.all()).thenReturn(ImmutableList.of());
+        Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(workspace.id()).thenReturn("ws1");
+        when(workspace.monitoredRepository()).thenReturn(RepoRef.of("owner", "repo"));
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace));
+        Instant morning = yesterday.atTime(9, 0).atZone(ZONE).toInstant();
+        when(tasks.listByWorkspace("ws1")).thenReturn(ImmutableList.of(task(true, morning), task(true, morning.plusSeconds(3600)), task(false, morning),
+                task(true, morning.minus(Duration.ofDays(1)))));
+        // The ledger's morning read saw one commit today; the live read since has four.
+        when(commits.between(yesterday, TODAY)).thenReturn(ImmutableList.of(new CommitDay(yesterday, "owner/repo", 5), new CommitDay(yesterday, "owner/lib", 2),
+                new CommitDay(TODAY, "owner/repo", 1)));
+        when(done.done(TODAY, TODAY)).thenReturn(new DoneActivity(ImmutableList.of(), ImmutableList.of(new CommitDay(TODAY, "owner/repo", 4)), true));
+
+        List<CalendarService.Day> days = calendar.days(yesterday, TODAY).days();
+
+        assertThat(days).extracting(CalendarService.Day::commits).containsExactly(7, 4);
+        assertThat(days).extracting(CalendarService.Day::tasksStarted).containsExactly(2, 0);
+    }
+
+    @Test
+    void aFailedLiveReadKeepsTodaysStoredCommits()
+    {
+        when(activities.since(any())).thenReturn(ImmutableList.of());
+        when(pullRequests.findMergedBetween(any(), any())).thenReturn(ImmutableList.of());
+        when(pullRequests.findDashboardVisible()).thenReturn(ImmutableList.of());
+        when(commits.between(TODAY, TODAY)).thenReturn(ImmutableList.of(new CommitDay(TODAY, "owner/repo", 3)));
+        when(done.done(TODAY, TODAY)).thenThrow(new IllegalStateException("offline"));
+
+        assertThat(calendar.days(TODAY, TODAY).days().getFirst().commits()).isEqualTo(3);
     }
 
     @Test
@@ -258,6 +301,12 @@ class TestCalendarService
         verify(agendaService).busy(TODAY, TODAY.plusDays(30));
         assertThatThrownBy(() -> calendar.days(TODAY.minusDays(42), TODAY)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> calendar.days(TODAY, TODAY.minusDays(1))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static AgentTask task(boolean interactive, Instant createdAt)
+    {
+        return created(TaskId.random(), Optional.of("ws1"), interactive, "Task", AgentLaneId.CODEX_CLI, new RepositoryIdentity("owner", "repo"), Path.of("/tmp/calendar-task"),
+                AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), createdAt);
     }
 
     private static Activity activity(Activity.Verb verb, LocalDate day, int hour, String subject, String title)

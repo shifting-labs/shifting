@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.repository.github;
 
+import io.github.shiftinglabs.shifting.core.domain.CommitDay;
 import io.github.shiftinglabs.shifting.core.domain.DoneActivity;
 import io.github.shiftinglabs.shifting.core.domain.DoneItem;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Optional;
@@ -74,7 +76,13 @@ class TestGitHubAccountClientDone
                              "pullRequest": {"number": 2, "title": "Theirs I merged", "author": {"login": "other"}, "repository": {"nameWithOwner": "acme/app"}}},
                             {"occurredAt": "2026-11-02T00:30:00Z", "pullRequestReview": {"state": "COMMENTED"},
                              "pullRequest": {"number": 1, "title": "Mine", "author": {"login": "me"}, "repository": {"nameWithOwner": "acme/app"}}}
-                          ]}}}
+                          ]},
+                          "commitContributionsByRepository": [
+                            {"repository": {"nameWithOwner": "acme/app"}, "contributions": {"nodes": [
+                              {"occurredAt": "2026-11-02T08:00:00Z", "commitCount": 4}, {"occurredAt": "2026-11-01T08:00:00Z", "commitCount": 9}]}},
+                            {"repository": {"nameWithOwner": "acme/lib"}, "contributions": {"nodes": [{"occurredAt": "2026-11-02T08:00:00Z", "commitCount": 1}]}},
+                            {"repository": null, "contributions": {"nodes": [{"occurredAt": "2026-11-02T08:00:00Z", "commitCount": 2}]}}
+                          ]}}
                         }}
                         """, MediaType.APPLICATION_JSON));
 
@@ -86,6 +94,8 @@ class TestGitHubAccountClientDone
                 DoneItem.github(DoneItem.Kind.ISSUE_CLOSED, "Closed bug", "acme/lib", 9, Instant.parse("2026-11-02T04:00:00Z")),
                 DoneItem.github(DoneItem.Kind.MERGED_BY_YOU, "Theirs I merged", "acme/app", 2, Instant.parse("2026-11-02T02:00:00Z")).by(Optional.of("other")),
                 DoneItem.github(DoneItem.Kind.MERGED, "Mine", "acme/app", 1, Instant.parse("2026-11-02T01:00:00Z")));
+        // GitHub dates a day's count at that day's start in its own clock; a day outside the span is left out.
+        assertThat(done.commits()).containsExactly(new CommitDay(LocalDate.parse("2026-11-02"), "acme/app", 4), new CommitDay(LocalDate.parse("2026-11-02"), "acme/lib", 1));
     }
 
     @Test
@@ -105,5 +115,6 @@ class TestGitHubAccountClientDone
 
         assertThat(done.complete()).isFalse();
         assertThat(done.items()).extracting(DoneItem::kind).containsExactly(DoneItem.Kind.MERGED);
+        assertThat(done.commits()).isEmpty();
     }
 }

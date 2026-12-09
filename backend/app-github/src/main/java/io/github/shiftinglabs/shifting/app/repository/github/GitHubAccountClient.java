@@ -24,6 +24,7 @@ import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.util.concurrent.UncheckedExecutionException;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.GraphQlResponse;
+import io.github.shiftinglabs.shifting.core.domain.CommitDay;
 import io.github.shiftinglabs.shifting.core.domain.ContributionCalendar;
 import io.github.shiftinglabs.shifting.core.domain.DoneActivity;
 import io.github.shiftinglabs.shifting.core.domain.DoneItem;
@@ -45,6 +46,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
@@ -86,6 +88,10 @@ public class GitHubAccountClient
                 contributionsCollection(from: $from, to: $to) {
                   pullRequestReviewContributions(first: 100) {
                     nodes { occurredAt pullRequestReview { state } pullRequest { number title author { login } repository { nameWithOwner } } }
+                  }
+                  commitContributionsByRepository(maxRepositories: 100) {
+                    repository { nameWithOwner }
+                    contributions(first: 100) { nodes { occurredAt commitCount } }
                   }
                 }
               }
@@ -246,7 +252,8 @@ public class GitHubAccountClient
     /**
      * The viewer's pull requests merged, the ones they merged for others, their reviews, and the issues assigned to them that closed as
      * completed, between {@code from} and {@code to} inclusive. Search takes the times with their offset, so days follow the wall clock.
-     * A pull request the viewer merged is found only when they also reviewed it, since search has no qualifier for who merged.
+     * A pull request the viewer merged is found only when they also reviewed it, since search has no qualifier for who merged. Commits
+     * come counted per repository and day.
      */
     public DoneActivity fetchDone(String pat, String login, ZonedDateTime from, ZonedDateTime to)
     {
@@ -288,8 +295,26 @@ public class GitHubAccountClient
                 .map(DoneGqlReview::item)
                 .forEach(items::add);
         items.sort(comparing(DoneItem::at).reversed());
-        return new DoneActivity(items, response.errors().isEmpty());
+        return new DoneActivity(items, commits(data, from.toLocalDate(), to.toLocalDate()), response.errors().isEmpty());
     }
+
+    private static List<CommitDay> commits(DoneGqlData data, LocalDate first, LocalDate last)
+    {
+        Map<CommitKey, Integer> counts = new LinkedHashMap<>();
+        Optional.ofNullable(data.user()).map(DoneGqlUser::contributionsCollection).map(DoneGqlContributions::commitContributionsByRepository).orElse(ImmutableList.of())
+                .stream().filter(found -> found != null && found.repository() != null && found.repository().nameWithOwner() != null && found.contributions() != null)
+                .forEach(found -> Optional.ofNullable(found.contributions().nodes()).orElse(ImmutableList.of()).stream()
+                        .filter(commit -> commit != null && commit.occurredAt() != null && commit.commitCount() != null && commit.commitCount() > 0)
+                        // GitHub counts by its own day and dates the count at that day's start, so the date is read as written, in UTC.
+                        .forEach(commit -> counts.merge(new CommitKey(LocalDate.ofInstant(Instant.parse(commit.occurredAt()), ZoneOffset.UTC),
+                                found.repository().nameWithOwner()), commit.commitCount(), Integer::sum)));
+        return counts.entrySet().stream()
+                .filter(entry -> !entry.getKey().day().isBefore(first) && !entry.getKey().day().isAfter(last))
+                .map(entry -> new CommitDay(entry.getKey().day(), entry.getKey().repository(), entry.getValue()))
+                .collect(toImmutableList());
+    }
+
+    private record CommitKey(LocalDate day, String repository) {}
 
     private static List<DoneGqlNode> nodes(DoneGqlSearch search)
     {
@@ -343,7 +368,13 @@ public class GitHubAccountClient
 
     record DoneGqlUser(DoneGqlContributions contributionsCollection) {}
 
-    record DoneGqlContributions(DoneGqlReviews pullRequestReviewContributions) {}
+    record DoneGqlContributions(DoneGqlReviews pullRequestReviewContributions, List<DoneGqlCommitRepository> commitContributionsByRepository) {}
+
+    record DoneGqlCommitRepository(DoneGqlRepository repository, DoneGqlCommits contributions) {}
+
+    record DoneGqlCommits(List<DoneGqlCommit> nodes) {}
+
+    record DoneGqlCommit(String occurredAt, Integer commitCount) {}
 
     record DoneGqlReviews(List<DoneGqlReview> nodes) {}
 

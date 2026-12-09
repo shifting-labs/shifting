@@ -27,6 +27,7 @@ import io.github.shiftinglabs.shifting.app.repository.github.GitHubAccountClient
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService.GitHubCredential;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
+import io.github.shiftinglabs.shifting.core.domain.CommitDay;
 import io.github.shiftinglabs.shifting.core.domain.DoneActivity;
 import io.github.shiftinglabs.shifting.core.domain.DoneItem;
 import io.github.shiftinglabs.shifting.core.domain.GoalItem;
@@ -86,7 +87,7 @@ class TestDoneService
         when(credentials.resolveGitHubCredential()).thenReturn(new GitHubCredential("pat", new UserProfile("me", null, null, null, 0, 0, 0, null, null, null, null)));
         when(accounts.fetchDone(eq("pat"), eq("me"), any(), any())).thenReturn(new DoneActivity(ImmutableList.of(
                 DoneItem.github(DoneItem.Kind.MERGED, "Fix the parser", "acme/app", 1, at("10:00")),
-                DoneItem.github(DoneItem.Kind.APPROVED, "Elsewhere", "other/repo", 5, at("09:00"))), true));
+                DoneItem.github(DoneItem.Kind.APPROVED, "Elsewhere", "other/repo", 5, at("09:00"))), ImmutableList.of(new CommitDay(DAY, "acme/app", 3)), true));
 
         AgentTask delivered = completed("Fix the parser", at("11:00"));
         AgentTask finished = completed("Investigate flaky test", at("12:00"));
@@ -114,6 +115,7 @@ class TestDoneService
                 tuple(DoneItem.Kind.TASK_DONE, "Investigate flaky test", Optional.of("ws1")),
                 tuple(DoneItem.Kind.MERGED, "Fix the parser", Optional.of("ws1")),
                 tuple(DoneItem.Kind.APPROVED, "Elsewhere", Optional.empty()));
+        assertThat(activity.commits()).containsExactly(new CommitDay(DAY, "acme/app", 3));
 
         // Within five minutes the same span answers from the last read.
         done.done(DAY, DAY);

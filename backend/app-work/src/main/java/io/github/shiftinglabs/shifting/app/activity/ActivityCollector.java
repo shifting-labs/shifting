@@ -30,6 +30,7 @@ import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.memory.Memory;
 import io.github.shiftinglabs.shifting.core.memory.MemoryStore;
 import io.github.shiftinglabs.shifting.core.store.ActivityStore;
+import io.github.shiftinglabs.shifting.core.store.CommitDayStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.RecentStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
@@ -74,6 +75,7 @@ public class ActivityCollector
     private final AgentAttentionStore agents;
     private final CredentialService credentials;
     private final ActivityStore activities;
+    private final CommitDayStore commits;
     private final WriteVersion writes;
     private final Clock clock;
     // The local sources' write version and the local day the last pass saw; those sources are read again only when either moved.
@@ -84,7 +86,7 @@ public class ActivityCollector
     private volatile Instant finishedTried = Instant.MIN;
 
     public ActivityCollector(RecentStore recent, MemoryStore memories, PullRequestStore pullRequests, WorkspaceStore workspaces, DoneService done,
-            AgentAttentionStore agents, CredentialService credentials, ActivityStore activities, WriteVersion writes, Clock clock)
+            AgentAttentionStore agents, CredentialService credentials, ActivityStore activities, CommitDayStore commits, WriteVersion writes, Clock clock)
     {
         this.recent = requireNonNull(recent, "recent is null");
         this.memories = requireNonNull(memories, "memories is null");
@@ -94,6 +96,7 @@ public class ActivityCollector
         this.agents = requireNonNull(agents, "agents is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.activities = requireNonNull(activities, "activities is null");
+        this.commits = requireNonNull(commits, "commits is null");
         this.writes = requireNonNull(writes, "writes is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -150,6 +153,7 @@ public class ActivityCollector
         activities.delete(weaker);
         activities.saveAll(found);
         activities.deleteBefore(now.minus(KEPT));
+        commits.deleteBefore(first);
         if (changed) {
             filled = true;
             seen = version;
@@ -165,6 +169,8 @@ public class ActivityCollector
                 DoneActivity read = done.done(start.isBefore(from) ? from : start, end);
                 complete &= read.complete();
                 read.items().forEach(item -> found.add(finished(item, repositories, zone)));
+                // Commit counts are kept apart from the ledger, whose readers weigh every row as one action.
+                commits.saveAll(read.commits());
             }
         }
         catch (RuntimeException failure) {

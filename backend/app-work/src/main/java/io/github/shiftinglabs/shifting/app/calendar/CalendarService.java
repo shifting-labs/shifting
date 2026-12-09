@@ -29,6 +29,8 @@ import io.github.shiftinglabs.shifting.app.service.done.DoneService;
 import io.github.shiftinglabs.shifting.core.domain.Activity;
 import io.github.shiftinglabs.shifting.core.domain.AgendaCalendar;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
+import io.github.shiftinglabs.shifting.core.domain.CommitDay;
+import io.github.shiftinglabs.shifting.core.domain.DoneActivity;
 import io.github.shiftinglabs.shifting.core.domain.Gain;
 import io.github.shiftinglabs.shifting.core.domain.GainRecord;
 import io.github.shiftinglabs.shifting.core.domain.LessonDraft;
@@ -37,6 +39,7 @@ import io.github.shiftinglabs.shifting.core.domain.TeamActivityEvent;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.ActivityStore;
 import io.github.shiftinglabs.shifting.core.store.AgendaStore;
+import io.github.shiftinglabs.shifting.core.store.CommitDayStore;
 import io.github.shiftinglabs.shifting.core.store.GainStore;
 import io.github.shiftinglabs.shifting.core.store.LessonDraftStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
@@ -103,6 +106,7 @@ public class CalendarService
             TeamActivityEvent.Kind.ISSUE_CLOSED, "closed");
 
     private final ActivityStore activities;
+    private final CommitDayStore commits;
     private final DoneService done;
     private final GainStore gains;
     private final PullRequestStore pullRequests;
@@ -115,10 +119,12 @@ public class CalendarService
     private final WorkspaceStore workspaces;
     private final Clock clock;
 
-    public CalendarService(ActivityStore activities, DoneService done, GainStore gains, PullRequestStore pullRequests, AgentTaskStore tasks, TeamActivityStore team,
-            CredentialService credentials, LessonDraftStore lessons, AgendaStore agenda, AgendaService agendaService, WorkspaceStore workspaces, Clock clock)
+    public CalendarService(ActivityStore activities, CommitDayStore commits, DoneService done, GainStore gains, PullRequestStore pullRequests, AgentTaskStore tasks,
+            TeamActivityStore team, CredentialService credentials, LessonDraftStore lessons, AgendaStore agenda, AgendaService agendaService, WorkspaceStore workspaces,
+            Clock clock)
     {
         this.activities = requireNonNull(activities, "activities is null");
+        this.commits = requireNonNull(commits, "commits is null");
         this.done = requireNonNull(done, "done is null");
         this.gains = requireNonNull(gains, "gains is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
@@ -149,8 +155,10 @@ public class CalendarService
      * @param finished what the user finished, in the order it happened
      * @param events what other people did on the user's own changes
      * @param recap a past day's recap, when the day has one
+     * @param commits the commits GitHub credits the user with that day, in every repository
+     * @param tasksStarted the agent tasks the user started that day
      */
-    public record Day(String day, boolean old, List<Finished> finished, List<Event> events, Optional<Recap> recap)
+    public record Day(String day, boolean old, List<Finished> finished, List<Event> events, Optional<Recap> recap, int commits, int tasksStarted)
     {
         public Day
         {
@@ -260,9 +268,22 @@ public class CalendarService
         List<Workspace> watched = workspaces.findAll();
         Map<String, Activity> found = new LinkedHashMap<>();
         activities.since(start).stream().filter(activity -> activity.at().isBefore(end)).forEach(activity -> found.put(activity.key(), activity));
+        Map<LocalDate, Integer> committed = new HashMap<>();
+        commits.between(first, last).forEach(count -> committed.merge(count.day(), count.commits(), Integer::sum));
         if (!today.isBefore(first) && !today.isAfter(last)) {
-            finishedToday(today, watched, zone).forEach(activity -> found.putIfAbsent(activity.key(), activity));
+            DoneActivity live = finishedToday(today);
+            Map<String, String> repositories = watched.stream()
+                    .collect(toImmutableMap(Workspace::id, workspace -> workspace.monitoredRepository().fullName(), (kept, ignored) -> kept));
+            live.items().stream().map(item -> ActivityCollector.finished(item, repositories, zone)).forEach(activity -> found.putIfAbsent(activity.key(), activity));
+            // The ledger saw today's commits at its first read of the day; a live answer replaces that count, a failed read keeps it.
+            if (live.complete() || !live.commits().isEmpty()) {
+                committed.put(today, live.commits().stream().filter(count -> count.day().equals(today)).mapToInt(CommitDay::commits).sum());
+            }
         }
+        Map<LocalDate, Integer> started = new HashMap<>();
+        watched.forEach(workspace -> tasks.listByWorkspace(workspace.id()).stream()
+                .filter(task -> task.interactive() && !task.createdAt().isBefore(start) && task.createdAt().isBefore(end))
+                .forEach(task -> started.merge(LocalDate.ofInstant(task.createdAt(), zone), 1, Integer::sum)));
         Map<String, PullRequest> changes = changes(start, end);
         Map<String, String> workspaceOf = watched.stream()
                 .collect(toImmutableMap(workspace -> workspace.monitoredRepository().fullName(), Workspace::id, (kept, ignored) -> kept));
@@ -272,7 +293,8 @@ public class CalendarService
         ImmutableList.Builder<Day> days = ImmutableList.builder();
         for (LocalDate day = first; !day.isAfter(last); day = day.plusDays(1)) {
             if (!day.isAfter(oldest)) {
-                days.add(new Day(day.toString(), true, older(day, records, zone), ImmutableList.of(), Optional.empty()));
+                days.add(new Day(day.toString(), true, older(day, records, zone), ImmutableList.of(), Optional.empty(), committed.getOrDefault(day, 0),
+                        started.getOrDefault(day, 0)));
                 continue;
             }
             List<Finished> finished = ledger.getOrDefault(day, ImmutableList.of()).stream()
@@ -282,7 +304,7 @@ public class CalendarService
             List<Finished> once = once(finished);
             boolean past = day.isBefore(today);
             days.add(new Day(day.toString(), false, once, past ? others.getOrDefault(day, ImmutableList.of()) : ImmutableList.of(),
-                    past ? recap(day, records, once, zone) : Optional.empty()));
+                    past ? recap(day, records, once, zone) : Optional.empty(), committed.getOrDefault(day, 0), started.getOrDefault(day, 0)));
         }
         return new Range(today.toString(), days.build());
     }
@@ -308,17 +330,15 @@ public class CalendarService
         checkArgument(!last.isBefore(first) && first.plusDays(MAXIMUM_DAYS).isAfter(last), "Choose up to %s days, from before to", MAXIMUM_DAYS);
     }
 
-    /** Today's finished work from the host, which the ledger reads only once a day. */
-    private List<Activity> finishedToday(LocalDate today, List<Workspace> watched, ZoneId zone)
+    /** Today's finished work and commits from the host, which the ledger reads only once a day. */
+    private DoneActivity finishedToday(LocalDate today)
     {
-        Map<String, String> repositories = watched.stream()
-                .collect(toImmutableMap(Workspace::id, workspace -> workspace.monitoredRepository().fullName(), (kept, ignored) -> kept));
         try {
-            return done.done(today, today).items().stream().map(item -> ActivityCollector.finished(item, repositories, zone)).collect(toImmutableList());
+            return done.done(today, today);
         }
         catch (RuntimeException failure) {
             log.info("Today's finished work could not be read for the calendar: {}", failure.getMessage());
-            return ImmutableList.of();
+            return new DoneActivity(ImmutableList.of(), ImmutableList.of(), false);
         }
     }
 

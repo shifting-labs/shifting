@@ -215,7 +215,7 @@ class TestWeeklyReports
 
     private static CalendarService.Day day(String day, CalendarService.Finished... finished)
     {
-        return new CalendarService.Day(day, false, ImmutableList.copyOf(finished), ImmutableList.of(), Optional.empty());
+        return new CalendarService.Day(day, false, ImmutableList.copyOf(finished), ImmutableList.of(), Optional.empty(), 0, 0);
     }
 
     private static CalendarService.Finished finished(String kind, String title, String subject, String author)

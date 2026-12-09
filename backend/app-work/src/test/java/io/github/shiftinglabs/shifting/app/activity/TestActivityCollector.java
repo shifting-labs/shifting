@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.done.DoneService;
 import io.github.shiftinglabs.shifting.core.domain.Activity;
+import io.github.shiftinglabs.shifting.core.domain.CommitDay;
 import io.github.shiftinglabs.shifting.core.domain.DoneActivity;
 import io.github.shiftinglabs.shifting.core.domain.DoneItem;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
@@ -36,6 +37,7 @@ import io.github.shiftinglabs.shifting.core.memory.Memory;
 import io.github.shiftinglabs.shifting.core.memory.MemorySource;
 import io.github.shiftinglabs.shifting.core.memory.MemoryStore;
 import io.github.shiftinglabs.shifting.core.store.ActivityStore;
+import io.github.shiftinglabs.shifting.core.store.CommitDayStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.RecentStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
@@ -85,7 +87,7 @@ class TestActivityCollector
         when(done.done(any(), any())).thenReturn(new DoneActivity(ImmutableList.of(
                 DoneItem.github(DoneItem.Kind.APPROVED, "Fix the flaky test", "owner/repo", 12, NOW),
                 DoneItem.github(DoneItem.Kind.MERGED, "Expose snapshot id in table metadata", "owner/repo", 9, NOW),
-                DoneItem.local(DoneItem.Kind.TASK_DONE, "Add a cache", "ws-1", "7f3c", NOW)), true));
+                DoneItem.local(DoneItem.Kind.TASK_DONE, "Add a cache", "ws-1", "7f3c", NOW)), ImmutableList.of(new CommitDay(today, "owner/repo", 6)), true));
         List<PullRequest> dashboard = ImmutableList.of(
                 pullRequest(PullRequest.Origin.AUTHORED, 31, NOW.minus(Duration.ofDays(1))),
                 pullRequest(PullRequest.Origin.REVIEW_REQUESTED, 32, NOW.minus(Duration.ofDays(1))),
@@ -107,7 +109,8 @@ class TestActivityCollector
         activities.saveAll(ImmutableList.of(new Activity("READ:pr:9@2026-08-01", NOW.minus(ActivityCollector.KEPT).minusSeconds(1), Activity.Verb.READ, Optional.empty(),
                 "pr:9", "Old"), new Activity("READ:owner/repo#12@" + today, NOW.minusSeconds(600), Activity.Verb.READ, Optional.of("owner/repo"), "owner/repo#12",
                 "Fix the flaky test")));
-        ActivityCollector collector = new ActivityCollector(recent, memories, pullRequests, workspaces, done, agents, credentials, activities, new WriteVersion(),
+        CommitDayStore commits = mock(CommitDayStore.class);
+        ActivityCollector collector = new ActivityCollector(recent, memories, pullRequests, workspaces, done, agents, credentials, activities, commits, new WriteVersion(),
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
         collector.collect();
@@ -130,6 +133,9 @@ class TestActivityCollector
         verify(agents, times(1)).answered(ImmutableSet.of("ws-1"), NOW.minus(ActivityCollector.KEPT));
         // Ninety days take three reads of at most 31 days, and the next pass the same day asks nothing.
         verify(done, times(3)).done(any(), any());
+        // Each read's commit counts are kept apart from the ledger, for as long as the ledger keeps its rows.
+        verify(commits, times(3)).saveAll(ImmutableList.of(new CommitDay(today, "owner/repo", 6)));
+        verify(commits, times(2)).deleteBefore(LocalDate.ofInstant(NOW.minus(ActivityCollector.KEPT), ZoneId.systemDefault()));
     }
 
     private static PullRequest pullRequest(PullRequest.Origin origin, int number, Instant createdAt)
