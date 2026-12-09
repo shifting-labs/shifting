@@ -443,6 +443,16 @@ class AssistantActions
 
     private record Sent(String line, AssistantReceipt receipt) {}
 
+    /** Words on a Slack card whose question a task has: they go to that task, as words to a card's {@code @dev} do. */
+    AssistantItem sendToHandoff(String conversationId, String text, String taskId, String key)
+    {
+        Matcher mention = AGENT.matcher(text);
+        String words = (mention.find() ? text.substring(mention.end()) : text).strip();
+        checkArgument(!words.isEmpty(), "Say what to send to the agent");
+        Sent sent = toTask(taskId, words, CardTalks.input(conversationId, key));
+        return AssistantItem.receipt(conversationId, clock.instant(), sent.line(), sent.receipt().withWords(text));
+    }
+
     /**
      * What became of the conversation's messages to its card's agents, and what the next one to each would share. Only the user's own pull
      * request has both agents.

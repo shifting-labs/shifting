@@ -70,6 +70,18 @@ public class SlackHandoffs
         return handoffs.find(card);
     }
 
+    /** The card's hand-off while its task can take more words; an ended or failed task's card hands off anew. */
+    public Optional<SlackHandoff> live(String card)
+    {
+        return handoffs.find(card).filter(handoff -> tasks.find(TaskId.valueOf(handoff.taskId()))
+                .filter(task -> task.state() == TaskState.OPEN && task.archivedAt().isEmpty()).isPresent());
+    }
+
+    public void save(SlackHandoff handoff)
+    {
+        handoffs.save(handoff);
+    }
+
     /** Where the hand-off stands; empty once its task is deleted. */
     public Optional<SlackHandoffView> view(SlackHandoff handoff)
     {

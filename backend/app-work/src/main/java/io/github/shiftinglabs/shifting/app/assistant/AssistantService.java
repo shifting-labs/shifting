@@ -188,6 +188,7 @@ public class AssistantService
     private final AssistantSlack slackOffers;
     private final SlackTurns slack;
     private final SlackReplies slackReplies;
+    private final AssistantHandoff handoff;
     private final Set<String> sending = ConcurrentHashMap.newKeySet();
     private final AgentSkillService skills;
     private final BriefRules standards;
@@ -204,7 +205,7 @@ public class AssistantService
 
     AssistantService(AssistantStore store, AssistantReader reader, AssistantActions actions, AssistantShow show, AssistantRows rows, AssistantWork work,
             AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, AgentSkillService skills, BriefRules standards, SlackTurns slack,
-            SlackReplies slackReplies, WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents, AgentProperties properties, ObjectMapper mapper,
+            SlackReplies slackReplies, AssistantHandoff handoff, WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents, AgentProperties properties, ObjectMapper mapper,
             List<AssistantListener> listeners, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
@@ -220,6 +221,7 @@ public class AssistantService
         this.standards = requireNonNull(standards, "standards is null");
         this.slack = requireNonNull(slack, "slack is null");
         this.slackReplies = requireNonNull(slackReplies, "slackReplies is null");
+        this.handoff = requireNonNull(handoff, "handoff is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.setup = requireNonNull(setup, "setup is null");
         this.agents = requireNonNull(agents, "agents is null");
@@ -297,8 +299,10 @@ public class AssistantService
         requireNonNull(text, "text is null");
         requireNonNull(key, "key is null");
         requireNonNull(authorize, "authorize is null");
-        // A repository's command, or words for an agent of the card it was sent from, goes where it says with no model between.
-        boolean agent = AssistantActions.isAgentMessage(text);
+        // A repository's command, or words for an agent of the card it was sent from, goes where it says with no model between, and so do words
+        // on a Slack card whose question an agent already has.
+        Optional<String> handedTo = handoff.liveTask(onScreen);
+        boolean agent = AssistantActions.isAgentMessage(text) || handedTo.isPresent();
         checkArgument(agent || shared.isEmpty(), "Only words for a card's agent can share its talk");
         if (agent || AssistantActions.isTaskCommand(text)) {
             Optional<AssistantItem> sent = store.items(conversationId).stream().filter(item -> item.key().filter(key::equals).isPresent()).findFirst();
@@ -309,7 +313,8 @@ public class AssistantService
             admit(conversationId, authorize);
             // Outside append and slot locks: preparing the task's worktree must not block another conversation.
             AssistantItem message = AssistantItem.user(conversationId, clock.instant(), text, visible, onScreen, key);
-            return kept(message, agent ? actions.sendToAgent(conversationId, text, onScreen, key, shared) : actions.startCommand(conversationId, text, key));
+            return kept(message, handedTo.isPresent() ? actions.sendToHandoff(conversationId, text, handedTo.orElseThrow(), key)
+                    : agent ? actions.sendToAgent(conversationId, text, onScreen, key, shared) : actions.startCommand(conversationId, text, key));
         }
         synchronized (slot) {
             resumeQueued();
@@ -933,8 +938,13 @@ public class AssistantService
         if (run.turn.stopped()) {
             throw new AgentConflictException("The assistant reply was stopped");
         }
-        AgentLaneId lane = new AgentLaneId(model.configId());
         ImmutableList.Builder<Tool> tools = ImmutableList.<Tool>builder().add(context.tool());
+        if (AssistantHandoff.fromCard(message.onScreen())) {
+            // Slack's words are in this turn, so its one acting tool starts the card's task and nothing else.
+            tools.add(handoff.tool(message, this::append));
+            return answer(run, model, resume, prompt, tools.build(), SessionOptions.in(folder(message.conversationId())).access(Access.TOOLS_ONLY).model(model.model())
+                    .instructions(INSTRUCTIONS + "\n\n" + AssistantHandoff.INSTRUCTIONS));
+        }
         List<AssistantItem> conversation = store.items(message.conversationId());
         boolean readsSlack = AssistantSlack.asked(conversation);
         // A web page's or Slack's words are in this conversation and may ask for actions, so here only the user's buttons act.
@@ -953,8 +963,14 @@ public class AssistantService
         if (readsSlack) {
             options.mcpServer(slack.reading()).approvals(SlackTurns.approvals(SlackTurns::reads));
         }
+        return answer(run, model, resume, prompt, tools.build(), options);
+    }
+
+    private LaneAgents.Answer answer(Run run, AgentModelSetting model, Optional<DiscussionSession> resume, String prompt, List<Tool> tools, SessionOptions.Builder options)
+    {
+        AgentLaneId lane = new AgentLaneId(model.configId());
         model.effort().ifPresent(options::effort);
-        tools.build().forEach(options::tool);
+        tools.forEach(options::tool);
         return agents.answer(lane, options.build(), resume.map(value -> SessionRefs.api(new AgentSessionRef(lane, value.contractVersion(), value.providerValue()))), prompt,
                 MAXIMUM_RUNTIME, run.turn::started, _ -> {});
     }
@@ -1001,6 +1017,7 @@ public class AssistantService
             prompt.append('\n').append(AssistantRules.BRIEF).append('\n');
         }
         message.ask().filter(AssistantAsk::web).ifPresent(ask -> prompt.append('\n').append(pages(ask)));
+        message.onScreen().filter(_ -> AssistantHandoff.fromCard(message.onScreen())).ifPresent(card -> prompt.append('\n').append(handoff.messages(card)));
         return new Prompt(prompt.append("\nThe user's message:\n").append(message.text()).toString(), consumed);
     }
 

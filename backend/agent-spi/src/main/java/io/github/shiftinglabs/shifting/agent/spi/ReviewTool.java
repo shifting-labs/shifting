@@ -51,7 +51,8 @@ public final class ReviewTool
             "assistant_act",
             "assistant_show",
             "assistant_rules",
-            "assistant_slack");
+            "assistant_slack",
+            "assistant_handoff");
 
     private ReviewTool() {}
 

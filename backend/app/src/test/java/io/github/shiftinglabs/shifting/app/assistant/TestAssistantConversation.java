@@ -158,6 +158,7 @@ class TestAssistantConversation
     private final BriefRules standards = new BriefRules(new InMemoryAppSettingsStore());
     private final SlackTurns slackTurns = mock(SlackTurns.class);
     private final SlackReplies slackReplies = mock(SlackReplies.class);
+    private final AssistantHandoff handoff = mock(AssistantHandoff.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final FakeAgent agent = new FakeAgent("claude");
@@ -193,6 +194,8 @@ class TestAssistantConversation
         when(actions.tool(any(), any(), any())).thenReturn(ReviewTool.of("assistant_act", "Act", ImmutableMap.of("type", "object"), arguments -> "{}"));
         when(show.tool(any(), any(), any())).thenReturn(ReviewTool.of("assistant_show", "Show", ImmutableMap.of("type", "object"), arguments -> "{}"));
         when(ruleOffers.tool(any(), any())).thenReturn(ReviewTool.of("assistant_rules", "Rules", ImmutableMap.of("type", "object"), arguments -> "{}"));
+        when(handoff.tool(any(), any())).thenReturn(ReviewTool.of("assistant_handoff", "Hand off", ImmutableMap.of("type", "object"), arguments -> "{}"));
+        when(handoff.liveTask(any())).thenReturn(Optional.empty());
         agent.beforeOpen(attempt -> {
             if (threadLost.get() && attempt.resumed().isPresent()) {
                 throw new AgentException("Codex App Server thread/resume failed: no rollout found for thread");
@@ -236,8 +239,7 @@ class TestAssistantConversation
         LaneAgents agents = LaneFixtures.lanes(properties, resources, LaneFixtures.lane(LANE, agent));
         setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, mock(ModelCatalogs.class), agents, AgendaFixtures.mapper());
         assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, skills, standards, slackTurns, slackReplies,
-                workspaces, setup, agents,
-                properties, AgendaFixtures.mapper(), ImmutableList.of(changes::incrementAndGet), clock, executor);
+                handoff, workspaces, setup, agents, properties, AgendaFixtures.mapper(), ImmutableList.of(changes::incrementAndGet), clock, executor);
     }
 
     @AfterEach
@@ -713,6 +715,29 @@ class TestAssistantConversation
         assertThat(slackTurn.mcpServers()).containsExactly(reading);
         assertThat(slackTurn.instructions()).contains(AssistantService.INSTRUCTIONS + "\n\n" + AssistantSlack.INSTRUCTIONS);
         assertThat(agent.opened().getFirst().options().mcpServers()).isEmpty();
+    }
+
+    @Test
+    void wordsOnASlackCardHandItsQuestionToOneTaskAndLaterWordsGoToThatTask()
+    {
+        String card = "slack:C0SUPPORT:1796720000.000100";
+        when(handoff.messages(card)).thenReturn("The card's Slack messages, in #support:\n<slack-messages>\nMorgan Lee: Hive gets 403\n</slack-messages>\n");
+        assistant.send(C1, "is this a bug?", ImmutableList.of(), Optional.of(card), "key-1");
+        waitForReply();
+
+        SessionOptions opening = agent.opened().getFirst().options();
+        // Slack's words are in the turn, so it can start the card's task and nothing else.
+        assertThat(opening.tools()).extracting(Tool::name).containsExactly("assistant_context", "assistant_handoff");
+        assertThat(opening.instructions()).contains(AssistantService.INSTRUCTIONS + "\n\n" + AssistantHandoff.INSTRUCTIONS);
+        assertThat(prompts.getFirst()).contains("<slack-messages>\nMorgan Lee: Hive gets 403\n</slack-messages>\n\nThe user's message:\nis this a bug?");
+
+        when(handoff.liveTask(Optional.of(card))).thenReturn(Optional.of("t1"));
+        when(actions.sendToHandoff(C1, "also check 4.11", "t1", "key-2")).thenReturn(AssistantItem.receipt(C1, now.get(), "Sent to the dev agent: “Hive 403”",
+                AssistantReceipt.done(AssistantReceipt.Operation.REPLY_TO_TASK, Optional.empty())));
+        assistant.send(C1, "also check 4.11", ImmutableList.of(), Optional.of(card), "key-2");
+
+        assertThat(agent.opened()).hasSize(1);
+        assertThat(store.items(C1).getLast().text()).isEqualTo("Sent to the dev agent: “Hive 403”");
     }
 
     @Test
