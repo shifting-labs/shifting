@@ -30,7 +30,6 @@ assert.ok(extension, 'The Java extension must be bundled');
 const extensionRoot = join(resources, 'ide', 'extensions', `${extension.id}-${extension.version}`);
 assert.equal(existsSync(join(extensionRoot, 'jre')), false, 'The Java extension must share the application runtime');
 const javaHome = join(resources, 'jre');
-await access(join(javaHome, 'bin', 'javac'));
 await access(join(javaHome, 'legal', 'java.base', 'LICENSE'));
 const server = join(extensionRoot, 'server');
 const launchers = (await readdir(join(server, 'plugins'))).filter(name => /^org\.eclipse\.equinox\.launcher_[^/]+\.jar$/.test(name));

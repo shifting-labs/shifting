@@ -28,12 +28,12 @@ async function fixture(t) {
   await mkdir(join(javaHome, 'bin'), { recursive: true });
   await copyFile(new URL('./java-runtime.mjs', import.meta.url), script);
   await writeFile(join(javaHome, 'bin', 'java'), `#!${process.execPath}
-console.log('java.base@25\\njava.compiler@25\\njdk.compiler@25\\njdk.jlink@25\\njdk.jpackage@25');
+console.log('java.base@25\\njava.compiler@25\\njdk.compiler@25\\njdk.jcmd@25\\njdk.jlink@25\\njdk.jpackage@25');
 `, { mode: 0o755 });
   await writeFile(join(javaHome, 'bin', 'jlink'), `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
-require('node:assert/strict').equal(process.argv[process.argv.indexOf('--add-modules') + 1], 'java.base,java.compiler,jdk.compiler');
+require('node:assert/strict').equal(process.argv[process.argv.indexOf('--add-modules') + 1], 'java.base,java.compiler,jdk.jcmd');
 require('node:assert/strict').equal(process.argv[process.argv.indexOf('--compress') + 1], 'zip-6');
 require('node:assert/strict').ok(!process.argv.includes('--module-path'));
 fs.appendFileSync(path.join(process.env.JAVA_HOME, 'calls'), 'build\\n');

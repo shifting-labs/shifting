@@ -30,10 +30,13 @@ if (!/^JAVA_VERSION="25(?:\.|"|\+)/m.test(release) || !release.includes('OS_NAME
   throw new Error(`Packaging requires a ${platform} JDK 25; set JAVA_HOME to that JDK`);
 }
 
-// Temurin 25 links without jmods and cannot include jdk.jlink or its dependent jdk.jpackage.
+// Temurin 25 links without jmods and cannot include jdk.jlink or its dependent jdk.jpackage. The rest are developer
+// tools that neither the backend nor the editor's Java server loads; the compiler alone carries a 10 MB ct.sym.
+const omitted = new Set(['jdk.jlink', 'jdk.jpackage', 'jdk.compiler', 'jdk.javadoc', 'jdk.internal.md', 'jdk.jshell', 'jdk.internal.le',
+  'jdk.internal.ed', 'jdk.editpad', 'jdk.jdeps', 'jdk.jartool', 'jdk.internal.opt', 'jdk.hotspot.agent', 'jdk.jconsole', 'jdk.jstatd']);
 const modules = execFileSync(join(javaHome, 'bin', 'java'), ['--list-modules'], { encoding: 'utf8' })
   .trim().split(/\r?\n/).map(module => module.split('@')[0])
-  .filter(module => module !== 'jdk.jlink' && module !== 'jdk.jpackage').join(',');
+  .filter(module => !omitted.has(module)).join(',');
 // Keep reflective and service-loaded modules available to Spring, Hibernate, and provider helpers.
 const options = ['--add-modules', modules, '--compress', 'zip-6', '--strip-debug', '--no-header-files', '--no-man-pages'];
 const marker = createHash('sha256').update(JSON.stringify({ platform, release, options })).digest('hex');

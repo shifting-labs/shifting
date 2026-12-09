@@ -433,10 +433,11 @@ Packaging uses JDK 25's `jlink` to create `frontend/vendor/jre` and includes it
 in the app's resources with its license notices. Build on a Mac of the target
 architecture (arm64 or x64), with `JAVA_HOME` pointing to a matching JDK 25;
 when unset, the build uses `/usr/libexec/java_home -v 25`. The runtime retains
-JDK modules for reflective loading and provider helpers, excluding the
-build-only `jdk.jlink` and `jdk.jpackage` modules so Temurin's runtime linking
-works without a `jmods` directory. ZIP level 6 compresses runtime resources while
-preserving this module set and its license notices. It is rebuilt when the
+JDK modules for reflective loading and provider helpers. It leaves out developer
+tools that neither the backend nor the editor's Java server loads, such as the
+compiler, javadoc, and jshell, and the build-only `jdk.jlink` and `jdk.jpackage`
+modules so Temurin's runtime linking works without a `jmods` directory. ZIP
+level 6 compresses runtime resources while preserving this module set and its license notices. It is rebuilt when the
 source JDK changes.
 Release CI uses the latest Temurin 25 patch; Java security updates reach users
 through new Shifting releases.
