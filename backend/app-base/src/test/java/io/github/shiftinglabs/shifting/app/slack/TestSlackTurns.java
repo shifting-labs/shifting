@@ -125,6 +125,7 @@ class TestSlackTurns
         assertThat(turns.run(ImmutableList.of("slack-1", "slack-2", "slack-3"), READ, "Call slack_read_user_profile through each.", Duration.ofMinutes(1)))
                 .containsExactly(new SlackTurns.Result("slack-2", "User ID: U0OTHER"), new SlackTurns.Result("slack-1", "User ID: U0DEMO7"));
         assertThat(options.get().mcpServers()).extracting(McpServer::name).containsExactly("slack", "slack-2");
+        assertThat(turns.tool("slack-2", "slack_search_public_and_private")).isEqualTo("mcp__slack-2__slack_search_public_and_private");
     }
 
     @Test

@@ -31,6 +31,9 @@ public class SlackMessageEntity
     @Column(length = 64)
     private String id;
 
+    @Column(name = "server_id", nullable = false, length = 64)
+    private String serverId;
+
     @Column(name = "channel_id", nullable = false, length = 32)
     private String channelId;
 
@@ -71,6 +74,7 @@ public class SlackMessageEntity
     {
         SlackMessageEntity entity = new SlackMessageEntity();
         entity.id = message.channelId() + ":" + message.ts();
+        entity.serverId = message.serverId();
         entity.channelId = message.channelId();
         entity.channelName = message.channelName();
         entity.ts = message.ts();
@@ -92,7 +96,7 @@ public class SlackMessageEntity
 
     public SlackMessage toDomain()
     {
-        return new SlackMessage(channelId, channelName, ts, Optional.ofNullable(threadTs), authorId, authorName, text, permalink, SlackMessage.Kind.valueOf(kind),
+        return new SlackMessage(serverId, channelId, channelName, ts, Optional.ofNullable(threadTs), authorId, authorName, text, permalink, SlackMessage.Kind.valueOf(kind),
                 Optional.ofNullable(groupHandle), firstSeen);
     }
 }

@@ -34,12 +34,14 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -86,7 +88,7 @@ public class SlackReader
             return;
         }
         try {
-            if (account.profile(turns.first()).isPresent()) {
+            if (!account.profiles().isEmpty()) {
                 read();
             }
         }
@@ -97,71 +99,87 @@ public class SlackReader
     }
 
     /**
-     * Reads the first Slack workspace once now and keeps what is new.
+     * Reads every Slack workspace where Shifting knows who the user is, in one turn, and keeps what is new. A workspace whose sign-in
+     * ended is left out of the turn and keeps its cursors for the next check.
      *
      * @return how many messages the searches found, new or kept before
      */
     public synchronized int read()
     {
-        String serverId = turns.first();
-        SlackProfile me = account.profile(serverId).orElseThrow(() -> new AgentUnavailableException("Sign in to Slack in Settings → Slack"));
-        List<Search> searches = searches(me, account.groups(serverId));
-        Map<String, Long> cursors = cursors(serverId);
+        Map<String, SlackProfile> profiles = account.profiles();
+        if (profiles.isEmpty()) {
+            throw new AgentUnavailableException("Sign in to Slack in Settings → Slack");
+        }
+        List<String> serverIds = ImmutableList.copyOf(profiles.keySet());
+        List<Search> searches = serverIds.stream()
+                .flatMap(serverId -> searches(serverId, profiles.get(serverId), account.groups(serverId)).stream())
+                .collect(toImmutableList());
+        Map<String, Map<String, Long>> next = new HashMap<>();
+        serverIds.forEach(serverId -> next.put(serverId, Maps.newHashMap(cursors(serverId))));
+        Map<String, String> tools = serverIds.stream().collect(toImmutableMap(serverId -> serverId, serverId -> turns.tool(serverId, SEARCH)));
         Instant now = clock.instant();
-        List<SlackTurns.Result> results = turns.run(ImmutableList.of(serverId), ImmutableSet.of(SEARCH), request(searches, cursors, now), LIMIT);
-        Map<String, Long> next = Maps.newHashMap(cursors);
+        List<SlackTurns.Result> results = turns.run(serverIds, ImmutableSet.of(SEARCH), request(searches, tools, ImmutableMap.copyOf(next), now), LIMIT);
         ImmutableList.Builder<SlackMessage> found = ImmutableList.builder();
         for (SlackTurns.Result result : results) {
             Optional<SlackSearchPage> page = SlackSearchPage.parse(result.text());
-            Optional<Search> search = page.flatMap(value -> searches.stream().filter(candidate -> candidate.query().equals(value.query())).findFirst());
+            Optional<Search> search = page.flatMap(value -> searches.stream()
+                    .filter(candidate -> candidate.serverId().equals(result.serverId()) && candidate.query().equals(value.query()))
+                    .findFirst());
             if (search.isEmpty()) {
                 continue;
             }
+            SlackProfile me = profiles.get(result.serverId());
             for (SlackSearchPage.Hit hit : page.orElseThrow().hits()) {
                 // Only the user's own search keeps their messages, and it keeps nothing else.
                 if (hit.bot() || hit.authorId().equals(me.userId()) != (search.orElseThrow().kind() == SlackMessage.Kind.OWN)) {
                     continue;
                 }
-                found.add(new SlackMessage(hit.channelId(), hit.channelName(), hit.ts(), hit.threadTs(), hit.authorId(), hit.authorName(), hit.text(), hit.permalink(),
-                        search.orElseThrow().kind(), search.orElseThrow().group(), now));
-                next.merge(search.orElseThrow().key(), seconds(hit.ts()), Math::max);
+                found.add(new SlackMessage(result.serverId(), hit.channelId(), hit.channelName(), hit.ts(), hit.threadTs(), hit.authorId(), hit.authorName(), hit.text(),
+                        hit.permalink(), search.orElseThrow().kind(), search.orElseThrow().group(), now));
+                next.get(result.serverId()).merge(search.orElseThrow().key(), seconds(hit.ts()), Math::max);
             }
         }
+        // A message in a channel two of the user's workspaces share is kept once, with the workspace that found it first.
         List<SlackMessage> kept = found.build();
         messages.saveNew(kept);
         messages.deleteBefore(now.minus(KEEP));
-        JsonSettings.write(settings, JSON, cursorsKey(serverId), new Cursors(next));
+        next.forEach((serverId, cursors) -> JsonSettings.write(settings, JSON, cursorsKey(serverId), new Cursors(cursors)));
         return kept.size();
     }
 
     /**
-     * One search: its Slack query, the channel kinds it covers, and the cursor it keeps.
+     * One search in one Slack workspace: its Slack query, the channel kinds it covers, and the cursor it keeps.
      *
      * @param channelTypes Slack's channel types, or empty for all of them
      */
-    record Search(String key, String query, Optional<String> channelTypes, SlackMessage.Kind kind, Optional<String> group) {}
+    record Search(String serverId, String key, String query, Optional<String> channelTypes, SlackMessage.Kind kind, Optional<String> group) {}
 
-    static List<Search> searches(SlackProfile me, List<String> groups)
+    static List<Search> searches(String serverId, SlackProfile me, List<String> groups)
     {
         String mention = "<@" + me.userId() + ">";
         return Stream.of(
-                Stream.of(new Search("mention", mention, Optional.empty(), SlackMessage.Kind.MENTION, Optional.empty())),
-                groups.stream().map(group -> new Search("group:" + group, group, Optional.empty(), SlackMessage.Kind.GROUP, Optional.of(group))),
-                Stream.of(new Search("dm", "to:me", Optional.of("im,mpim"), SlackMessage.Kind.DM, Optional.empty()),
-                        new Search("own", "from:" + mention, Optional.empty(), SlackMessage.Kind.OWN, Optional.empty())))
+                Stream.of(new Search(serverId, "mention", mention, Optional.empty(), SlackMessage.Kind.MENTION, Optional.empty())),
+                groups.stream().map(group -> new Search(serverId, "group:" + group, group, Optional.empty(), SlackMessage.Kind.GROUP, Optional.of(group))),
+                Stream.of(new Search(serverId, "dm", "to:me", Optional.of("im,mpim"), SlackMessage.Kind.DM, Optional.empty()),
+                        new Search(serverId, "own", "from:" + mention, Optional.empty(), SlackMessage.Kind.OWN, Optional.empty())))
                 .flatMap(stream -> stream)
                 .collect(toImmutableList());
     }
 
     /**
-     * The calls the turn makes, one JSON argument object per line. Each search reads oldest first from its own cursor, so a page that
-     * fills up leaves the rest for the next check instead of skipping it.
+     * The calls the turn makes, one per line: the agent's name for the workspace's search tool, then its JSON arguments. Each search reads
+     * oldest first from its own cursor, so a page that fills up leaves the rest for the next check instead of skipping it.
+     *
+     * @param tools the agent's name for each workspace's search tool, by server
+     * @param cursors each workspace's cursors, by server
      */
-    static String request(List<Search> searches, Map<String, Long> cursors, Instant now)
+    static String request(List<Search> searches, Map<String, String> tools, Map<String, Map<String, Long>> cursors, Instant now)
     {
-        StringBuilder request = new StringBuilder("Call " + SEARCH + " once for each line below, with exactly the arguments on that line:\n");
+        StringBuilder request = new StringBuilder("Make each call below once: the tool named at the start of the line, with exactly the arguments after it.\n");
         for (Search search : searches) {
-            long after = Optional.ofNullable(cursors.get(search.key())).map(cursor -> cursor - SEARCH_DELAY.toSeconds()).orElse(now.minus(FIRST_LOOK).getEpochSecond());
+            long after = Optional.ofNullable(cursors.get(search.serverId()).get(search.key()))
+                    .map(cursor -> cursor - SEARCH_DELAY.toSeconds())
+                    .orElse(now.minus(FIRST_LOOK).getEpochSecond());
             ImmutableMap.Builder<String, Object> arguments = ImmutableMap.<String, Object>builder()
                     .put("query", search.query())
                     .put("after", Long.toString(after))
@@ -170,7 +188,7 @@ public class SlackReader
                     .put("limit", PAGE)
                     .put("include_context", false);
             search.channelTypes().ifPresent(types -> arguments.put("channel_types", types));
-            request.append(SlackResults.json(arguments.buildOrThrow())).append('\n');
+            request.append(tools.get(search.serverId())).append(' ').append(SlackResults.json(arguments.buildOrThrow())).append('\n');
         }
         return request.toString();
     }

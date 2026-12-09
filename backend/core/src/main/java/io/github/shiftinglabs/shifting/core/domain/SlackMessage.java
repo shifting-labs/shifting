@@ -21,6 +21,7 @@ import static java.util.Objects.requireNonNull;
 /**
  * One Slack message the reader found, in the sender's exact words. Authors' emails are never kept.
  *
+ * @param serverId the Slack MCP server of the Slack workspace that found it, which its replies go through
  * @param channelName the channel as Slack names it, such as {@code #release}, or {@code DM}
  * @param ts Slack's id for the message within its channel
  * @param threadTs the thread's first message, for a reply in a thread
@@ -28,7 +29,7 @@ import static java.util.Objects.requireNonNull;
  * @param group the group handle a {@link Kind#GROUP} message mentions
  * @param firstSeen when the reader first found it
  */
-public record SlackMessage(String channelId, String channelName, String ts, Optional<String> threadTs, String authorId, String authorName, String text,
+public record SlackMessage(String serverId, String channelId, String channelName, String ts, Optional<String> threadTs, String authorId, String authorName, String text,
         String permalink, Kind kind, Optional<String> group, Instant firstSeen)
 {
     public enum Kind
@@ -45,6 +46,7 @@ public record SlackMessage(String channelId, String channelName, String ts, Opti
 
     public SlackMessage
     {
+        requireNonNull(serverId, "serverId is null");
         requireNonNull(channelId, "channelId is null");
         requireNonNull(channelName, "channelName is null");
         requireNonNull(ts, "ts is null");

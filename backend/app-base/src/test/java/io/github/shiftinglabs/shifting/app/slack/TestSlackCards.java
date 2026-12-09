@@ -141,8 +141,9 @@ class TestSlackCards
     /** A message the reader first found {@code seenAfter} seconds into the last hour. */
     private static SlackMessage message(String channel, String ts, Optional<String> threadTs, SlackMessage.Kind kind, String author, long seenAfter)
     {
-        return new SlackMessage(channel, channel.startsWith("D") ? "DM" : "#release", ts, threadTs, author, author.substring(2), "please look", "https://example.slack.com/p",
-                kind, kind == SlackMessage.Kind.GROUP ? Optional.of("@platform-team") : Optional.empty(), NOW.minus(Duration.ofHours(1)).plusSeconds(seenAfter));
+        return new SlackMessage("slack-1", channel, channel.startsWith("D") ? "DM" : "#release", ts, threadTs, author, author.substring(2), "please look",
+                "https://example.slack.com/p", kind, kind == SlackMessage.Kind.GROUP ? Optional.of("@platform-team") : Optional.empty(),
+                NOW.minus(Duration.ofHours(1)).plusSeconds(seenAfter));
     }
 
     private static AttentionMark done(String key, Instant at)

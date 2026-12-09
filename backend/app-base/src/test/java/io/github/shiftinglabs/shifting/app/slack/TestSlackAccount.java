@@ -91,6 +91,7 @@ class TestSlackAccount
         account.readProfile("slack-2");
         account.saveGroups("slack-2", ImmutableList.of("@partner-team"));
 
+        assertThat(account.profiles().keySet()).containsExactly("slack-1", "slack-2");
         assertThat(account.view().workspaces()).containsExactly(
                 new SlackView.Workspace("slack-1", Optional.of(SAM), ImmutableList.of()),
                 new SlackView.Workspace("slack-2", Optional.of(new SlackProfile("U0OTHER", "Sam Rivera", "Partner Co")), ImmutableList.of("@partner-team")));

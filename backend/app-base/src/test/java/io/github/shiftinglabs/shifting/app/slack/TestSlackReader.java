@@ -16,7 +16,6 @@ package io.github.shiftinglabs.shifting.app.slack;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
 import io.github.shiftinglabs.shifting.core.domain.SlackMessage;
@@ -30,7 +29,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -71,20 +69,23 @@ class TestSlackReader
     @BeforeEach
     void setUp()
     {
-        when(turns.first()).thenReturn("slack-1");
-        when(account.profile("slack-1")).thenReturn(Optional.of(SAM));
+        when(account.profiles()).thenReturn(ImmutableMap.of("slack-1", SAM));
         when(account.groups("slack-1")).thenReturn(ImmutableList.of("@platform-team"));
+        when(turns.tool("slack-1", "slack_search_public_and_private")).thenReturn("mcp__slack__slack_search_public_and_private");
     }
 
     @Test
     void asksForEverySearchOldestFirstFromItsOwnCursor()
     {
-        List<SlackReader.Search> searches = SlackReader.searches(SAM, ImmutableList.of("@platform-team"));
+        List<SlackReader.Search> searches = SlackReader.searches("slack-1", SAM, ImmutableList.of("@platform-team"));
 
-        String request = SlackReader.request(searches, ImmutableMap.of("mention", 1796725000L), NOW);
+        String request = SlackReader.request(searches, ImmutableMap.of("slack-1", "mcp__slack__slack_search_public_and_private"),
+                ImmutableMap.of("slack-1", ImmutableMap.of("mention", 1796725000L)), NOW);
 
         assertThat(searches).extracting(SlackReader.Search::query).containsExactly("<@U0SAM>", "@platform-team", "to:me", "from:<@U0SAM>");
-        assertThat(request.lines().skip(1)).containsExactly(
+        String tool = "mcp__slack__slack_search_public_and_private ";
+        assertThat(request.lines().skip(1)).allMatch(line -> line.startsWith(tool));
+        assertThat(request.lines().skip(1).map(line -> line.substring(tool.length()))).containsExactly(
                 "{\"query\":\"<@U0SAM>\",\"after\":\"1796724880\",\"sort\":\"timestamp\",\"sort_dir\":\"asc\",\"limit\":20,\"include_context\":false}",
                 "{\"query\":\"@platform-team\",\"after\":\"1796639100\",\"sort\":\"timestamp\",\"sort_dir\":\"asc\",\"limit\":20,\"include_context\":false}",
                 "{\"query\":\"to:me\",\"after\":\"1796639100\",\"sort\":\"timestamp\",\"sort_dir\":\"asc\",\"limit\":20,\"include_context\":false,\"channel_types\":\"im,mpim\"}",
@@ -103,25 +104,57 @@ class TestSlackReader
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<SlackMessage>> kept = ArgumentCaptor.forClass(List.class);
         verify(messages).saveNew(kept.capture());
-        assertThat(kept.getValue()).extracting(SlackMessage::channelId, SlackMessage::ts, SlackMessage::kind).containsExactly(
-                tuple("C0RELEASE", "1796724964.417239", SlackMessage.Kind.MENTION),
-                tuple("C0RELEASE", "1796725200.000200", SlackMessage.Kind.MENTION),
-                tuple("C0RELEASE", "1796725400.000300", SlackMessage.Kind.OWN));
+        assertThat(kept.getValue()).extracting(SlackMessage::serverId, SlackMessage::channelId, SlackMessage::ts, SlackMessage::kind).containsExactly(
+                tuple("slack-1", "C0RELEASE", "1796724964.417239", SlackMessage.Kind.MENTION),
+                tuple("slack-1", "C0RELEASE", "1796725200.000200", SlackMessage.Kind.MENTION),
+                tuple("slack-1", "C0RELEASE", "1796725400.000300", SlackMessage.Kind.OWN));
         assertThat(kept.getValue().get(2).threadRoot()).isEqualTo("1796724964.417239");
         verify(messages).deleteBefore(NOW.minus(Duration.ofDays(30)));
         assertThat(settings.get(SlackReader.cursorsKey("slack-1")).orElseThrow()).contains("\"mention\":1796725200", "\"own\":1796725400");
     }
 
     @Test
-    void checksNothingBeforeASignInInQuietHoursOrWithoutSlack()
+    void readsEveryWorkspaceInOneTurnAndKeepsWhichOneFoundEachMessage()
     {
-        when(account.profile("slack-1")).thenReturn(Optional.empty());
+        SlackProfile other = new SlackProfile("U0OTHER", "Sam Rivera", "Partner Co");
+        when(account.profiles()).thenReturn(ImmutableMap.of("slack-1", SAM, "slack-2", other));
+        when(turns.tool("slack-2", "slack_search_public_and_private")).thenReturn("mcp__slack-2__slack_search_public_and_private");
+        String partnerPage = """
+                # Search Results for: <@U0OTHER>
+
+                ## Messages (1 results)
+                ### Result 1 of 1
+                Channel: #partners (ID: C0PARTNER)
+                From: Lee Park <lee@example.com> (ID: U0LEE)\s
+                Message_ts: 1796725300.000100
+                Permalink: [link](https://partner-co.slack.com/archives/C0PARTNER/p1796725300000100)
+                Text:\s
+                > <@U0OTHER|sam> can you join the call?
+                """;
+        ArgumentCaptor<String> request = ArgumentCaptor.forClass(String.class);
+        // Slack 2's search for Sam's other user ID; Slack 1's page, had it come through Slack 2, would match none of Slack 2's searches.
+        when(turns.run(eq(ImmutableList.of("slack-1", "slack-2")), eq(ImmutableSet.of("slack_search_public_and_private")), request.capture(), any(Duration.class)))
+                .thenReturn(ImmutableList.of(new SlackTurns.Result("slack-2", partnerPage), new SlackTurns.Result("slack-2", TestSlackSearchPage.PAGE)));
+
+        assertThat(reader.read()).isEqualTo(1);
+
+        assertThat(request.getValue()).contains("mcp__slack__slack_search_public_and_private {\"query\":\"<@U0SAM>\"",
+                "mcp__slack-2__slack_search_public_and_private {\"query\":\"<@U0OTHER>\"");
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SlackMessage>> kept = ArgumentCaptor.forClass(List.class);
+        verify(messages).saveNew(kept.capture());
+        assertThat(kept.getValue()).extracting(SlackMessage::serverId, SlackMessage::channelId, SlackMessage::authorId).containsExactly(tuple("slack-2", "C0PARTNER", "U0LEE"));
+        assertThat(settings.get(SlackReader.cursorsKey("slack-2")).orElseThrow()).contains("\"mention\":1796725300");
+        assertThat(settings.get(SlackReader.cursorsKey("slack-1")).orElseThrow()).doesNotContain("mention");
+    }
+
+    @Test
+    void checksNothingBeforeASignInOrInQuietHours()
+    {
+        when(account.profiles()).thenReturn(ImmutableMap.of());
         reader.tick();
-        when(account.profile("slack-1")).thenReturn(Optional.of(SAM));
+        when(account.profiles()).thenReturn(ImmutableMap.of("slack-1", SAM));
         when(appSettings.inQuietHours()).thenReturn(true);
-        reader.tick();
-        when(appSettings.inQuietHours()).thenReturn(false);
-        when(turns.first()).thenThrow(new AgentUnavailableException("Slack is missing from Settings → MCP servers"));
         reader.tick();
 
         verify(turns, never()).run(any(), any(), any(), any());

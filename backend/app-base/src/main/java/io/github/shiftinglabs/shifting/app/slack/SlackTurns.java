@@ -92,6 +92,12 @@ public class SlackTurns
         return server.first();
     }
 
+    /** The agent's name for one Slack workspace's tool, which a turn's request uses to say which workspace a call goes to. */
+    public String tool(String serverId, String tool)
+    {
+        return "mcp__" + registry.definition(serverId).name() + "__" + tool;
+    }
+
     /**
      * What one Slack call gave back.
      *

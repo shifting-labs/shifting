@@ -34,10 +34,12 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -89,6 +91,14 @@ public class SlackAccount
     public Optional<SlackProfile> profile(String serverId)
     {
         return Optional.ofNullable(JsonSettings.read(settings, JSON, PROFILE_KEY + serverId, SlackProfile.class, null));
+    }
+
+    /** Each Slack workspace where Shifting knows who the user is, by its server, in the order they are named. */
+    public Map<String, SlackProfile> profiles()
+    {
+        return server.ids().stream()
+                .flatMap(id -> profile(id).map(profile -> Map.entry(id, profile)).stream())
+                .collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     /** Reads the signed-in user's own profile through the agent's sign-in to one Slack workspace, and keeps it. */

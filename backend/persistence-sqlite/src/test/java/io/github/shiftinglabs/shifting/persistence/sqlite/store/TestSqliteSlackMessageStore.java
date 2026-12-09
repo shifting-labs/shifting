@@ -50,7 +50,7 @@ class TestSqliteSlackMessageStore
 
     private static SlackMessage message(String channel, String ts, Optional<String> threadTs, SlackMessage.Kind kind, Optional<String> group, Instant seen)
     {
-        return new SlackMessage(channel, "#release", ts, threadTs, "U0PRIYA", "Priya Shah", "can you check the release notes before Friday?",
+        return new SlackMessage("slack-1", channel, "#release", ts, threadTs, "U0PRIYA", "Priya Shah", "can you check the release notes before Friday?",
                 "https://example.slack.com/archives/" + channel + "/p" + ts.replace(".", ""), kind, group, seen);
     }
 }
