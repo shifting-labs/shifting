@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { flag, list, object, optionalText, text } from '../pulls/wireParse';
-import type { SlackViewDto } from '../types';
+import { flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
+import type { SlackCardDto, SlackThreadDto, SlackViewDto } from '../types';
 import { mcpLaneId, mcpServerId } from './mcpContracts';
 
 export function parseSlackView(value: unknown): SlackViewDto {
@@ -37,4 +37,48 @@ export function slackGroups(value: unknown): string[] {
   const groups = list(value, 'groups').map(group => text(group, 'group'));
   if (groups.length > 20) throw new Error('Add at most 20 groups');
   return groups;
+}
+
+/** A Slack channel or user id, as the renderer may name one to the backend. */
+export function slackId(value: unknown): string {
+  if (typeof value !== 'string' || !/^[A-Z0-9]{1,32}$/.test(value)) throw new Error('Invalid Slack id');
+  return value;
+}
+
+/** A Slack message timestamp, its id within a channel. */
+export function slackTs(value: unknown): string {
+  if (typeof value !== 'string' || !/^\d{1,16}\.\d{1,8}$/.test(value)) throw new Error('Invalid Slack message');
+  return value;
+}
+
+export function parseSlackCards(value: unknown): SlackCardDto[] {
+  return list(value, 'Slack cards').map(entry => {
+    const card = object(entry, 'Slack card');
+    return {
+      key: text(card.key, 'card key'),
+      channelId: slackId(card.channelId),
+      channelName: text(card.channelName, 'channel'),
+      threadTs: slackTs(card.threadTs),
+      kind: oneOf(card.kind, ['MENTION', 'GROUP', 'DM'] as const, 'card kind'),
+      group: optionalText(card.group, 'group'),
+      posts: list(card.posts, 'messages').map(item => {
+        const post = object(item, 'message');
+        return {
+          ts: slackTs(post.ts), authorId: text(post.authorId, 'author'), authorName: text(post.authorName, 'author name'), text: text(post.text, 'message'),
+          permalink: text(post.permalink, 'link'), sentAt: text(post.sentAt, 'sent'),
+        };
+      }),
+    };
+  });
+}
+
+export function parseSlackThread(value: unknown): SlackThreadDto {
+  const thread = object(value, 'Slack thread');
+  return {
+    channelId: slackId(thread.channelId),
+    posts: list(thread.posts, 'messages').map(item => {
+      const post = object(item, 'message');
+      return { ts: slackTs(post.ts), authorId: text(post.authorId, 'author'), authorName: text(post.authorName, 'author name'), text: text(post.text, 'message') };
+    }),
+  };
 }

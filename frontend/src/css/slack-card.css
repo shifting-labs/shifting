@@ -1,0 +1,42 @@
+/* Home's Slack card: messages as their senders wrote them, one weight, mentions in the link color. */
+.slack-posts { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
+.slack-post { display: flex; min-width: 0; gap: 12px; }
+.slack-post.is-more { margin-top: -6px; padding-left: 44px; }
+.slack-post__body { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.slack-ava {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.slack-replies .slack-ava { width: 24px; height: 24px; font-size: 11px; }
+.slack-who { display: flex; align-items: baseline; gap: 8px; color: var(--foreground); font-size: 13px; }
+.slack-cap { color: var(--muted-foreground); font-size: 12px; }
+.slack-replies { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 4px 8px; }
+
+.slack-text { display: flex; min-width: 0; flex-direction: column; gap: 6px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.slack-text p { margin: 0; white-space: pre-wrap; }
+.slack-text code { padding: 1px 4px; border-radius: 4px; background: var(--muted); font-family: var(--font-mono); font-size: 12.5px; }
+.slack-text pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.slack-more { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: 12px; cursor: pointer; }
+.slack-more:hover { color: var(--foreground); }
+.slack-text blockquote { margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--muted); color: var(--muted-foreground); white-space: pre-wrap; }
+.slack-text a { color: var(--brand-text); text-decoration: none; }
+.slack-text a:hover { text-decoration: underline; }
+.slack-men { color: var(--brand-text); }

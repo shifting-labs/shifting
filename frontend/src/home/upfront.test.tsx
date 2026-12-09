@@ -19,7 +19,7 @@ import type { WaitingCard } from '../assistant/model';
 import type { AppNotice } from '../notices/contracts';
 import { CommitsAndChecks, Delivered, MergeFacts, MoveUp, waitLeft } from './HomeCard';
 import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, type Held } from './hold';
-import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, WaitingDto } from '../types';
+import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, SlackCardDto, WaitingDto } from '../types';
 import { finishedHistory, minutesText } from '../assistant/AssistantRows';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
@@ -90,6 +90,16 @@ describe('The whole queue', () => {
     const queue = upFrontQueue([result('fyi', 1, 'fyi'), decision('question', 2)], waiting, () => false);
     expect(keys(queue)).toEqual(['wait:pr:owner/repo#35', 'wait:pr:owner/repo#34', 'question', 'wait:pr:owner/repo#12', 'fyi', 'wait:pr:owner/repo#9']);
     expect(queue.filter(card => !isFyi(card)).length).toBe(4);
+  });
+
+  it('queues Slack conversations with people\'s asks, the longest waiting first', () => {
+    const slack = (key: string, sentAt: string): SlackCardDto => ({ key, channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION',
+      group: null, posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: 'can you check?', permalink: 'https://example.slack.com/p', sentAt }] });
+    const waiting = [ask(34, 'people', 'review', '2026-11-24T09:00:00Z'), ask(12, 'work', 'merge', '2026-11-24T07:00:00Z')];
+    const queue = upFrontQueue([decision('question', 2)], waiting, () => false, null,
+      [slack('slack:C0REL:2', '2026-11-24T10:00:00Z'), slack('slack:C0REL:1', '2026-11-24T08:00:00Z')]);
+    expect(keys(queue)).toEqual(['slack:C0REL:1', 'wait:pr:owner/repo#34', 'slack:C0REL:2', 'question', 'wait:pr:owner/repo#12']);
+    expect(queue.filter(card => !isFyi(card)).length).toBe(5);
   });
 
   it('leaves out an item an agent\'s card speaks for, or one an agent works on', () => {

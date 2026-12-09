@@ -33,7 +33,7 @@ import { repositoryAvatar, siteLogo } from './repositoryAvatars';
 import { ARTIFACT_NOTICE } from './notices/contracts';
 import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
-import { parseSlackView, slackGroups } from './settings/slackContracts';
+import { parseSlackCards, parseSlackThread, parseSlackView, slackGroups, slackId, slackTs } from './settings/slackContracts';
 import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
@@ -1655,6 +1655,9 @@ function registerIpc(): void {
   ipcMain.handle('slack:get', event => backendJson(slackUrl(event)).then(parseSlackView));
   ipcMain.handle('slack:profile', event => backendJson(slackUrl(event, '/profile'), { method: 'POST' }).then(parseSlackView));
   ipcMain.handle('slack:sign-out', event => backendJson(slackUrl(event, '/sign-out'), { method: 'POST' }).then(parseSlackView));
+  ipcMain.handle('slack:cards', event => backendJson(slackUrl(event, '/cards')).then(parseSlackCards));
+  ipcMain.handle('slack:thread', (event, channelId: unknown, threadTs: unknown) =>
+    backendJson(slackUrl(event, `/thread?${new URLSearchParams({ channel: slackId(channelId), ts: slackTs(threadTs) })}`)).then(parseSlackThread));
   ipcMain.handle('slack:groups', (event, groups: unknown) =>
     backendJson(slackUrl(event, '/groups'), jsonInit('PUT', { groups: slackGroups(groups) })).then(parseSlackView));
   ipcMain.handle('settings:agent-skills', () =>

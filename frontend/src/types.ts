@@ -905,6 +905,23 @@ export type McpLaneDto = {
 /** Who the user is in Slack, read through the agent's own Slack sign-in. */
 export type SlackProfileDto = { userId: string; name: string; workspace: string };
 
+/** One Slack message on a Home card, in its sender's words. */
+export type SlackPostDto = { ts: string; authorId: string; authorName: string; text: string; permalink: string; sentAt: string };
+
+/** One Home card: a Slack thread, or a DM conversation, with the messages for the user since their own last word there. */
+export type SlackCardDto = {
+  key: string;
+  channelId: string;
+  channelName: string;
+  threadTs: string;
+  kind: 'MENTION' | 'GROUP' | 'DM';
+  group: string | null;
+  posts: SlackPostDto[];
+};
+
+/** A Slack thread as Slack returns it: its first message, then each reply. */
+export type SlackThreadDto = { channelId: string; posts: { ts: string; authorId: string; authorName: string; text: string }[] };
+
 /** Settings → Slack: the Slack MCP server, the Messages model's account that signs in to it, and the user's group handles. */
 export type SlackViewDto = {
   serverId: string | null;
@@ -2809,6 +2826,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Signs the agent out of Slack and forgets the profile, so Slack reads as signed out rather than expired. */
   signOutSlack: () => Promise<SlackViewDto>;
   saveSlackGroups: (groups: string[]) => Promise<SlackViewDto>;
+  getSlackCards: () => Promise<SlackCardDto[]>;
+  /** Reads a card's thread through the agent's Slack sign-in; a read from the last two minutes is reused. */
+  getSlackThread: (channelId: string, threadTs: string) => Promise<SlackThreadDto>;
   getAgentSkills: () => Promise<AgentSkillDto[]>;
   addAgentSkill: (skill: AgentSkillInput) => Promise<AgentSkillDto[]>;
   updateAgentSkill: (id: string, skill: AgentSkillInput) => Promise<AgentSkillDto[]>;

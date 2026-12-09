@@ -430,6 +430,8 @@ const bridge: Bridge = {
   readSlackProfile: invoke('slack:profile'),
   signOutSlack: invoke('slack:sign-out'),
   saveSlackGroups: invoke('slack:groups'),
+  getSlackCards: invoke('slack:cards'),
+  getSlackThread: invoke('slack:thread'),
   getAgentSkills: invoke('settings:agent-skills'),
   addAgentSkill: invoke('settings:agent-skills:add'),
   updateAgentSkill: invoke('settings:agent-skills:update'),

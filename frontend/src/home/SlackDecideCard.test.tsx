@@ -1,0 +1,81 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { SlackCardDto, SlackThreadDto } from '../types';
+import { SlackDecideCard, slackAge, slackKind, slackReplies, slackVerdict, slackWhere } from './SlackDecideCard';
+
+const NOW = Date.parse('2026-12-08T10:42:00Z');
+const post = (ts: string, authorId: string, authorName: string, text: string, sentAt: string) =>
+  ({ ts, authorId, authorName, text, permalink: `https://example.slack.com/archives/C0REL/p${ts.replace('.', '')}`, sentAt });
+const MENTION: SlackCardDto = {
+  key: 'slack:C0REL:1796720000.000100', channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION', group: null,
+  posts: [post('1796720000.000100', 'U0PRIYA', 'Priya Natarajan-Whitfield', '<@U0SAM|sam> can you confirm the fix made the `4.12` cut?', '2026-12-08T10:00:00Z')],
+};
+const DM: SlackCardDto = {
+  key: 'slack:D0PRIYA:1796720000.000100', channelId: 'D0PRIYA', channelName: 'DM', threadTs: '1796720000.000100', kind: 'DM', group: null,
+  posts: [post('1796720000.000100', 'U0PRIYA', 'Priya Shah', 'are you around after standup?', '2026-12-08T10:38:00Z'),
+    post('1796720030.000100', 'U0PRIYA', 'Priya Shah', 'want to walk through the rollback plan', '2026-12-08T10:40:00Z')],
+};
+
+describe('Slack card words', () => {
+  it('names why a card is here and where its messages are', () => {
+    expect(slackKind(MENTION).label).toBe('Mentioned you');
+    expect(slackKind({ ...MENTION, kind: 'GROUP', group: '@platform-team' }).label).toBe('@platform-team');
+    expect(slackKind(DM).label).toBe('DM');
+    expect(slackWhere(MENTION)).toBe('#release');
+    expect(slackWhere(DM)).toBe('Priya Shah');
+  });
+
+  it('reads the first words as the queue line, mentions by name', () => {
+    expect(slackVerdict(MENTION)).toBe('Priya Natarajan-Whitfield: sam can you confirm the fix made the `4.12` cut?');
+  });
+
+  it('says how long ago in a few letters', () => {
+    expect(slackAge('2026-12-08T10:41:40Z', NOW)).toBe('now');
+    expect(slackAge('2026-12-08T10:38:00Z', NOW)).toBe('4m');
+    expect(slackAge('2026-12-08T07:42:00Z', NOW)).toBe('3h');
+    expect(slackAge('2026-12-05T10:42:00Z', NOW)).toBe('3d');
+  });
+
+  it('folds only the replies the card does not show', () => {
+    const thread: SlackThreadDto = { channelId: 'C0REL', posts: [
+      { ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya', text: 'can you confirm?' },
+      { ts: '1796720100.000100', authorId: 'U0ALEX', authorName: 'Alex', text: 'merged this morning' },
+    ] };
+    expect(slackReplies(MENTION, thread).map(reply => reply.ts)).toEqual(['1796720100.000100']);
+    expect(slackReplies(MENTION, null)).toEqual([]);
+  });
+});
+
+describe('SlackDecideCard', () => {
+  it('shows the messages in their senders words with Done and Later, and no bold', () => {
+    const html = renderToStaticMarkup(<SlackDecideCard card={MENTION} now={NOW} hold={() => {}} more={null} />);
+    expect(html).toContain('Mentioned you');
+    expect(html).toContain('#release');
+    expect(html).toContain('<span class="slack-men">@sam</span>');
+    expect(html).toContain('<code>4.12</code>');
+    expect(html).toContain('>42m<');
+    expect(html).toContain('Done');
+    expect(html).toContain('Later');
+    expect(html).not.toMatch(/<(b|strong)>/);
+  });
+
+  it('keeps one sender\'s DM lines together and times each', () => {
+    const html = renderToStaticMarkup(<SlackDecideCard card={DM} now={NOW} hold={() => {}} more={null} />);
+    expect(html.match(/class="slack-ava"/g)).toHaveLength(1);
+    expect(html).toContain('slack-post is-more');
+    expect(html).toContain('>4m<');
+  });
+});

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { parseSlackView, slackGroups } from './slackContracts';
+import { parseSlackCards, parseSlackThread, parseSlackView, slackGroups, slackId, slackTs } from './slackContracts';
 
 describe('parseSlackView', () => {
   it('reads a signed-out view and a known profile', () => {
@@ -34,5 +34,24 @@ describe('slackGroups', () => {
     expect(slackGroups(['@platform-team', 'release-crew'])).toEqual(['@platform-team', 'release-crew']);
     expect(() => slackGroups(Array.from({ length: 21 }, (_, index) => `@g${index}`))).toThrow('at most 20');
     expect(() => slackGroups('@platform-team')).toThrow();
+  });
+});
+
+describe('Slack cards and threads', () => {
+  const card = { key: 'slack:C0REL:1796720000.000100', channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION', group: null,
+    posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: '', permalink: 'https://example.slack.com/p', sentAt: '2026-12-08T10:00:00Z' }] };
+
+  it('reads cards, including a message with no words', () => {
+    expect(parseSlackCards([card])).toEqual([card]);
+    expect(() => parseSlackCards([{ ...card, kind: 'OWN' }])).toThrow();
+    expect(() => parseSlackCards([{ ...card, threadTs: 'soon' }])).toThrow();
+  });
+
+  it('reads a thread and checks the ids the renderer names', () => {
+    expect(parseSlackThread({ channelId: 'C0REL', posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya', text: 'hi' }] }).posts).toHaveLength(1);
+    expect(slackId('C0REL')).toBe('C0REL');
+    expect(() => slackId('../x')).toThrow();
+    expect(slackTs('1796720000.000100')).toBe('1796720000.000100');
+    expect(() => slackTs('1796720000')).toThrow();
   });
 });

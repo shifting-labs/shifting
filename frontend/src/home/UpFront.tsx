@@ -16,7 +16,7 @@ import Avatar from '../Avatar';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   AlarmClock, ArrowUpRight, AtSign, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, CircleDot, CircleMinus, CircleX, Clock, Ellipsis, Eye,
-  EyeOff, FileDiff, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Hourglass, Info, MessageSquareReply, MessagesSquare, RefreshCw, Scale, Send, Sparkles, SquareKanban, Sun, Undo2, Wrench,
+  EyeOff, FileDiff, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Hourglass, Info, Link, MessageSquareReply, MessagesSquare, RefreshCw, Scale, Send, Sparkles, SquareKanban, Sun, Undo2, Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
@@ -30,7 +30,7 @@ import { AssistantRows } from '../assistant/AssistantRows';
 import { useDigests } from '../assistant/useDigests';
 import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import type {
-  AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HoldUntil, HomeDecisionDto, RecapDto, WaitingDto,
+  AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HoldUntil, HomeDecisionDto, RecapDto, SlackCardDto, WaitingDto,
 } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
@@ -61,6 +61,8 @@ import { Fold } from './Folds';
 import { PullFolds } from './PullFolds';
 import { ItemKey, ItemLine, ItemState } from './ItemKey';
 import { dayText, pickKey, waitedText } from './today';
+import { SlackDecideCard, slackKind, slackVerdict } from './SlackDecideCard';
+import { useSlackCards } from './useSlackCards';
 import { openTarget, pullTask, usePickStep, workState } from './TodayList';
 import { ChoiceMenu } from './AttentionList';
 import type { TodayAgenda } from './useTodayAgenda';
@@ -102,20 +104,26 @@ export function decideQueue(cards: WaitingCard[]): WaitingCard[] {
 /** An item of the queue the agenda holds: a person's ask, or the user's own pull request whose next step is theirs. */
 export type AgendaCard = { key: string; group: WaitingDto['group']; at: number; entry: WaitingDto; fyi: boolean };
 
-/** Anything Decide queues: an agent's card or an agenda item. */
-export type QueueCard = WaitingCard | AgendaCard;
+/** A Slack thread or DM conversation with messages for the user; a person waits, so it queues with people's asks. */
+export type SlackQueueCard = { key: string; at: number; slack: SlackCardDto };
+
+/** Anything Decide queues: an agent's card, an agenda item, or a Slack conversation. */
+export type QueueCard = WaitingCard | AgendaCard | SlackQueueCard;
 
 export const isAgendaCard = (card: QueueCard): card is AgendaCard => 'entry' in card;
 
+export const isSlackCard = (card: QueueCard): card is SlackQueueCard => 'slack' in card;
+
 /** An FYI line comes last and never counts as waiting. */
-export const isFyi = (card: QueueCard): boolean => isAgendaCard(card) ? card.fyi : decideGroup(card) === 'fyi';
+export const isFyi = (card: QueueCard): boolean => isAgendaCard(card) ? card.fyi : isSlackCard(card) ? false : decideGroup(card) === 'fyi';
 
 /**
  * The whole queue: people waiting on the user first, then the agents' cards as Decide orders them, then the user's own pull requests, then
  * FYI lines; people and the user's work go by the longest wait. An item an agent's card already speaks for, or one an agent is at work on,
  * stays out until that card or work is done with it, unless it holds the composer: words sent from it wait there for their answer.
  */
-export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], working: (target: AgendaTargetDto) => boolean, asking: string | null = null): QueueCard[] {
+export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], working: (target: AgendaTargetDto) => boolean, asking: string | null = null,
+  slack: readonly SlackCardDto[] = []): QueueCard[] {
   const agents = decideQueue(cards);
   const spoken = new Set(agents.flatMap(card => 'notice' in card && card.notice.pullRequest !== null ? [card.notice.pullRequest.toLowerCase()] : []));
   const items: AgendaCard[] = waiting
@@ -124,8 +132,16 @@ export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], workin
     .filter(({ key, entry }) => key === asking
       || !spoken.has(`${entry.item.target.repo ?? ''}#${entry.item.target.number ?? ''}`.toLowerCase()) && !working(entry.item.target));
   const open = (group: AgendaCard['group']) => items.filter(card => !card.fyi && card.group === group).sort((left, right) => left.at - right.at);
-  return [...open('people'), ...agents.filter(card => !isFyi(card)), ...open('work'), ...agents.filter(isFyi), ...items.filter(card => card.fyi)];
+  const people: (AgendaCard | SlackQueueCard)[] = [...open('people'), ...slack.map(card => ({ key: card.key, at: slackSince(card), slack: card }))];
+  return [...people.sort((left, right) => left.at - right.at), ...agents.filter(card => !isFyi(card)), ...open('work'), ...agents.filter(isFyi),
+    ...items.filter(card => card.fyi)];
 }
+
+/** When a Slack card's person started waiting: its first message for the user. */
+const slackSince = (card: SlackCardDto): number => {
+  const at = card.posts[0] === undefined ? NaN : Date.parse(card.posts[0].sentAt);
+  return Number.isNaN(at) ? Number.MAX_SAFE_INTEGER : at;
+};
 
 /** The queue with the card the user is looking at kept first, so nothing that arrives moves it; with none, the queue's own order. */
 export function pinnedHead(queue: QueueCard[], head: string | null): QueueCard[] {
@@ -385,6 +401,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   }, [marking, heldOf]);
   const login = viewer?.login ?? null;
   const waiting = today.agenda?.waiting ?? NO_WAITING;
+  const slackCards = useSlackCards();
   // Updates leaves out the user's own work, which My work lists, as Needs attention did, and what waits in Decide.
   const skipUpdate = useCallback((item: AttentionItem) => {
     const listed = new Set(work.flatMap(each => each.keys));
@@ -397,7 +414,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     .toSorted((left, right) => (left.item.at === null ? Infinity : Date.parse(left.item.at)) - (right.item.at === null ? Infinity : Date.parse(right.item.at)));
   const heldNotices = new Set(today.agenda?.heldNotices);
   // Build the queue before hiding held notices, so an agenda card for the same PR does not take the notice's place.
-  const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined, engaged)
+  const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined, engaged, slackCards)
     .filter(card => !ran(card.key) && heldOf(card.key) === null && (isAgendaCard(card) || !heldNotices.has(card.key)));
   const count = natural.filter(card => !isFyi(card)).length;
   const fyi = natural.filter(isFyi).length;
@@ -567,7 +584,14 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   if (failure !== undefined && failureSeen.current !== failureId && engaged === null && !chatting) asked = natural.find(card => isPartOf(card, failure.key))?.key ?? failure.key;
   useEffect(() => { failureSeen.current = failureId; }, [failureId]);
   const [, second] = queue;
-  const next = !chatting && tab === 'decide' && second !== undefined && (isAgendaCard(second) || 'notice' in second) ? second : undefined;
+  const next = !chatting && tab === 'decide' && second !== undefined && (isAgendaCard(second) || isSlackCard(second) || 'notice' in second) ? second : undefined;
+  // A Slack card reads its thread when it comes up; reading the next one now has it ready by then.
+  const nextThread = next !== undefined && isSlackCard(next) && next.slack.channelName !== 'DM' ? `${next.slack.channelId} ${next.slack.threadTs}` : null;
+  useEffect(() => {
+    if (nextThread === null) return;
+    const [channel, ts] = nextThread.split(' ');
+    void window.bridge.getSlackThread(channel, ts).catch(() => {});
+  }, [nextThread]);
 
   return (
     <section className="upfront" aria-label="Up front">
@@ -655,6 +679,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
 /** A card's verdict line for its rows: the question or result as the notice says it, or the agenda item's title. */
 function cardVerdict(card: QueueCard): string {
   if (isAgendaCard(card)) return card.entry.item.title;
+  if (isSlackCard(card)) return slackVerdict(card.slack);
   if (!('notice' in card)) return card.task.title;
   const { notice } = card;
   return notice.kind === 'QUESTION' || notice.kind === 'APPROVAL' ? plainLine(notice.message.split('\n')[0]) || notice.title : notice.pullRequestTitle ?? notice.title;
@@ -743,12 +768,20 @@ function Decide({ queue, now, settling, failedOf, onHold, onPart, onHoldItem, to
   if (isAgendaCard(first)) {
     return <QueueItemCard key={first.key} card={first} today={today} now={now} hold={onHoldItem} onPart={onPart} failed={failedOf(first.key)} attention={attention} />;
   }
+  if (isSlackCard(first)) {
+    const link = first.slack.posts[0]?.permalink;
+    return <SlackDecideCard key={first.key} card={first.slack} now={now} hold={onHoldItem} more={link === undefined ? null : <MoreMenu options={[
+      { id: 'open', label: 'Open in Slack', icon: <ArrowUpRight size={14} aria-hidden="true" />, hint: 'in the browser', run: () => { void window.bridge.openInAppBrowser(link); } },
+      { id: 'copy', label: 'Copy link', icon: <Link size={14} aria-hidden="true" />, hint: '', run: () => { void navigator.clipboard.writeText(link); } },
+    ]} />} />;
+  }
   return 'notice' in first ? <DecisionCard key={first.key} card={first} today={today} onHold={onHold} onPart={onPart} failed={failedOf(first.key)} /> : null;
 }
 
 /** The next decision's kind, as its card names it. */
-function PeekKind({ card }: { card: NoticeItem | AgendaCard }) {
+function PeekKind({ card }: { card: NoticeItem | AgendaCard | SlackQueueCard }) {
   if (isAgendaCard(card)) return <>{queueKind(card).label}</>;
+  if (isSlackCard(card)) return <>{slackKind(card.slack).label}</>;
   const { notice } = card;
   const group = decideGroup(card);
   return <>{notice.kind === 'FAILURE' ? noticeLabel(notice) : notice.kind === 'QUESTION' ? 'Question' : notice.kind === 'APPROVAL' ? 'Approval'
