@@ -19,6 +19,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentApproval;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventEnvelope;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurnSettings;
 import io.github.shiftinglabs.shifting.agent.core.LogMark;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
@@ -31,6 +32,7 @@ import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.slack.SlackHandoffView.Status;
 import io.github.shiftinglabs.shifting.core.domain.SlackHandoff;
 import io.github.shiftinglabs.shifting.core.store.SlackHandoffStore;
+import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.stereotype.Service;
 
 import java.util.EnumSet;
@@ -49,8 +51,10 @@ public class SlackHandoffs
     private final AgentApprovalStore approvals;
     private final TaskLogStore log;
     private final LaneAgents lanes;
+    private final WorkspaceStore workspaces;
 
-    public SlackHandoffs(SlackHandoffStore handoffs, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals, TaskLogStore log, LaneAgents lanes)
+    public SlackHandoffs(SlackHandoffStore handoffs, AgentTaskStore tasks, AgentTurnStore turns, AgentApprovalStore approvals, TaskLogStore log, LaneAgents lanes,
+            WorkspaceStore workspaces)
     {
         this.handoffs = requireNonNull(handoffs, "handoffs is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -58,6 +62,7 @@ public class SlackHandoffs
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.log = requireNonNull(log, "log is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
+        this.workspaces = requireNonNull(workspaces, "workspaces is null");
     }
 
     public List<SlackHandoff> all()
@@ -97,7 +102,10 @@ public class SlackHandoffs
         Optional<String> answer = status == Status.ANSWERED ? turn.flatMap(value -> answer(task, value)) : Optional.empty();
         Optional<String> reason = status != Status.FAILED ? Optional.empty() : task.terminalReason().or(() -> turn.flatMap(AgentTurn::terminalReason));
         return new SlackHandoffView(task.id().toString(), task.workspaceId(), task.title(), agent(task), turn.map(value -> value.id().toString()),
-                turn.flatMap(AgentTurn::model), task.repository().toString(), handoff.branch(), status, turn.flatMap(AgentTurn::plan).orElse(ImmutableList.of()),
+                // The model the turn asked for until the provider names the one it runs; the watched repository, not the clone it works in.
+                turn.flatMap(value -> value.model().or(() -> value.settings().flatMap(AgentTurnSettings::model))),
+                task.workspaceId().flatMap(workspaces::findById).map(workspace -> workspace.monitoredRepository().fullName())
+                        .orElse(task.repository().toString()), handoff.branch(), status, turn.flatMap(AgentTurn::plan).orElse(ImmutableList.of()),
                 approval, answer, reason, handoff.questions(), handoff.plan(), handoff.letThemKnow(), handoff.at(), turn.flatMap(AgentTurn::endedAt),
                 handoff.ticket(), false);
     }

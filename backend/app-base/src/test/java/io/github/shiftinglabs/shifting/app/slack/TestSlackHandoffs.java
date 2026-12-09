@@ -42,6 +42,7 @@ import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.slack.SlackHandoffView.Status;
 import io.github.shiftinglabs.shifting.core.domain.SlackHandoff;
 import io.github.shiftinglabs.shifting.core.store.SlackHandoffStore;
+import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -73,7 +74,8 @@ class TestSlackHandoffs
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
     private final LaneAgents lanes = mock(LaneAgents.class);
-    private final SlackHandoffs handoffs = new SlackHandoffs(mock(SlackHandoffStore.class), tasks, turns, approvals, mock(TaskLogStore.class), lanes);
+    private final SlackHandoffs handoffs = new SlackHandoffs(mock(SlackHandoffStore.class), tasks, turns, approvals, mock(TaskLogStore.class), lanes,
+            mock(WorkspaceStore.class));
 
     @BeforeEach
     void setUp()
@@ -97,6 +99,7 @@ class TestSlackHandoffs
         assertThat(running.status()).isEqualTo(Status.RUNNING);
         assertThat(running.steps()).hasSize(2).first().isEqualTo(done);
         assertThat(running.agent()).isEqualTo("Codex CLI");
+        // No watched repository is found here, so the clone's name stands in.
         assertThat(running.repository()).isEqualTo("acme/engine");
         assertThat(running.branch()).contains("release-4.12");
         assertThat(running.questions()).hasSize(2);
