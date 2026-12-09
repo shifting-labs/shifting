@@ -37,6 +37,7 @@ import org.springframework.stereotype.Service;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -45,6 +46,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -91,31 +93,48 @@ public class SlackTurns
     }
 
     /**
-     * Asks the agent to make the calls {@code request} names through one Slack workspace's server, and returns what each call to one of
-     * {@code tools} gave back, in order.
+     * What one Slack call gave back.
      *
-     * @throws AgentUnavailableException when that workspace is not signed in or the turn read nothing
+     * @param serverId the Slack workspace's server the call went through
      */
-    public List<String> run(String serverId, Set<String> tools, String request, Duration limit)
+    public record Result(String serverId, String text)
+    {
+        public Result
+        {
+            requireNonNull(serverId, "serverId is null");
+            requireNonNull(text, "text is null");
+        }
+    }
+
+    /**
+     * Asks the agent to make the calls {@code request} names through the Slack workspaces' servers, and returns what each call to one of
+     * {@code tools} gave back, in order. A workspace whose sign-in ended is left out of the turn, so it never fails the others.
+     *
+     * @throws AgentUnavailableException when none of them is signed in or the turn read nothing
+     */
+    public List<Result> run(List<String> serverIds, Set<String> tools, String request, Duration limit)
     {
         AgentLaneId lane = lane();
         AgentModelSetting model = models.agentModel(AgentModelType.MESSAGES, Optional.empty());
-        McpServer slack = server(serverId, lane, tools::contains);
+        Map<String, McpServer> slack = servers(serverIds, lane, tools::contains);
+        // The agent names each tool after its server, so a call's server is in its name.
+        Map<String, String> serverIdsByName = slack.entrySet().stream().collect(toImmutableMap(entry -> entry.getValue().name(), Map.Entry::getKey));
         Function<Path, SessionOptions> options = folder -> {
             SessionOptions.Builder builder = SessionOptions.in(folder)
                     .access(Access.TOOLS_ONLY)
                     .model(model.model())
                     .instructions(INSTRUCTIONS)
-                    .mcpServer(slack)
                     .noSubagents()
                     .approvals(approvals(tools::contains));
+            slack.values().forEach(builder::mcpServer);
             model.effort().ifPresent(builder::effort);
             return builder.build();
         };
-        List<String> results = Lists.newCopyOnWriteArrayList();
+        List<Result> results = Lists.newCopyOnWriteArrayList();
         Consumer<AgentEvent> listener = event -> {
             if (event instanceof AgentEvent.ToolCall call && call.activity() == AgentEvent.Activity.COMPLETED && tools.contains(toolName(call.tool()))) {
-                call.summary().ifPresent(results::add);
+                Optional.ofNullable(serverIdsByName.get(serverName(call.tool())))
+                        .ifPresent(serverId -> call.summary().ifPresent(text -> results.add(new Result(serverId, text))));
             }
         };
         TurnResult result = lanes.answerInScratch(lane, "slack", options, request, limit, listener).result();
@@ -137,7 +156,7 @@ public class SlackTurns
      */
     public McpServer reading()
     {
-        return server(first(), lane(), SlackTurns::reads);
+        return servers(ImmutableList.of(first()), lane(), SlackTurns::reads).values().iterator().next();
     }
 
     /** Approves only calls to the Slack tools {@code allowed} names, as the agent names them; everything else is denied. */
@@ -153,18 +172,22 @@ public class SlackTurns
         return tool.startsWith("slack_search_") || tool.startsWith("slack_read_") || tool.startsWith("slack_list_");
     }
 
-    private McpServer server(String serverId, AgentLaneId lane, Predicate<String> allowed)
+    /** The signed-in servers among {@code serverIds}, by id, each denying every tool {@code allowed} does not name. */
+    private Map<String, McpServer> servers(List<String> serverIds, AgentLaneId lane, Predicate<String> allowed)
     {
-        McpLaneView view = mcpLanes.status(ImmutableList.of(serverId), Optional.of(lane)).getFirst();
+        McpLaneView view = mcpLanes.status(serverIds, Optional.of(lane)).getFirst();
         view.unavailable().ifPresent(reason -> {
             throw new AgentUnavailableException(reason);
         });
-        McpLaneView.Server status = view.servers().getFirst();
-        if (status.state() != McpLaneView.State.CONNECTED) {
+        // ponytail: a tool Slack adds between this check and the turn is offered; checking at every turn keeps that window short.
+        Map<String, McpServer> connected = view.servers().stream()
+                .filter(status -> status.state() == McpLaneView.State.CONNECTED)
+                .collect(toImmutableMap(McpLaneView.Server::serverId, status -> registry.definition(status.serverId())
+                        .withDeniedTools(status.tools().stream().filter(tool -> !allowed.test(tool)).collect(toImmutableList()))));
+        if (connected.isEmpty()) {
             throw new AgentUnavailableException("Sign in to Slack in Settings → Slack");
         }
-        // ponytail: a tool Slack adds between this check and the turn is offered; checking at every turn keeps that window short.
-        return registry.definition(serverId).withDeniedTools(status.tools().stream().filter(tool -> !allowed.test(tool)).collect(toImmutableList()));
+        return connected;
     }
 
     /** A tool's own name from the agent's name for it, such as {@code slack_read_thread} from {@code mcp__slack__slack_read_thread}. */
@@ -172,5 +195,12 @@ public class SlackTurns
     {
         int at = name.lastIndexOf("__");
         return at < 0 ? name : name.substring(at + 2);
+    }
+
+    /** The server's name in the agent's name for one of its tools, such as {@code slack-2} from {@code mcp__slack-2__slack_read_thread}. */
+    private static String serverName(String name)
+    {
+        int at = name.lastIndexOf("__");
+        return name.startsWith("mcp__") && at > "mcp__".length() ? name.substring("mcp__".length(), at) : "";
     }
 }

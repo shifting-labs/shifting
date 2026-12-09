@@ -137,7 +137,7 @@ class TestSlackAccount
     @Test
     void refusesAProfileThatNamesNoOne()
     {
-        when(turns.run(any(), any(), any(), any(Duration.class))).thenReturn(ImmutableList.of("{\"result\":\"Error: user_not_found\"}"));
+        when(turns.run(any(), any(), any(), any(Duration.class))).thenReturn(ImmutableList.of(new SlackTurns.Result("slack-1", "{\"result\":\"Error: user_not_found\"}")));
 
         assertThatThrownBy(() -> account.readProfile("slack-1")).isInstanceOf(AgentUnavailableException.class);
         assertThat(account.profile("slack-1")).isEmpty();
@@ -163,7 +163,7 @@ class TestSlackAccount
 
     private void profileReads(String serverId, String userId, String workspace)
     {
-        when(turns.run(eq(serverId), eq(ImmutableSet.of("slack_read_user_profile")), any(), any(Duration.class)))
-                .thenReturn(ImmutableList.of("{\"result\":\"User ID: " + userId + "\\nReal Name: Sam Rivera\\nOrganization Name: " + workspace + "\\n\"}"));
+        when(turns.run(eq(ImmutableList.of(serverId)), eq(ImmutableSet.of("slack_read_user_profile")), any(), any(Duration.class))).thenReturn(ImmutableList.of(
+                new SlackTurns.Result(serverId, "{\"result\":\"User ID: " + userId + "\\nReal Name: Sam Rivera\\nOrganization Name: " + workspace + "\\n\"}")));
     }
 }

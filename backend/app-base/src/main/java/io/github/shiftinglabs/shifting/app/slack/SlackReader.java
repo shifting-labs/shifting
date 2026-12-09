@@ -108,11 +108,11 @@ public class SlackReader
         List<Search> searches = searches(me, account.groups(serverId));
         Map<String, Long> cursors = cursors(serverId);
         Instant now = clock.instant();
-        List<String> results = turns.run(serverId, ImmutableSet.of(SEARCH), request(searches, cursors, now), LIMIT);
+        List<SlackTurns.Result> results = turns.run(ImmutableList.of(serverId), ImmutableSet.of(SEARCH), request(searches, cursors, now), LIMIT);
         Map<String, Long> next = Maps.newHashMap(cursors);
         ImmutableList.Builder<SlackMessage> found = ImmutableList.builder();
-        for (String result : results) {
-            Optional<SlackSearchPage> page = SlackSearchPage.parse(result);
+        for (SlackTurns.Result result : results) {
+            Optional<SlackSearchPage> page = SlackSearchPage.parse(result.text());
             Optional<Search> search = page.flatMap(value -> searches.stream().filter(candidate -> candidate.query().equals(value.query())).findFirst());
             if (search.isEmpty()) {
                 continue;

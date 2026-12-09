@@ -70,15 +70,15 @@ class TestSlackReplies
     @Test
     void sendsOnlyThePlaceAndTheApprovedWordsAndCountsTheReplyAsTheUsers()
     {
-        when(turns.run(eq("slack-1"), eq(ImmutableSet.of("slack_send_message")), anyString(), any(Duration.class)))
-                .thenReturn(ImmutableList.of("{\"message_link\":\"https://platform-co.slack.com/archives/C0REL/p1796730000123456?thread_ts=1796720000.000100\"}"));
+        when(turns.run(eq(ImmutableList.of("slack-1")), eq(ImmutableSet.of("slack_send_message")), anyString(), any(Duration.class))).thenReturn(ImmutableList.of(
+                new SlackTurns.Result("slack-1", "{\"message_link\":\"https://platform-co.slack.com/archives/C0REL/p1796730000123456?thread_ts=1796720000.000100\"}")));
 
         SlackReplies.Sent sent = replies.send(THREAD, "Yes, it is in the 4.12 cut.");
 
         assertThat(sent).isEqualTo(
                 new SlackReplies.Sent("https://platform-co.slack.com/archives/C0REL/p1796730000123456?thread_ts=1796720000.000100", "C0REL", "1796730000.123456"));
         ArgumentCaptor<String> request = ArgumentCaptor.forClass(String.class);
-        verify(turns).run(eq("slack-1"), eq(ImmutableSet.of("slack_send_message")), request.capture(), any(Duration.class));
+        verify(turns).run(eq(ImmutableList.of("slack-1")), eq(ImmutableSet.of("slack_send_message")), request.capture(), any(Duration.class));
         assertThat(request.getValue()).endsWith("\n{\"channel_id\":\"C0REL\",\"message\":\"Yes, it is in the 4.12 cut.\",\"thread_ts\":\"1796720000.000100\"}");
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<SlackMessage>> kept = ArgumentCaptor.forClass(List.class);
@@ -93,7 +93,7 @@ class TestSlackReplies
     @Test
     void refusesToCallAReplyPostedWithoutSlacksLink()
     {
-        when(turns.run(any(), any(), anyString(), any(Duration.class))).thenReturn(ImmutableList.of("{\"error\":\"not_in_channel\"}"));
+        when(turns.run(any(), any(), anyString(), any(Duration.class))).thenReturn(ImmutableList.of(new SlackTurns.Result("slack-1", "{\"error\":\"not_in_channel\"}")));
 
         assertThatThrownBy(() -> replies.send(THREAD, "On it")).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("Check Slack");
         verify(messages, never()).saveNew(any());

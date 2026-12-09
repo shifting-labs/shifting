@@ -95,8 +95,9 @@ public class SlackAccount
     public SlackView readProfile(String serverId)
     {
         checkWorkspace(serverId);
-        List<String> results = turns.run(serverId, ImmutableSet.of("slack_read_user_profile"), "Call slack_read_user_profile once, with no arguments.", PROFILE_LIMIT);
-        SlackProfile profile = SlackProfile.parse(results.getFirst()).orElseThrow(() -> new AgentUnavailableException("Slack did not say who you are. Try again."));
+        String result = turns.run(ImmutableList.of(serverId), ImmutableSet.of("slack_read_user_profile"), "Call slack_read_user_profile once, with no arguments.",
+                PROFILE_LIMIT).getFirst().text();
+        SlackProfile profile = SlackProfile.parse(result).orElseThrow(() -> new AgentUnavailableException("Slack did not say who you are. Try again."));
         JsonSettings.write(settings, JSON, PROFILE_KEY + serverId, profile);
         return view();
     }

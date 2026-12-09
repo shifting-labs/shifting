@@ -94,8 +94,9 @@ class TestSlackReader
     @Test
     void keepsOthersMessagesFromTheirSearchesAndTheUsersOwnFromTheirs()
     {
-        when(turns.run(eq("slack-1"), eq(ImmutableSet.of("slack_search_public_and_private")), anyString(), any(Duration.class)))
-                .thenReturn(ImmutableList.of(TestSlackSearchPage.PAGE, OWN_PAGE, "{\"error\":\"ratelimited\"}"));
+        when(turns.run(eq(ImmutableList.of("slack-1")), eq(ImmutableSet.of("slack_search_public_and_private")), anyString(), any(Duration.class)))
+                .thenReturn(ImmutableList.of(new SlackTurns.Result("slack-1", TestSlackSearchPage.PAGE), new SlackTurns.Result("slack-1", OWN_PAGE),
+                        new SlackTurns.Result("slack-1", "{\"error\":\"ratelimited\"}")));
 
         assertThat(reader.read()).isEqualTo(3);
 
