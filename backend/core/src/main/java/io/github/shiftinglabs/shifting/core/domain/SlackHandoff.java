@@ -33,8 +33,10 @@ import static java.util.Objects.requireNonNull;
  * @param questions the questions as the Assistant listed them; the answer follows them one a line
  * @param plan the Assistant's one line on what the agent does
  * @param letThemKnow a short reply the user may post while the agent works
+ * @param ticket the Jira ticket the user created from the answer
  */
-public record SlackHandoff(String card, String taskId, Optional<String> branch, List<String> questions, String plan, Optional<String> letThemKnow, Instant at)
+public record SlackHandoff(String card, String taskId, Optional<String> branch, List<String> questions, String plan, Optional<String> letThemKnow, Instant at,
+        Optional<Ticket> ticket)
 {
     public static final int QUESTIONS = 10;
 
@@ -50,5 +52,23 @@ public record SlackHandoff(String card, String taskId, Optional<String> branch, 
         checkText(plan, "plan", 500);
         checkOptionalText(letThemKnow, "letThemKnow", 1000);
         requireNonNull(at, "at is null");
+        requireNonNull(ticket, "ticket is null");
+    }
+
+    public SlackHandoff withTicket(Ticket created)
+    {
+        return new SlackHandoff(card, taskId, branch, questions, plan, letThemKnow, at, Optional.of(created));
+    }
+
+    public record Ticket(String connectionId, String cloudId, String issueId, String key, String title)
+    {
+        public Ticket
+        {
+            checkText(connectionId, "connectionId", 128);
+            checkText(cloudId, "cloudId", 128);
+            checkText(issueId, "issueId", 64);
+            checkText(key, "key", 64);
+            checkText(title, "title", 500);
+        }
     }
 }

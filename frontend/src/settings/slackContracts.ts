@@ -12,7 +12,8 @@
  * limitations under the License.
  */
 import { flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
-import type { SlackCardDto, SlackHandoffDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackViewDto } from '../types';
+import type { SlackCardDto, SlackHandoffDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDestination, SlackTicketDraftDto, SlackTicketDto,
+  SlackViewDto } from '../types';
 import { mcpLaneId, mcpServerId } from './mcpContracts';
 
 export function parseSlackView(value: unknown): SlackViewDto {
@@ -87,8 +88,38 @@ function slackHandoff(value: unknown): SlackHandoffDto {
     approvalId: optionalText(handoff.approvalId, 'approval'), answer: optionalText(handoff.answer, 'answer'), reason: optionalText(handoff.reason, 'reason'),
     questions: list(handoff.questions, 'questions').map(question => text(question, 'question')), plan: text(handoff.plan, 'plan'),
     letThemKnow: optionalText(handoff.letThemKnow, 'suggested reply'), at: text(handoff.at, 'handed off'), endedAt: optionalText(handoff.endedAt, 'ended'),
-    replied: flag(handoff.replied, 'replied'),
+    replied: flag(handoff.replied, 'replied'), ticket: handoff.ticket == null ? null : slackTicket(handoff.ticket),
   };
+}
+
+function slackTicket(value: unknown): SlackTicketDto {
+  const ticket = object(value, 'ticket');
+  return { connectionId: text(ticket.connectionId, 'Jira connection'), cloudId: text(ticket.cloudId, 'Jira site'), issueId: text(ticket.issueId, 'ticket'),
+    key: text(ticket.key, 'ticket key'), title: text(ticket.title, 'ticket title') };
+}
+
+function destination(value: unknown): SlackTicketDestination {
+  const to = object(value, 'Jira project');
+  return { connectionId: text(to.connectionId, 'Jira connection'), cloudId: text(to.cloudId, 'Jira site'), project: text(to.project, 'project'),
+    typeId: text(to.typeId, 'work type') };
+}
+
+export function parseSlackTicketDraft(value: unknown): SlackTicketDraftDto {
+  const draft = object(value, 'ticket draft');
+  return { title: text(draft.title, 'title'), description: text(draft.description, 'description'),
+    labels: list(draft.labels, 'labels').map(label => text(label, 'label')), last: draft.last == null ? null : destination(draft.last) };
+}
+
+export function parseSlackTicketCreated(value: unknown): SlackTicketCreatedDto {
+  const created = object(value, 'created ticket');
+  return { ticket: slackTicket(created.ticket), url: text(created.url, 'ticket link'), warning: optionalText(created.warning, 'warning') };
+}
+
+/** The ticket the user approved, checked before it reaches the backend. */
+export function slackTicketRequest(value: unknown): { destination: SlackTicketDestination; title: string; description: string; labels: string[] } {
+  const ticket = object(value, 'ticket');
+  return { destination: destination(ticket.destination), title: text(ticket.title, 'title'), description: text(ticket.description, 'description'),
+    labels: list(ticket.labels, 'labels').map(label => text(label, 'label')) };
 }
 
 /** A Slack card's key, as the renderer names a card to draft a reply for. */

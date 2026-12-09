@@ -99,10 +99,10 @@ class TestSlackCards
         assertThat(cards.cards()).isEmpty();
 
         SlackHandoff handoff = new SlackHandoff("slack:C0REL:1796720000.000100", "task-1", Optional.empty(), ImmutableList.of("Is it a bug?"), "Reproduce it",
-                Optional.of("Looking into it."), Instant.ofEpochSecond(1796720300));
+                Optional.of("Looking into it."), Instant.ofEpochSecond(1796720300), Optional.empty());
         SlackHandoffView view = new SlackHandoffView("task-1", Optional.of("ws1"), "Is it a bug?", "Codex CLI", Optional.empty(), Optional.empty(), "acme/engine", Optional.empty(),
                 SlackHandoffView.Status.RUNNING, ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty(), handoff.questions(), handoff.plan(),
-                handoff.letThemKnow(), handoff.at(), Optional.empty(), false);
+                handoff.letThemKnow(), handoff.at(), Optional.empty(), Optional.empty(), false);
         when(handoffs.all()).thenReturn(ImmutableList.of(handoff));
         when(handoffs.view(handoff)).thenReturn(Optional.of(view));
         assertThat(cards.cards()).singleElement().satisfies(card -> {
@@ -113,7 +113,7 @@ class TestSlackCards
         // Once the agent answered, a reply answers the card as any reply does.
         SlackHandoffView answered = new SlackHandoffView("task-1", Optional.of("ws1"), "Is it a bug?", "Codex CLI", Optional.empty(), Optional.empty(), "acme/engine",
                 Optional.empty(), SlackHandoffView.Status.ANSWERED, ImmutableList.of(), Optional.empty(), Optional.of("A bug."), Optional.empty(), handoff.questions(),
-                handoff.plan(), handoff.letThemKnow(), handoff.at(), Optional.of(Instant.ofEpochSecond(1796720350)), false);
+                handoff.plan(), handoff.letThemKnow(), handoff.at(), Optional.of(Instant.ofEpochSecond(1796720350)), Optional.empty(), false);
         when(handoffs.view(handoff)).thenReturn(Optional.of(answered));
         assertThat(cards.cards()).isEmpty();
     }

@@ -17,13 +17,13 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 testBrowserScenarios([
   {
     name: 'hands a Slack card\'s question to the Assistant, mentions people as Slack does, and shows where the hand-off stands in Chromium',
-    expected: 4, timeout: 30_000,
+    expected: 5, timeout: 30_000,
     fixture: { prefix: 'shifting-slack-handoff-', entry: 'src/home/fixtures/slackHandoffBrowser.tsx', global: 'SlackHandoffTests', styles: true, width: 960, height: 900,
       body: `
         const results = await window.webContents.executeJavaScript('SlackHandoffTests.run()');
         if (process.env.SHIFTING_HANDOFF_SCREENSHOTS) {
           const { writeFile } = require('node:fs/promises');
-          for (const state of ['running', 'answered', 'asking']) {
+          for (const state of ['running', 'answered', 'asking', 'ticket']) {
             await window.webContents.executeJavaScript('SlackHandoffTests.showPreview(' + JSON.stringify(state) + ')');
             await writeFile(process.env.SHIFTING_HANDOFF_SCREENSHOTS + '/' + state + '.png', (await window.webContents.capturePage()).toPNG());
           }

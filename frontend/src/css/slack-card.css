@@ -126,3 +126,22 @@
 .slack-sent > .is-good { color: var(--success-text); }
 .slack-sent > span:not(.slack-cap) { flex: none; }
 .slack-sent__words { min-width: 160px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A Jira ticket drafted from the answer, and the one created. */
+.slack-ticket__name { flex: none; }
+.slack-ticket__fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.slack-ticket__field { display: flex; flex-direction: column; gap: 4px; }
+.slack-ticket__field.is-wide { min-width: 160px; flex: 1; }
+.slack-ticket__field > input, .slack-ticket__field > select, .slack-ticket__text > textarea {
+  box-sizing: border-box; min-height: 32px; padding: 4px 8px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background);
+  color: var(--foreground); font: inherit; font-size: 13px; }
+.slack-ticket__field > input:focus-visible, .slack-ticket__field > select:focus-visible, .slack-ticket__text > textarea:focus-visible {
+  border-color: var(--ring); outline: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+.slack-ticket__me { align-self: center; padding-bottom: 6px; }
+.slack-ticket__text { display: flex; flex-direction: column; gap: 4px; }
+.slack-ticket__text > textarea { width: 100%; line-height: 20px; resize: vertical; field-sizing: content; max-height: 360px; }
+.slack-ticket-row { display: flex; min-width: 0; min-height: 40px; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 0 4px 0 10px;
+  border-radius: var(--radius-lg); background: var(--card); }
+.slack-ticket-row__key { display: inline-flex; flex: none; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 12px; }
+.slack-ticket-row__title { min-width: 200px; flex: 1; overflow-wrap: anywhere; }
+.slack-ticket-row > .slack-reply-note { flex-basis: 100%; margin: 0 0 8px; }

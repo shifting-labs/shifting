@@ -33,7 +33,10 @@ import { repositoryAvatar, siteLogo } from './repositoryAvatars';
 import { ARTIFACT_NOTICE, REMINDER_NOTICE, reminderNotice } from './notices/contracts';
 import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
-import { parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackCard, slackGroups, slackId, slackReply, slackTs } from './settings/slackContracts';
+import {
+  parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackTicketCreated, parseSlackTicketDraft, parseSlackView, slackCard, slackGroups, slackId, slackReply,
+  slackTicketRequest, slackTs,
+} from './settings/slackContracts';
 import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
@@ -1697,6 +1700,12 @@ function registerIpc(): void {
     backendJson(slackUrl(event, '/polish'), jsonInit('POST', slackReply(reply))).then(parseSlackPolished));
   ipcMain.handle('slack:answer-reply', (event, card: unknown) =>
     backendJson(slackUrl(event, '/answer-reply'), jsonInit('POST', { card: slackCard(card) })).then(parseSlackPolished));
+  ipcMain.handle('slack:ticket-draft', (event, card: unknown) =>
+    backendJson(slackUrl(event, '/ticket-draft'), jsonInit('POST', { card: slackCard(card) })).then(parseSlackTicketDraft));
+  ipcMain.handle('slack:ticket', (event, card: unknown, ticket: unknown) =>
+    backendJson(slackUrl(event, '/ticket'), jsonInit('POST', { card: slackCard(card), ticket: slackTicketRequest(ticket) })).then(parseSlackTicketCreated));
+  ipcMain.handle('slack:jira-types', (event, connectionId: unknown, cloudId: unknown, project: unknown) =>
+    backendJson(slackUrl(event, `/jira-types?${new URLSearchParams({ connectionId: String(connectionId), cloudId: String(cloudId), project: String(project) })}`)));
   ipcMain.handle('slack:send', (event, reply: unknown) => backendJson(slackUrl(event, '/send'), jsonInit('POST', slackReply(reply))).then(parseSlackSent));
   ipcMain.handle('slack:draft', async (event, reply: unknown) => { await backendJson(slackUrl(event, '/draft'), jsonInit('POST', slackReply(reply))); });
   ipcMain.handle('slack:groups', (event, groups: unknown) =>

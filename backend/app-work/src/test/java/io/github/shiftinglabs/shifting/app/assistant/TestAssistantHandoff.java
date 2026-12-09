@@ -109,7 +109,7 @@ class TestAssistantHandoff
         assertThat(brief.getValue().indexOf("</slack-messages>")).isEqualTo(brief.getValue().lastIndexOf("</slack-messages>"));
         verify(handoffs).save(new SlackHandoff(CARD, TASK.id().toString(), Optional.of("release-4.12"),
                 ImmutableList.of("Is hive.s3.max-connections the right setting?", "Is the 403 a bug?"), "Reproduce on release-4.12", Optional.of("Looking into it now."),
-                NOW));
+                NOW, Optional.empty()));
         assertThat(items).singleElement().satisfies(receipt -> {
             assertThat(receipt.text()).isEqualTo("Handed off to Codex CLI");
             assertThat(receipt.receipt().orElseThrow().operation()).isEqualTo(AssistantReceipt.Operation.START_TASK);
@@ -136,7 +136,8 @@ class TestAssistantHandoff
         assertThat(AssistantHandoff.fromCard(Optional.of("pr:acme/engine#12"))).isFalse();
         assertThat(AssistantHandoff.fromCard(Optional.empty())).isFalse();
 
-        SlackHandoff live = new SlackHandoff(CARD, TASK.id().toString(), Optional.empty(), ImmutableList.of("Is it a bug?"), "Reproduce it", Optional.empty(), NOW);
+        SlackHandoff live = new SlackHandoff(CARD, TASK.id().toString(), Optional.empty(), ImmutableList.of("Is it a bug?"), "Reproduce it", Optional.empty(), NOW,
+                Optional.empty());
         when(handoffs.live(CARD)).thenReturn(Optional.of(live));
         assertThat(handoff.liveTask(Optional.of(CARD))).contains(TASK.id().toString());
         assertThat(handoff.liveTask(Optional.of("pr:acme/engine#12"))).isEmpty();

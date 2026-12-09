@@ -186,7 +186,7 @@ class AssistantHandoff
             started.set(true);
             AgentTask task = start.orElseThrow().task();
             handoffs.save(new SlackHandoff(card, task.id().toString(), branch, questions, clip(plan, 500), text(body, "let_them_know").map(words -> clip(words, 1000)),
-                    clock.instant()));
+                    clock.instant(), Optional.empty()));
             Optional<AgendaTarget> target = task.workspaceId().map(id -> AgendaTarget.of(AgendaTarget.Kind.TASK, id, task.id().toString()));
             items.accept(AssistantItem.receipt(message.conversationId(), clock.instant(), "Handed off to " + start.orElseThrow().agent(),
                     AssistantReceipt.done(Operation.START_TASK, target)));

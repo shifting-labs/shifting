@@ -64,7 +64,7 @@ class TestSlackHandoffs
     private static final AgentTask TASK = created(TaskId.random(), Optional.of("ws1"), true, "Hive 403 setting", AgentLaneId.CODEX_CLI,
             new RepositoryIdentity("acme", "engine"), Path.of("/tmp/handoff-task"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
     private static final SlackHandoff HANDOFF = new SlackHandoff("slack:C0SUPPORT:1796720000.000100", TASK.id().toString(), Optional.of("release-4.12"),
-            ImmutableList.of("Is it the right setting?", "Is the 403 a bug?"), "Reproduce on release-4.12", Optional.of("Looking into it."), NOW);
+            ImmutableList.of("Is it the right setting?", "Is the 403 a bug?"), "Reproduce on release-4.12", Optional.of("Looking into it."), NOW, Optional.empty());
     private static final AgentTurn ACCEPTED = AgentTurn.accepted(TurnId.random(), TASK.id(), "handoff", new AgentTurnSettings(Optional.empty(), Optional.empty(),
             AgentPermissionPolicy.AUTO, Duration.ZERO, ImmutableList.of(), Optional.empty(), Optional.empty()), NOW);
     private static final AgentTurn RUNNING = ACCEPTED.markDeliveryStarted(NOW).running(new ProviderTurnRef("provider-turn"), Optional.empty());

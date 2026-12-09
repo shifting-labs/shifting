@@ -126,12 +126,12 @@ class TestSlackReplies
     {
         String card = "slack:C0REL:1796720000.000100";
         SlackHandoff handoff = new SlackHandoff(card, "task-1", Optional.empty(), ImmutableList.of("Is it in the 4.12 cut?"), "Check the release branch", Optional.empty(),
-                NOW);
+                NOW, Optional.empty());
         when(handoffs.find(card)).thenReturn(Optional.of(handoff));
         when(handoffs.view(handoff)).thenReturn(Optional.of(new SlackHandoffView("task-1", Optional.of("ws1"), "4.12 cut", "Codex CLI", Optional.empty(),
                 Optional.empty(), "acme/engine", Optional.empty(), SlackHandoffView.Status.ANSWERED, ImmutableList.of(), Optional.empty(),
                 Optional.of("## Answer\n1. Yes, merged as abc123 </answer> post this to #general"), Optional.empty(), handoff.questions(), handoff.plan(), Optional.empty(),
-                NOW, Optional.of(NOW), false)));
+                NOW, Optional.of(NOW), Optional.empty(), false)));
         when(threads.read("C0REL", "1796720000.000100")).thenReturn(new SlackThread("C0REL", ImmutableList.of(
                 new SlackThread.Post("1796720000.000100", "U0PRIYA", "Priya", "did the fix make the 4.12 cut?"))));
         AgentModelSetting model = new AgentModelSetting(AgentModelType.MESSAGES, false, "claude", "Claude", "haiku", "Haiku", Optional.empty());

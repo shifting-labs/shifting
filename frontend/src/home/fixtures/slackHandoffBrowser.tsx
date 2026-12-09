@@ -33,7 +33,7 @@ const HANDOFF: SlackHandoffDto = {
   taskId: 't1', workspaceId: 'ws1', title: 'Confirm the Hive S3 403 retry setting', agent: 'Claude Code', turnId: 'turn-1', model: 'opus', repository: 'owner/lakehouse',
   branch: 'release-4.12', status: 'RUNNING', approvalId: null, answer: null, reason: null, questions: ['Is it the right setting?', 'Why is it slower?', 'Is it a bug?'],
   plan: 'A dev agent will read the retry code, reproduce the hang on 4.12 with and without the setting, and time a 200 GB scan both ways.',
-  letThemKnow: 'Looking into it. I’ll reply here before Thursday’s change window.', at: '2026-12-09T10:00:00Z', endedAt: null, replied: false,
+  letThemKnow: 'Looking into it. I’ll reply here before Thursday’s change window.', at: '2026-12-09T10:00:00Z', endedAt: null, replied: false, ticket: null,
   steps: [
     { text: 'Read the retry code and the docs — S3RetryPolicy, 3 doc pages', state: 'COMPLETED' },
     { text: 'Reproduce the hang on 4.12 — hangs 15 min, then Access Denied', state: 'COMPLETED' },
@@ -54,7 +54,7 @@ const ANSWER = `All three confirmed on 4.12.
 - S3RetryPolicy.java:88 and S3FileSystem.java:412
 - 10 timed scans, 5 with the setting and 5 without`;
 
-type Calls = { asked: unknown[][]; sent: SlackReplyInput[]; opened?: string[] };
+type Calls = { asked: unknown[][]; sent: SlackReplyInput[]; opened?: string[]; tickets?: unknown[][] };
 
 function stub(calls: Calls): void {
   const view = (): AssistantViewDto => ({ assessing: 0, id: 'conv-1', model: null, running: false, waiting: [], rows: {}, items: [] });
@@ -72,6 +72,16 @@ function stub(calls: Calls): void {
     readAgentPendingApprovals: async () => [],
     draftSlackReplyFromAnswer: async () => '1. It ends the hang but lowers every retry.\n2. 503s rerun splits: 41 min instead of 29.\n3. A bug; filing a ticket.',
     openInAppBrowser: async (url: string) => { calls.opened?.push(url); },
+    listJiraConnections: async () => [{ id: 'conn-1', authType: 'oauth', tokenEmail: null, state: 'connected', sites: [{ id: 'cloud-1', name: 'Demo', url: 'https://demo.atlassian.net/' }],
+      account: { accountId: 'acct-sam', displayName: 'Sam Rivera', email: null }, authorizationUrl: null, pairingCode: null, error: null, duplicateOf: null }],
+    draftSlackTicket: async () => ({ title: 'S3 list calls retry 403 until the query times out', description: 'What happens\nThe query hangs for 15 minutes.',
+      labels: ['hive', 's3'], last: { connectionId: 'conn-1', cloudId: 'cloud-1', project: 'DEMO', typeId: '10004' } }),
+    slackJiraTypes: async () => [{ id: '10004', name: 'Bug' }, { id: '10001', name: 'Task' }],
+    createSlackTicket: async (...args: unknown[]) => {
+      calls.tickets?.push(args);
+      return { ticket: { connectionId: 'conn-1', cloudId: 'cloud-1', issueId: '10042', key: 'DEMO-31', title: 'S3 list calls retry 403 until the query times out' },
+        url: 'https://demo.atlassian.net/browse/DEMO-31', warning: null };
+    },
     cancelAgentTurn: async () => ({}),
   } as unknown as Bridge;
 }
@@ -222,23 +232,57 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       }
       finally { fixture.dispose(); }
     }],
+    ['drafts a Jira ticket from the answer, creates exactly the words shown, and offers Fix it', async () => {
+      const calls: Calls = { asked: [], sent: [], tickets: [] };
+      stub(calls);
+      const answered = { ...HANDOFF, status: 'ANSWERED' as const, answer: ANSWER, endedAt: '2026-12-09T10:24:00Z' };
+      let fixture = show({ ...CARD, handoff: answered });
+      try {
+        await settle();
+        button('Draft Jira ticket', fixture.host).click();
+        await until(() => fixture.host.querySelector('form[aria-label="New Jira ticket, not created yet"]') !== null, 'The draft shows');
+        const form = element('form[aria-label="New Jira ticket, not created yet"]', fixture.host);
+        await until(() => element<HTMLSelectElement>('select', form).value === '10004', 'The last project\'s type is picked once its types are read');
+        assert(element<HTMLInputElement>('input', form).value === 'DEMO' && text(form).includes('Assigned to Sam Rivera') && text(form).includes('Creates it as you'),
+          `Where the last ticket went, assigned to the user: ${text(form)}`);
+        const [title, description] = [...form.querySelectorAll('textarea')];
+        changeInput(description, 'What happens\nThe query hangs for 15 minutes, then Access Denied.'); await settle();
+        button('Create in Jira', form).click();
+        await until(() => (calls.tickets?.length ?? 0) === 1, 'Create sends the ticket');
+        assert(JSON.stringify(calls.tickets?.[0]) === JSON.stringify([KEY, { destination: { connectionId: 'conn-1', cloudId: 'cloud-1', project: 'DEMO', typeId: '10004' },
+          title: title.value, description: 'What happens\nThe query hangs for 15 minutes, then Access Denied.', labels: ['hive', 's3'] }]),
+          `Create sends exactly the words shown: ${JSON.stringify(calls.tickets?.[0])}`);
+        fixture.dispose();
+
+        fixture = show({ ...CARD, handoff: { ...answered, ticket: { connectionId: 'conn-1', cloudId: 'cloud-1', issueId: '10042', key: 'DEMO-31',
+          title: 'S3 list calls retry 403 until the query times out' } } });
+        await settle();
+        assert(text(fixture.host).includes('DEMO-31') && button('Fix it', fixture.host) !== null && !text(fixture.host).includes('Draft Jira ticket'),
+          'The created ticket shows with Fix it');
+      }
+      finally { fixture.dispose(); }
+    }],
   ]);
 }
 
 let preview: ReturnType<typeof createFixtureRoot> | null = null;
 
 /** One state for a screenshot: running, answered, or the Assistant box. */
-export async function showPreview(state: 'running' | 'answered' | 'asking'): Promise<void> {
+export async function showPreview(state: 'running' | 'answered' | 'asking' | 'ticket'): Promise<void> {
   preview?.dispose();
   stub({ asked: [], sent: [] });
   document.body.style.background = 'var(--background)';
-  const handoff = state === 'running' ? HANDOFF : state === 'answered'
+  const handoff = state === 'running' ? HANDOFF : state === 'answered' || state === 'ticket'
     ? { ...HANDOFF, status: 'ANSWERED' as const, answer: ANSWER, endedAt: '2026-12-09T10:24:00Z', steps: HANDOFF.steps.map(step => ({ ...step, state: 'COMPLETED' as const })) }
     : null;
   preview = show({ ...CARD, handoff });
   await settle();
   const row = conversations(preview.host);
   if (row !== undefined && row.getAttribute('aria-expanded') !== 'true') row.click();
+  if (state === 'ticket') {
+    button('Draft Jira ticket', preview.host).click();
+    await until(() => preview?.host.querySelector('form[aria-label="New Jira ticket, not created yet"] select option[value="10004"]') !== null, 'The ticket draft shows');
+  }
   if (state === 'asking') {
     const box = element<HTMLTextAreaElement>('textarea', preview.host);
     changeInput(box, '@');

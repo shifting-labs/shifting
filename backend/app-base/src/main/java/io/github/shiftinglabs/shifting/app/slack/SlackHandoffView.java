@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.slack;
 
 import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
+import io.github.shiftinglabs.shifting.core.domain.SlackHandoff;
 
 import java.time.Instant;
 import java.util.List;
@@ -30,16 +31,18 @@ import java.util.Optional;
  * @param answer the agent's final answer, once it answered
  * @param reason why the task failed
  * @param endedAt when its latest turn ended
+ * @param ticket the Jira ticket the user created from the answer
  * @param replied whether the user wrote in the conversation since handing it off, so the card no longer offers a short reply
  */
 public record SlackHandoffView(String taskId, Optional<String> workspaceId, String title, String agent, Optional<String> turnId, Optional<String> model, String repository,
         Optional<String> branch, Status status, List<AgentEventPayload.PlanItem> steps, Optional<String> approvalId, Optional<String> answer,
-        Optional<String> reason, List<String> questions, String plan, Optional<String> letThemKnow, Instant at, Optional<Instant> endedAt, boolean replied)
+        Optional<String> reason, List<String> questions, String plan, Optional<String> letThemKnow, Instant at, Optional<Instant> endedAt,
+        Optional<SlackHandoff.Ticket> ticket, boolean replied)
 {
     public SlackHandoffView withReplied(boolean value)
     {
         return new SlackHandoffView(taskId, workspaceId, title, agent, turnId, model, repository, branch, status, steps, approvalId, answer, reason, questions, plan,
-                letThemKnow, at, endedAt, value);
+                letThemKnow, at, endedAt, ticket, value);
     }
 
     public enum Status

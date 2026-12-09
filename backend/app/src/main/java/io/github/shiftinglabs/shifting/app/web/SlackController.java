@@ -13,12 +13,15 @@
  */
 package io.github.shiftinglabs.shifting.app.web;
 
+import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.slack.SlackAccount;
 import io.github.shiftinglabs.shifting.app.slack.SlackCards;
 import io.github.shiftinglabs.shifting.app.slack.SlackReplies;
 import io.github.shiftinglabs.shifting.app.slack.SlackThread;
 import io.github.shiftinglabs.shifting.app.slack.SlackThreads;
+import io.github.shiftinglabs.shifting.app.slack.SlackTickets;
 import io.github.shiftinglabs.shifting.app.slack.SlackView;
+import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -42,13 +45,17 @@ public class SlackController
     private final SlackCards cards;
     private final SlackThreads threads;
     private final SlackReplies replies;
+    private final SlackTickets tickets;
+    private final JiraService jira;
 
-    public SlackController(SlackAccount account, SlackCards cards, SlackThreads threads, SlackReplies replies)
+    public SlackController(SlackAccount account, SlackCards cards, SlackThreads threads, SlackReplies replies, SlackTickets tickets, JiraService jira)
     {
         this.account = requireNonNull(account, "account is null");
         this.cards = requireNonNull(cards, "cards is null");
         this.threads = requireNonNull(threads, "threads is null");
         this.replies = requireNonNull(replies, "replies is null");
+        this.tickets = requireNonNull(tickets, "tickets is null");
+        this.jira = requireNonNull(jira, "jira is null");
     }
 
     /** Better words for the user's draft; nothing is posted. */
@@ -63,6 +70,28 @@ public class SlackController
     public Polished answerReply(@RequestBody CardRequest request)
     {
         return new Polished(replies.fromAnswer(request.card()));
+    }
+
+    /** A Jira ticket drafted from the agent's answer; nothing is created. */
+    @PostMapping("/ticket-draft")
+    public SlackTickets.Draft ticketDraft(@RequestBody CardRequest request)
+    {
+        return tickets.draft(request.card());
+    }
+
+    /** Creates the ticket as the user, on their click, with exactly the words they approved. */
+    @PostMapping("/ticket")
+    public SlackTickets.Created createTicket(@RequestBody TicketRequest request)
+    {
+        return tickets.create(request.card(), request.ticket());
+    }
+
+    /** The work types a Jira project takes, for the ticket's Type. */
+    @GetMapping("/jira-types")
+    public List<JiraDtos.Choice> jiraTypes(@RequestParam String connectionId, @RequestParam String cloudId, @RequestParam String project)
+    {
+        checkArgument(project.matches("[A-Z][A-Z0-9_]{0,31}"), "A project key is capital letters and digits, such as ENG");
+        return jira.publicationTypes(connectionId, cloudId, project);
     }
 
     /** Posts the user's approved words to Slack as them, on their click. */
@@ -139,12 +168,26 @@ public class SlackController
 
     public record Polished(String text) {}
 
+    public record TicketRequest(String card, SlackTickets.Request ticket)
+    {
+        public TicketRequest
+        {
+            checkCard(card);
+            requireNonNull(ticket, "ticket is null");
+        }
+    }
+
     public record CardRequest(String card)
     {
         public CardRequest
         {
-            checkArgument(card != null && card.matches("slack:[A-Z0-9]{1,32}:\\d{1,16}\\.\\d{1,8}"), "card is a Slack card's key");
+            checkCard(card);
         }
+    }
+
+    private static void checkCard(String card)
+    {
+        checkArgument(card != null && card.matches("slack:[A-Z0-9]{1,32}:\\d{1,16}\\.\\d{1,8}"), "card is a Slack card's key");
     }
 
     public record GroupsRequest(List<String> groups)

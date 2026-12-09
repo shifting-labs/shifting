@@ -174,7 +174,7 @@ function OpenTask({ handoff }: { handoff: SlackHandoffDto }) {
  * The card's private talk with the Assistant about its question: the user's words, then the one task it started, live from the task, with
  * the agent's steps, the question it waits on, or its answer. Only the user sees it; nothing here reaches Slack.
  */
-export function SlackHandoffTalk({ card, asker, handoff, messages, handingOff, now, answerActions, onRetry, onContinue, onChanged }: {
+export function SlackHandoffTalk({ card, asker, handoff, messages, handingOff, now, answerActions, ticket, onRetry, onContinue, onChanged }: {
   card: string;
   /** Whose question it is, as the header names it. */
   asker: string;
@@ -184,6 +184,8 @@ export function SlackHandoffTalk({ card, asker, handoff, messages, handingOff, n
   now: number;
   /** Use as reply, Draft Jira ticket and Ask a follow-up, under the answer. */
   answerActions: ReactNode;
+  /** The ticket drafted from the answer, or the one created. */
+  ticket: ReactNode;
   /** Sends the user's last words again, after a hand-off that could not start. */
   onRetry: (() => void) | null;
   /** Tells a stopped task to go on. */
@@ -254,6 +256,7 @@ export function SlackHandoffTalk({ card, asker, handoff, messages, handingOff, n
               </div>
             </>}
             {handoff?.status === 'ANSWERED' && <Answer card={card} handoff={handoff} now={now} actions={answerActions} />}
+            {ticket}
             {error !== null && <p className="slack-reply-note is-error" role="alert">{error}</p>}
             <FoldEnd item={card} name="conversations" label="Fold conversations" />
           </section>

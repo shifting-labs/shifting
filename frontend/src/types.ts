@@ -982,7 +982,19 @@ export type SlackHandoffDto = {
   endedAt: string | null;
   /** Whether the user wrote in the conversation since handing it off, so the card no longer offers the short reply. */
   replied: boolean;
+  /** The Jira ticket the user created from the answer. */
+  ticket: SlackTicketDto | null;
 };
+
+export type SlackTicketDto = { connectionId: string; cloudId: string; issueId: string; key: string; title: string };
+
+/** Where a ticket from Slack goes: a Jira site, a project and a work type. */
+export type SlackTicketDestination = { connectionId: string; cloudId: string; project: string; typeId: string };
+
+/** A ticket the Messages model drafted from the answer, and where the user's last one went. */
+export type SlackTicketDraftDto = { title: string; description: string; labels: string[]; last: SlackTicketDestination | null };
+
+export type SlackTicketCreatedDto = { ticket: SlackTicketDto; url: string; warning: string | null };
 
 /** A reply to a card's conversation: the thread it answers, or none for a DM outside any thread, and the card's first message. */
 export type SlackReplyInput = { channelId: string; threadTs: string | null; conversationTs: string; text: string };
@@ -2962,6 +2974,12 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   polishSlackReply: (reply: SlackReplyInput) => Promise<string>;
   /** A reply drafted from the agent's answer to the card's handed-off question; nothing is posted. */
   draftSlackReplyFromAnswer: (card: string) => Promise<string>;
+  /** A Jira ticket drafted from the agent's answer; nothing is created. */
+  draftSlackTicket: (card: string) => Promise<SlackTicketDraftDto>;
+  /** Creates the ticket as the user with exactly these words. */
+  createSlackTicket: (card: string, ticket: { destination: SlackTicketDestination; title: string; description: string; labels: string[] }) => Promise<SlackTicketCreatedDto>;
+  /** The work types a Jira project takes. */
+  slackJiraTypes: (connectionId: string, cloudId: string, project: string) => Promise<{ id: string; name: string }[]>;
   /** Posts the user's approved words to Slack as them. */
   sendSlackReply: (reply: SlackReplyInput) => Promise<SlackSentDto>;
   saveSlackDraft: (reply: SlackReplyInput) => Promise<void>;

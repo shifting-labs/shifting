@@ -50,6 +50,21 @@ public class SlackHandoffEntity
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Column(name = "ticket_connection", length = 128)
+    private String ticketConnection;
+
+    @Column(name = "ticket_cloud", length = 128)
+    private String ticketCloud;
+
+    @Column(name = "ticket_issue", length = 64)
+    private String ticketIssue;
+
+    @Column(name = "ticket_key", length = 64)
+    private String ticketKey;
+
+    @Column(name = "ticket_title", length = 500)
+    private String ticketTitle;
+
     public SlackHandoffEntity() {}
 
     public static SlackHandoffEntity of(SlackHandoff handoff)
@@ -62,11 +77,19 @@ public class SlackHandoffEntity
         entity.plan = handoff.plan();
         entity.letThemKnow = handoff.letThemKnow().orElse(null);
         entity.createdAt = handoff.at();
+        handoff.ticket().ifPresent(ticket -> {
+            entity.ticketConnection = ticket.connectionId();
+            entity.ticketCloud = ticket.cloudId();
+            entity.ticketIssue = ticket.issueId();
+            entity.ticketKey = ticket.key();
+            entity.ticketTitle = ticket.title();
+        });
         return entity;
     }
 
     public SlackHandoff toDomain()
     {
-        return new SlackHandoff(card, taskId, Optional.ofNullable(branch), List.of(questions.split("\n")), plan, Optional.ofNullable(letThemKnow), createdAt);
+        return new SlackHandoff(card, taskId, Optional.ofNullable(branch), List.of(questions.split("\n")), plan, Optional.ofNullable(letThemKnow), createdAt,
+                Optional.ofNullable(ticketKey).map(key -> new SlackHandoff.Ticket(ticketConnection, ticketCloud, ticketIssue, key, ticketTitle)));
     }
 }

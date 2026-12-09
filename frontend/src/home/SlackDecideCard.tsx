@@ -15,16 +15,18 @@ import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
 import { ArrowUpRight, AtSign, Check, ChevronDown, Clock, FilePen, LoaderCircle, Lock, MessageSquare, Reply, Send, Sparkles, Users, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { SlackCardDto, SlackReplyInput, SlackThreadDto } from '../types';
+import type { SlackCardDto, SlackReplyInput, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDraftDto } from '../types';
 import { errorMessage } from '../errorMessage';
 import { SlackText } from '../slack/slackText';
 import { useCardThread } from './askInCard';
+import { SourceIcon } from '../cards/Card';
 import { CardHead, FailTile, type CardKind } from './HomeCard';
 import { Fold, FoldEnd, Folds } from './Folds';
 import { SnoozeMenu } from './AttentionList';
 import { loadHandled, saveHandled, snoozeUntil, type HandledEntry } from './attention';
 import type { HoldSubject, HoldWords } from './hold';
 import { handoffLive, SlackHandoffTalk } from './SlackHandoffTalk';
+import { SlackTicketForm, SlackTicketRow } from './SlackTicket';
 import { mentionAt, mentionPeople, offersAssistant, peopleIn, withMentions, type SlackPerson } from './slackMention';
 import { SLACK_CARDS_CHANGED } from './useSlackCards';
 import type { MoreChoice } from './UpFront';
@@ -111,6 +113,9 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
   const [drafting, setDrafting] = useState(false);
   const [hidden, setHidden] = useState(() => hiddenSuggestions.has(card.key));
   const [sentReply, setSentReply] = useState<{ words: string; permalink: string } | null>(null);
+  const [ticketDraft, setTicketDraft] = useState<SlackTicketDraftDto | null>(null);
+  const [draftingTicket, setDraftingTicket] = useState(false);
+  const [created, setCreated] = useState<SlackTicketCreatedDto | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const token = useRef<HTMLSpanElement>(null);
   const talk = useCardThread(card.key, false);
@@ -222,6 +227,13 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
     }
     finally { setDrafting(false); }
   };
+  const draftTicket = async () => {
+    setDraftingTicket(true);
+    setNote(null);
+    try { setTicketDraft(await window.bridge.draftSlackTicket(card.key)); }
+    catch (failure) { setNote({ error: true, words: errorMessage(failure) }); }
+    finally { setDraftingTicket(false); }
+  };
   const hideSuggestion = () => {
     hiddenSuggestions.add(card.key);
     setHidden(true);
@@ -323,8 +335,21 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
                 {drafting ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Reply size={14} aria-hidden="true" />}
                 {drafting ? 'Drafting' : 'Use as reply'}
               </Button>
+              {handoff?.ticket == null && ticketDraft === null && (
+                <Button variant="ghost" size="sm" type="button" className="upfront-button" disabled={draftingTicket} title="Drafts a ticket from the answer; Create makes it"
+                  onClick={() => void draftTicket()}>
+                  {draftingTicket ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <SourceIcon source="jira" size={14} />}
+                  {draftingTicket ? 'Drafting' : 'Draft Jira ticket'}
+                </Button>
+              )}
               <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={followUp}>Ask a follow-up</Button>
-            </>} />
+            </>}
+            ticket={handoff?.ticket != null ? <SlackTicketRow ticket={handoff.ticket} warning={created?.warning ?? null} />
+              : ticketDraft !== null ? <SlackTicketForm card={card.key} draft={ticketDraft} onDiscard={() => setTicketDraft(null)} onCreated={done => {
+                setCreated(done);
+                setTicketDraft(null);
+                window.dispatchEvent(new Event(SLACK_CARDS_CHANGED));
+              }} /> : null} />
         )}
       </div>
       {handoff !== null && handoffLive(handoff) && handoff.letThemKnow !== null && !handoff.replied && !hidden && !assistant && sentReply === null && (
