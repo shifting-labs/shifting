@@ -10,6 +10,8 @@ services:
     security_opt:
       # Codex's and Claude's sandboxes make user namespaces, which Docker's default seccomp profile refuses.
       - seccomp=unconfined
+      # Claude's sandbox mounts a fresh /proc, which Docker's partly hidden /proc refuses.
+      - systempaths=unconfined
       # On a host with AppArmor, such as Ubuntu, Docker's default AppArmor profile also refuses the sandboxes' mounts:
       # - apparmor=unconfined
     volumes:
