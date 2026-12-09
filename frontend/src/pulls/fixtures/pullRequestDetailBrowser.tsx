@@ -18,7 +18,7 @@ import { prDetail } from './pullRequest';
 import type { Bridge, PullRequestDetailDto, PullRequestDetailRefreshDto, PullRequestDto } from '../../types';
 import { assert } from '../../fixtures/harness';
 import { ZOOM_REFERENCE } from '../../githubReference';
-import { REOPEN_AFTER_HIDDEN, usePullRequestDetail, type PullRequestDetailSource } from '../usePullRequestDetail';
+import { FOCUS_REFRESH_GAP, REOPEN_AFTER_HIDDEN, usePullRequestDetail, type PullRequestDetailSource } from '../usePullRequestDetail';
 
 const cached = prDetail({
   id: 7, repo: 'owner/repo', number: 7, title: 'Cached PR', htmlUrl: null,
@@ -169,7 +169,16 @@ export async function run(): Promise<string> {
     await advance(0);
     assert(Number(calls.length) === 11 && calls[10].opened, 'Clicking a notification for an already visible PR must request opening freshness');
     await complete(10);
-    return 'Cached-first detail, separate CI/discussion cadence, immediate changes, no overlap, and visibility/backoff guards';
+    window.dispatchEvent(new Event('focus'));
+    await advance(0);
+    assert(Number(calls.length) === 11, 'Focus soon after a discussion read must not read it again');
+    await advance(FOCUS_REFRESH_GAP);
+    window.dispatchEvent(new Event('focus'));
+    await advance(0);
+    assert(Number(calls.length) === 12 && !calls[11].checksOnly && !calls[11].opened,
+      'Focus after the gap must read the pull request again, asking only for what changed');
+    await complete(11);
+    return 'Cached-first detail, separate CI/discussion cadence, immediate changes, focus re-reads, no overlap, and visibility/backoff guards';
   }
   finally {
     dispose();

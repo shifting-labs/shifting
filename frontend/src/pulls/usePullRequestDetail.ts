@@ -28,6 +28,8 @@ export const DETAIL_REFRESH_INTERVAL = 60_000;
 export const CHECK_REFRESH_INTERVAL = 30_000;
 /** How long the window must stay hidden before showing it again re-reads the whole discussion, as opening the pull request does. */
 export const REOPEN_AFTER_HIDDEN = 10 * 60_000;
+/** How long after the last discussion read a window focus asks again, so switching apps back and forth reads at most this often. */
+export const FOCUS_REFRESH_GAP = 10_000;
 
 /**
  * Whether showing the window again counts as opening the pull request. An open re-reads every discussion source
@@ -156,6 +158,7 @@ export function usePullRequestDetail(
     let refreshOnOpen = true;
     let hiddenAt: number | null = null;
     let lastDetailRefresh = 0;
+    let detailAskedAt = 0;
     let retryAt = 0;
     let observedActivity: string | undefined;
     const known = applied.current !== null;
@@ -185,7 +188,10 @@ export function usePullRequestDetail(
         opened = refreshOnOpen;
         refreshOnOpen = false;
         const checksOnly = !opened && !refreshRequested && Date.now() - lastDetailRefresh < DETAIL_REFRESH_INTERVAL;
-        if (!checksOnly) refreshRequested = false;
+        if (!checksOnly) {
+          refreshRequested = false;
+          detailAskedAt = Date.now();
+        }
         const requestMutationVersion = mutationVersion.current;
         request = bridge.refreshPullRequestDetailByRef(repo, number, checksOnly, opened);
         refreshInFlight.current = request;
@@ -229,6 +235,14 @@ export function usePullRequestDetail(
       hiddenAt = null;
       schedule(0);
     };
+    // Switching back from an app that covered only part of the window never hides the page, so without this a merge
+    // made there would wait for the next timer. Only a full read carries the pull request's state.
+    const focused = () => {
+      if (document.hidden || Date.now() - detailAskedAt < FOCUS_REFRESH_GAP) return;
+      refreshRequested = true;
+      clearTimer();
+      schedule(0);
+    };
     const changed = (event: Event) => {
       const row = (event as CustomEvent<PullRequestDto[] | undefined>).detail?.find(value => value.id === applied.current?.id);
       if (row === undefined) return;
@@ -250,6 +264,7 @@ export function usePullRequestDetail(
       resume();
     };
     document.addEventListener('visibilitychange', resume);
+    window.addEventListener('focus', focused);
     window.addEventListener('shifting:pr-attention-updated', changed);
     window.addEventListener(ZOOM_REFERENCE, reopened);
 
@@ -270,6 +285,7 @@ export function usePullRequestDetail(
     return () => {
       cancelled = true;
       document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('focus', focused);
       window.removeEventListener('shifting:pr-attention-updated', changed);
       window.removeEventListener(ZOOM_REFERENCE, reopened);
       clearTimer();
