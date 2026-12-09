@@ -15,7 +15,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import type { BrowserWindow } from 'electron';
 import { NoticeHost } from './host';
-import type { AppNotice, NoticeSnapshot } from './contracts';
+import { reminderNotice, type AppNotice, type NoticeSnapshot } from './contracts';
 
 const desktop = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>(), views: [] as unknown[], notifications: [] as unknown[],
   badge: vi.fn(), beep: vi.fn(), refuse: false }));
@@ -59,9 +59,10 @@ function setup() {
   const open = vi.fn(async () => {});
   const reveal = vi.fn(async () => {});
   const clear = vi.fn(async (_id: string) => {});
-  const host = new NoticeHost(() => window as unknown as BrowserWindow, read, open, clear, reveal);
+  const remind = vi.fn(async (_id: string, _action: 'done' | 'snooze') => {});
+  const host = new NoticeHost(() => window as unknown as BrowserWindow, read, open, clear, reveal, remind);
   host.register(); host.attach(window as unknown as BrowserWindow);
-  return { host, read, open, clear, reveal, window };
+  return { host, read, open, clear, reveal, remind, window };
 }
 beforeEach(() => {
   desktop.handlers.clear(); desktop.views.length = 0; vi.stubGlobal('MAIN_WINDOW_VITE_DEV_SERVER_URL', 'http://localhost:5173');
@@ -459,6 +460,24 @@ it('also shows a new alert on macOS while the user is in another app, and closes
   expect(reveal).toHaveBeenCalledTimes(1);
   await host.refresh(); await host.refresh();
   expect(shown.close).toHaveBeenCalledTimes(1);
+  host.stop();
+});
+
+it('rings a reminder on macOS while Shifting is in front, even one that rang while it was closed, and answers it from there', async () => {
+  const { host, read, open, clear, remind, window } = setup();
+  const reminder = reminderNotice({ id: 'r1', title: 'Reply on retry backoff', note: 'Does it reset?', at: '2026-12-09T03:30:00Z', alarmMinutes: 0,
+    link: { kind: 'pr', ref: 'acme/warehouse#412', title: 'Retry partial uploads' }, repeat: 'NEVER', notifyMac: true, notifyPhone: true, snoozedUntil: null, doneAt: null });
+  read.mockResolvedValue([reminder]); await host.refresh();
+  expect(desktop.notifications).toHaveLength(1);
+  const shown = desktop.notifications[0] as Shown & { options: { actions: unknown[] } };
+  expect(shown.options).toEqual({ title: 'Reply on retry backoff', body: 'acme/warehouse#412 · Does it reset?',
+    actions: [{ type: 'button', text: 'Snooze 10 min' }, { type: 'button', text: 'Done' }] });
+  shown.emit('action', { actionIndex: 1 });
+  await vi.waitFor(() => expect(remind).toHaveBeenCalledWith('r1', 'done'));
+  expect(desktop.badge).toHaveBeenLastCalledWith(0);
+  await desktop.handlers.get('notices:open')?.({ sender: window.webContents, senderFrame: window.webContents.mainFrame }, reminder.id);
+  expect(open).toHaveBeenCalledWith(reminder);
+  expect(clear).not.toHaveBeenCalled();
   host.stop();
 });
 

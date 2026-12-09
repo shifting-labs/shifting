@@ -587,6 +587,14 @@ export type CalendarMeetingDto = {
 };
 
 /** The shown calendars' meetings, and the accounts or calendars that could not be read, with Google's words. */
+/** A reminder the user set, Shifting's own; a repeating one is listed at each time it comes, and `at` is that time. */
+export type ReminderDto = {
+  id: string; title: string; note: string; link: { kind: 'pr' | 'task' | 'mail' | 'event'; ref: string; title: string } | null;
+  at: string; alarmMinutes: number; repeat: ReminderRepeat; notifyMac: boolean; notifyPhone: boolean; snoozedUntil: string | null; doneAt: string | null;
+};
+export type ReminderRepeat = 'NEVER' | 'DAILY' | 'WEEKDAYS' | 'WEEKLY';
+/** A new reminder's values, or an edited reminder's. */
+export type ReminderDraft = Pick<ReminderDto, 'title' | 'note' | 'link' | 'at' | 'alarmMinutes' | 'repeat' | 'notifyMac' | 'notifyPhone'>;
 export type CalendarMeetingsDto = { meetings: CalendarMeetingDto[]; problems: { email: string; calendar: string | null; message: string }[] };
 
 export type AuthoredIssueDto = {
@@ -2451,6 +2459,17 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   showCalendarSource: (key: string, shown: boolean) => Promise<CalendarSourcesDto>;
   /** The shown calendars' meetings between two local days, inclusive; {@code fresh} reads Google again rather than reuse the last two minutes. */
   getCalendarMeetings: (from: string, to: string, fresh: boolean) => Promise<CalendarMeetingsDto>;
+  /** The reminders between two local days, inclusive; a repeating one at each time it comes. */
+  getReminders: (from: string, to: string) => Promise<ReminderDto[]>;
+  /** Saves a new reminder, or the one with this id. */
+  saveReminder: (draft: ReminderDraft, id?: string) => Promise<ReminderDto>;
+  deleteReminder: (id: string) => Promise<void>;
+  /** Done: a repeating reminder moves to its next time. */
+  reminderDone: (id: string) => Promise<ReminderDto>;
+  /** Rings again in ten minutes. */
+  snoozeReminder: (id: string) => Promise<ReminderDto>;
+  /** A reminder's alert asks the Calendar to open on its day, as yyyy-MM-dd. */
+  onCalendarOpenDay?: (callback: (day: string) => void) => () => void;
   /** Drafts one story page in Artifacts from finished items, such as "owner/repo#12", and says where it is kept. */
   makeStory: (subjects: string[]) => Promise<{ workspaceId: string; artifactId: string }>;
   /** The weeks starting between two local days, as yyyy-MM-dd, that have a report. */

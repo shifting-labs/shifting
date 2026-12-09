@@ -112,7 +112,7 @@ export function parseDigests(value: unknown): ResultDigest[] {
 export function inDecision(notice: AppNotice): boolean {
   if (notice.id.startsWith(RULE_NOTICE)) return true;
   if (notice.id.startsWith(RULE_RESULT_NOTICE)) return false;
-  return notice.kind === 'QUESTION' || notice.kind === 'APPROVAL' || notice.kind === 'STUCK' || notice.kind === 'RECOVERY' || notice.kind === 'QUEUE_PAUSED'
+  return notice.kind === 'REMINDER' || notice.kind === 'QUESTION' || notice.kind === 'APPROVAL' || notice.kind === 'STUCK' || notice.kind === 'RECOVERY' || notice.kind === 'QUEUE_PAUSED'
     || notice.kind === 'CI_ATTENTION';
 }
 

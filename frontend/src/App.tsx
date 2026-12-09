@@ -44,6 +44,7 @@ import { useTaskAttention } from './agents/attention';
 import TaskOverview from './agents/TaskOverview';
 import PullsScreen from './pulls/PullsScreen';
 import CalendarPage from './calendar/CalendarPage';
+import { openCalendarDay } from './calendar/report';
 import RecentPage from './recent/RecentPage';
 import ResourcesPage from './resources/ResourcesPage';
 import { useScreenTimeFocus } from './resources/useScreenTimeFocus';
@@ -394,6 +395,9 @@ function AppContent() {
     void window.bridge.readAppNotices?.().then(state => { if (!received) show(state); }).catch(() => {});
     return () => { received = true; stop?.(); };
   }, []);
+
+  // A reminder's alert opens the Calendar on its day.
+  useEffect(() => window.bridge.onCalendarOpenDay?.(openCalendarDay), []);
 
   useEffect(() => window.bridge.onAppNoticeOpen?.(target => {
     if (target.workItemId) {

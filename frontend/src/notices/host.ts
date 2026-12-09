@@ -38,7 +38,8 @@ export class NoticeHost {
 
   constructor(private readonly window: () => BrowserWindow | null, private readonly read: () => Promise<unknown>,
     private readonly openNotice: (notice: AppNotice) => Promise<void>, private readonly clear: (id: string) => Promise<void>,
-    private readonly reveal: () => Promise<void>) {
+    private readonly reveal: () => Promise<void>,
+    private readonly remind: (id: string, action: 'done' | 'snooze') => Promise<void> = async () => undefined) {
     this.store = new NoticeStore();
   }
 
@@ -155,8 +156,8 @@ export class NoticeHost {
       window.webContents.send('assistant:open-card', notice.id);
     }
     else await this.openNotice(notice);
-    // An opened result has been seen, so it leaves Finished; a decision stays until it is answered.
-    if (isDecision(notice) || [RULE_NOTICE, DECIDE_NOTICE, RULE_RESULT_NOTICE].some(prefix => notice.id.startsWith(prefix))) this.store.markViewed(id);
+    // An opened result has been seen, so it leaves Finished; a decision stays until it is answered, and a reminder until Done or Snooze.
+    if (isDecision(notice) || notice.kind === 'REMINDER' || [RULE_NOTICE, DECIDE_NOTICE, RULE_RESULT_NOTICE].some(prefix => notice.id.startsWith(prefix))) this.store.markViewed(id);
     else this.remove(id);
     this.publish();
   }
@@ -180,7 +181,10 @@ export class NoticeHost {
     const window = this.window();
     const away = !window || window.isDestroyed() || !window.isFocused();
     for (const notice of notices) {
-      if (announces(notice) && popupIds.includes(notice.id) && !this.announced.has(notice.id)) this.announced.set(notice.id, away ? this.notify(notice) : null);
+      // The user set a reminder's alarm, so it goes to macOS even while they are in Shifting.
+      if (announces(notice) && popupIds.includes(notice.id) && !this.announced.has(notice.id)) {
+        this.announced.set(notice.id, away || notice.kind === 'REMINDER' ? this.notify(notice) : null);
+      }
     }
   }
 
@@ -190,7 +194,15 @@ export class NoticeHost {
     // A notification stays in Notification Center, so it names when the wait ends rather than a count that goes stale.
     const until = notice.expiresAt === undefined ? null : new Date(notice.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     try {
-      const shown = new Notification({ title: `${noticeLabel(notice)} · ${until === null ? notice.repository : `until ${until}`}`, body: notice.title });
+      const reminder = notice.kind === 'REMINDER';
+      const shown = reminder ? new Notification({ title: notice.title, body: [notice.pullRequest, notice.message].filter(Boolean).join(' · '),
+        actions: [{ type: 'button', text: 'Snooze 10 min' }, { type: 'button', text: 'Done' }] })
+        : new Notification({ title: `${noticeLabel(notice)} · ${until === null ? notice.repository : `until ${until}`}`, body: notice.title });
+      if (reminder) {
+        shown.on('action', details => {
+          void this.remind(notice.taskId, details.actionIndex === 0 ? 'snooze' : 'done').then(() => this.refresh()).catch(error => console.warn('Unable to answer a reminder', error));
+        });
+      }
       shown.on('click', () => {
         // ponytail: a reopened window's page may not listen yet, so then the click only brings Shifting back and keeps the alert.
         const window = this.window();

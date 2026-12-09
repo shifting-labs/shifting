@@ -215,6 +215,7 @@ async function mountCalendar(ask: { askAbout?: AskAboutGoogle; askBlocked?: stri
     getAgendaToday: async () => ({ day: today, generatedAt: new Date().toISOString(), items: [], calendar: null, stepUp: null, lesson: null, lessons: {}, stories: {},
       reads: {} }) as unknown as Awaited<ReturnType<Bridge['getAgendaToday']>>,
     getWeeklyReportMarks: async () => [],
+    getReminders: async () => [],
     getUserProfile: async () => ({ login: 'jamie' }) as Awaited<ReturnType<Bridge['getUserProfile']>>,
     readGoogleEvent: async (_profile, _calendarId, eventId) => structuredClone(DETAILS[eventId]),
     answerGoogleInvite: async (_profile, _calendarId, eventId, reply) => { calls.push(`answer ${eventId} ${reply}`); },

@@ -30,7 +30,7 @@ import { AppUpdater } from './updates/AppUpdater';
 import { ArtifactView } from './artifactView';
 import { parseArtifactPage, parseArtifactRows, parseArtifactView, parseBrief, parseBriefRules, type BriefRulesDto, type BriefSubject } from './artifacts/contracts';
 import { repositoryAvatar, siteLogo } from './repositoryAvatars';
-import { ARTIFACT_NOTICE } from './notices/contracts';
+import { ARTIFACT_NOTICE, REMINDER_NOTICE, reminderNotice } from './notices/contracts';
 import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
 import { parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackGroups, slackId, slackReply, slackTs } from './settings/slackContracts';
@@ -137,6 +137,7 @@ import type {
   RecentDraftRequest,
   RecentFilterQuery,
   RecentTouchRequest,
+  ReminderDto,
   RepositoryIssueSnapshotDto,
   StartAgentTurnRequest,
   SteerAgentTurnRequest,
@@ -344,13 +345,28 @@ async function uploadAgentImage(taskId: string, workspaceId: string, name: strin
 }
 
 let heldNotices: { etag: string | null; value: unknown } | null = null;
+const reminderUrl = (id: unknown, action?: 'done' | 'snooze'): string => {
+  if (typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id)) throw new Error('Invalid reminder');
+  return `${backendBase()}/api/calendar/reminders/${id}${action === undefined ? '' : `/${action}`}`;
+};
 const appNotices = new NoticeHost(() => mainWindow,
   async () => {
     const read = await backendJsonIfChanged<unknown>(`${backendBase()}/agent/notices`, heldNotices?.etag ?? null);
     if (read.changed) heldNotices = { etag: read.etag, value: read.value };
-    return heldNotices?.value;
+    const held = heldNotices?.value;
+    if (!Array.isArray(held)) return held;
+    return [...held, ...(await backendJson<ReminderDto[]>(`${backendBase()}/api/calendar/reminders/ringing`)).map(reminderNotice)];
   },
   async notice => {
+    if (notice.kind === 'REMINDER') {
+      browserTabs.hide();
+      // ponytail: the day the alarm rang, which is the reminder's own day unless its alarm went off before midnight.
+      const rang = new Date(notice.occurredAt);
+      mainWindow?.webContents.send('calendar:open-day',
+        `${rang.getFullYear()}-${String(rang.getMonth() + 1).padStart(2, '0')}-${String(rang.getDate()).padStart(2, '0')}`);
+      mainWindow?.webContents.focus();
+      return;
+    }
     const artifact = notice.id.startsWith(ARTIFACT_NOTICE);
     if (artifact) parseArtifactView(await backendJson(workspaceUrl(notice.workspaceId, `/artifacts/${encodeURIComponent(notice.taskId)}`)));
     else if (notice.reviewId !== null) {
@@ -363,8 +379,10 @@ const appNotices = new NoticeHost(() => mainWindow,
       workItemId: notice.workItemId ?? null, artifact });
     mainWindow?.webContents.focus();
   }, async id => {
+    // A reminder leaves once it is done or snoozed; the backend's list never had it.
+    if (id.startsWith(REMINDER_NOTICE)) return;
     await backendJson(`${backendBase()}/agent/notices/cleared`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
-  }, revealWindow);
+  }, revealWindow, (id, action) => backendJson(reminderUrl(id, action), jsonInit('POST', {})).then(() => undefined));
 const ideViews = new IdeViews(() => mainWindow, sender => codeTerminals.hasLive(sender), () => appNotices.raise());
 const appUpdater = new AppUpdater(() => mainWindow, async () => {
   const tasks = parseRunningTasks(await backendJson(`${backendBase()}/agent/tasks/running`));
@@ -2029,6 +2047,16 @@ function registerIpc(): void {
   });
   ipcMain.handle('calendar:meetings', (_event, from: unknown, to: unknown, fresh: unknown) =>
     backendJson(`${backendBase()}/api/calendar/meetings?${new URLSearchParams({ from: String(from), to: String(to), fresh: String(fresh === true) })}`));
+  ipcMain.handle('reminders:list', (_event, from: unknown, to: unknown) =>
+    backendJson(`${backendBase()}/api/calendar/reminders?${new URLSearchParams({ from: String(from), to: String(to) })}`));
+  ipcMain.handle('reminders:save', (_event, draft: unknown, id: unknown) => {
+    if (draft === null || typeof draft !== 'object' || (id !== undefined && typeof id !== 'string')) throw new Error('Invalid reminder');
+    return backendJson(id === undefined ? `${backendBase()}/api/calendar/reminders` : reminderUrl(id), jsonInit(id === undefined ? 'POST' : 'PUT', draft));
+  });
+  ipcMain.handle('reminders:delete', (_event, id: unknown) => backendJson(reminderUrl(id), { method: 'DELETE' }).then(() => undefined));
+  // The Calendar's Done and Snooze also take the reminder's alert down at once.
+  ipcMain.handle('reminders:done', (_event, id: unknown) => backendJson(reminderUrl(id, 'done'), jsonInit('POST', {})).finally(() => void appNotices.refresh()));
+  ipcMain.handle('reminders:snooze', (_event, id: unknown) => backendJson(reminderUrl(id, 'snooze'), jsonInit('POST', {})).finally(() => void appNotices.refresh()));
   ipcMain.handle('calendar:reports', (_event, from: unknown, to: unknown) =>
     backendJson(`${backendBase()}/api/calendar/reports?${new URLSearchParams({ from: String(from), to: String(to) })}`));
   const reportWeek = (week: unknown) => {

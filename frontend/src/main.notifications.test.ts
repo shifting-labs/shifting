@@ -16,8 +16,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { EventEmitter } from 'node:events';
-import type { PullRequestDto } from './types';
-import type { AppNotice } from './notices/contracts';
+import type { PullRequestDto, ReminderDto } from './types';
+import { reminderNotice, type AppNotice } from './notices/contracts';
 import { reviewFixture } from './pulls/agent-review/fixtures/review';
 
 vi.mock('./notices/host', () => ({ NoticeHost: class {
@@ -214,19 +214,27 @@ it('does not restart background features if readiness returns during quit', asyn
   expect(desktop.ready).toHaveBeenCalledTimes(2);
 });
 
-it('reads only task notices and opens the matching task or conversation', async () => {
+it('reads task notices and ringing reminders, and opens the matching task, conversation or day', async () => {
   const task: AppNotice = { delivery: 'INTERRUPT', deliveryReason: 'A decision needs your attention.', report: null, id: 'question', kind: 'QUESTION', taskId: 'task', workspaceId: 'workspace', turnId: 'turn', reviewId: null,
     repository: 'owner/repo', laneId: 'codex', title: 'A question', pullRequest: null, pullRequestTitle: null, changes: null, message: 'Please answer', occurredAt: '2026-10-12T00:00:00Z' };
   const conversation = { artifact: { id: 'conversation', workspaceId: 'workspace', title: 'Explain snapshots', working: false, updatedAt: '2026-10-12T00:00:00Z' },
     offers: [], pages: [], questions: [], pendingApprovals: [] };
+  const ringing: ReminderDto = { id: 'r1', title: 'Reply on retry backoff', note: '', link: null, at: '2026-12-09T03:30:00Z', alarmMinutes: 0, repeat: 'NEVER',
+    notifyMac: true, notifyPhone: true, snoozedUntil: null, doneAt: null };
   const fetcher = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/agent/notices') ? [task]
-    : url.endsWith('/artifacts/conversation') ? conversation : [])));
+    : url.endsWith('/artifacts/conversation') ? conversation : url.endsWith('/reminders/ringing') ? [ringing] : [])));
   vi.stubGlobal('fetch', fetcher);
   await start();
   fetcher.mockClear();
-  expect(await desktop.readNotices()).toEqual([task]);
-  expect(fetcher).toHaveBeenCalledTimes(1);
+  const reminder = reminderNotice(ringing);
+  expect(await desktop.readNotices()).toEqual([task, reminder]);
+  expect(fetcher).toHaveBeenCalledTimes(2);
   expect(fetcher).toHaveBeenCalledWith('http://127.0.0.1:9527/agent/notices', expect.objectContaining({ headers: expect.any(Object) }));
+  expect(fetcher).toHaveBeenCalledWith('http://127.0.0.1:9527/api/calendar/reminders/ringing', expect.objectContaining({ headers: expect.any(Object) }));
+  fetcher.mockClear();
+  await desktop.openNotice(reminder);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(desktop.send).toHaveBeenLastCalledWith('calendar:open-day', expect.stringMatching(/^2026-12-0[89]$/));
   await desktop.openNotice(task);
   expect(fetcher).toHaveBeenCalledWith('http://127.0.0.1:9527/agent/tasks/task?workspaceId=workspace', expect.objectContaining({ headers: expect.any(Object) }));
   expect(desktop.send).toHaveBeenCalledWith('notices:open-task', { taskId: 'task', workspaceId: 'workspace', turnId: 'turn', reviewId: null, workItemId: null, artifact: false });
@@ -242,13 +250,14 @@ it('reads only task notices and opens the matching task or conversation', async 
 it('keeps the held notices while the backend answers that nothing changed', async () => {
   const task: AppNotice = { delivery: 'INTERRUPT', deliveryReason: 'A decision needs your attention.', report: null, id: 'question', kind: 'QUESTION', taskId: 'task', workspaceId: 'workspace', turnId: 'turn', reviewId: null,
     repository: 'owner/repo', laneId: 'codex', title: 'A question', pullRequest: null, pullRequestTitle: null, changes: null, message: 'Please answer', occurredAt: '2026-10-12T00:00:00Z' };
-  const fetcher = vi.fn(async (_url: string, init?: RequestInit) => new Headers(init?.headers).get('If-None-Match') === '"v1"'
-    ? new Response(null, { status: 304 }) : new Response(JSON.stringify([task]), { headers: { ETag: '"v1"' } }));
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => url.endsWith('/reminders/ringing') ? new Response('[]')
+    : new Headers(init?.headers).get('If-None-Match') === '"v1"' ? new Response(null, { status: 304 }) : new Response(JSON.stringify([task]), { headers: { ETag: '"v1"' } }));
   vi.stubGlobal('fetch', fetcher);
   await start();
   expect(await desktop.readNotices()).toEqual([task]);
   expect(await desktop.readNotices()).toEqual([task]);
-  expect(new Headers(fetcher.mock.lastCall?.[1]?.headers).get('If-None-Match')).toBe('"v1"');
+  const read = fetcher.mock.calls.filter(([url]) => url.endsWith('/agent/notices')).at(-1);
+  expect(new Headers(read?.[1]?.headers).get('If-None-Match')).toBe('"v1"');
 });
 
 it('opens completed reviews through their review route and checks their task and workspace', async () => {

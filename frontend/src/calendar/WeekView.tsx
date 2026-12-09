@@ -51,14 +51,15 @@ function allDayRows(meetings: CalendarMeetingDto[], days: string[]): { meeting: 
   });
 }
 
-function WeekGrid({ from, day: selected, data, now, meetings, problems, showWork, openMeeting, onPickMeeting, gridRef, popover, onMark, onStart, onSelect }: WeekViewProps) {
+function WeekGrid({ from, day: selected, data, now, meetings, problems, showWork, openMeeting, onPickMeeting, reminders, openReminder, onPickReminder, gridRef, popover, onMark,
+  onStart, onSelect }: WeekViewProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const pick = usePickPopover(gridRef, from);
   useEffect(() => { if (scroller.current) scroller.current.scrollTop = 8 * HOUR - 8; }, [from]);
   const days = Array.from({ length: 7 }, (_, index) => shiftDay(from, index));
   const allDay = allDayRows(meetings ?? [], days);
   const meetingRows = allDay.reduce((rows, chip) => Math.max(rows, chip.row + 1), 0);
-  const column = { data, now, meetings, showWork, openMeeting, onPickMeeting, onOpenPick: pick.open };
+  const column = { data, now, meetings, showWork, openMeeting, onPickMeeting, reminders, openReminder, onPickReminder, onOpenPick: pick.open };
   return (
     <section ref={gridRef as RefObject<HTMLElement>} className="cal-day cal-week" aria-label={viewTitle('week', from)}>
       <Problems problems={problems} />

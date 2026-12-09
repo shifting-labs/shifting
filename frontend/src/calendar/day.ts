@@ -16,7 +16,7 @@ import { dayLayout, eventHours } from '@shifting/google/contracts';
 import { plural } from '@shifting/ui/displayText';
 import { Bot, CalendarClock, Eye, GitCommitHorizontal, GitMerge, GitPullRequestArrow, type LucideIcon } from 'lucide-react';
 import { isoDay, shiftDay } from '../recent/model';
-import type { CalendarDayDto, CalendarMeetingDto } from '../types';
+import type { CalendarDayDto, CalendarMeetingDto, ReminderDto } from '../types';
 import { DAY_END, DAY_START, datedVerb, type Block, type Dated, type Tone } from './model';
 
 /** One hour of the day grid, in pixels. */
@@ -85,23 +85,33 @@ export function dayCounts(day: CalendarDayDto): Count[] {
 }
 
 /** One line in a month cell or the picked day's list: an all-day event, something coming back, or a meeting. */
-export type MonthItem = { key: string; title: string; time: string; color: string; meeting: CalendarMeetingDto | null; dated: Dated | null };
+export type MonthItem = {
+  key: string; title: string; time: string; color: string; meeting: CalendarMeetingDto | null; dated: Dated | null; reminder: ReminderDto | null;
+};
 
 /**
- * A day's things for its month cell, most worth seeing first: all-day events, then what comes back, then meetings by time; on today,
- * meetings that already ended come last. A declined meeting is left out.
+ * A day's things for its month cell, most worth seeing first: all-day events, then reminders still to come, then what comes back, then
+ * meetings by time; on today, meetings that already ended come next, and reminders done or past come last. A declined meeting is left out.
  */
-export function monthItems(day: string, meetings: CalendarMeetingDto[], dated: Dated[], now: Date): MonthItem[] {
+export function monthItems(day: string, meetings: CalendarMeetingDto[], dated: Dated[], reminders: ReminderDto[], now: Date): MonthItem[] {
   const allDay = meetings.filter(meeting => coversDay(meeting, day));
   const timed = meetings.filter(meeting => meetingOnDay(meeting, day) && !meeting.declined).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   const ended = (meeting: CalendarMeetingDto) => isoDay(now) === day && new Date(meeting.end) <= now;
   const meeting = (each: CalendarMeetingDto): MonthItem =>
-    ({ key: `${each.calendarKey}|${each.id}`, title: each.title || '(no title)', time: each.allDay ? 'All day' : clock24(each.start), color: each.color, meeting: each, dated: null });
+    ({ key: `${each.calendarKey}|${each.id}`, title: each.title || '(no title)', time: each.allDay ? 'All day' : clock24(each.start), color: each.color, meeting: each, dated: null,
+      reminder: null });
+  const mine = reminders.filter(each => isoDay(new Date(each.at)) === day);
+  const coming = (each: ReminderDto) => each.doneAt === null && new Date(each.at) >= now;
+  const reminder = (each: ReminderDto): MonthItem =>
+    ({ key: `r:${each.id}|${each.at}`, title: each.title, time: clock24(each.at), color: 'amber', meeting: null, dated: null, reminder: each });
   return [
     ...allDay.map(meeting),
-    ...dated.map(each => ({ key: `${each.kind}:${each.subject ?? each.title}`, title: each.title, time: datedVerb(each), color: 'gray', meeting: null, dated: each })),
+    ...mine.filter(coming).map(reminder),
+    ...dated.map(each => ({ key: `${each.kind}:${each.subject ?? each.title}`, title: each.title, time: datedVerb(each), color: 'gray', meeting: null, dated: each,
+      reminder: null })),
     ...timed.filter(each => !ended(each)).map(meeting),
     ...timed.filter(ended).map(meeting),
+    ...mine.filter(each => !coming(each)).map(reminder),
   ];
 }
 

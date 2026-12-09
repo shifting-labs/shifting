@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  Activity, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, Clock, EyeOff, FileCheck, FolderPen, GitCommitHorizontal, Globe, ListTodo, LoaderCircle, MessageCircle,
+  Activity, AlarmClock, ArrowUpRight, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, Clock, EyeOff, FileCheck, FolderPen, GitCommitHorizontal, Globe, ListTodo, LoaderCircle, MessageCircle,
   MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkles, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
@@ -52,6 +52,7 @@ const STEP_POLL_MS = 2000;
 const OPEN_HERE = 'Open it here';
 const QUESTION: CardKind = { label: 'Question', icon: MessageCircleQuestion };
 const MOVE_UP: CardKind = { label: 'Move up?', icon: CircleArrowUp };
+const REMINDER: CardKind = { label: 'Reminder', icon: AlarmClock, tone: 'warning' };
 
 /** How Home shows a card: what kind it is, and its own middle in place of its evidence. Elsewhere the card keeps its usual look. */
 export type HomeView = {
@@ -841,6 +842,7 @@ export function NoticeCard(props: NoticeCardProps) {
   if (props.notice.id.startsWith(RULE_NOTICE)) return <RuleCard {...props} />;
   if (props.notice.id.startsWith(DECIDE_NOTICE)) return <DecideCard {...props} />;
   if (props.notice.id.startsWith(REPLIES_NOTICE)) return <RepliesCard {...props} />;
+  if (props.notice.kind === 'REMINDER') return <ReminderCard {...props} />;
   return <Settled notice={props.notice}><TaskNoticeCard {...props} /></Settled>;
 }
 
@@ -949,6 +951,19 @@ function DecideCard({ notice, onClear }: NoticeCardProps) {
       actions={<ActionBar primary={{ id: 'move-up', label: `Move to ${LEVEL_NAMES[to]}`, icon: CircleArrowUp, run: answer(to) }}
         secondary={[{ id: 'keep', label: 'Not now', run: answer(from) }]} />}>
       {!home && record !== '' && <EvidenceLine icon={Activity}>{record}</EvidenceLine>}
+    </CardRow>
+  );
+}
+
+/** A reminder whose alarm went off; it waits here until Done or Snooze, and opens its day on the Calendar. */
+function ReminderCard({ notice, onOpen, onClear }: NoticeCardProps) {
+  const answer = (act: (id: string) => Promise<unknown>) => async () => { await act(notice.taskId); onClear(); };
+  return (
+    <CardRow strip="decide" id={notice.id} verdict={notice.title} source={notice.pullRequest ?? 'Calendar'} home={{ kind: REMINDER }}
+      state={<StatePill text="Reminder" />}
+      actions={<ActionBar primary={{ id: 'done', label: 'Done', icon: Check, run: answer(window.bridge.reminderDone) }}
+        secondary={[{ id: 'snooze', label: 'Snooze 10 min', run: answer(window.bridge.snoozeReminder) }, { id: 'open', label: 'Open day', run: async () => onOpen() }]} />}>
+      <EvidenceLine icon={AlarmClock}>{notice.message}</EvidenceLine>
     </CardRow>
   );
 }

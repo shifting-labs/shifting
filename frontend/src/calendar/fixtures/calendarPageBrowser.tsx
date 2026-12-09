@@ -12,14 +12,14 @@
  * limitations under the License.
  */
 import { flushSync } from 'react-dom';
-import { assert, button, runScenarios, until } from '../../fixtures/harness';
+import { assert, button, changeInput, runScenarios, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { isoDay } from '../../recent/model';
-import type { AgendaDto, AgendaItemDto, AgendaTargetDto, Bridge } from '../../types';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, Bridge, ReminderDraft, ReminderDto } from '../../types';
 import CalendarPage from '../CalendarPage';
-import { openWeekReport } from '../report';
+import { openCalendarDay, openWeekReport } from '../report';
 
 const WORKSPACE = 'workspace-1';
 const REPO = 'owner/repo';
@@ -164,6 +164,95 @@ async function opensWeekForReport(): Promise<void> {
   }
 }
 
+async function writesAndAnswersAReminder(): Promise<void> {
+  const now = new Date();
+  const today = isoDay(now);
+  let reminders: ReminderDto[] = [];
+  const saved: { draft: ReminderDraft; id?: string }[] = [];
+  const done: string[] = [];
+  const deleted: string[] = [];
+  const previous = window.bridge;
+  const hash = window.location.hash;
+  const bridge: Partial<Bridge> = {
+    ...CALENDAR,
+    getCalendarDays: async () => ({ today, days: [] }),
+    getWeeklyReportMarks: async () => [],
+    getReminders: async () => reminders,
+    saveReminder: async (draft, id) => {
+      saved.push({ draft, id });
+      // Kept up to an hour ago on today, so it rings at once.
+      const at = new Date(Math.max(new Date(`${today}T00:00`).getTime(), now.getTime() - 3_600_000)).toISOString();
+      const reminder: ReminderDto = { ...draft, id: id ?? 'r1', at, snoozedUntil: null, doneAt: null };
+      reminders = [...reminders.filter(each => each.id !== reminder.id), reminder];
+      return reminder;
+    },
+    reminderDone: async id => {
+      done.push(id);
+      reminders = reminders.map(each => each.id === id ? { ...each, doneAt: now.toISOString() } : each);
+      return reminders[0];
+    },
+    deleteReminder: async id => { deleted.push(id); reminders = reminders.filter(each => each.id !== id); },
+  };
+  window.bridge = { ...previous, ...bridge };
+  const { host, root, dispose } = createFixtureRoot();
+  const pill = () => host.querySelector<HTMLButtonElement>('button.cal-rem');
+  const field = (label: string) => [...host.querySelectorAll<HTMLLabelElement>('.cal-dialog label')].find(each => each.textContent?.startsWith(label))
+    ?.querySelector<HTMLInputElement>('input, textarea');
+  try {
+    flushSync(() => root.render(<CalendarPage />));
+    button('Reminder', host).click();
+    await until(() => host.querySelector('.cal-dialog h2')?.textContent === 'New reminder', 'Reminder opens a new reminder');
+    assert(button('Save reminder', host).disabled, 'A reminder needs a title');
+    assert(host.querySelector('[aria-label="Notify on this Mac"]')?.getAttribute('aria-checked') === 'true', 'It rings on this Mac unless told otherwise');
+    changeInput(field('What') as HTMLInputElement, 'Reply on retry backoff');
+    changeInput(field('Note') as HTMLInputElement, 'Does it reset after a partial upload?');
+    await until(() => !button('Save reminder', host).disabled, 'A title is enough to save');
+    button('Save reminder', host).click();
+    await until(() => host.querySelector('.cal-dialog') === null && pill() !== null, 'Saving closes the form and puts the reminder on the day');
+    assert(saved[0]?.draft.title === 'Reply on retry backoff' && saved[0].draft.note === 'Does it reset after a partial upload?' && saved[0].id === undefined
+      && saved[0].draft.repeat === 'NEVER' && saved[0].draft.alarmMinutes === 0, `The new reminder is saved as written: ${JSON.stringify(saved[0])}`);
+
+    pill()?.click();
+    await until(() => host.querySelector('.cal-rempop') !== null, 'A reminder opens its card');
+    assert(host.querySelector('.cal-rempop')?.textContent?.includes('Does it reset after a partial upload?') === true, 'The card shows the note');
+    assert([...host.querySelectorAll('.cal-rempop button')].some(each => each.textContent === 'Snooze 10 min'), 'A ringing reminder offers Snooze');
+    button('Edit', host).click();
+    await until(() => host.querySelector('.cal-dialog h2')?.textContent === 'Edit reminder' && field('What')?.value === 'Reply on retry backoff',
+      'Edit opens the form with the reminder’s values');
+    changeInput(field('What') as HTMLInputElement, 'Reply to Dana on retry backoff');
+    button('Save reminder', host).click();
+    await until(() => saved.length === 2 && host.querySelector('.cal-dialog') === null, 'Edit saves');
+    assert(saved[1].id === 'r1' && saved[1].draft.title === 'Reply to Dana on retry backoff', 'Edit saves the same reminder');
+
+    await until(() => pill()?.textContent?.startsWith('Reply to Dana') === true, 'The edited title shows');
+    pill()?.click();
+    await until(() => host.querySelector('.cal-rempop') !== null, 'The card opens again');
+    button('Done', host).click();
+    await until(() => pill()?.classList.contains('is-done') === true, 'Done strikes the reminder through');
+    assert(done.join() === 'r1', 'Done answers it');
+
+    pill()?.click();
+    await until(() => host.querySelector('[aria-label="Delete reminder"]') !== null, 'A done reminder can still be deleted');
+    host.querySelector<HTMLButtonElement>('[aria-label="Delete reminder"]')?.click();
+    await until(() => host.querySelector('.cal-rempop')?.textContent?.includes('Delete this reminder?') === true, 'Delete asks first');
+    assert(deleted.length === 0, 'Nothing is deleted before the answer');
+    button('Delete', host).click();
+    await until(() => pill() === null, 'Delete takes it off the day');
+    assert(deleted.join() === 'r1', 'Delete removes it');
+
+    button('Month', host).click();
+    openCalendarDay('2026-11-16');
+    await until(() => button('Day', host).getAttribute('aria-selected') === 'true' && host.querySelector('.cal-title')?.textContent?.includes('16') === true,
+      'An alert opens the Calendar on its day');
+  }
+  finally {
+    dispose();
+    window.bridge = previous;
+    window.location.hash = hash;
+  }
+}
+
 export function run(): Promise<{ name: string; error?: string }[]> {
-  return runScenarios([['opens on today and starts and marks its picks', startsFromDay], ['opens Week for a report', opensWeekForReport]]);
+  return runScenarios([['opens on today and starts and marks its picks', startsFromDay], ['opens Week for a report', opensWeekForReport],
+    ['writes a reminder, opens it, and marks it done', writesAndAnswersAReminder]]);
 }

@@ -73,6 +73,7 @@ export default function Sources({ cursor, today, days, sources, onPick, onMonth,
         <div className="cal-cals__group">
           <div className="cal-cals__owner">Shifting</div>
           <Source name="My work" color="gray" shown={work} onClick={() => onShow('work', !work)} />
+          <Source name="Reminders" color="amber" shown={sources?.reminders ?? true} onClick={() => onShow('reminders', !(sources?.reminders ?? true))} />
         </div>
         {(sources?.accounts ?? []).map(account => (
           <div key={account.accountId} className="cal-cals__group">

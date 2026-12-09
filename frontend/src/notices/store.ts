@@ -45,12 +45,14 @@ export class NoticeStore {
         if (now - pending.since < 10_000) continue;
       }
       this.notices.set(notice.id, notice);
-      if (announces(notice) && (!known || promoted) && this.initialized && (this.settling.get(notice.id)?.popup ?? true)) this.popups.add(notice.id);
+      // A reminder that rang while Shifting was closed still alerts when it opens.
+      const alerts = this.initialized || notice.kind === 'REMINDER';
+      if (announces(notice) && (!known || promoted) && alerts && (this.settling.get(notice.id)?.popup ?? true)) this.popups.add(notice.id);
       if (promoted) this.viewed.delete(notice.id);
       // Passive results and notices already waiting at startup do not demand attention. Delivered work alerts once, then waits to be
       // read like any result; it never counts as waiting on the user.
       if (!announces(notice)) this.popups.delete(notice.id);
-      if (!announces(notice) || !known && !this.initialized) this.viewed.add(notice.id);
+      if (!announces(notice) || !known && !alerts) this.viewed.add(notice.id);
       const left = notice.expiresAt === undefined ? Number.NaN : Date.parse(notice.expiresAt) - now;
       // Once, even after the alert was closed: in real use, one approval in five expired unanswered. A deadline already past
       // still counts while the approval is listed: the backend's wait does not count time the Mac sleeps.

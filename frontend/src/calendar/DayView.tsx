@@ -19,12 +19,13 @@ import Avatar from '../Avatar';
 import { areaFolder, pickKey } from '../home/today';
 import { openTarget, usePickStep } from '../home/TodayList';
 import type { PickMark, TodayAgenda } from '../home/useTodayAgenda';
-import type { AgendaItemDto, AgendaTargetDto, CalendarEventDto, CalendarFinishedDto, CalendarMeetingDto, CalendarMeetingsDto } from '../types';
+import type { AgendaItemDto, AgendaTargetDto, CalendarEventDto, CalendarFinishedDto, CalendarMeetingDto, CalendarMeetingsDto, ReminderDto } from '../types';
 import { HOUR, clock24, coversDay, dayCounts, hoursOf, meetingBlocks, nextMeeting, placeMeetings, startsIn } from './day';
 import {
   EVENTS, KINDS, datedVerb, daysAfter, duration, estimate, pickRef, placePicks, planPicks, refShort, shortDate, weekdayDate, type CalendarData, type Dated,
   type Placed, type Tone,
 } from './model';
+import { ReminderPill, reminderKey, remindersOn } from './Reminders';
 import { Spinner } from './ReportSheet';
 
 export type DayViewProps = {
@@ -39,6 +40,11 @@ export type DayViewProps = {
   /** The meeting whose popover is open, by id. */
   openMeeting: string | null;
   onPickMeeting: (meeting: CalendarMeetingDto, click: MouseEvent<HTMLElement>) => void;
+  /** The span's reminders, none while Reminders is hidden. */
+  reminders: ReminderDto[];
+  /** The reminder whose card is open, by its key. */
+  openReminder: string | null;
+  onPickReminder: (reminder: ReminderDto, click: MouseEvent<HTMLElement>) => void;
   /** The grid, which the event popover is placed in. */
   gridRef?: RefObject<HTMLElement | null>;
   popover?: ReactNode;
@@ -98,13 +104,15 @@ function workMarkers(rows: CalendarFinishedDto[]): { row: CalendarFinishedDto; t
   });
 }
 
-export type ColumnProps = Pick<DayViewProps, 'data' | 'now' | 'meetings' | 'showWork' | 'openMeeting' | 'onPickMeeting'> & {
+export type ColumnProps = Pick<DayViewProps, 'data' | 'now' | 'meetings' | 'showWork' | 'openMeeting' | 'onPickMeeting' | 'reminders' | 'openReminder' | 'onPickReminder'> & {
   day: string;
   onOpenPick: (ref: string, click: MouseEvent<HTMLElement>) => void;
 };
 
-/** One day on the hours: its meetings, today's picks in the free time, what comes back, and the line at now. */
-export function DayColumn({ day, data, now, meetings, showWork, openMeeting, onPickMeeting, onOpenPick, className = '' }: ColumnProps & { className?: string }) {
+/** One day on the hours: its meetings, today's picks in the free time, what comes back, its reminders, and the line at now. */
+export function DayColumn({ day, data, now, meetings, showWork, openMeeting, onPickMeeting, reminders, openReminder, onPickReminder, onOpenPick, className = '' }: ColumnProps & {
+  className?: string;
+}) {
   const after = daysAfter(day, data.today);
   const isToday = after === 0;
   const placed = placeMeetings(meetings ?? [], day);
@@ -141,6 +149,9 @@ export function DayColumn({ day, data, now, meetings, showWork, openMeeting, onP
           onClick={() => { const target = datedTarget(each); if (target !== null) openTarget(target); }}>
           <RotateCcw size={13} aria-hidden="true" /><span className="cal-back__title">Back: {each.title}</span><span className="cal-back__time">{clock24(each.at as number)}</span>
         </button>
+      ))}
+      {remindersOn(reminders, day).map(reminder => (
+        <ReminderPill key={reminderKey(reminder)} reminder={reminder} now={now} open={openReminder === reminderKey(reminder)} onPick={click => onPickReminder(reminder, click)} />
       ))}
       {isToday && <div className="cal-now" style={{ top: hoursOf(now) * HOUR }} aria-label={`Now, ${clock24(now)}`} />}
     </div>
@@ -216,7 +227,7 @@ export function Problems({ problems }: { problems: CalendarMeetingsDto['problems
   </>;
 }
 
-function DayGrid({ day, data, now, meetings, problems, showWork, openMeeting, onPickMeeting, gridRef, popover, onMark, onStart }: DayViewProps) {
+function DayGrid({ day, data, now, meetings, problems, showWork, openMeeting, onPickMeeting, reminders, openReminder, onPickReminder, gridRef, popover, onMark, onStart }: DayViewProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const pick = usePickPopover(gridRef, day);
   // The working day starts in view; earlier and later hours are a scroll away.
@@ -224,7 +235,7 @@ function DayGrid({ day, data, now, meetings, problems, showWork, openMeeting, on
   const after = daysAfter(day, data.today);
   const allDay = (meetings ?? []).filter(meeting => coversDay(meeting, day));
   const markers = showWork && after <= 0 ? workMarkers(data.days.get(day)?.finished ?? []) : [];
-  const column = { day, data, now, meetings, showWork, openMeeting, onPickMeeting, onOpenPick: pick.open };
+  const column = { day, data, now, meetings, showWork, openMeeting, onPickMeeting, reminders, openReminder, onPickReminder, onOpenPick: pick.open };
   return (
     <section ref={gridRef as RefObject<HTMLElement>} className="cal-day" aria-label={weekdayDate(day)}>
       <Problems problems={problems} />

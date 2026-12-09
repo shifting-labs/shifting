@@ -14,7 +14,7 @@
 
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto, CalendarMeetingDto } from '../types';
+import type { AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto, CalendarMeetingDto, ReminderDto } from '../types';
 import { DayView, PlanPick, type DayViewProps } from './DayView';
 import { MonthView } from './MonthView';
 import { WeekView } from './WeekView';
@@ -70,9 +70,9 @@ function data(extra: Partial<CalendarData> = {}): CalendarData {
   };
 }
 
-const month = (shown: CalendarData) => renderToStaticMarkup(
+const month = (shown: CalendarData, reminders: ReminderDto[] = []) => renderToStaticMarkup(
   <MonthView day={TODAY} data={shown} now={new Date(`${TODAY}T13:40:00`)} meetings={MEETINGS} problems={[]} showWork openMeeting={null} onPickMeeting={() => {}}
-    onMark={() => {}} onStart={async () => {}} onSelect={() => {}} onOpenDay={() => {}} />);
+    reminders={reminders} openReminder={null} onPickReminder={() => {}} onMark={() => {}} onStart={async () => {}} onSelect={() => {}} onOpenDay={() => {}} />);
 
 const local = (day: string, time: string) => new Date(`${day}T${time}:00`).toISOString();
 const meeting = (id: string, title: string, start: string, end: string, extra: Partial<CalendarMeetingDto> = {}): CalendarMeetingDto => ({
@@ -83,13 +83,18 @@ const MEETINGS = [meeting('standup', 'Standup', '10:00', '10:30'), meeting('revi
   meeting('pitch', 'Vendor pitch', '16:00', '17:00', { declined: true }),
   { ...meeting('oncall', 'On call: you', '00:00', '00:00'), allDay: true, start: TODAY, end: '2026-11-20', color: 'teal' }];
 
+const reminder = (id: string, title: string, time: string, extra: Partial<ReminderDto> = {}): ReminderDto => ({ id, title, note: '', link: null, at: local(TODAY, time),
+  alarmMinutes: 0, repeat: 'NEVER', notifyMac: true, notifyPhone: true, snoozedUntil: null, doneAt: null, ...extra });
+const REMINDERS = [reminder('notes', 'Cut release notes', '17:00'), reminder('dana', 'Reply to Dana', '11:30', { doneAt: local(TODAY, '11:32') })];
+
 const day = (date: string, shown: CalendarData, extra: Partial<DayViewProps> = {}) => renderToStaticMarkup(
   <DayView day={date} data={shown} now={new Date(`${TODAY}T13:40:00`)} meetings={MEETINGS} problems={[]} showWork openMeeting={null} onPickMeeting={() => {}}
-    onMark={() => {}} onStart={async () => {}} {...extra} />);
+    reminders={REMINDERS} openReminder={null} onPickReminder={() => {}} onMark={() => {}} onStart={async () => {}} {...extra} />);
 
 const week = (shown: CalendarData) => renderToStaticMarkup(
   <WeekView from="2026-11-16" day={TODAY} data={shown} now={new Date(`${TODAY}T13:40:00`)} meetings={MEETINGS} problems={[]} showWork openMeeting={null}
-    onPickMeeting={() => {}} onMark={() => {}} onStart={async () => {}} onSelect={() => {}} onOpenDay={() => {}} />);
+    onPickMeeting={() => {}} reminders={REMINDERS} openReminder={null} onPickReminder={() => {}} onMark={() => {}} onStart={async () => {}} onSelect={() => {}}
+    onOpenDay={() => {}} />);
 
 const planPick = (item: AgendaItemDto) => renderToStaticMarkup(<PlanPick item={item} viewer="you" onMark={() => {}} onStart={async () => {}} />);
 
@@ -163,6 +168,18 @@ describe('the Calendar page', () => {
     expect(html).not.toContain('cal-pick');
     expect(html).not.toContain('Work finished');
     expect(html).toContain('Team on-call could not be read: Access to this calendar was denied.');
+  });
+
+  it('draws reminders as pills at their time, struck through once done, and leaves them off a day they are not on', () => {
+    const html = day(TODAY, data());
+    expect(html).toContain('aria-label="Reminder: Cut release notes, 17:00"');
+    expect(html).toContain('class="cal-rem is-done"');
+    expect(html).toContain('aria-label="Reminder: Reply to Dana, 11:30, done"');
+    expect(day('2026-11-20', data())).not.toContain('cal-rem');
+    // In the month cell, a reminder still to come follows the all-day events; one done goes last, past the three shown.
+    const today = month(data(), REMINDERS).split('cal-mcell__number is-today')[1].split('class="cal-mcell ')[0];
+    expect(today.indexOf('On call: you')).toBeLessThan(today.indexOf('Cut release notes'));
+    expect(today).not.toContain('Reply to Dana');
   });
 
   it('gives each pick its next step, or its Undo once closed here', () => {

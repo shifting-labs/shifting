@@ -114,25 +114,36 @@ export function savedAt(at: string, now: Date): string {
   return now.getTime() - date.getTime() < 6 * 86_400_000 ? `${WEEKDAY[date.getDay()]} ${time(date)}` : dayMonth(date);
 }
 
-const OPEN_REPORT = 'shifting:open-week-report';
-let asked: string | null = null;
+const OPEN_CALENDAR = 'shifting:open-calendar';
+/** A week with its report, or a day, the Calendar is asked to open on. */
+export type CalendarAsk = { day: string; report: boolean };
+let asked: CalendarAsk | null = null;
 
-/** Opens the Calendar at a week, with its report beside it. */
-export function openWeekReport(week: string): void {
-  asked = week;
-  window.dispatchEvent(new Event(OPEN_REPORT));
+function ask(value: CalendarAsk): void {
+  asked = value;
+  window.dispatchEvent(new Event(OPEN_CALENDAR));
   window.location.hash = '#/calendar';
 }
 
-/** The week the Calendar was opened for, until the page takes it with {@link takeAskedReport}. */
-export const askedReport = (): string | null => asked;
+/** Opens the Calendar at a week, with its report beside it. */
+export function openWeekReport(week: string): void {
+  ask({ day: week, report: true });
+}
 
-export function takeAskedReport(): void {
+/** Opens the Calendar on a day, as a reminder's alert does. */
+export function openCalendarDay(day: string): void {
+  ask({ day, report: false });
+}
+
+/** What the Calendar was opened for, until the page takes it with {@link takeCalendarAsk}. */
+export const calendarAsk = (): CalendarAsk | null => asked;
+
+export function takeCalendarAsk(): void {
   asked = null;
 }
 
-/** Runs {@code opened} when a report is asked for while the Calendar is already open. */
-export function onReportAsked(opened: () => void): () => void {
-  window.addEventListener(OPEN_REPORT, opened);
-  return () => window.removeEventListener(OPEN_REPORT, opened);
+/** Runs {@code opened} when a week or a day is asked for while the Calendar is already open. */
+export function onCalendarAsk(opened: () => void): () => void {
+  window.addEventListener(OPEN_CALENDAR, opened);
+  return () => window.removeEventListener(OPEN_CALENDAR, opened);
 }

@@ -15,8 +15,11 @@ package io.github.shiftinglabs.shifting.app.web;
 
 import io.github.shiftinglabs.shifting.app.calendar.CalendarMeetings;
 import io.github.shiftinglabs.shifting.app.calendar.CalendarService;
+import io.github.shiftinglabs.shifting.app.calendar.ReminderService;
 import io.github.shiftinglabs.shifting.app.calendar.WeeklyReports;
+import io.github.shiftinglabs.shifting.core.domain.Reminder;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,8 +30,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import static io.github.shiftinglabs.shifting.app.web.RequestDays.checkSpan;
 import static io.github.shiftinglabs.shifting.app.web.RequestDays.day;
@@ -41,17 +46,21 @@ public class CalendarController
     private final CalendarService calendar;
     private final CalendarMeetings meetings;
     private final WeeklyReports reports;
+    private final ReminderService reminders;
 
-    public CalendarController(CalendarService calendar, CalendarMeetings meetings, WeeklyReports reports)
+    public CalendarController(CalendarService calendar, CalendarMeetings meetings, WeeklyReports reports, ReminderService reminders)
     {
         this.calendar = requireNonNull(calendar, "calendar is null");
         this.meetings = requireNonNull(meetings, "meetings is null");
         this.reports = requireNonNull(reports, "reports is null");
+        this.reminders = requireNonNull(reminders, "reminders is null");
     }
 
     public record ReportText(String text) {}
 
     public record Shown(String key, boolean shown) {}
+
+    public record Snooze(Optional<Instant> until) {}
 
     @GetMapping
     public CalendarService.Range days(@RequestParam String from, @RequestParam String to)
@@ -117,5 +126,59 @@ public class CalendarController
             throw new ResponseStatusException(HttpStatusCode.valueOf(400), "The report's text is missing");
         }
         return reports.save(day(week), request.text());
+    }
+
+    /** The reminders on the days from {@code from} to {@code to}; a repeating one at each time it comes. */
+    @GetMapping("/reminders")
+    public List<Reminder> reminders(@RequestParam String from, @RequestParam String to)
+    {
+        LocalDate first = day(from);
+        LocalDate last = day(to);
+        checkSpan(first, last, CalendarService.MAXIMUM_DAYS);
+        return reminders.between(first, last);
+    }
+
+    /** The reminders whose alarm goes off on this Mac now; the app reads them every few seconds. */
+    @GetMapping("/reminders/ringing")
+    public List<Reminder> ringing()
+    {
+        return reminders.ringing();
+    }
+
+    @PostMapping("/reminders")
+    public Reminder create(@RequestBody ReminderService.Draft draft)
+    {
+        return reminders.create(draft);
+    }
+
+    @PutMapping("/reminders/{id}")
+    public Reminder update(@PathVariable String id, @RequestBody ReminderService.Draft draft)
+    {
+        return reminders.update(id, draft).orElseThrow(CalendarController::noReminder);
+    }
+
+    @DeleteMapping("/reminders/{id}")
+    public void delete(@PathVariable String id)
+    {
+        if (!reminders.delete(id)) {
+            throw noReminder();
+        }
+    }
+
+    @PostMapping("/reminders/{id}/done")
+    public Reminder done(@PathVariable String id)
+    {
+        return reminders.done(id).orElseThrow(CalendarController::noReminder);
+    }
+
+    @PostMapping("/reminders/{id}/snooze")
+    public Reminder snooze(@PathVariable String id, @RequestBody(required = false) Snooze request)
+    {
+        return reminders.snooze(id, request == null || request.until() == null ? Optional.empty() : request.until()).orElseThrow(CalendarController::noReminder);
+    }
+
+    private static ResponseStatusException noReminder()
+    {
+        return new ResponseStatusException(HttpStatusCode.valueOf(404), "This reminder no longer exists");
     }
 }

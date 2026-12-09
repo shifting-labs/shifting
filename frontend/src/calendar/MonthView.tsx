@@ -12,13 +12,14 @@
  * limitations under the License.
  */
 
-import { ArrowRight, CalendarClock, Check, ChevronRight, GitMerge, RotateCcw } from 'lucide-react';
+import { AlarmClock, ArrowRight, CalendarClock, Check, ChevronRight, GitMerge, RotateCcw } from 'lucide-react';
 import { useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { openTarget } from '../home/TodayList';
 import { shiftDay } from '../recent/model';
-import type { AgendaTargetDto, CalendarFinishedDto, CalendarMeetingDto } from '../types';
+import type { AgendaTargetDto, CalendarFinishedDto, CalendarMeetingDto, ReminderDto } from '../types';
 import { clock24, coversDay, meetingOnDay, monthItems, spanCounts, type MonthItem } from './day';
 import { Problems, tint, type DayViewProps } from './DayView';
+import { reminderKey, remindersOn } from './Reminders';
 import { KINDS, WEEKDAY_SHORT, daysAfter, sameMonth, shade, shortDate, viewSpan, viewTitle, weekday, weekdayDate, type CalendarData, type Dated } from './model';
 
 export type MonthViewProps = DayViewProps & {
@@ -44,7 +45,8 @@ function monthCells(cursor: string): string[] {
   return cells;
 }
 
-function MonthGrid({ day: cursor, data, now, meetings, problems, showWork, openMeeting, onPickMeeting, gridRef, popover, onSelect, onOpenDay }: MonthViewProps) {
+function MonthGrid({ day: cursor, data, now, meetings, problems, showWork, openMeeting, onPickMeeting, reminders, openReminder, onPickReminder, gridRef, popover, onSelect,
+  onOpenDay }: MonthViewProps) {
   const cells = monthCells(cursor);
   const shown = meetings ?? [];
   return (
@@ -56,7 +58,7 @@ function MonthGrid({ day: cursor, data, now, meetings, problems, showWork, openM
           const after = daysAfter(day, data.today);
           const read = showWork && after <= 0 ? data.days.get(day) : undefined;
           const merged = read?.finished.filter(row => row.kind === 'merged').length ?? 0;
-          const items = monthItems(day, shown, showWork && after >= 0 ? data.dated.get(day) ?? [] : [], now);
+          const items = monthItems(day, shown, showWork && after >= 0 ? data.dated.get(day) ?? [] : [], reminders, now);
           const more = items.length - SHOWN_IN_CELL;
           return (
             <div key={day} className={`cal-mcell is-h${read === undefined ? 0 : shade(read.finished.length)}${sameMonth(day, cursor) ? '' : ' is-outside'}${day === cursor ? ' is-picked' : ''}`}>
@@ -68,8 +70,9 @@ function MonthGrid({ day: cursor, data, now, meetings, problems, showWork, openM
                 )}
               </button>
               {items.slice(0, SHOWN_IN_CELL).map(item => (
-                <Chip key={item.key} item={item} open={item.meeting !== null && openMeeting === item.meeting.id}
-                  onClick={click => item.meeting !== null ? onPickMeeting(item.meeting, click) : onSelect(day)} />
+                <Chip key={item.key} item={item}
+                  open={item.meeting !== null ? openMeeting === item.meeting.id : item.reminder !== null && openReminder === reminderKey(item.reminder)}
+                  onClick={click => item.meeting !== null ? onPickMeeting(item.meeting, click) : item.reminder !== null ? onPickReminder(item.reminder, click) : onSelect(day)} />
               ))}
               {more > 0 && <button type="button" className="cal-mcell__more" onClick={() => onSelect(day)}>+{more} more</button>}
             </div>
@@ -83,9 +86,10 @@ function MonthGrid({ day: cursor, data, now, meetings, problems, showWork, openM
 
 function Chip({ item, open, onClick }: { item: MonthItem; open: boolean; onClick: (click: MouseEvent<HTMLElement>) => void }) {
   return (
-    <button type="button" className={`cal-mchip${item.dated !== null ? ' is-back' : ''}${open ? ' is-on' : ''}`} style={tint(item.color)}
-      title={`${item.time} · ${item.title}`} onClick={onClick}>
+    <button type="button" className={`cal-mchip${item.dated !== null ? ' is-back' : ''}${item.reminder?.doneAt != null ? ' is-done' : ''}${open ? ' is-on' : ''}`}
+      style={tint(item.color)} title={`${item.time} · ${item.reminder !== null ? 'Reminder: ' : ''}${item.title}`} onClick={onClick}>
       {item.dated !== null && <RotateCcw size={11} aria-hidden="true" />}
+      {item.reminder !== null && <AlarmClock size={11} aria-hidden="true" />}
       <span className="cal-cut">{item.title}</span>
     </button>
   );
@@ -100,8 +104,8 @@ function finishedTarget(row: CalendarFinishedDto): AgendaTargetDto | null {
     id: null, connectionId: null, cloudId: null };
 }
 
-/** The picked day in time order: its meetings, what it finished and what comes back. */
-function dayRows(day: string, data: CalendarData, meetings: CalendarMeetingDto[], showWork: boolean, onOpenDay: () => void): Row[] {
+/** The picked day in time order: its meetings, reminders, what it finished and what comes back. */
+function dayRows(day: string, data: CalendarData, meetings: CalendarMeetingDto[], reminders: ReminderDto[], showWork: boolean, onOpenDay: () => void): Row[] {
   const start = new Date(`${day}T00:00:00`).getTime();
   const dot = (color: string) => <span className="cal-dot" style={tint(color)} aria-hidden="true" />;
   const after = daysAfter(day, data.today);
@@ -110,6 +114,8 @@ function dayRows(day: string, data: CalendarData, meetings: CalendarMeetingDto[]
       title: meeting.title || '(no title)', mark: dot(meeting.color), meeting: true, open: onOpenDay })),
     ...meetings.filter(meeting => meetingOnDay(meeting, day) && !meeting.declined).map(meeting => ({ key: `m:${meeting.calendarKey}|${meeting.id}`,
       at: Date.parse(meeting.start), time: clock24(meeting.start), title: meeting.title || '(no title)', mark: dot(meeting.color), meeting: true, open: onOpenDay })),
+    ...remindersOn(reminders, day).map(reminder => ({ key: `r:${reminderKey(reminder)}`, at: Date.parse(reminder.at), time: clock24(reminder.at), title: reminder.title,
+      mark: <AlarmClock size={13} className="cal-ink is-yellow" aria-hidden="true" />, meeting: false, open: onOpenDay })),
   ];
   if (showWork && after <= 0) {
     (data.days.get(day)?.finished ?? []).filter(row => row.at !== null).forEach((row, index) => {
@@ -126,8 +132,10 @@ function dayRows(day: string, data: CalendarData, meetings: CalendarMeetingDto[]
   return rows.sort((a, b) => a.at - b.at);
 }
 
-/** What comes after today in the month: all-day events, once each, and what comes back. */
-function laterInMonth(cursor: string, data: CalendarData, meetings: CalendarMeetingDto[], showWork: boolean): { key: string; when: string; title: string; mark: ReactNode }[] {
+/** What comes after today in the month: all-day events and reminders, once each, and what comes back. */
+function laterInMonth(cursor: string, data: CalendarData, meetings: CalendarMeetingDto[], reminders: ReminderDto[], showWork: boolean): {
+  key: string; when: string; title: string; mark: ReactNode;
+}[] {
   const days = monthCells(cursor).filter(day => sameMonth(day, cursor) && daysAfter(day, data.today) > 0);
   const seen = new Set<string>();
   const later: { key: string; when: string; title: string; mark: ReactNode }[] = [];
@@ -138,22 +146,26 @@ function laterInMonth(cursor: string, data: CalendarData, meetings: CalendarMeet
       later.push({ key: `m:${meeting.id}`, when: last === meeting.start ? weekdayDate(day) : `${shortDate(meeting.start)} – ${Number(last.slice(8))}`,
         title: meeting.title || '(no title)', mark: <span className="cal-dot" style={tint(meeting.color)} aria-hidden="true" /> });
     });
+    remindersOn(reminders, day).filter(reminder => reminder.doneAt === null && !seen.has(reminder.id)).forEach(reminder => {
+      seen.add(reminder.id);
+      later.push({ key: `r:${reminder.id}`, when: weekdayDate(day), title: reminder.title, mark: <AlarmClock size={13} className="cal-ink is-yellow" aria-hidden="true" /> });
+    });
     if (showWork) (data.dated.get(day) ?? []).forEach((each, index) => later.push({ key: `d:${day}:${index}`, when: weekdayDate(day), title: `Back: ${each.title}`,
       mark: <RotateCcw size={13} className="cal-muted" aria-hidden="true" /> }));
   });
   return later.slice(0, 5);
 }
 
-function MonthPanel({ day, data, now, meetings, showWork, onOpenDay }: MonthViewProps) {
+function MonthPanel({ day, data, now, meetings, reminders, showWork, onOpenDay }: MonthViewProps) {
   const [earlier, setEarlier] = useState(false);
   const shown = meetings ?? [];
   const isToday = day === data.today;
   const inMonth = [...data.days.values()].filter(each => sameMonth(each.day, day) && daysAfter(each.day, data.today) <= 0);
   const counts = showWork ? spanCounts(inMonth, shown.filter(meeting => sameMonth(meeting.start.slice(0, 10), day)), now) : [];
-  const rows = dayRows(day, data, shown, showWork, () => onOpenDay(day));
+  const rows = dayRows(day, data, shown, reminders, showWork, () => onOpenDay(day));
   const before = isToday ? rows.filter(row => row.at < now.getTime()) : [];
   const after = isToday ? rows.filter(row => row.at >= now.getTime()) : rows;
-  const later = laterInMonth(day, data, shown, showWork);
+  const later = laterInMonth(day, data, shown, reminders, showWork);
   const month = viewTitle('month', day).split(' ')[0];
   return (
     <aside className="cal-side" aria-label={month}>

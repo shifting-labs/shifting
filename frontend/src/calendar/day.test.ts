@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { CalendarDayDto, CalendarMeetingDto } from '../types';
+import type { CalendarDayDto, CalendarMeetingDto, ReminderDto } from '../types';
 import type { Dated } from './model';
 import { coversDay, dayCounts, meetingBlocks, monthItems, nextMeeting, placeMeetings, spanCounts, startsIn } from './day';
 
@@ -21,6 +21,8 @@ const meeting = (id: string, start: string, end: string, extra: Partial<Calendar
   calendarKey: 'a1|primary', color: 'blue', profile: 'p1', calendarId: 'primary', id, title: id, start, end, allDay: false, declined: false, invited: false, mine: true, ...extra,
 });
 const at = (time: string) => new Date(`2026-12-09T${time}:00`).toISOString();
+const reminder = (title: string, time: string): ReminderDto => ({ id: title, title, note: '', link: null, at: new Date(time).toISOString(), alarmMinutes: 0, repeat: 'NEVER',
+  notifyMac: true, notifyPhone: true, snoozedUntil: null, doneAt: null });
 
 describe('the day grid', () => {
   it('puts overlapping meetings side by side and leaves other days out', () => {
@@ -65,9 +67,11 @@ describe('the day grid', () => {
     const back: Dated = { kind: 'snooze', title: 'Flaky upload test', subject: 'acme/app#9', repository: 'acme/app', author: null, at: new Date(at('17:00')).getTime(),
       target: null };
     const items = monthItems('2026-12-09', [meeting('standup', at('10:00'), at('10:30')), meeting('review', at('14:00'), at('15:00')),
-      meeting('pitch', at('16:00'), at('17:00'), { declined: true }), meeting('oncall', '2026-12-09', '2026-12-10', { allDay: true })], [back], now);
+      meeting('pitch', at('16:00'), at('17:00'), { declined: true }), meeting('oncall', '2026-12-09', '2026-12-10', { allDay: true })], [back],
+      [reminder('Cut release notes', at('17:00')), reminder('Reply to Dana', at('11:30')), reminder('Tomorrow’s', '2026-12-10T09:00:00')], now);
 
-    expect(items.map(item => `${item.time} ${item.title}`)).toEqual(['All day oncall', 'Back 17:00 Flaky upload test', '14:00 review', '10:00 standup']);
+    expect(items.map(item => `${item.time} ${item.title}`)).toEqual(['All day oncall', '17:00 Cut release notes', 'Back 17:00 Flaky upload test', '14:00 review',
+      '10:00 standup', '11:30 Reply to Dana']);
   });
 
   it('counts a span’s work and the meetings held so far', () => {

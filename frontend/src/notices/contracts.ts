@@ -11,10 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { AgentRuleRunDto, AssistantReportDto } from '../types';
+import type { AgentRuleRunDto, AssistantReportDto, ReminderDto } from '../types';
 import { parseAgentRuleRuns } from '../agents/contracts';
 
-export const NOTICE_KINDS = ['TURN_FINISHED', 'QUESTION', 'APPROVAL', 'FAILURE', 'RECOVERY', 'STUCK', 'QUEUE_PAUSED', 'CI_ATTENTION', 'NEXT_WORK'] as const;
+// REMINDER is the Mac's own: the main process adds ringing reminders to the backend's notices, which phones read too.
+export const NOTICE_KINDS = ['TURN_FINISHED', 'QUESTION', 'APPROVAL', 'FAILURE', 'RECOVERY', 'STUCK', 'QUEUE_PAUSED', 'CI_ATTENTION', 'NEXT_WORK', 'REMINDER'] as const;
 const DELIVERIES = ['PASSIVE', 'ANNOUNCE', 'INTERRUPT'] as const;
 type Delivery = typeof DELIVERIES[number];
 export const NOTICE_WIDTH = 340;
@@ -66,6 +67,21 @@ export const QUESTION_NOTICE = 'question:';
  * with a deadline, counts down the last minutes. The user asked for those two, so neither gets the last-minute nudge.
  */
 export const REPLIES_NOTICE = 'replies:';
+/** A reminder whose alarm went off, `reminder:<id>:<when it rang>`; its `taskId` is the reminder's id. A snooze rings again under a new id. */
+export const REMINDER_NOTICE = 'reminder:';
+
+/** When a reminder's alarm goes off: the end of its snooze, or its alarm's time before it. */
+export const ringsAt = (reminder: ReminderDto): number => reminder.snoozedUntil !== null ? Date.parse(reminder.snoozedUntil)
+  : Date.parse(reminder.at) - reminder.alarmMinutes * 60_000;
+
+/** A ringing reminder as the Mac's notices list it. It waits until Done or Snooze, and says when it is for. */
+export function reminderNotice(reminder: ReminderDto): AppNotice {
+  const time = new Date(reminder.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  return { id: `${REMINDER_NOTICE}${reminder.id}:${ringsAt(reminder)}`, kind: 'REMINDER', taskId: reminder.id, workspaceId: 'reminders', turnId: null, reviewId: null,
+    title: reminder.title, pullRequest: reminder.link?.ref ?? null, pullRequestTitle: null, changes: null, message: reminder.note.trim() || `At ${time}`,
+    repository: 'Calendar', laneId: 'reminders', occurredAt: new Date(ringsAt(reminder)).toISOString(), delivery: 'ANNOUNCE', deliveryReason: 'You set this reminder.',
+    report: null };
+}
 export const interrupts = (notice: AppNotice): boolean => notice.delivery === 'INTERRUPT';
 /** Whether a notice alerts: delivered work once, and anything that waits on the user. */
 export const announces = (notice: AppNotice): boolean => notice.delivery !== 'PASSIVE';
@@ -78,12 +94,12 @@ export const isDecision = (notice: AppNotice): boolean => interrupts(notice) && 
 export const NOTICE_LABELS: Record<NoticeKind, string> = {
   TURN_FINISHED: 'Work delivered', QUESTION: 'Answer question', APPROVAL: 'Approval needed',
   FAILURE: 'Turn failed', RECOVERY: 'Check the task', STUCK: 'Looks stuck', QUEUE_PAUSED: 'Resume the queue', CI_ATTENTION: 'Check CI',
-  NEXT_WORK: 'Next in Epic',
+  NEXT_WORK: 'Next in Epic', REMINDER: 'Reminder',
 };
 /** What opening a notice shows, as its button says, on its alert and in the Assistant panel alike. */
 export const NOTICE_ACTIONS: Record<NoticeKind, string> = {
   TURN_FINISHED: 'View result', QUESTION: 'Reply', APPROVAL: 'Review request', FAILURE: 'View log', RECOVERY: 'Inspect task', STUCK: 'View task',
-  QUEUE_PAUSED: 'View queue', CI_ATTENTION: 'View task', NEXT_WORK: 'Open work',
+  QUEUE_PAUSED: 'View queue', CI_ATTENTION: 'View task', NEXT_WORK: 'Open work', REMINDER: 'Open day',
 };
 export const noticeLabel = (notice: AppNotice): string => notice.id.startsWith(RULE_NOTICE) || notice.id.startsWith(DECIDE_NOTICE) ? 'Move up?'
   : notice.id.startsWith(RULE_RESULT_NOTICE) ? 'Check suggestion'
