@@ -1054,6 +1054,32 @@ server; the task's agent starts the connector itself, so every agent can use it.
 composer of the workspace used last with the email or event named and that
 server picked.
 
+Slack is read and written through Slack's own MCP server, signed in by the
+Messages model's Claude account with Claude Code's approved Slack client, so
+Shifting registers no Slack app and holds no Slack token. The server sits in
+the MCP server list for no repository. Every Slack turn is tools-only on the
+Messages model with Slack as its only server, and denies every Slack tool except
+the ones that turn needs, as rules in Claude's own settings that no permission
+mode overrides. Shifting takes Slack's results from the turn's tool events, not
+from the model's answer, and parses Slack's fixed fields, so a card holds the
+sender's exact words.
+
+A reader turn every five minutes while the app runs, outside quiet hours,
+searches for mentions of the user and of the group handles they typed, for DMs,
+and for the user's own messages. Each search reads oldest first from its own
+cursor, two minutes back for Slack's search delay. Messages are kept for thirty
+days without authors' emails. Home groups them into one card per thread, or per
+DM conversation, holding the messages since the user's own last word there; a
+reply from Shifting or in Slack takes the card away, and Done and Later are
+attention marks. A card's thread is read when the card comes up, and a read is
+reused for two minutes.
+
+Polish is a text-only turn with the thread fenced as data and no tool, so it can
+only suggest words. Send and Save as Slack draft each run a turn that holds one
+Slack write tool and carries only the channel, the thread and the approved
+words; a send counts only when Slack's answer links to the post in the same
+conversation, and the post is then kept as the user's own message.
+
 The daily agenda, when the user turns its calendar on, reads that account's busy
 times directly in a background job, never while Today is read, and keeps start
 and end times only. The Calendar page reads the busy times of the days it shows

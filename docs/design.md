@@ -39,6 +39,7 @@ and the resulting changes close enough to inspect together.
 | Memory and specifications | Retain useful repository guidance and compare code with its intended behavior. |
 | Related workspaces and backports | Follow changes across related repositories and choose where they should be carried next. |
 | Google Workspace | Read and search Gmail and every account's calendars by day or week, and send mail or change events after reviewing them; agents use the same sign-in when a task picks it. |
+| Slack | Messages that mention the user or their groups, and DMs, wait in Decide as one card per thread; the user replies there, with words the Assistant can polish, and nothing posts before they click Send. |
 | Circles | Keep a personal view of the people and work that matter to you. |
 
 These are feature descriptions, not fixed screen layouts or promises about every

@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Bring Jira, Gmail, and Calendar into your workspace."
+      content="Bring Jira, Gmail, Calendar, and Slack into your workspace."
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Connect integrations — Shifting Docs" />
-    <meta property="og:description" content="Bring Jira, Gmail, and Calendar into your workspace." />
+    <meta property="og:description" content="Bring Jira, Gmail, Calendar, and Slack into your workspace." />
     <meta property="og:image" content="https://shifting-labs.github.io/shifting/assets/app-home.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#090b19" />
@@ -47,7 +47,8 @@
             ><a href="guide-help.html">Get help</a
             ><span class="mini-label doc-on-page">On this page</span
             ><a href="#jira">Jira</a
-            ><a href="#gmail-and-google-calendar">Gmail and Calendar</a>
+            ><a href="#gmail-and-google-calendar">Gmail and Calendar</a
+            ><a href="#slack">Slack</a>
           </nav>
         </aside>
         <article class="docs-content">
@@ -56,7 +57,7 @@
             ><span aria-hidden="true"> / </span
             ><span>Connect integrations</span>
             <h1>Connect integrations</h1>
-            <p>Bring Jira, Gmail, and Calendar into your workspace.</p>
+            <p>Bring Jira, Gmail, Calendar, and Slack into your workspace.</p>
           </header>
           <section id="jira">
             <h2>Connect Jira</h2>
@@ -126,6 +127,47 @@
               Mail and events stay in memory until you quit. Google’s connector
               gives no profile photos or calendar colours, and doesn’t email
               guests when you change or delete an event.
+            </p>
+          </section>
+          <section id="slack">
+            <h2>Answer Slack messages</h2>
+            <ol>
+              <li>
+                In <strong>Settings → Integrations → Slack</strong>, choose
+                <strong>Sign in</strong> and finish signing in to Slack in
+                Shifting’s browser. Slack works with Claude only: Messages in
+                <strong>Settings → Agents → Models</strong> must use a Claude
+                model.
+              </li>
+              <li>
+                Under <strong>Groups that mean me</strong>, add the group
+                handles you belong to, such as <code>@platform-team</code>.
+                Slack doesn’t say which groups you’re in.
+              </li>
+              <li>
+                Messages that mention you or one of those groups, and DMs, come
+                to <strong>Decide</strong> as one card per thread, beside
+                people’s asks.
+              </li>
+              <li>
+                Write a reply under the card. <strong>Polish</strong> suggests
+                better words, following a short last line such as
+                <code>more formal</code>. <strong>Send</strong> posts it as you
+                after five seconds with Undo; <strong>More</strong> can save it
+                as a Slack draft instead.
+              </li>
+              <li>
+                <strong>Done</strong> clears a card until someone writes again;
+                <strong>Later</strong> brings it back when you say.
+              </li>
+            </ol>
+            <p>
+              Shifting checks Slack every five minutes while it’s open, so a
+              card shows up a few minutes after the message. Each check is a
+              short Claude turn on your subscription. Slack adds “Sent using
+              Claude” under every message sent from Shifting, and your
+              workspace admin must allow Claude’s Slack app. Done and Later
+              stay in Shifting; Slack’s own unread marks are left alone.
             </p>
           </section>
           <div class="doc-next">

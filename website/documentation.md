@@ -1805,6 +1805,29 @@ profile photos or calendar colours, and doesn't email guests when you change or
 delete an event. In place of a photo, mail from a company shows that company's
 site logo; mail from a personal address shows a plain person mark.
 
+<a id="slack"></a>
+
+## Answer Slack messages
+
+1. In **Settings → Integrations → Slack**, choose **Sign in** and finish signing
+   in to Slack in Shifting's browser. Slack works with Claude only: Messages in
+   **Settings → Agents → Models** must use a Claude model.
+2. Under **Groups that mean me**, add the group handles you belong to, such as
+   `@platform-team`. Slack doesn't say which groups you're in.
+3. Messages that mention you or one of those groups, and DMs, come to
+   **Decide** as one card per thread, beside people's asks.
+4. Write a reply under the card. **Polish** suggests better words, following a
+   short last line such as `more formal`. **Send** posts it as you after five
+   seconds with Undo; **More** can save it as a Slack draft instead.
+5. **Done** clears a card until someone writes again; **Later** brings it back
+   when you say.
+
+Shifting checks Slack every five minutes while it's open, so a card shows up a
+few minutes after the message. Each check is a short Claude turn on your
+subscription. Slack adds “Sent using Claude” under every message sent from
+Shifting, and your workspace admin must allow Claude's Slack app. Done and
+Later stay in Shifting; Slack's own unread marks are left alone.
+
 ## Take a companion break
 
 Break reminders are on by default, with **Chubby orange cat** as the default
