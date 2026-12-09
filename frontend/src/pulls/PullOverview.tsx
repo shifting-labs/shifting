@@ -173,7 +173,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
           {(displayState === 'Draft' || displayState === 'Open') && (detail.viewerCanWrite || authored)
             && <DraftToggle detail={detail} onDetailUpdate={onDetailUpdate} onRefresh={onRefresh} />}
           <Button type="button" variant="ghost" size="sm" className="ml-auto" aria-label={`${provider}, open in browser`} title="Open in browser"
-            onClick={() => { void bridge.openInAppBrowser(detail.htmlUrl ?? pr.htmlUrl); }}>
+            onClick={() => { void bridge.openInAppBrowser(detail.htmlUrl ?? pr.htmlUrl, undefined, true); }}>
             <ExternalLink aria-hidden="true" /><span className="hidden @2xl/pr-header:inline">{provider}</span>
           </Button>
           {privateThreads !== undefined && <PrivateThreadsToggle threads={privateThreads} />}
