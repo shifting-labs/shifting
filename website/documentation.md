@@ -372,8 +372,8 @@ own pull requests' next steps wait in **Decide** instead.
   look: where most of your work went, then **Where the week went**, a bar for
   each area's share of what you finished, your two newest medals with where
   you earned them, and **Learn next** with why. **Write weekly report** drafts
-  the week's report, which opens from the Calendar, five seconds after the
-  click, with **Undo**.
+  the week's report, which opens in the Calendar's Summary, five seconds after
+  the click, with **Undo**.
 - Finished work counts as effort from 1 to 14: its size, review rounds, days
   open, failed checks fixed, and your first merge in an area. A review counts
   once its pull request merges. Small finishes show as a line; larger ones as a
@@ -408,24 +408,47 @@ own pull requests' next steps wait in **Decide** instead.
   item told in a story shows **Story** on its done card or line, in the
   recaps, on the medal it earned, and on its concluded Epic.
 
-**Calendar** opens in Month view. Week lists what you finished each day,
-today's picks placed in the free time your calendar leaves when **Use my
-calendar's busy times** is on, and what comes back on the days ahead.
-**Make a story** tells the week's work as one story. A day shows what you
-finished, what others did on your pull requests and issues, and its recap. In
-today's Day view, choose a pick's title to open it, use its action to start or
-review work, or choose **Done** to mark it finished. A month shades each day by
-how much you finished. Days older than 90 days keep only finished work with its
-size, and lessons.
+**Calendar** opens on today's Day. Its left column shades a small month by how
+much you finished each day, then lists your calendars: **My work** and
+**Reminders**, then each Google account's calendars, each with a box to show or
+hide it. Day and Week put your meetings on one time grid, with a narrow lane
+marking what you finished at its time, today's picks in the free time between
+meetings, what comes back on the days ahead, and your reminders. Each day of a
+week heads its column with its merges and commits. A month shades each day by
+how much you finished and shows its first three things. Days older than 90 days
+keep only finished work with its size, and lessons.
 
-**Write report** drafts the week's status update for your team: the Assistant
-writes two or three sentences on your model, and the lists come straight from
-your record: what you shipped, what you reviewed for others, what is in
-progress, and what is next. The report opens beside the week. Change anything
-in **Edit**; your changes save as you type. **Copy as Markdown** copies what you
-see, and nothing is sent anywhere. **Write again** drafts it fresh, and asks
-first when you changed it. Each week keeps its report: **Report** opens it
-again, and Month marks the weeks that have one.
+Beside the grid, a day shows its next meeting with **Join**, its counts, what
+you finished, what others did on your pull requests and issues, and its recap.
+In today's Day view, choose a pick's title to open it, use its action to start
+or review work, or choose **Done** to mark it finished.
+
+**Reminder** writes one with a note, a time, an alarm, a repeat, and whether it
+rings on this Mac, your iPhone, or both. It rings even while Shifting is in
+front, with **Snooze 10 min** and **Done**; on the iPhone, long-press its alert
+for the same two. Shifting must be running and the Mac awake for it to ring.
+
+**Summarize** under the right column drafts **Today**, **This week** or
+**This month**: a few bullet points the Assistant writes on your model, with the
+span's counts, where most of your work went, and folds for what merged, what you
+reviewed, your meetings and open reminders. **Open report** shows the whole
+report over the grid: the bullet points over lists that come straight from your
+record, what you shipped and reviewed for others, and for a week or a month what
+is in progress and what is next. Change anything in **Edit**; your changes save
+as you type. **Copy as Markdown** copies what you see, and nothing is sent
+anywhere. **Write again** drafts it fresh, and asks first when you changed it.
+Each day, week and month keeps its report. **Make a story** tells the span's
+work as one story.
+
+With the Assistant on, its composer sits under the right column. Ask about your
+days, or say what to arrange, such as "move my 2 pm to 4 pm and tell them I'm
+out of the office"; the conversation shows in the column. The Assistant offers a
+new event, a new time for one of your own events with an email to its guests, or
+an email, each as a card: choose a time, keep or drop its reminder, change the
+email's words, then **Send invite**, **Move and send** or **Send**. Nothing
+reaches Google before you click. A guest shows as free or busy only where their
+calendar is shared with you; otherwise the card says their free time is unknown.
+The Assistant can also set a reminder for you, which its receipt can undo.
 
 <a id="assistant"></a>
 
@@ -1803,17 +1826,18 @@ PRs no longer post to this ticket. Then choose **Start development** again.
 
 1. In **Settings → Integrations → Google Workspace**, choose **Install**, then
    **Add account** and finish signing in to Google in your browser.
-2. Open **Gmail** or **Google Calendar** under **Google Workspace** in the
-   left column.
+2. Open **Gmail** under **Google Workspace** in the left column, or
+   **Calendar**.
 3. Sending mail, answering an invite, and creating, changing or deleting an
    event each show what will happen first; nothing reaches Google before you
    confirm.
-4. **Ask about this** on an email or event starts a task about it, with that
-   account's **Google Workspace** MCP server picked.
+4. **Ask about this** on an email starts a task about it, with that account's
+   **Google Workspace** MCP server picked. On an event, it names the event in
+   the Calendar's Assistant composer.
 
 Mail and events stay in memory until you quit. Google's connector gives no
 profile photos or calendar colours, and doesn't email guests when you change or
-delete an event. In place of a photo, mail from a company shows that company's
+delete an event, so the Assistant offers an email with a new time. In place of a photo, mail from a company shows that company's
 site logo; mail from a personal address shows a plain person mark.
 
 <a id="slack"></a>

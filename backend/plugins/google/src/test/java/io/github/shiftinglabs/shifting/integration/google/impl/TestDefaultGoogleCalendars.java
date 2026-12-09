@@ -144,8 +144,18 @@ class TestDefaultGoogleCalendars
         calendars.create(profile, draft);
         verify(session).call(eq("calendar_createEvent"), argThat(args -> "Design review".equals(args.get("summary")) && "all".equals(args.get("sendUpdates"))
                 && Map.of("dateTime", "2026-12-10T06:00:00.000Z").equals(args.get("start"))));
+        when(session.call(eq("calendar_getEvent"), anyMap())).thenReturn(json("""
+                {"id":"new","attendees":[{"email":"you@example.com","self":true,"organizer":true,"responseStatus":"accepted"},
+                 {"email":"Riley@example.com","responseStatus":"accepted"},{"email":"room-4b@resource.calendar.google.com","resource":true}]}"""));
+        // The same guests leave the list alone, so their answers and the room stay.
         calendars.update(profile, "new", draft);
-        verify(session).call(eq("calendar_updateEvent"), argThat(args -> "new".equals(args.get("eventId")) && !args.containsKey("sendUpdates")));
+        verify(session).call(eq("calendar_updateEvent"), argThat(args -> "new".equals(args.get("eventId")) && !args.containsKey("sendUpdates")
+                && !args.containsKey("attendees") && "Design review".equals(args.get("summary"))));
+        // A new guest sends the list, with the room and the user still on it.
+        calendars.update(profile, "new", new GoogleEventDraft("primary", "Design review", "2026-12-10T06:00:00.000Z", "2026-12-10T06:45:00.000Z", false,
+                ImmutableList.of("riley@example.com", "sam@example.com"), "Walk through"));
+        verify(session).call(eq("calendar_updateEvent"), argThat(args -> List.of("riley@example.com", "sam@example.com", "you@example.com",
+                "room-4b@resource.calendar.google.com").equals(args.get("attendees"))));
         calendars.create(profile, new GoogleEventDraft("primary", "Focus", "2026-12-11", "2026-12-12", true, ImmutableList.of(), ""));
         verify(session).call(eq("calendar_createEvent"), argThat(args -> Map.of("date", "2026-12-11").equals(args.get("start")) && "none".equals(args.get("sendUpdates"))
                 && !args.containsKey("addGoogleMeet")));

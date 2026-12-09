@@ -31,14 +31,19 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 public class DefaultGoogleCalendars
@@ -132,8 +137,32 @@ public class DefaultGoogleCalendars
     {
         checkEvent(eventId);
         Map<String, Object> fields = fields(draft);
-        accounts.withAccount(profile, session -> session.call("calendar_updateEvent", ImmutableMap.<String, Object>builder()
-                .putAll(fields).put("calendarId", draft.calendarId()).put("eventId", eventId).buildOrThrow()));
+        accounts.withAccount(profile, session -> {
+            // The editor knows the guests, not the rooms or the user's own place on the list, and the connector replaces the whole list
+            // with bare addresses. So the list goes only when the guests changed, and then with the rooms and the user kept on it.
+            JsonNode current = session.call("calendar_getEvent", ImmutableMap.of("eventId", eventId, "calendarId", draft.calendarId()));
+            Set<String> guests = new HashSet<>();
+            List<String> kept = new ArrayList<>();
+            for (JsonNode attendee : current.path("attendees")) {
+                String email = GoogleData.text(attendee, "email");
+                if (attendee.path("resource").asBoolean(false) || attendee.path("self").asBoolean(false)) {
+                    kept.add(email);
+                }
+                else {
+                    guests.add(email.toLowerCase(Locale.ROOT));
+                }
+            }
+            Map<String, Object> call = new LinkedHashMap<>(fields);
+            call.put("calendarId", draft.calendarId());
+            call.put("eventId", eventId);
+            if (draft.attendees().stream().map(email -> email.toLowerCase(Locale.ROOT)).collect(toImmutableSet()).equals(guests)) {
+                call.remove("attendees");
+            }
+            else {
+                call.put("attendees", ImmutableList.builder().addAll(draft.attendees()).addAll(kept).build());
+            }
+            return session.call("calendar_updateEvent", call);
+        });
     }
 
     @Override

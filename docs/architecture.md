@@ -839,23 +839,45 @@ that it changed most. An item without stored paths goes by a label naming
 exactly one folder the paths show, since most labels name a review state
 instead, then by a title tag.
 
-The Calendar page reads any span of up to six weeks from stored data: the
+The Calendar reads any span of up to six weeks of work from stored data: the
 ledger's finished work, with the stored change's author and size and a task's
 agent and run time; for days older than the ledger, the gains and kept lessons;
 other people's reviews, comments and merges on the user's own pull requests and
-issues, from the team activity facts; and a past day's recap from that day's
-gains, lesson draft and "Worth it?" answer. Only today also reads the
-finished-work summary from the host, since the ledger takes it once a day.
+issues, from the team activity facts; a past day's recap from that day's gains,
+lesson draft and "Worth it?" answer; each day's commits, kept in `commit_day`
+from the contributions read the ledger already makes; and the agent tasks
+started. Only today also reads the finished-work summary from the host, since
+the ledger takes it once a day.
 
-A week's report is drafted only on the user's click. Its lists are built in code:
-merged changes and reviews of others' changes from the Calendar's rows of that
-week, the user's open pull requests from the stored rows, and work items being
-worked on or planned, with links from the stored pull requests. One tool-free
-read on the development model then writes the summary sentences off the request
-thread, with the user's Global skills as their writing preferences; a failure or
-a missing model keeps the lists and says why. The report is kept per week in
-`weekly_report` with what was drafted, so the user's changes show, and a run lost
-to a restart reads as failed. Nothing is sent; the user copies the report.
+Meetings come from every signed-in account's calendars the user keeps shown,
+which `calendar.hidden` in app settings names. Accounts are read side by side,
+each through its own connector, and a span's read is kept in memory for two
+minutes unless Refresh asks again. A calendar that can't be read is named with
+Google's words while the rest still show. Google gives no colours, so Shifting
+picks each calendar's in list order.
+
+Reminders are the user's own and live in `reminder`. One rings while its alarm
+time, or the end of its snooze, has passed and it is not done. That is checked
+on read, so no job fires at a time and a restart or a sleep loses nothing. The
+Mac's main process adds ringing reminders to the notices it reads every five
+seconds; the backend's notice list, which phones read, never carries them. The
+phone snapshot carries the ones set to ring on the phone, and a check every 15
+seconds tells the phone link when that set changes. Done on a repeating
+reminder moves it to its next time.
+
+A summary of a day, a week or a month is drafted only on the user's click. Its
+lists are built in code: merged changes and reviews of others' changes from the
+Calendar's rows of that span, and for a week or a month also the user's open
+pull requests and the work items being worked on or planned, with links from
+the stored pull requests. One tool-free read on the development model then
+writes three or four bullet points, up to six for a month, off the request
+thread, with the user's Global skills as their writing preferences. That read
+also gets the span's commits, tasks started, one-off reminders done and the
+meetings held with their hours, which the report itself leaves out. A failure or
+a missing model keeps the lists and says why. The report is kept per span in
+`weekly_report`, keyed by the week's Monday, `day:` and the day, or `month:` and
+the month, with what was drafted, so the user's changes show; a run lost to a
+restart reads as failed. Nothing is sent; the user copies the report.
 
 The focus profile is computed on read from the ledger's last 14 days: each
 area's share, trend and counts by action. Once a day one model call names the
@@ -1036,7 +1058,9 @@ use and checks, each time it starts one, that the sign-in still belongs to that
 account. Mail and calendars are read on request and never stored; the app keeps
 what it shows in memory until quit. Writes run only on the user's click after
 the app shows what will happen: sending, archiving, starring, marking unread,
-answering invites, and creating, changing or deleting events. A refusal keeps
+answering invites, and creating, changing or deleting events. A change from the
+event editor sends the guest list only when the guests changed, and then keeps
+the rooms and the user on it, since the connector replaces the whole list. A refusal keeps
 Google's own words, and an ended or blocked sign-in marks its account in
 Settings. HTML mail is parsed from the raw message and rendered in a frame that
 runs no script and loads no remote image until the user asks. A sender's mark
@@ -1087,12 +1111,25 @@ turns hold no tool that acts on the user's work, because Slack text is other
 people's words. To send, the Assistant offers the recipient and exact words as a
 card; the user's Send runs the same send turn, once per offer.
 
+A message sent from the Calendar, or one that starts with `@Calendar`, gives
+that conversation `assistant_calendar` from then on and no tool that acts on the
+user's work, since event titles, guests and mail are other people's words. The
+Calendar's right column shows the conversation in place, as Home does, and its
+composer goes on with it. The tool reads the shown calendars' events and one
+event's guests, finds an address among the senders in the user's Gmail, and
+reads a guest's busy times from their own calendar where it is shared with the
+user; a guest whose calendar can't be read is unknown, never free. It offers new
+events, moves and emails as cards in their exact values, with each guest's free
+time at each offered time read by the app, not the model. Only the user's click
+sends one, once per offer, with no model in that path. A move sends only the new
+times, so the guest list and rooms stay, and its email goes only after Google
+took the move. The tool also sets the user's own reminders at once, with Undo,
+and opens a summary.
+
 The daily agenda, when the user turns its calendar on, reads that account's busy
 times directly in a background job, never while Today is read, and keeps start
-and end times only. The Calendar page reads the busy times of the days it shows
-in one read when it asks, kept in memory for ten minutes, again as times only.
-Its consent is saved apart from task access because it runs while nobody is
-there to approve.
+and end times only. Its consent is saved apart from task access because it runs
+while nobody is there to approve.
 
 The extension owns OAuth and token refresh. Shifting isolates its credential
 namespace and encrypted-file fallback per account without changing the shared
