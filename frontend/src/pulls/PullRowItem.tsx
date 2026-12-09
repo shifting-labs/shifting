@@ -148,5 +148,5 @@ export function PullRequestIcon({ merged = false }: { merged?: boolean }) {
 }
 
 function CommentIcon() {
-  return <MessageCircle size={12} strokeWidth={1.8} aria-hidden="true" />;
+  return <MessageCircle size={12} aria-hidden="true" />;
 }

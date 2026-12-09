@@ -13,11 +13,11 @@
  */
 .pr-counts { display: inline-flex; flex: none; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pr-counts__part { display: inline-flex; align-items: center; gap: 4px; }
-.pr-counts__part > svg { width: 12px; height: 12px; stroke-width: 2.2; }
+.pr-counts__part > svg { width: 12px; height: 12px; }
 .pr-counts__part.is-passed > svg { color: var(--success-text); }
 .pr-counts__part.is-failed > svg { color: var(--destructive); }
 .pr-counts__part.is-pending > svg { color: var(--warning-text); }
-.pr-counts__part.is-skipped > svg { color: var(--muted-foreground); stroke-width: 1.8; }
+.pr-counts__part.is-skipped > svg { color: var(--muted-foreground); }
 
 /* Buttons the PR surfaces share: one primary at most, the rest plain; quiet ones are text toggles such as Show more. */
 .sh-quiet { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 22px; margin-left: -4px; padding: 0 4px; border: 0; border-radius: 4px; background: none; color: var(--muted-foreground); font: inherit; font-size: 12px; cursor: pointer; }

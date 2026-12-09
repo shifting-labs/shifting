@@ -54,7 +54,7 @@ const ICONS: Record<AutomationLevel, LucideIcon> = {
 
 export function StepIcon({ level, size = 14 }: { level: AutomationLevel; size?: number }) {
   const Icon = ICONS[level];
-  return <Icon size={size} strokeWidth={2} aria-hidden="true" />;
+  return <Icon size={size} aria-hidden="true" />;
 }
 
 /**
@@ -74,7 +74,7 @@ export function AutomationSlider({ value, onChange }: {
     <span className="agt-auto-slider__fill" />
     {AUTOMATION_STEPS.map((step, stop) => stop !== index && <span key={step.level}
       className={`agt-auto-slider__dot${stop < index ? ' is-filled' : ''}`} style={{ '--i': stop } as CSSProperties} />)}
-    <span className="agt-auto-slider__knob">{locked ? <Lock size={14} strokeWidth={2} aria-hidden="true" /> : <StepIcon level={value} />}</span>
+    <span className="agt-auto-slider__knob">{locked ? <Lock size={14} aria-hidden="true" /> : <StepIcon level={value} />}</span>
     <input type="range" min={0} max={last} step={1} value={index} disabled={locked}
       aria-label="Automation" aria-valuetext={levelTitle(value)}
       onChange={event => onChange?.(AUTOMATION_LEVELS[Number(event.target.value)])} />
@@ -135,7 +135,7 @@ export function AutomationControl({ value, defaultValue, disabled = false, statu
       aria-label={`Automation: ${title}`} title={title} aria-expanded={open} aria-controls={open ? cardId : undefined}
       disabled={disabled} onClick={() => setOpen(current => !current)}>
       {steps.map(step => <StepTile key={step.level} level={step.level} status={status?.[step.level]} />)}
-      {!locked && <Chevron open size={10} />}
+      {!locked && <Chevron open size={12} />}
     </button>
     {open && <div id={cardId} className={`agt-auto-card${locked ? ' is-locked' : ''}`} role="group" aria-label="Automation">
       <div className="agt-auto-card__head">

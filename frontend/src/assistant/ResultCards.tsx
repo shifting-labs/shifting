@@ -485,7 +485,7 @@ function FindingList({ notice, findings, own, host, onAsk, review, actions }: Fi
       const done = handled.get(finding.id);
       if (done !== undefined) {
         return <div key={finding.id} className="assistant-finding-done">
-          <CircleCheck size={13} aria-hidden="true" /><span>{done.lead}</span>
+          <CircleCheck size={14} aria-hidden="true" /><span>{done.lead}</span>
           {done.undo !== undefined && <button type="button" className="assistant-text-button" onClick={() => void done.undo?.()}>Undo</button>}
         </div>;
       }
@@ -499,7 +499,7 @@ function FindingList({ notice, findings, own, host, onAsk, review, actions }: Fi
         </button>;
     })}
     {(hidden > 0 || all && findings.length > SHOWN_FINDINGS) && <button type="button" className="assistant-more" aria-expanded={all} onClick={() => setAll(value => !value)}>
-      {all ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+      {all ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
       {all ? 'Show fewer findings' : `Show ${plural(hidden, 'more finding')}`}
     </button>}
   </div>;

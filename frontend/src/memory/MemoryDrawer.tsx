@@ -60,13 +60,13 @@ export function MemoryDrawer({ memory, busy, error, now, onClose, onSave, onRest
         {memory.scope.length === 0 ? <span className="mem-scope">Repository</span> : memory.scope.map(path => <span key={path} className="mem-scope is-path">{path}</span>)}
       </div>
       <div className="mem-meta"><span>{memory.origin.description}</span>
-        <span className="mem-count" title={`Cited ${memory.cited} ${memory.cited === 1 ? 'time' : 'times'} by findings or answers`}><Quote size={13} aria-hidden="true" />
+        <span className="mem-count" title={`Cited ${memory.cited} ${memory.cited === 1 ? 'time' : 'times'} by findings or answers`}><Quote size={14} aria-hidden="true" />
           {memory.cited}</span>
-        <span className="mem-count" title={`Delivered to agents ${memory.delivered} ${memory.delivered === 1 ? 'time' : 'times'}`}><Send size={13} aria-hidden="true" />
+        <span className="mem-count" title={`Delivered to agents ${memory.delivered} ${memory.delivered === 1 ? 'time' : 'times'}`}><Send size={14} aria-hidden="true" />
           {memory.delivered}</span>
         <span>{age(memory.createdAt, now)}</span>
       </div>
-      {flags.map(flag => <div key={flag.title} className="mem-flag"><TriangleAlert size={15} aria-hidden="true" />
+      {flags.map(flag => <div key={flag.title} className="mem-flag"><TriangleAlert size={16} aria-hidden="true" />
         <span className="mem-flag__text">{flag.title}: {flag.detail}</span>
         {flag.title === 'Reported wrong' && <button type="button" className="rcp-link" disabled={busy} onClick={onKeep}>Keep as it is</button>}
       </div>)}

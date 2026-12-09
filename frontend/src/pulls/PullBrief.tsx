@@ -153,23 +153,23 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
 
   const rulesButton = count > 0
     ? <button type="button" className="sm-ibc" disabled={rules === null} title={`Your rules: ${scope}`} onClick={() => setAdding(true)}>
-      <ListChecks size={14} strokeWidth={1.5} aria-hidden="true" />{count}</button>
+      <ListChecks size={14} aria-hidden="true" />{count}</button>
     : <button type="button" className="sm-tl" disabled={rules === null} title={`Write what makes ${work} not good for you. Then the brief gives a verdict.`}
-      onClick={() => setAdding(true)}><Plus size={12} strokeWidth={1.5} aria-hidden="true" />Rules</button>;
+      onClick={() => setAdding(true)}><Plus size={12} aria-hidden="true" />Rules</button>;
   const row = (start: boolean) => exists || workspaceId === undefined ? null : start ? <div className="sm-row" key="brief">
-    <Tile tone="neutral" size="lg"><FileText size={15} strokeWidth={1.5} aria-hidden="true" /></Tile>
+    <Tile tone="neutral" size="lg"><FileText size={16} aria-hidden="true" /></Tile>
     <div className="sm-start__txt">
       <div className="sm-start__name"><span>Brief</span><span className="sm-muted sm-small">{WHAT}</span></div>
       <div className="sm-start__ctl">
         <button type="button" className="sm-pick" disabled={rules === null} title={count === 0 ? `Write what makes ${work} not good for you` : `${count} rules: ${scope}`}
           onClick={() => setAdding(true)}>
-          <ListChecks size={13} strokeWidth={1.5} aria-hidden="true" />{count === 0 ? 'Add rules' : `${count} ${count === 1 ? 'rule' : 'rules'}`}</button>
+          <ListChecks size={14} aria-hidden="true" />{count === 0 ? 'Add rules' : `${count} ${count === 1 ? 'rule' : 'rules'}`}</button>
         <span className="sm-dim sm-small">· 1–2 min</span>
       </div>
     </div>
     <Button variant="outline" size="sm" type="button" className="sm-btn is-lg" onClick={write}>Write brief</Button>
   </div> : <div className="sm-row">
-    <Tile tone="neutral"><FileText size={12} strokeWidth={1.5} aria-hidden="true" /></Tile>
+    <Tile tone="neutral"><FileText size={12} aria-hidden="true" /></Tile>
     <span>Brief</span><span className="sm-muted sm-small sm-ell sm-gap">{WHAT}</span>
     {rulesButton}
     <Button variant="outline" size="xs" type="button" className="sm-btn" onClick={write}>Write brief</Button>
@@ -192,58 +192,58 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
       <div className="bb">
         {kind === 'page' && page !== null && <>
           {shown && <button type="button" className={`sm-ib${reader.index ? ' is-on' : ''}`} aria-label="Index" aria-pressed={reader.index} title="Sections · opens inside the page"
-            onClick={() => { void window.bridge.toggleArtifactIndex(); }}><List size={14} strokeWidth={1.5} aria-hidden="true" /></button>}
+            onClick={() => { void window.bridge.toggleArtifactIndex(); }}><List size={14} aria-hidden="true" /></button>}
           {page.verdict !== null && <span className={`sm-verdict is-${page.verdict === 'GOOD' ? 'good' : 'bad'}`}
             title={page !== newest ? `What version ${page.version} concluded` : page.verdict === 'GOOD' ? 'Meets your rules' : 'Breaks one or more of your rules'}>
-            {page.verdict === 'GOOD' ? <CircleCheck size={12} strokeWidth={1.5} aria-hidden="true" /> : <CircleX size={12} strokeWidth={1.5} aria-hidden="true" />}
+            {page.verdict === 'GOOD' ? <CircleCheck size={12} aria-hidden="true" /> : <CircleX size={12} aria-hidden="true" />}
             {page.verdict === 'GOOD' ? 'Good' : 'Not good'}
           </span>}
           <span className="bb__title" title={page.title}><span>{page.title}</span>{shown && reader.section !== '' && <span className="bb__section">{reader.section}</span>}</span>
           {shown && <>
             <button type="button" className="bb__ver" aria-expanded={versions} onClick={() => setVersions(value => !value)}
               title={`Version ${page.version}, written from ${shortSha(page.commit)} at ${clock(page.writtenAt)}. Older versions stay.`}>
-              v{page.version}{page === newest ? <span className="sm-mono sm-dim">{shortSha(page.commit)}</span> : ' · older'}<ChevronDown size={12} strokeWidth={1.5} aria-hidden="true" />
+              v{page.version}{page === newest ? <span className="sm-mono sm-dim">{shortSha(page.commit)}</span> : ' · older'}<ChevronDown size={12} aria-hidden="true" />
             </button>
             {writing ? <span className="sm-ib" role="status" aria-label={`Writing version ${next}`} title={`Writing v${next} · ${elapsed}`}><span className="agr-spinner" aria-hidden="true" /></span>
               : behind && headSha !== null && newest !== null ? <>
                 <span className="sm-behind" title={`Written from ${shortSha(newest.commit)}. The ${noun} is now at ${shortSha(headSha)}.`}>
-                  <GitCommitHorizontal size={12} strokeWidth={1.5} aria-hidden="true" />Behind</span>
+                  <GitCommitHorizontal size={12} aria-hidden="true" />Behind</span>
                 <Button variant="outline" size="xs" type="button" className="sm-btn" title={`Write v${next} from ${shortSha(headSha)}`} onClick={write}>Update</Button>
               </> : <button type="button" className="sm-ib" aria-label="Update" title={`Update · write v${next} from the ${noun} as it is`} onClick={write}>
-                <RefreshCw size={14} strokeWidth={1.5} aria-hidden="true" /></button>}
+                <RefreshCw size={14} aria-hidden="true" /></button>}
             {rulesButton}
           </>}
           <button type="button" className="sm-ib" aria-label="Ask about it" title="Ask about it · opens the brief’s conversation in Artifacts"
-            onClick={() => openArtifact(workspaceId, brief?.artifactId ?? '')}><MessageSquare size={14} strokeWidth={1.5} aria-hidden="true" /></button>
+            onClick={() => openArtifact(workspaceId, brief?.artifactId ?? '')}><MessageSquare size={14} aria-hidden="true" /></button>
           {shown && <button type="button" className="sm-ib" aria-label={reading ? 'Back to side by side' : 'Read the brief in the whole area'}
             title={reading ? 'Back to side by side' : 'Read the brief in the whole area'} onClick={() => setLayout(reading ? 'split' : 'reading')}>
-            {reading ? <Minimize2 size={14} strokeWidth={1.5} aria-hidden="true" /> : <Maximize2 size={14} strokeWidth={1.5} aria-hidden="true" />}</button>}
+            {reading ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}</button>}
         </>}
         {kind === 'writing' && <>
           <Tile tone="info"><span className="agr-spinner" aria-hidden="true" /></Tile><span role="status">Writing brief</span>
           <span className="sm-dim sm-small" style={{ fontVariantNumeric: 'tabular-nums' }}>{elapsed}</span><span className="sm-gap" />{shown && rulesButton}
         </>}
         {kind === 'failed' && <>
-          <Tile tone="neutral"><FileText size={12} strokeWidth={1.5} aria-hidden="true" /></Tile><span>Brief</span><span className="sm-gap" />{shown && rulesButton}
+          <Tile tone="neutral"><FileText size={12} aria-hidden="true" /></Tile><span>Brief</span><span className="sm-gap" />{shown && rulesButton}
         </>}
         <button type="button" className="sm-ib" aria-label={shown ? 'Collapse the brief' : 'Show the brief'} title={shown ? 'Collapse the brief' : 'Show the brief'}
           onClick={() => setLayout(shown ? 'collapsed' : 'split')}>
-          {stacked ? <PanelBottom size={14} strokeWidth={1.5} aria-hidden="true" /> : <PanelRight size={14} strokeWidth={1.5} aria-hidden="true" />}</button>
+          {stacked ? <PanelBottom size={14} aria-hidden="true" /> : <PanelRight size={14} aria-hidden="true" />}</button>
       </div>
       {shown && kind === 'page' && versions && <div className="sm-drawer" role="listbox" aria-label="Versions">
         {[...pages].reverse().map(item => <button key={item.id} type="button" role="option" aria-selected={item === page} className={`sm-menu__i${item === page ? ' is-current' : ''}`}
           onClick={() => { setPicked(item === newest ? null : item.id); setVersions(false); }}>
-          <span className="sm-menu__check">{item === page && <Check size={14} strokeWidth={1.5} aria-hidden="true" />}</span>
+          <span className="sm-menu__check">{item === page && <Check size={14} aria-hidden="true" />}</span>
           <span>v{item.version}</span><span className="sm-mono sm-dim">{shortSha(item.commit)}</span>
           <span className="sm-muted">{new Date(item.writtenAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
           {item.verdict !== null && <span className="sm-menu__meta" style={{ color: item.verdict === 'GOOD' ? 'var(--success-text)' : 'var(--destructive)' }}>{item.verdict === 'GOOD' ? 'Good' : 'Not good'}</span>}
         </button>)}
       </div>}
       {shown && updateFailed && <div className="sm-drawer is-failed" role="alert">
-        <Tile tone="bad" size="sm"><CircleAlert size={10} strokeWidth={1.75} aria-hidden="true" /></Tile>
+        <Tile tone="bad" size="sm"><CircleAlert size={12} aria-hidden="true" /></Tile>
         <span className="sm-ell sm-gap" title={failure}>Couldn’t write v{next}: {failure}</span>
         <Button variant="outline" size="xs" type="button" className="sm-btn" onClick={write}>Try again</Button>
-        <button type="button" className="sm-ib" aria-label="Dismiss" onClick={() => { setDismissed(failure); setError(null); }}><X size={14} strokeWidth={1.5} aria-hidden="true" /></button>
+        <button type="button" className="sm-ib" aria-label="Dismiss" onClick={() => { setDismissed(failure); setError(null); }}><X size={14} aria-hidden="true" /></button>
       </div>}
       {shown && kind === 'page' && page !== null && brief?.artifactId != null && <div className="sm-rect">
         <ArtifactFrame bare workspaceId={workspaceId} artifactId={brief.artifactId} pageId={page.id} pages={pages} />
@@ -256,20 +256,20 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
         <span className="sm-dim sm-small" style={{ paddingTop: 8 }}>Usually 1–2 min. Keep working; it appears here.</span>
       </div></div>}
       {shown && kind === 'failed' && <div className="sm-rect"><div className="sm-failed" role="alert">
-        <Tile tone="bad" size="lg"><CircleAlert size={15} strokeWidth={1.75} aria-hidden="true" /></Tile>
+        <Tile tone="bad" size="lg"><CircleAlert size={16} aria-hidden="true" /></Tile>
         <span>Couldn’t write the brief</span><span className="sm-muted" style={{ fontSize: 12 }}>{failure}</span>
         <Button variant="outline" size="sm" type="button" className="sm-btn is-lg" onClick={write}>Try again</Button>
       </div></div>}
     </section>}
     {exists && !shown && !stacked && <aside className="sm-rail" aria-label="Brief, collapsed">
-      <button type="button" className="sm-ib" aria-label="Show the brief" title="Show the brief" onClick={() => setLayout('split')}><PanelRight size={14} strokeWidth={1.5} aria-hidden="true" /></button>
+      <button type="button" className="sm-ib" aria-label="Show the brief" title="Show the brief" onClick={() => setLayout('split')}><PanelRight size={14} aria-hidden="true" /></button>
       {writing ? <Tile tone="info" title={`Writing brief · ${elapsed}`}><span className="agr-spinner" aria-hidden="true" /></Tile>
-        : newest === null ? <Tile tone="bad" title="Couldn’t write the brief"><CircleAlert size={12} strokeWidth={1.75} aria-hidden="true" /></Tile>
-          : verdict === null ? <Tile tone="neutral" title={`Brief v${newest.version}`}><FileText size={12} strokeWidth={1.5} aria-hidden="true" /></Tile>
+        : newest === null ? <Tile tone="bad" title="Couldn’t write the brief"><CircleAlert size={12} aria-hidden="true" /></Tile>
+          : verdict === null ? <Tile tone="neutral" title={`Brief v${newest.version}`}><FileText size={12} aria-hidden="true" /></Tile>
             : <Tile tone={verdict === 'GOOD' ? 'ok' : 'bad'} title={`Brief v${newest.version} · ${verdict === 'GOOD' ? 'Good' : 'Not good'}`}>
-              {verdict === 'GOOD' ? <CircleCheck size={12} strokeWidth={1.75} aria-hidden="true" /> : <CircleX size={12} strokeWidth={1.75} aria-hidden="true" />}</Tile>}
+              {verdict === 'GOOD' ? <CircleCheck size={12} aria-hidden="true" /> : <CircleX size={12} aria-hidden="true" />}</Tile>}
       {brief?.artifactId != null && <button type="button" className="sm-ib" aria-label="Ask about the brief" title="Ask about it · opens in Artifacts"
-        onClick={() => openArtifact(workspaceId, brief.artifactId ?? '')}><MessageSquare size={14} strokeWidth={1.5} aria-hidden="true" /></button>}
+        onClick={() => openArtifact(workspaceId, brief.artifactId ?? '')}><MessageSquare size={14} aria-hidden="true" /></button>}
     </aside>}
     {adding && <AddRuleDialog kind="good" workspaces={[{ id: workspaceId, repo }]} workspaceId={workspaceId} onClose={() => setAdding(false)}
       onOpenRules={() => { window.location.hash = settingsRoute('rules'); }} onSaved={saved => { if (saved === 'good') void readRules(); }} />}

@@ -48,6 +48,6 @@ export function TaskShortcuts({ draft, onDraftChange, disabled, backports, refer
         onReferenceChange?.(null);
         startTaskRequest(event.currentTarget, shortcut.command, text, onDraftChange);
       }}>
-      <shortcut.icon size={13} strokeWidth={1.9} aria-hidden="true" />{shortcut.label}
+      <shortcut.icon size={14} aria-hidden="true" />{shortcut.label}
     </button>)}</>;
 }

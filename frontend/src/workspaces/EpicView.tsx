@@ -199,7 +199,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
           <span>Parent of work from Local, {provider} and Jira</span>
           <span className="item-row__sep">·</span>
           <button type="button" className="epic-view__link" title={`Show ${sourceName}`} onClick={onShowSource}>
-            {source === null ? <LocalBadge /> : source.jira ? source.jira.key : `${source.repo} #${source.number}`}<ArrowUpRight size={11} aria-hidden="true" />
+            {source === null ? <LocalBadge /> : source.jira ? source.jira.key : `${source.repo} #${source.number}`}<ArrowUpRight size={12} aria-hidden="true" />
           </button>
         </div>
         <h1 className="epic-view__title">{epic.title}</h1>
@@ -227,7 +227,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
             )}
           </div>
           <div className="epic-view__mix" aria-label="Where the work comes from">
-            {mix.local > 0 && <span className="is-local"><LockKeyhole size={11} aria-hidden="true" />{mix.local} Local</span>}
+            {mix.local > 0 && <span className="is-local"><LockKeyhole size={12} aria-hidden="true" />{mix.local} Local</span>}
             {mix.issue > 0 && <span className="card-src is-issue"><SourceIcon source="issue" size={12} />{mix.issue} {provider}</span>}
             {mix.jira > 0 && <span className="card-src is-jira"><SourceIcon source="jira" size={12} />{mix.jira} Jira</span>}
           </div>
@@ -275,11 +275,11 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
           ))}
         </div>
         <button type="button" className={`epic-view__tool${adding ? ' is-active' : ''}`} aria-expanded={adding} onClick={() => setAdding((value) => !value)}>
-          <Search size={13} aria-hidden="true" />Add existing
+          <Search size={14} aria-hidden="true" />Add existing
         </button>
         {record !== null && availability.development && (
           <button type="button" className="epic-view__tool is-suggest" disabled={busy || record.breakingDown} onClick={() => { setPicked([]); void run(children.propose); }}>
-            <Sparkles size={13} aria-hidden="true" />{record.breakingDown ? 'Suggesting…' : 'Suggest work'}
+            <Sparkles size={14} aria-hidden="true" />{record.breakingDown ? 'Suggesting…' : 'Suggest work'}
           </button>
         )}
       </div>
@@ -289,7 +289,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
             <Search size={14} aria-hidden="true" />
             <input autoFocus aria-label="Find local work, an issue, ticket, pull request or task" placeholder="Find local work, an issue, ticket, pull request or task"
               value={candidates.query} onChange={(event) => candidates.setQuery(event.target.value)} />
-            <IconButton label="Close Add existing" title="Close" onClick={() => setAdding(false)}><X size={13} /></IconButton>
+            <IconButton label="Close Add existing" title="Close" onClick={() => setAdding(false)}><X size={14} /></IconButton>
           </label>
           <div className="epic-view__kinds" role="group" aria-label="Kind of work to find">
             {FINDING.map(([value, label]) => (
@@ -359,7 +359,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
           <div className="epic-view__proposals-head">
             <span className="epic-view__proposals-title">
               <Sparkles size={14} aria-hidden="true" />{record.breakingDown ? 'Suggesting work…' : `Suggested · ${proposals.length}`}
-              {record.breakingDown && <span className="sh-spinner is-spinning"><LoaderCircle size={13} className="agt-spin" aria-hidden="true" /></span>}
+              {record.breakingDown && <span className="sh-spinner is-spinning"><LoaderCircle size={14} className="agt-spin" aria-hidden="true" /></span>}
             </span>
             <span className="epic-view__proposals-sub">
               {record.breakingDown ? `Reading ${sourceName} and the work already here` : 'Nothing joins the Epic until you accept it. Accepted work is created as Local.'}
@@ -388,7 +388,7 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
       )}
       {record?.breakdownError != null && <div className="epic-view__error" role="alert">{record.breakdownError}</div>}
       {record?.breakdownNote != null && !record.breakingDown && (
-        <div className="epic-view__nothing" role="status"><Sparkles size={13} aria-hidden="true" />{record.breakdownNote}</div>
+        <div className="epic-view__nothing" role="status"><Sparkles size={14} aria-hidden="true" />{record.breakdownNote}</div>
       )}
       {dropped.length > 0 && (
         <details className="epic-view__dropped">
@@ -497,7 +497,7 @@ function WorkRow({ item, items, upstream, needsYou, workspaceId, busy, onRun, fi
         <span className="epic-row__state" title={words}>{STATE_WORDS[item.state]}</span>
         {item.links.filter(link => link.kind === 'TASK').map(link => <button key={link.key} type="button" className="epic-row__task"
           aria-label={`Open task ${link.title}`} onClick={event => { event.stopPropagation(); onOpenTask(link.key); }}>
-          <SquareTerminal size={13} aria-hidden="true" /><span>{link.title}</span><span>{link.status}</span>
+          <SquareTerminal size={14} aria-hidden="true" /><span>{link.title}</span><span>{link.status}</span>
         </button>)}
         {detail !== null && <Pill tone={detail.tone} spinning={detail.spinning}>{detail.text}</Pill>}
         {side !== undefined && <span className={`epic-row__upstream${upstream?.former === true ? ' is-former' : ''}`}>{side}</span>}
@@ -518,10 +518,10 @@ function WorkRow({ item, items, upstream, needsYou, workspaceId, busy, onRun, fi
       actions={(
         <CardActions label={`Change ${item.title}`}>
           {isOpen(item) && current !== null && (
-            <IconButton label={`Open the task for ${item.title}`} title="Open task" onClick={() => onOpenTask(current.key)}><SquareTerminal size={13} /></IconButton>
+            <IconButton label={`Open the task for ${item.title}`} title="Open task" onClick={() => onOpenTask(current.key)}><SquareTerminal size={14} /></IconButton>
           )}
           {isOpen(item) && current === null && onRun !== null && (
-            <IconButton label={`Run ${item.title}`} title="Run" disabled={busy} onClick={onRun}><Play size={13} /></IconButton>
+            <IconButton label={`Run ${item.title}`} title="Run" disabled={busy} onClick={onRun}><Play size={14} /></IconButton>
           )}
           {isOpen(item) && (mates.length > 0 || blockers.length > 0) && (
             <select className="epic-row__wait" aria-label={`What ${item.title} waits on`} value="" disabled={busy} onClick={(event) => event.stopPropagation()}
@@ -534,14 +534,14 @@ function WorkRow({ item, items, upstream, needsYou, workspaceId, busy, onRun, fi
               {blockers.map((other) => <option key={other.id} value={`unblock:${other.id}`}>Stop waiting on {other.title}</option>)}
             </select>
           )}
-          {isOpen(item) && !first && <IconButton label={`Move ${item.title} up`} title="Move up" disabled={busy} onClick={() => onMove(-1)}><ArrowUp size={13} /></IconButton>}
-          {isOpen(item) && !last && <IconButton label={`Move ${item.title} down`} title="Move down" disabled={busy} onClick={() => onMove(1)}><ArrowDown size={13} /></IconButton>}
+          {isOpen(item) && !first && <IconButton label={`Move ${item.title} up`} title="Move up" disabled={busy} onClick={() => onMove(-1)}><ArrowUp size={14} /></IconButton>}
+          {isOpen(item) && !last && <IconButton label={`Move ${item.title} down`} title="Move down" disabled={busy} onClick={() => onMove(1)}><ArrowDown size={14} /></IconButton>}
           {isOpen(item)
-            ? <IconButton label={`Drop ${item.title}`} title="Drop" disabled={busy} onClick={onDrop}><CircleSlash size={13} /></IconButton>
+            ? <IconButton label={`Drop ${item.title}`} title="Drop" disabled={busy} onClick={onDrop}><CircleSlash size={14} /></IconButton>
             : <IconButton label={`Reopen ${item.title}`} title="Reopen" disabled={busy} onClick={() => onDecide({ action: 'REOPEN', detail: 'Reopened in the Epic view' })}>
-              <RotateCcw size={13} />
+              <RotateCcw size={14} />
             </IconButton>}
-          <IconButton label={`Remove ${item.title} from the Epic`} title="Remove from the Epic" tone="danger" disabled={busy} onClick={onRemove}><X size={13} /></IconButton>
+          <IconButton label={`Remove ${item.title} from the Epic`} title="Remove from the Epic" tone="danger" disabled={busy} onClick={onRemove}><X size={14} /></IconButton>
         </CardActions>
       )}
       age={<CardAge at={item.updatedAt} />}
@@ -571,14 +571,14 @@ function Proposal({ proposal, repository, busy, picked, open, onPick, onOpen, on
     <div className={`epic-proposal${picked ? ' is-picked' : ''}`}>
       <input type="checkbox" aria-label={`Select ${proposal.title}`} checked={picked} onChange={onPick} />
       <button type="button" className="epic-proposal__text" aria-expanded={open} onClick={onOpen}>
-        <span className="epic-proposal__title"><ChevronRight size={13} aria-hidden="true" />{proposal.title}</span>
+        <span className="epic-proposal__title"><ChevronRight size={14} aria-hidden="true" />{proposal.title}</span>
         {!open && <span className="epic-proposal__done">{proposal.doneWhen}</span>}
       </button>
       <span className="epic-proposal__actions">
         <button type="button" className="epic-row__accept" title="Add to this Epic as a Local work item" disabled={busy} onClick={onAccept}>
-          Accept as <span className="epic-proposal__local"><LockKeyhole size={10} aria-hidden="true" />Local</span>
+          Accept as <span className="epic-proposal__local"><LockKeyhole size={12} aria-hidden="true" />Local</span>
         </button>
-        <IconButton label={`Dismiss ${proposal.title}`} title="Dismiss" disabled={busy} onClick={onDismiss}><X size={13} /></IconButton>
+        <IconButton label={`Dismiss ${proposal.title}`} title="Dismiss" disabled={busy} onClick={onDismiss}><X size={14} /></IconButton>
       </span>
       {open && (
         <div className="epic-proposal__detail">

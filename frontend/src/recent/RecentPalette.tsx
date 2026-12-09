@@ -274,7 +274,7 @@ export default function RecentPalette({
               <div className="rc-group">Recent searches</div>
               {searches.map(text => (
                 <button key={text} type="button" className="rc-item is-search" onClick={() => setQuery(text)}>
-                  <History className="rc-glyph is-quiet" size={14} strokeWidth={1.6} aria-hidden="true" />
+                  <History className="rc-glyph is-quiet" size={14} aria-hidden="true" />
                   <span className="rc-item__title">{text}</span>
                   <span className="rc-item__end">{matchCount(searchCounts[text])}</span>
                 </button>
@@ -339,7 +339,7 @@ function ItemRow({ row, change, active, onHover, onOpen }: {
       onMouseMove={onHover} onClick={onOpen}>
       {row.type === 'PULL_REQUEST'
         ? <PullRequestStateIcon pullRequest={row.pullRequest} size={16} className="rc-glyph" />
-        : <Icon className={`rc-glyph is-${roleTone(row)}`} size={16} strokeWidth={1.7} aria-hidden="true" />}
+        : <Icon className={`rc-glyph is-${roleTone(row)}`} size={16} aria-hidden="true" />}
       <span className="rc-item__body">
         <span className="rc-item__title">{row.title}</span>
         <span className="rc-item__meta">
@@ -370,7 +370,7 @@ function WordRow({ hit, active, onHover, onOpen }: {
   return (
     <button type="button" className={`rc-item${active ? ' is-active' : ''}`}
       onMouseMove={onHover} onClick={onOpen}>
-      <Icon className="rc-glyph is-quiet" size={16} strokeWidth={1.6} aria-hidden="true" />
+      <Icon className="rc-glyph is-quiet" size={16} aria-hidden="true" />
       <span className="rc-item__body">
         <span className="rc-word__sentence">
           {highlightParts(hit.sentence, hit.highlights).map((part, index) => (

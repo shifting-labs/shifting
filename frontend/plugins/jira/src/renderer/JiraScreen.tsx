@@ -55,7 +55,7 @@ function Popover({ label, className = '', onClose, children }: { label: string; 
 }
 
 function MenuItem({ selected, onPick, children }: { selected?: boolean; onPick: () => void; children: ReactNode }) {
-  return <button type="button" className="jira-menu__item" aria-pressed={selected} onClick={onPick}>{children}{selected && <Check size={13} strokeWidth={2.6} className="jira-menu__check" aria-hidden="true" />}</button>;
+  return <button type="button" className="jira-menu__item" aria-pressed={selected} onClick={onPick}>{children}{selected && <Check size={14} className="jira-menu__check" aria-hidden="true" />}</button>;
 }
 
 function SprintState({ sprint }: { sprint: JiraSprint }) {
@@ -288,22 +288,22 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
   </Clickable>;
   return <div className="jira-screen">
     <header className="jira-header">
-      <h1><JiraIcon size={18} />Jira</h1>
+      <h1><JiraIcon size={16} />Jira</h1>
       {available && <nav className="jira-tabs" aria-label="Jira views">
         <button type="button" aria-current={view === 'current' ? 'page' : undefined} onClick={() => chooseView('current')}>{workspace ? 'Open' : 'All tickets'}{view === 'current' && (workspace || page.fetchedAt !== null) && <span className="jira-tabs__count">{workspace ? scopedIssues.filter(issue => issue.status.category !== 'done').length : scopedIssues.length}</span>}</button>
         <button type="button" aria-current={view === 'completed' ? 'page' : undefined} onClick={() => chooseView('completed')}>Completed</button>
       </nav>}
       <span className="jira-spacer" />
       {available && <span className="jira-muted jira-header__updated">{loading ? 'Updating…' : page.fetchedAt === null ? '' : `Updated ${relativeTime(page.fetchedAt)}`}</span>}
-      {available && <Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Refresh tickets" title="Refresh tickets" disabled={loading} onClick={() => { void reload(); }}><span className={`sh-spinner${loading ? ' is-spinning' : ''}`}><RefreshCw size={15} /></span></Button>}
-      {site && boardId !== null && <Button variant="outline" size="sm" type="button" className="jira-btn" title="Open board in Jira" onClick={() => { void host.openInAppBrowser(`${site.url.replace(/\/$/, '')}/secure/RapidBoard.jspa?rapidView=${boardId}`); }}>Open in Jira<ExternalLink size={13} aria-hidden="true" /></Button>}
+      {available && <Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Refresh tickets" title="Refresh tickets" disabled={loading} onClick={() => { void reload(); }}><span className={`sh-spinner${loading ? ' is-spinning' : ''}`}><RefreshCw size={16} /></span></Button>}
+      {site && boardId !== null && <Button variant="outline" size="sm" type="button" className="jira-btn" title="Open board in Jira" onClick={() => { void host.openInAppBrowser(`${site.url.replace(/\/$/, '')}/secure/RapidBoard.jspa?rapidView=${boardId}`); }}>Open in Jira<ExternalLink size={14} aria-hidden="true" /></Button>}
     </header>
     {!available && <div className="jira-connect"><h2>Connect your Jira account</h2><p>Add an Atlassian account in Settings to browse tickets.</p><Button variant="outline" size="sm" type="button" className="jira-btn" onClick={() => { window.location.hash = host.settingsUrl; }}>Open Jira settings</Button></div>}
     {available && <div className="jira-toolbar">
       {workspace ? <span className="jira-muted">Assigned to {workspace.name} · All boards and assignees</span> : <>
       <div className="jira-anchor">
         <button type="button" className="jira-scope" aria-label="Choose Jira site" aria-haspopup="dialog" aria-expanded={menu === 'site'} onClick={() => toggleMenu('site')}>
-          <span>{site ? jiraSiteDomain(site) : 'Choose a site'}</span><ChevronDown size={12} strokeWidth={2.2} aria-hidden="true" />
+          <span>{site ? jiraSiteDomain(site) : 'Choose a site'}</span><ChevronDown size={12} aria-hidden="true" />
         </button>
         {menu === 'site' && <Popover label="Choose Jira site" className="jira-scope-menu" onClose={closeMenu}>
           <section className="jira-menu__section" aria-label="Site"><h3>Site</h3>
@@ -315,7 +315,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
       </div>
       <div className="jira-anchor">
         <button type="button" className="jira-chip-button" aria-label="Filter board" aria-haspopup="dialog" aria-expanded={menu === 'board'} onClick={() => toggleMenu('board')}>
-          <span className="jira-chip-button__name">Board</span><span className="jira-chip-button__value">{board?.name ?? 'All boards'}</span><ChevronDown size={11} aria-hidden="true" />
+          <span className="jira-chip-button__name">Board</span><span className="jira-chip-button__value">{board?.name ?? 'All boards'}</span><ChevronDown size={12} aria-hidden="true" />
         </button>
         {menu === 'board' && <Popover label="Filter board" className="jira-scope-menu" onClose={closeMenu}>
           <MenuItem selected={boardId === null} onPick={() => chooseBoard(null)}>All boards</MenuItem>
@@ -324,7 +324,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
       </div>
       <div className="jira-anchor">
         <button type="button" className="jira-chip-button" aria-label="Filter sprint" aria-haspopup="dialog" aria-expanded={menu === 'sprint'} onClick={() => toggleMenu('sprint')}>
-          <span className="jira-chip-button__name">Sprint</span><span className="jira-chip-button__value">{sprint?.name ?? 'All sprints'}</span><ChevronDown size={11} aria-hidden="true" />
+          <span className="jira-chip-button__name">Sprint</span><span className="jira-chip-button__value">{sprint?.name ?? 'All sprints'}</span><ChevronDown size={12} aria-hidden="true" />
         </button>
         {menu === 'sprint' && <Popover label="Filter sprint" className="jira-scope-menu" onClose={closeMenu}>
           <MenuItem selected={sprintId === null} onPick={() => chooseSprint(null)}>All sprints</MenuItem>
@@ -336,7 +336,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
       <span className="jira-toolbar__rule" aria-hidden="true" />
       <div className="jira-anchor">
         <button type="button" className="jira-chip-button jira-mine" aria-pressed={assignment !== 'all'} aria-haspopup="dialog" aria-expanded={menu === 'assignment'} onClick={() => toggleMenu('assignment')}>
-          {assignment !== 'all' && <Check size={12} strokeWidth={2.6} aria-hidden="true" />}{assignmentLabels[assignment]}<ChevronDown size={11} aria-hidden="true" />
+          {assignment !== 'all' && <Check size={12} aria-hidden="true" />}{assignmentLabels[assignment]}<ChevronDown size={12} aria-hidden="true" />
         </button>
         {menu === 'assignment' && <Popover label="Filter assignment" onClose={closeMenu}>
           {(['assigned', 'coassigned', 'either', 'all'] as const).map(value => <MenuItem key={value} selected={assignment === value} onPick={() => { setMenu(null); setAssignment(value); }}>{assignmentLabels[value]}</MenuItem>)}
@@ -344,12 +344,12 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
       </div>
       </>}
       <div className="jira-anchor">
-        <button type="button" className="jira-chip-button" aria-haspopup="dialog" aria-expanded={menu === 'status'} onClick={() => toggleMenu('status')}><span className="jira-chip-button__name">Status</span><span className="jira-chip-button__value">{status || 'All'}</span><ChevronDown size={11} strokeWidth={2.4} aria-hidden="true" /></button>
+        <button type="button" className="jira-chip-button" aria-haspopup="dialog" aria-expanded={menu === 'status'} onClick={() => toggleMenu('status')}><span className="jira-chip-button__name">Status</span><span className="jira-chip-button__value">{status || 'All'}</span><ChevronDown size={12} aria-hidden="true" /></button>
         {menu === 'status' && <Popover label="Filter status" className="jira-status-filter" onClose={closeMenu}>
           {['', ...workflowGroups].map(value => <MenuItem key={value} selected={status === value} onPick={() => { setMenu(null); setStatus(value); }}>{value || 'All'}</MenuItem>)}
         </Popover>}
       </div>
-      <form className="jira-search" onSubmit={event => { event.preventDefault(); void openIssueKey(); }}><Search size={13} strokeWidth={2.2} aria-hidden="true" /><input ref={search} type="search" aria-label="Search tickets" placeholder={workspace ? 'Search tickets' : 'Search tickets or issue key'} value={query} onChange={event => setQuery(event.target.value)} />
+      <form className="jira-search" onSubmit={event => { event.preventDefault(); void openIssueKey(); }}><Search size={14} aria-hidden="true" /><input ref={search} type="search" aria-label="Search tickets" placeholder={workspace ? 'Search tickets' : 'Search tickets or issue key'} value={query} onChange={event => setQuery(event.target.value)} />
         {issueKey ? <button type="submit" className="jira-link" aria-label="Open issue by key" title={`Open ${issueKey} on this site`} disabled={searching}>{searching ? 'Opening…' : 'Open'}</button> : <kbd aria-hidden="true">/</kbd>}
       </form>
       <span className="jira-spacer" />
@@ -373,7 +373,7 @@ export default function JiraScreen({ workspace }: { workspace?: { id: string; na
           <GroupHead label={group.label} tone={group.tone} count={group.issues.length} />
           <div className="jira-list__rows">{group.issues.map(row)}</div>
         </section>)}</div>}
-      {shown.length === 0 && <div className="jira-empty">{loading ? <><span className="sh-spinner is-spinning"><LoaderCircle size={18} /></span> Loading tickets…</>
+      {shown.length === 0 && <div className="jira-empty">{loading ? <><span className="sh-spinner is-spinning"><LoaderCircle size={16} /></span> Loading tickets…</>
         : page.fetchedAt === null && error ? 'Tickets could not be loaded. Refresh tickets to try again.'
             : page.nextPageToken !== null ? 'No loaded tickets match these filters.' : 'No tickets match these filters.'}</div>}
       {page.nextPageToken !== null && <div className="jira-load-more"><Button variant="outline" size="sm" type="button" className="jira-btn" disabled={loading} onClick={() => { if (page.nextPageToken !== null) void reload(true, page.nextPageToken); }}>{loading ? 'Loading…' : 'Load more'}</Button></div>}
@@ -388,11 +388,11 @@ function GroupHead({ label, tone, count }: { label: string; tone: string; count:
 }
 
 export function JiraWorkspaceBadge({ workspace }: { workspace: JiraIssue['workspace'] }) {
-  return workspace && <span className="jira-workspace" title={`Shifting workspace: ${workspace.name}`}><FolderGit2 size={11} aria-hidden="true" />{workspace.name}</span>;
+  return workspace && <span className="jira-workspace" title={`Shifting workspace: ${workspace.name}`}><FolderGit2 size={12} aria-hidden="true" />{workspace.name}</span>;
 }
 
 function JiraParent({ parent, onOpen }: { parent: NonNullable<JiraIssue['parent']>; onOpen: () => void }) {
-  return <button type="button" className="jira-parent" title={`Parent: ${parent.key} · ${parent.title}`} onClick={event => { event.stopPropagation(); onOpen(); }}><Zap size={10} aria-hidden="true" /><span>{parent.title}</span></button>;
+  return <button type="button" className="jira-parent" title={`Parent: ${parent.key} · ${parent.title}`} onClick={event => { event.stopPropagation(); onOpen(); }}><Zap size={12} aria-hidden="true" /><span>{parent.title}</span></button>;
 }
 
 function StatusPill({ status }: { status: JiraStatus }) {
@@ -414,7 +414,7 @@ function JiraPriority({ priority, detailed = false }: { priority: JiraIssue['pri
   // A P-number also says in words how urgent it is; a named priority already does.
   const word = detailed && /^p\d$/i.test(priority.name.trim()) ? PRIORITY_WORDS[level] : undefined;
   return <span className={`jira-priority is-${level}`} role="img" title={`Priority: ${priority.name}`} aria-label={`Priority: ${priority.name}`}>
-    <Icon size={12} strokeWidth={2.6} aria-hidden="true" /><span>{priority.name}</span>{word && <span className="jira-priority__word">{word}</span>}
+    <Icon size={12} aria-hidden="true" /><span>{priority.name}</span>{word && <span className="jira-priority__word">{word}</span>}
   </span>;
 }
 
@@ -711,7 +711,7 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
       : <><MarkdownBody body={value.body} /><div className="jira-comment__actions">
         <Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" disabled={busy} aria-label={`Reply to ${value.author.displayName}`} title="Reply" onClick={() => setReply(current => ({ threadId, parentId, to: value.author.displayName, body: current?.threadId === threadId ? current.body : '' }))}><Reply size={14} /></Button>
         {value.mine && <Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" disabled={busy} aria-label={value.editableText === null ? 'Edit comment in Jira' : 'Edit comment'} title={value.editableText === null ? 'Edit in Jira: this comment has formatting Shifting cannot edit' : 'Edit'}
-          onClick={() => { if (value.editableText !== null) setCommentEdit({ id: value.id, body: value.editableText, updated: value.updated }); else if (issue) void host.openInAppBrowser(`${issue.url}?focusedCommentId=${encodeURIComponent(value.id)}`); }}><Pencil size={13} /></Button>}
+          onClick={() => { if (value.editableText !== null) setCommentEdit({ id: value.id, body: value.editableText, updated: value.updated }); else if (issue) void host.openInAppBrowser(`${issue.url}?focusedCommentId=${encodeURIComponent(value.id)}`); }}><Pencil size={14} /></Button>}
       </div></>}
   </JiraCommentRow>;
   const done = issue?.status.category === 'done';
@@ -729,14 +729,14 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
         {epic.tabs}
         <span className="jira-spacer" />
         {issue && <Pin issue={issue} />}
-        <Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Refresh ticket" title="Refresh ticket" disabled={busy || loading} onClick={refresh}><span className={`sh-spinner${loading || refreshing ? ' is-spinning' : ''}`}><RefreshCw size={15} /></span></Button>
-        <Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Close ticket" title="Close (Esc)" disabled={busy} onClick={close}><X size={17} /></Button>
+        <Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Refresh ticket" title="Refresh ticket" disabled={busy || loading} onClick={refresh}><span className={`sh-spinner${loading || refreshing ? ' is-spinning' : ''}`}><RefreshCw size={16} /></span></Button>
+        <Button variant="ghost" size="icon-sm" type="button" className="sh-iconbtn" aria-label="Close ticket" title="Close (Esc)" disabled={busy} onClick={close}><X size={16} /></Button>
       </div>
       {issue && detail && !workShown && <><h2>{issue.title}</h2>
         <div className="jira-detail__bar">
           <div className="jira-anchor">
             <button type="button" className={`jira-status-button is-${issue.status.category}`} title="Change status" aria-haspopup="dialog" aria-expanded={menu === 'status'} disabled={busy || loading || detail.transitions.length === 0}
-              onClick={() => { const opening = menu !== 'status'; closeMenu(); if (opening) setMenu('status'); }}>{issue.status.name}<ChevronDown size={11} strokeWidth={2.6} aria-hidden="true" /></button>
+              onClick={() => { const opening = menu !== 'status'; closeMenu(); if (opening) setMenu('status'); }}>{issue.status.name}<ChevronDown size={12} aria-hidden="true" /></button>
             {menu === 'status' && <Popover label="Change status" className="jira-status-menu" onClose={closeMenu}>{transition
               ? <form className="jira-transition-form" onSubmit={event => { event.preventDefault(); void mutate(() => host.bridge.transitionJiraIssue(location, transition.id, transitionPayload(transition.fields, transitionFields), transitionVersion), closeMenu); }}>
                 <div className="jira-menu__title">{transition.name}</div>
@@ -801,12 +801,12 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
               {detail.peopleFields.map(field => <Fragment key={field.id}><span className="jira-fields__label">{field.name}</span><span className="jira-fields__people">{field.people.map(person =>
                 <span className="jira-fields__person" key={person.accountId}><JiraAvatar person={person} /><span>{person.displayName}</span></span>)}</span></Fragment>)}
               <span className="jira-fields__label">Reporter</span><span className="jira-fields__person"><JiraAvatar person={detail.reporter} /><span className={detail.reporter ? '' : 'jira-dim'}>{detail.reporter?.displayName ?? 'None'}</span></span>
-              {detail.teamFields.map(field => <Fragment key={field.id}><span className="jira-fields__label">{field.name}</span><span className="jira-fields__team"><UsersRound size={13} aria-hidden="true" /><span>{field.team}</span></span></Fragment>)}
+              {detail.teamFields.map(field => <Fragment key={field.id}><span className="jira-fields__label">{field.name}</span><span className="jira-fields__team"><UsersRound size={14} aria-hidden="true" /><span>{field.team}</span></span></Fragment>)}
               <span className="jira-fields__label">Priority</span>{issue.priority ? <JiraPriority priority={issue.priority} detailed /> : <span className="jira-dim">None</span>}
               <span className="jira-fields__label">Due date</span>{issue.dueDate ? <span>{new Date(`${issue.dueDate}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span> : <span className="jira-dim">None</span>}
               <span className="jira-fields__label">Labels</span><span className="jira-fields__labels">{issue.labels.length > 0 ? issue.labels.map(label => <span className="jira-label" key={label}>{label}</span>) : <span className="jira-dim">None</span>}</span>
               {boardId !== null && <><span className="jira-fields__label">Sprint</span><div className="jira-anchor">
-                <button type="button" className="jira-field-button" title="Move to sprint" aria-haspopup="dialog" aria-expanded={menu === 'sprint'} disabled={busy || loading} onClick={() => { const opening = menu !== 'sprint'; closeMenu(); if (opening) setMenu('sprint'); }}><span>{scope?.sprint ?? 'Move to sprint…'}</span><ChevronDown size={11} strokeWidth={2.4} aria-hidden="true" /></button>
+                <button type="button" className="jira-field-button" title="Move to sprint" aria-haspopup="dialog" aria-expanded={menu === 'sprint'} disabled={busy || loading} onClick={() => { const opening = menu !== 'sprint'; closeMenu(); if (opening) setMenu('sprint'); }}><span>{scope?.sprint ?? 'Move to sprint…'}</span><ChevronDown size={12} aria-hidden="true" /></button>
                 {menu === 'sprint' && <Popover label="Move to sprint" className="jira-sprint-menu" onClose={closeMenu}><div className="jira-menu__title">Move to</div>
                   {sprints.filter(value => value.state !== 'closed').map(value => <MenuItem key={value.id} onPick={() => moveTo(value.id)}><span className="jira-menu__label">{value.name}</span><SprintState sprint={value} /></MenuItem>)}
                   <MenuItem onPick={() => moveTo(null)}><span className="jira-menu__label">Backlog</span></MenuItem></Popover>}
@@ -820,7 +820,7 @@ function JiraDetail({ location, scope, sprints, boardId, onClose, onChanged, onS
             <span className="jira-fields__label">Workspace</span>{issue.task
               ? <span className="jira-fields__stack"><span>{issue.workspace?.name ?? 'Unavailable'}</span><span className="jira-muted">Set by the linked development task.</span></span>
               : <button type="button" className={`jira-field-button${issue.workspace ? '' : ' is-empty'}`} aria-label={issue.workspace ? `Change Shifting workspace: ${issue.workspace.name}` : undefined} aria-haspopup="dialog" disabled={busy || loading} onClick={() => { closeMenu(); setAssigningWorkspace(true); }}>
-                <FolderGit2 size={12} aria-hidden="true" /><span>{issue.workspace?.name ?? 'Assign workspace'}</span><ChevronDown size={11} strokeWidth={2.4} aria-hidden="true" /></button>}
+                <FolderGit2 size={12} aria-hidden="true" /><span>{issue.workspace?.name ?? 'Assign workspace'}</span><ChevronDown size={12} aria-hidden="true" /></button>}
             <span className="jira-fields__label">Task</span>{issue.task ? <>{tasks[issue.task.id]}</> : <span className="jira-dim">Not started</span>}
             <span className="jira-fields__label">Epic</span>{issue.isEpic ? <span className="jira-fields__epic">Yes{issue.workspace ? ` · ${issue.workspace.name}` : ''}</span> : <span className="jira-dim">No</span>}
           </div>
@@ -889,10 +889,10 @@ function JiraFieldEditor({ detail, busy, onCancel, onSave }: { detail: JiraIssue
               else if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey) { event.preventDefault(); if (matches.length > 0) pick(matches[active]); }
               // Escape closes the list; the next one cancels the edit.
               else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); peopleInput.current?.blur(); }
-            }} /><Search size={13} strokeWidth={2.2} aria-hidden="true" /></div>
+            }} /><Search size={14} aria-hidden="true" /></div>
         {people && <div className="jira-pop jira-people__list" id={peopleList} role="listbox" aria-label="People">
           {matches.map((value, index) => <div key={value?.accountId ?? ''} role="option" aria-selected={index === active} className="jira-people__option" onMouseDown={event => { event.preventDefault(); pick(value); }} onMouseEnter={() => setPeople({ ...people, index })}>
-            <JiraAvatar person={value} /><span className="jira-people__name">{value?.displayName ?? 'Unassigned'}</span>{(value?.accountId ?? '') === assignee && <Check size={13} strokeWidth={2.6} className="jira-menu__check" aria-hidden="true" />}
+            <JiraAvatar person={value} /><span className="jira-people__name">{value?.displayName ?? 'Unassigned'}</span>{(value?.accountId ?? '') === assignee && <Check size={14} className="jira-menu__check" aria-hidden="true" />}
           </div>)}
           {matches.length === 0 && <p className="jira-menu__empty">No one matches “{people.query}”</p>}
           <p className="jira-people__hint">People assignable in {issue.key.split('-')[0]} · ↑↓ ↵</p>
@@ -904,7 +904,7 @@ function JiraFieldEditor({ detail, busy, onCancel, onSave }: { detail: JiraIssue
     {editable('duedate') && <div className="jira-edit__field"><span className="jira-edit__label">Due date{dot(changed.duedate)}</span>
       <div className="jira-edit__row"><input className="jira-field" type="date" aria-label="Due date" value={dueDate} onChange={event => setDueDate(event.target.value)} />{dueDate && <Button variant="outline" size="sm" type="button" className="jira-btn" title="Clear due date" onClick={() => setDueDate('')}>Clear</Button>}</div></div>}
     {editable('labels') && <div className="jira-edit__field"><span className="jira-edit__label">Labels{dot(changed.labels)}</span>
-      <div className="jira-labels-input">{labels.map(value => <span className="jira-label-chip" key={value}>{value}<button type="button" aria-label={`Remove ${value}`} title="Remove" onClick={() => setLabels(labels.filter(item => item !== value))}><X size={10} strokeWidth={2.6} /></button></span>)}
+      <div className="jira-labels-input">{labels.map(value => <span className="jira-label-chip" key={value}>{value}<button type="button" aria-label={`Remove ${value}`} title="Remove" onClick={() => setLabels(labels.filter(item => item !== value))}><X size={12} /></button></span>)}
         <input aria-label="Labels" placeholder="Add label…" value={label} onChange={event => setLabel(event.target.value)} onKeyDown={event => {
           if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); addLabel(); }
           else if (event.key === 'Backspace' && label === '' && labels.length > 0) setLabels(labels.slice(0, -1));

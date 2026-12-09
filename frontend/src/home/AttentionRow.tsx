@@ -191,14 +191,14 @@ export default function AttentionRow({
             {target !== null && <PinButton item={{ key: item.key, title: item.title, reference, target }} className="card-iconbtn" />}
             {start !== undefined && (
               <IconButton label={`Start development for ${reference}`} title={`Start development in ${item.workspaceName || item.repo}`} onClick={start}>
-                <Play size={14} strokeWidth={1.9} aria-hidden="true" />
+                <Play size={14} aria-hidden="true" />
               </IconButton>
             )}
             {acknowledge !== undefined && <IconButton label={`Acknowledge ${reference}`} title="Acknowledge — clears it until something new happens" tone="ack" onClick={acknowledge}>
-              <Check size={15} strokeWidth={2} aria-hidden="true" />
+              <Check size={16} aria-hidden="true" />
             </IconButton>}
             {snooze !== undefined && <IconButton label={`Snooze ${reference}`} title="Snooze" onClick={event => snooze(event.currentTarget)}>
-              <Clock3 size={15} strokeWidth={1.8} aria-hidden="true" />
+              <Clock3 size={16} aria-hidden="true" />
             </IconButton>}
             <IconButton label={`Open ${reference}`} title="Open" onClick={open}>
               <ArrowUpRight size={14} aria-hidden="true" />
@@ -296,7 +296,7 @@ function Detail({ detail }: { detail: AttentionDetail }) {
       return <>
         <Commits commits={detail.commits} />
         <div className="atn-detail__failed">
-          <CircleX size={14} strokeWidth={2} aria-hidden="true" />
+          <CircleX size={14} aria-hidden="true" />
           {detail.checks.length === 0 ? 'Checks failed' : `${detail.checks[0]} failed`}
         </div>
         {detail.checks.length > 1 && <div className="atn-detail__lead">and {detail.checks.length - 1} more</div>}
@@ -305,7 +305,7 @@ function Detail({ detail }: { detail: AttentionDetail }) {
       return <>
         <div className="atn-detail__status">
           <Pill tone={detail.from.tone} className="is-square is-struck">{detail.from.name}</Pill>
-          <ArrowRight size={14} strokeWidth={2} aria-label="to" />
+          <ArrowRight size={14} aria-label="to" />
           <Pill tone={detail.to.tone} className="is-square">{detail.to.name}</Pill>
         </div>
         {detail.note !== null && <MarkdownBody body={previewMarkdown(firstWords(detail.note, QUOTE_WORDS))} />}

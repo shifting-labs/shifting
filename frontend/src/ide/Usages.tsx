@@ -236,7 +236,7 @@ function UsageResults({ request, workspace, onClose }: { request: Request; works
     onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } }}>
     <header><strong>{title}</strong><span role="status">{waiting ? 'Preparing reference search…' : deciding ? 'Finding declaration…' : loading ? rows.length ? 'Finding more…' : 'Finding usages…' : message ? 'Search unavailable' : `${rows.length} ${rows.length === 1 ? 'usage' : 'usages'}`}</span>
       <button aria-label="Refresh usages" title="Refresh usages" onClick={() => setRefresh(value => value + 1)}><RotateCw size={14} /></button>
-      <button aria-label="Close usages" title="Close (Escape)" onClick={close}><X size={15} /></button></header>
+      <button aria-label="Close usages" title="Close (Escape)" onClick={close}><X size={16} /></button></header>
     {message && <p role="alert">{message}</p>}
     {waiting && <p>Waiting for the language service to finish preparing reference search. A large project can take several minutes. Results will appear automatically.</p>}
     {deciding && !waiting && slow && <p>Waiting for the language service. A call opens its declaration, and a declaration lists its usages, once it answers.</p>}
@@ -260,7 +260,7 @@ function UsageResults({ request, workspace, onClose }: { request: Request; works
         const test = isTestFile(path);
         return <button key={row.reference.id} id={`ide-usage-${index}`} className={`ide-usages__row${test ? ' is-test' : ''}`} role="option" aria-selected={selected === index} tabIndex={-1}
           title={`${path}:${row.reference.range.startLineNumber}`} onMouseDown={() => setSelected(index)} onClick={() => { void open(row); }}>
-          {test ? <FlaskConical size={15} aria-label="Test file" /> : <FileCode size={15} aria-hidden="true" />}
+          {test ? <FlaskConical size={16} aria-label="Test file" /> : <FileCode size={16} aria-hidden="true" />}
           <span className="ide-usages__path"><span>{path.slice(0, path.length - fileName(path).length)}</span><b>{fileName(path)}</b></span>
           <span className="ide-usages__line">{row.reference.range.startLineNumber}</span>
           <code>{row.code !== undefined ? <>{row.code.slice(0, row.start)}<strong>{row.code.slice(row.start, row.end)}</strong>{row.code.slice(row.end)}</>

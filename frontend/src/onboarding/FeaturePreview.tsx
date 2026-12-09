@@ -33,11 +33,11 @@ export default function FeaturePreview({ feature }: { feature: PreviewFeature })
   return <figure className={`setup-preview${playing ? ' is-playing' : ''}`}>
     <div className="setup-preview-bar"><span><i /><i /><i /></span><span>Shifting · example workspace</span></div>
     {feature === 'today' ? <div className="setup-today" role="img" aria-label="Today preview: review a pull request, answer a teammate, and inspect passing checks">
-      <h3><Sun size={17} /> Today <span>3 things to look at</span></h3>
+      <h3><Sun size={16} /> Today <span>3 things to look at</span></h3>
       <p>One review is ready, and a teammate is waiting for your answer.</p>
-      <div><GitPullRequest size={17} /><span><strong>Review the session refresh fix</strong><small>Checks are green. Your review is the last one needed.</small></span></div>
-      <div><MessageSquare size={17} /><span><strong>Answer the retry policy comment</strong><small>A teammate asked whether this should be a separate change.</small></span></div>
-      <div><Check size={17} /><span><strong>Inspect the CI repair</strong><small>The agent fixed the failing test. All checks now pass.</small></span></div>
+      <div><GitPullRequest size={16} /><span><strong>Review the session refresh fix</strong><small>Checks are green. Your review is the last one needed.</small></span></div>
+      <div><MessageSquare size={16} /><span><strong>Answer the retry policy comment</strong><small>A teammate asked whether this should be a separate change.</small></span></div>
+      <div><Check size={16} /><span><strong>Inspect the CI repair</strong><small>The agent fixed the failing test. All checks now pass.</small></span></div>
     </div> : <picture>
       <source media="(prefers-color-scheme: dark)" srcSet={feature === 'assistant' ? assistant : feature === 'automation' ? review : development} />
       <img src={feature === 'assistant' ? assistantLight : feature === 'automation' ? reviewLight : developmentLight}
@@ -47,7 +47,7 @@ export default function FeaturePreview({ feature }: { feature: PreviewFeature })
       <span>Commit</span><span>Draft PR</span><span>CI fix</span><span>Review fix</span><span>Merge</span>
     </div>}
     <figcaption><span>{CAPTIONS[feature]}</span><button type="button" aria-pressed={playing} onClick={() => setPlaying(value => !value)}>
-      {playing ? <Pause size={13} /> : <Play size={13} />}{playing ? 'Pause preview' : 'Play preview'}
+      {playing ? <Pause size={14} /> : <Play size={14} />}{playing ? 'Pause preview' : 'Play preview'}
     </button></figcaption>
   </figure>;
 }

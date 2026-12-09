@@ -853,7 +853,7 @@ export function IssueOverview({
         </div>
         <div className="pr-overview__branches">
           {closed
-            ? <span className="pr-state is-closed"><CircleCheck size={16} strokeWidth={1.6} aria-hidden="true" /> Closed</span>
+            ? <span className="pr-state is-closed"><CircleCheck size={16} aria-hidden="true" /> Closed</span>
             : <span className="pr-state"><IssueIcon /> Open</span>}
           <span>opened by <strong>{issue.author}</strong> {relativeTime(issue.createdAt)}</span>
           <span>· updated {relativeTime(issue.updatedAt)}</span>
@@ -890,7 +890,7 @@ export function IssueOverview({
           <button type="button" className={`pr-meta__chip${open === 'assignees' ? ' is-open' : ''}`}
             disabled={readOnly}
             aria-expanded={open === 'assignees'} aria-haspopup="listbox" onClick={() => togglePicker('assignees')}>
-            <User size={15} strokeWidth={1.4} aria-hidden="true" /> <small>Assignees</small>{issue.assignees.length > 0 ? ` ${issue.assignees.length}` : ''}
+            <User size={16} aria-hidden="true" /> <small>Assignees</small>{issue.assignees.length > 0 ? ` ${issue.assignees.length}` : ''}
           </button>
           {open === 'assignees' && <MetadataPicker ariaLabel="assignees" placeholder="Search users..."
             query={query} setQuery={setQuery} options={assigneeOptions} loading={loadingOptions} updating={updating}
@@ -1083,5 +1083,5 @@ function labelColor(color?: string | null) {
 }
 
 function IssueIcon() {
-  return <CircleDot size={16} strokeWidth={1.6} aria-hidden="true" />;
+  return <CircleDot size={16} aria-hidden="true" />;
 }

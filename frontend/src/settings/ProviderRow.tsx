@@ -47,14 +47,14 @@ export default function ProviderRow({ provider, checking, account = false, onSig
   }>
     {onSignIn !== undefined && provider.readiness === 'AUTHENTICATION_REQUIRED' && (!isCodexAccount(provider.id) || provider.signInCommand) && (
       <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={() => onSignIn(provider.id)}>
-        <LogIn size={12} strokeWidth={2.2} color="var(--muted-foreground)" /><span>Sign in</span>
+        <LogIn size={12} color="var(--muted-foreground)" /><span>Sign in</span>
       </Button>
     )}
     {canInstall && <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={() => setInstalling(true)}>
-      <Download size={12} strokeWidth={2.2} color="var(--muted-foreground)" /><span>Install</span>
+      <Download size={12} color="var(--muted-foreground)" /><span>Install</span>
     </Button>}
     {onCheck !== undefined && <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={onCheck}>
-      <RefreshCw size={12} strokeWidth={2.2} color="var(--muted-foreground)" /><span>{checking ? 'Checking…' : 'Check'}</span>
+      <RefreshCw size={12} color="var(--muted-foreground)" /><span>{checking ? 'Checking…' : 'Check'}</span>
     </Button>}
     {children}
     {installing && <ProviderSignInDialog laneId={provider.id} providerName={title} install bridge={window.bridge}

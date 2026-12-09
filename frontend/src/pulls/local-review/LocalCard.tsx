@@ -42,8 +42,8 @@ export default function LocalCard({ tone = 'local', compact = false, title, badg
   const Icon = tone === 'purpose' ? Target : tone === 'commit' ? GitCommitHorizontal : null;
   return <ReviewThreadCard tone={tone} className={compact ? 'is-compact' : undefined} title={title} badges={badges} resolved={resolved} outdated={outdated}
     defaultOpen={open} code={code} controls={controls} attributes={attributes}
-    icon={Icon !== null && <Icon className="lrc__icon" size={16} strokeWidth={2} aria-hidden="true" />}
-    chip={<span className="lrc__chip"><Lock size={11} strokeWidth={2} aria-hidden="true" />{chip ?? (tone === 'local' ? 'Local' : 'Private')}</span>}>
+    icon={Icon !== null && <Icon className="lrc__icon" size={16} aria-hidden="true" />}
+    chip={<span className="lrc__chip"><Lock size={12} aria-hidden="true" />{chip ?? (tone === 'local' ? 'Local' : 'Private')}</span>}>
     {children}
   </ReviewThreadCard>;
 }

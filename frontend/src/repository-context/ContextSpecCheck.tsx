@@ -184,7 +184,7 @@ function StartCheck({ data, actions, busy, directory, previous }: {
     <div className="rcp-q-deeper">
       <span className="rcp-start">
         <Button size="sm" type="button" disabled={!canStart} onClick={() => actions.start(directory, specs, limit)}>
-          <Icon name="bolt" size={13} />Check against spec</Button>
+          <Icon name="bolt" size={14} />Check against spec</Button>
         <label className="rcp-limit" title="Each reproduction writes a test and runs a build">Reproduce up to <select aria-label="Reproductions" value={limit}
           onChange={event => setLimit(Number(event.target.value))}>{REPRODUCTION_LIMITS.map(value => <option key={value} value={value}>{value}</option>)}
         </select></label>

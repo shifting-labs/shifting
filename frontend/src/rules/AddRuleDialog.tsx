@@ -199,7 +199,7 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
   const chip = (label: string, added: boolean, pick: () => void, picked?: boolean) => <button key={label} type="button"
     className={`setw-chip${added ? ' is-added' : ''}${picked === true ? ' is-picked' : ''}`} aria-pressed={picked} disabled={busy || added}
     title={added ? 'Already counted' : undefined} onClick={pick}>
-    {added && <Check size={12} strokeWidth={2} aria-hidden="true" />}{label}</button>;
+    {added && <Check size={12} aria-hidden="true" />}{label}</button>;
 
   return (
     <Dialog wide title="Add a rule" confirmLabel={kind === 'good' && adding.length > 1 ? `Save ${adding.length} rules` : 'Save rule'} confirmDisabled={!ready}
@@ -246,10 +246,10 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
 
       {kind === 'good' && <>
         <div className="setw-rule-example" aria-label="What the brief then shows">
-          <span className="setw-rule-example-verdict"><CircleX size={12} strokeWidth={2} aria-hidden="true" />Not good</span>
-          <span><CircleCheck size={12} strokeWidth={2} className="is-pass" aria-hidden="true" />All CI checks pass <span className="setw-dim">· 14 of 14 green</span></span>
-          <span><CircleX size={12} strokeWidth={2} className="is-fail" aria-hidden="true" />No review thread is left open <span className="setw-dim">· 2 open threads</span></span>
-          <span><CircleHelp size={12} strokeWidth={2} aria-hidden="true" />New behavior and bug fixes come with tests <span className="setw-dim">· can’t tell, doesn’t count</span></span>
+          <span className="setw-rule-example-verdict"><CircleX size={12} aria-hidden="true" />Not good</span>
+          <span><CircleCheck size={12} className="is-pass" aria-hidden="true" />All CI checks pass <span className="setw-dim">· 14 of 14 green</span></span>
+          <span><CircleX size={12} className="is-fail" aria-hidden="true" />No review thread is left open <span className="setw-dim">· 2 open threads</span></span>
+          <span><CircleHelp size={12} aria-hidden="true" />New behavior and bug fixes come with tests <span className="setw-dim">· can’t tell, doesn’t count</span></span>
         </div>
         <div className="setw-field-label">Suggestions</div>
         <div className="setw-chips">{GOOD_SUGGESTIONS.map(suggestion => chip(suggestion, counted.includes(suggestion), () => {
@@ -283,7 +283,7 @@ export default function AddRuleDialog({ kind: initial, workspaces, workspaceId, 
         {target === undefined
           ? <div className="setw-error" role="alert">Watch a repository first: a brief belongs to a watched repository.</div>
           : <div className="setw-dialog-hint is-text">
-            <Lightbulb size={12} strokeWidth={2} aria-hidden="true" /> Works best: what the checks, review threads, comments or changed lines can show. Hard to check:
+            <Lightbulb size={12} aria-hidden="true" /> Works best: what the checks, review threads, comments or changed lines can show. Hard to check:
             “clean code”, or code outside the diff. {counted.length > 0 && <>{counted.length === 1 ? '1 rule counts' : `${counted.length} rules count`} for {repo ?? 'every repository'} now.</>}
             {onOpenRules !== undefined && <> <button type="button" className="setw-link" onClick={onOpenRules}>See all rules</button></>}
           </div>}

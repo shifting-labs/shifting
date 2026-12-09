@@ -86,7 +86,7 @@ export default function AssistantPills({ waiting, needsYou, open, onPick }: {
             className={`assistant-pill${open === pill ? ' is-open' : ''}${none ? ' is-empty' : ''}${urgent ? ' is-urgent' : ''}`}
             title={none ? 'Nothing here' : pill === 'mywork' && needsYou ? 'Needs you has work' : TITLES[pill]}
             onClick={() => { if (!none) onPick(pill); }}>
-            {Icon !== null && <Icon size={13} className="assistant-pill__icon" aria-hidden="true" />}
+            {Icon !== null && <Icon size={14} className="assistant-pill__icon" aria-hidden="true" />}
             <span className="assistant-pill__label">{LABELS[pill]}</span>
             {shown !== null && <span className="assistant-pill__count">{shown}</span>}
             {pill === 'decision' && left !== null && <><span className="assistant-pill__count">·</span><span className="assistant-pill__left">{left.text}</span></>}

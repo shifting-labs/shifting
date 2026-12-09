@@ -77,7 +77,7 @@ export function TaskCard({ ref, task, events, providers, width, active = false, 
           <div className="agt-card__inner" aria-hidden="true">
             <TaskHeader preview title={task.title} status={<>
               {pillNode}
-              <span className="agt-mono agt-meta"><ProviderIcon id={task.laneId} size={11} /> {meta}</span>
+              <span className="agt-mono agt-meta"><ProviderIcon id={task.laneId} size={12} /> {meta}</span>
             </>} />
             <div className="agt-card__body">
               {turns.length === 0 && <div className="agt-stamp">{relativeTime(task.createdAt, { now })}</div>}

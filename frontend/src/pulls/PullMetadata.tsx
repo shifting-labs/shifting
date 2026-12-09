@@ -382,7 +382,7 @@ export function MetadataPicker({
           <button className={`pr-people-picker__row${option.color ? ' is-label' : ''}`} type="button"
             disabled={updating || option.disabled} aria-label={option.label} aria-selected={option.selected} role="option" key={option.key}
             title={option.disabledReason} onClick={() => { onToggle(option); if (footer) search.current?.focus(); }}>
-            <span className="pr-people-picker__check">{option.selected && <Check size={16} strokeWidth={2} aria-hidden="true" />}</span>
+            <span className="pr-people-picker__check">{option.selected && <Check size={16} aria-hidden="true" />}</span>
             {option.login
               ? <Avatar login={option.login} avatarUrl={option.avatarUrl} size={20} allowGitHubFallback={false} />
               : <i className="pr-meta__label-dot" style={{ background: option.color }} />}

@@ -348,8 +348,7 @@ export default function ReferenceCard({ id, hover, item, body, actions }: {
         <div className="ref-card__ref">
           <KindIcon
             className="ref-card__kind"
-            size={15}
-            strokeWidth={1.7}
+            size={16}
             style={item.chip ? { color: item.chip.color } : undefined}
             aria-hidden="true"
           />

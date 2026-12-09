@@ -94,7 +94,7 @@ export function ModelPicker({ models, selectedModel, selectedEffort, selectedSer
         {current !== undefined && selectedEffort !== undefined && (
           <span className="agt-picker__effort">{effortLabel(selectedEffort)}</span>
         )}
-        <Chevron open size={11} />
+        <Chevron open size={12} />
       </button>
       {open && (
         <ModelPickerCard
@@ -183,12 +183,12 @@ export function ModelPickerCard({ view, models, provider = '', selectedModel, se
       <button type="button" role="menuitem" className="agt-picker__item" onClick={() => onView('models')}>
         <span>Model</span>
         <span className="agt-picker__value">{displayModelName(current.name)}</span>
-        <Chevron size={11} />
+        <Chevron size={12} />
       </button>
       <button type="button" role="menuitem" className="agt-picker__item" disabled={current.efforts.length === 0} onClick={() => onView('effort')}>
         <span>Effort</span>
         <span className="agt-picker__value">{selectedEffort === undefined ? 'None' : effortLabel(selectedEffort)}</span>
-        <Chevron size={11} />
+        <Chevron size={12} />
       </button>
     </div>
   );

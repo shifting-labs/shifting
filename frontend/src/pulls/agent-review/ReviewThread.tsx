@@ -53,9 +53,9 @@ export default function ReviewThread({ review, messages, viewerLogin, viewerAvat
             <span>{author}</span>
             <time>{relativeTime(message.createdAt)}</time>
             {queued(review, message) && (review.queuePause === null
-              ? <span className="sm-queued" title="The reviewer is busy. It answers when its current turn ends."><Clock size={11} strokeWidth={1.5} aria-hidden="true" />Queued</span>
+              ? <span className="sm-queued" title="The reviewer is busy. It answers when its current turn ends."><Clock size={12} aria-hidden="true" />Queued</span>
               // A paused question waits for Resume in the conversation; it does not run by itself.
-              : <span className="sm-queued" title={`${review.queuePause} Resume it in the reviewer's conversation.`}><Clock size={11} strokeWidth={1.5} aria-hidden="true" />Paused</span>)}
+              : <span className="sm-queued" title={`${review.queuePause} Resume it in the reviewer's conversation.`}><Clock size={12} aria-hidden="true" />Paused</span>)}
           </div>
           <MarkdownBody body={message.body} repository={review.repo} />
         </div>

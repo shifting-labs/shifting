@@ -948,8 +948,8 @@ export function ReferenceLink({ reference, showTitle = false, icon = true, child
 
 function ReferenceIcon({ pull }: { pull: boolean }) {
   return pull
-    ? <GitPullRequest size={14} strokeWidth={1.4} aria-hidden="true" />
-    : <CircleDot size={14} strokeWidth={1.4} aria-hidden="true" />;
+    ? <GitPullRequest size={14} aria-hidden="true" />
+    : <CircleDot size={14} aria-hidden="true" />;
 }
 
 function highlightedCode(text: string, language: string) {

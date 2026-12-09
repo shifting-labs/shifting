@@ -60,16 +60,16 @@ const MIN_LOG_WIDTH = 220;
 function StatusIcon({ run }: { run: LocalRunDto }) {
   const tone = statusTone(run.status);
   const label = statusLabel(run.status);
-  if (tone === 'running') return <span className="sh-spinner is-spinning"><LoaderCircle className="ct-spin ct-status is-running" size={12} strokeWidth={2} aria-label={label} /></span>;
-  if (tone === 'pass') return <CircleCheck className="ct-status is-pass" size={12} strokeWidth={2} aria-label={label} />;
-  if (tone === 'fail') return <CircleX className="ct-status is-fail" size={12} strokeWidth={2} aria-label={label} />;
-  return <CircleHelp className="ct-status is-neutral" size={12} strokeWidth={2} aria-label={label} />;
+  if (tone === 'running') return <span className="sh-spinner is-spinning"><LoaderCircle className="ct-spin ct-status is-running" size={12} aria-label={label} /></span>;
+  if (tone === 'pass') return <CircleCheck className="ct-status is-pass" size={12} aria-label={label} />;
+  if (tone === 'fail') return <CircleX className="ct-status is-fail" size={12} aria-label={label} />;
+  return <CircleHelp className="ct-status is-neutral" size={12} aria-label={label} />;
 }
 
 function RowIcon({ row }: { row: LocalRunMethodDto }) {
-  if (row.status === 'PASSED') return <CircleCheck className="ct-status is-pass" size={12} strokeWidth={2} aria-label="Passed" />;
-  if (row.status === 'SKIPPED') return <CircleMinus className="ct-status is-neutral" size={12} strokeWidth={2} aria-label="Skipped" />;
-  return <CircleX className="ct-status is-fail" size={12} strokeWidth={2} aria-label={row.status === 'ERROR' ? 'Error' : 'Failed'} />;
+  if (row.status === 'PASSED') return <CircleCheck className="ct-status is-pass" size={12} aria-label="Passed" />;
+  if (row.status === 'SKIPPED') return <CircleMinus className="ct-status is-neutral" size={12} aria-label="Skipped" />;
+  return <CircleX className="ct-status is-fail" size={12} aria-label={row.status === 'ERROR' ? 'Error' : 'Failed'} />;
 }
 
 /** Every run that is not a tab, newest first; picking one opens it as a tab. */
@@ -254,9 +254,9 @@ export default function RunPanel({
       <header className="ct-run__header">
         {!embedded && <button type="button" className="ct-run__toggle" aria-expanded={open} title="Show or hide runs" aria-label="Show or hide runs"
           onClick={() => setOpen(value => !value)}>
-          {open ? <ChevronDown size={13} strokeWidth={1.8} aria-hidden="true" /> : <ChevronRight size={13} strokeWidth={1.8} aria-hidden="true" />}
+          {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
         </button>}
-        {!embedded && <span className="ct-run__mode"><Play size={12} strokeWidth={1.8} aria-hidden="true" /> Run</span>}
+        {!embedded && <span className="ct-run__mode"><Play size={12} aria-hidden="true" /> Run</span>}
         <div className="ct-run__tabs" role="tablist" aria-label="Runs">
           {shownTabs.map(item => (
             <div key={item.id} className={`ct-run__tab${item.id === selectedRunId ? ' is-selected' : ''}`}>
@@ -269,12 +269,12 @@ export default function RunPanel({
                 <StatusIcon run={item} />
                 <span className="ct-run__tab-label">{runLabel(item)}</span>
                 {item.initiator === 'USER'
-                  ? <UserRound className="ct-run__initiator" size={11} strokeWidth={1.8} aria-label="You started this run" />
-                  : <Bot className="ct-run__initiator" size={11} strokeWidth={1.8} aria-label="The review agent started this run" />}
+                  ? <UserRound className="ct-run__initiator" size={12} aria-label="You started this run" />
+                  : <Bot className="ct-run__initiator" size={12} aria-label="The review agent started this run" />}
                 {runIsStale(item, files) && <span className="ct-tab__dot" title="Code changed since this run — kept as evidence" />}
               </button>
               <button type="button" className="ct-run__tab-close" aria-label="Close run tab" title="Close this tab — the run moves to history"
-                onClick={() => closeTab(item.id)}><X size={10} strokeWidth={2} aria-hidden="true" /></button>
+                onClick={() => closeTab(item.id)}><X size={12} aria-hidden="true" /></button>
             </div>
           ))}
         </div>
@@ -285,7 +285,7 @@ export default function RunPanel({
                 const button = event.currentTarget.getBoundingClientRect();
                 setHistoryOpen(value => value !== null ? null : button.left + HISTORY_WIDTH > window.innerWidth - 8 ? 'right' : 'left');
               }}>
-              <Clock size={12} strokeWidth={1.8} aria-hidden="true" /> history <span className="ct-run__history-count">{history.length}</span>
+              <Clock size={12} aria-hidden="true" /> history <span className="ct-run__history-count">{history.length}</span>
             </button>
             {historyOpen !== null && (
               <RunHistory runs={history} files={files} align={historyOpen} onPick={openFromHistory} onClose={() => setHistoryOpen(null)} />
@@ -310,10 +310,10 @@ export default function RunPanel({
               <div className="ct-run__toolbar">
                 <button type="button" className="ct-run__action" disabled={run.initiator === 'AGENT' || (run.status !== 'RUNNING' && !run.treeUnverified)} aria-label="Stop"
                   title={run.initiator === 'AGENT' ? 'The review agent runs this command' : 'Stop'}
-                  onClick={() => onStop(run)}><Square size={12} strokeWidth={2} aria-hidden="true" /></button>
+                  onClick={() => onStop(run)}><Square size={12} aria-hidden="true" /></button>
                 <button type="button" className="ct-run__action is-failed-only" aria-pressed={failedOnly}
                   aria-label="Show only failed tests" title={failedOnly ? 'Showing only failed tests — click to show all' : 'Show only failed tests'}
-                  onClick={() => setFailedOnly(value => !value)}><CircleX size={13} strokeWidth={1.8} aria-hidden="true" /></button>
+                  onClick={() => setFailedOnly(value => !value)}><CircleX size={14} aria-hidden="true" /></button>
                 <span className="ct-run__divider" aria-hidden="true" />
                 <div className="ct-run__subtabs" role="tablist" aria-label="Run result">
                   {(['tests', 'details'] as const).map(tab => (
@@ -348,7 +348,7 @@ export default function RunPanel({
                     ) : tree.map(result => (
                       <div key={result.className} role="group">
                         <div className="ct-run__class">
-                          <ChevronDown size={12} strokeWidth={1.8} aria-hidden="true" />
+                          <ChevronDown size={12} aria-hidden="true" />
                           <span className="ct-run__class-name" title={result.className}>{result.className.slice(result.className.lastIndexOf('.') + 1)}</span>
                           <span className="ct-run__duration">{formatDuration(result.durationMs)}</span>
                         </div>

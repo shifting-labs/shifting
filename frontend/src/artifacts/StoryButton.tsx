@@ -28,7 +28,7 @@ export function StoryButton({ story, iconOnly = false, className = 'assistant-te
         event.stopPropagation();
         openArtifact(story.workspaceId, story.artifactId);
       }}>
-      <BookOpen size={13} aria-hidden="true" />{!iconOnly && 'Story'}
+      <BookOpen size={14} aria-hidden="true" />{!iconOnly && 'Story'}
     </button>
   );
 }

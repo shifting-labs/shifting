@@ -227,16 +227,16 @@ export default function CalendarPage() {
           <div className="cal-seg" role="tablist" aria-label="Calendar view">
             {VIEWS.map(({ view: each, label, icon: Icon }) => (
               <button key={each} type="button" role="tab" aria-selected={view === each} className="cal-seg__item" onClick={() => move({ view: each })}>
-                <Icon size={13} aria-hidden="true" />{label}
+                <Icon size={14} aria-hidden="true" />{label}
               </button>
             ))}
           </div>
           <div className="cal-steps">
             <button type="button" className="cal-step" title="Previous" aria-label="Previous" onClick={() => move({ cursor: stepCursor(view, cursor, -1) })}>
-              <ChevronLeft size={15} aria-hidden="true" />
+              <ChevronLeft size={16} aria-hidden="true" />
             </button>
             <button type="button" className="cal-step" title="Next" aria-label="Next" onClick={() => move({ cursor: stepCursor(view, cursor, 1) })}>
-              <ChevronRight size={15} aria-hidden="true" />
+              <ChevronRight size={16} aria-hidden="true" />
             </button>
           </div>
           <span className="cal-title">{viewTitle(view, cursor)}</span>
@@ -440,7 +440,7 @@ function WeekView({ from, data, onOpenDay }: { from: string; data: CalendarData;
               {hasTrack && <Track blocks={trackBlocks(busy, isToday ? placed : [])} height={isToday ? 'today' : 'coming'} hours={3} className="cal-weektrack" />}
               {picks.map(({ item, s }) => (
                 <div key={item.ref} className="cal-pickrow" onClick={() => onOpenDay(day)}>
-                  <Target size={15} className="cal-ink is-blue" aria-hidden="true" />
+                  <Target size={16} className="cal-ink is-blue" aria-hidden="true" />
                   <span className="cal-pickrow__lead">{used && s !== null ? hourText(s) : 'Pick'}</span>
                   <span className="cal-pickrow__title">{item.title}</span>
                   <span className="cal-pickrow__ref">{refShort(pickRef(item))}</span>
@@ -548,10 +548,10 @@ function PlanPick({ item, viewer, onMark, onStart }: { item: AgendaItemDto; view
       {open ? (
         <div className="cal-plan__actions">
           <Button size="sm" type="button" title={opensPull ? `Open ${key}` : step.title} disabled={step.starting || step.rerunning} onClick={step.run}>
-            {step.starting || step.rerunning ? <Spinner /> : <Primary size={13} aria-hidden="true" />}
+            {step.starting || step.rerunning ? <Spinner /> : <Primary size={14} aria-hidden="true" />}
             {step.rerunning ? 'Rerunning checks' : opensPull ? 'Open PR' : step.label}
           </Button>
-          <button type="button" className="cal-secondary" onClick={() => onMark(item.ref, 'DONE')}><Check size={13} aria-hidden="true" />Done</button>
+          <button type="button" className="cal-secondary" onClick={() => onMark(item.ref, 'DONE')}><Check size={14} aria-hidden="true" />Done</button>
           <button type="button" className="cal-plan__later" onClick={() => onMark(item.ref, 'TOMORROW')}>Tomorrow</button>
           <button type="button" className="cal-plan__less" onClick={() => onMark(item.ref, 'LESS')}>Less like this</button>
         </div>
@@ -729,7 +729,7 @@ function MonthView({ cursor, from, data, selected, reports, onOpenReport, onSele
                 {/* Each week ends with its saved report, when it has one. */}
                 {index % 7 === 6 && (saved.has(monday)
                   ? <button type="button" className="cal-month__report" title={`Report saved · Week of ${viewTitle('week', monday)}`} aria-label={`Open the report of ${viewTitle('week', monday)}`}
-                    onClick={() => onOpenReport(monday)}><FileText size={13} aria-hidden="true" /></button>
+                    onClick={() => onOpenReport(monday)}><FileText size={14} aria-hidden="true" /></button>
                   : <span />)}
               </Fragment>
             );
@@ -771,7 +771,7 @@ function Peek({ day, data, used, onOpen }: { day: string; data: CalendarData; us
       {!coming && finished.length > 0 && (
         <div className="cal-peek__chips">
           {chips(finished).map(chip => (
-            <span key={chip.key} className="cal-peek__chip" title={chip.tip}><Ink icon={chip.icon} tone={chip.tone} size={13} /><span>{chip.n}</span><span className="cal-chip__word">{chip.word}</span></span>
+            <span key={chip.key} className="cal-peek__chip" title={chip.tip}><Ink icon={chip.icon} tone={chip.tone} size={14} /><span>{chip.n}</span><span className="cal-chip__word">{chip.word}</span></span>
           ))}
         </div>
       )}
@@ -785,7 +785,7 @@ function Peek({ day, data, used, onOpen }: { day: string; data: CalendarData; us
         </div>
       ))}
       {count > 6 && <div className="cal-peek__more">+{count - 6} more</div>}
-      <button type="button" className="cal-peek__open" onClick={onOpen}>Open day<ArrowRight size={13} aria-hidden="true" /></button>
+      <button type="button" className="cal-peek__open" onClick={onOpen}>Open day<ArrowRight size={14} aria-hidden="true" /></button>
     </div>
   );
 }

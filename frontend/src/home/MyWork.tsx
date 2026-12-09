@@ -69,7 +69,7 @@ export function MyWorkBoard({ items, lane, onLane, onOpen, onDecision, onAllWork
         <SourceTabs source={source} onSource={setSource} />
         {focused !== undefined && (
           <button type="button" className="mw-focus" title="Show all lanes" onClick={() => onLane(null)}>
-            <span className={`mw-dot is-${focused.id}`} aria-hidden="true" />{focused.name}<X size={11} aria-hidden="true" />
+            <span className={`mw-dot is-${focused.id}`} aria-hidden="true" />{focused.name}<X size={12} aria-hidden="true" />
           </button>
         )}
         <span className="mw-spacer" />
@@ -181,9 +181,9 @@ function WorkCard({ item, onOpen, onDecision }: { item: WorkItem; onOpen: (targe
       <Card compact className="mw-card" label={`${label}: ${item.title}`} onOpen={() => onOpen(item.target)}>
         <div className="mw-card__head">
           <span className={`mw-status ${statusClass(item)}`} aria-hidden="true" />
-          <Source size={13} className="mw-card__source" aria-label={WORK_SOURCES[item.source].label} />
+          <Source size={14} className="mw-card__source" aria-label={WORK_SOURCES[item.source].label} />
           <span className="mw-card__label" title={label}>{label}</span>
-          <CardActions><ExternalLink size={13} className="mw-card__open" aria-label="Open" /></CardActions>
+          <CardActions><ExternalLink size={14} className="mw-card__open" aria-label="Open" /></CardActions>
           <CardAge at={item.updatedAt} />
         </div>
         <div className="mw-card__title" title={item.title}>{item.title}</div>
@@ -191,7 +191,7 @@ function WorkCard({ item, onOpen, onDecision }: { item: WorkItem; onOpen: (targe
         {item.prs.length === 0 && item.ended !== null && <div className="mw-card__ended">{item.ended}</div>}
         {running !== null && (
           <div className="mw-run" title={`${running.agent} · ${running.text}`}>
-            <LoaderCircle size={13} className="mw-run__spin" aria-label="Running" />
+            <LoaderCircle size={14} className="mw-run__spin" aria-label="Running" />
             <span className="mw-run__text">{running.text} · {relativeTime(running.since, { suffix: false })}</span>
           </div>
         )}
@@ -206,7 +206,7 @@ function WorkCard({ item, onOpen, onDecision }: { item: WorkItem; onOpen: (targe
           <MergeWorkPull key={pr.row?.id ?? `${pr.repo}#${pr.number}`} pr={pr} multiple={mergePrs.length > 1} />
         )) : item.next !== null && (
           <div className="mw-next">
-            <ArrowRight size={13} aria-hidden="true" />
+            <ArrowRight size={14} aria-hidden="true" />
             <span className="mw-next__text">{item.next}</span>
             <CardActions>
               <button type="button" className="mw-next__act" onClick={event => { event.stopPropagation(); onOpen(item.target); }}>Open</button>
@@ -271,7 +271,7 @@ function MergeWorkPull({ pr, multiple }: { pr: WorkPr; multiple: boolean }) {
           if (!head) { setHeadError(null); setHeadAttempt(attempt => attempt + 1); }
           else void merge();
         }}>
-        {state === 'merging' || checkingHead ? <LoaderCircle size={13} className="mw-run__spin" aria-hidden="true" /> : <GitMerge size={13} aria-hidden="true" />}
+        {state === 'merging' || checkingHead ? <LoaderCircle size={14} className="mw-run__spin" aria-hidden="true" /> : <GitMerge size={14} aria-hidden="true" />}
         {checkingHead ? 'Checking merge…' : !head ? 'Retry merge check' : state === 'merging' ? 'Merging…' : state === 'requested' ? 'Merge requested'
           : `${multiple ? `Merge #${pr.number}` : 'Merge'} · no conflicts`}
       </button>
@@ -289,14 +289,14 @@ function PrBox({ pr, onOpen }: { pr: WorkPr; onOpen: (target: AgendaTargetDto) =
     <button type="button" className="mw-pr" title={pr.title}
       onClick={event => { event.stopPropagation(); onOpen({ kind: 'PULL', repo: pr.repo, number: pr.number, workspaceId: pr.workspaceId, accountId: pr.accountId, id: null, connectionId: null, cloudId: null }); }}>
       <span className="mw-pr__line">
-        <Icon size={13} className="mw-pr__icon" aria-hidden="true" />
+        <Icon size={14} className="mw-pr__icon" aria-hidden="true" />
         <span className="mw-pr__name">{pr.repo} #{pr.number}</span>
         {/* ponytail: the list payload names only reviewers still requested; per-reviewer verdicts need review states on the row. */}
         {pr.state === 'open' && (pr.row?.requestedReviewers ?? []).map(login => (
           <span key={login} className="mw-reviewer" title={`${login} · review pending`}><Avatar login={login} size={16} /></span>
         ))}
-        {ci === 'PASSING' && <Check size={13} className="mw-ci is-passing" aria-label="Checks passing" />}
-        {ci === 'FAILING' && <X size={13} className="mw-ci is-failing" aria-label="Checks failing" />}
+        {ci === 'PASSING' && <Check size={14} className="mw-ci is-passing" aria-label="Checks passing" />}
+        {ci === 'FAILING' && <X size={14} className="mw-ci is-failing" aria-label="Checks failing" />}
       </span>
       <span className={`mw-pr__state is-${pr.state === 'draft' ? 'draft' : status.tone}`}>{status.text}</span>
     </button>

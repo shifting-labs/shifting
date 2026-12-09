@@ -99,7 +99,7 @@ export function SelectPill({ value, label, icon, options, ariaLabel, quiet, disa
       >
         {icon}
         <span className="setw-pill-label">{label}</span>
-        <ChevronDown size={11} strokeWidth={2.6} color="var(--muted-foreground)" />
+        <ChevronDown size={12} color="var(--muted-foreground)" />
       </button>
       {open && (
         <div className={`setw-menu${wide === true ? ' is-wide' : ''}${align === 'left' ? ' is-left' : ''}`} role="listbox">
@@ -153,7 +153,7 @@ export function TimePill({ minute, ariaLabel, disabled, onSelect }: {
 export function AddAction({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}>
-      <Plus size={14} strokeWidth={2.2} />
+      <Plus size={14} />
       <span>{label}</span>
     </button>
   );
@@ -186,7 +186,7 @@ export function Dialog({ title, children, confirmLabel, confirmDisabled, danger,
         <div className="setw-dialog-head">
           <span id={titleId}>{title}</span>
           <button type="button" className="setw-dialog-close" aria-label="Close" onClick={onCancel}>
-            <X size={15} strokeWidth={2.2} color="var(--muted-foreground)" />
+            <X size={16} color="var(--muted-foreground)" />
           </button>
         </div>
         <div className="setw-dialog-body">{children}</div>

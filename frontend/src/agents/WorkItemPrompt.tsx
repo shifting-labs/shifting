@@ -82,7 +82,7 @@ export function WorkItemRequestCard({ workspaceId, item, epic, attachments }: {
     <a className="agt-work-request__title" href={workItemRoute(workspaceId, item.id)} onClick={event => {
       event.preventDefault(); zoomReference({ kind: 'work', workspaceId, itemId: item.id });
     }}>{item.work?.title ?? item.title}</a>
-    {epic !== null && <div className="agt-work-request__epic"><Flag size={13} aria-hidden="true" /><span>Epic</span>
+    {epic !== null && <div className="agt-work-request__epic"><Flag size={14} aria-hidden="true" /><span>Epic</span>
       {parent === null ? <span>{epic.title}</span> : <a href={parent.href} onClick={event => {
         event.preventDefault(); zoomReference(parent.target);
       }}>{[epic.reference?.label, epic.title].filter(Boolean).join(' · ')}</a>}

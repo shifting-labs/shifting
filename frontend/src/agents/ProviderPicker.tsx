@@ -78,7 +78,7 @@ export function ProviderPicker({ providers, selectedId, onSelect, onOpenSettings
         }}
         onClick={() => setOpen((value) => !value)}
       >
-        <ProviderIcon id={selectedId} size={13} />{label} <Chevron open size={11} />
+        <ProviderIcon id={selectedId} size={14} />{label} <Chevron open size={12} />
       </button>
       {open && (
         <div

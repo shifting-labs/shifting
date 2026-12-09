@@ -135,7 +135,7 @@ export function TaskReviewColumn({ task, options, viewer, brief, pending, state:
   }
   return <ReviewStartFrame brief={brief} after={<LocalComments localReview={localReview} />}>
     <div className="sm-row is-start">
-      <Tile tone="neutral" size="lg"><Search size={15} strokeWidth={1.5} aria-hidden="true" /></Tile>
+      <Tile tone="neutral" size="lg"><Search size={16} aria-hidden="true" /></Tile>
       <div className="sm-start__txt">
         <div className="sm-start__name"><span>Review</span>
           <span className="sm-muted sm-small" title="Includes committed, staged, unstaged, and new files in this working copy.">

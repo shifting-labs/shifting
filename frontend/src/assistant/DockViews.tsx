@@ -135,7 +135,7 @@ export function MyWorkList({ items, today, onOpen }: { items: WorkItem[]; today:
                 <div key={row.key} role="listitem" className="dock-work__row" title={`${row.title} · ${row.repo}${row.label === '' ? '' : ` ${row.label}`} · ${row.event}`}
                   onClick={() => onOpen(row.target)}>
                   <span className={`dock-work__type is-${row.spinning ? 'running' : row.type}`} title={row.spinning ? 'An agent task is at work on it' : type.name}>
-                    {row.spinning ? <LoaderCircle size={15} className="dock-work__spin" aria-hidden="true" /> : <TypeIcon icon={type.icon} size={15} />}
+                    {row.spinning ? <LoaderCircle size={16} className="dock-work__spin" aria-hidden="true" /> : <TypeIcon icon={type.icon} size={16} />}
                   </span>
                   <div className="dock-work__main">
                     <div className="dock-work__line">
@@ -235,13 +235,13 @@ export function DockRunningCard({ task, onOpen }: { task: RunningTask; onOpen: (
           </div>
         )}
         {task.branch !== null && (
-          <div className="dock-run__chips"><span className="dock-run__chip" title={task.branch}><GitBranch size={13} aria-hidden="true" /><span>{task.branch}</span></span></div>
+          <div className="dock-run__chips"><span className="dock-run__chip" title={task.branch}><GitBranch size={14} aria-hidden="true" /><span>{task.branch}</span></span></div>
         )}
         {sent.length > 0 && (
           <div className="dock-run__sent" aria-label="Sent to the agent">
             {sent.map((each, index) => (
               <div key={index} className="dock-run__said" title={each.text}>
-                <Check size={13} className="dock-run__said-mark" aria-hidden="true" /><span className="dock-run__said-lead">Sent to the agent</span>
+                <Check size={14} className="dock-run__said-mark" aria-hidden="true" /><span className="dock-run__said-lead">Sent to the agent</span>
                 <span className="dock-run__said-text">{each.text}</span><span className="dock-run__spacer" /><span className="dock-run__said-when">{relativeTime(each.at, { now })}</span>
               </div>
             ))}
@@ -279,7 +279,7 @@ function MessageAgent({ taskId, onSent }: { taskId: string; onSent: (text: strin
         onChange={event => setText(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); send(); } }} />
       <button type="button" className="dock-run__send" aria-label="Send to the agent" title="Send to the agent (Enter). It reads it at its next step."
-        disabled={busy || text.trim() === ''} onClick={send}><ArrowUp size={13} aria-hidden="true" /></button>
+        disabled={busy || text.trim() === ''} onClick={send}><ArrowUp size={14} aria-hidden="true" /></button>
     </div>
   );
 }

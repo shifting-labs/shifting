@@ -40,7 +40,7 @@ export default function McpServerPicker({ workspaceId, laneId, selected, onChang
   return <div className="agt-picker" onMouseDown={e => e.stopPropagation()}>
     <button ref={trigger} type="button" className="agt-compose__chip" aria-label={`MCP servers, ${selected.length} selected`} aria-haspopup="dialog"
       aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled} onClick={() => setOpen(!open)}>
-      <Plug size={13} aria-hidden="true" />MCP{selected.length > 0 && ` · ${selected.length}`}
+      <Plug size={14} aria-hidden="true" />MCP{selected.length > 0 && ` · ${selected.length}`}
     </button>
     {open && <div ref={ref} id={id} role="dialog" aria-label="MCP servers for this task" className="agt-picker__card agt-mcp-picker">
       <PickerCard workspaceId={workspaceId} laneId={laneId} selected={selected} onChange={onChange} disabled={disabled} />

@@ -68,7 +68,7 @@ export default function PersonPanel({ member, server, circles, backLabel, needs,
   const named = member.name !== '' && member.name !== member.login;
   return <aside className="cir-person" aria-label="Person details">
     <div className="cir-person__bar">
-      <button type="button" className="cir-back" onClick={onClose}><ChevronLeft size={14} strokeWidth={2} aria-hidden="true" /><span>{backLabel}</span></button>
+      <button type="button" className="cir-back" onClick={onClose}><ChevronLeft size={14} aria-hidden="true" /><span>{backLabel}</span></button>
       <span className="cir-spacer" />
       <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label={profile} title={profile}
         onClick={() => { void window.bridge.openInAppBrowser(`${server.webBaseUrl.replace(/\/+$/, '')}/${encodeURIComponent(member.login)}`); }}>
@@ -151,7 +151,7 @@ function CirclesMenu({ member, circles, busy, onToggle, onClose }: {
     {circles.map(circle => {
       const on = circle.members.some(person => person.remoteId === member.remoteId);
       return <button type="button" key={circle.id} role="menuitemcheckbox" aria-checked={on} disabled={busy} className="cir-menu__item" onClick={() => onToggle(circle, !on)}>
-        <span className={`cir-check${on ? ' is-on' : ''}`} aria-hidden="true">{on && <Check size={11} strokeWidth={3} />}</span>
+        <span className={`cir-check${on ? ' is-on' : ''}`} aria-hidden="true">{on && <Check size={12} />}</span>
         <span className="cir-ellipsis">{circle.name}</span>
       </button>;
     })}

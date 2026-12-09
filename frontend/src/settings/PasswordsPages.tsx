@@ -104,11 +104,11 @@ export function PasswordsPage() {
           onClick={() => shown[login.id]
             ? setShown(({ [login.id]: _, ...rest }) => rest)
             : act(window.bridge.revealPassword(login.id).then(password => setShown(current => ({ ...current, [login.id]: password }))))}>
-          {shown[login.id] ? <EyeOff size={15} /> : <Eye size={15} />}
+          {shown[login.id] ? <EyeOff size={16} /> : <Eye size={16} />}
         </Button>
-        <Button variant="ghost" size="icon" type="button" aria-label={`Copy the password for ${site(login.origin)}`} onClick={() => act(window.bridge.copyPassword(login.id))}><Copy size={15} /></Button>
-        <Button variant="ghost" size="icon" type="button" aria-label={`Edit the sign-in for ${site(login.origin)}`} onClick={() => setEditing(login)}><Pencil size={15} /></Button>
-        <Button variant="ghost" size="icon" type="button" aria-label={`Delete the sign-in for ${site(login.origin)}`} onClick={() => setRemoving(login)}><Trash2 size={15} /></Button>
+        <Button variant="ghost" size="icon" type="button" aria-label={`Copy the password for ${site(login.origin)}`} onClick={() => act(window.bridge.copyPassword(login.id))}><Copy size={16} /></Button>
+        <Button variant="ghost" size="icon" type="button" aria-label={`Edit the sign-in for ${site(login.origin)}`} onClick={() => setEditing(login)}><Pencil size={16} /></Button>
+        <Button variant="ghost" size="icon" type="button" aria-label={`Delete the sign-in for ${site(login.origin)}`} onClick={() => setRemoving(login)}><Trash2 size={16} /></Button>
       </SettingsRow>)}
     </SettingsCard>
     {error !== null && <div className="setw-error" role="alert">{error}</div>}

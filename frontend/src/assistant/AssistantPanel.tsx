@@ -578,16 +578,16 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
           <span className="assistant-chip__name">On screen</span>
           <span className="assistant-chip__ref">{refLabel(screen)}</span>
           <button type="button" aria-label="Leave what's on screen out of this message" title="Leave it out"
-            onClick={() => setHiddenScreen(screen)}><X size={11} aria-hidden="true" /></button>
+            onClick={() => setHiddenScreen(screen)}><X size={12} aria-hidden="true" /></button>
         </span>
       )}
       <span className="assistant-spacer" />
       {!docked && <>
-        <IconButton label="Rules" title="Rules" onClick={() => openSettings('rules')}><SlidersHorizontal size={15} aria-hidden="true" /></IconButton>
+        <IconButton label="Rules" title="Rules" onClick={() => openSettings('rules')}><SlidersHorizontal size={16} aria-hidden="true" /></IconButton>
         {chat?.model && <span className="assistant-model" title={`Answers with ${chat.model}`}>{chat.model}</span>}
-        {talkOpen && <IconButton label="New conversation" title="New conversation (⌘N)" onClick={startNew}><SquarePen size={15} aria-hidden="true" /></IconButton>}
+        {talkOpen && <IconButton label="New conversation" title="New conversation (⌘N)" onClick={startNew}><SquarePen size={16} aria-hidden="true" /></IconButton>}
         {latest !== undefined && (
-          <IconButton label="Conversations" title="History" tone={history ? 'selected' : undefined} pressed={history} onClick={() => setHistory(shown => !shown)}><History size={15} aria-hidden="true" /></IconButton>
+          <IconButton label="Conversations" title="History" tone={history ? 'selected' : undefined} pressed={history} onClick={() => setHistory(shown => !shown)}><History size={16} aria-hidden="true" /></IconButton>
         )}
       </>}
     </Composer>
@@ -696,14 +696,14 @@ function ConversationWindow({ title, running, full, history, scroller, conversat
           }
         }}>
         <div className="assistant-zoom__head">
-          <span className="assistant-zoom__mark" aria-hidden="true"><Sparkles size={13} /></span>
+          <span className="assistant-zoom__mark" aria-hidden="true"><Sparkles size={14} /></span>
           <span className="assistant-zoom__title" title={title}>{title}</span>
           {running && <span className="assistant-zoom__status"><LoaderCircle size={12} aria-hidden="true" />Running</span>}
           <span className="assistant-spacer" />
-          <IconButton label="Conversations" title="Continue a conversation" tone={history ? 'selected' : undefined} pressed={history} onClick={onHistory}><History size={15} aria-hidden="true" /></IconButton>
-          <IconButton label="New conversation" title="New conversation (⌘N)" onClick={onNew}><SquarePen size={15} aria-hidden="true" /></IconButton>
+          <IconButton label="Conversations" title="Continue a conversation" tone={history ? 'selected' : undefined} pressed={history} onClick={onHistory}><History size={16} aria-hidden="true" /></IconButton>
+          <IconButton label="New conversation" title="New conversation (⌘N)" onClick={onNew}><SquarePen size={16} aria-hidden="true" /></IconButton>
           <IconButton label={full ? 'Exit full screen' : 'Enter full screen'} pressed={full} onClick={onFull}>
-            {full ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+            {full ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
           </IconButton>
           <IconButton label="Close conversation" title="Close (Esc)" onClick={onClose}><X size={16} aria-hidden="true" /></IconButton>
           {history && <div className="assistant-zoom__history" role="dialog" aria-label="Conversations">{conversations}</div>}
@@ -913,7 +913,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
         {docked ? <DockTabs open={isPanelTab(view) ? view : null} needsYou={needsWork > 0} onPick={tab => { pickPanelTab(tab); onView(tab); }} />
           : <AssistantPills waiting={waiting} needsYou={needsWork > 0} open={view === 'conversation' || view === 'growth' || view === 'lately' ? null : view} onPick={onPick} />}
         {onDockClose !== undefined && (
-          <IconButton label="Close the Assistant (⌘J)" title="Close (⌘J)" onClick={onDockClose}><PanelRightClose size={15} aria-hidden="true" /></IconButton>
+          <IconButton label="Close the Assistant (⌘J)" title="Close (⌘J)" onClick={onDockClose}><PanelRightClose size={16} aria-hidden="true" /></IconButton>
         )}
       </div>
     </div>
@@ -1007,7 +1007,7 @@ function Conversations({ conversations, current, onChoose }: { conversations: As
       {conversations.map(each => (
         <button key={each.id} type="button" className={`assistant-line${each.id === current ? ' is-current' : ''}`} title={each.title}
           aria-current={each.id === current} onClick={() => onChoose(each.id)}>
-          <span className="assistant-line__icon" aria-hidden="true">{each.running ? <span className="assistant-spinner" /> : <History size={13} />}</span>
+          <span className="assistant-line__icon" aria-hidden="true">{each.running ? <span className="assistant-spinner" /> : <History size={14} />}</span>
           <span className="assistant-line__text">{each.title}</span>
           <span className="assistant-line__meta">{relativeTime(each.updatedAt, { suffix: false })}</span>
         </button>

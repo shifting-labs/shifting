@@ -175,7 +175,7 @@ export default function ReviewFindingCard({
 
   type Chip = { tone: string; icon: typeof Check; label: string; tip: string };
   const chipOf = ({ tone, icon: Icon, label, tip }: Chip, when = '') => <span className={`sm-chip is-${tone}${when}`} title={tip}>
-    <Icon size={12} strokeWidth={1.5} aria-hidden="true" />{label}</span>;
+    <Icon size={12} aria-hidden="true" />{label}</span>;
   // What happened to the finding leads its one row; where its comment stands shows once it is open.
   const closed: Chip | null = resolved ? { tone: 'resolved', icon: CircleCheck, label: 'Resolved', tip: finding.resolvedByTaskId != null ? 'Resolved by the developer' : 'Resolved by you' }
     : withdrawn ? { tone: 'withdrawn', icon: Undo2, label: 'Withdrawn', tip: 'Withdrawn by the reviewer' } : null;
@@ -225,7 +225,7 @@ export default function ReviewFindingCard({
         <input type="checkbox" checked={remember} disabled={busy} onChange={event => setRemember(event.target.checked)} />Remember this as a rule</label>
         : composer === 'post' ? <button type="button" className="fc__add" disabled={actionsDisabled || text.trim() === ''}
           title="Add to your draft review on GitHub. Nothing posts until you submit it." onClick={() => add(text.trim())}>Add to my review</button>
-          : composer === 'ask' && <span className="sm-local"><Lock size={12} strokeWidth={1.5} aria-hidden="true" />Stays local</span>}
+          : composer === 'ask' && <span className="sm-local"><Lock size={12} aria-hidden="true" />Stays local</span>}
       placeholder={composer === 'fix' ? 'Tell the developer what to fix…' : composer === 'resolve' ? 'Why is it resolved? (optional)'
         : composer === 'ask' ? 'Ask the reviewer about this finding…' : reviewText !== null ? 'Your review summary…' : 'The text as it will post (edits here never change the finding)'}
       ariaLabel={composer === 'fix' ? 'Instructions for the development agent' : composer === 'resolve' ? 'Why it’s resolved' : composer === 'ask' ? 'Ask the reviewer about this finding' : reviewText !== null ? 'Review summary text' : 'Text to post'}
@@ -252,7 +252,7 @@ export default function ReviewFindingCard({
         <summary className="fc__head">
           <SeverityTile severity={severity} quiet={resolved || withdrawn} />
           {place === 'summary'
-            ? lines === null ? <span className="fc__where is-whole is-open"><Layers size={13} strokeWidth={1.5} aria-hidden="true" />Whole change</span>
+            ? lines === null ? <span className="fc__where is-whole is-open"><Layers size={14} aria-hidden="true" />Whole change</span>
               : <span className="fc__where is-open" title={`${lines.path}:${span}`}>
                 <span className="fc__path"><bdi>{lines.path.slice(0, cut + 1)}<b>{file}</b></bdi></span><span className="fc__range">:{span}</span>
               </span>
@@ -262,11 +262,11 @@ export default function ReviewFindingCard({
           {standing !== null && chipOf(standing, closed === null ? '' : ' is-open')}
           {closed !== null && chipOf(closed, ' is-folded')}
           <span className="fc__id" title={posted ? 'Posted on GitHub' : 'Local · never posted'}>
-            {!posted && <Lock className="is-open" size={11} strokeWidth={1.5} aria-hidden="true" />}{finding.label} · rev {finding.revision}
+            {!posted && <Lock className="is-open" size={12} aria-hidden="true" />}{finding.label} · rev {finding.revision}
           </span>
           {navigable && !fromChanges && <button type="button" className="sm-ib is-open" aria-label="View in Changes" title="View in Changes"
-            onClick={() => actions.onNavigate?.(finding)}><Code size={14} strokeWidth={1.5} aria-hidden="true" /></button>}
-          <span className="fc__chev" aria-hidden="true"><ChevronDown size={14} strokeWidth={1.5} /></span>
+            onClick={() => actions.onNavigate?.(finding)}><Code size={14} aria-hidden="true" /></button>}
+          <span className="fc__chev" aria-hidden="true"><ChevronDown size={14} /></span>
         </summary>
         <div className="fc__body">
           {reason !== null && <div className="fc__reason">
@@ -284,7 +284,7 @@ export default function ReviewFindingCard({
           {(place === 'summary' || place === 'file') && lines !== null && rows.length > 0 && !suggests && <div className={`cx${folds ? ' is-folded' : ''}`}>
             <CodeExcerpt path={lines.path} lines={allLines ? rows : rows.slice(0, EXCERPT_LINES)} />
             {folds && <button type="button" className={`cx__more${rows.length > EXCERPT_LINES ? '' : ' is-narrow-only'}`} onClick={() => setAllLines(true)}>
-              <ChevronDown size={12} strokeWidth={1.5} aria-hidden="true" />
+              <ChevronDown size={12} aria-hidden="true" />
               {rows.length > EXCERPT_LINES && <span className="is-wide-only">{rows.length - EXCERPT_LINES} more lines</span>}
               <span className="is-narrow-only">{rows.length - NARROW_EXCERPT_LINES} more lines</span>
             </button>}
@@ -306,7 +306,7 @@ export default function ReviewFindingCard({
         {memoryOpen && finding.memories.length > 0 && <div className="fc__sub">
           <span className="sm-label">From repository memory</span>
           {finding.memories.map(memory => <div className="fc__ref" key={memory.id}>
-            <Database size={13} strokeWidth={1.5} aria-hidden="true" /><span title={memory.id}>{memory.line}</span>
+            <Database size={14} aria-hidden="true" /><span title={memory.id}>{memory.line}</span>
           </div>)}
         </div>}
         {messages.length > 0 && <div className="fc__sub">
@@ -322,11 +322,11 @@ export default function ReviewFindingCard({
           {error && <span className="sm-error" role="alert">{error}</span>}
         </div> : <footer className="fc__foot">
           {finding.walkthrough != null && toggle('Walkthrough', walkthroughOpen, () => setWalkthroughOpen(value => !value), 'Step by step, with code. Never posted.',
-            <BookOpen size={13} strokeWidth={1.5} aria-hidden="true" />)}
+            <BookOpen size={14} aria-hidden="true" />)}
           {finding.evidence.length > 0 && toggle(String(finding.evidence.length), evidenceOpen, () => setEvidenceOpen(value => !value),
-            `Evidence · ${finding.evidence.length} ${finding.evidence.length === 1 ? 'reference' : 'references'}`, <Link2 size={13} strokeWidth={1.5} aria-hidden="true" />)}
+            `Evidence · ${finding.evidence.length} ${finding.evidence.length === 1 ? 'reference' : 'references'}`, <Link2 size={14} aria-hidden="true" />)}
           {finding.memories.length > 0 && toggle(String(finding.memories.length), memoryOpen, () => setMemoryOpen(value => !value),
-            `${finding.memories.length} ${finding.memories.length === 1 ? 'rule' : 'rules'} from repository memory`, <Database size={13} strokeWidth={1.5} aria-hidden="true" />)}
+            `${finding.memories.length} ${finding.memories.length === 1 ? 'rule' : 'rules'} from repository memory`, <Database size={14} aria-hidden="true" />)}
           {responding && <span className="fc__note" role="status"><span className="agr-spinner" aria-hidden="true" /> Agent responding</span>}
           {fixSent && <span className="fc__note" role="status">Sent to developer</span>}
           {copied && <span className="fc__note" role="status">Copied</span>}
@@ -345,25 +345,25 @@ export default function ReviewFindingCard({
               : lines === null ? 'Adds this text to your review summary, which you can edit before submitting'
                 : 'Add to your draft review on GitHub. Nothing posts until you submit it.')}
             onClick={() => add()}>Add to review</button>}
-          <MenuButton up label="More actions" title="More" button={{ className: 'sm-ib', content: <MoreHorizontal size={14} strokeWidth={1.5} aria-hidden="true" /> }}>
+          <MenuButton up label="More actions" title="More" button={{ className: 'sm-ib', content: <MoreHorizontal size={14} aria-hidden="true" /> }}>
             {closeMenu => {
               const pick = (action: () => void) => () => { closeMenu(); action(); };
               return <>
                 {actions.onNavigate !== undefined && (lines !== null || fromChanges) && <button type="button" role="menuitem" className="sm-menu__i"
-                  onClick={pick(() => actions.onNavigate?.(finding))}><Code size={14} strokeWidth={1.5} aria-hidden="true" />{fromChanges ? 'Open in Summary' : 'View in Changes'}</button>}
+                  onClick={pick(() => actions.onNavigate?.(finding))}><Code size={14} aria-hidden="true" />{fromChanges ? 'Open in Summary' : 'View in Changes'}</button>}
                 <button type="button" role="menuitem" className="sm-menu__i" disabled={!canEdit} title={editReason} onClick={pick(edit)}>
-                  <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />Edit text before posting</button>
+                  <Pencil size={14} aria-hidden="true" />Edit text before posting</button>
                 <button type="button" role="menuitem" className="sm-menu__i" disabled={!canPost}
                   title={postReason ?? `Posts this comment on GitHub as ${viewerLogin || 'you'}`} onClick={pick(postNow)}>
-                  <ArrowUpRight size={14} strokeWidth={1.5} aria-hidden="true" />Post now</button>
+                  <ArrowUpRight size={14} aria-hidden="true" />Post now</button>
                 <div className="sm-menu__sep" />
                 {actions.onRequestFix !== undefined && <button type="button" role="menuitem" className="sm-menu__i" disabled={actionsDisabled || finding.state !== 'OPEN'}
                   title={disabledReason ?? (finding.state !== 'OPEN' ? 'Only an open finding can be sent to the developer' : 'Asks the developing agent to fix this')}
-                  onClick={pick(() => openComposer('fix', 'Please investigate and address this finding.'))}><Wrench size={14} strokeWidth={1.5} aria-hidden="true" />Request fix</button>}
+                  onClick={pick(() => openComposer('fix', 'Please investigate and address this finding.'))}><Wrench size={14} aria-hidden="true" />Request fix</button>}
                 {finding.state === 'OPEN' && <button type="button" role="menuitem" className="sm-menu__i is-narrow-only" disabled={actionsDisabled} title={disabledReason}
-                  onClick={pick(() => openComposer('resolve', ''))}><CircleCheck size={14} strokeWidth={1.5} aria-hidden="true" />Resolve…</button>}
+                  onClick={pick(() => openComposer('resolve', ''))}><CircleCheck size={14} aria-hidden="true" />Resolve…</button>}
                 <button type="button" role="menuitem" className="sm-menu__i" title="Copies this finding and its discussion as text" onClick={pick(copy)}>
-                  <Copy size={14} strokeWidth={1.5} aria-hidden="true" />Copy conversation</button>
+                  <Copy size={14} aria-hidden="true" />Copy conversation</button>
               </>;
             }}
           </MenuButton>

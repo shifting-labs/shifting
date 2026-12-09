@@ -85,7 +85,7 @@ export function DoneCard({ item, finish, keyText, lesson, story, onLesson }: {
   const short = shortKey(keyText);
   return (
     <div className="assistant-card is-done">
-      <span className="done-tile" title="Finished"><GitMerge size={15} aria-hidden="true" /></span>
+      <span className="done-tile" title="Finished"><GitMerge size={16} aria-hidden="true" /></span>
       <div className="assistant-card__main">
         <div className="assistant-card__verdict pick-title" title={item.title}>{item.title}</div>
         <div className="assistant-card__source" title={source}>{source}</div>
@@ -169,10 +169,10 @@ export function LessonRow({ lesson, onChanged }: { lesson: LessonDraftDto; onCha
             ? <>
               <Button size="sm" type="button" className="assistant-button is-primary" disabled={busy} title={`Keep this lesson for your agents in ${key}'s area`}
                 onClick={() => send(true, shown.text)}>
-                <Check size={13} aria-hidden="true" />Keep
+                <Check size={14} aria-hidden="true" />Keep
               </Button>
               <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} title="Change the words, then keep it" onClick={() => setEditing(shown.text)}>
-                <Pencil size={13} aria-hidden="true" />Edit
+                <Pencil size={14} aria-hidden="true" />Edit
               </Button>
               <span className="assistant-spacer" />
               <IconButton label="Discard" title="Discard this draft; nothing is kept" disabled={busy} onClick={() => send(false, null)}>
@@ -182,7 +182,7 @@ export function LessonRow({ lesson, onChanged }: { lesson: LessonDraftDto; onCha
             : <>
               <Button size="sm" type="button" className="assistant-button is-primary" disabled={busy || editing.trim() === ''} title="Keep the lesson in these words"
                 onClick={() => send(true, editing)}>
-                <Check size={13} aria-hidden="true" />Save
+                <Check size={14} aria-hidden="true" />Save
               </Button>
               <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} title="Back to the draft (Esc)" onClick={() => setEditing(null)}>Cancel</Button>
             </>}
@@ -280,7 +280,7 @@ export function StretchMarker({ stretch, next, keyOf, onNext }: {
       <span className="stretch__count">{stretch.run.length} done</span>
       {folder !== null && <><span className="stretch__dot" aria-hidden="true" /><span className="stretch__area">{folder}</span></>}
       <span className="stretch__dot" aria-hidden="true" />
-      <span className="stretch__hardest" title="Hardest in the run"><Mountain size={13} aria-hidden="true" />{hardest}</span>
+      <span className="stretch__hardest" title="Hardest in the run"><Mountain size={14} aria-hidden="true" />{hardest}</span>
       <span className="assistant-spacer" />
       {next !== undefined && (
         <button type="button" className="stretch__next" title={`Next pick: ${next.title}`} onClick={onNext}>

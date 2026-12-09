@@ -323,7 +323,7 @@ export function DiffViewer({
         aria-controls={fileTreeId}
         title={`${treeOpen ? 'Hide' : 'Show'} changed files`}
       >
-        <PanelLeft size={14} strokeWidth={1.7} aria-hidden="true" />
+        <PanelLeft size={14} aria-hidden="true" />
         <span>{files.length} changed {files.length === 1 ? 'file' : 'files'}</span>
       </button>
       {files.length > 0 && (
@@ -453,7 +453,7 @@ function FileTreeItems({ items, selected, onPick, depth = 0 }: {
         <li className="pull-file-tree__folder" key={`directory:${item.path}`}>
           <details open>
             <summary title={item.path} aria-label={item.path} style={rowStyle}>
-              <ChevronRight className="pull-file-tree__chevron" size={12} strokeWidth={1.8} aria-hidden="true" />
+              <ChevronRight className="pull-file-tree__chevron" size={12} aria-hidden="true" />
               <Folder className="pull-file-tree__folder-icon" size={16} aria-hidden="true" />
               <span className="pull-file-tree__label">{item.name}</span>
             </summary>
@@ -478,7 +478,7 @@ function FileTreeItems({ items, selected, onPick, depth = 0 }: {
             style={rowStyle}
           >
             <span className="pull-file-tree__spacer" aria-hidden="true" />
-            <FileDiff className={`pull-file-tree__file-icon is-${fileStatusBadge(item.entry.status).kind}`} size={16} strokeWidth={1.5} aria-hidden="true" />
+            <FileDiff className={`pull-file-tree__file-icon is-${fileStatusBadge(item.entry.status).kind}`} size={16} aria-hidden="true" />
             <span className="pull-file-tree__label">{item.name}</span>
           </button>
         </li>
@@ -536,7 +536,7 @@ export function CommitPicker({ commits, range, onChange }: {
         else setExpanded(new Set());
       }}>
       <summary aria-label={`Choose commits, ${selectedCount} selected`}>
-        <GitCommitHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
+        <GitCommitHorizontal size={16} aria-hidden="true" />
         <span>Commits</span>
         <span>{selectedCount}</span>
       </summary>
@@ -548,7 +548,7 @@ export function CommitPicker({ commits, range, onChange }: {
           onClick={() => setDraftRange(null)}
         >
           <span className="pull-commit-picker__check" aria-hidden="true">
-            {draftRange === null && <Check size={16} strokeWidth={1.8} aria-hidden="true" />}
+            {draftRange === null && <Check size={16} aria-hidden="true" />}
           </span>
           <span>All commits</span>
           <span>{commits.length} {commits.length === 1 ? 'commit' : 'commits'}</span>
@@ -584,7 +584,7 @@ export function CommitPicker({ commits, range, onChange }: {
                         return next;
                       })}
                     >
-                      <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
+                      <ChevronRight size={14} aria-hidden="true" />
                     </button>
                   )}
                   <code>{shortSha(commit.sha)}</code>

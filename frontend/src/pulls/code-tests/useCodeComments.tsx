@@ -320,7 +320,7 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
   const unplaced = unplacedCount === 0 ? null : (
     <details className="ct-unplaced">
       <summary>
-        <ChevronRight className="ct-unplaced__chevron" size={12} strokeWidth={2} aria-hidden="true" />
+        <ChevronRight className="ct-unplaced__chevron" size={12} aria-hidden="true" />
         {unplacedCount} {unplacedCount === 1 ? 'comment is' : 'comments are'} not placed on these lines
       </summary>
       {unplacedFindings.map(finding => <div key={finding.id} className="ct-unplaced__card">{findingCard(finding)}</div>)}

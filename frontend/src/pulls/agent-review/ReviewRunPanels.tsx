@@ -127,7 +127,7 @@ export function ReviewActivityPanel({ review, run, now, activity, warnings, chil
     {warnings}
     <ol className="agr-run__passes">
       {PASSES.map(([label, hint], index) => <li key={label} className={`is-${passes[index]}`} aria-current={index === current ? 'step' : undefined}>
-        <span className="agr-run__dot">{passes[index] === 'done' ? <Check size={11} strokeWidth={3} aria-hidden="true" />
+        <span className="agr-run__dot">{passes[index] === 'done' ? <Check size={12} aria-hidden="true" />
           : index === current && running ? <span className="agr-spinner" aria-hidden="true" /> : index + 1}</span>
         <strong>{label}</strong>
         <span>{index === 0 && current === 0 ? `${plural(run.commits.length, 'commit')} · ${plural(run.changedFiles, 'file')}` : hint}</span>

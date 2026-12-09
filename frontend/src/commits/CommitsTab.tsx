@@ -423,7 +423,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
     <Button variant="outline" size="sm" type="button" title={`Backport #${backportNumber} to ${route.map(hop => hop.repo.name).join(', ')}`}
       onClick={openBackport}>
       Backport
-      <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
+      <ArrowRight size={12} aria-hidden="true" />
     </Button>
   );
 
@@ -523,7 +523,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
           </div>
         )}
         <div className="cmt-search">
-          <Search size={13} strokeWidth={2} aria-hidden="true" />
+          <Search size={14} aria-hidden="true" />
           <input
             value={searchQuery}
             placeholder={showPulls ? 'Search merged pull requests, #number or a link' : 'Search title, SHA, PR title or #number'}
@@ -535,14 +535,14 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
 
       {!isRemote && !showPulls && (
         <div className="cmt-strip">
-          <GitBranch className="cmt-strip-icon" size={13} strokeWidth={2} aria-hidden="true" />
+          <GitBranch className="cmt-strip-icon" size={14} aria-hidden="true" />
           <span className="cmt-strip-note">
             {firstSource === null ? 'No upstream repository to pick commits from' : 'Ranges are picked on the source repo'}
           </span>
           <div className="cmt-strip-gap" />
           <Button variant="outline" size="sm" type="button" onClick={startCherryPick}>
             {firstSource === null ? 'Link one in Related workspaces' : `Pick commits from ${sourceName(firstSource)}`}
-            <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
+            <ArrowRight size={12} aria-hidden="true" />
           </Button>
           {backportButton}
         </div>
@@ -555,7 +555,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
           {selectedPr !== null && isRemote && availability.any && (
             <Button size="sm" type="button" disabled={previewBusy} onClick={() => { void openPullRequestFlow(selectedPr); }}>
               {previewBusy ? 'Preparing preview…' : 'Cherry-pick'}
-              <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
+              <ArrowRight size={12} aria-hidden="true" />
             </Button>
           )}
           {backportButton}
@@ -582,7 +582,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
             aria-haspopup="dialog"
             onClick={() => setRangeOpen(true)}
           >
-            <ListChecks size={12} strokeWidth={2} aria-hidden="true" />
+            <ListChecks size={12} aria-hidden="true" />
             Select range
           </Button>
           {span !== null && (
@@ -592,7 +592,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
                 className="text-destructive"
                 onClick={() => setCheckedUp(new Set())}
               >
-                <X size={12} strokeWidth={2} aria-hidden="true" />
+                <X size={12} aria-hidden="true" />
                 Clear
               </Button>
               {availability.any && <Button size="sm"
@@ -601,7 +601,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
                 onClick={() => { void openFlow(); }}
               >
                 {previewBusy ? 'Preparing preview…' : 'Cherry-pick'}
-                <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
+                <ArrowRight size={12} aria-hidden="true" />
               </Button>}
               {backportButton}
             </>
@@ -611,7 +611,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
       {syncing && !showPulls && (
         <div className="cmt-sync-notice" role="status">
           <span className="sh-spinner is-spinning">
-            <RefreshCw size={16} strokeWidth={2} aria-hidden="true" />
+            <RefreshCw size={16} aria-hidden="true" />
           </span>
           <div>
             <strong>Syncing commit details…</strong>
@@ -631,7 +631,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
               const active = repo.place === 'here' ? !isRemote || isUpstream : repo.remote !== null && repo.remote === activeRemote;
               return (
                 <li key={repo.workspaceId} className={!repo.joined && index > 0 ? 'is-apart' : undefined}>
-                  {repo.joined && <ArrowRight className="cmt-line-arrow" size={12} strokeWidth={2} aria-hidden="true" />}
+                  {repo.joined && <ArrowRight className="cmt-line-arrow" size={12} aria-hidden="true" />}
                   <button
                     type="button"
                     className={`cmt-line-repo${active ? ' is-active' : ''}`}
@@ -642,9 +642,9 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
                       else browse(repo.place === 'here' ? null : repo.remote);
                     }}
                   >
-                    {repo.place === 'here' ? <GitBranch size={12} strokeWidth={2} aria-hidden="true" />
-                      : repo.place === 'upstream' ? <GitFork size={12} strokeWidth={2} aria-hidden="true" />
-                        : <ArrowUpRight size={12} strokeWidth={2} aria-hidden="true" />}
+                    {repo.place === 'here' ? <GitBranch size={12} aria-hidden="true" />
+                      : repo.place === 'upstream' ? <GitFork size={12} aria-hidden="true" />
+                        : <ArrowUpRight size={12} aria-hidden="true" />}
                     {repo.name}
                   </button>
                 </li>
@@ -659,9 +659,9 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
             title={isRemote ? `Read history from ${sourceSlug ?? activeRemote} · ${upBranch}` : `Cherry-pick target: ${targetSlug ?? workspace.name} · ${targetLabel}`}
             onClick={() => setMenu(open => (open === 'branch' ? null : 'branch'))}
           >
-            <GitBranch size={13} strokeWidth={2} aria-hidden="true" />
+            <GitBranch size={14} aria-hidden="true" />
             <span className="cmt-pill__label cmt-mono">{isRemote ? upBranch : targetPillLabel}</span>
-            <ChevronDown className="cmt-pill__caret" size={11} strokeWidth={2} aria-hidden="true" />
+            <ChevronDown className="cmt-pill__caret" size={12} aria-hidden="true" />
           </button>
           {isRemote && (
             <button
@@ -674,7 +674,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
             >
               <span className="cmt-pill__caption">into</span>
               <span className="cmt-pill__label cmt-mono">{targetPillLabel}</span>
-              <ChevronDown className="cmt-pill__caret" size={11} strokeWidth={2} aria-hidden="true" />
+              <ChevronDown className="cmt-pill__caret" size={12} aria-hidden="true" />
             </button>
           )}
 
@@ -708,7 +708,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
                     }}
                   >
                     <span className="cmt-menu-check">
-                      {name === branch && <Check size={11} strokeWidth={2} aria-hidden="true" />}
+                      {name === branch && <Check size={12} aria-hidden="true" />}
                     </span>
                     <span className="cmt-menu-branch cmt-mono">{name}</span>
                     {name === targetDefaultBranch && <span className="cmt-menu-tag">default</span>}
@@ -754,7 +754,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
                     }}
                   >
                     <span className="cmt-menu-check">
-                      {name === upBranch && <Check size={11} strokeWidth={2} aria-hidden="true" />}
+                      {name === upBranch && <Check size={12} aria-hidden="true" />}
                     </span>
                     <span className="cmt-menu-branch cmt-mono">{name}</span>
                   </button>
@@ -776,7 +776,7 @@ export function CommitsBrowser({ workspace, settings, repos, initialRepo, initia
           onClick={() => { void sync(); }}
         >
           <span className={`sh-spinner${syncing ? ' is-spinning' : ''}`}>
-            <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+            <RefreshCw size={16} aria-hidden="true" />
           </span>
         </button>
         <span className="cmt-sync-text">{syncing ? 'syncing…' : commitSyncLabel(refreshStatus)}</span>

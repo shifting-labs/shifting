@@ -48,7 +48,7 @@ export default function ReviewComments({ cards, selectedPath, repository, unavai
   return <aside className="ide-comments" aria-label="Review comments" onKeyDown={event => {
     if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
   }}>
-    <header><strong>Review comments</strong><button type="button" aria-label="Close review comments" onClick={onClose}><X size={15} /></button></header>
+    <header><strong>Review comments</strong><button type="button" aria-label="Close review comments" onClick={onClose}><X size={16} /></button></header>
     <div className="ide-comments__tabs" role="tablist" aria-label="Comment scope">
       {(['all', 'file'] as const).map(value => <button key={value} ref={value === 'all' ? firstTab : undefined} type="button" role="tab" id={`${id}-${value}`} aria-controls={`${id}-cards`}
         aria-selected={scope === value} tabIndex={scope === value ? 0 : -1} onClick={() => setScope(value)} onKeyDown={event => {
@@ -78,7 +78,7 @@ export default function ReviewComments({ cards, selectedPath, repository, unavai
           resolved={card.resolved} outdated={card.outdated} attributes={{ 'data-comment-id': card.id }}
           controls={card.target && <footer className="lrc__foot"><button type="button" className="ide-comments__jump" disabled={opening !== null}
             aria-label={`${card.target.end === null ? 'Open file' : 'Jump to code'}: ${card.location}`} onClick={() => { void jump(card); }}>
-            <ArrowUpRight size={13} />{opening === card.id ? 'Opening…' : card.target.end === null ? 'Open file' : 'Jump to code'}
+            <ArrowUpRight size={14} />{opening === card.id ? 'Opening…' : card.target.end === null ? 'Open file' : 'Jump to code'}
           </button></footer>}>
           {card.messages.map((message, index) => <ReviewThreadMessage key={index} author={<strong>{message.author}</strong>} timestamp={message.timestamp}>
             {index === 0 && card.title && <strong>{card.title}</strong>}

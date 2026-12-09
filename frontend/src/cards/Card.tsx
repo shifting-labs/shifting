@@ -70,7 +70,7 @@ export function CardActions({ label, className = '', children }: { label?: strin
 
 /** The work is Local: only on this Mac until it is pushed as an issue or a Jira ticket. */
 export function LocalBadge({ title = 'Local: private until you push it' }: { title?: string }): React.JSX.Element {
-  return <span className="card-local" title={title}><LockKeyhole size={11} aria-hidden="true" />Local</span>;
+  return <span className="card-local" title={title}><LockKeyhole size={12} aria-hidden="true" />Local</span>;
 }
 
 /** The icon each source is drawn with; tinted, it takes the source's own colour instead of the text's. */
@@ -82,7 +82,7 @@ export function SourceIcon({ source, size = 14, tinted = false, ended = null }: 
   ended?: 'merged' | 'closed' | null;
 }): React.JSX.Element {
   const Icon = source === 'pr' ? GitPullRequest : source === 'issue' ? CircleDot : SquareCheck;
-  const icon = source === 'jira' ? <JiraIcon size={size} /> : <Icon size={size} strokeWidth={1.9} aria-hidden="true" />;
+  const icon = source === 'jira' ? <JiraIcon size={size} /> : <Icon size={size} aria-hidden="true" />;
   return tinted ? <span className={`card-src is-${source}${ended === null ? '' : ` is-${ended}`}`}>{icon}</span> : icon;
 }
 

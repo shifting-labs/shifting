@@ -20,7 +20,7 @@ import { age } from './model';
 import { raised, replayFiles, replayRunning, totals, type ReplayCommentDto, type ReplayDto, type ReplayFindingDto, type ReplaySideDto } from './replays';
 
 const SIDE = (memory: boolean) => memory ? 'With memory' : 'Without memory';
-const SideIcon = ({ memory }: { memory: boolean }) => memory ? <BookMarked size={13} aria-hidden="true" /> : <BookDashed size={13} aria-hidden="true" />;
+const SideIcon = ({ memory }: { memory: boolean }) => memory ? <BookMarked size={14} aria-hidden="true" /> : <BookDashed size={14} aria-hidden="true" />;
 
 /** What one side raised of the maintainers' comments, as an icon and a count; the sentence is on hover. */
 function Score({ memory, count, total }: { memory: boolean; count: number; total: number }) {
@@ -87,7 +87,7 @@ export function ReplayDrawer({ replay, busy, now, onClose, onMark, onDelete, onO
     <div className="rcp-drawer__body mem-drawer">
       <p className="mem-drawer__text">{replay.title}</p>
       <div className="mem-meta"><span>{replay.head.slice(0, 7)}, the head when @{replay.reviewer} first reviewed</span><span>{shortDate(replay.cutoff, now)}</span></div>
-      {replay.fallback !== null && <div className="mem-flag"><TriangleAlert size={15} aria-hidden="true" /><span className="mem-flag__text">{replay.fallback}</span></div>}
+      {replay.fallback !== null && <div className="mem-flag"><TriangleAlert size={16} aria-hidden="true" /><span className="mem-flag__text">{replay.fallback}</span></div>}
       {replay.excludedMemories > 0 && <div className="mem-muted">The side with memory did not get {plural(replay.excludedMemories, 'memory', 'memories')} from this pull
         request or written after that review.</div>}
       <div className="mem-replay-sides">{replay.sides.map(side => <div className="mem-replay-side" key={side.reviewId}>

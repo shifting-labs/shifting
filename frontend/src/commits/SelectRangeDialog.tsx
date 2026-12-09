@@ -84,8 +84,8 @@ export default function SelectRangeDialog({
       onClick={() => setSlot(which)}
     >
       {which === 'from'
-        ? <GitCommitHorizontal size={17} strokeWidth={2} aria-hidden="true" />
-        : <Flag size={17} strokeWidth={2} aria-hidden="true" />}
+        ? <GitCommitHorizontal size={16} aria-hidden="true" />
+        : <Flag size={16} aria-hidden="true" />}
       <span className="cmt-rd-end-text">
         <span className="cmt-rd-end-sha cmt-mono">{commit === null ? empty : shortSha(commit.sha)}</span>
         <span className="cmt-rd-end-title">
@@ -98,7 +98,7 @@ export default function SelectRangeDialog({
   return (
     <dialog ref={dialog} className="cmt-rd" onCancel={event => { event.preventDefault(); onCancel(); }} role="dialog" aria-modal="true" aria-label="Select a commit range">
         <div className="cmt-rd-head">
-          <Hash size={15} strokeWidth={2} aria-hidden="true" />
+          <Hash size={16} aria-hidden="true" />
           <div className="cmt-rd-head-text">
             <div className="cmt-rd-title">Select a commit range</div>
             <div className="cmt-rd-scope">{scope}</div>
@@ -110,7 +110,7 @@ export default function SelectRangeDialog({
             aria-label="Reset both ends"
             onClick={() => { setFrom(null); setTo(null); setQuery(''); setSlot('from'); }}
           >
-            <RotateCcw size={15} strokeWidth={2} aria-hidden="true" />
+            <RotateCcw size={16} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -119,7 +119,7 @@ export default function SelectRangeDialog({
             aria-label="Close"
             onClick={onCancel}
           >
-            <X size={15} strokeWidth={2} aria-hidden="true" />
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
 
@@ -127,7 +127,7 @@ export default function SelectRangeDialog({
           <div className="cmt-rd-ends">
             {endpoint('from', fromCommit, 'pick the oldest commit')}
             <span className="cmt-rd-arrow" aria-hidden="true">
-              <ArrowRight size={18} strokeWidth={2} />
+              <ArrowRight size={16} />
             </span>
             {endpoint('to', toCommit, 'pick the newest commit')}
           </div>

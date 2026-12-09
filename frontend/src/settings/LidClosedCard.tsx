@@ -47,7 +47,7 @@ export function useLidClosed(): [LidClosedStatus | null, (status: LidClosedStatu
 export function LidClosedLine({ status }: { status: LidClosedStatus }) {
   const line = lidClosedLine(status);
   if (line.tone === 'plain') return <>{line.text}</>;
-  if (line.tone === 'warn') return <span className="setw-link-note is-warn"><TriangleAlert size={13} aria-hidden />{line.text}</span>;
+  if (line.tone === 'warn') return <span className="setw-link-note is-warn"><TriangleAlert size={14} aria-hidden />{line.text}</span>;
   return <span className="setw-link-note"><span className={`setw-dot${line.tone === 'ok' ? ' is-ok' : ''}`} />{line.text}</span>;
 }
 

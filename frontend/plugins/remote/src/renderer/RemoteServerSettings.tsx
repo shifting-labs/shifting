@@ -63,7 +63,7 @@ function Foot({ children }: { children: ReactNode }) {
 }
 
 function Note({ children }: { children: ReactNode }) {
-  return <div className="setw-row-sub setw-note is-bad"><CircleAlert size={13} strokeWidth={2} aria-hidden="true" /><span>{children}</span></div>;
+  return <div className="setw-row-sub setw-note is-bad"><CircleAlert size={14} aria-hidden="true" /><span>{children}</span></div>;
 }
 
 /** "just now", "2 min ago", "3 h ago", then the day. */
@@ -152,7 +152,7 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
       <SettingsCard footer={<Foot>
         <span>With a server, your iPhone and this Mac reach each other in under a second instead of several. iCloud keeps working underneath.</span>
         <a className="setw-link remote-guide" href={GUIDE} onClick={event => { event.preventDefault(); void openExternal(GUIDE); }}>
-          Run your own server<ArrowUpRight size={12} strokeWidth={2} aria-hidden="true" />
+          Run your own server<ArrowUpRight size={12} aria-hidden="true" />
         </a>
         <Button type="submit" className="setw-btn-primary" disabled={busy}>Continue</Button>
       </Foot>}>

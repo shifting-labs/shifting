@@ -43,7 +43,7 @@ export function RuleSource({ history }: { history: RuleHistory }) {
   return <>
     <button type="button" className="rule-source" aria-haspopup="dialog" aria-expanded={anchor !== null} title={`What ${history.rule} did here`}
       onClick={event => { event.stopPropagation(); setAnchor(anchor === null ? event.currentTarget.getBoundingClientRect() : null); }}>
-      <Workflow size={11} aria-hidden="true" /><span className="rule-source__name">{name}</span>
+      <Workflow size={12} aria-hidden="true" /><span className="rule-source__name">{name}</span>
     </button>
     {anchor !== null && createPortal(
       // A portal's clicks still reach the label's React parents, such as a row that opens on click.

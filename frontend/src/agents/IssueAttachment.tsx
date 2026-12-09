@@ -42,7 +42,7 @@ export function IssueAttachment({ source, onRefresh, refreshing = false }: {
         hover.show(event.currentTarget, 0);
         window.requestAnimationFrame(() => document.getElementById(previewId)?.querySelector('button')?.focus());
       }}>
-      <CircleDot size={15} aria-hidden="true" />
+      <CircleDot size={16} aria-hidden="true" />
       <strong>{source.repo}#{source.number}</strong><span>{source.title}</span>
     </button>
     {onRefresh && <Button variant="ghost" size="icon-sm" type="button" className="agt-headbtn" title="Refresh issue" aria-label="Refresh issue" disabled={refreshing}
@@ -55,7 +55,7 @@ export function IssueAttachment({ source, onRefresh, refreshing = false }: {
       item={{ type: 'issue', repo: source.repo, number: source.number, title: source.title, author: null }}
       body={<MarkdownBody body={previewMarkdown(source.body) || 'No description.'} repository={source.repo} />}
       actions={<Button variant="outline" size="sm" type="button" className="sh-button" onClick={openSource}>
-        View issue <ExternalLink size={13} aria-hidden="true" />
+        View issue <ExternalLink size={14} aria-hidden="true" />
       </Button>}
     />
   </div>;

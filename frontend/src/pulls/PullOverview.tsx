@@ -335,7 +335,7 @@ function PullTitle({ pr, detail, onDetailUpdate }: {
       {canEdit && <button className="pr-title__edit" type="button" aria-label="Edit pull request title" title="Edit title" onClick={() => {
         setEdit({ base: title, draft: title });
         setError(null);
-      }}><Pencil size={15} /></button>}
+      }}><Pencil size={16} /></button>}
     </h1> : <form className="pr-title-editor" onSubmit={event => { event.preventDefault(); void save(); }}>
       <textarea aria-label="Pull request title" value={edit.draft} disabled={saving} autoFocus required rows={3}
         onChange={event => setEdit({ ...edit, draft: event.target.value.replace(/[\r\n]+/g, ' ') })}
@@ -1089,7 +1089,7 @@ function CompactEvent({ activities, headRef, pr }: { activities: Activity[]; hea
   if (LABEL_EVENT_TYPES.has(activity.eventType)) {
     return (
       <div className="pr-event pr-label-event">
-        <span className="pr-label-event__marker" aria-hidden="true"><Tag size={15} strokeWidth={1.4} aria-hidden="true" /></span>
+        <span className="pr-label-event__marker" aria-hidden="true"><Tag size={16} aria-hidden="true" /></span>
         <div className="pr-label-event__content">
           <span className="pr-label-event__actor">
             <UserAvatar login={actor} avatarUrl={payload.actorAvatarUrl} size={24} showLogin />
@@ -1212,16 +1212,16 @@ function CardActionsMenu({ actions }: { actions: CardActions }) {
   return (
     <div ref={root} className={`pr-card-actions${open ? ' is-open' : ''}`}>
       <button type="button" className="pr-card-actions__trigger" aria-label="More actions"
-        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}><Ellipsis size={18} aria-hidden="true" /></button>
+        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}><Ellipsis size={16} aria-hidden="true" /></button>
       <div className="pr-card-actions__menu" role="menu" aria-label="Comment actions">
         {actions.onEdit && <button type="button" role="menuitem" onClick={() => {
           actions.onEdit?.();
           setOpen(false);
-        }}><Pencil size={16} strokeWidth={1.4} aria-hidden="true" />{actions.editLabel ?? 'Edit'}</button>}
-        <button type="button" role="menuitem" onClick={() => { void copy(actions.link); }}><Link size={16} strokeWidth={1.4} aria-hidden="true" />Copy link</button>
-        <button type="button" role="menuitem" onClick={() => { void copy(actions.markdown); }}><Copy size={16} strokeWidth={1.5} aria-hidden="true" />Copy Markdown</button>
+        }}><Pencil size={16} aria-hidden="true" />{actions.editLabel ?? 'Edit'}</button>}
+        <button type="button" role="menuitem" onClick={() => { void copy(actions.link); }}><Link size={16} aria-hidden="true" />Copy link</button>
+        <button type="button" role="menuitem" onClick={() => { void copy(actions.markdown); }}><Copy size={16} aria-hidden="true" />Copy Markdown</button>
         {actions.onQuote && <button type="button" role="menuitem" onClick={() => { actions.onQuote?.(); setOpen(false); }}>
-          <Quote size={16} strokeWidth={1.4} aria-hidden="true" />Quote reply</button>}
+          <Quote size={16} aria-hidden="true" />Quote reply</button>}
       </div>
     </div>
   );
@@ -1401,8 +1401,8 @@ function reviewBadge({ state, authorCanPush }: PullTimelinePayloadDto) {
   switch (state?.toUpperCase()) {
     // Like GitHub, an approval from someone who cannot push stays grey: it does not count toward merging.
     case 'APPROVED': return authorCanPush === false
-      ? <span className="pr-review-badge is-approved-no-write" title="Approved without write access"><Check size={11} strokeWidth={2.5} aria-hidden="true" />Approved</span>
-      : <span className="pr-review-badge is-approved"><Check size={11} strokeWidth={2.5} aria-hidden="true" />Approved</span>;
+      ? <span className="pr-review-badge is-approved-no-write" title="Approved without write access"><Check size={12} aria-hidden="true" />Approved</span>
+      : <span className="pr-review-badge is-approved"><Check size={12} aria-hidden="true" />Approved</span>;
     case 'CHANGES_REQUESTED': return <span className="pr-review-badge is-changes">Changes requested</span>;
     case 'DISMISSED': return <span className="pr-review-badge is-dismissed">Dismissed</span>;
     default: return null;
@@ -1418,5 +1418,5 @@ function focusComposer(textarea: RefObject<HTMLTextAreaElement | null>): void {
 }
 
 function ReviewIcon() {
-  return <Eye size={15} strokeWidth={1.4} aria-hidden="true" />;
+  return <Eye size={16} aria-hidden="true" />;
 }

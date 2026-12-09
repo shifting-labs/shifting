@@ -28,8 +28,8 @@ export function LimitChart({ window, now, stale }: { window: ProviderUsageWindow
   const top = <div className="usage-bu-top"><span title={window.label}>{window.label}</span><span className="usage-used">{used}% used</span></div>;
   // The reset time is an icon and a span; the sentence is on hover, so the verdict keeps its room.
   const foot = <div className="usage-bu-foot">
-    <span className={`usage-verdict ${result.tone}`}>{result.tone !== '' && <TriangleAlert size={13} aria-hidden="true" />}{result.verdict}</span>
-    {reset > now && <span className="usage-reset" title={resetLabel(window.resetsAt, now)}><RotateCcw size={11} aria-hidden="true" />{duration(reset - now)}</span>}
+    <span className={`usage-verdict ${result.tone}`}>{result.tone !== '' && <TriangleAlert size={14} aria-hidden="true" />}{result.verdict}</span>
+    {reset > now && <span className="usage-reset" title={resetLabel(window.resetsAt, now)}><RotateCcw size={12} aria-hidden="true" />{duration(reset - now)}</span>}
   </div>;
   const say = `${window.label}: ${used}% used. ${result.verdict === '' ? '' : `${result.verdict}. `}${resetLabel(window.resetsAt, now)}.`;
   const span = result.span;

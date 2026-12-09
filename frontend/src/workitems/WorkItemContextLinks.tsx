@@ -90,7 +90,7 @@ export default function WorkItemContextLinks({ work, catalog, onChanged }: {
     {work.contextLinks.map(saved => {
       const link = links?.find(value => value.targetId === saved.targetId);
       return <div className="work-items__dev-row" key={saved.targetId}>
-        <Link2 size={15} aria-hidden="true" />
+        <Link2 size={16} aria-hidden="true" />
         <span>{link?.available
           ? <button type="button" className="work-items__link" onClick={() => open(link)}>{link.title}</button>
           : <span>{link?.title ?? saved.title}</span>}
@@ -108,7 +108,7 @@ export default function WorkItemContextLinks({ work, catalog, onChanged }: {
       {available === null && catalogError === null && <p className="work-items__context-note">Loading available work…</p>}
       {catalogError && <p className="work-items__context-note" role="alert">{catalogError} <button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
       {choices.slice(0, 20).map(item => <div className="work-items__dev-row" key={item.id}>
-        <Link2 size={15} aria-hidden="true" />
+        <Link2 size={16} aria-hidden="true" />
         <span>{item.title}{item.reference && <span className="card-key">{item.reference.label}</span>}<small>{sourceName(item.source)} · {item.status}</small></span>
         <button type="button" className="work-items__plain" aria-label={`Link ${item.title}`} disabled={busy || links === null} onClick={() => void change(item.id, false)}>Link</button>
       </div>)}

@@ -275,7 +275,7 @@ export default function MarkdownEditor({
             onClick={() => setPreview(true)}>Preview</button>
         </div>
         {isPrivate && <button type="button" className="pull-diff-review__private" disabled>
-          <Lock size={12} strokeWidth={2} aria-hidden="true" />Private
+          <Lock size={12} aria-hidden="true" />Private
         </button>}
         {!preview && <MarkdownToolbar
           disabled={busy}

@@ -238,7 +238,7 @@ export function ReactionPicker({ action, compact = false }: { action: ReactionAc
       data-reaction-target={action.target} data-reaction-comment-id={action.commentId ?? undefined}>
       <button type="button" className="pr-reaction-picker__trigger" aria-label="Add reaction" title="Add reaction"
         aria-expanded={open} aria-haspopup="menu" aria-controls={menuId} disabled={action.saving}
-        onClick={() => setOpen(value => !value)}><SmilePlus size={16} strokeWidth={1.3} aria-hidden="true" /></button>
+        onClick={() => setOpen(value => !value)}><SmilePlus size={16} aria-hidden="true" /></button>
       <div className="pr-reaction-picker__menu" id={menuId} role="menu" aria-label="Choose a reaction" aria-busy={action.saving}>
         {REACTION_CHOICES.map(([content, emoji, label]) => {
           const active = action.reactions.some(reaction => reaction.content === content && reaction.viewerHasReacted === true);

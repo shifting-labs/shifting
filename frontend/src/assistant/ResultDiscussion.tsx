@@ -59,8 +59,8 @@ export function ResultDiscussion({ report, suggestions, scope, placeholder, onCl
   };
   return <div className="assistant-ask" role="group" aria-label={scope}>
     <div className="assistant-ask__head">
-      <MessageCircleQuestion size={13} aria-hidden="true" /><span>{scope}</span><span className="assistant-spacer" />
-      <IconButton label="Close" title="Close" onClick={onClose}><X size={13} aria-hidden="true" /></IconButton>
+      <MessageCircleQuestion size={14} aria-hidden="true" /><span>{scope}</span><span className="assistant-spacer" />
+      <IconButton label="Close" title="Close" onClick={onClose}><X size={14} aria-hidden="true" /></IconButton>
     </div>
     {rows.length > 0 ? <DiscussionsPanel discussions={{ ...discussions, discussions: rows }} repository={target.repo} focus={focus} /> : <>
       {suggestions.length > 0 && <div className="assistant-options">
@@ -69,7 +69,7 @@ export function ResultDiscussion({ report, suggestions, scope, placeholder, onCl
       <Composer className="assistant-result-question" autoFocus={suggestions.length === 0} rows={2} aria-label={scope} placeholder={placeholder}
         value={question} onChange={event => setQuestion(event.target.value)} disabled={sending} busy={sending}
         onSubmit={() => { void ask(question); }} submitShortcut="mod-enter" submitEnabled={!sending && !discussions.busy && question.trim() !== ''} submitLabel="Ask" submitContent="Ask">
-        <span className="assistant-dim assistant-ask__scope"><LockKeyhole size={11} aria-hidden="true" />Reads the result and the code · private</span>
+        <span className="assistant-dim assistant-ask__scope"><LockKeyhole size={12} aria-hidden="true" />Reads the result and the code · private</span>
       </Composer>
     </>}
     {(failure ?? discussions.error) !== null && <p className="assistant-error" role="alert">{failure ?? discussions.error}</p>}

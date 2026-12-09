@@ -89,7 +89,7 @@ const settledWord = (work: WorkItemDto) => `${work.state === 'DONE' ? 'finished'
 
 function StateIcon({ state, size = 16 }: { state: WorkItemDto['state']; size?: number }) {
   const Icon = state === 'DONE' ? CircleCheck : state === 'DROPPED' ? CircleX : state === 'WORKING' ? CircleDotDashed : CircleDot;
-  return <Icon size={size} strokeWidth={1.6} aria-hidden="true" />;
+  return <Icon size={size} aria-hidden="true" />;
 }
 
 const TABS = [['local', 'Local'], ['issues', 'Issues'], ['jira', 'Jira']] as const;
@@ -209,13 +209,13 @@ export function LocalWorkItems({ workspace, zoomedItemId, headerAction }: { work
   return <div className="pulls-page issues-page work-items">
     {zoomedItemId === undefined && <section className="pulls-list issues-list" aria-label="Local work items">
       <header className="pulls-list__toolbar">
-        <span className="pulls-scope work-items__scope" title="Local work items are private until you push them"><LockKeyhole size={11} aria-hidden="true" />Local</span>
+        <span className="pulls-scope work-items__scope" title="Local work items are private until you push them"><LockKeyhole size={12} aria-hidden="true" />Local</span>
         <nav className="pulls-tabs" aria-label="Work item states">
           {GROUPS.map(([value, label]) => <button key={value} type="button" className={group === value ? 'is-active' : ''} aria-pressed={group === value}
             onClick={() => setGroup(value)}>{label} <span className="issues-list__count">{count(value)}</span></button>)}
         </nav>
         <Button variant="ghost" size="sm" className="pulls-toolbar-button work-items__new" type="button" title="New local work item" aria-label="New local work item" onClick={() => select('new')}>
-          <Plus size={15} aria-hidden="true" />New
+          <Plus size={16} aria-hidden="true" />New
         </Button>
         <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="Refresh work items" aria-label="Refresh work items" disabled={busy} onClick={() => void refresh()}><RefreshIcon /></Button>
         <Button variant="ghost" size="icon-sm" className={`pulls-toolbar-button${paneOpen ? ' is-active' : ''}`} type="button" title="Toggle work item details" aria-label="Toggle work item details"
@@ -301,15 +301,15 @@ function WorkRow({ item, all, epic, selected, onPick, onStart, onViewTask, onPub
       </span>
     </button>
     <span className="pull-row__labels">
-      {work.isEpic ? <span className="issues-epic-badge"><Flag size={11} aria-hidden="true" />Epic</span> : <span>{KIND[work.kind]}</span>}
+      {work.isEpic ? <span className="issues-epic-badge"><Flag size={12} aria-hidden="true" />Epic</span> : <span>{KIND[work.kind]}</span>}
       {work.priority === 'HIGH' && <span className="work-items__high">High priority</span>}
-      {epic && <span className="issues-epic-badge" title={epic.title}><Flag size={11} aria-hidden="true" />{epic.label}</span>}
+      {epic && <span className="issues-epic-badge" title={epic.title}><Flag size={12} aria-hidden="true" />{epic.label}</span>}
       {waits > 0 && <span>Waiting on {waits}</span>}
     </span>
     {(task || pull) && <span className="pull-row__stats">
-      {task && <span className="pull-row__ci is-pending"><ListTodo size={13} aria-hidden="true" />Task · {task.status.toLowerCase()}</span>}
+      {task && <span className="pull-row__ci is-pending"><ListTodo size={14} aria-hidden="true" />Task · {task.status.toLowerCase()}</span>}
       {pull && <span className={`pull-row__ci${pull.state === 'MERGED' ? ' pull-row__review' : pull.state === 'WORKING' ? ' is-passing' : ''}`}>
-        <GitPullRequest size={13} aria-hidden="true" />{pull.label} {pull.status.toLowerCase()}
+        <GitPullRequest size={14} aria-hidden="true" />{pull.label} {pull.status.toLowerCase()}
       </span>}
     </span>}
     <div className="issues-row__footer">
@@ -320,7 +320,7 @@ function WorkRow({ item, all, epic, selected, onPick, onStart, onViewTask, onPub
           <span>·</span>
           <span className="pull-row__meta-time">{settledWord(work)}</span>
           <span>·</span>
-          <span className="pull-row__comments" title="History events"><History size={13} aria-hidden="true" />{work.history.length}</span>
+          <span className="pull-row__comments" title="History events"><History size={14} aria-hidden="true" />{work.history.length}</span>
         </span>
       </button>
       <span className="issues-development-actions">
@@ -365,7 +365,7 @@ function WorkItemForm({ workspaceId, item, epics = [], onClose, onSaved, headerA
       <form className="pr-overview work-items__form" onSubmit={event => { event.preventDefault(); void save(); }}>
         <div>
           <h1>{item ? 'Edit local work' : 'New local work item'}</h1>
-          <p className="work-items__note"><LockKeyhole size={13} aria-hidden="true" />{item ? 'Changes to this context are saved locally only.' : 'Stays local until you publish it.'}</p>
+          <p className="work-items__note"><LockKeyhole size={14} aria-hidden="true" />{item ? 'Changes to this context are saved locally only.' : 'Stays local until you publish it.'}</p>
         </div>
         <div className="pr-overview__rule" />
         <label>Title<input autoFocus required maxLength={500} placeholder="What should change?" value={title} onChange={event => setTitle(event.target.value)} /></label>
@@ -429,7 +429,7 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
       tabs={work.isEpic ? <EpicTabs source={<><LocalBadge /> Context</>} progress={workProgress(all, localEpicId(work.id))} work={workShown && !publishing}
         onWork={shown => { setWorkShown(shown); if (shown) onPublishing(false); }} /> : undefined}>
       {remote && <Button variant="ghost" size="icon-sm" className="pull-detail__icon-action" type="button" title={`Open ${remote.label}`} aria-label={`Open ${remote.label}`} onClick={() => openLink(remote)}>
-        <ExternalLink size={15} aria-hidden="true" /></Button>}
+        <ExternalLink size={16} aria-hidden="true" /></Button>}
       <Button variant="ghost" size="icon-sm" className="pull-detail__icon-action" type="button" title="Refresh" aria-label="Refresh" disabled={busy} onClick={() => { void onChanged().catch(cause => setError(errorMessage(cause))); }}>
         <RefreshIcon /></Button>
       {(open || work.isEpic) && <button className="work-items__header-action is-epic" type="button" aria-label={work.isEpic ? 'Unmark as Epic' : 'Mark as Epic'} aria-pressed={work.isEpic}
@@ -439,7 +439,7 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
           else void toggleEpic();
         }}><Flag size={14} aria-hidden="true" />{work.isEpic ? 'Epic' : 'Mark as Epic'}</button>}
       {canPublish && <button className="work-items__header-action is-publish" type="button" aria-expanded={publishing} onClick={() => { setWorkShown(false); onPublishing(!publishing); }}><Upload size={14} aria-hidden="true" />Push to remote…</button>}
-      {canStart && <Button size="sm" className="pull-detail__review-action" type="button" onClick={onStart}><Play size={13} aria-hidden="true" />Start development</Button>}
+      {canStart && <Button size="sm" className="pull-detail__review-action" type="button" onClick={onStart}><Play size={14} aria-hidden="true" />Start development</Button>}
       {task && <button className="work-items__header-action is-task" type="button" onClick={onViewTask}><ListTodo size={14} aria-hidden="true" />View task</button>}
       {work.state !== 'DONE' && <button className="work-items__header-action is-finish" type="button" disabled={busy} onClick={() => void decide({ action: 'FINISH', detail: FINISHED_BY_USER })}>
         <CircleCheck size={14} aria-hidden="true" />Mark finished</button>}
@@ -455,10 +455,10 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
         <section className="pr-overview__summary">
           <div className="pr-overview__title">
             <h1>{item.title}</h1>
-            {open && <button type="button" title="Edit title and context" aria-label="Edit title and context" onClick={() => setEditing(true)}><Pencil size={15} aria-hidden="true" /></button>}
+            {open && <button type="button" title="Edit title and context" aria-label="Edit title and context" onClick={() => setEditing(true)}><Pencil size={16} aria-hidden="true" /></button>}
           </div>
           <div className="pr-overview__branches">
-            <span className={`pr-state${STATE[work.state].pill}`}><StateIcon state={work.state} size={15} /> {STATE[work.state].label}</span>
+            <span className={`pr-state${STATE[work.state].pill}`}><StateIcon state={work.state} size={16} /> {STATE[work.state].label}</span>
             <LocalBadge />
             <span>created {relativeTime(work.createdAt)}</span>
             <span>· {settledWord(work)}</span>
@@ -467,8 +467,8 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
         <div className="pr-overview__rule" />
         <div className="pr-meta">
           <span><small>Visibility</small>{remote
-            ? <>Local + <SourceIcon source={GOAL_SOURCES[remote.kind]} size={13} />{remote.kind === 'JIRA' ? 'Jira' : provider} {remote.label}</>
-            : <><LockKeyhole size={13} aria-hidden="true" />Local only</>}</span>
+            ? <>Local + <SourceIcon source={GOAL_SOURCES[remote.kind]} size={14} />{remote.kind === 'JIRA' ? 'Jira' : provider} {remote.label}</>
+            : <><LockKeyhole size={14} aria-hidden="true" />Local only</>}</span>
           <span><small>Kind</small>{KIND[work.kind]}</span>
           <label className={`pr-meta__chip issue-type-chip${work.priority === 'HIGH' ? ' is-high' : ''}`}><small>Priority</small>
             <select aria-label="Priority" value={work.priority} disabled={busy} onChange={event => void decide({ action: 'PRIORITIZE', detail: '', priority: event.target.value as WorkItemPriority })}>
@@ -518,7 +518,7 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
               <Pill tone={LINK_TONE[link.state]} className="is-square">{link.status}</Pill>
             </div>)}
             {epic !== null && progress !== null && <div className="work-items__dev-row">
-              <Flag size={15} aria-hidden="true" />
+              <Flag size={16} aria-hidden="true" />
               <span><small>Epic</small><button type="button" className="work-items__link" onClick={onOpenEpic}>{epic.title}</button></span>
               <span className="work-items__progress">
                 <span className="epic-progress" aria-hidden="true"><span className="is-done" style={{ width: progressWidths(progress).finished }} /></span>
@@ -526,7 +526,7 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
               </span>
             </div>}
             {blockers.length > 0 && <div className="work-items__dev-row">
-              <Link2 size={15} aria-hidden="true" />
+              <Link2 size={16} aria-hidden="true" />
               <span><small>Waiting on</small>{blockers.join(', ')}</span>
             </div>}
           </article>
@@ -540,7 +540,7 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
                 const detail = event.action === 'CREATED'
                   ? event.detail.replace(/^(Work item accepted: [\s\S]*?)\nSuccess: ([\s\S]*)\n(Completion: [^\n]+)$/, '$1\n\nSuccess:\n\n$2\n\n$3') : event.detail;
                 return <div className="pr-event work-items__event" key={event.operationId}>
-                  <span className={`issues-event-marker${tone}`}><Icon size={13} aria-hidden="true" /></span>
+                  <span className={`issues-event-marker${tone}`}><Icon size={14} aria-hidden="true" /></span>
                   <div>
                     {words} <time>· {relativeTime(event.at)}</time>
                     {detail && !canned && <MarkdownBody className="work-items__event-detail" body={detail} repository={repository} />}
@@ -590,8 +590,8 @@ function PublishWorkItem({ workspace, item, onChanged, onClose }: { workspace: W
   const destinations = [['ISSUE', `${provider} issue`, `${workspace.monitoredOwner}/${workspace.monitoredRepo}`, 'issue'], ['JIRA', 'Jira ticket', 'A connected Jira site', 'jira']] as const;
   return <article className="pr-card work-items__publish" aria-label={`Push to ${provider} or Jira`}>
     <header className="pr-card__header">
-      <Upload size={15} aria-hidden="true" /><strong>Push to {provider} or Jira</strong>
-      <div className="pr-card__menu"><Button variant="ghost" size="sm" type="button" className="work-items__quiet" title="Cancel" aria-label={`Close Push to ${provider} or Jira`} onClick={onClose}><X size={15} aria-hidden="true" /></Button></div>
+      <Upload size={16} aria-hidden="true" /><strong>Push to {provider} or Jira</strong>
+      <div className="pr-card__menu"><Button variant="ghost" size="sm" type="button" className="work-items__quiet" title="Cancel" aria-label={`Close Push to ${provider} or Jira`} onClick={onClose}><X size={16} aria-hidden="true" /></Button></div>
     </header>
     <div className="work-items__publish-body">
       <p>Push this work item to {provider} as an issue or to Jira as a ticket. It stays in Local, linked to the remote copy; the title and context become visible to people with

@@ -337,7 +337,7 @@ function CommandCells({ member, chevron = false }: {
       {(parsed.length === 0 || member.actions.some((action) => action.kind === 'OTHER')) && (
         <><ActivityIcon member={member} /><span className="agt-act__label">{member.description ?? 'Ran command'}</span></>
       )}
-      {chevron && <Chevron size={11} />}
+      {chevron && <Chevron size={12} />}
       {member.exitCode !== null && (
         <span className={`agt-exit ${member.exitCode === 0 ? 'is-ok' : 'is-failed'}`}>exit {member.exitCode}</span>
       )}
@@ -363,7 +363,7 @@ function RememberedRow({ memory }: { memory: { updated: boolean; id: string; tex
   };
   return (
     <div className="agt-act__row agt-remembered">
-      <BookMarked size={13} aria-hidden="true" className="agt-remembered__icon" />
+      <BookMarked size={14} aria-hidden="true" className="agt-remembered__icon" />
       <span className="agt-remembered__text" title={memory.id}>{memory.updated ? 'Updated' : 'Remembered'}: {memory.text}</span>
       {undo !== null && (state === 'undone' ? <span className="agt-muted">Undone</span>
         : <button type="button" className="agt-link" disabled={state === 'busy'} onClick={revert}>Undo</button>)}
@@ -394,7 +394,7 @@ function ToolRows({ member }: { member: ToolMember }): React.JSX.Element {
       <summary className="agt-act__row">
         <ActivityIcon member={member} />
         <span className="agt-muted" title={title}>{label}</span>
-        <Chevron size={11} />
+        <Chevron size={12} />
       </summary>
       <pre className="agt-pre">{toolDetail(summary)}</pre>
     </details>

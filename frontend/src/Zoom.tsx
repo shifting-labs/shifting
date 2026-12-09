@@ -72,8 +72,8 @@ export function ZoomActions({ full, toggle, close, label, className }: ZoomContr
         aria-label={full ? 'Exit full screen' : 'Enter full screen'}
         aria-pressed={full} onClick={toggle}>
         {full
-          ? <Minimize2 size={15} strokeWidth={1.8} aria-hidden="true" />
-          : <Maximize2 size={15} strokeWidth={1.8} aria-hidden="true" />}
+          ? <Minimize2 size={16} aria-hidden="true" />
+          : <Maximize2 size={16} aria-hidden="true" />}
       </Button>
       <Button variant="ghost" size="icon-sm" className={className} type="button"
         title="Close (Esc)" aria-label={`Close ${label}`} onClick={close}>

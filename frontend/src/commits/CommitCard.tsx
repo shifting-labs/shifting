@@ -101,8 +101,8 @@ function CopySha({ sha }: { sha: string }) {
       }}
     >
       {copied
-        ? <><span>Copied</span><Check size={12} strokeWidth={2} aria-hidden="true" /></>
-        : <><span>{shortSha(sha)}</span><Copy size={12} strokeWidth={2} aria-hidden="true" /></>}
+        ? <><span>Copied</span><Check size={12} aria-hidden="true" /></>
+        : <><span>{shortSha(sha)}</span><Copy size={12} aria-hidden="true" /></>}
     </button>
   );
 }
@@ -162,7 +162,7 @@ export default function CommitCard({
                 onOpenPullRequest(pullRequestNumber);
               }}
             >
-              <GitPullRequest size={12} strokeWidth={2} aria-hidden="true" />
+              <GitPullRequest size={12} aria-hidden="true" />
               #{pullRequestNumber}
             </button>
             {pullRequestTitle !== null && (pullRequestRepo

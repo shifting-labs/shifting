@@ -114,7 +114,7 @@ function RefChip({ item, onOpen }: { item: RefItem; onOpen: (ref: RefItem) => vo
       {Icon === undefined ? <SourceIcon source="jira" size={12} /> : <Icon size={12} className="upfront-ref__icon" aria-hidden="true" />}
       <span className="upfront-ref__key">{item.key}</span>
       {item.title !== '' && <span className="upfront-ref__title">{item.title}</span>}
-      <Maximize2 size={11} className="upfront-ref__open" aria-hidden="true" />
+      <Maximize2 size={12} className="upfront-ref__open" aria-hidden="true" />
     </button>
   );
 }
@@ -158,7 +158,7 @@ function PullChip({ item, repo, number, onOpen }: { item: RefItem; repo: string;
         <span className="upfront-ref__key">{item.key}</span>
         {item.title !== '' && <span className="upfront-ref__title">{item.title}</span>}
         <PullSize pull={pull} brief={brief} />
-        <Maximize2 size={11} className="upfront-ref__open" aria-hidden="true" />
+        <Maximize2 size={12} className="upfront-ref__open" aria-hidden="true" />
       </button>
       {hover.anchor !== null && (
         <ReferenceCard hover={hover} item={{ type: 'pr', repo, number, title: pull?.title ?? item.title, author: pull?.author ?? null,

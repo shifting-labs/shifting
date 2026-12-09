@@ -34,11 +34,11 @@
 .linked-card.is-merged .linked-card__repo { min-width: 40px; }
 .linked-card__state { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-left: auto; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
 .linked-card__state > i { width: 6px; height: 6px; border-radius: 4px; background: currentColor; }
-.linked-card__state > svg { width: 12px; height: 12px; stroke-width: 2.2; }
+.linked-card__state > svg { width: 12px; height: 12px; }
 .linked-card__state.is-live { color: var(--info-text); }
 .linked-card__state.is-warn { color: var(--warning-text); }
 .linked-card__state.is-err { color: var(--destructive); }
-.linked-card__pr-icon { flex: none; width: 15px; height: 15px; margin-top: 2px; }
+.linked-card__pr-icon { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 .linked-card__pr-icon.is-open { color: var(--success-text); }
 .linked-card__pr-icon.is-draft { color: var(--draft); }
 .linked-card__pr-icon.is-closed { color: var(--closed); }
@@ -59,7 +59,7 @@
 .linked-card__request { margin: 2px -12px -10px -14px; border-top: 1px solid var(--border); background: var(--fill); padding-bottom: 10px; }
 /* A split the agent suggested: its request, the agent and whether this task waits, then Not now or Start task. */
 .linked-card.is-offer { cursor: default; }
-.linked-card__state > svg.lucide-git-branch-plus { width: 13px; height: 13px; stroke-width: 1.8; }
+.linked-card__state > svg.lucide-git-branch-plus { width: 14px; height: 14px; }
 .linked-card__choices { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted-foreground); font-size: 12px; }
 .linked-card__field { display: inline-flex; align-items: center; gap: 6px; }
 .linked-card__ask { color: var(--foreground); line-height: 1.4; }
@@ -68,7 +68,7 @@
 .linked-card__field select { height: 26px; max-width: 200px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); font: inherit; font-size: 12px; }
 .linked-card__edit { width: 100%; box-sizing: border-box; resize: vertical; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); font: inherit; font-size: 14px; line-height: 1.4; }
 .linked-card__wait { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted-foreground); font-size: 12px; }
-.linked-card__wait > svg { width: 13px; height: 13px; color: var(--warning-text); }
+.linked-card__wait > svg { width: 14px; height: 14px; color: var(--warning-text); }
 .linked-card__then { flex: none; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
 /* Not now: one line that can still start it. */
 .linked-declined { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 2px; color: var(--muted-foreground); font-size: 14px; }

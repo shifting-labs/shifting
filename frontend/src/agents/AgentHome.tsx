@@ -299,12 +299,12 @@ export function AgentHomeView({
         </section>
         <ComposerDock repository={repository} chips={availability.any ? <>
           {startHere.length > 0 && <>
-            <span className="today-start-label"><Sun size={13} aria-hidden="true" />Today</span>
+            <span className="today-start-label"><Sun size={14} aria-hidden="true" />Today</span>
             {startHere.map(item => {
               const Icon = ACTION_ICONS[item.action];
               return (
                 <button type="button" className="agt-start" key={item.ref} title={item.why} onClick={() => openTarget(item.target)}>
-                  <Icon size={13} strokeWidth={1.9} aria-hidden="true" />
+                  <Icon size={14} aria-hidden="true" />
                   <span className="agt-start__title">{item.title}</span>
                 </button>
               );
@@ -349,7 +349,7 @@ function HomeTaskCard({ item, providers, now, onOpen, onRename, onHide }: {
   return (
     <Card compact className="agt-open-card" label={`Open ${review === null ? 'task' : 'review'}: ${title}`} onOpen={onOpen}>
       <div className="agt-open-card__head">
-        <Icon className="agt-open-card__icon" size={14} strokeWidth={1.8} aria-hidden="true" />
+        <Icon className="agt-open-card__icon" size={14} aria-hidden="true" />
         {rename.editing ? (
           <input className="agt-open-card__rename" {...rename.inputProps} onClick={(event) => event.stopPropagation()} />
         ) : (
@@ -362,12 +362,12 @@ function HomeTaskCard({ item, providers, now, onOpen, onRename, onHide }: {
           <CardActions>
             {onRename !== undefined && (
               <IconButton label={`Rename task: ${title}`} title="Rename" onClick={() => rename.start()}>
-                <Pencil size={13} aria-hidden="true" />
+                <Pencil size={14} aria-hidden="true" />
               </IconButton>
             )}
             {onHide !== undefined && (
               <IconButton label={`Hide task from Home: ${title}`} title="Hide from Home (task stays in Tasks)" onClick={onHide}>
-                <EyeOff size={13} aria-hidden="true" />
+                <EyeOff size={14} aria-hidden="true" />
               </IconButton>
             )}
           </CardActions>

@@ -24,5 +24,5 @@ export function Chevron({ open = false, size = 12, className = '' }: {
   size?: number;
   className?: string;
 }): React.JSX.Element {
-  return <ChevronRight className={`chev${open ? ' is-open' : ''}${className === '' ? '' : ` ${className}`}`} size={size} strokeWidth={2.4} aria-hidden="true" />;
+  return <ChevronRight className={`chev${open ? ' is-open' : ''}${className === '' ? '' : ` ${className}`}`} size={size} aria-hidden="true" />;
 }

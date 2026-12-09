@@ -262,7 +262,8 @@
 .gw-badged { position: relative; flex: none; }
 .gw-reply { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 14px; height: 14px; border: 2px solid var(--popover); border-radius: 9999px;
   background: var(--draft); color: #fff; }
-.gw-reply svg { width: 8px; height: 8px; stroke-width: 3.5; }
+/* The one exception to the icons' single weight: a mark inside a 10 px dot needs a heavier line to read. */
+.gw-reply svg.lucide { width: 8px; height: 8px; stroke-width: 3.5; }
 .gw-reply.is-accepted { background: var(--success-text); }
 .gw-reply.is-declined { background: var(--destructive); }
 .gw-desc { display: block; color: var(--muted-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }

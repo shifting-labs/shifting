@@ -236,6 +236,10 @@ textarea {
   transition: background var(--motion-fast), border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
+/* Every Lucide icon draws at one weight. Sizes keep to three steps: 16 px in buttons, rows and bars, 14 px beside small text,
+   12 px inside badges and chips; only empty states and pictures go larger. */
+svg.lucide { stroke-width: 1.7; }
+
 .sh-button svg {
   width: 14px;
   height: 14px;

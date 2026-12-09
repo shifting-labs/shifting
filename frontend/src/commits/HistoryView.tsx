@@ -308,8 +308,8 @@ export default function HistoryView({
                     onClick={() => toggleDayCollapsed(group.label)}
                   >
                     {dayCollapsed
-                      ? <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
-                      : <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />}
+                      ? <ChevronRight size={14} aria-hidden="true" />
+                      : <ChevronDown size={14} aria-hidden="true" />}
                   </button>
                   <input
                     type="checkbox"
@@ -322,7 +322,7 @@ export default function HistoryView({
                     onChange={() => toggleDay(group.label)}
                   />
                 </div>
-                <GitCommitHorizontal className="cmt-day-icon" size={15} strokeWidth={1.7} aria-hidden="true" />
+                <GitCommitHorizontal className="cmt-day-icon" size={16} aria-hidden="true" />
                 <span>{group.label}</span>
                 <span className="cmt-day-count">
                   {group.totalCommits} {group.totalCommits === 1 ? 'commit' : 'commits'}
@@ -437,7 +437,7 @@ export default function HistoryView({
                   aria-expanded={bodyOpen}
                   onClick={() => setBodyOpen(open => !open)}
                 >
-                  <Ellipsis size={14} strokeWidth={2} aria-hidden="true" />
+                  <Ellipsis size={14} aria-hidden="true" />
                 </button>
               )}
             </div>

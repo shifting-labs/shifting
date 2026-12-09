@@ -111,7 +111,7 @@ export default function SubagentsPanel({
             onClick={() => onToggleLog(logOpen ? `!${openAgent}` : openAgent)}
           >
             {running ? 'Working for ' : 'Worked for '}{worked}{endedAt === null ? '' : ` · ${failed ? 'failed' : stopped ? 'stopped' : 'finished'} ${clock(endedAt)}`}
-            <Chevron open={logOpen} size={11} />
+            <Chevron open={logOpen} size={12} />
           </button>
         )}
         {blocks.length === 0 && (historyUnloaded || activityExpired) && (

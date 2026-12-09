@@ -156,7 +156,7 @@
 .agr-run__actions { margin: 0; padding: 0; list-style: none; }
 .agr-run__actions > li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 10px; border-top: 1px solid var(--border); padding: 4px 0; }
 .agr-run__actions > li > .agt-icon { width: 22px; height: 22px; border-radius: var(--radius-sm); background: var(--muted); }
-.agr-run__actions > li > .agt-icon svg { width: 13px; height: 13px; }
+.agr-run__actions > li > .agt-icon svg { width: 14px; height: 14px; }
 .agr-run__actions > li > .agr-spinner { justify-self: center; }
 .agr-run__actions > li > span:not(.agt-icon, .agr-spinner) { overflow: hidden; color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
 .agr-run__actions time { color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }

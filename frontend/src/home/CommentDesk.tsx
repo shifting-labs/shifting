@@ -228,7 +228,7 @@ export function ReviewTick({ on, disabled, title, label, onToggle, children }: {
   return (
     <Button variant="ghost" size={children === undefined ? 'icon-sm' : 'sm'} type="button" className="review-tick" aria-pressed={on} aria-label={label} disabled={disabled} title={title}
       onClick={onToggle}>
-      <span className="review-tick__box" aria-hidden="true">{on && <Check size={12} strokeWidth={3} />}</span>{children}
+      <span className="review-tick__box" aria-hidden="true">{on && <Check size={12} />}</span>{children}
     </Button>
   );
 }

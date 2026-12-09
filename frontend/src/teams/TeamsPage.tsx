@@ -307,7 +307,7 @@ export default function TeamsPage() {
               <button type="button" className="cir-switcher__button" aria-haspopup="menu" aria-expanded={popover === 'switcher'}
                 title={circle?.description || 'Switch circle'} onClick={() => toggle('switcher')}>
                 <CircleIcon avatar={circle?.avatar ?? ALL_CIRCLES} size="dot" /><span className="cir-ellipsis">{title}</span>
-                <ChevronDown size={14} strokeWidth={2.2} aria-hidden="true" />
+                <ChevronDown size={14} aria-hidden="true" />
               </button>
             </h1>
             {popover === 'switcher' && <Switcher circles={circles} current={circle} needsOf={scoped => circleNeeds(attention.live, within(scoped)).length}
@@ -331,15 +331,15 @@ export default function TeamsPage() {
                 const opening = popover !== 'add';
                 setTab('members');
                 setPopover(opening ? 'add' : null);
-              }}><UserPlus size={15} strokeWidth={1.9} aria-hidden="true" /></Button>
+              }}><UserPlus size={16} aria-hidden="true" /></Button>
               <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="Edit circle" title="Edit circle"
                 onClick={() => { setError(null); setPopover(null); setEditing({ circle, name: circle.name }); }}>
-                <Pencil size={14} strokeWidth={1.9} aria-hidden="true" />
+                <Pencil size={14} aria-hidden="true" />
               </Button>
               {popover === 'add' && <TeamPeoplePicker key={circle.id} accountId={directory.accountId} circle={circle} circles={circles} busy={busy}
                 onAdd={member => addMember(circle, member)} onClose={() => setPopover(null)} />}
             </> : <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="New circle" title="New circle" onClick={() => openCreate('')}>
-              <Plus size={16} strokeWidth={1.9} aria-hidden="true" />
+              <Plus size={16} aria-hidden="true" />
             </Button>}
           </div>
         </header>
@@ -359,7 +359,7 @@ export default function TeamsPage() {
                 <button type="button" className="cir-select" aria-haspopup="listbox" aria-expanded={popover === 'person'} aria-label="Person" title="Filter by person"
                   onClick={() => toggle('person')}>
                   {personMember ? <Avatar login={personMember.login} avatarUrl={personMember.avatarUrl} size={16} /> : <Users size={14} aria-hidden="true" />}
-                  <span className="cir-ellipsis">{personMember?.login ?? 'Everyone'}</span><ChevronDown size={12} strokeWidth={2.2} aria-hidden="true" />
+                  <span className="cir-ellipsis">{personMember?.login ?? 'Everyone'}</span><ChevronDown size={12} aria-hidden="true" />
                 </button>
                 {popover === 'person' && <PersonFilter members={members} selected={personMember} onClose={() => setPopover(null)}
                   onSelect={id => { setPerson(id); setPopover(null); setLimit(100); }} />}
@@ -373,7 +373,7 @@ export default function TeamsPage() {
               </button>
               <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="Refresh activity" title="Refresh (runs one bounded collection pass)"
                 disabled={activity.refreshing} onClick={refresh}>
-                {activity.refreshing ? <span className="cir-spinner" aria-hidden="true" /> : <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />}
+                {activity.refreshing ? <span className="cir-spinner" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
               </Button>
               {popover === 'coverage' && <CoveragePopover coverage={coverage} refreshError={activity.refreshError} onRefresh={refresh} onClose={() => setPopover(null)} />}
             </div>
@@ -395,20 +395,20 @@ export default function TeamsPage() {
                 onClick={() => { setType(id); setLimit(100); }}>{label}</button>)}
             </div>
             : <span className="cir-metric-chip">From Insights: <span className="cir-strong">{METRICS[metric]}</span>
-              <button type="button" aria-label="Clear metric filter" onClick={() => { setMetric(null); setLimit(100); }}><X size={12} strokeWidth={2.2} aria-hidden="true" /></button>
+              <button type="button" aria-label="Clear metric filter" onClick={() => { setMetric(null); setLimit(100); }}><X size={12} aria-hidden="true" /></button>
             </span>)}
         </div>}
 
         <div className="cir-body">
           {activity.refreshError && <div className="cir-banner" role="alert">
-            <TriangleAlert size={15} aria-hidden="true" />
+            <TriangleAlert size={16} aria-hidden="true" />
             <span className="cir-banner__text"><span className="cir-strong">Couldn’t refresh.</span> {activity.refreshError.replace(/\.?$/, '.')} You’re seeing activity recorded {
               coverage?.lastRefreshedAt ? ago(coverage.lastRefreshedAt) : 'earlier'}.</span>
             <Button variant="outline" size="sm" type="button" className="sh-button" onClick={refresh}>Try again</Button>
             <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" onClick={() => setPopover('coverage')}>Details</Button>
             <Button variant="ghost" size="icon-sm" type="button" className="cir-iconbtn" aria-label="Dismiss" title="Dismiss" onClick={activity.dismissRefreshError}><X size={14} aria-hidden="true" /></Button>
           </div>}
-          {activity.error && <div className="cir-banner" role="alert"><TriangleAlert size={15} aria-hidden="true" /><span className="cir-banner__text">{activity.error}</span></div>}
+          {activity.error && <div className="cir-banner" role="alert"><TriangleAlert size={16} aria-hidden="true" /><span className="cir-banner__text">{activity.error}</span></div>}
           {attention.error && tab === 'needs' && <div className="cir-banner is-quiet" role="status">{attention.error}</div>}
           {tab === 'needs' ? <NeedsYou needs={needs} circles={circles} allMemberLogins={logins} viewerLogin={viewerLogin} showCircle={circle === null}
             handled={attention.handled} setHandled={attention.setHandled} notify={notify} onPerson={setInspect} onActivity={() => setTab('activity')} emptyScope={emptyScope} />
@@ -464,7 +464,7 @@ function Switcher({ circles, current, needsOf, onSelect, onCreate, onClose }: {
       <span className="cir-stack"><span className="cir-menu__name">{name}</span>
         <span className="cir-menu__meta">{circle ? `${people(circle.members.length)} · ${scopeShort(circle)}` : 'Everyone across your circles'}</span></span>
       {needs > 0 && <span className="cir-muted" title={`${needs} ${needs === 1 ? 'needs' : 'need'} you`}>{needs}</span>}
-      <span className="cir-menu__check">{selected && <Check size={14} strokeWidth={2.2} aria-hidden="true" />}</span>
+      <span className="cir-menu__check">{selected && <Check size={14} aria-hidden="true" />}</span>
     </button>;
   };
   return <div ref={host} className="cir-popover cir-menu cir-switcher__menu" role="menu" aria-label="Circles" onKeyDown={event => arrowFocus(event, ['ArrowUp', 'ArrowDown'])}>
@@ -473,7 +473,7 @@ function Switcher({ circles, current, needsOf, onSelect, onCreate, onClose }: {
     {circles.map(row)}
     <span className="cir-menu__rule" aria-hidden="true" />
     <button type="button" role="menuitem" className="cir-menu__item" onClick={onCreate}><Plus size={14} aria-hidden="true" />New circle</button>
-    <div className="cir-menu__note"><LockKeyhole size={12} strokeWidth={2} aria-hidden="true" />Private to you · no one is notified</div>
+    <div className="cir-menu__note"><LockKeyhole size={12} aria-hidden="true" />Private to you · no one is notified</div>
   </div>;
 }
 
@@ -486,12 +486,12 @@ function PersonFilter({ members, selected, onSelect, onClose }: {
   const host = usePopoverDismiss(onClose, true);
   return <div ref={host} className="cir-popover cir-menu cir-person-filter" role="listbox" aria-label="Filter by person">
     <button type="button" role="option" aria-selected={selected === null} className="cir-menu__item" onClick={() => onSelect(null)}>
-      <span className="cir-menu__check">{selected === null && <Check size={14} strokeWidth={2.2} aria-hidden="true" />}</span>
+      <span className="cir-menu__check">{selected === null && <Check size={14} aria-hidden="true" />}</span>
       <Users size={16} aria-hidden="true" /><span>Everyone</span><span className="cir-muted">{people(members.length)}</span>
     </button>
     {members.map(member => <button type="button" role="option" key={member.remoteId} aria-selected={selected?.remoteId === member.remoteId} className="cir-menu__item"
       onClick={() => onSelect(member.remoteId)}>
-      <span className="cir-menu__check">{selected?.remoteId === member.remoteId && <Check size={14} strokeWidth={2.2} aria-hidden="true" />}</span>
+      <span className="cir-menu__check">{selected?.remoteId === member.remoteId && <Check size={14} aria-hidden="true" />}</span>
       <Avatar login={member.login} avatarUrl={member.avatarUrl} size={20} /><span className="cir-ellipsis">{member.login}</span>
       <span className="cir-muted cir-ellipsis">{member.name !== member.login ? member.name : ''}</span>
     </button>)}
@@ -524,13 +524,13 @@ function FirstUse({ provider, accounts, onCreate }: { provider: string; accounts
   return <div className="cir-first">
     <div className="cir-first__inner">
       {accounts}
-      <span className="cir-first__icon" aria-hidden="true"><Users size={20} strokeWidth={1.7} /></span>
+      <span className="cir-first__icon" aria-hidden="true"><Users size={20} /></span>
       <h1>Keep the people you review close</h1>
       <p>A circle is a private list of {provider} people — colleagues or trusted open-source contributors. See what needs your review from them,
         what they’ve been working on, and how you’ve collaborated.</p>
       <ul className="cir-facts">
         {['Only you can see it', 'No invitations or notifications', `${provider} access stays the same`].map(fact =>
-          <li key={fact}><Check size={13} strokeWidth={2.4} aria-hidden="true" />{fact}</li>)}
+          <li key={fact}><Check size={14} aria-hidden="true" />{fact}</li>)}
       </ul>
       <Button size="sm" type="button" className="sh-button sh-button--primary sh-button--large" onClick={() => onCreate('')}><Plus aria-hidden="true" />Create a circle</Button>
       <div className="cir-muted cir-first__or">Or start from a name</div>

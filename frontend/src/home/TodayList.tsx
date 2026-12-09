@@ -180,7 +180,7 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
         <span className="today-head__spacer" />
         <span className="today-head__facts">
           <button type="button" className="today-fact today-fact--button" aria-haspopup="dialog" title="How picks are chosen" onClick={() => setSheet(true)}>
-            <CircleHelp size={13} aria-hidden="true" />Why these
+            <CircleHelp size={14} aria-hidden="true" />Why these
           </button>
         </span>
       </div>
@@ -340,14 +340,14 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
     <div className={`today-pick${after === undefined && label === undefined ? '' : ' is-up-next'}`}>
       {label !== undefined && (
         <div className="today-pick__label" title={label.tip}>
-          {label.icon === undefined ? <Compass size={13} aria-hidden="true" /> : <label.icon size={13} aria-hidden="true" />}
+          {label.icon === undefined ? <Compass size={14} aria-hidden="true" /> : <label.icon size={14} aria-hidden="true" />}
           <span className="today-pick__label-name">{label.name}</span>
           <span className="today-pick__label-note">{label.note}</span>
         </div>
       )}
       {after !== undefined && (
         <div className="today-pick__label" title={`Appeared when ${afterKey} finished${sameArea ? '; picked from the same area' : ''}`}>
-          <CornerDownRight size={13} aria-hidden="true" />
+          <CornerDownRight size={14} aria-hidden="true" />
           <span className="today-pick__label-name">Up next</span>
           <span className="today-pick__label-note">{sameArea ? `same area as ${afterKey}` : `after ${afterKey}`}</span>
         </div>
@@ -366,7 +366,7 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
               {meta !== '' && <span>{meta}</span>}
               {item.target.kind === 'PULL' && repo !== null && number !== null
                 && <PullDiff repo={repo} number={number} workspaceId={workspaceId ?? undefined} accountId={item.target.accountId ?? undefined} />}
-              {onFold !== undefined && <IconButton label="Fold" title="Fold to a line; it keeps its place" onClick={onFold}><ChevronUp size={15} aria-hidden="true" /></IconButton>}
+              {onFold !== undefined && <IconButton label="Fold" title="Fold to a line; it keeps its place" onClick={onFold}><ChevronUp size={16} aria-hidden="true" /></IconButton>}
             </span>
           </div>
           <button type="button" className="pick-open" title={item.title} onClick={open}><span className="assistant-card__verdict pick-title">{item.title}</span></button>
@@ -384,11 +384,11 @@ export function PickCard({ item, scope, now, after, label, lesson, read, focused
         <ActionRow
           start={<>
             <Button size="sm" type="button" className="assistant-button is-primary" disabled={starting || rerunning} onClick={step.run} title={step.title}>
-              {starting ? <LoaderCircle size={13} className="pick-spin" aria-hidden="true" /> : <Primary size={13} aria-hidden="true" />}
+              {starting ? <LoaderCircle size={14} className="pick-spin" aria-hidden="true" /> : <Primary size={14} aria-hidden="true" />}
               {step.label}
             </Button>
             {(reviews || reruns) && (
-              <Button variant="outline" size="sm" type="button" className="assistant-button" title={`Open ${key}`} onClick={open}>Open PR<ArrowUpRight size={13} aria-hidden="true" /></Button>
+              <Button variant="outline" size="sm" type="button" className="assistant-button" title={`Open ${key}`} onClick={open}>Open PR<ArrowUpRight size={14} aria-hidden="true" /></Button>
             )}
           </>}
           end={<>
@@ -491,7 +491,7 @@ function PickLine({ item, scope, onMark, onOpen, story }: {
       <span className="pick-line__lead">{lead}</span>
       <button type="button" className="pick-line__title" onClick={() => onOpen(item.target)}>{item.title}</button>
       <span className="pick-line__key">{key}</span>
-      {finish?.unblocked != null && <UserRoundCheck size={13} className="pick-line__gain" aria-label={`Unblocked ${finish.unblocked}`} />}
+      {finish?.unblocked != null && <UserRoundCheck size={14} className="pick-line__gain" aria-label={`Unblocked ${finish.unblocked}`} />}
       {finish !== null && <EffortTicks effort={finish.effort} title={effortTip(finish)} />}
       {story !== undefined && <StoryButton story={story} iconOnly />}
       {(item.status === 'tomorrow' || item.status === 'less') && (
@@ -529,7 +529,7 @@ function CaughtUp({ done, aside, empty }: { done: number; aside: number; empty: 
   return (
     <div className="today-caught" role="listitem"
       title={empty ? 'Nothing picked today: no reviews, answers or unfinished work wait on you.' : 'The list is finite: nothing else is picked today.'}>
-      <CircleCheck size={15} className="today-caught__icon" aria-hidden="true" />
+      <CircleCheck size={16} className="today-caught__icon" aria-hidden="true" />
       <span className="today-caught__name">All caught up</span>
       {done > 0 && <span className="today-caught__fact" title={`${done} finished today`}><CircleCheck size={12} aria-hidden="true" />{done}</span>}
       {aside > 0 && <span className="today-caught__fact" title={`${aside} set aside`}><AlarmClock size={12} aria-hidden="true" />{aside}</span>}
@@ -543,7 +543,7 @@ export function KeyButton({ on, onToggle }: { on: boolean; onToggle: () => void 
   return (
     <button type="button" className="today-fact today-fact--button" aria-pressed={on} title={on ? 'Hide the key' : 'Show what each color, shape and length means'}
       onClick={onToggle}>
-      <Info size={13} aria-hidden="true" />Key
+      <Info size={14} aria-hidden="true" />Key
     </button>
   );
 }

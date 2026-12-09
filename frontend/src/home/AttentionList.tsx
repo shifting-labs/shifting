@@ -225,7 +225,7 @@ export default function AttentionList({
             <div className="atn-head__side">
               {summary !== '' && <>
                 <span className="atn-head__hidden" title="Hidden this session. Snoozed items come back when their snooze ends; acknowledged ones come back when something new happens on them.">
-                  <EyeOff size={13} aria-hidden="true" />{summary}
+                  <EyeOff size={14} aria-hidden="true" />{summary}
                 </span>
                 <span className="atn-head__dot" aria-hidden="true">·</span>
                 <button type="button" className="atn-head__link" aria-expanded={showHandled} onClick={() => setShowHandled(value => !value)}>{showHandled ? 'hide' : 'view'}</button>
@@ -235,11 +235,11 @@ export default function AttentionList({
               {(more || less) && <>
                 {summary !== '' && <span className="atn-head__rule" aria-hidden="true" />}
                 {more && <button type="button" className="atn-head__link" title={`Show ${MORE_STEP} more`} onClick={() => setShown(shown + MORE_STEP)}>
-                  more<ChevronDown size={13} aria-hidden="true" />
+                  more<ChevronDown size={14} aria-hidden="true" />
                 </button>}
                 {more && less && <span className="atn-head__dot" aria-hidden="true">·</span>}
                 {less && <button type="button" className="atn-head__link" title={`Back to the first ${ATTENTION_CARD_LIMIT}`} onClick={() => setShown(ATTENTION_CARD_LIMIT)}>
-                  less<ChevronUp size={13} aria-hidden="true" />
+                  less<ChevronUp size={14} aria-hidden="true" />
                 </button>}
               </>}
             </div>
@@ -342,7 +342,7 @@ export function ApprovedRow({ item, onOpen }: { item: AttentionItem; onOpen: () 
             {where !== '' && <><span className="item-row__sep">·</span><span className="item-row__muted">{where}</span></>}
             {checks !== null && <>
               <span className="item-row__sep">·</span>
-              <span className={`item-row__event atn-checks is-${checks.tone}`}><checks.icon size={13} aria-hidden="true" /><span>{text}</span></span>
+              <span className={`item-row__event atn-checks is-${checks.tone}`}><checks.icon size={14} aria-hidden="true" /><span>{text}</span></span>
             </>}
           </div>
         </div>

@@ -128,9 +128,9 @@ export function RelatedWorkspaceSettings({ workspace }: { workspace: WorkspaceDt
           <div className="related-row-actions"><ViewLinks workspaceId={workspace.id} relatedWorkspaceId={link.workspaceId} unavailable={unavailable} />
             <span className="related-edit-actions">
               <button type="button" aria-label={`Edit ${name}`} title="Edit" disabled={busy}
-                onClick={() => { setEditing(link); setExisting(true); setError(null); }}><Pencil size={13} /></button>
+                onClick={() => { setEditing(link); setExisting(true); setError(null); }}><Pencil size={14} /></button>
               <button type="button" aria-label={`Remove ${name}`} title="Remove" disabled={busy}
-                onClick={() => void apply(() => window.bridge.removeWorkspaceRelationship(workspace.id, link.workspaceId))}><Trash2 size={13} /></button>
+                onClick={() => void apply(() => window.bridge.removeWorkspaceRelationship(workspace.id, link.workspaceId))}><Trash2 size={14} /></button>
             </span>
           </div>
         </div>;

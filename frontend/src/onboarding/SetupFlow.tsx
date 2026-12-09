@@ -201,13 +201,13 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
         {['AUTOMATION', 'FEATURES'].includes(step) && !ready.development && <p className="setup-error">Your default agent needs attention. Go back to connect an available agent, or continue without one.</p>}
       </div>}
       <footer className="setup-footer">
-        {index > 0 && <Button variant="outline" type="button" className="setw-btn" disabled={busy || checking || connecting} onClick={() => { void act(() => saveStep(SETUP_STEPS[index - 1].id)); }}><ArrowLeft size={15} />Back</Button>}
+        {index > 0 && <Button variant="outline" type="button" className="setw-btn" disabled={busy || checking || connecting} onClick={() => { void act(() => saveStep(SETUP_STEPS[index - 1].id)); }}><ArrowLeft size={16} />Back</Button>}
         <span />
         {revisit && <button type="button" className="setup-text-button" disabled={busy || connecting} onClick={onFinish}>Close setup</button>}
         {connected && index >= 2 && <button type="button" className="setup-text-button" disabled={busy || checking || connecting} onClick={() => { void act(() => saveStep('COMPLETE', initial.assistantEnabled)); }}>
           {ready.any ? 'Skip remaining setup' : 'Continue without an agent'}
         </button>}
-        <button type="button" className="setup-next" disabled={nextDisabled} onClick={() => { void next(); }}>{busy ? 'Saving…' : step === 'FEATURES' ? 'Open Shifting' : 'Continue'}<ArrowRight size={15} /></button>
+        <button type="button" className="setup-next" disabled={nextDisabled} onClick={() => { void next(); }}>{busy ? 'Saving…' : step === 'FEATURES' ? 'Open Shifting' : 'Continue'}<ArrowRight size={16} /></button>
       </footer>
     </main>
   </div>;

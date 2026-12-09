@@ -107,7 +107,7 @@ export default function CircleActivity({ snapshot, people, viewerLogin, days, pe
             <span className="cir-muted">{lead.repository}</span>
             {!activityVerb(lead, viewerLogin, names).includes('your') && <span className="cir-muted">{workByline(lead, viewerLogin)}</span>}
             {group.length > 1 && <button type="button" className="cir-more" aria-expanded={open} onClick={event => { event.stopPropagation(); toggle(); }}>
-              {open ? <ChevronDown size={12} strokeWidth={2} aria-hidden="true" /> : <ChevronRight size={12} strokeWidth={2} aria-hidden="true" />}
+              {open ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
               {open ? `Hide ${group.length - 1} more` : `+${group.length - 1} more`}
             </button>}
           </>}

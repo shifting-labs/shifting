@@ -77,7 +77,7 @@ function GainsKey() {
         const { icon: Icon, name, tip } = KINDS[kind];
         return (
           <span key={kind} role="listitem" className="pick-key__item" title={tip}>
-            <Icon size={13} className={`recap-kind is-${kind}`} aria-hidden="true" />
+            <Icon size={14} className={`recap-kind is-${kind}`} aria-hidden="true" />
             <span className={`recap-block recap-key-block is-${kind}`} aria-hidden="true" />
             {name}
           </span>
@@ -169,7 +169,7 @@ export function DayRecap({ day, today, work, onRate, onOpen, stories = {} }: {
         )}
         {gains.length > 0 && (
           <div className="your-day__gains">
-            {gains.map(({ key, icon: Icon, text, tip }) => <span key={key} className="your-day__gain" title={tip}><Icon size={13} className={`recap-kind is-${key.split(':')[0]}`} aria-hidden="true" />{text}</span>)}
+            {gains.map(({ key, icon: Icon, text, tip }) => <span key={key} className="your-day__gain" title={tip}><Icon size={14} className={`recap-kind is-${key.split(':')[0]}`} aria-hidden="true" />{text}</span>)}
           </div>
         )}
         {lesson !== null && <div className="recap-draft"><span className="recap-label">Lesson</span><LessonRow lesson={lesson} onChanged={today.reload} /></div>}
@@ -245,7 +245,7 @@ function WeekReportButton({ week }: { week: string }) {
   };
   return (
     <button type="button" className="recap-report" title={button.title} disabled={writing} onClick={open}>
-      {button.busy ? <Spinner /> : button.icon === 'sparkles' ? <Sparkles size={13} aria-hidden="true" /> : <FileText size={13} aria-hidden="true" />}
+      {button.busy ? <Spinner /> : button.icon === 'sparkles' ? <Sparkles size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
       {button.label}
     </button>
   );
@@ -290,7 +290,7 @@ export function WeekRecap({ week, items, onOpen, soFar = false, stories = {} }: 
           <span className="recap-card__title">{soFar ? 'This week' : 'Last week'} · {rangeText(week.from, week.to)}</span>
           <span className="assistant-spacer" />
           {stats.map(({ kind, icon: Icon, count, tip }) => (
-            <span key={kind} className="recap-stat" title={tip}><Icon size={13} className={`recap-kind is-${kind}`} aria-hidden="true" />{count}</span>
+            <span key={kind} className="recap-stat" title={tip}><Icon size={14} className={`recap-kind is-${kind}`} aria-hidden="true" />{count}</span>
           ))}
           <span className="recap-card__divider" />
           <WeekReportButton week={weekStart(week.from)} />

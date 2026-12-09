@@ -232,7 +232,7 @@ export function PrivateThreadsToggle({ threads }: { threads: PrivateThreads }) {
   return (
     <button type="button" className="pr-private-toggle" aria-label="Private threads" aria-pressed={threads.show}
       title={title} onClick={() => threads.setShow(!threads.show)}>
-      <MessagesSquare size={16} strokeWidth={1.7} aria-hidden="true" />
+      <MessagesSquare size={16} aria-hidden="true" />
     </button>
   );
 }
@@ -482,7 +482,7 @@ export function PrivateThreadForward({ threads, threadKey, author, avatarUrl, ti
         <div className="pr-private-fold__line">
           <button type="button" className="pr-private-fold__toggle" aria-expanded={unfolded}
             title={unfolded ? 'Fold comment' : 'Show comment'} onClick={() => setUnfolded(value => !value)}>
-            <ChevronRight size={11} strokeWidth={2.2} aria-hidden="true" className={unfolded ? 'is-open' : undefined} />
+            <ChevronRight size={12} aria-hidden="true" className={unfolded ? 'is-open' : undefined} />
             <Avatar login={author} avatarUrl={avatarUrl} size={18} />
             <strong>{author}</strong>
             <time>{relativeTime(timestamp)}</time>

@@ -242,7 +242,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
   const menuButton = (id: 'range' | 'workspace', icon: ReactNode, label: string, extra?: string) => (
     <button type="button" className={`rc-tool${extra ? ` ${extra}` : ''}`} aria-haspopup="menu" aria-expanded={menu === id}
       onClick={() => setMenu(menu === null ? id : null)}>
-      {icon}{label}<ChevronDown size={13} className="rc-tool__chevron" aria-hidden="true" />
+      {icon}{label}<ChevronDown size={14} className="rc-tool__chevron" aria-hidden="true" />
     </button>
   );
 
@@ -254,14 +254,14 @@ export default function RecentPage({ active = true, onOpenRow }: {
           <span className="rc-head__spacer" />
           <div className="rc-head__tools">
             <span className="rc-menu-anchor">
-              {menuButton('range', <CalendarIcon size={13} className="rc-tool__icon" aria-hidden="true" />,
+              {menuButton('range', <CalendarIcon size={14} className="rc-tool__icon" aria-hidden="true" />,
                 RANGE_OPTIONS.find(option => option.key === range)?.label ?? 'Last 7 days', 'rc-range')}
               {menu === 'range' && (
                 <div className="rc-menu" role="menu">
                   {RANGE_OPTIONS.map(option => (
                     <button key={option.key} type="button" role="menuitemradio" aria-checked={range === option.key}
                       onClick={() => { setRange(option.key); setMenu(null); }}>
-                      <span className="rc-menu__check">{range === option.key && <Check size={13} aria-hidden="true" />}</span>
+                      <span className="rc-menu__check">{range === option.key && <Check size={14} aria-hidden="true" />}</span>
                       {option.label}
                     </button>
                   ))}
@@ -269,25 +269,25 @@ export default function RecentPage({ active = true, onOpenRow }: {
               )}
             </span>
             <span className="rc-menu-anchor">
-              {menuButton('workspace', <Layers size={13} className="rc-tool__icon" aria-hidden="true" />,
+              {menuButton('workspace', <Layers size={14} className="rc-tool__icon" aria-hidden="true" />,
                 workspaces.find(item => item.id === workspace)?.name ?? 'All workspaces')}
               {menu === 'workspace' && (
                 <div className="rc-menu" role="menu">
                   <button type="button" role="menuitemradio" aria-checked={workspace === ''}
                     onClick={() => { setWorkspace(''); setMenu(null); }}>
-                    <span className="rc-menu__check">{workspace === '' && <Check size={13} aria-hidden="true" />}</span>All workspaces
+                    <span className="rc-menu__check">{workspace === '' && <Check size={14} aria-hidden="true" />}</span>All workspaces
                   </button>
                   {workspaces.map(item => (
                     <button key={item.id} type="button" role="menuitemradio" aria-checked={workspace === item.id}
                       onClick={() => { setWorkspace(item.id); setMenu(null); }}>
-                      <span className="rc-menu__check">{workspace === item.id && <Check size={13} aria-hidden="true" />}</span>{item.name}
+                      <span className="rc-menu__check">{workspace === item.id && <Check size={14} aria-hidden="true" />}</span>{item.name}
                     </button>
                   ))}
                 </div>
               )}
             </span>
             <label className="rc-search">
-              <Search size={13} aria-hidden="true" />
+              <Search size={14} aria-hidden="true" />
               <input type="search" placeholder="Search" aria-label="Search recent" value={narrow} onChange={event => setNarrow(event.target.value)} />
             </label>
           </div>
@@ -309,7 +309,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
                   {ACTION_OPTIONS.map(option => (
                     <button key={option.value || 'any'} type="button" role="menuitemradio" aria-checked={action === option.value}
                       onClick={() => { setAction(option.value); setMenu(null); }}>
-                      <span className="rc-menu__check">{action === option.value && <Check size={13} aria-hidden="true" />}</span>
+                      <span className="rc-menu__check">{action === option.value && <Check size={14} aria-hidden="true" />}</span>
                       {option.label}
                     </button>
                   ))}
@@ -318,7 +318,7 @@ export default function RecentPage({ active = true, onOpenRow }: {
             </span>
             <button type="button" role="switch" className="rc-chip is-check" aria-checked={changedOnly} title="Only items with something new since you last opened them"
               onClick={() => setChangedOnly(value => !value)}>
-              <span className="rc-check" aria-hidden="true">{changedOnly && <Check size={10} />}</span>Changed since I looked
+              <span className="rc-check" aria-hidden="true">{changedOnly && <Check size={12} />}</span>Changed since I looked
             </button>
         </div>
       </header>

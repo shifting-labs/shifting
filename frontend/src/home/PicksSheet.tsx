@@ -84,12 +84,12 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
       <button type="button" className="picks-sheet__backdrop" tabIndex={-1} aria-label="Close" onClick={onClose} />
       <div ref={dialog} role="dialog" aria-label="How picks are chosen" tabIndex={-1} className="picks-sheet__panel">
         <div className="picks-sheet__head">
-          <CircleHelp size={15} aria-hidden="true" />
+          <CircleHelp size={16} aria-hidden="true" />
           <span className="picks-sheet__title">How picks are chosen</span>
           <span className="assistant-spacer" />
           <IconButton label="Close" title="Close (Esc)" onClick={onClose}><X size={14} aria-hidden="true" /></IconButton>
         </div>
-        {error !== null && <div className="picks-sheet__error" role="alert"><TriangleAlert size={13} aria-hidden="true" />{error}</div>}
+        {error !== null && <div className="picks-sheet__error" role="alert"><TriangleAlert size={14} aria-hidden="true" />{error}</div>}
         <div className="picks-sheet__group">
           <span className="picks-sheet__name">Three reasons · up to 5 open at once</span>
           {/* What asks something of the user waits in Decide, so no pick is asked of the user any more. */}
@@ -139,7 +139,7 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
           {picks !== null && picks.less.length === 0 && picks.resting.length === 0 && <span className="picks-sheet__none">None marked</span>}
           {picks?.less.map(less => (
             <div key={less.ref} className="picks-sheet__less" title={`${less.ref.replace(/^pr:/, '')} · ${less.title}`}>
-              <ThumbsDown size={13} aria-hidden="true" />
+              <ThumbsDown size={14} aria-hidden="true" />
               <span className="picks-sheet__less-title">{less.title}</span>
               <span className="picks-sheet__less-key">{shortKey(less.ref)}</span>
               <button type="button" className="assistant-text-button" onClick={() => change(() => window.bridge.undoLess(less.ref))}>
@@ -150,7 +150,7 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
           {picks?.resting.map(area => (
             <div key={area} className="picks-sheet__less"
               title={`No Explore picks in ${areaFolder(area)} for now: two there were left unfinished in the last 14 days. Reset clears it.`}>
-              <Compass size={13} aria-hidden="true" />
+              <Compass size={14} aria-hidden="true" />
               <span className="picks-sheet__less-title">Explore resting in {areaFolder(area)}</span>
             </div>
           ))}
@@ -174,7 +174,7 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
           )}
           {reset === 'asking' && (
             <div className="picks-sheet__setting is-asking" role="group" aria-label="Reset what was learned?">
-              <TriangleAlert size={13} aria-hidden="true" />
+              <TriangleAlert size={14} aria-hidden="true" />
               <span className="picks-sheet__setting-name">Forget pins, mutes and marks?</span>
               <Button size="sm" type="button" className="assistant-button is-primary" onClick={() => { setReset('done'); change(() => window.bridge.resetPicks()); }}>Reset</Button>
               <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={() => setReset('idle')}>Cancel</Button>

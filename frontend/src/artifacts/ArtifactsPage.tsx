@@ -94,20 +94,20 @@ function ConversationList({ workspaceId, onOpen }: { workspaceId: string; onOpen
     <div className="artifacts-scroll">
       <div className="artifacts-list">
         <MessageBox className="is-start" label="Ask about this repository" placeholder="Ask about this repository…" rows={2} send={start}
-          extra={<span className="artifacts-lock" title="The agent reads this repository and cannot change it"><Lock size={13} aria-hidden="true" /></span>} />
+          extra={<span className="artifacts-lock" title="The agent reads this repository and cannot change it"><Lock size={14} aria-hidden="true" /></span>} />
         {startError !== null && <Notice text={startError} />}
         {error !== null ? <p className="artifacts-hint" role="alert">{error}</p>
           : rows?.length === 0 ? <p className="artifacts-hint">Ask about this repository; the agent can turn the conversation into a page.</p>
             : rows !== null && <div className="artifacts-rows">
               {rows.map(({ artifact, pages }) => <button key={artifact.id} type="button" className="artifacts-row" onClick={() => onOpen(artifact.id, null)}>
-                {artifact.story === null ? <FileText size={15} className="artifacts-row__icon" aria-hidden="true" />
-                  : <BookOpen size={15} className="artifacts-row__icon" aria-label="Story" />}
+                {artifact.story === null ? <FileText size={16} className="artifacts-row__icon" aria-hidden="true" />
+                  : <BookOpen size={16} className="artifacts-row__icon" aria-label="Story" />}
                 <span className="artifacts-row__title">{artifact.title}</span>
                 {artifact.story?.state === 'DRAFT' && <span className="artifacts-row__draft" title="A story Shifting drafted from your finished work; open it to keep or discard it">
                   Draft
                 </span>}
-                {artifact.working && <span className="artifacts-row__working" title="Answering"><span className="sh-spinner is-spinning"><LoaderCircle size={13} className="artifacts-spin" aria-label="Answering" /></span></span>}
-                {pages > 0 && <span className="artifacts-row__pages" title={pages === 1 ? '1 page' : `${pages} pages`}><Files size={13} aria-hidden="true" />{pages}</span>}
+                {artifact.working && <span className="artifacts-row__working" title="Answering"><span className="sh-spinner is-spinning"><LoaderCircle size={14} className="artifacts-spin" aria-label="Answering" /></span></span>}
+                {pages > 0 && <span className="artifacts-row__pages" title={pages === 1 ? '1 page' : `${pages} pages`}><Files size={14} aria-hidden="true" />{pages}</span>}
                 <span className="artifacts-row__age">{ago(artifact.updatedAt)}</span>
               </button>)}
             </div>}
@@ -269,7 +269,7 @@ function Conversation({ workspaceId, artifactId, initial, onBack }: {
     <div className="artifacts-chat" style={split ? { width: width ?? 420 } : undefined}>
       <header className="artifacts-bar">
         <button type="button" className="artifacts-icon-button" aria-label="Back to Artifacts" title="Back to Artifacts" onClick={onBack}>
-          <ArrowLeft size={15} aria-hidden="true" />
+          <ArrowLeft size={16} aria-hidden="true" />
         </button>
         <span className="artifacts-bar__title">{view?.artifact.title}</span>
       </header>
@@ -314,16 +314,16 @@ function TurnMarks({ offers, pages, shown, working, onShow, onAnswer }: {
   return <div className="artifacts-marks">
     {pages.map(page => <button key={page.id} type="button" className={`artifacts-pageline${page.id === shown ? ' is-shown' : ''}`} title={`Show v${page.version} in the panel`}
       onClick={() => onShow(page.id)}>
-      <FileText size={15} className="artifacts-pageline__icon" aria-hidden="true" />{page.title}<span className="artifacts-dim">· v{page.version}</span>
+      <FileText size={16} className="artifacts-pageline__icon" aria-hidden="true" />{page.title}<span className="artifacts-dim">· v{page.version}</span>
     </button>)}
     {offers.map(offer => offer.state !== 'SHOWN'
       ? <div key={offer.id} className="artifacts-line" title={`Offered “${offer.title}”; ${offer.state === 'ACCEPTED' ? 'you made it' : 'you said not yet'}`}>
-        <FileText size={13} className="artifacts-line__icon" aria-hidden="true" />Page offered<span className="artifacts-dim" aria-hidden="true">·</span>
+        <FileText size={14} className="artifacts-line__icon" aria-hidden="true" />Page offered<span className="artifacts-dim" aria-hidden="true">·</span>
         {offer.state === 'ACCEPTED' ? 'made' : 'not yet'}
       </div>
       : <div key={offer.id} className="artifacts-offer">
         <div className="artifacts-offer__head">
-          <FileText size={15} className="artifacts-offer__icon" aria-hidden="true" />
+          <FileText size={16} className="artifacts-offer__icon" aria-hidden="true" />
           <div className="artifacts-offer__text">
             <div className="artifacts-offer__title">{offer.title}</div>
             <div className="artifacts-offer__covers">{offer.covers}</div>
@@ -341,7 +341,7 @@ function TurnMarks({ offers, pages, shown, working, onShow, onAnswer }: {
 function Notice({ text }: { text: string }) {
   const busy = text.startsWith(BUSY);
   return <div className="artifacts-line" role="alert" title={busy ? 'Only one conversation per repository answers at a time. Send again when it finishes.' : undefined}>
-    {busy ? <Clock size={13} className="artifacts-line__icon" aria-hidden="true" /> : <TriangleAlert size={14} className="artifacts-line__icon is-warn" aria-hidden="true" />}
+    {busy ? <Clock size={14} className="artifacts-line__icon" aria-hidden="true" /> : <TriangleAlert size={14} className="artifacts-line__icon is-warn" aria-hidden="true" />}
     <span className="artifacts-line__what">{text}</span>
   </div>;
 }
@@ -354,7 +354,7 @@ function PagePanel({ workspaceId, artifactId, pages, page, title, since }: {
       ? <ArtifactFrame workspaceId={workspaceId} artifactId={artifactId} pageId={page.id} pages={pages} />
       : <>
         <header className="artifacts-bar artifacts-panel__bar">
-          <span className="artifacts-panel__title"><FileText size={15} aria-hidden="true" /><span>{title}</span></span>
+          <span className="artifacts-panel__title"><FileText size={16} aria-hidden="true" /><span>{title}</span></span>
         </header>
         <div className="artifacts-panel__placeholder" role="status">
           <span className="sh-spinner is-spinning"><LoaderCircle size={14} className="artifacts-spin is-accent" aria-hidden="true" /></span>Writing the page…<Elapsed since={since} />

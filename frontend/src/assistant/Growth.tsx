@@ -161,7 +161,7 @@ function GrowthKey() {
         </span>
       ))}
       <span role="listitem" className="pick-key__item" title="Column height: effort finished in the area over all time, one column per week. It never goes down; a day off loses nothing.">
-        <ArrowUpRight size={13} aria-hidden="true" />Height: all-time effort
+        <ArrowUpRight size={14} aria-hidden="true" />Height: all-time effort
       </span>
       <span role="listitem" className="pick-key__item" title="A dated milestone: a first, a 10th or 50th review, a level, a story">
         <span className="growth-diamond" />Milestone
@@ -221,7 +221,7 @@ export function GrowthBlock({ growth, opened, onOpenMedal, onBack, next, since =
         <span className="today-head__facts">
           <button type="button" className="today-fact today-fact--button" aria-pressed={key} title={key ? 'Hide the key' : 'Show what each color, shape and length means'}
             onClick={() => setKey(value => !value)}>
-            <Info size={13} aria-hidden="true" />Key
+            <Info size={14} aria-hidden="true" />Key
           </button>
         </span>
       </div>
@@ -293,10 +293,10 @@ export function HomeGrowth({ growth, next, pending, popped, onOpen }: {
         <span className="assistant-spacer" />
         {next?.area != null && (
           <span className="home-growth__next" title={`Grow next: ${areaFolder(next.area)}, ${next.why === '' ? next.title : next.why}`}>
-            <Compass size={13} aria-hidden="true" />{areaFolder(next.area)}
+            <Compass size={14} aria-hidden="true" />{areaFolder(next.area)}
           </span>
         )}
-        <button type="button" className="home-growth__open" title="Open Growth in the Assistant" onClick={() => onOpen()}>Open<ArrowUpRight size={13} aria-hidden="true" /></button>
+        <button type="button" className="home-growth__open" title="Open Growth in the Assistant" onClick={() => onOpen()}>Open<ArrowUpRight size={14} aria-hidden="true" /></button>
       </div>
       {areas.length > 0 && (
         <div className="home-growth__areas" role="list" aria-label="Growth by area">

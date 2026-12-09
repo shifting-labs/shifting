@@ -39,10 +39,10 @@ const FOCUSES = [
 const BACKPORTS = 'Merged pull requests';
 /** The words that open a list of stored items to pick from, anywhere in the draft. */
 const PICKS: Record<string, { kind: ComposerItemKind; label: string; icon: ReactNode }> = {
-  pr: { kind: 'PR', label: 'Pull requests', icon: <GitPullRequest size={15} aria-hidden="true" /> },
-  issue: { kind: 'ISSUE', label: 'Issues', icon: <CircleDot size={15} aria-hidden="true" /> },
-  jira: { kind: 'JIRA', label: 'Jira tickets', icon: <SourceIcon source="jira" size={15} /> },
-  work: { kind: 'WORK', label: 'Work items', icon: <NotebookPen size={15} aria-hidden="true" /> },
+  pr: { kind: 'PR', label: 'Pull requests', icon: <GitPullRequest size={16} aria-hidden="true" /> },
+  issue: { kind: 'ISSUE', label: 'Issues', icon: <CircleDot size={16} aria-hidden="true" /> },
+  jira: { kind: 'JIRA', label: 'Jira tickets', icon: <SourceIcon source="jira" size={16} /> },
+  work: { kind: 'WORK', label: 'Work items', icon: <NotebookPen size={16} aria-hidden="true" /> },
 };
 /** The backend's page size: a full page means there may be more. */
 const PAGE_SIZE = 20;
@@ -335,20 +335,20 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
         <div className="agt-mentions__heading">Repositories<span>Search by name</span></div>
         {found.map((each, index) => <button key={each.id} type="button" id={optionId(index)} role="option" aria-selected={index === active}
           tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => choose(index)}>
-          <BookMarked size={15} aria-hidden="true" />{each.name}
+          <BookMarked size={16} aria-hidden="true" />{each.name}
         </button>)}
         {found.length === 0 && <div className="agt-mentions__status" role="status">{repositories === null ? 'Loading repositories…' : 'No matching repositories'}</div>}
       </> : focusing !== null ? focusing.map((entry, index) => <button key={entry.name} type="button" id={optionId(index)} role="option"
         aria-selected={index === active} tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => choose(index)}>
-        <entry.icon size={15} strokeWidth={1.8} aria-hidden="true" />{entry.name}<span>{entry.detail}</span>
+        <entry.icon size={16} aria-hidden="true" />{entry.name}<span>{entry.detail}</span>
       </button>) : search === null ? commands.map((entry, index) => <button key={entry.name} type="button" id={optionId(index)} role="option" aria-selected={index === active}
         tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => choose(index)}>
-        <entry.icon size={15} strokeWidth={1.8} aria-hidden="true" />{slashWord !== null ? '/' : '@'}{entry.name}<span>{entry.detail}</span>
+        <entry.icon size={16} aria-hidden="true" />{slashWord !== null ? '/' : '@'}{entry.name}<span>{entry.detail}</span>
       </button>) : <>
         <div className="agt-mentions__heading">{BACKPORTS}<span>Search by title or number</span></div>
         {items.map((item, index) => <button key={item.number} type="button" title={item.title} id={optionId(index)} role="option" aria-selected={index === active}
           tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => choose(index)}>
-          <GitPullRequest size={15} aria-hidden="true" />
+          <GitPullRequest size={16} aria-hidden="true" />
           <span className="agt-mentions__item"><strong>{item.title}</strong><span>#{item.number} · {item.author}</span></span>
         </button>)}
         {more && <div className="agt-mentions__status" role="status">Loading more…</div>}

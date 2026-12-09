@@ -85,17 +85,17 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
   return (
     <aside className="cal-sheet" aria-label="Weekly report">
       <div className="cal-sheet__head">
-        <button type="button" className="cal-sheet__close" title="Close" aria-label="Close" onClick={onClose}><X size={15} aria-hidden="true" /></button>
+        <button type="button" className="cal-sheet__close" title="Close" aria-label="Close" onClick={onClose}><X size={16} aria-hidden="true" /></button>
         <div className={`cal-seg${drafting ? ' is-waiting' : ''}`} role="tablist" aria-label="Report view">
           {([['preview', 'Preview', Eye], ['edit', 'Edit', Pencil]] as const).map(([each, label, Icon]) => (
             <button key={each} type="button" role="tab" aria-selected={mode === each} className="cal-seg__item" onClick={() => { if (!drafting) setMode(each); }}>
-              <Icon size={13} aria-hidden="true" />{label}
+              <Icon size={14} aria-hidden="true" />{label}
             </button>
           ))}
         </div>
         <span className="cal-sheet__space" />
         <button type="button" className={`cal-again${drafting ? ' is-waiting' : ''}`} title="Draft it fresh from the week's record" onClick={writeAgain}>
-          <RotateCcw size={13} aria-hidden="true" />Write again
+          <RotateCcw size={14} aria-hidden="true" />Write again
         </button>
         <Button size="sm" type="button" onClick={copy}>
           {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{copied ? 'Copied' : 'Copy as Markdown'}

@@ -35,17 +35,17 @@ const STYLES: { style: AssistantListStyle; label: string; icon: ReactNode }[] = 
 const SOURCES: Partial<Record<AssistantRowDto['kind'], AttentionSource>> = { PULL: 'pr', ISSUE: 'issue', JIRA: 'jira', TASK: 'task', REVIEW: 'task' };
 
 const CHECKS: Record<string, { icon: ReactNode; title: string }> = {
-  passing: { icon: <CircleCheck size={13} aria-hidden="true" />, title: 'Checks passing' },
-  failing: { icon: <CircleX size={13} aria-hidden="true" />, title: 'Checks failing' },
-  pending: { icon: <CircleDashed size={13} aria-hidden="true" />, title: 'Checks running' },
+  passing: { icon: <CircleCheck size={14} aria-hidden="true" />, title: 'Checks passing' },
+  failing: { icon: <CircleX size={14} aria-hidden="true" />, title: 'Checks failing' },
+  pending: { icon: <CircleDashed size={14} aria-hidden="true" />, title: 'Checks running' },
 };
 
 const PHASES: Record<string, { icon: ReactNode; title: string }> = {
   running: { icon: <span className="assistant-spinner" />, title: 'Running' },
   waiting: { icon: <span className="assistant-dot" />, title: 'Waiting for your answer' },
   blocked: { icon: <span className="assistant-dot" />, title: 'Blocked' },
-  completed: { icon: <CircleCheck size={13} aria-hidden="true" />, title: 'Completed' },
-  failed: { icon: <TriangleAlert size={13} aria-hidden="true" />, title: 'Failed' },
+  completed: { icon: <CircleCheck size={14} aria-hidden="true" />, title: 'Completed' },
+  failed: { icon: <TriangleAlert size={14} aria-hidden="true" />, title: 'Failed' },
 };
 
 type Open = (target: AgendaTargetDto) => void;
@@ -106,7 +106,7 @@ function Line({ id, row, timed, onOpen }: { id: string; row: AssistantRowDto | u
   return (
     <Clickable className="card-row assistant-row" label={label(row)} title={rowTitle(row)} onOpen={() => onOpen(row.target)}>
       {timed && <span className="assistant-row__time">{row.at === null ? '' : clockTime(row.at)}</span>}
-      <RowIcon row={row} size={15} />
+      <RowIcon row={row} size={16} />
       {row.key !== null && <span className="card-key">{row.key}</span>}
       <span className="assistant-row__title">{row.title}</span>
       <Facts row={row} card={false} />
@@ -186,7 +186,7 @@ function ItemCard({ id, row, onOpen, onComplete, onPull }: { id: string; row: As
       </div>
       {refusal !== null ? (
         <div className="assistant-item-card__refusal" role="alert">
-          <TriangleAlert size={13} aria-hidden="true" />
+          <TriangleAlert size={14} aria-hidden="true" />
           <span>{refusal}</span>
           <CardButton text="Open" label={`Open ${row.key ?? row.title}`} onClick={() => onOpen(row.target)} />
         </div>
@@ -232,7 +232,7 @@ function Gone({ id, timed }: { id: string; timed: boolean }) {
   return (
     <div className="assistant-row is-gone" title={`Shifting no longer holds ${refLabel(id)}`}>
       {timed && <span className="assistant-row__time" />}
-      <span className="assistant-row__icon"><CircleOff size={15} aria-hidden="true" /></span>
+      <span className="assistant-row__icon"><CircleOff size={16} aria-hidden="true" /></span>
       <span className="assistant-row__title">{refLabel(id)}</span>
       <span>Gone</span>
     </div>
@@ -258,19 +258,19 @@ function Facts({ row, card }: { row: AssistantRowDto; card: boolean }) {
     <span className="assistant-row__facts">
       {checks !== undefined && <span className="assistant-fact" title={checks.title}>{checks.icon}</span>}
       {row.approvals !== null && row.approvals > 0 && (
-        <span className="assistant-fact" title={`${row.approvals} ${row.approvals === 1 ? 'approval' : 'approvals'}`}><ThumbsUp size={13} aria-hidden="true" />{row.approvals}</span>
+        <span className="assistant-fact" title={`${row.approvals} ${row.approvals === 1 ? 'approval' : 'approvals'}`}><ThumbsUp size={14} aria-hidden="true" />{row.approvals}</span>
       )}
-      {!card && row.review === 'approved' && <span className="assistant-fact" title="Review decision: approved"><CheckCheck size={13} aria-hidden="true" /></span>}
+      {!card && row.review === 'approved' && <span className="assistant-fact" title="Review decision: approved"><CheckCheck size={14} aria-hidden="true" /></span>}
       {!card && row.review === 'changes_requested' && (
-        <span className="assistant-fact" title="Review decision: changes requested"><FileDiff size={13} aria-hidden="true" /></span>
+        <span className="assistant-fact" title="Review decision: changes requested"><FileDiff size={14} aria-hidden="true" /></span>
       )}
-      {!card && row.mergeBlocked && row.state === 'open' && <span className="assistant-fact" title="Merge blocked"><Ban size={13} aria-hidden="true" /></span>}
+      {!card && row.mergeBlocked && row.state === 'open' && <span className="assistant-fact" title="Merge blocked"><Ban size={14} aria-hidden="true" /></span>}
       {!card && row.agent !== null && <span className="assistant-fact" title={`Agent: ${row.agent}`}>{row.agent}</span>}
       {!card && phase !== undefined && <span className="assistant-fact" title={phase.title}>{phase.icon}</span>}
       {!card && row.kind === 'JIRA' && row.state !== null && <span className="assistant-fact" title={`Status: ${row.state}`}>{row.state}</span>}
-      {row.epic !== null && <span className="assistant-fact assistant-fact--epic" title={`Epic: ${row.epic}`}><Flag size={13} aria-hidden="true" /><span>{row.epic}</span></span>}
+      {row.epic !== null && <span className="assistant-fact assistant-fact--epic" title={`Epic: ${row.epic}`}><Flag size={14} aria-hidden="true" /><span>{row.epic}</span></span>}
       {row.kind === 'EPIC' && row.done !== null && row.total !== null && (
-        <span className="assistant-fact" title={`${row.done} of ${row.total} done`}><Check size={13} aria-hidden="true" />{row.done}/{row.total}</span>
+        <span className="assistant-fact" title={`${row.done} of ${row.total} done`}><Check size={14} aria-hidden="true" />{row.done}/{row.total}</span>
       )}
     </span>
   );

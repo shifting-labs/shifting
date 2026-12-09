@@ -301,9 +301,9 @@ function Workbench({ runtime, context, connection }: { runtime: IdeRuntime; cont
 
   return <main className={`ide-workbench ${['Shifting Darcula', 'GitHub Dark'].includes(resolvedTheme) ? 'is-dark' : ''}`} data-theme={resolvedTheme}>
     <header className="ide-toolbar">
-      <button aria-label="Back" onClick={() => command('workbench.action.navigateBack')} title="Back"><ArrowLeft size={15} /></button>
-      <button aria-label="Forward" onClick={() => command('workbench.action.navigateForward')} title="Forward"><ArrowRight size={15} /></button>
-      {!filesVisible && <button aria-label="Show files" title="Show files" onClick={() => setFilesVisible(true)}><PanelLeft size={15} /></button>}
+      <button aria-label="Back" onClick={() => command('workbench.action.navigateBack')} title="Back"><ArrowLeft size={16} /></button>
+      <button aria-label="Forward" onClick={() => command('workbench.action.navigateForward')} title="Forward"><ArrowRight size={16} /></button>
+      {!filesVisible && <button aria-label="Show files" title="Show files" onClick={() => setFilesVisible(true)}><PanelLeft size={16} /></button>}
       <Search editors={runtime.editors} workspace={runtime.workspace} files={files} />
       <button ref={commentButton} aria-expanded={commentsVisible} aria-pressed={commentsVisible} onClick={() => setCommentsVisible(value => !value)} title="Browse review comments"><MessageSquare size={14} /> Comment</button>
       <EditorNavigation runtime={runtime} active={active} context={context} file={file} revision={files?.revision}
@@ -351,7 +351,7 @@ function Workbench({ runtime, context, connection }: { runtime: IdeRuntime; cont
       }} />}
     <footer className={`ide-bottom${panelCollapsed ? ' is-collapsed' : ''}`} style={{ height: panelCollapsed ? 'auto' : panel.width }}>
       <nav className="ide-toolbar" aria-label="Code tools">
-        <button aria-pressed={!panelCollapsed && bottom === 'run'} onClick={() => { void selectBottom('run'); }}><Play size={13} /> Run</button>
+        <button aria-pressed={!panelCollapsed && bottom === 'run'} onClick={() => { void selectBottom('run'); }}><Play size={14} /> Run</button>
         <button aria-pressed={!panelCollapsed && bottom === 'terminal'} onClick={() => { void selectBottom('terminal'); }}><TerminalSquare size={14} /> Terminal</button>
         <button aria-pressed={!panelCollapsed && bottom === 'history'} onClick={() => { void selectBottom('history'); }}><GitCommitHorizontal size={14} /> Git history</button>
         <span className="ide-spacer" />

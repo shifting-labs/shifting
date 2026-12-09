@@ -35,7 +35,7 @@ export default function UsageMeter() {
         setPosition({ left: Math.max(12, Math.min(rect.left, window.innerWidth - WIDTH - 12)), bottom: window.innerHeight - rect.top + 8,
           maxHeight: Math.max(120, rect.top - 20) });
       }}>
-      <span aria-hidden="true"><Gauge size={16} strokeWidth={1.7} /></span>
+      <span aria-hidden="true"><Gauge size={16} /></span>
       <span className="app-sidebar__label">Usage</span>
     </button>
     <div ref={popover} id={id} popover="auto" role="dialog" aria-label="Account usage" className="usage-popover" style={position}
@@ -98,7 +98,7 @@ function UsagePanel({ onClose }: { onClose: () => void }) {
       {checked > 0 && <span className="usage-muted">Checked {new Date(checked).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}
       <button type="button" className="usage-icon-button" aria-label="Refresh usage" title="Refresh usage (cached for up to a minute)" disabled={loading}
         onClick={() => setRevision(value => value + 1)}><span className={`sh-spinner${loading ? ' is-spinning' : ''}`}><RefreshCw size={14} /></span></button>
-      <button type="button" className="usage-icon-button" aria-label="Close usage" onClick={onClose}><X size={15} /></button>
+      <button type="button" className="usage-icon-button" aria-label="Close usage" onClick={onClose}><X size={16} /></button>
     </header>
     {data === null ? (error
       ? <div className="usage-empty" role="status">Couldn’t load usage. <button type="button" onClick={() => setRevision(value => value + 1)}>Try again</button></div>

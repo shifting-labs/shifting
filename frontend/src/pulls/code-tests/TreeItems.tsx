@@ -35,8 +35,8 @@ export default function TreeItems({ items, depth, selected, isOpen, onToggle, on
             aria-expanded={isOpen(item.path)} onClick={() => onToggle(item.path)}>
             <span className="ct-tree__twisty">
               {isOpen(item.path)
-                ? <ChevronDown className="ct-tree__chevron" size={12} strokeWidth={2} aria-hidden="true" />
-                : <ChevronRight className="ct-tree__chevron" size={12} strokeWidth={2} aria-hidden="true" />}
+                ? <ChevronDown className="ct-tree__chevron" size={12} aria-hidden="true" />
+                : <ChevronRight className="ct-tree__chevron" size={12} aria-hidden="true" />}
             </span>
             <DirectoryIcon path={item.path} module={item.module} />
             <span className={`ct-tree__name${treeNameClass(item.name)}${item.module ? ' is-module' : ''}`}>{item.name}</span>
@@ -64,7 +64,7 @@ function DirectoryIcon({ path, module }: { path: string; module?: boolean }) {
   const kind = root ? (root[1] === 'test' ? 'test-source' : resources ? 'resources' : 'source') : build ? 'build' : '';
   const label = root ? `${root[1] === 'test' ? 'Test' : 'Production'} ${resources ? 'resources' : 'Java sources'}` : build ? 'Build output' : module ? 'Maven module' : 'Directory';
   return <span className={`ct-tree__icon ct-tree__folder${kind ? ` is-${kind}` : ''}`} role="img" aria-label={label} title={label}>
-    <Folder size={14} strokeWidth={1.7} aria-hidden="true" />
+    <Folder size={14} aria-hidden="true" />
     {resources && <span className="ct-tree__resource-badge" />}
     {module && <span className="ct-tree__module-badge" />}
   </span>;
@@ -88,18 +88,18 @@ function FileRow({ entry, depth, selected, onOpen, onPreview, icon }: {
         {icon ?? (fileName(entry.path) === 'pom.xml'
           ? <span className="ct-tree__icon ct-tree__maven" role="img" aria-label="Maven POM" title="Maven POM">m</span>
           : isTestFile(entry.path)
-          ? <FlaskConical className="ct-tree__icon is-test" size={14} strokeWidth={1.7} aria-hidden="true" />
-          : <File className="ct-tree__icon" size={14} strokeWidth={1.7} aria-hidden="true" />)}
+          ? <FlaskConical className="ct-tree__icon is-test" size={14} aria-hidden="true" />
+          : <File className="ct-tree__icon" size={14} aria-hidden="true" />)}
         <span className={`ct-tree__name${treeNameClass(fileName(entry.path))}`}>{fileName(entry.path).replace(/\.java$/, '')}</span>
         {entry.changedInPr && (
           <span className="ct-tree__marker is-pr" role="img" title="Changed in this pull request" aria-label="Changed in this pull request">
-            <GitCommitHorizontal size={12} strokeWidth={1.8} aria-hidden="true" />
+            <GitCommitHorizontal size={12} aria-hidden="true" />
           </span>
         )}
         {entry.onlyInWorkingCopy && (
           <span className="ct-tree__marker is-local" role="img" title="Local file in this working copy — not in the pull request"
             aria-label="Local file in this working copy — not in the pull request">
-            <FilePlus size={12} strokeWidth={1.8} aria-hidden="true" />
+            <FilePlus size={12} aria-hidden="true" />
           </span>
         )}
       </button>

@@ -82,11 +82,11 @@ export function LatelyBlock({ lately, threads, onGrowth }: { lately: LatelyDto; 
         <span className="today-head__facts">
           <button type="button" className="today-fact today-fact--button" aria-pressed={key} title={key ? 'Hide the key' : 'Show what each color, shape and length means'}
             onClick={() => setKey(value => !value)}>
-            <Info size={13} aria-hidden="true" />Key
+            <Info size={14} aria-hidden="true" />Key
           </button>
           {onGrowth !== undefined && (
             <button type="button" className="today-fact today-fact--button" title="Open Growth: every area over time" onClick={onGrowth}>
-              <Sprout size={13} aria-hidden="true" />Growth
+              <Sprout size={14} aria-hidden="true" />Growth
             </button>
           )}
         </span>
@@ -169,11 +169,11 @@ function LatelyKey() {
         <span className="lately-key-bar" aria-hidden="true"><span /><span /></span>)}
       {(Object.keys(TRENDS) as LatelyAreaDto['trend'][]).map(trend => {
         const Icon = TRENDS[trend].icon;
-        return item(TRENDS[trend].name, TRENDS[trend].tip, <Icon size={13} aria-hidden="true" />);
+        return item(TRENDS[trend].name, TRENDS[trend].tip, <Icon size={14} aria-hidden="true" />);
       })}
-      {item('Opened', 'Pull requests you opened, last 14 days', <GitPullRequest size={13} aria-hidden="true" />)}
-      {item('Reviewed', 'Reviews you gave, last 14 days', <Eye size={13} aria-hidden="true" />)}
-      {item('Merged', 'Your changes merged, last 14 days', <GitMerge size={13} className="is-purple" aria-hidden="true" />)}
+      {item('Opened', 'Pull requests you opened, last 14 days', <GitPullRequest size={14} aria-hidden="true" />)}
+      {item('Reviewed', 'Reviews you gave, last 14 days', <Eye size={14} aria-hidden="true" />)}
+      {item('Merged', 'Your changes merged, last 14 days', <GitMerge size={14} className="is-purple" aria-hidden="true" />)}
     </div>
   );
 }

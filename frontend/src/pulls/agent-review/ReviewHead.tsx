@@ -29,7 +29,7 @@ export type ReviewPanel = 'ask' | 'activity' | 'evidence';
 
 export function StateTile({ state }: { state: ReviewHeadState }) {
   return <Tile tone={state.tone}>
-    {state.icon === null ? <span className="agr-spinner" aria-hidden="true" /> : <state.icon size={12} strokeWidth={1.75} aria-hidden="true" />}
+    {state.icon === null ? <span className="agr-spinner" aria-hidden="true" /> : <state.icon size={12} aria-hidden="true" />}
   </Tile>;
 }
 
@@ -82,11 +82,11 @@ export default function ReviewHead({ state, primary, rounds, round, onRound, tot
         <span className="sm-ell">{state.label}</span>{state.sub !== '' && <span className="sm-dim sm-small sm-ell">{state.sub}</span>}
       </span>
       {rounds.length > 1 && <MenuButton left width={300} title="Findings belong to the round that found them"
-        button={{ className: 'rh__round', content: <>{shown < 0 ? 'All rounds' : `Round ${shown + 1}`}<ChevronDown size={12} strokeWidth={1.5} aria-hidden="true" /></> }}>
+        button={{ className: 'rh__round', content: <>{shown < 0 ? 'All rounds' : `Round ${shown + 1}`}<ChevronDown size={12} aria-hidden="true" /></> }}>
         {close => {
           const item = (id: string, label: string, sha: string, meta: string, current: boolean) => <button key={id} type="button" role="menuitemradio" aria-checked={current}
             className="sm-menu__i" onClick={() => { close(); onRound(id); }}>
-            <span className="sm-menu__check">{current && <Check size={14} strokeWidth={1.5} aria-hidden="true" />}</span>
+            <span className="sm-menu__check">{current && <Check size={14} aria-hidden="true" />}</span>
             <span>{label}</span><span className="sm-mono sm-dim">{sha}</span><span className="sm-menu__meta">{meta}</span>
           </button>;
           return <>
@@ -100,10 +100,10 @@ export default function ReviewHead({ state, primary, rounds, round, onRound, tot
       <span className="sm-gap" />
       <LocalNote />
       {primary !== null && <Button variant="outline" size="xs" type="button" className="sm-btn" title={primary.title} disabled={primary.disabled} aria-busy={primary.busy} onClick={primary.onClick}>
-        <primary.icon size={12} strokeWidth={1.5} aria-hidden="true" />{primary.label}
+        <primary.icon size={12} aria-hidden="true" />{primary.label}
       </Button>}
       {menu !== null && <MenuButton width={280} label="More review actions" title="More" onOpen={onMenuOpen}
-        button={{ className: 'sm-ib', content: <MoreHorizontal size={14} strokeWidth={1.5} aria-hidden="true" /> }}>{menu}</MenuButton>}
+        button={{ className: 'sm-ib', content: <MoreHorizontal size={14} aria-hidden="true" /> }}>{menu}</MenuButton>}
     </div>
     <div className="rh__row">
       <SeverityCounts counts={counts} selected={severity} onSelect={onSeverity} />
@@ -111,15 +111,15 @@ export default function ReviewHead({ state, primary, rounds, round, onRound, tot
       <span className="sm-gap" />
       <button type="button" className={`sm-ib${panel === 'activity' ? ' is-on' : ''}`} aria-label="Activity" aria-pressed={panel === 'activity'}
         title={activityNote === null ? 'Activity' : `Activity · ${activityNote}`} onClick={() => onPanel('activity')}>
-        <Activity size={14} strokeWidth={1.5} aria-hidden="true" />{activityNote !== null && <span className="sm-ib__dot" />}
+        <Activity size={14} aria-hidden="true" />{activityNote !== null && <span className="sm-ib__dot" />}
       </button>
       {evidence > 0 && <button type="button" className={`sm-ibc${panel === 'evidence' ? ' is-on' : ''}`} aria-pressed={panel === 'evidence'}
         title={`Evidence · ${evidence} ${evidence === 1 ? 'reference' : 'references'}`} onClick={() => onPanel('evidence')}>
-        <Link2 size={14} strokeWidth={1.5} aria-hidden="true" />{evidence}
+        <Link2 size={14} aria-hidden="true" />{evidence}
       </button>}
       <button type="button" className={`sm-ibc${panel === 'ask' ? ' is-on' : ''}`} aria-label="Ask the reviewer" aria-pressed={panel === 'ask'} disabled={!canAsk && asked === 0}
         title={canAsk || asked > 0 ? 'Ask the reviewer about the whole review' : 'Ask once the review has run'} onClick={() => onPanel('ask')}>
-        <MessageSquare size={14} strokeWidth={1.5} aria-hidden="true" />{asked > 0 && asked}
+        <MessageSquare size={14} aria-hidden="true" />{asked > 0 && asked}
       </button>
     </div>
   </header>;

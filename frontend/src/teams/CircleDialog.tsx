@@ -197,7 +197,7 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
         <div className="cir-tokens">
           {selected.map(person => <span key={person.remoteId} className={`cir-token${person.login === bad ? ' is-bad' : ''}`}>
             <Avatar login={person.login} avatarUrl={person.avatarUrl} size={18} allowGitHubFallback={server.provider === 'GITHUB'} /><span className="cir-ellipsis">{person.login}</span>
-            <button type="button" className="cir-token__x" aria-label={`Remove ${person.login}`} onClick={() => remove(person.remoteId)}><X size={12} strokeWidth={2.2} aria-hidden="true" /></button>
+            <button type="button" className="cir-token__x" aria-label={`Remove ${person.login}`} onClick={() => remove(person.remoteId)}><X size={12} aria-hidden="true" /></button>
           </span>)}
           <input value={query} placeholder="Type a name or username to filter" aria-label="Filter cached contributors" aria-autocomplete="list"
             onChange={event => { setQuery(event.target.value); setFocus(0); }} onKeyDown={pickerKey} />
@@ -211,7 +211,7 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
             return <button type="button" role="option" aria-selected={on} aria-label={label} key={person.id} tabIndex={-1}
               className={`pr-people-picker__row cir-option${index === active ? ' is-active' : ''}`}
               onMouseDown={event => event.preventDefault()} onClick={() => { setFocus(index); toggle(person); }}>
-              <span className="pr-people-picker__check">{on && <Check size={16} strokeWidth={2} aria-hidden="true" />}</span>
+              <span className="pr-people-picker__check">{on && <Check size={16} aria-hidden="true" />}</span>
               <Avatar login={person.login} avatarUrl={person.avatarUrl} size={20} allowGitHubFallback={false} />
               <span className="cir-ellipsis">{label}{person.bot && <span className="pr-bot">Bot</span>}</span>
               <span className="cir-muted">{circlesOf.length > 0 ? `In ${circlesOf[0]}${circlesOf.length > 1 ? ` +${circlesOf.length - 1}` : ''}` : ''}</span>
@@ -239,7 +239,7 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
               title={unwatched ? 'Not a watched repository — only its public activity can be collected' : undefined}>
               {unwatched && <TriangleAlert size={12} aria-hidden="true" />}{repository}
               <button type="button" className="cir-token__x" aria-label={`Remove ${repository}`} onClick={() => setRepositories(current => current.filter(item => item !== repository))}>
-                <X size={12} strokeWidth={2.2} aria-hidden="true" />
+                <X size={12} aria-hidden="true" />
               </button>
             </span>;
           })}
@@ -256,7 +256,7 @@ export default function CircleDialog({ circle, initialName = '', directory, busy
       </div>
 
       {error !== null && <div className="cir-alert" role="alert">
-        <CircleAlert size={15} aria-hidden="true" />
+        <CircleAlert size={16} aria-hidden="true" />
         <div><span className="cir-strong">Circle not saved.</span> {error}{bad !== null ? '. Nothing was saved. Remove them and try again, or re-add them after the repository syncs.' : ''}
           {bad !== null && <div><Button variant="outline" size="sm" type="button" className="sh-button" onClick={() => remove(selected.find(person => person.login === bad)?.remoteId ?? 0)}>Remove {bad}</Button></div>}
         </div>

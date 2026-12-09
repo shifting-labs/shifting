@@ -25,7 +25,7 @@ const TYPE_ICONS = { dev: CodeXml, review: Eye, cherry: Cherry, ci: Wrench };
 /** A task type's icon; "all" is the grid the All tab shows. */
 export function TaskTypeIcon({ type, size = 14 }: { type: TaskType | 'all'; size?: number }): React.JSX.Element {
   const Icon = type === 'all' ? LayoutGrid : TYPE_ICONS[type];
-  return <Icon size={size} strokeWidth={1.9} aria-hidden="true" />;
+  return <Icon size={size} aria-hidden="true" />;
 }
 
 /** "RP" for Riley Park, or the start of a login when the profile has no name. */
@@ -47,7 +47,7 @@ function StatePill({ item }: { item: TaskListItem }): React.JSX.Element {
 }
 
 function Links({ item }: { item: TaskListItem }): React.JSX.Element {
-  return <>{item.links.map((link) => <LinkKey key={`${link.source}:${link.key}`} source={link.source} name={link.key} title={link.title} size={13} />)}</>;
+  return <>{item.links.map((link) => <LinkKey key={`${link.source}:${link.key}`} source={link.source} name={link.key} title={link.title} size={14} />)}</>;
 }
 
 export type TaskItemHandlers = {
@@ -85,7 +85,7 @@ function TypeSlot({ item, checked, onToggle, chip }: {
     <button type="button" className={className} title={label} aria-pressed={checked} aria-label={`${checked ? 'Deselect' : 'Select'} ${item.title}`}
       onClick={(event) => { event.stopPropagation(); onToggle(); }}>
       <span className="agt-type-glyph">{icon}</span>
-      <span className="agt-type-check" aria-hidden="true"><Check size={10} strokeWidth={3.2} /></span>
+      <span className="agt-type-check" aria-hidden="true"><Check size={12} /></span>
       {chip && label}
     </button>
   );
@@ -174,7 +174,7 @@ export function TaskItemRow({ item, now, selecting, checked, onOpen, onToggle, o
       <CardAge at={item.at} now={now} />
       <span className="agt-item-row__end">
         {!selecting && <Actions item={item} onArchive={onArchive} onDelete={onDelete} onOpenWorkspace={onOpenWorkspace} />}
-        <ChevronRight className="agt-item-row__chev" size={13} aria-hidden="true" />
+        <ChevronRight className="agt-item-row__chev" size={14} aria-hidden="true" />
       </span>
     </Clickable>
   );

@@ -39,8 +39,8 @@ export default function CopyLinkButton({ value, label, showLabel = false }: { va
       aria-label={copied ? `${label} copied` : `Copy ${label}`}
       title={copied ? undefined : `Copy ${label}`} onClick={() => { void copy(); }}>
       {copied
-        ? <Check size={16} strokeWidth={2} aria-hidden="true" />
-        : <Copy size={16} strokeWidth={1.5} aria-hidden="true" />}
+        ? <Check size={16} aria-hidden="true" />
+        : <Copy size={16} aria-hidden="true" />}
       {showLabel && <span>Copy {label}</span>}
       {copied && <span className="pr-copy-button__message" role="status">Copied</span>}
       {failed && <span className="pr-copy-button__message" role="alert">Could not copy. Try again.</span>}

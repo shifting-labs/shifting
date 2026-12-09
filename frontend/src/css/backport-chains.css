@@ -19,8 +19,8 @@
 .backport-chain__title { font-size: 14px; font-weight: 600; }
 .backport-chain__actions { display: flex; gap: 6px; margin-left: auto; }
 .sh-button.backport-chain__action { height: 26px; padding: 0 10px 0 8px; gap: 4px; border-radius: var(--radius-md); box-shadow: none; font-size: 12px; font-weight: 500; }
-.sh-button.backport-chain__action svg { width: 11px; height: 11px; }
-.backport-chain .pill svg { width: 11px; height: 11px; stroke-width: 2.8; }
+.sh-button.backport-chain__action svg { width: 12px; height: 12px; }
+.backport-chain .pill svg { width: 12px; height: 12px; }
 .backport-chain .agt-spin { color: inherit; }
 .backport-chain > .cmt-error { margin: 0 12px 12px; }
 

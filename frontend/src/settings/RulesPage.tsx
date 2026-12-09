@@ -233,10 +233,10 @@ export default function RulesPage({ rules, skills, workspaces, busy, error, onCh
     return <SettingsRow key={rule.id} title={rule.rule.name} badge={rule.builtIn ? <Badge>Built in</Badge> : undefined}
       subtitle={[RULE_EVENTS[rule.rule.event], rule.builtIn ? BUILT_IN_DOES[rule.rule.action] ?? '' : '', record(rule)].filter(part => part !== '').join(' · ')}>
       <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={`${rule.builtIn ? 'View' : 'Edit'} ${rule.rule.name}`} disabled={busy} onClick={() => edit(rule)}>
-        {rule.builtIn ? <Eye size={12} strokeWidth={2} /> : <Pencil size={12} strokeWidth={2} />}<span>{rule.builtIn ? 'View' : 'Edit'}</span>
+        {rule.builtIn ? <Eye size={12} /> : <Pencil size={12} />}<span>{rule.builtIn ? 'View' : 'Edit'}</span>
       </Button>
       <SelectPill quiet wide ariaLabel={`${rule.rule.name} level`} value={level} label={LEVELS[level].label} disabled={busy}
-        icon={level === 'AUTO' ? <ShieldCheck size={12} strokeWidth={2} aria-hidden="true" /> : undefined} options={ruleLevels(rule)} onSelect={choice => pick(rule, choice)} />
+        icon={level === 'AUTO' ? <ShieldCheck size={12} aria-hidden="true" /> : undefined} options={ruleLevels(rule)} onSelect={choice => pick(rule, choice)} />
     </SettingsRow>;
   };
 
@@ -273,7 +273,7 @@ export default function RulesPage({ rules, skills, workspaces, busy, error, onCh
             subtitle={FOLLOWERS[skill.scope].row}>
             <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={`${skill.builtIn ? 'View' : 'Edit'} ${skill.name}`} disabled={busy}
               onClick={() => setInstruction(skill)}>
-              {skill.builtIn ? <Eye size={12} strokeWidth={2} /> : <Pencil size={12} strokeWidth={2} />}<span>{skill.builtIn ? 'View' : 'Edit'}</span>
+              {skill.builtIn ? <Eye size={12} /> : <Pencil size={12} />}<span>{skill.builtIn ? 'View' : 'Edit'}</span>
             </Button>
             <Toggle on={skill.enabled} label={`Enable ${skill.name}`} disabled={busy} onChange={() => onSkillToggle(skill)} />
           </SettingsRow>)}
@@ -424,7 +424,7 @@ function RuleDialog({ rule, runs, onCheck, onSave, onCancel, onRemove }: {
             return (
               <div key={`${run.subject} ${run.occurredAt}`} className="setw-rule-run">
                 <span className={`setw-rule-run-verdict is-${verdict.tone}`} role="img" aria-label={verdict.label} title={verdict.label}>
-                  <verdict.icon size={12} strokeWidth={2} />
+                  <verdict.icon size={12} />
                 </span>
                 <span className="setw-rule-run-subject">{run.subject}</span>
                 <span className="setw-rule-run-title">{run.title}{run.authorization !== null && <span className="setw-rule-run-outcome">{verdict.label}</span>}</span>
@@ -510,7 +510,7 @@ function Standards({ workspaces, read, busy }: { workspaces: RuleWorkspace[]; re
     </SettingsRow>)}
     {standards.map(standard => <SettingsRow key={`${standard.everywhere ? '' : standard.workspaceId}:${standard.text}`} title={standard.text} subtitle={standard.scope}>
       <Button variant="ghost" type="button" className="setw-btn is-quiet" aria-label={`Edit ${standard.text}`} disabled={busy} onClick={() => setEditing(standard)}>
-        <Pencil size={12} strokeWidth={2} /><span>Edit</span>
+        <Pencil size={12} /><span>Edit</span>
       </Button>
     </SettingsRow>)}
     {editing !== null && <StandardDialog standard={editing} onClose={() => setEditing(null)}

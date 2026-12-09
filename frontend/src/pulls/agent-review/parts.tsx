@@ -39,13 +39,13 @@ export function severityOf(value: string | null): Severity {
 
 export function SeverityTile({ severity, quiet = false, title }: { severity: Severity; quiet?: boolean; title?: string }) {
   const { tone, icon: Icon } = SEVERITY_LOOK[severity];
-  return <Tile tone={quiet ? 'neutral' : tone} size="sm" title={title ?? `${severity} severity`}><Icon size={11} strokeWidth={1.75} aria-hidden="true" /></Tile>;
+  return <Tile tone={quiet ? 'neutral' : tone} size="sm" title={title ?? `${severity} severity`}><Icon size={12} aria-hidden="true" /></Tile>;
 }
 
 /** Nothing in a review reaches GitHub without a click; every review surface says so. */
 export function LocalNote() {
   return <span className="sm-local" title="Nothing reaches GitHub until you click Post or submit your review">
-    <Lock size={12} strokeWidth={1.5} aria-hidden="true" />Local<span className="sm-local__more"> · never posted</span>
+    <Lock size={12} aria-hidden="true" />Local<span className="sm-local__more"> · never posted</span>
   </span>;
 }
 

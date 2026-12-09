@@ -896,7 +896,7 @@ function BackBanner({ back, verdict, now, onStay, onGo }: {
   const left = back.paused ? BACK_MS : Math.max(0, BACK_MS - (now - back.at));
   return (
     <div className="upfront-back" role="status">
-      <Scale size={15} className="upfront-back__icon" aria-hidden="true" />
+      <Scale size={16} className="upfront-back__icon" aria-hidden="true" />
       <span className="upfront-back__lead">New decision waiting</span>
       <span className="upfront-back__verdict" title={verdict}>{verdict}</span>
       <span className="upfront-back__note">{back.paused ? 'paused while you ask' : `back to Decide in ${Math.ceil(left / 1000)}s`}</span>
@@ -998,13 +998,13 @@ function Today({ today, picks, tasks, holds, now, hold, undo, heldOf, ran, recap
         {heldRow}
         {picks.length === 0 ? (
           <div className="upfront-quiet">
-            <Sun size={18} className="upfront-quiet__icon" aria-hidden="true" />
+            <Sun size={16} className="upfront-quiet__icon" aria-hidden="true" />
             <span className="upfront-quiet__title">{quiet ? 'Nothing to decide, nothing picked' : 'Nothing picked for today'}</span>
             <span className="upfront-quiet__note">{quiet ? 'A quiet day loses nothing.' : 'What waits on you is in Decide.'}</span>
           </div>
         ) : shown === undefined && <>
           <div className="upfront-caught" role="status">
-            <span className="upfront-caught__tile" aria-hidden="true"><Check size={13} /></span>
+            <span className="upfront-caught__tile" aria-hidden="true"><Check size={14} /></span>
             <span className="upfront-caught__title">All caught up</span>
             <span className="upfront-caught__facts">{[done > 0 ? `${done} finished` : '', tomorrow > 0 ? `${tomorrow} tomorrow` : ''].filter(Boolean).join(' · ')}</span>
           </div>
@@ -1466,7 +1466,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
         <MoreMenu options={[{ id: 'less', label: 'Not interested', icon: <CircleMinus size={14} aria-hidden="true" />, hint: 'out for a year',
           run: () => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS')) }]} />
         <span className="upfront__spacer" />
-        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Open it here" onClick={open}>Open<ArrowUpRight size={13} aria-hidden="true" /></Button>
+        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Open it here" onClick={open}>Open<ArrowUpRight size={14} aria-hidden="true" /></Button>
       </div>
     </div>
   );
@@ -1537,7 +1537,7 @@ function Finished({ picks, decisions, assistant, now }: { picks: AgendaItemDto[]
       </div>
       {work.length > SHOWN_WORK && (
         <button type="button" className="upfront-link is-small" onClick={() => setAll(value => !value)}>
-          {all ? 'Show fewer' : `Show all ${work.length}`}{all ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+          {all ? 'Show fewer' : `Show all ${work.length}`}{all ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
         </button>
       )}
     </>}

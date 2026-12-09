@@ -59,8 +59,8 @@ function useConversations(): AssistantSummaryDto[] {
 
 function ConversationIcon({ conversation }: { conversation: AssistantSummaryDto }) {
   return conversation.running
-    ? <LoaderCircle size={13} className="assistant-home__spin" aria-label="Working" />
-    : <MessageSquare size={13} className="assistant-home__answered" aria-hidden="true" />;
+    ? <LoaderCircle size={14} className="assistant-home__spin" aria-label="Working" />
+    : <MessageSquare size={14} className="assistant-home__answered" aria-hidden="true" />;
 }
 
 /**

@@ -326,7 +326,7 @@ function StagesTab({ execution, stages }: { execution: CherryPickExecution; stag
           <li key={stage.stage} className={`cpt-stage is-${stage.state}`}>
             <span className="cpt-stage__marker" aria-hidden="true">
               <span className="cpt-stage__circle">
-                {stage.state === 'done' && <Check size={11} strokeWidth={3} />}
+                {stage.state === 'done' && <Check size={12} />}
                 {stage.state === 'needs-you' && '!'}
               </span>
               {index < stages.length - 1 && <span className="cpt-stage__rail" />}
@@ -544,9 +544,9 @@ function MilestoneCard({ card, onApprove, onReview, busy = false }: {
   onReview?: () => void;
   busy?: boolean;
 }): React.JSX.Element {
-  const icon = card.kind === 'rebase-run' ? <Spinner /> : card.kind === 'rebase' ? <RotateCw size={11} strokeWidth={2.5} />
-    : card.kind === 'ci-fail' || card.kind === 'aborted' ? <X size={11} strokeWidth={3} />
-      : card.kind === 'approve' || card.kind === 'stopped' ? '!' : <Check size={11} strokeWidth={3} />;
+  const icon = card.kind === 'rebase-run' ? <Spinner /> : card.kind === 'rebase' ? <RotateCw size={12} />
+    : card.kind === 'ci-fail' || card.kind === 'aborted' ? <X size={12} />
+      : card.kind === 'approve' || card.kind === 'stopped' ? '!' : <Check size={12} />;
   return (
     <div className={`cpt-card is-${card.kind}`} role="group" aria-label={card.title}>
       <div className="cpt-card__head">

@@ -20,7 +20,7 @@ export type IconName = keyof typeof ICONS;
 
 export function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
   const Glyph = ICONS[name];
-  return <Glyph size={size} className={className} strokeWidth={1.8} aria-hidden="true" />;
+  return <Glyph size={size} className={className} aria-hidden="true" />;
 }
 
 export function Spinner({ size = 14 }: { size?: number }) {

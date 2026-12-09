@@ -240,7 +240,7 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
               </div>
             </div>
             {availability.development && <div className="rcp-head__actions">
-              <Button size="sm" type="button" onClick={() => open({ kind: 'spec', directory: null })}><Icon name="bolt" size={13} />
+              <Button size="sm" type="button" onClick={() => open({ kind: 'spec', directory: null })}><Icon name="bolt" size={14} />
                 Check against spec</Button>
             </div>}
           </div>
@@ -314,7 +314,7 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
             {needs.length === 0 ? <div className="rcp-empty">No memories need your attention.</div> : <div className="mem-box">{needs.map(memory => {
               const flag = memoryFlags(memory)[0];
               return <button type="button" key={memory.id} className="mem-need" onClick={() => open({ kind: 'memory', id: memory.id })}>
-                <span className="mem-need__icon"><TriangleAlert size={15} aria-hidden="true" /></span>
+                <span className="mem-need__icon"><TriangleAlert size={16} aria-hidden="true" /></span>
                 <span className="mem-need__main"><span className="mem-need__title">{memory.title}</span>
                   <span className="mem-need__meta"><span className="mem-warn">{flag.title}</span> · {flag.detail}</span></span>
                 <span className="rcp-age">{age(memory.reports.at(-1)?.at ?? memory.updatedAt, now)}</span>
@@ -496,7 +496,7 @@ function OutcomeRow({ tone, title, count, tip, hidden, who, busy, onHide }: {
 }) {
   const { label, Icon } = OUTCOME_TONES[tone];
   return <div className={`mem-outcome${hidden ? ' is-hidden' : ''}`}>
-    <span className={`mem-outcome__icon is-${tone}`}><Icon size={15} aria-hidden="true" /></span>
+    <span className={`mem-outcome__icon is-${tone}`}><Icon size={16} aria-hidden="true" /></span>
     <span className="mem-outcome__main">
       <span className="mem-outcome__title">{label} · {title}</span>
       <span className="mem-muted" title={tip}>{count}{hidden ? ` · ${who} no longer get it` : ''}</span>
@@ -520,16 +520,16 @@ function MemoryRow({ memory, now, fresh, selected, onOpen }: { memory: MemoryDto
       <span className="mem-row__text">{memory.text}</span>
       <span className="mem-row__meta">
         {memory.scope.length === 0 ? <span className="mem-scope">Repository</span> : memory.scope.map(path => <span key={path} className="mem-scope is-path">{path}</span>)}
-        <span className="mem-source-chip">{chip.kind === 'PR' ? <GitPullRequest size={13} aria-hidden="true" /> : chip.kind === 'USER' ? <User size={13} aria-hidden="true" />
-          : chip.kind === 'COMMAND' ? <SquareTerminal size={13} aria-hidden="true" /> : <Globe size={13} aria-hidden="true" />}
+        <span className="mem-source-chip">{chip.kind === 'PR' ? <GitPullRequest size={14} aria-hidden="true" /> : chip.kind === 'USER' ? <User size={14} aria-hidden="true" />
+          : chip.kind === 'COMMAND' ? <SquareTerminal size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
           <span>{chip.label}</span>{chip.more !== '' && <span className="mem-muted">{chip.more}</span>}</span>
-        {memory.origin.user && <span className="mem-source-chip"><User size={13} aria-hidden="true" />Yours</span>}
+        {memory.origin.user && <span className="mem-source-chip"><User size={14} aria-hidden="true" />Yours</span>}
         {fresh && <span className="mem-new">New</span>}
-        {flag !== undefined && <span className="mem-warn mem-source-chip"><TriangleAlert size={13} aria-hidden="true" />{flag.title}</span>}
+        {flag !== undefined && <span className="mem-warn mem-source-chip"><TriangleAlert size={14} aria-hidden="true" />{flag.title}</span>}
       </span>
     </span>
     <span className="mem-row__side">
-      <span className="mem-count" title={`Cited ${memory.cited} ${memory.cited === 1 ? 'time' : 'times'} by findings or answers`}><Quote size={13} aria-hidden="true" />
+      <span className="mem-count" title={`Cited ${memory.cited} ${memory.cited === 1 ? 'time' : 'times'} by findings or answers`}><Quote size={14} aria-hidden="true" />
         {memory.cited}</span>
       <span className="rcp-age">{age(memory.createdAt, now)}</span>
     </span>
@@ -555,7 +555,7 @@ export function LearnCard({ page, data, busy, onLearn, onSearch, onStop, onDelet
     <span className="mem-learn__icon"><GitPullRequest size={16} aria-hidden="true" /></span>
     <div className="mem-learn__main">
       {harvesting && run !== null ? <>
-        <div className="mem-learn__title"><Spinner size={13} />{last?.label ?? 'Learning'}{last !== null && ` · reading ${plural(last.threads, 'maintainer thread')} in ${plural(last.pulls, 'pull request')}`}</div>
+        <div className="mem-learn__title"><Spinner size={14} />{last?.label ?? 'Learning'}{last !== null && ` · reading ${plural(last.threads, 'maintainer thread')} in ${plural(last.pulls, 'pull request')}`}</div>
         {run.activity.length > 0 && <div className="rcp-feed">{run.activity.slice(-3).map((line, index) =>
           <div className={`rcp-feed__line rcp-tone--${line.tone === 'FAILED' ? 'red' : 'green'}`} key={index}>
             <span className="rcp-feed__mark">{line.tone === 'FAILED' ? '✕' : '✓'}</span><span className="rcp-feed__text">{line.text}</span></div>)}</div>}
@@ -568,7 +568,7 @@ export function LearnCard({ page, data, busy, onLearn, onSearch, onStop, onDelet
           : `Learned through #${cursor.number}. The next run reads the pull requests you wrote or reviewed that closed after it, up to 30.`}</div>
         {last !== null && last.outcome !== 'RUNNING' && <LastRun last={last} saved={saved} busy={busy} onDelete={onDelete} onOpen={onOpen} />}
         {availability.development && <><div className="rcp-actions"><Button size="sm" type="button" disabled={busy || !data.build.canStart || blocked}
-          onClick={() => onLearn(null)}><Icon name="bolt" size={13} />Learn from my PRs</Button></div>
+          onClick={() => onLearn(null)}><Icon name="bolt" size={14} />Learn from my PRs</Button></div>
         <RunLine workspaceId={data.workspaceId} blocked={blocked}>{data.model.blocker
           ?? `Starts 1 run · reads the maintainer threads it finds and saves rules · ${data.model.label}`}</RunLine>
         <PullSearch disabled={busy || !data.build.canStart || blocked} onSearch={onSearch} onLearn={onLearn} /></>}

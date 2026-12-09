@@ -28,7 +28,7 @@ export function PasskeyPicker({ tab, run }: { tab: InAppBrowserTab; run: Run }) 
       {pick.accounts.map(account => <button key={account.id} type="button" className="page-dialog__account" onClick={() => run(window.bridge.answerPasskey(tab.id, account.id))}>
         <span className="fill-list__avatar" aria-hidden="true">{[...account.name][0]?.toUpperCase() ?? '?'}</span>
         <span className="fill-list__text"><span>{account.name}</span><span className="fill-list__sub">{account.detail && account.detail !== account.name ? account.detail : 'Passkey in Shifting'}</span></span>
-        <Fingerprint size={15} aria-hidden="true" />
+        <Fingerprint size={16} aria-hidden="true" />
       </button>)}
       <div className="page-dialog__foot">
         <span className="page-dialog__note">{pick.space ? `Passkeys saved in the ${pick.space} space` : 'Passkeys saved in Shifting'}</span>

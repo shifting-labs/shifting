@@ -94,7 +94,7 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
         <span className="setw-row-value">{Math.round(value.contentBytes / 1_000_000)} MB in iCloud</span>
       </SettingsRow>}
       {value.enabled && <SettingsRow title="Wi-Fi link" subtitle={value.localNetworkDenied
-        ? <span className="setw-link-note is-warn"><TriangleAlert size={13} aria-hidden />Local Network is off for Shifting, so iPhones reach this Mac only through iCloud</span>
+        ? <span className="setw-link-note is-warn"><TriangleAlert size={14} aria-hidden />Local Network is off for Shifting, so iPhones reach this Mac only through iCloud</span>
         : 'iPhones on the same Wi-Fi connect directly; elsewhere they use iCloud'}>
         {value.localNetworkDenied && <Button variant="outline" type="button" className="setw-btn" onClick={openLocalNetwork}>Open Privacy Settings…</Button>}
       </SettingsRow>}

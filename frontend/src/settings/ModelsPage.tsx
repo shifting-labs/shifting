@@ -128,7 +128,7 @@ export function AgentModelControls({ agent, settings, saving = false, inheritLab
         options={pillOptions}
         footer={onAddKey === undefined ? undefined : (
           <button type="button" className="setw-card-foot-link setw-menu-item" onClick={onAddKey}>
-            <Plus size={13} strokeWidth={2.2} color="var(--foreground)" />
+            <Plus size={14} color="var(--foreground)" />
             <span className="setw-menu-label" style={{ color: 'var(--foreground)' }}>Add API key</span>
           </button>
         )}

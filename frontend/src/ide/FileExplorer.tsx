@@ -76,7 +76,7 @@ export default function FileExplorer({ files, selected, runtime, onRefresh, onEr
     <div className="ide-file-actions">
       <button onClick={() => { void create(false); }} title="New file" aria-label="New file"><FilePlus size={14} /></button>
       <button onClick={() => { void create(true); }} title="New folder" aria-label="New folder"><FolderPlus size={14} /></button>
-      <button onClick={onRefresh} title="Refresh files" aria-label="Refresh files"><RefreshCw size={13} /></button>
+      <button onClick={onRefresh} title="Refresh files" aria-label="Refresh files"><RefreshCw size={14} /></button>
       <button onClick={locate} disabled={!canLocate} title="Locate current file" aria-label="Locate current file"><LocateFixed size={14} /></button>
     </div>
     <div ref={list} className="ct-files__list">

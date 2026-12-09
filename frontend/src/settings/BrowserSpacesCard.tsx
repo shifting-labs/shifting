@@ -76,9 +76,9 @@ export function BrowserSpacesCard() {
         const count = pagesIn(space);
         return <SettingsRow key={space.id} title={<span className="setw-space-name"><SpaceTile space={space} spaces={spaces} />{space.name}</span>}
           subtitle={count === 1 ? '1 page' : `${count} pages`}>
-          <Button variant="ghost" size="icon" type="button" aria-label={`Rename ${space.name}`} title="Rename" onClick={() => setNaming(space)}><Pencil size={15} /></Button>
+          <Button variant="ghost" size="icon" type="button" aria-label={`Rename ${space.name}`} title="Rename" onClick={() => setNaming(space)}><Pencil size={16} /></Button>
           {spaces.length > 1 && <Button variant="ghost" size="icon" type="button" aria-label={`Delete ${space.name}`} title="Delete"
-            onClick={() => setRemoving(space)}><Trash2 size={15} /></Button>}
+            onClick={() => setRemoving(space)}><Trash2 size={16} /></Button>}
         </SettingsRow>;
       })}
       <SettingsRow title="Links open in" subtitle="Links from Shifting and from other apps. Links on a page stay in its space.">

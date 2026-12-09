@@ -27,7 +27,7 @@ export function PermissionBar({ tab, run }: { tab: InAppBrowserTab; run: (action
   if (!tab.ask) return null;
   const answer = (choice: 'allow' | 'once' | 'block' | 'dismiss') => run(window.bridge.answerSitePermission(tab.id, choice));
   return <div className="inapp-browser__bar" role="alertdialog" aria-label={`${host(tab.ask.origin)} ${WANTS[tab.ask.permission]}`}>
-    {tab.ask.permission === 'notifications' ? <Bell size={15} aria-hidden="true" /> : <MapPin size={15} aria-hidden="true" />}
+    {tab.ask.permission === 'notifications' ? <Bell size={16} aria-hidden="true" /> : <MapPin size={16} aria-hidden="true" />}
     <span className="inapp-browser__bar-text"><span>{host(tab.ask.origin)} {WANTS[tab.ask.permission]}</span>
       <span className="inapp-browser__bar-sub">You can change this later from the site button.</span></span>
     <button type="button" className="sh-button" onClick={() => answer('block')}>Block</button>
@@ -46,7 +46,7 @@ export function SiteButton({ tab, open, onToggle }: { tab: InAppBrowserTab; open
   const secure = tab.url.startsWith('https:') && !tab.certException && !tab.certError;
   return <button type="button" className={`web-address__site${secure ? '' : ' is-bad'}${open ? ' is-open' : ''}`} aria-expanded={open}
     aria-label={secure ? 'Site information' : 'Not secure: site information'} title={secure ? 'Site information' : 'This connection is not private'} onClick={onToggle}>
-    {secure ? <Lock size={13} /> : <><TriangleAlert size={13} /><span>Not secure</span></>}
+    {secure ? <Lock size={14} /> : <><TriangleAlert size={14} /><span>Not secure</span></>}
   </button>;
 }
 
@@ -96,14 +96,14 @@ export function SitePanel({ tab, spaces, run, onClose, onSettings }: {
     <div className="site-panel__row"><Camera size={14} aria-hidden="true" /><span className="site-panel__label">Camera and microphone</span>
       <span className="site-panel__sub">Always blocked</span></div>
     <div className="site-panel__row"><span className="site-panel__label">Zoom</span>
-      <button type="button" className="page-menu__step" aria-label="Zoom out" onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'out'))}><Minus size={13} /></button>
+      <button type="button" className="page-menu__step" aria-label="Zoom out" onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'out'))}><Minus size={14} /></button>
       <span className="page-menu__level">{zoomLabel(tab.zoom)}</span>
-      <button type="button" className="page-menu__step" aria-label="Zoom in" onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'in'))}><Plus size={13} /></button>
+      <button type="button" className="page-menu__step" aria-label="Zoom in" onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'in'))}><Plus size={14} /></button>
     </div>
     <button type="button" className="site-panel__clear" onClick={() => { onClose(); run(window.bridge.clearSiteData(tab.id)); }}>
       <span>Clear this site's data</span>
       <span className="site-panel__sub">Signs you out of {host(tab.url)}{space && spaces.length > 1 ? ` in the ${space.name} space` : ''}.</span>
     </button>
-    <button type="button" className="site-panel__settings" onClick={() => { onClose(); onSettings(); }}><Settings size={13} aria-hidden="true" />Site permissions in Settings</button>
+    <button type="button" className="site-panel__settings" onClick={() => { onClose(); onSettings(); }}><Settings size={14} aria-hidden="true" />Site permissions in Settings</button>
   </div>;
 }

@@ -70,6 +70,6 @@ export default function JavaFileIcon({ uri }: { uri: string }) {
     return () => { clearTimeout(timer); lifetime.dispose(true); query?.dispose(true); disposables.dispose(); };
   }, [uri, visible]);
   return <span ref={host} className={`ct-tree__icon ide-java-icon${kind ? ` is-${kind[0]}` : ''}`} title={kind ? `Java ${kind[0]}` : 'Java source'}>
-    {kind ? <span role="img" aria-label={`Java ${kind[0]}`}>{kind[1]}</span> : <File size={14} strokeWidth={1.7} aria-hidden="true" />}
+    {kind ? <span role="img" aria-label={`Java ${kind[0]}`}>{kind[1]}</span> : <File size={14} aria-hidden="true" />}
   </span>;
 }

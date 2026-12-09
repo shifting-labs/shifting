@@ -55,7 +55,7 @@ function EmptyCue({ onCreate }: { onCreate: () => void }): React.JSX.Element {
     <div className="epic-drawer">
       <button type="button" className="epic-cue is-empty" aria-label="Create Epic" onClick={onCreate}>
         <span className="epic-cue__ticks" aria-hidden="true"><span className="epic-cue__tick" /></span>
-        <span className="epic-create" aria-hidden="true"><span className="epic-create__label"><Plus size={13} />Create Epic</span></span>
+        <span className="epic-create" aria-hidden="true"><span className="epic-create__label"><Plus size={14} />Create Epic</span></span>
       </button>
     </div>
   );
@@ -205,7 +205,7 @@ function EpicCard({ item, work, onOpen }: { item: EpicItem; work: WorkItemDto[];
         </span>
       )}
       <span className="epic-card__meta">
-        {source === null ? <LocalBadge /> : <LinkKey source={jira ? 'jira' : 'issue'} name={name} size={13} />}
+        {source === null ? <LocalBadge /> : <LinkKey source={jira ? 'jira' : 'issue'} name={name} size={14} />}
         <Pill tone={status.tone}>{status.name}</Pill>
         {jira?.hasChildren && <ChildCount ticket={jira} />}
         {summary.total > 0 && <span className="epic-card__done" title={`${summary.finished} of ${summary.total} done`}>{summary.finished}/{summary.total}</span>}

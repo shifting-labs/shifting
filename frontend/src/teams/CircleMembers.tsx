@@ -35,7 +35,7 @@ export default function CircleMembers({ circle, circles, members, statistics, pe
 }) {
   const [query, setQuery] = useState('');
   if (members.length === 0) return <div className="cir-empty">
-    <span className="cir-empty__badge" aria-hidden="true"><UserPlus size={18} strokeWidth={1.8} /></span>
+    <span className="cir-empty__badge" aria-hidden="true"><UserPlus size={16} /></span>
     <h2>No one in this circle yet</h2>
     <p>Add people from contributors cached across your watched repositories. They won’t be notified, and their access doesn’t change.</p>
     {circle && <Button size="sm" type="button" className="sh-button sh-button--primary" onClick={onAddPeople}>Add people</Button>}
@@ -74,10 +74,10 @@ export default function CircleMembers({ circle, circles, members, statistics, pe
             <span className="cir-member__actions">
               {circle && <CardActions label="Member actions">
                 <IconButton label={`Remove ${member.login} from ${circle.name}`} tone="danger" disabled={busy} onClick={() => onRemove(member)}>
-                  <UserMinus size={15} aria-hidden="true" />
+                  <UserMinus size={16} aria-hidden="true" />
                 </IconButton>
               </CardActions>}
-              <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
+              <ChevronRight size={14} aria-hidden="true" />
             </span>
           </Clickable>
         </div>;

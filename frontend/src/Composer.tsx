@@ -85,7 +85,7 @@ export default function Composer({ inputRef, header, children, onKeyDown, onKeyU
   const mic = dictation.available
     ? <IconButton label={listening ? 'Stop dictation' : 'Dictate (hold right ⌥)'} tone={listening ? 'active' : undefined} pressed={listening}
       disabled={dictation.micDisabled} onClick={dictation.toggle}>
-      <Mic size={15} aria-hidden="true" />
+      <Mic size={16} aria-hidden="true" />
     </IconButton>
     : null;
   return <SharedComposer {...props} disabled={disabled} inputRef={ref} submitEnabled={submitEnabled}

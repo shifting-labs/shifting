@@ -294,7 +294,7 @@ export function PullFilterTabs({ tab, searching, counts, width, panelId, onSelec
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen(open => !open)}
       >
-        <Ellipsis size={15} strokeWidth={1.8} aria-hidden="true" />
+        <Ellipsis size={16} aria-hidden="true" />
       </button>
       {menuOpen && (
         <div className="pulls-filter-menu" role="menu" aria-label="More filters">
@@ -311,7 +311,7 @@ export function PullFilterTabs({ tab, searching, counts, width, panelId, onSelec
                 aria-checked={checked}
                 onClick={() => pick(item.key)}
               >
-                <Glyph className="pulls-filter-menu__glyph" size={13} strokeWidth={1.7} aria-hidden="true" />
+                <Glyph className="pulls-filter-menu__glyph" size={14} aria-hidden="true" />
                 <span className="pulls-filter-menu__label">{item.label}</span>
                 {/* Counts live here rather than on the tabs: the menu has the
                     room to show them whole. */}
@@ -1997,13 +1997,13 @@ function PullConversation({ source, ...overview }: { source?: PrivateThreadSourc
 }
 
 export function RefreshIcon() {
-  return <RefreshCw size={15} strokeWidth={1.8} aria-hidden="true" />;
+  return <RefreshCw size={16} aria-hidden="true" />;
 }
 
 export function PaneIcon() {
-  return <PanelRight size={15} strokeWidth={1.7} aria-hidden="true" />;
+  return <PanelRight size={16} aria-hidden="true" />;
 }
 
 export function CommentIcon() {
-  return <MessageCircle size={14} strokeWidth={1.8} aria-hidden="true" />;
+  return <MessageCircle size={14} aria-hidden="true" />;
 }

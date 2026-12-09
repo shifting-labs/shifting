@@ -23,7 +23,7 @@ export function JiraSourceAttachment({ source }: { source: Source }) {
   const open = () => zoomReference({ kind: 'jira', connectionId: source.connectionId, cloudId: source.cloudId, issueId: source.issueId });
   return <div className="agt-issue-attachment">
     <button type="button" className="agt-issue-attachment__source" aria-label={`View ticket ${source.key}`} onClick={open}>
-      <JiraIcon size={15} aria-hidden="true" /><strong>{source.key}</strong><span>{source.title}</span>
+      <JiraIcon size={16} aria-hidden="true" /><strong>{source.key}</strong><span>{source.title}</span>
     </button>
     <Button variant="ghost" size="icon-sm" type="button" className="agt-headbtn" title="View ticket" aria-label={`View ticket ${source.key}`} onClick={open}><ExternalLink size={14} /></Button>
   </div>;

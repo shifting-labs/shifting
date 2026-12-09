@@ -563,7 +563,7 @@ export default function AgentReviewTab({
       <>
         <div className="sm-center">
           <div className="sm-unwatched">
-            <Tile tone="neutral" size="lg"><Eye size={15} strokeWidth={1.5} aria-hidden="true" /></Tile>
+            <Tile tone="neutral" size="lg"><Eye size={16} aria-hidden="true" /></Tile>
             <span>Watch {repository ?? 'this repository'} to write briefs and run reviews here.</span>
             {repository && <Button variant="outline" size="sm" type="button" className="sm-btn is-lg" disabled={busy} onClick={() => { void run_(async () => {
               const repositories = await window.bridge.searchRepositories(repository, 30);
@@ -761,12 +761,12 @@ export default function AgentReviewTab({
     </>}
     {review.state === 'OPEN' && (kind === 'failed' || kind === 'stopped') && <button type="button" role="menuitem" className="sm-menu__i" disabled={blocked}
       title={localRunReason ?? 'Leaves this attempt and reviews the latest changes again'} onClick={() => { closeMenu(); again(); }}>
-      <RefreshCw size={14} strokeWidth={1.5} aria-hidden="true" />Review again</button>}
+      <RefreshCw size={14} aria-hidden="true" />Review again</button>}
     {onOpenWorkspace !== undefined && <button type="button" role="menuitem" className="sm-menu__i" onClick={() => { closeMenu(); onOpenWorkspace(); }}>
-      <MessageSquare size={14} strokeWidth={1.5} aria-hidden="true" />Reviewer’s conversation</button>}
+      <MessageSquare size={14} aria-hidden="true" />Reviewer’s conversation</button>}
     {review.state === 'OPEN' && !running && <button type="button" role="menuitem" className="sm-menu__i is-danger" disabled={blocked}
       title={localRunReason ?? 'Completes the task and cleans the worktree; the findings and discussion stay'} onClick={() => { closeMenu(); setEnding(true); }}>
-      <X size={14} strokeWidth={1.5} aria-hidden="true" />{endLabel}</button>}
+      <X size={14} aria-hidden="true" />{endLabel}</button>}
   </>;
 
   const shown = (finding: ReviewFindingDto) => inRound(finding) && (severity === null || severityOf(finding.severity) === severity);
@@ -803,7 +803,7 @@ export default function AgentReviewTab({
     ...outLabel === '' ? [] : [
       <button key="out" type="button" className={`sm-fold${findings.length === 0 ? ' is-centered' : ''}`} aria-expanded={outOpen}
         title="Findings the reviewer withdrew, or left out of the result" onClick={() => setOutOpen(value => !value)}>
-        {outOpen ? <ChevronDown size={12} strokeWidth={1.5} aria-hidden="true" /> : <ChevronRight size={12} strokeWidth={1.5} aria-hidden="true" />}{outLabel}
+        {outOpen ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}{outLabel}
       </button>,
       ...out.withdrawn.map(finding => place(finding, !outOpen)),
       ...out.left.length === 0 ? [] : [<p key="left" className="sm-muted sm-small" hidden={!outOpen}>
@@ -824,7 +824,7 @@ export default function AgentReviewTab({
   const askCard = linked ?? (currentRun === null ? undefined : `${currentRun.id}:ask`);
   const canAsk = review.state === 'OPEN' && currentRun !== null && !recovery;
   const togglePanel = (next: ReviewPanel) => setPanel(current => current === next ? null : next);
-  const closePanel = <button type="button" className="sm-ib" aria-label="Close" onClick={() => setPanel(null)}><X size={14} strokeWidth={1.5} aria-hidden="true" /></button>;
+  const closePanel = <button type="button" className="sm-ib" aria-label="Close" onClick={() => setPanel(null)}><X size={14} aria-hidden="true" /></button>;
   // An evidence link opens its reference, which is drawn only while the Evidence panel is open.
   const followLink = (event: MouseEvent) => {
     const link = event.target instanceof Element ? event.target.closest('a.agr-context__link') : null;
@@ -832,7 +832,7 @@ export default function AgentReviewTab({
   };
   const notice = (tone: TileTone, Icon: LucideIcon, text: ReactNode, action?: ReactNode, role?: 'alert' | 'status') => <div className="sm-rows">
     <div className="sm-row is-top" role={role}>
-      <Tile tone={tone}><Icon size={12} strokeWidth={1.75} aria-hidden="true" /></Tile>
+      <Tile tone={tone}><Icon size={12} aria-hidden="true" /></Tile>
       <div className="sm-row__text">{text}</div>
       {action}
     </div>
@@ -934,7 +934,7 @@ export default function AgentReviewTab({
   return (
     <>
       {brief?.folded === true && <aside className="sm-rail is-left" aria-label="Review, folded">
-        <button type="button" className="sm-ib" aria-label="Show the review" title="Show the review" onClick={brief.onUnfold}><PanelLeft size={14} strokeWidth={1.5} aria-hidden="true" /></button>
+        <button type="button" className="sm-ib" aria-label="Show the review" title="Show the review" onClick={brief.onUnfold}><PanelLeft size={14} aria-hidden="true" /></button>
         <StateTile state={headState} />
         <SeverityCounts counts={counts} selected={severity} onSelect={next => { setSeverity(next); brief.onUnfold(); }} />
       </aside>}
@@ -947,11 +947,11 @@ export default function AgentReviewTab({
             {brief !== undefined && !brief.beside && <div className="sm-rows">{brief.row(false)}</div>}
             {pending !== undefined && pending.count > 0 && <div className="sm-rows">
               <div className="sm-row is-quiet" title="Comments you wrote that wait in your draft review on GitHub. Only you see them until you submit it.">
-                <Tile tone="neutral" size="sm"><Pencil size={10} strokeWidth={1.75} aria-hidden="true" /></Tile>
+                <Tile tone="neutral" size="sm"><Pencil size={12} aria-hidden="true" /></Tile>
                 <span>My draft review</span><span className="sm-muted sm-small">{plural(pending.count, 'comment')}</span>
                 <span className="sm-gap" />
                 <button type="button" className="sm-ib" aria-expanded={draftOpen} aria-label={draftOpen ? 'Hide my draft comments' : 'Show my draft comments'}
-                  onClick={() => setDraftOpen(value => !value)}>{draftOpen ? <ChevronUp size={14} strokeWidth={1.5} aria-hidden="true" /> : <ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />}</button>
+                  onClick={() => setDraftOpen(value => !value)}>{draftOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}</button>
               </div>
               {draftOpen && <div className="sm-rows__more">{pending.cards}</div>}
             </div>}
@@ -977,7 +977,7 @@ export default function AgentReviewTab({
                     onClick={() => { void askWhole(); }}>{askQueues(review) ? 'Queue question' : 'Ask'}</Button>
                   <span className="sm-gap" />
                   {onOpenWorkspace !== undefined && <button type="button" className="sm-tl is-quiet" onClick={onOpenWorkspace}>
-                    <MessageSquare size={12} strokeWidth={1.5} aria-hidden="true" />Reviewer’s conversation</button>}
+                    <MessageSquare size={12} aria-hidden="true" />Reviewer’s conversation</button>}
                 </div>
               </div>
             </section>}
@@ -988,11 +988,11 @@ export default function AgentReviewTab({
                 {run === null ? <p className="agr-run__empty">The review has not started yet.</p>
                   : <ReviewActivityPanel review={review} run={run} now={now} activity={activity} warnings={<>
                     {run.state !== 'RUNNING' && <div className="sm-coverage">
-                      <Tile tone={covered ? 'ok' : 'warn'} size="sm">{covered ? <Check size={10} strokeWidth={1.75} aria-hidden="true" /> : <CircleAlert size={10} strokeWidth={1.75} aria-hidden="true" />}</Tile>
+                      <Tile tone={covered ? 'ok' : 'warn'} size="sm">{covered ? <Check size={12} aria-hidden="true" /> : <CircleAlert size={12} aria-hidden="true" />}</Tile>
                       <span>{covered ? 'Coverage complete' : 'Coverage incomplete'}</span><span className="sm-muted sm-small">{plural(run.changedFiles, 'file')}</span>
                     </div>}
                     {warnings.map(warning => <div key={warning} className="sm-coverage" aria-label="Verification warning">
-                      <Tile tone="warn" size="sm"><CircleAlert size={10} strokeWidth={1.75} aria-hidden="true" /></Tile>
+                      <Tile tone="warn" size="sm"><CircleAlert size={12} aria-hidden="true" /></Tile>
                       <div className="sm-msg__body"><MarkdownBody body={warning} repository={review.repo} /></div>
                     </div>)}
                   </>}>
@@ -1030,7 +1030,7 @@ export default function AgentReviewTab({
 
             {findings.length === 0 && kind === 'nofindings' && <>
               <div className="sm-none">
-                <Tile tone="ok" size="lg"><Check size={15} strokeWidth={1.75} aria-hidden="true" /></Tile>
+                <Tile tone="ok" size="lg"><Check size={16} aria-hidden="true" /></Tile>
                 <span title="The reviewer recorded complete coverage of the review scope. Complete means the scope was reviewed, not that the pull request is guaranteed correct.">No findings</span>
                 {currentRun !== null && <span className="sm-muted sm-small">{plural(currentRun.changedFiles, 'file')}, round {Math.max(1, rounds.indexOf(currentRun) + 1)} · {shortSha(currentRun.headSha)}</span>}
               </div>

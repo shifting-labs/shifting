@@ -65,7 +65,7 @@ export function PullRequestEpicCard({ value }: { value: PullRequestEpic }) {
   const next = value.work.filter(item => viewOf(item, value.work) === 'next');
   return <aside className="pr-epic-card" aria-label="Epic">
     <div className="pr-epic-card__head">
-      <span className="pr-epic-card__name"><Flag size={13} aria-hidden="true" />Epic</span>
+      <span className="pr-epic-card__name"><Flag size={14} aria-hidden="true" />Epic</span>
       {value.epic.reference && <span className="pr-epic-card__ref">{value.epic.reference.label}</span>}
       {summary.total > 0 && <span className="pr-epic-card__counts"
         title={`${summary.finished} of ${summary.total} done${summary.working > 0 ? ` · ${summary.working} in progress` : ''}`}>
@@ -75,10 +75,10 @@ export function PullRequestEpicCard({ value }: { value: PullRequestEpic }) {
     </div>
     <button type="button" className="pr-epic-card__title" title={`Open Epic: ${value.label}`} onClick={() => openEpic(value)}><span>{value.epic.title}</span></button>
     {next.length > 0 && <details className="pr-epic-card__next">
-      <summary><ChevronRight size={13} aria-hidden="true" />Next tasks<span>{next.length}</span></summary>
+      <summary><ChevronRight size={14} aria-hidden="true" />Next tasks<span>{next.length}</span></summary>
       <ul>{next.map(item => <li key={item.id}>
         <button type="button" title={item.title} onClick={() => zoomReference({ kind: 'work', workspaceId: value.workspaceId, itemId: item.id })}>
-          <Circle size={13} aria-hidden="true" /><span>{item.title}</span>
+          <Circle size={14} aria-hidden="true" /><span>{item.title}</span>
         </button>
       </li>)}</ul>
     </details>}

@@ -54,7 +54,7 @@ export function ReviewThreadCard({ title, tone = 'github', icon, badges, chip, r
   return <Frame className={`lrc is-${tone}${githubClass}${className ? ` ${className}` : ''}`}
     open={title === undefined ? undefined : defaultOpen ?? !resolved} data-review-closed={resolved || undefined} {...attributes}>
     {title !== undefined && <summary className="lrc__head">
-      <ChevronRight className="lrc__chevron" size={14} strokeWidth={2} aria-hidden="true" />
+      <ChevronRight className="lrc__chevron" size={14} aria-hidden="true" />
       {icon}{title}
       {outdated && <span className="lrc__badge is-warn">Outdated</span>}
       {badges}

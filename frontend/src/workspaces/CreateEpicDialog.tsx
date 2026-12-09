@@ -267,7 +267,7 @@ function LocalForm({ fields, busy, onChange, onSubmit }: { fields: EpicDraftDto;
         placeholder="What it delivers and why, what is in and out of scope, and how to know it is done." /></label>
       <label>Context<textarea className="sh-input" rows={4} maxLength={32_000} value={fields.context} onChange={(event) => onChange({ ...fields, context: event.target.value })}
         placeholder="Background, constraints, links and decisions that planning its work will need." /></label>
-      <p className="create-epic__note"><LockKeyhole size={13} aria-hidden="true" />Stays local until you publish it.</p>
+      <p className="create-epic__note"><LockKeyhole size={14} aria-hidden="true" />Stays local until you publish it.</p>
       <div className="create-epic__actions">
         <Button size="sm" type="submit" className="sh-button sh-button--primary" disabled={busy || fields.title.trim() === ''}>{busy ? 'Creating…' : 'Create Epic'}</Button>
       </div>
@@ -319,7 +319,7 @@ function Picker({ workspaceId, issueProvider, source, marked, busy, onPick }: {
             : 'No Jira ticket in this workspace can become an Epic. Assign a ticket to this workspace in Jira first.'}</p>
         )}
       </div>
-      <p className="create-epic__note"><LockKeyhole size={13} aria-hidden="true" />The Epic is local to Shifting; the {issue ? `issue on ${issueProvider}` : 'ticket in Jira'} stays unchanged.</p>
+      <p className="create-epic__note"><LockKeyhole size={14} aria-hidden="true" />The Epic is local to Shifting; the {issue ? `issue on ${issueProvider}` : 'ticket in Jira'} stays unchanged.</p>
     </div>
   );
 }

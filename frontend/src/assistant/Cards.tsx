@@ -86,7 +86,7 @@ type Subject = Pick<AgendaTargetDto, 'kind' | 'workspaceId' | 'repo' | 'number' 
 
 export function TaskSubjectIcon({ type }: { type: TaskType }) {
   const title = `${TASK_TYPES[type].label} task`;
-  return <span className="assistant-card__subject" role="img" aria-label={title} title={title}><TaskTypeIcon type={type} size={13} /></span>;
+  return <span className="assistant-card__subject" role="img" aria-label={title} title={title}><TaskTypeIcon type={type} size={14} /></span>;
 }
 
 /**
@@ -97,12 +97,12 @@ export function SubjectIcon({ subject }: { subject: Subject }) {
   const { kind, repo, number } = subject;
   if (kind === 'PULL' && repo !== null && number !== null) {
     return <span className="assistant-card__subject">
-      <StoredPullRequestIcon repo={repo} number={number} workspaceId={subject.workspaceId ?? undefined} accountId={subject.accountId ?? undefined} size={13} />
+      <StoredPullRequestIcon repo={repo} number={number} workspaceId={subject.workspaceId ?? undefined} accountId={subject.accountId ?? undefined} size={14} />
     </span>;
   }
-  const mark: [string, ReactNode] | null = kind === 'ISSUE' ? ['Open issue', <CircleDot size={13} aria-hidden="true" />]
-    : kind === 'JIRA' ? ['Jira ticket', <SourceIcon source="jira" size={13} />]
-      : kind === 'WORK' ? ['Work item', <ListTodo size={13} aria-hidden="true" />] : null;
+  const mark: [string, ReactNode] | null = kind === 'ISSUE' ? ['Open issue', <CircleDot size={14} aria-hidden="true" />]
+    : kind === 'JIRA' ? ['Jira ticket', <SourceIcon source="jira" size={14} />]
+      : kind === 'WORK' ? ['Work item', <ListTodo size={14} aria-hidden="true" />] : null;
   if (mark === null) return <TaskSubjectIcon type={kind === 'REVIEW' ? 'review' : 'dev'} />;
   const [title, icon] = mark;
   return <span className={`assistant-card__subject${kind === 'ISSUE' ? ' is-open' : ''}`} role="img" aria-label={title} title={title}>{icon}</span>;
@@ -151,7 +151,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   const scope = useHoldScope();
   const made = <>
     {agent !== undefined && providerBrand(agent) !== null
-      && <span className="assistant-card__agent" role="img" aria-label={laneLabel(agent)} title={laneLabel(agent)}><ProviderIcon id={agent} size={13} /></span>}
+      && <span className="assistant-card__agent" role="img" aria-label={laneLabel(agent)} title={laneLabel(agent)}><ProviderIcon id={agent} size={14} /></span>}
     {rule !== undefined && <RuleSource history={rule} />}
   </>;
   const timer = expiresAt !== undefined && (scope === null || home?.timed !== true || scope.ask?.active === true);
@@ -212,7 +212,7 @@ export function HoldStatus({ label, left, onUndo }: Holding) {
       <Clock size={14} className="hold-status__icon" aria-hidden="true" />
       <span className="hold-status__label" title={label}>{label}</span>
       <span className="hold-status__note">Shifting acts in {left}s</span>
-      <button type="button" className="hold-status__undo" title="Cancel it before Shifting acts" onClick={onUndo}><Undo2 size={13} aria-hidden="true" />Undo {left}s</button>
+      <button type="button" className="hold-status__undo" title="Cancel it before Shifting acts" onClick={onUndo}><Undo2 size={14} aria-hidden="true" />Undo {left}s</button>
       <span className="hold-status__bar" aria-hidden="true" style={{ '--left': `${left / (HOLD_MS / 1000) * 100}%` } as CSSProperties}><span /></span>
     </div>
   );
@@ -262,12 +262,12 @@ export function ReportEvidence({ report }: { report: { ruleActions: AssistantRul
       // The Assistant's own decisions name what the user asked for, not a rule revision.
       if (actions[0].ruleId === DECIDE_FOR_ME) {
         return <details className="assistant-rule-receipt" key={id}>
-          <summary><ShieldCheck size={13} aria-hidden="true" />Decided {actions.length} {actions.length === 1 ? 'card' : 'cards'} for you</summary>
+          <summary><ShieldCheck size={14} aria-hidden="true" />Decided {actions.length} {actions.length === 1 ? 'card' : 'cards'} for you</summary>
           <ul>{actions.map((action, index) => <li key={index}>{action.detail}</li>)}</ul>
         </details>;
       }
       return <details className="assistant-rule-receipt" key={id}>
-        <summary><ShieldCheck size={13} aria-hidden="true" />
+        <summary><ShieldCheck size={14} aria-hidden="true" />
           {allowed ? `Allowed ${actions.length} ${actions.length === 1 ? 'request' : 'requests'}` : `${actions.length} rule ${actions.length === 1 ? 'action' : 'actions'}`} under {actions[0].ruleName}
         </summary>
         <ul>{actions.map((action, index) => <li key={index}>{action.outcome.toLowerCase().replaceAll('_', ' ')} · {action.detail} <span className="assistant-dim">(rule revision {action.ruleVersion})</span></li>)}</ul>
@@ -366,7 +366,7 @@ export function ActionBar({ primary: given, secondary = [], onAsk, asking = fals
   const dismiss = onClear === undefined || markRead ? undefined : scope === null ? onClear : () => scope.hold(DISMISS_WORDS, async () => onClear());
   if (confirming !== null) {
     return <div className="assistant-actions is-confirm" role="group" aria-label={confirming.confirm}>
-      <TriangleAlert size={13} className="assistant-actions__warn" aria-hidden="true" />
+      <TriangleAlert size={14} className="assistant-actions__warn" aria-hidden="true" />
       <span className="assistant-actions__ask">{confirming.confirm}</span>
       <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
       <Button size="sm" type="button" className="assistant-button is-primary" disabled={busy} onClick={() => void run(confirming.run).then(() => setConfirming(null))}>
@@ -379,7 +379,7 @@ export function ActionBar({ primary: given, secondary = [], onAsk, asking = fals
     const Icon = action.icon;
     return <Button variant={main ? 'default' : scope === null ? 'outline' : 'ghost'} size="sm" key={action.id} type="button" className={`assistant-button${main ? ' is-primary' : ''}`} data-action={action.id} disabled={busy || action.blocked !== undefined}
       title={action.blocked} onClick={() => click(action)}>
-      {Icon !== undefined && <Icon size={13} aria-hidden="true" />}{action.label}
+      {Icon !== undefined && <Icon size={14} aria-hidden="true" />}{action.label}
     </Button>;
   };
   const shown = secondary.slice(0, 2);
@@ -427,14 +427,14 @@ export function ActionRow({ start, end, dismiss, error = null }: { start?: React
 function ViewConversation({ onOpen }: { onOpen: () => void }) {
   const home = useHoldScope() !== null;
   return <Button variant={home ? 'ghost' : 'outline'} size="sm" type="button" className="assistant-button" title={home ? 'View the conversation' : undefined} onClick={onOpen}>
-    {home ? <>Open<ArrowUpRight size={13} aria-hidden="true" /></> : 'View conversation'}
+    {home ? <>Open<ArrowUpRight size={14} aria-hidden="true" /></> : 'View conversation'}
   </Button>;
 }
 
 /** Sends the answer picked on a Home question card. */
 function SendAnswer({ index, disabled, onSend }: { index: number; disabled: boolean; onSend: () => void }) {
   return <Button size="sm" type="button" className="assistant-button is-primary" title="Send the answer you picked (⌘↵)" disabled={disabled} onClick={onSend}>
-    <Send size={13} aria-hidden="true" />Send answer {index + 1}
+    <Send size={14} aria-hidden="true" />Send answer {index + 1}
   </Button>;
 }
 
@@ -540,7 +540,7 @@ export const settleCard = (receipt: Omit<Receipt, 'at'>): void => settle({ ...re
 /** A card's kind as a badge tinted by it; a spinner leads it while the work runs. */
 export function StatePill({ text, urgent = false, tone = 'warn', spinning = false }: { text: string; urgent?: boolean; tone?: Tone; spinning?: boolean }) {
   return <span className={`assistant-state${urgent ? ' is-danger' : tone === 'warn' ? '' : ` is-${tone}`}`}>
-    {spinning && <LoaderCircle size={11} className="assistant-state__spin" aria-hidden="true" />}{text}
+    {spinning && <LoaderCircle size={12} className="assistant-state__spin" aria-hidden="true" />}{text}
   </span>;
 }
 
@@ -776,7 +776,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
           end={single !== null && allow !== undefined && picked !== undefined && (scope !== null
             ? <SendAnswer index={at} disabled={answering} onSend={() => send(picked.label)} />
             : <Button size="sm" type="button" className="assistant-button is-primary" disabled={answering} onClick={() => send(picked.label)}>
-              <Send size={13} aria-hidden="true" />Send choice</Button>)} />}>
+              <Send size={14} aria-hidden="true" />Send choice</Button>)} />}>
         {single !== null && allow !== undefined
           ? <Choices options={single.options.map(option => ({ label: option.label, title: option.description || undefined }))} label={single.question}
             value={at} recommended={Math.max(suggested, 0)} disabled={answering} onChange={setChoice} />
@@ -820,7 +820,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
         ? <ActionRow start={<ViewConversation onOpen={onOpen} />}
           end={ordered.map(choice => <Button variant={choice.decision === 'ALLOW' ? 'default' : scope === null ? 'outline' : 'ghost'} size="sm" key={choice.offered} type="button" className={`assistant-button${choice.decision === 'ALLOW' ? ' is-primary' : ''}`} disabled={answering}
             aria-label={`${choice.label}: ${approval.title}`} onClick={() => answer(decisionWords(choice.decision, choice.label), approval.approvalId, choice.decision)}>
-            {choice.decision === 'ALLOW' && <Check size={13} aria-hidden="true" />}{choice.label}
+            {choice.decision === 'ALLOW' && <Check size={14} aria-hidden="true" />}{choice.label}
           </Button>)} /> : undefined}>
       {approval === undefined && <div className="assistant-dim">Loading…</div>}
       {approval !== undefined && lines !== null && lines.runs === null && why === null && lines.needs.length === 0 && approval.detail !== ''
@@ -877,8 +877,8 @@ function RepliesCard({ notice, onOpen, onClear }: NoticeCardProps) {
             title={reply.comment}>{reply.author !== null && `${reply.author}: `}{reply.comment}</a>}
           <div className="assistant-replies__reply">
             {reply.fixed
-              ? <CircleCheck size={13} aria-label="Fixed; the thread is resolved after the reply" />
-              : <MessageCircle size={13} aria-label="Not changed; the thread stays open" />}
+              ? <CircleCheck size={14} aria-label="Fixed; the thread is resolved after the reply" />
+              : <MessageCircle size={14} aria-label="Not changed; the thread stays open" />}
             <span>{reply.reply}</span>
             {quote !== undefined && <AskLine label="Ask about this reply" onAsk={() => quote(`Reply${reply.author === null ? '' : ` to ${reply.author}`}: ${reply.reply}`)} />}
           </div>
@@ -1005,7 +1005,7 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
             onClick={scope === null ? onClear : () => void act(DISMISS_WORDS, async () => onClear())}><EyeOff size={14} aria-hidden="true" />Dismiss</button>}
           end={picked >= 0 && (scope !== null ? <SendAnswer index={picked} disabled={answering.busy} onSend={() => send(picked)} />
             : <Button size="sm" type="button" className="assistant-button is-primary" disabled={answering.busy} onClick={() => send(picked)}>
-              <Send size={13} aria-hidden="true" />Send choice</Button>)} />}>
+              <Send size={14} aria-hidden="true" />Send choice</Button>)} />}>
         {details.trim() !== verdict.trim() && <ContextDrawer text={details} headline={verdict} repository={notice.repository} />}
         <Choices options={options.map(label => ({ label }))} label={verdict} value={picked} recommended={Math.max(suggested, 0)} disabled={answering.busy}
           onChange={setChoice} />
@@ -1061,13 +1061,13 @@ export function OfferLine({ notice, offer, commits }: { notice: AppNotice; offer
   const text = offer === 'CLOSE' ? 'Its pull request is still open.' : commits !== null && commits > 0 ? `${plural(commits, 'commit')} on ${branch} ${commits === 1 ? 'is' : 'are'} not pushed.`
     : `${branch} is not pushed.`;
   return <div className="assistant-offer">
-    <GitCommitHorizontal size={13} aria-hidden="true" />
+    <GitCommitHorizontal size={14} aria-hidden="true" />
     <span>{text}</span>
     <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={() => void run(async () => {
       await sendToTask(notice.taskId, words, key);
       settleCard({ noticeId: notice.id, icon: Icon, lead: offer === 'PUSH' ? `Asked to push ${branch}` : 'Asked to close the pull request', rest: notice.title,
         link: { label: 'Open task', open: () => void window.bridge.openAppNotice(notice.id) } });
-    })}><Icon size={13} aria-hidden="true" />{label}</Button>
+    })}><Icon size={14} aria-hidden="true" />{label}</Button>
     {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
   </div>;
 }
@@ -1115,7 +1115,7 @@ export function RunningCard({ task, onOpen }: { task: RunningTask; onOpen: () =>
         {step === null ? 'Working' : took !== null && took >= 1000 ? `${step.text} · ${formatDuration(took)}` : step.text}
       </Chip>}
       actions={<ActionRow start={task.kind === 'TASK' && turnId !== null && <StopButton turnId={turnId} />}
-        end={<Button size="sm" type="button" className="assistant-button is-primary" onClick={onOpen}><ArrowUpRight size={13} aria-hidden="true" />Open</Button>} />} />
+        end={<Button size="sm" type="button" className="assistant-button is-primary" onClick={onOpen}><ArrowUpRight size={14} aria-hidden="true" />Open</Button>} />} />
   );
 }
 

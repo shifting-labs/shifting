@@ -85,7 +85,7 @@ export default function ReviewStart({ workspaceId, detail, commits, commitPicker
   };
   return <>
     <div className="sm-row is-start">
-      <Tile tone="neutral" size="lg"><Search size={15} strokeWidth={1.5} aria-hidden="true" /></Tile>
+      <Tile tone="neutral" size="lg"><Search size={16} aria-hidden="true" /></Tile>
       <div className="sm-start__txt">
         <div className="sm-start__name"><span>Review</span><span className="sm-muted sm-small">{scope}</span></div>
         {catalog === null ? <span className="sm-muted sm-small" role="status">{error === null ? 'Loading review settings…' : 'Review settings could not be loaded.'}</span>
@@ -103,7 +103,7 @@ export default function ReviewStart({ workspaceId, detail, commits, commitPicker
               }} />
             {override !== null && <button type="button" className="sm-ib" disabled={starting} onClick={() => setOverride(null)}
               aria-label="Use global review settings" title="Use global review settings">
-              <RotateCcw size={14} strokeWidth={1.5} aria-hidden="true" />
+              <RotateCcw size={14} aria-hidden="true" />
             </button>}
           </div>}
       </div>

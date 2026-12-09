@@ -84,7 +84,7 @@ export default function PullRequestsView({ workspaceId, slug, query, selected, l
                 <li>
                   <button type="button" className={`cmt-merged-row${selected === typed ? ' is-selected' : ''}`}
                     aria-pressed={selected === typed} onClick={() => onSelect(typed)}>
-                    <GitMerge className="cmt-merged-icon" size={14} strokeWidth={2} aria-hidden="true" />
+                    <GitMerge className="cmt-merged-icon" size={14} aria-hidden="true" />
                     <span className="cmt-merged-main">
                       <span className="cmt-merged-title">#{typed}</span>
                       <span className="cmt-merged-meta">Not in the recent list · read from {provider} when you pick it</span>
@@ -96,7 +96,7 @@ export default function PullRequestsView({ workspaceId, slug, query, selected, l
                 <li key={pr.number}>
                   <button type="button" className={`cmt-merged-row${selected === pr.number ? ' is-selected' : ''}`}
                     aria-pressed={selected === pr.number} onClick={() => onSelect(pr.number)}>
-                    <GitMerge className="cmt-merged-icon" size={14} strokeWidth={2} aria-hidden="true" />
+                    <GitMerge className="cmt-merged-icon" size={14} aria-hidden="true" />
                     <span className="cmt-merged-main">
                       <span className="cmt-merged-title">{pr.title}</span>
                       <span className="cmt-merged-meta">#{pr.number} · {merged(pr)}</span>
@@ -124,7 +124,7 @@ export default function PullRequestsView({ workspaceId, slug, query, selected, l
               <div className="cmt-merged-meta">{slug}#{selected}{chosen ? ` · ${merged(chosen)}` : ''}</div>
               <p className="cmt-merged-note">Shifting proves which commits this pull request landed, then previews exactly those.</p>
               <Button variant="outline" size="sm" type="button" onClick={() => onOpenPullRequest(selected)}>
-                <ExternalLink size={12} strokeWidth={2} aria-hidden="true" />
+                <ExternalLink size={12} aria-hidden="true" />
                 Open pull request
               </Button>
             </div>

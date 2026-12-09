@@ -160,7 +160,7 @@ function SearchResultsPopup({ request, workspace, files, onQuery, onClose }: {
         }}><option value="project">Project</option><option value="file" disabled={!model}>Current file</option></select>
         <button aria-label="Close search" title="Close (Escape)" onClick={close}><X size={16} /></button>
       </header>
-      <label className="ide-search-input"><SearchIcon size={19} aria-hidden="true" /><input ref={input} role="combobox" aria-label="Search query"
+      <label className="ide-search-input"><SearchIcon size={16} aria-hidden="true" /><input ref={input} role="combobox" aria-label="Search query"
         aria-expanded={true} aria-controls="ide-search-results" aria-activedescendant={row ? `ide-search-row-${index}` : undefined} aria-autocomplete="list"
         placeholder={scope === 'file' ? `Find in ${model ? fileName(model.uri.path) : 'current file'}` : 'Search classes, fields, files, and text'} value={query}
         onChange={event => { setQuery(event.target.value); onQuery(event.target.value); }} /></label>

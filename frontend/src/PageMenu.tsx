@@ -68,10 +68,10 @@ export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSett
     <div className="page-menu__zoom" role="group" aria-label="Zoom">
       <span className="page-menu__label">Zoom</span>
       <button type="button" className="page-menu__step" aria-label="Zoom out" title="Zoom out (⌘−)" disabled={!web}
-        onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'out'))}><Minus size={13} /></button>
+        onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'out'))}><Minus size={14} /></button>
       <span className="page-menu__level" aria-live="polite">{zoomLabel(tab.zoom)}</span>
       <button type="button" className="page-menu__step" aria-label="Zoom in" title="Zoom in (⌘+)" disabled={!web}
-        onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'in'))}><Plus size={13} /></button>
+        onClick={() => run(window.bridge.zoomInAppPage(tab.id, 'in'))}><Plus size={14} /></button>
     </div>
     <Item icon={<Search size={14} />} label="Find in page" keys="⌘F" disabled={!web} onSelect={() => { onClose(); onFind(); }} />
     <Item icon={<Printer size={14} />} label="Print…" keys="⌘P" disabled={!web} onSelect={pick(() => window.bridge.printInAppPage(tab.id))} />

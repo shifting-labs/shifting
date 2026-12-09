@@ -107,7 +107,7 @@
 .artifacts-row:hover { background: var(--artifacts-hover); }
 
 .artifacts-row__icon {
-  width: 18px;
+  width: 16px;
   flex: none;
   color: var(--muted-foreground);
 }
@@ -303,8 +303,8 @@
 }
 
 .artifacts-offer__icon {
-  width: 18px;
-  height: 19px;
+  width: 16px;
+  height: 16px;
   flex: none;
   color: var(--foreground);
 }
