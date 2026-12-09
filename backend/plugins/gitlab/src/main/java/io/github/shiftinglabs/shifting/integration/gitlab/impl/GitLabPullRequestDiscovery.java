@@ -178,7 +178,7 @@ public final class GitLabPullRequestDiscovery
     }
 
     @Override
-    public List<PullRequestCardSummary> summaries(HostingAccess access, List<PullRequestRef> refs, String login)
+    public List<PullRequestCardSummary> summaries(HostingAccess access, List<PullRequestRef> refs, Set<PullRequestRef> mergeability, String login)
     {
         return refs.stream().map(ref -> {
             GitLabMergeRequestResponse request = http.get(access, "projects/" + encode(ref.repoFullName()) + "/merge_requests/" + ref.number(), Optional.empty(),

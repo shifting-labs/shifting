@@ -36,8 +36,11 @@ public interface PullRequestDiscovery
     /** The mentions the last poll reported, read without a remote call. */
     Set<PullRequestRef> mentions(String login);
 
-    /** Card facts for at most {@link #summaryBatchSize()} requests. */
-    List<PullRequestCardSummary> summaries(HostingAccess access, List<PullRequestRef> refs, String login);
+    /**
+     * Card facts for at most {@link #summaryBatchSize()} requests. Only those in {@code mergeability} must carry merge state; another
+     * card may leave it out, and its stored merge state stays.
+     */
+    List<PullRequestCardSummary> summaries(HostingAccess access, List<PullRequestRef> refs, Set<PullRequestRef> mergeability, String login);
 
     int summaryBatchSize();
 

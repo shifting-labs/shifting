@@ -123,6 +123,7 @@ import org.mockito.Mock;
 import org.mockito.MockMakers;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.stubbing.Answer;
 import org.springframework.boot.web.context.WebServerApplicationContext;
 import org.springframework.boot.web.server.WebServer;
 import org.springframework.http.HttpStatus;
@@ -1125,11 +1126,13 @@ class TestPullRequestService
         service.syncAttentionSummaries();
         service.syncAttentionSummaries();
 
-        // The notified card goes before the round-robin once; the next tick goes on where the turns stopped.
+        // The notified card goes before the round-robin once; the next tick goes on where the turns stopped. It is someone else's, so it
+        // is read without merge state.
         ArgumentCaptor<List<PullRequestRef>> batches = ArgumentCaptor.forClass(List.class);
         verify(summaries, times(3)).fetchSummaries(eq("pat"), batches.capture(), eq("me"));
         assertThat(batches.getAllValues().stream().flatMap(List::stream).map(PullRequestRef::number))
-                .containsExactly(9, 10, 11, 12, 1, 7, 13, 14, 9, 2, 10, 11, 12, 13, 3);
+                .containsExactly(9, 10, 11, 12, 1, 13, 14, 9, 2, 10, 11, 12, 13, 3);
+        verify(summaries).fetchCardSummaries("pat", ImmutableList.of(PullRequestRef.of("owner", "repo", 7)), "me");
     }
 
     @ParameterizedTest
@@ -1146,16 +1149,21 @@ class TestPullRequestService
                 .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
-        when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary(fetched, PullRequestDetail.CiStatus.PENDING, "v1")));
+        List<PullRequestCardSummary> read = ImmutableList.of(summary(fetched, PullRequestDetail.CiStatus.PENDING, "v1"));
+        lenient().when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(read);
+        lenient().when(summaries.fetchCardSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(read);
 
         service.syncAttentionSummaries();
         now.set(REVIEWED_AT.plusSeconds(60));
         service.syncAttentionSummaries();
-        verify(summaries, times(followed ? 2 : 1)).fetchSummaries("pat", ImmutableList.of(ref), "me");
+        // Merge state is asked for only on a followed pull request.
+        verify(summaries, times(followed ? 2 : 0)).fetchSummaries("pat", ImmutableList.of(ref), "me");
+        verify(summaries, times(followed ? 0 : 1)).fetchCardSummaries("pat", ImmutableList.of(ref), "me");
 
         now.set(REVIEWED_AT.plusSeconds(600));
         service.syncAttentionSummaries();
-        verify(summaries, times(followed ? 3 : 2)).fetchSummaries("pat", ImmutableList.of(ref), "me");
+        verify(summaries, times(followed ? 3 : 0)).fetchSummaries("pat", ImmutableList.of(ref), "me");
+        verify(summaries, times(followed ? 0 : 2)).fetchCardSummaries("pat", ImmutableList.of(ref), "me");
     }
 
     @ParameterizedTest
@@ -1580,7 +1588,7 @@ class TestPullRequestService
         PullRequestCardSummary summary = summary(fetched, PullRequestDetail.CiStatus.PASSING, "reply-v2");
         when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
                 .thenReturn(new DiscoveryPage(ImmutableList.of(fetched), Optional.empty()));
-        when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary));
+        when(summaries.fetchCardSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         PrViewState reviewed = new PrViewState(row.id(), REVIEWED_AT, REVIEWED_AT, action, "head");
         when(viewStateStore.findByPrIds(ImmutableSet.of(row.id()))).thenReturn(ImmutableMap.of(row.id(), reviewed));
@@ -1796,7 +1804,7 @@ class TestPullRequestService
         assertThatThrownBy(service::discoverAccountPullRequests).isSameAs(failure);
 
         verify(requests).saveSummaries(gitlabSession, 21, ImmutableList.of(merge.withOrigin(PullRequest.Origin.AUTHORED)));
-        verify(gitlabDiscovery).summaries(gitlabSession.access(), ImmutableList.of(PullRequestRef.of("group", "project", 4)), "me");
+        verify(gitlabDiscovery).summaries(gitlabSession.access(), ImmutableList.of(PullRequestRef.of("group", "project", 4)), ImmutableSet.of(), "me");
         verify(connections, never()).readSession(10);
         verify(gitHub, times(4)).searchPullRequests(eq("other-token"), anyString(), eq(Optional.empty()), eq(100));
         verify(store).setDashboardVisible(11L, 12L, true);
@@ -2345,8 +2353,10 @@ class TestPullRequestService
             }
             return new DiscoveryPage(query.contains("involves:") ? ImmutableList.of(pullRequestNumber(8)) : ImmutableList.of(), Optional.empty());
         });
-        when(summaries.fetchSummaries(eq("pat"), anyList(), eq("me"))).thenAnswer(invocation -> invocation.<List<PullRequestRef>>getArgument(1).stream()
-                .map(ref -> summary(pullRequestNumber(ref.number()), PullRequestDetail.CiStatus.PASSING, "v1")).toList());
+        Answer<List<PullRequestCardSummary>> read = invocation -> invocation.<List<PullRequestRef>>getArgument(1).stream()
+                .map(ref -> summary(pullRequestNumber(ref.number()), PullRequestDetail.CiStatus.PASSING, "v1")).toList();
+        when(summaries.fetchSummaries(eq("pat"), anyList(), eq("me"))).thenAnswer(read);
+        when(summaries.fetchCardSummaries(eq("pat"), anyList(), eq("me"))).thenAnswer(read);
         when(store.findAttentionCandidates()).thenAnswer(ignored -> ImmutableList.copyOf(hostedRows.values()));
         PullRequestRef mine = PullRequestRef.of("owner", "repo", 7);
         PullRequestRef others = PullRequestRef.of("owner", "repo", 8);
@@ -2355,13 +2365,15 @@ class TestPullRequestService
         now.set(REVIEWED_AT.plus(Duration.ofMinutes(11)));
         service.discoverAccountPullRequests();
 
-        verify(summaries).fetchSummaries("pat", ImmutableList.of(mine, others), "me");
+        // Someone else's card is read without merge state, which Home shows only on the viewer's own work.
+        verify(summaries).fetchSummaries("pat", ImmutableList.of(mine), "me");
+        verify(summaries).fetchCardSummaries("pat", ImmutableList.of(others), "me");
         verifyNoMoreInteractions(summaries);
 
         // The inbox tick rereads the viewer's unchanged card on its timer; someone else's waits for activity.
         service.syncAttentionSummaries();
 
-        verify(summaries).fetchSummaries("pat", ImmutableList.of(mine), "me");
+        verify(summaries, times(2)).fetchSummaries("pat", ImmutableList.of(mine), "me");
         verifyNoMoreInteractions(summaries);
     }
 
@@ -2469,7 +2481,7 @@ class TestPullRequestService
 
         verify(requests).refreshPage(selected, 1, false, 1, 100);
         verify(requests).refreshPage(selected, 1, true, 1, 100);
-        verify(gitlabDiscovery).summaries(selected.access(), ImmutableList.of(parseRef(repository.fullPath(), 7)), "alice");
+        verify(gitlabDiscovery).summaries(eq(selected.access()), eq(ImmutableList.of(parseRef(repository.fullPath(), 7))), anySet(), eq("alice"));
         verify(store, never()).findIdByRepoAndNumber(anyString(), anyInt());
         verifyNoInteractions(gitHub, summaries, credentialService);
     }

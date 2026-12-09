@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.service.hosting;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubNotificationClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubNotificationRef;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient;
@@ -34,6 +35,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /** GitHub search, the notifications inbox and GraphQL card summaries. */
@@ -108,9 +110,14 @@ public class GitHubPullRequestDiscovery
     }
 
     @Override
-    public List<PullRequestCardSummary> summaries(HostingAccess access, List<PullRequestRef> refs, String login)
+    public List<PullRequestCardSummary> summaries(HostingAccess access, List<PullRequestRef> refs, Set<PullRequestRef> mergeability, String login)
     {
-        return summaries.fetchSummaries(access.token(), refs, login);
+        List<PullRequestRef> merging = refs.stream().filter(mergeability::contains).collect(toImmutableList());
+        List<PullRequestRef> others = refs.stream().filter(ref -> !mergeability.contains(ref)).collect(toImmutableList());
+        return ImmutableList.<PullRequestCardSummary>builder()
+                .addAll(merging.isEmpty() ? ImmutableList.of() : summaries.fetchSummaries(access.token(), merging, login))
+                .addAll(others.isEmpty() ? ImmutableList.of() : summaries.fetchCardSummaries(access.token(), others, login))
+                .build();
     }
 
     @Override

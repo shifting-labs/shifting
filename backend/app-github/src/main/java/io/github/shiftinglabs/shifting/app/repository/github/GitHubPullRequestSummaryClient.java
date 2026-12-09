@@ -85,7 +85,7 @@ public class GitHubPullRequestSummaryClient
             databaseId:fullDatabaseId number title url createdAt updatedAt closedAt mergedAt state isDraft
             author { login } repository { nameWithOwner }
             additions deletions comments { totalCount }
-            headRefName headRefOid mergeable mergeStateStatus reviewDecision
+            headRefName headRefOid reviewDecision
             latestOpinionatedReviews(first:100,writersOnly:true) { nodes { state } pageInfo { hasNextPage } }
             labels(first:100) { nodes { name color } pageInfo { hasNextPage } }
             reviewRequests(first:100) { nodes { requestedReviewer { __typename ... on User { login } } } pageInfo { hasNextPage } }
@@ -117,16 +117,28 @@ public class GitHubPullRequestSummaryClient
         this.graphQlRestClient = requireNonNull(graphQlRestClient, "graphQlRestClient is null");
     }
 
-    /** Missing or partially failed entries are omitted, so their existing local facts remain intact. */
+    /** Card facts with merge state. Missing or partially failed entries are omitted, so their existing local facts remain intact. */
     public List<PullRequestCardSummary> fetchSummaries(String pat, List<PullRequestRef> refs, String login)
+    {
+        return fetch(pat, refs, login, true);
+    }
+
+    /** Card facts without merge state, which is what costs GitHub most; the stored merge state stays. */
+    public List<PullRequestCardSummary> fetchCardSummaries(String pat, List<PullRequestRef> refs, String login)
+    {
+        return fetch(pat, refs, login, false);
+    }
+
+    private List<PullRequestCardSummary> fetch(String pat, List<PullRequestRef> refs, String login, boolean mergeState)
     {
         requirePat(pat);
         requireNonNull(login, "login is null");
         checkText(login, "login");
         List<PullRequestRef> unique = ImmutableSet.copyOf(refs).asList();
         ImmutableList.Builder<PullRequestCardSummary> summaries = ImmutableList.builder();
-        for (int offset = 0; offset < unique.size(); offset += QUERY_SIZE) {
-            List<PullRequestRef> batch = unique.subList(offset, Math.min(unique.size(), offset + QUERY_SIZE));
+        int size = mergeState ? QUERY_SIZE : BATCH_SIZE;
+        for (int offset = 0; offset < unique.size(); offset += size) {
+            List<PullRequestRef> batch = unique.subList(offset, Math.min(unique.size(), offset + size));
             Map<String, Object> variables = new LinkedHashMap<>();
             variables.put("login", login);
             StringBuilder query = new StringBuilder("query($login:String!");
@@ -142,7 +154,7 @@ public class GitHubPullRequestSummaryClient
                 query.append("r").append(index).append(":repository(owner:$owner").append(index).append(",name:$repo").append(index)
                         .append("){ pullRequest(number:$number").append(index).append("){ ...Summary } } ");
             }
-            query.append("} fragment Summary on PullRequest { ").append(FIELDS).append(" }");
+            query.append("} fragment Summary on PullRequest { ").append(FIELDS).append(mergeState ? " mergeable mergeStateStatus" : "").append(" }");
             GraphQlResponse<ObjectNode> response;
             try {
                 response = translating(() -> graphqlData(graphql(graphQlRestClient, pat, query.toString(), variables), ObjectNode.class));
@@ -164,7 +176,7 @@ public class GitHubPullRequestSummaryClient
                 }
                 try {
                     JsonNode pullRequest = required(required(data, alias), "pullRequest");
-                    summaries.add(summary(pullRequest, batch.get(index), login));
+                    summaries.add(summary(pullRequest, batch.get(index), login, mergeState));
                 }
                 catch (ResponseStatusException failure) {
                     log.warn("Skipped incomplete GitHub PR summary for {}: {}", batch.get(index).fullName(), failure.getReason());
@@ -283,7 +295,7 @@ public class GitHubPullRequestSummaryClient
         return failed;
     }
 
-    private static PullRequestCardSummary summary(JsonNode value, PullRequestRef expected, String login)
+    private static PullRequestCardSummary summary(JsonNode value, PullRequestRef expected, String login, boolean mergeState)
     {
         Row row = read(value, Row.class);
         String repository = text(row.repository().nameWithOwner());
@@ -304,12 +316,15 @@ public class GitHubPullRequestSummaryClient
         if (!ImmutableSet.of("OPEN", "CLOSED", "MERGED").contains(state)) {
             throw incomplete("Unknown pull request state");
         }
-        Boolean mergeable = switch (text(row.mergeable())) {
+        if (mergeState && (row.mergeable().isEmpty() || row.mergeStateStatus().isEmpty())) {
+            throw incomplete("Missing mergeability");
+        }
+        Boolean mergeable = row.mergeable().map(answer -> switch (answer) {
             case "MERGEABLE" -> true;
             case "CONFLICTING" -> false;
             case "UNKNOWN" -> null;
             default -> throw incomplete("Unknown mergeability");
-        };
+        }).orElse(null);
         ImmutableMap.Builder<String, String> colors = ImmutableMap.builder();
         labels.forEach(label -> colors.put(text(label.name()), text(label.color())));
         FetchedPullRequest pullRequest = new FetchedPullRequest(
@@ -317,7 +332,7 @@ public class GitHubPullRequestSummaryClient
                 text(row.url()), row.createdAt(), row.updatedAt(), OTHER,
                 labels.stream().map(label -> text(label.name())).collect(toImmutableList()), colors.buildOrThrow(), row.isDraft(),
                 state.toLowerCase(Locale.ROOT), row.closedAt().orElse(null), row.mergedAt().orElse(null), reviewers,
-                mergeable, text(row.mergeStateStatus()).toLowerCase(Locale.ROOT), text(row.headRefName()))
+                mergeable, row.mergeStateStatus().map(status -> status.toLowerCase(Locale.ROOT)).orElse(null), text(row.headRefName()))
                 .withViewerOrigin(login);
         List<CommitNode> commits = row.commits().nodes();
         Optional<Instant> headCommittedAt = commits.isEmpty() ? Optional.empty() : commits.getLast().commit().committedDate();
@@ -355,7 +370,7 @@ public class GitHubPullRequestSummaryClient
                 ImmutableList.of(pullRequest.updatedAt(), pullRequest.title(), pullRequest.state(), pullRequest.draft(),
                         labels.stream().map(Label::name).sorted().collect(toImmutableList()),
                         headSha, headCommittedAt, decision, viewerReview, requestedAt,
-                        Optional.ofNullable(mergeable), pullRequest.mergeableState(), reviewers.stream().sorted().collect(toImmutableList()),
+                        Optional.ofNullable(mergeable), Optional.ofNullable(pullRequest.mergeableState()).orElse(""), reviewers.stream().sorted().collect(toImmutableList()),
                         activity.updatedAt(), count(activity.totalCount()), checkVersion(rollup))
                         .toString(), StandardCharsets.UTF_8).toString();
         return new PullRequestCardSummary(pullRequest, ciStatus(rollup), count(row.additions()), count(row.deletions()),
@@ -503,8 +518,8 @@ public class GitHubPullRequestSummaryClient
             @JsonProperty(required = true) Optional<User> author, @JsonProperty(required = true) Repository repository,
             @JsonProperty(required = true) int additions, @JsonProperty(required = true) int deletions,
             @JsonProperty(required = true) Count comments, @JsonProperty(required = true) String headRefName,
-            @JsonProperty(required = true) String headRefOid, @JsonProperty(required = true) String mergeable,
-            @JsonProperty(required = true) String mergeStateStatus, @JsonProperty(required = true) Optional<String> reviewDecision,
+            @JsonProperty(required = true) String headRefOid, Optional<String> mergeable,
+            Optional<String> mergeStateStatus, @JsonProperty(required = true) Optional<String> reviewDecision,
             @JsonProperty(required = true) Connection<ReviewVerdict> latestOpinionatedReviews,
             @JsonProperty(required = true) Connection<Label> labels, @JsonProperty(required = true) Connection<ReviewRequest> reviewRequests,
             @JsonProperty(required = true) Nodes<Review> viewerReviews, @JsonProperty(required = true) Nodes<CommitNode> commits,

@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.integration.gitlab.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import com.sun.net.httpserver.HttpServer;
 import io.github.shiftinglabs.shifting.core.domain.FetchedPullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
@@ -207,7 +208,7 @@ class TestGitLabPullRequestDiscovery
                  "sha":"%s","head_pipeline":{"id":3,"status":"failed"},"user_notes_count":3}
                 """.formatted(base, "b".repeat(40)));
 
-        List<PullRequestCardSummary> cards = discovery.summaries(access, ImmutableList.of(PullRequestRef.of("group/subgroup", "repo", 17)), "me");
+        List<PullRequestCardSummary> cards = discovery.summaries(access, ImmutableList.of(PullRequestRef.of("group/subgroup", "repo", 17)), ImmutableSet.of(), "me");
 
         assertThat(cards).singleElement().satisfies(card -> {
             assertThat(card.pullRequest().origin()).isEqualTo(PullRequest.Origin.AUTHORED);

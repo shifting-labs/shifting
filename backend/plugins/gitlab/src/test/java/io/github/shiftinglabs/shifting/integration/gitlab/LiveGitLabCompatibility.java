@@ -386,7 +386,7 @@ class LiveGitLabCompatibility
         probe("discovery.reviewRequests(" + login + ")", () -> discovery.reviewRequests(login));
         probe("discovery.mentions(" + login + ")", () -> discovery.mentions(login));
         List<PullRequestRef> refs = requests().stream().map(this::pullRequestRef).collect(toImmutableList());
-        probe("discovery.summaries(" + requests() + ")", () -> discovery.summaries(access, refs, login));
+        probe("discovery.summaries(" + requests() + ")", () -> discovery.summaries(access, refs, ImmutableSet.copyOf(refs), login));
         probe("discovery.summaryBatchSize()", discovery::summaryBatchSize);
         probe("discovery.hasAuthorReplyAfter(!" + mr + ")",
                 () -> discovery.hasAuthorReplyAfter(access, pullRequestRef(mr), login, login, Instant.now().minus(Duration.ofDays(1)), "probe"));

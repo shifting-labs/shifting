@@ -1032,18 +1032,13 @@ public class PullRequestService
                 .ifPresent(at -> store.observeAttentionActivity(current.id(), at));
         // Patches are most of what a pull request downloads, so a warm pass keeps them only for the viewer's own work; opening another
         // pull request, or starting a review of it, reads its diff then.
-        if ((!policy.checksOnly() || missing) && (!policy.warm() || keepsDiff(current))
+        if ((!policy.checksOnly() || missing) && (!policy.warm() || PullRequestDiscoverySync.viewersWork(current))
                 && (policy.force() || !snapshots.defaultDiffMatches(current.id(), detail.raw()))) {
             syncDiffQuietly(route, current);
         }
         return new DetailRefresh(full,
                 PullRequestDetailMapper.toPullRequestDetail(current.id(), ref.repoFullName(), ref.number(), stored, stored.viewerCanWrite(),
                         Optional.ofNullable(current.ciStatus())));
-    }
-
-    private static boolean keepsDiff(PullRequest row)
-    {
-        return row.origin() != OTHER || row.monitoredAt() != null || row.reviewRequestedAt() != null || row.reviewedAt() != null;
     }
 
     Instant discussionSourceUpdatedAt(PullRequest row)

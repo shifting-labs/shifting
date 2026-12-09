@@ -469,6 +469,12 @@ final class PullRequestDiscoverySync
         return !settled(row) && (row.origin() != OTHER || row.monitoredAt() != null || row.ciStatus() == PullRequestDetail.CiStatus.PENDING);
     }
 
+    /** Written by the viewer, asked of them, reviewed by them or monitored: the pull requests whose merge state and diff the app keeps current. */
+    static boolean viewersWork(PullRequest row)
+    {
+        return row.origin() != OTHER || row.monitoredAt() != null || row.reviewRequestedAt() != null || row.reviewedAt() != null;
+    }
+
     /**
      * A scan reads only the cards it finds new or changed. The inbox tick rereads cards on their timer, so a scan never sweeps up
      * the timed cards that tick has not reached yet: that sweep was most of a scan's time.
@@ -601,10 +607,14 @@ final class PullRequestDiscoverySync
             generation = summaryGeneration;
         }
         Set<PullRequestRef> reviewRequests = discovery.reviewRequests(login);
+        // Home shows merge state only on the viewer's open work, and it is the slowest fact to ask for.
+        Set<PullRequestRef> mergeability = batch.stream()
+                .filter(ref -> reviewRequests.contains(ref) || findDiscovered(session, ref).map(row -> "open".equalsIgnoreCase(row.state()) && viewersWork(row)).orElse(true))
+                .collect(toImmutableSet());
         long started = System.nanoTime();
         try {
             // Persist each completed batch before asking for the next one.
-            for (PullRequestCardSummary summary : discovery.summaries(session.access(), batch, login)) {
+            for (PullRequestCardSummary summary : discovery.summaries(session.access(), batch, mergeability, login)) {
                 synchronized (summaryStamps) {
                     if (generation != summaryGeneration) {
                         break;

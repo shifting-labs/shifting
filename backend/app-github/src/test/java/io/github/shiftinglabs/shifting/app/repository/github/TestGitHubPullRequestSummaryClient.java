@@ -226,6 +226,40 @@ class TestGitHubPullRequestSummaryClient
     }
 
     @Test
+    void cardsWithoutMergeStateShareOneQueryAndLeaveItUnset()
+            throws Exception
+    {
+        List<PullRequestRef> refs = IntStream.rangeClosed(1, 5).mapToObj(number -> PullRequestRef.of("owner", "repo", number)).toList();
+        ObjectNode response = MAPPER.createObjectNode();
+        ObjectNode data = response.putObject("data");
+        for (int index = 0; index < refs.size(); index++) {
+            ObjectNode row = row(index + 1);
+            row.remove("mergeable");
+            row.remove("mergeStateStatus");
+            data.putObject("r" + index).set("pullRequest", row);
+        }
+        graphServer.expect(requestTo(ENDPOINT)).andExpect(request -> assertThat(MAPPER.readTree(((MockClientHttpRequest) request).getBodyAsString()).path("query").asText())
+                        .contains("$number4").doesNotContain("mergeable").doesNotContain("mergeStateStatus"))
+                .andRespond(withSuccess(response.toString(), MediaType.APPLICATION_JSON));
+
+        assertThat(client.fetchCardSummaries("pat", refs, "viewer")).hasSize(5).allSatisfy(summary -> {
+            assertThat(summary.pullRequest().mergeable()).isNull();
+            assertThat(summary.pullRequest().mergeableState()).isNull();
+        });
+    }
+
+    @Test
+    void aCardAskedForMergeStateWithoutItIsLeftOut()
+            throws Exception
+    {
+        ObjectNode row = row(1);
+        row.remove("mergeStateStatus");
+        graphServer.expect(requestTo(ENDPOINT)).andRespond(withSuccess(response(row), MediaType.APPLICATION_JSON));
+
+        assertThat(client.fetchSummaries("pat", ImmutableList.of(PullRequestRef.of("owner", "repo", 1)), "viewer")).isEmpty();
+    }
+
+    @Test
     void refusesPartialOrUnknownFactsInsteadOfOverwritingGoodLocalState()
             throws Exception
     {
