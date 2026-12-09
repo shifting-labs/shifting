@@ -11,9 +11,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import CryptoKit
+// swiftformat:options --ifdef no-indent
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+#if canImport(Security)
+import CryptoKit
 import Security
+#endif
 
 /// One connection to the server, as text frames and pings, so tests can stand in for the network.
 public protocol ServerSocket: AnyObject, Sendable {
@@ -28,7 +34,8 @@ public protocol ServerSocket: AnyObject, Sendable {
 }
 
 /// `URLSessionWebSocketTask` as a `ServerSocket`. With a pin, a server on a private address is accepted on its own certificate
-/// only when its key's hash starts with the pin, before anything is sent.
+/// only when its key's hash starts with the pin, before anything is sent. Linux's Foundation doesn't show a server's certificate,
+/// so there a pinned server is never accepted.
 public final class WebSocketTaskSocket: ServerSocket, @unchecked Sendable {
   private let task: URLSessionWebSocketTask
   private let check: KeyCheck?
@@ -36,10 +43,23 @@ public final class WebSocketTaskSocket: ServerSocket, @unchecked Sendable {
 
   public init(url: URL, pin: String? = nil) {
     check = pin.map(KeyCheck.init(pin:))
+    #if canImport(Security)
     session = check.map { URLSession(configuration: .ephemeral, delegate: $0, delegateQueue: nil) } ?? .shared
+    #else
+    session = .shared
+    #endif
     task = session.webSocketTask(with: url)
     task.maximumMessageSize = 6 * 1024 * 1024
+    #if canImport(Security)
     task.resume()
+    #else
+    // Nothing here can check a pin, so a pinned server is refused: the connection ends before it starts.
+    if check == nil {
+      task.resume()
+    } else {
+      task.cancel(with: .normalClosure, reason: nil)
+    }
+    #endif
   }
 
   public func send(_ text: String, completion: @escaping @Sendable ((any Error)?) -> Void) {
@@ -75,6 +95,7 @@ public final class WebSocketTaskSocket: ServerSocket, @unchecked Sendable {
     }
   }
 
+  #if canImport(Security)
   /// The SHA-256 of a certificate's key as X.509 SubjectPublicKeyInfo, in hex, as the server's setup line counts it.
   public static func keyHash(of certificate: SecCertificate) -> String? {
     // ponytail: P-256 keys only, as the launch script makes; parse the certificate's own key info if another kind is needed.
@@ -82,6 +103,7 @@ public final class WebSocketTaskSocket: ServerSocket, @unchecked Sendable {
           let info = try? P256.Signing.PublicKey(x963Representation: raw).derRepresentation else { return nil }
     return SHA256.hash(data: info).map { String(format: "%02X", $0) }.joined()
   }
+  #endif
 }
 
 private final class KeyCheck: NSObject, URLSessionDelegate, @unchecked Sendable {
@@ -97,6 +119,7 @@ private final class KeyCheck: NSObject, URLSessionDelegate, @unchecked Sendable 
     lock.withLock { key }
   }
 
+  #if canImport(Security)
   func urlSession(_: URLSession, didReceive challenge: URLAuthenticationChallenge,
                   completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void)
   {
@@ -113,4 +136,5 @@ private final class KeyCheck: NSObject, URLSessionDelegate, @unchecked Sendable 
       completionHandler(.cancelAuthenticationChallenge, nil)
     }
   }
+  #endif
 }

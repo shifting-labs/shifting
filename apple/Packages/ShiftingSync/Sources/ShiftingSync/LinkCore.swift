@@ -152,7 +152,8 @@ public struct LinkCore: Sendable {
   {
     let defaults = UserDefaults.standard
     let key = "publishedAt.\(scope).\(identity.id.uuidString)"
-    let previous = defaults.object(forKey: key) as? Int64 ?? 0
+    // As a number: Linux's Foundation keeps it as one and doesn't hand it back as an Int64.
+    let previous = (defaults.object(forKey: key) as? NSNumber)?.int64Value ?? 0
     guard previous < Int64.max, previous <= now + 30000 else { throw PairingError.notYetValid }
     let publishedAt = max(now, previous + 1)
     let expiry = publishedAt + 30 * 86400 * 1000

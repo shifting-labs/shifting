@@ -11,12 +11,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// swiftformat:options --ifdef no-indent
+#if canImport(CryptoKit)
 import CryptoKit
+#else
+import Crypto
+#endif
 import Foundation
-import Security
 import ShiftingRemote
 import ShiftingSync
 import Testing
+#if canImport(Security)
+import Security
+#endif
 
 /// The server's side of one connection, scripted by the test.
 private final class FakeSocket: ServerSocket, @unchecked Sendable {
@@ -424,12 +431,14 @@ private func asking(_ sockets: Sockets) async throws -> ServerLink {
   #expect(sockets.all.count == 2)
 }
 
+#if canImport(Security)
 @Test func theKeyHashIsTheOneTheSetupLineCounts() throws {
   // A P-256 certificate; its key's hash as `openssl pkey -pubin -outform DER | shasum -a 256` gives it.
   let der = try #require(Data(base64Encoded: "MIIBWzCCAQKgAwIBAgIUFU3Umh50Wo1XjDy6tH4T8IP3nsQwCgYIKoZIzj0EAwIwFDESMBAGA1UEAwwJMTAuMC40LjIwMB4XDTI2MTIwNzAwMjE0NloXDTM2MTIwNDAwMjE0NlowFDESMBAGA1UEAwwJMTAuMC40LjIwMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEw2yJDU7jwl6nmFfcxJ9FGwlpsx27ji13Nirodd7DikWUoVgfGWremj/ex5fDRUctoD4HEOH5DJIbqOZY2oJ+o6MyMDAwHQYDVR0OBBYEFGNLGFWsDGNWJioykEgPIlxt6XLUMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDRwAwRAIgMeGRHlyTKM4lA2iIbqlGkwXlqGySUVEDrSQn94NBMlQCIB01Z24tOHm90NCzDJ585ihcmPmOQSgNzZpEMErdFh6N"))
   let certificate = try #require(SecCertificateCreateWithData(nil, der as CFData))
   #expect(WebSocketTaskSocket.keyHash(of: certificate) == "9A27B5581A1B338769DA059FE36E8C225BB1AD384BF8A7E6B23B983DCF179BAF")
 }
+#endif
 
 private final class Heard: @unchecked Sendable {
   private let lock = NSLock()
