@@ -91,6 +91,11 @@ final class PullRequestDiscoverySync
     private static final Logger log = LoggerFactory.getLogger(PullRequestDiscoverySync.class);
     private static final int CLOSED_RETENTION_DAYS = 30;
     private static final int SEARCH_PAGE_SIZE = 100;
+    /**
+     * A repository scan after its checkpoint usually finds two or three changed requests, rarely more than ten, and the list returns
+     * each as a full REST object of about 20 KB, so a page of a hundred downloads ten times what it needs.
+     */
+    private static final int RECENT_PAGE_SIZE = 10;
     private static final Duration NOTIFICATION_SETTLE = Duration.ofMinutes(2);
     private static final Duration MAXIMUM_REST = Duration.ofSeconds(10);
     // Each hosting account keeps its own summaries and turns: the same path can name another server's request.
@@ -186,23 +191,23 @@ final class PullRequestDiscoverySync
                 .filter(at -> at.isAfter(started.minus(Duration.ofDays(CLOSED_RETENTION_DAYS))) && !at.isAfter(started))
                 .filter(ignored -> !requests.cachedPage(session, repository.id(), 1, 1).items().isEmpty());
         if (synced.isPresent()) {
-            discoverRepository(session, repository.id(), false, synced.orElseThrow().minusSeconds(300), save);
+            discoverRepository(session, repository.id(), false, synced.orElseThrow().minusSeconds(300), RECENT_PAGE_SIZE, save);
         }
         else {
             // A full pass that fails part way must not leave an older checkpoint behind its partly saved rows.
             syncSettings.delete(key);
-            discoverRepository(session, repository.id(), false, started.minus(Duration.ofDays(CLOSED_RETENTION_DAYS)), save);
-            discoverRepository(session, repository.id(), true, Instant.MIN, save);
+            discoverRepository(session, repository.id(), false, started.minus(Duration.ofDays(CLOSED_RETENTION_DAYS)), SEARCH_PAGE_SIZE, save);
+            discoverRepository(session, repository.id(), true, Instant.MIN, SEARCH_PAGE_SIZE, save);
         }
         syncSettings.put(key, started.toString());
         enrichCards(session, login, seen.values().stream().map(row -> parseRef(row.repo(), row.number())).collect(toImmutableList()));
         // Discovery never deletes cached rows or local marks.
     }
 
-    private void discoverRepository(HostingReadSession session, long repositoryId, boolean openOnly, Instant since, Consumer<List<FetchedPullRequest>> save)
+    private void discoverRepository(HostingReadSession session, long repositoryId, boolean openOnly, Instant since, int pageSize, Consumer<List<FetchedPullRequest>> save)
     {
         for (int page = 1; ; page++) {
-            PullRequestListPage result = requests.refreshPage(session, repositoryId, openOnly, page, SEARCH_PAGE_SIZE);
+            PullRequestListPage result = requests.refreshPage(session, repositoryId, openOnly, page, pageSize);
             List<FetchedPullRequest> recent = result.items().stream().filter(row -> !row.updatedAt().isBefore(since)).collect(toImmutableList());
             save.accept(recent);
             if (!result.hasNext() || recent.size() < result.items().size()) {

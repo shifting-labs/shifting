@@ -2397,15 +2397,18 @@ class TestPullRequestService
         }).when(syncSettings).delete(anyString());
         // Deleting the repository's last workspace removes its cached rows.
         when(requests.cachedPage(route.session(), 1, 1, 1)).thenReturn(new PullRequestListPage(rowsCached ? ImmutableList.of(pullRequest()) : ImmutableList.of(), false));
-        when(requests.refreshPage(eq(route.session()), eq(1L), anyBoolean(), eq(1), eq(100))).thenReturn(new PullRequestListPage(ImmutableList.of(), false));
+        when(requests.refreshPage(eq(route.session()), eq(1L), anyBoolean(), eq(1), anyInt())).thenReturn(new PullRequestListPage(ImmutableList.of(), false));
 
         service.syncWorkspace("workspace");
         now.set(REVIEWED_AT.plus(Duration.ofMinutes(30)));
         service.syncWorkspace("workspace");
 
         ArgumentCaptor<Boolean> openOnly = ArgumentCaptor.forClass(Boolean.class);
-        verify(requests, times(rowsCached ? 3 : 4)).refreshPage(eq(route.session()), eq(1L), openOnly.capture(), eq(1), eq(100));
+        ArgumentCaptor<Integer> pageSize = ArgumentCaptor.forClass(Integer.class);
+        verify(requests, times(rowsCached ? 3 : 4)).refreshPage(eq(route.session()), eq(1L), openOnly.capture(), eq(1), pageSize.capture());
         assertThat(openOnly.getAllValues()).containsExactlyElementsOf(rowsCached ? ImmutableList.of(false, true, false) : ImmutableList.of(false, true, false, true));
+        // A pass after the checkpoint finds a few changes, so it reads small pages.
+        assertThat(pageSize.getAllValues()).containsExactlyElementsOf(rowsCached ? ImmutableList.of(100, 100, 10) : ImmutableList.of(100, 100, 100, 100));
         assertThat(settings).containsEntry("hosting.repository-sync." + route.session().cacheScope() + ".1", now.get().toString());
     }
 
@@ -2417,6 +2420,7 @@ class TestPullRequestService
         service = newService(Clock.fixed(REVIEWED_AT, ZoneOffset.UTC));
         String key = "hosting.repository-sync." + route.session().cacheScope() + ".1";
         Instant cutoff = incremental ? REVIEWED_AT.minusSeconds(300) : REVIEWED_AT.minus(Duration.ofDays(30));
+        int pageSize = incremental ? 10 : 100;
         if (incremental) {
             when(syncSettings.get(key)).thenReturn(Optional.of(REVIEWED_AT.toString()));
             when(requests.cachedPage(route.session(), 1, 1, 1)).thenReturn(new PullRequestListPage(ImmutableList.of(pullRequest()), false));
@@ -2426,11 +2430,11 @@ class TestPullRequestService
         }
         FetchedPullRequest boundary = pullRequestNumber(7, cutoff);
         FetchedPullRequest older = pullRequestNumber(8, cutoff.minusSeconds(1));
-        when(requests.refreshPage(route.session(), 1, false, 1, 100)).thenReturn(new PullRequestListPage(ImmutableList.of(boundary, older), true));
+        when(requests.refreshPage(route.session(), 1, false, 1, pageSize)).thenReturn(new PullRequestListPage(ImmutableList.of(boundary, older), true));
 
         service.syncWorkspace("workspace");
 
-        verify(requests, never()).refreshPage(route.session(), 1, false, 2, 100);
+        verify(requests, never()).refreshPage(route.session(), 1, false, 2, pageSize);
         // Only the pull request updated at the cutoff is summarized.
         verify(summaries).fetchSummaries("pat", ImmutableList.of(PullRequestRef.of("owner", "repo", 7)), "me");
         verifyNoMoreInteractions(summaries);
@@ -2446,14 +2450,14 @@ class TestPullRequestService
         when(syncSettings.get(key)).thenReturn(Optional.of(REVIEWED_AT.minusSeconds(60).toString()));
         when(requests.cachedPage(route.session(), 1, 1, 1)).thenReturn(new PullRequestListPage(ImmutableList.of(pullRequest()), false));
         FetchedPullRequest fetched = pullRequestNumber(7);
-        when(requests.refreshPage(route.session(), 1, false, 1, 100)).thenReturn(new PullRequestListPage(ImmutableList.of(fetched), true));
+        when(requests.refreshPage(route.session(), 1, false, 1, 10)).thenReturn(new PullRequestListPage(ImmutableList.of(fetched), true));
         HostingFailure failure = new HostingFailure(HostingFailure.Kind.UNAVAILABLE, "Temporarily unavailable");
-        when(requests.refreshPage(route.session(), 1, false, 2, 100)).thenThrow(failure);
+        when(requests.refreshPage(route.session(), 1, false, 2, 10)).thenThrow(failure);
 
         assertThatThrownBy(() -> service.syncWorkspace("workspace")).isSameAs(failure);
 
         // The first page was stored as it was read.
-        verify(requests).refreshPage(route.session(), 1, false, 1, 100);
+        verify(requests).refreshPage(route.session(), 1, false, 1, 10);
         verify(syncSettings, never()).put(eq(key), anyString());
         verify(syncSettings, never()).delete(key);
         verifyNoInteractions(summaries);
@@ -2522,7 +2526,7 @@ class TestPullRequestService
             return null;
         }).when(syncSettings).put(anyString(), anyString());
         when(requests.cachedPage(any(), eq(1L), eq(1), eq(1))).thenReturn(new PullRequestListPage(ImmutableList.of(pullRequest()), false));
-        when(requests.refreshPage(any(), eq(1L), anyBoolean(), eq(1), eq(100)))
+        when(requests.refreshPage(any(), eq(1L), anyBoolean(), eq(1), anyInt()))
                 .thenReturn(new PullRequestListPage(ImmutableList.of(), false));
 
         service.syncWorkspace("workspace");
@@ -2531,7 +2535,8 @@ class TestPullRequestService
         now.set(REVIEWED_AT.plusSeconds(120));
         service.syncWorkspace("workspace");
 
-        verify(requests, times(2)).refreshPage(first.session(), 1, false, 1, 100);
+        verify(requests).refreshPage(first.session(), 1, false, 1, 100);
+        verify(requests).refreshPage(first.session(), 1, false, 1, 10);
         verify(requests).refreshPage(first.session(), 1, true, 1, 100);
         verify(requests).refreshPage(second.session(), 1, false, 1, 100);
         verify(requests).refreshPage(second.session(), 1, true, 1, 100);
