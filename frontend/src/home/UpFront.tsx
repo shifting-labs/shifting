@@ -770,10 +770,12 @@ function Decide({ queue, now, settling, failedOf, onHold, onPart, onHoldItem, to
   }
   if (isSlackCard(first)) {
     const link = first.slack.posts[0]?.permalink;
-    return <SlackDecideCard key={first.key} card={first.slack} now={now} hold={onHoldItem} more={link === undefined ? null : <MoreMenu options={[
+    const opens = link === undefined ? [] : [
       { id: 'open', label: 'Open in Slack', icon: <ArrowUpRight size={14} aria-hidden="true" />, hint: 'in the browser', run: () => { void window.bridge.openInAppBrowser(link); } },
       { id: 'copy', label: 'Copy link', icon: <Link size={14} aria-hidden="true" />, hint: '', run: () => { void navigator.clipboard.writeText(link); } },
-    ]} />} />;
+    ];
+    return <SlackDecideCard key={first.key} card={first.slack} now={now} hold={onHoldItem} failed={failedOf(first.key)}
+      more={own => own.length + opens.length === 0 ? null : <MoreMenu options={[...own, ...opens]} />} />;
   }
   return 'notice' in first ? <DecisionCard key={first.key} card={first} today={today} onHold={onHold} onPart={onPart} failed={failedOf(first.key)} /> : null;
 }

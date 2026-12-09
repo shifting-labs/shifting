@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { SlackCardDto, SlackThreadDto } from '../types';
-import { SlackDecideCard, slackAge, slackKind, slackReplies, slackVerdict, slackWhere } from './SlackDecideCard';
+import { SlackDecideCard, polishAsk, slackAge, slackKind, slackReplies, slackVerdict, slackWhere } from './SlackDecideCard';
 
 const NOW = Date.parse('2026-12-08T10:42:00Z');
 const post = (ts: string, authorId: string, authorName: string, text: string, sentAt: string) =>
@@ -59,9 +59,17 @@ describe('Slack card words', () => {
   });
 });
 
+describe('polishAsk', () => {
+  it('reads a short last line as how to polish', () => {
+    expect(polishAsk('yes its in, merged this morning\nmore formal')).toBe('more formal');
+    expect(polishAsk('yes its in, merged this morning.')).toBeNull();
+    expect(polishAsk('first line\nThe docs change can follow next week.')).toBeNull();
+  });
+});
+
 describe('SlackDecideCard', () => {
   it('shows the messages in their senders words with Done and Later, and no bold', () => {
-    const html = renderToStaticMarkup(<SlackDecideCard card={MENTION} now={NOW} hold={() => {}} more={null} />);
+    const html = renderToStaticMarkup(<SlackDecideCard card={MENTION} now={NOW} hold={() => {}} more={() => null} />);
     expect(html).toContain('Mentioned you');
     expect(html).toContain('#release');
     expect(html).toContain('<span class="slack-men">@sam</span>');
@@ -70,10 +78,19 @@ describe('SlackDecideCard', () => {
     expect(html).toContain('Done');
     expect(html).toContain('Later');
     expect(html).not.toMatch(/<(b|strong)>/);
+    expect(html).toContain('placeholder="Reply in thread"');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*?Send<\/button>/);
+    expect(html).toContain('Slack adds “Sent using Claude”');
+  });
+
+  it('names the reply box after the people in a DM and shows why a send failed', () => {
+    const html = renderToStaticMarkup(<SlackDecideCard card={DM} now={NOW} hold={() => {}} more={() => null} failed="Slack did not confirm the reply." />);
+    expect(html).toContain('placeholder="Reply to Priya Shah"');
+    expect(html).toContain('Slack did not confirm the reply.');
   });
 
   it('keeps one sender\'s DM lines together and times each', () => {
-    const html = renderToStaticMarkup(<SlackDecideCard card={DM} now={NOW} hold={() => {}} more={null} />);
+    const html = renderToStaticMarkup(<SlackDecideCard card={DM} now={NOW} hold={() => {}} more={() => null} />);
     expect(html.match(/class="slack-ava"/g)).toHaveLength(1);
     expect(html).toContain('slack-post is-more');
     expect(html).toContain('>4m<');

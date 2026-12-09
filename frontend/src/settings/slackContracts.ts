@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
-import type { SlackCardDto, SlackThreadDto, SlackViewDto } from '../types';
+import type { SlackCardDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackViewDto } from '../types';
 import { mcpLaneId, mcpServerId } from './mcpContracts';
 
 export function parseSlackView(value: unknown): SlackViewDto {
@@ -81,4 +81,21 @@ export function parseSlackThread(value: unknown): SlackThreadDto {
       return { ts: slackTs(post.ts), authorId: text(post.authorId, 'author'), authorName: text(post.authorName, 'author name'), text: text(post.text, 'message') };
     }),
   };
+}
+
+/** A reply the renderer sends, checked before it reaches the backend. */
+export function slackReply(value: unknown): SlackReplyInput {
+  const reply = object(value, 'Slack reply');
+  const words = text(reply.text, 'reply');
+  if (words.trim() === '' || words.length > 5000) throw new Error('A reply has 1 to 5000 characters');
+  return { channelId: slackId(reply.channelId), threadTs: reply.threadTs == null ? null : slackTs(reply.threadTs), conversationTs: slackTs(reply.conversationTs), text: words };
+}
+
+export function parseSlackSent(value: unknown): SlackSentDto {
+  const sent = object(value, 'sent reply');
+  return { permalink: text(sent.permalink, 'link'), ts: slackTs(sent.ts) };
+}
+
+export function parseSlackPolished(value: unknown): string {
+  return text(object(value, 'polished reply').text, 'polished reply');
 }

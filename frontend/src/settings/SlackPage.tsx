@@ -20,6 +20,7 @@ import { SlackMark } from '../slack/SlackMark';
 import { SettingsCard } from './primitives';
 import { settingsRoute } from './routes';
 import { useMcpLanes } from './mcpLanes';
+import '../css/slack-card.css';
 import '../css/slack-settings.css';
 
 export type SlackAction = 'Sign in' | 'Reconnect' | 'Sign out' | 'Cancel' | 'Try again' | 'Open Models';

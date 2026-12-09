@@ -919,6 +919,12 @@ export type SlackCardDto = {
   posts: SlackPostDto[];
 };
 
+/** A reply to a card's conversation: the thread it answers, or none for a DM outside any thread, and the card's first message. */
+export type SlackReplyInput = { channelId: string; threadTs: string | null; conversationTs: string; text: string };
+
+/** A posted reply, as Slack's own link names it. */
+export type SlackSentDto = { permalink: string; ts: string };
+
 /** A Slack thread as Slack returns it: its first message, then each reply. */
 export type SlackThreadDto = { channelId: string; posts: { ts: string; authorId: string; authorName: string; text: string }[] };
 
@@ -2829,6 +2835,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getSlackCards: () => Promise<SlackCardDto[]>;
   /** Reads a card's thread through the agent's Slack sign-in; a read from the last two minutes is reused. */
   getSlackThread: (channelId: string, threadTs: string) => Promise<SlackThreadDto>;
+  /** Better words for a draft from the Messages model; nothing is posted. */
+  polishSlackReply: (reply: SlackReplyInput) => Promise<string>;
+  /** Posts the user's approved words to Slack as them. */
+  sendSlackReply: (reply: SlackReplyInput) => Promise<SlackSentDto>;
+  saveSlackDraft: (reply: SlackReplyInput) => Promise<void>;
   getAgentSkills: () => Promise<AgentSkillDto[]>;
   addAgentSkill: (skill: AgentSkillInput) => Promise<AgentSkillDto[]>;
   updateAgentSkill: (id: string, skill: AgentSkillInput) => Promise<AgentSkillDto[]>;

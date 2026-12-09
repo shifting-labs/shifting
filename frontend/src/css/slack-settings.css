@@ -11,9 +11,6 @@
   color: var(--muted-foreground);
 }
 .slack-tile.is-warn { background: var(--warning-subtle); color: var(--warning-text); }
-.slack-spin { animation: slack-spin 1s linear infinite; }
-@keyframes slack-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .slack-spin { animation: none; } }
 .slack-ok { flex: none; color: var(--success-text); }
 
 .slack-groups {
@@ -51,4 +48,3 @@
 }
 .slack-group-input::placeholder { color: var(--muted-foreground); }
 .slack-note { margin: 8px 2px 0; color: var(--muted-foreground); font-size: 13px; }
-.slack-sr { position: absolute; overflow: hidden; width: 1px; height: 1px; margin: -1px; border: 0; padding: 0; clip-path: inset(50%); white-space: nowrap; }

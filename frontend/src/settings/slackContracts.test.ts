@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { parseSlackCards, parseSlackThread, parseSlackView, slackGroups, slackId, slackTs } from './slackContracts';
+import { parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackGroups, slackId, slackReply, slackTs } from './slackContracts';
 
 describe('parseSlackView', () => {
   it('reads a signed-out view and a known profile', () => {
@@ -53,5 +53,21 @@ describe('Slack cards and threads', () => {
     expect(() => slackId('../x')).toThrow();
     expect(slackTs('1796720000.000100')).toBe('1796720000.000100');
     expect(() => slackTs('1796720000')).toThrow();
+  });
+});
+
+describe('Slack replies', () => {
+  it('checks a reply before it reaches the backend', () => {
+    const reply = { channelId: 'C0REL', threadTs: '1796720000.000100', conversationTs: '1796720000.000100', text: 'On it' };
+    expect(slackReply(reply)).toEqual(reply);
+    expect(slackReply({ ...reply, threadTs: null }).threadTs).toBeNull();
+    expect(() => slackReply({ ...reply, text: '  ' })).toThrow();
+    expect(() => slackReply({ ...reply, text: 'x'.repeat(5001) })).toThrow();
+    expect(() => slackReply({ ...reply, channelId: 'c0rel' })).toThrow();
+  });
+
+  it('reads what Send and Polish return', () => {
+    expect(parseSlackSent({ permalink: 'https://example.slack.com/archives/C0REL/p1796730000123456', ts: '1796730000.123456' }).ts).toBe('1796730000.123456');
+    expect(parseSlackPolished({ text: 'Yes, it is in.' })).toBe('Yes, it is in.');
   });
 });
