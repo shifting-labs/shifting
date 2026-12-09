@@ -21,23 +21,36 @@ import java.util.Optional;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Slack as Settings shows it. Whether the account is signed in comes from the MCP server's own status for {@code laneId}.
+ * Slack as Settings shows it. Whether each Slack workspace is signed in comes from its MCP server's own status for {@code laneId}.
  *
- * @param serverId the Slack MCP server, absent when a server of the user's took its name
  * @param laneId the Messages model's agent account, which signs in to Slack
  * @param laneLabel that account's name
  * @param claude whether that account is a Claude one, the only kind that signs in to Slack
- * @param profile who the user is in Slack, once read after a sign-in
- * @param groups the group handles that mean the user, such as {@code @platform-team}
+ * @param workspaces one per Slack MCP server, none when a server of the user's took the name Slack
  */
-public record SlackView(Optional<String> serverId, String laneId, String laneLabel, boolean claude, Optional<SlackProfile> profile, List<String> groups)
+public record SlackView(String laneId, String laneLabel, boolean claude, List<Workspace> workspaces)
 {
     public SlackView
     {
-        requireNonNull(serverId, "serverId is null");
         requireNonNull(laneId, "laneId is null");
         requireNonNull(laneLabel, "laneLabel is null");
-        requireNonNull(profile, "profile is null");
-        groups = ImmutableList.copyOf(groups);
+        workspaces = ImmutableList.copyOf(workspaces);
+    }
+
+    /**
+     * One Slack workspace the user signs in to.
+     *
+     * @param serverId its Slack MCP server
+     * @param profile who the user is in it, once read after a sign-in
+     * @param groups the group handles that mean the user there, such as {@code @platform-team}
+     */
+    public record Workspace(String serverId, Optional<SlackProfile> profile, List<String> groups)
+    {
+        public Workspace
+        {
+            requireNonNull(serverId, "serverId is null");
+            requireNonNull(profile, "profile is null");
+            groups = ImmutableList.copyOf(groups);
+        }
     }
 }

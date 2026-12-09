@@ -52,7 +52,7 @@ public class SlackReader
 {
     private static final Logger log = LoggerFactory.getLogger(SlackReader.class);
     private static final ObjectMapper JSON = JsonContracts.mapper();
-    static final String CURSORS_KEY = "slack.reader.cursors";
+    private static final String CURSORS_KEY = "slack.reader.cursors.";
     private static final String SEARCH = "slack_search_public_and_private";
     // Slack's search finds a message about a minute after it is sent, so each search starts a little before the newest it found.
     private static final Duration SEARCH_DELAY = Duration.ofMinutes(2);
@@ -82,11 +82,13 @@ public class SlackReader
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT5M", scheduler = "backgroundJobScheduler")
     public void tick()
     {
-        if (appSettings.inQuietHours() || account.profile().isEmpty()) {
+        if (appSettings.inQuietHours()) {
             return;
         }
         try {
-            read();
+            if (account.profile(turns.first()).isPresent()) {
+                read();
+            }
         }
         catch (RuntimeException failure) {
             // Settings shows an ended sign-in; the next check tries again.
@@ -95,17 +97,18 @@ public class SlackReader
     }
 
     /**
-     * Reads Slack once now and keeps what is new.
+     * Reads the first Slack workspace once now and keeps what is new.
      *
      * @return how many messages the searches found, new or kept before
      */
     public synchronized int read()
     {
-        SlackProfile me = account.profile().orElseThrow(() -> new AgentUnavailableException("Sign in to Slack in Settings → Slack"));
-        List<Search> searches = searches(me, account.groups());
-        Map<String, Long> cursors = cursors();
+        String serverId = turns.first();
+        SlackProfile me = account.profile(serverId).orElseThrow(() -> new AgentUnavailableException("Sign in to Slack in Settings → Slack"));
+        List<Search> searches = searches(me, account.groups(serverId));
+        Map<String, Long> cursors = cursors(serverId);
         Instant now = clock.instant();
-        List<String> results = turns.run(ImmutableSet.of(SEARCH), request(searches, cursors, now), LIMIT);
+        List<String> results = turns.run(serverId, ImmutableSet.of(SEARCH), request(searches, cursors, now), LIMIT);
         Map<String, Long> next = Maps.newHashMap(cursors);
         ImmutableList.Builder<SlackMessage> found = ImmutableList.builder();
         for (String result : results) {
@@ -127,7 +130,7 @@ public class SlackReader
         List<SlackMessage> kept = found.build();
         messages.saveNew(kept);
         messages.deleteBefore(now.minus(KEEP));
-        JsonSettings.write(settings, JSON, CURSORS_KEY, new Cursors(next));
+        JsonSettings.write(settings, JSON, cursorsKey(serverId), new Cursors(next));
         return kept.size();
     }
 
@@ -181,9 +184,15 @@ public class SlackReader
         }
     }
 
-    private Map<String, Long> cursors()
+    /** Where the reader keeps how far it read one Slack workspace. */
+    static String cursorsKey(String serverId)
     {
-        return JsonSettings.read(settings, JSON, CURSORS_KEY, Cursors.class, new Cursors(ImmutableMap.of())).searches();
+        return CURSORS_KEY + serverId;
+    }
+
+    private Map<String, Long> cursors(String serverId)
+    {
+        return JsonSettings.read(settings, JSON, cursorsKey(serverId), Cursors.class, new Cursors(ImmutableMap.of())).searches();
     }
 
     private static long seconds(String ts)

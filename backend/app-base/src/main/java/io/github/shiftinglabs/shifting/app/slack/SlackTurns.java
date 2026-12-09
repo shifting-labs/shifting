@@ -84,16 +84,23 @@ public class SlackTurns
         return lane;
     }
 
+    /** The first Slack workspace's server, which reading Slack and replying go through. */
+    public String first()
+    {
+        return server.first();
+    }
+
     /**
-     * Asks the agent to make the calls {@code request} names and returns what each call to one of {@code tools} gave back, in order.
+     * Asks the agent to make the calls {@code request} names through one Slack workspace's server, and returns what each call to one of
+     * {@code tools} gave back, in order.
      *
-     * @throws AgentUnavailableException when Slack is not signed in or the turn read nothing
+     * @throws AgentUnavailableException when that workspace is not signed in or the turn read nothing
      */
-    public List<String> run(Set<String> tools, String request, Duration limit)
+    public List<String> run(String serverId, Set<String> tools, String request, Duration limit)
     {
         AgentLaneId lane = lane();
         AgentModelSetting model = models.agentModel(AgentModelType.MESSAGES, Optional.empty());
-        McpServer slack = server(lane, tools::contains);
+        McpServer slack = server(serverId, lane, tools::contains);
         Function<Path, SessionOptions> options = folder -> {
             SessionOptions.Builder builder = SessionOptions.in(folder)
                     .access(Access.TOOLS_ONLY)
@@ -130,7 +137,7 @@ public class SlackTurns
      */
     public McpServer reading()
     {
-        return server(lane(), SlackTurns::reads);
+        return server(first(), lane(), SlackTurns::reads);
     }
 
     /** Approves only calls to the Slack tools {@code allowed} names, as the agent names them; everything else is denied. */
@@ -146,9 +153,8 @@ public class SlackTurns
         return tool.startsWith("slack_search_") || tool.startsWith("slack_read_") || tool.startsWith("slack_list_");
     }
 
-    private McpServer server(AgentLaneId lane, Predicate<String> allowed)
+    private McpServer server(String serverId, AgentLaneId lane, Predicate<String> allowed)
     {
-        String serverId = server.id().orElseThrow(() -> new AgentUnavailableException("Slack is missing from Settings → MCP servers"));
         McpLaneView view = mcpLanes.status(ImmutableList.of(serverId), Optional.of(lane)).getFirst();
         view.unavailable().ifPresent(reason -> {
             throw new AgentUnavailableException(reason);

@@ -18,18 +18,23 @@ import { mcpLaneId, mcpServerId } from './mcpContracts';
 
 export function parseSlackView(value: unknown): SlackViewDto {
   const row = object(value, 'Slack');
-  const profile = row.profile == null ? null : object(row.profile, 'Slack profile');
   return {
-    serverId: row.serverId == null ? null : mcpServerId(row.serverId),
     laneId: mcpLaneId(row.laneId),
     laneLabel: text(row.laneLabel, 'account'),
     claude: flag(row.claude, 'Claude account'),
-    profile: profile === null ? null : {
-      userId: text(profile.userId, 'Slack user'),
-      name: text(profile.name, 'Slack name'),
-      workspace: optionalText(profile.workspace, 'Slack workspace') ?? '',
-    },
-    groups: list(row.groups, 'groups').map(group => text(group, 'group')),
+    workspaces: list(row.workspaces, 'Slack workspaces').map(entry => {
+      const workspace = object(entry, 'Slack workspace');
+      const profile = workspace.profile == null ? null : object(workspace.profile, 'Slack profile');
+      return {
+        serverId: mcpServerId(workspace.serverId),
+        profile: profile === null ? null : {
+          userId: text(profile.userId, 'Slack user'),
+          name: text(profile.name, 'Slack name'),
+          workspace: optionalText(profile.workspace, 'Slack workspace') ?? '',
+        },
+        groups: list(workspace.groups, 'groups').map(group => text(group, 'group')),
+      };
+    }),
   };
 }
 

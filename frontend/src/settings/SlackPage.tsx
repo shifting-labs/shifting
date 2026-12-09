@@ -13,8 +13,8 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { AlertTriangle, Check, LoaderCircle, LogOut, X } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { McpLaneDto, SlackViewDto } from '../types';
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import type { McpLaneDto, SlackViewDto, SlackWorkspaceDto } from '../types';
 import { errorMessage } from '../errorMessage';
 import { SlackMark } from '../slack/SlackMark';
 import { SettingsCard } from './primitives';
@@ -33,20 +33,21 @@ export type SlackAccountRow = {
   actions: SlackAction[];
 };
 
-/** What the account row says for the Messages account's sign-in, before anything was checked too. */
-export function slackAccountRow(view: SlackViewDto, lane: McpLaneDto | undefined, checking: boolean): SlackAccountRow {
+/** What a Slack workspace's account row says for the Messages account's sign-in, before anything was checked too; no workspace when Slack is missing. */
+export function slackAccountRow(view: SlackViewDto, workspace: SlackWorkspaceDto | null, lane: McpLaneDto | undefined, checking: boolean): SlackAccountRow {
   const row = (title: string, sub: string, tile: SlackAccountRow['tile'], actions: SlackAction[] = [], signedIn = false) => ({ title, sub, tile, actions, signedIn });
   if (!view.claude) return row('Slack needs a Claude model', `Messages uses ${view.laneLabel}. Slack works with Claude only.`, 'warn', ['Open Models']);
-  if (view.serverId === null) return row('Slack is missing', 'One of your MCP servers already uses the name Slack. Rename it in MCP servers.', 'warn');
-  const found = lane?.servers.find(server => server.serverId === view.serverId);
+  if (workspace === null) return row('Slack is missing', 'One of your MCP servers already uses the name Slack. Rename it in MCP servers.', 'warn');
+  const found = lane?.servers.find(server => server.serverId === workspace.serverId);
   if (lane?.unavailable != null) return row(`${view.laneLabel} is not ready`, lane.unavailable, 'warn', ['Try again']);
   if (checking || found === undefined) return row('Checking Slack', `With ${view.laneLabel}`, 'busy');
-  const who = view.profile === null ? null : [view.profile.name, view.profile.workspace].filter(part => part !== '').join(' · ');
+  const profile = workspace.profile;
+  const who = profile === null ? null : [profile.name, profile.workspace].filter(part => part !== '').join(' · ');
   switch (found.state) {
     case 'CONNECTED':
-      return view.profile === null
+      return profile === null
         ? row('Signed in', 'Reading who you are in Slack', 'busy', ['Reconnect', 'Sign out'], true)
-        : row(`Signed in as ${view.profile.name}`, [view.profile.workspace, `with ${view.laneLabel}`].filter(part => part !== '').join(' · '), 'slack',
+        : row(`Signed in as ${profile.name}`, [profile.workspace, `with ${view.laneLabel}`].filter(part => part !== '').join(' · '), 'slack',
           ['Reconnect', 'Sign out'], true);
     case 'SIGN_IN_NEEDED':
       return who === null
@@ -62,29 +63,31 @@ export default function SlackPage() {
   const [view, setView] = useState<SlackViewDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const { lanes, error: laneError, act, recheck, isChecking } = useMcpLanes(view === null || view.serverId === null || !view.claude ? null : [view.serverId], view?.laneId);
-  const reading = useRef(false);
+  const serverIds = view === null || !view.claude || view.workspaces.length === 0 ? null : view.workspaces.map(workspace => workspace.serverId);
+  const { lanes, error: laneError, act, recheck, isChecking } = useMcpLanes(serverIds, view?.laneId);
+  const reading = useRef(new Set<string>());
 
   useEffect(() => {
     window.bridge.getSlack().then(setView, failure => setError(errorMessage(failure)));
   }, []);
 
   const lane = lanes?.find(entry => entry.laneId === view?.laneId);
-  const state = lane?.servers.find(server => server.serverId === view?.serverId)?.state;
+  const unread = view?.workspaces
+    .filter(workspace => workspace.profile === null && lane?.servers.find(server => server.serverId === workspace.serverId)?.state === 'CONNECTED')
+    .map(workspace => workspace.serverId).join(' ') ?? '';
   // A sign-in that just finished names no one yet; Slack's own profile says who it is.
   useEffect(() => {
-    if (state !== 'CONNECTED' || view === null || view.profile !== null || reading.current) return;
-    reading.current = true;
-    window.bridge.readSlackProfile().then(setView, failure => setError(errorMessage(failure))).finally(() => { reading.current = false; });
-  }, [state, view]);
+    unread.split(' ').filter(id => id !== '' && !reading.current.has(id)).forEach(serverId => {
+      reading.current.add(serverId);
+      window.bridge.readSlackProfile(serverId).then(setView, failure => setError(errorMessage(failure))).finally(() => { reading.current.delete(serverId); });
+    });
+  }, [unread]);
 
   if (view === null) {
     return <div className="setw-page"><h1>Slack</h1>{error !== null && <div className="setw-error" role="alert">{error}</div>}</div>;
   }
-  const row = slackAccountRow(view, lane, view.serverId !== null && isChecking(view.serverId, view.laneId));
-  const serverId = view.serverId;
 
-  const run = async (action: SlackAction) => {
+  const run = async (action: SlackAction, serverId: string | null) => {
     setError(null);
     if (action === 'Open Models') {
       window.location.hash = settingsRoute('models');
@@ -94,8 +97,10 @@ export default function SlackPage() {
     setBusy(true);
     try {
       if (action === 'Sign out') {
-        setView(await window.bridge.signOutSlack());
-        await recheck([serverId], view.laneId);
+        const next = await window.bridge.signOutSlack(serverId);
+        setView(next);
+        // Any but the last Slack workspace is gone once signed out.
+        if (next.workspaces.some(workspace => workspace.serverId === serverId)) await recheck([serverId], view.laneId);
       }
       else if (action === 'Try again') await recheck([serverId], view.laneId);
       else await act(serverId, view.laneId, action === 'Cancel' ? 'Cancel' : 'Sign in');
@@ -108,10 +113,10 @@ export default function SlackPage() {
     }
   };
 
-  const saveGroups = async (groups: string[]) => {
+  const saveGroups = async (serverId: string, groups: string[]) => {
     setError(null);
     try {
-      setView(await window.bridge.saveSlackGroups(groups));
+      setView(await window.bridge.saveSlackGroups(serverId, groups));
     }
     catch (failure) {
       setError(errorMessage(failure));
@@ -119,47 +124,61 @@ export default function SlackPage() {
   };
 
   const shown = error ?? laneError;
+  const workspaces: (SlackWorkspaceDto | null)[] = view.workspaces.length === 0 ? [null] : view.workspaces;
   return (
     <div className="setw-page slack-settings">
       <h1>Slack</h1>
       {shown !== null && <div className="setw-error" role="alert">{shown}</div>}
 
-      <div className="setw-section"><span className="setw-section-title">Account</span></div>
-      <SettingsCard>
-        <div className="setw-row">
-          <span className={`slack-tile${row.tile === 'warn' ? ' is-warn' : ''}`}>
-            {row.tile === 'warn' ? <AlertTriangle size={16} aria-hidden="true" />
-              : row.tile === 'busy' ? <span className="sh-spinner is-spinning"><LoaderCircle size={16} aria-hidden="true" /></span> : <SlackMark />}
-          </span>
-          <div className="setw-row-main">
-            <div className="setw-row-title">{row.signedIn && row.tile === 'slack' && <Check size={14} className="slack-ok" aria-hidden="true" />}{row.title}</div>
-            <div className="setw-row-sub">{row.sub}</div>
-          </div>
-          {row.actions.length > 0 && (
-            <div className="setw-row-controls">
-              {row.actions.map((action, index) => (
-                <Button key={action} type="button" size="sm" className="setw-btn" disabled={busy}
-                  variant={action === 'Sign out' ? 'ghost' : index === 0 && !row.signedIn ? 'default' : 'outline'} onClick={() => void run(action)}>
-                  {action === 'Sign out' && <LogOut size={14} aria-hidden="true" />}{action}
-                </Button>
-              ))}
-            </div>
-          )}
-        </div>
-      </SettingsCard>
+      {workspaces.map(workspace => {
+        const serverId = workspace?.serverId ?? null;
+        const row = slackAccountRow(view, workspace, lane, serverId !== null && isChecking(serverId, view.laneId));
+        return (
+          <Fragment key={serverId ?? 'missing'}>
+            <div className="setw-section"><span className="setw-section-title">Account</span></div>
+            <SettingsCard>
+              <div className="setw-row">
+                <span className={`slack-tile${row.tile === 'warn' ? ' is-warn' : ''}`}>
+                  {row.tile === 'warn' ? <AlertTriangle size={16} aria-hidden="true" />
+                    : row.tile === 'busy' ? <span className="sh-spinner is-spinning"><LoaderCircle size={16} aria-hidden="true" /></span> : <SlackMark />}
+                </span>
+                <div className="setw-row-main">
+                  <div className="setw-row-title">{row.signedIn && row.tile === 'slack' && <Check size={14} className="slack-ok" aria-hidden="true" />}{row.title}</div>
+                  <div className="setw-row-sub">{row.sub}</div>
+                </div>
+                {row.actions.length > 0 && (
+                  <div className="setw-row-controls">
+                    {row.actions.map((action, index) => (
+                      <Button key={action} type="button" size="sm" className="setw-btn" disabled={busy}
+                        variant={action === 'Sign out' ? 'ghost' : index === 0 && !row.signedIn ? 'default' : 'outline'} onClick={() => void run(action, serverId)}>
+                        {action === 'Sign out' && <LogOut size={14} aria-hidden="true" />}{action}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </SettingsCard>
 
-      <div className="setw-section"><span className="setw-section-title">Groups that mean me</span></div>
-      <SettingsCard>
-        <div className="setw-row">
-          <GroupHandles groups={view.groups} onChange={groups => void saveGroups(groups)} />
-        </div>
-      </SettingsCard>
+            {workspace !== null && (
+              <>
+                <div className="setw-section"><span className="setw-section-title">Groups that mean me</span></div>
+                <SettingsCard>
+                  <div className="setw-row">
+                    <GroupHandles groups={workspace.groups} onChange={groups => void saveGroups(workspace.serverId, groups)} />
+                  </div>
+                </SettingsCard>
+              </>
+            )}
+          </Fragment>
+        );
+      })}
       <p className="setw-footnote">Slack doesn’t tell Shifting which groups you’re in, so type their handles here. A message that mentions one becomes a card.</p>
     </div>
   );
 }
 
 function GroupHandles({ groups, onChange }: { groups: string[]; onChange: (groups: string[]) => void }) {
+  const inputId = useId();
   const [draft, setDraft] = useState('');
   const add = () => {
     const handles = draft.split(/[\s,]+/).map(handle => handle.trim()).filter(handle => handle !== '' && handle !== '@');
@@ -175,7 +194,7 @@ function GroupHandles({ groups, onChange }: { groups: string[]; onChange: (group
   };
   return (
     <div className="slack-groups">
-      <label className="sr-only" htmlFor="slack-group-input">Add a group handle</label>
+      <label className="sr-only" htmlFor={inputId}>Add a group handle</label>
       {groups.map(group => (
         <span key={group} className="slack-chip">
           {group}
@@ -184,7 +203,7 @@ function GroupHandles({ groups, onChange }: { groups: string[]; onChange: (group
           </Button>
         </span>
       ))}
-      <input id="slack-group-input" className="slack-group-input" value={draft} placeholder="Add a group, like @oncall"
+      <input id={inputId} className="slack-group-input" value={draft} placeholder="Add a group, like @oncall"
         onChange={event => setDraft(event.target.value)} onKeyDown={onKey} onBlur={add} />
     </div>
   );

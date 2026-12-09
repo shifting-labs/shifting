@@ -1691,8 +1691,10 @@ function registerIpc(): void {
     return `${backendBase()}/api/slack${action}`;
   };
   ipcMain.handle('slack:get', event => backendJson(slackUrl(event)).then(parseSlackView));
-  ipcMain.handle('slack:profile', event => backendJson(slackUrl(event, '/profile'), { method: 'POST' }).then(parseSlackView));
-  ipcMain.handle('slack:sign-out', event => backendJson(slackUrl(event, '/sign-out'), { method: 'POST' }).then(parseSlackView));
+  ipcMain.handle('slack:profile', (event, serverId: unknown) =>
+    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/profile`), { method: 'POST' }).then(parseSlackView));
+  ipcMain.handle('slack:sign-out', (event, serverId: unknown) =>
+    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/sign-out`), { method: 'POST' }).then(parseSlackView));
   ipcMain.handle('slack:cards', event => backendJson(slackUrl(event, '/cards')).then(parseSlackCards));
   ipcMain.handle('slack:thread', (event, channelId: unknown, threadTs: unknown) =>
     backendJson(slackUrl(event, `/thread?${new URLSearchParams({ channel: slackId(channelId), ts: slackTs(threadTs) })}`)).then(parseSlackThread));
@@ -1708,8 +1710,8 @@ function registerIpc(): void {
     backendJson(slackUrl(event, `/jira-types?${new URLSearchParams({ connectionId: String(connectionId), cloudId: String(cloudId), project: String(project) })}`)));
   ipcMain.handle('slack:send', (event, reply: unknown) => backendJson(slackUrl(event, '/send'), jsonInit('POST', slackReply(reply))).then(parseSlackSent));
   ipcMain.handle('slack:draft', async (event, reply: unknown) => { await backendJson(slackUrl(event, '/draft'), jsonInit('POST', slackReply(reply))); });
-  ipcMain.handle('slack:groups', (event, groups: unknown) =>
-    backendJson(slackUrl(event, '/groups'), jsonInit('PUT', { groups: slackGroups(groups) })).then(parseSlackView));
+  ipcMain.handle('slack:groups', (event, serverId: unknown, groups: unknown) =>
+    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/groups`), jsonInit('PUT', { groups: slackGroups(groups) })).then(parseSlackView));
   ipcMain.handle('settings:agent-skills', () =>
     backendJson(`${backendBase()}/api/settings/agent-skills`).then(parseAgentSkills));
   ipcMain.handle('settings:agent-skills:add', (_event, skill: unknown) =>

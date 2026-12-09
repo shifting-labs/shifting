@@ -15,17 +15,22 @@ import { describe, expect, it } from 'vitest';
 import { parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackGroups, slackId, slackReply, slackTs } from './slackContracts';
 
 describe('parseSlackView', () => {
-  it('reads a signed-out view and a known profile', () => {
-    expect(parseSlackView({ serverId: null, laneId: 'claude', laneLabel: 'Claude', claude: true, profile: null, groups: [] }))
-      .toEqual({ serverId: null, laneId: 'claude', laneLabel: 'Claude', claude: true, profile: null, groups: [] });
-    expect(parseSlackView({ serverId: 'slack-1', laneId: 'claude-account-work', laneLabel: 'Claude · Work', claude: true,
-      profile: { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: ['@platform-team'] }).profile)
-      .toEqual({ userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' });
+  it('reads each Slack workspace, signed out or with a known profile', () => {
+    expect(parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [] }))
+      .toEqual({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [] });
+    expect(parseSlackView({ laneId: 'claude-account-work', laneLabel: 'Claude · Work', claude: true, workspaces: [
+      { serverId: 'slack-1', profile: { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: ['@platform-team'] },
+      { serverId: 'slack-2', profile: null, groups: [] },
+    ] }).workspaces).toEqual([
+      { serverId: 'slack-1', profile: { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: ['@platform-team'] },
+      { serverId: 'slack-2', profile: null, groups: [] },
+    ]);
   });
 
   it('refuses what the backend would never send', () => {
-    expect(() => parseSlackView({ serverId: '../x', laneId: 'claude', laneLabel: 'Claude', claude: true, profile: null, groups: [] })).toThrow();
-    expect(() => parseSlackView({ serverId: null, laneId: 'claude', laneLabel: 'Claude', claude: 'yes', profile: null, groups: [] })).toThrow();
+    expect(() => parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [{ serverId: '../x', profile: null, groups: [] }] })).toThrow();
+    expect(() => parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: 'yes', workspaces: [] })).toThrow();
+    expect(() => parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: true })).toThrow();
   });
 });
 

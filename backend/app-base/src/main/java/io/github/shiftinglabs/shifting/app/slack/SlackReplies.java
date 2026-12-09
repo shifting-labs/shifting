@@ -131,9 +131,10 @@ public class SlackReplies
     public Sent send(Place place, String words)
     {
         checkText(words);
-        SlackProfile me = account.profile().orElseThrow(() -> new AgentUnavailableException("Sign in to Slack in Settings → Slack"));
-        String result = turns.run(ImmutableSet.of(SEND), "Call " + SEND + " once with exactly these arguments, changing nothing in the message:\n" + arguments(place, words),
-                SEND_LIMIT).getFirst();
+        String serverId = turns.first();
+        SlackProfile me = account.profile(serverId).orElseThrow(() -> new AgentUnavailableException("Sign in to Slack in Settings → Slack"));
+        String request = "Call " + SEND + " once with exactly these arguments, changing nothing in the message:\n" + arguments(place, words);
+        String result = turns.run(serverId, ImmutableSet.of(SEND), request, SEND_LIMIT).getFirst();
         Sent sent = sent(result, place.channelId()).orElseThrow(() -> new AgentUnavailableException("Slack did not confirm the reply. Check Slack before you send it again."));
         // The user's own message never heads a card, so its channel name is never shown.
         messages.saveNew(ImmutableList.of(new SlackMessage(sent.channelId(), "", sent.ts(), place.threadTs(), me.userId(), me.name(), words, sent.permalink(),
@@ -145,8 +146,8 @@ public class SlackReplies
     public void saveDraft(Place place, String words)
     {
         checkText(words);
-        String result = turns.run(ImmutableSet.of(DRAFT), "Call " + DRAFT + " once with exactly these arguments, changing nothing in the message:\n" + arguments(place, words),
-                SEND_LIMIT).getFirst();
+        String request = "Call " + DRAFT + " once with exactly these arguments, changing nothing in the message:\n" + arguments(place, words);
+        String result = turns.run(turns.first(), ImmutableSet.of(DRAFT), request, SEND_LIMIT).getFirst();
         if (result.contains("attached_draft_exists")) {
             throw new AgentUnavailableException("This conversation already has a Slack draft. Send or delete it in Slack first.");
         }

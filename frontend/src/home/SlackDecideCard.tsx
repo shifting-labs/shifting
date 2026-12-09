@@ -80,7 +80,7 @@ function useSlackMe(): string | null {
   const [me, setMe] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    myId ??= window.bridge.getSlack().then(view => view.profile?.userId ?? null, () => null);
+    myId ??= window.bridge.getSlack().then(view => view.workspaces[0]?.profile?.userId ?? null, () => null);
     void myId.then(found => { if (live) setMe(found); });
     return () => { live = false; };
   }, []);

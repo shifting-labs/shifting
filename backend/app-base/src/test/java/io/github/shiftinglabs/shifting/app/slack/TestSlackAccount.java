@@ -35,6 +35,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -42,6 +43,7 @@ import static org.mockito.Mockito.when;
 class TestSlackAccount
 {
     private static final AgentLaneId CLAUDE = new AgentLaneId("claude");
+    private static final SlackProfile SAM = new SlackProfile("U0DEMO7", "Sam Rivera", "Platform Co");
 
     private final SlackServer server = mock(SlackServer.class);
     private final SlackTurns turns = mock(SlackTurns.class);
@@ -53,7 +55,7 @@ class TestSlackAccount
     @BeforeEach
     void setUp()
     {
-        when(server.id()).thenReturn(Optional.of("slack-1"));
+        when(server.ids()).thenReturn(ImmutableList.of("slack-1"));
         when(turns.lane()).thenReturn(CLAUDE);
         when(models.agentModel(AgentModelType.MESSAGES, Optional.empty()))
                 .thenReturn(new AgentModelSetting(AgentModelType.MESSAGES, false, "claude", "Claude", "haiku", "Haiku", Optional.empty()));
@@ -62,50 +64,106 @@ class TestSlackAccount
     @Test
     void showsTheMessagesAccountBeforeAnySignIn()
     {
-        assertThat(account.view()).isEqualTo(new SlackView(Optional.of("slack-1"), "claude", "Claude", true, Optional.empty(), ImmutableList.of()));
+        assertThat(account.view()).isEqualTo(new SlackView("claude", "Claude", true, ImmutableList.of(new SlackView.Workspace("slack-1", Optional.empty(), ImmutableList.of()))));
     }
 
     @Test
     void keepsTheProfileItReadAndForgetsItOnSignOut()
     {
-        when(turns.run(eq(ImmutableSet.of("slack_read_user_profile")), any(), any(Duration.class)))
-                .thenReturn(ImmutableList.of("{\"result\":\"User ID: U0DEMO7\\nReal Name: Sam Rivera\\nOrganization Name: Platform Co\\n\"}"));
+        profileReads("slack-1", "U0DEMO7", "Platform Co");
 
-        assertThat(account.readProfile().profile()).contains(new SlackProfile("U0DEMO7", "Sam Rivera", "Platform Co"));
-        assertThat(account.view().profile()).contains(new SlackProfile("U0DEMO7", "Sam Rivera", "Platform Co"));
+        assertThat(account.readProfile("slack-1").workspaces().getFirst().profile()).contains(SAM);
+        assertThat(account.view().workspaces().getFirst().profile()).contains(SAM);
 
-        assertThat(account.signOut().profile()).isEmpty();
+        assertThat(account.signOut("slack-1").workspaces()).containsExactly(new SlackView.Workspace("slack-1", Optional.empty(), ImmutableList.of()));
         verify(mcpLanes).signOut("slack-1", CLAUDE);
+        verify(server, never()).remove(any());
+    }
+
+    @Test
+    void keepsEachWorkspacesProfileAndGroupsApart()
+    {
+        when(server.ids()).thenReturn(ImmutableList.of("slack-1", "slack-2"));
+        profileReads("slack-1", "U0DEMO7", "Platform Co");
+        profileReads("slack-2", "U0OTHER", "Partner Co");
+
+        account.readProfile("slack-1");
+        account.readProfile("slack-2");
+        account.saveGroups("slack-2", ImmutableList.of("@partner-team"));
+
+        assertThat(account.view().workspaces()).containsExactly(
+                new SlackView.Workspace("slack-1", Optional.of(SAM), ImmutableList.of()),
+                new SlackView.Workspace("slack-2", Optional.of(new SlackProfile("U0OTHER", "Sam Rivera", "Partner Co")), ImmutableList.of("@partner-team")));
+    }
+
+    @Test
+    void signingOutOfOneOfSeveralWorkspacesRemovesItAndWhatWasKeptForIt()
+    {
+        when(server.ids()).thenReturn(ImmutableList.of("slack-1", "slack-2"));
+        profileReads("slack-2", "U0OTHER", "Partner Co");
+        account.readProfile("slack-2");
+        account.saveGroups("slack-2", ImmutableList.of("@partner-team"));
+        settings.put(SlackReader.cursorsKey("slack-2"), "{\"searches\":{\"mention\":1796725200}}");
+
+        account.signOut("slack-2");
+
+        verify(mcpLanes).signOutEverywhere("slack-2");
+        verify(server).remove("slack-2");
+        assertThat(account.profile("slack-2")).isEmpty();
+        assertThat(account.groups("slack-2")).isEmpty();
+        assertThat(settings.get(SlackReader.cursorsKey("slack-2"))).isEmpty();
+    }
+
+    @Test
+    void addsAWorkspaceToSignInTo()
+    {
+        account.add();
+
+        verify(server).add();
     }
 
     @Test
     void readsTheProfileWhenSlacksSignInFinishesAnywhereInTheApp()
     {
-        when(turns.run(eq(ImmutableSet.of("slack_read_user_profile")), any(), any(Duration.class)))
-                .thenReturn(ImmutableList.of("{\"result\":\"User ID: U0DEMO7\\nReal Name: Sam Rivera\\nOrganization Name: Platform Co\\n\"}"));
+        profileReads("slack-1", "U0DEMO7", "Platform Co");
 
         account.signedIn(new McpSignedIn("docs-1", CLAUDE));
         account.signedIn(new McpSignedIn("slack-1", CLAUDE));
 
-        verify(turns, timeout(5_000).times(1)).run(any(), any(), any(Duration.class));
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(account.profile()).contains(new SlackProfile("U0DEMO7", "Sam Rivera", "Platform Co")));
+        verify(turns, timeout(5_000).times(1)).run(any(), any(), any(), any(Duration.class));
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(account.profile("slack-1")).contains(SAM));
     }
 
     @Test
     void refusesAProfileThatNamesNoOne()
     {
-        when(turns.run(any(), any(), any(Duration.class))).thenReturn(ImmutableList.of("{\"result\":\"Error: user_not_found\"}"));
+        when(turns.run(any(), any(), any(), any(Duration.class))).thenReturn(ImmutableList.of("{\"result\":\"Error: user_not_found\"}"));
 
-        assertThatThrownBy(account::readProfile).isInstanceOf(AgentUnavailableException.class);
-        assertThat(account.profile()).isEmpty();
+        assertThatThrownBy(() -> account.readProfile("slack-1")).isInstanceOf(AgentUnavailableException.class);
+        assertThat(account.profile("slack-1")).isEmpty();
+    }
+
+    @Test
+    void refusesAServerThatIsNoSlackWorkspace()
+    {
+        assertThatThrownBy(() -> account.readProfile("docs-1")).hasMessageContaining("Unknown Slack workspace");
+        assertThatThrownBy(() -> account.signOut("docs-1")).hasMessageContaining("Unknown Slack workspace");
+        assertThatThrownBy(() -> account.saveGroups("docs-1", ImmutableList.of())).hasMessageContaining("Unknown Slack workspace");
     }
 
     @Test
     void savesGroupHandlesAsSlackWritesThem()
     {
-        assertThat(account.saveGroups(ImmutableList.of(" Platform-Team ", "@release-crew", "platform-team")).groups()).containsExactly("@platform-team", "@release-crew");
-        assertThat(account.groups()).containsExactly("@platform-team", "@release-crew");
-        assertThatThrownBy(() -> account.saveGroups(ImmutableList.of("@on call"))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("@on call");
-        assertThat(account.groups()).containsExactly("@platform-team", "@release-crew");
+        assertThat(account.saveGroups("slack-1", ImmutableList.of(" Platform-Team ", "@release-crew", "platform-team")).workspaces().getFirst().groups())
+                .containsExactly("@platform-team", "@release-crew");
+        assertThat(account.groups("slack-1")).containsExactly("@platform-team", "@release-crew");
+        assertThatThrownBy(() -> account.saveGroups("slack-1", ImmutableList.of("@on call"))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("@on call");
+        assertThat(account.groups("slack-1")).containsExactly("@platform-team", "@release-crew");
+    }
+
+    private void profileReads(String serverId, String userId, String workspace)
+    {
+        when(turns.run(eq(serverId), eq(ImmutableSet.of("slack_read_user_profile")), any(), any(Duration.class)))
+                .thenReturn(ImmutableList.of("{\"result\":\"User ID: " + userId + "\\nReal Name: Sam Rivera\\nOrganization Name: " + workspace + "\\n\"}"));
     }
 }

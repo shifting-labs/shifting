@@ -176,7 +176,7 @@ public class McpServerRegistry
     }
 
     /** The name agents know a server by: its own name in lowercase letters, digits and dashes. */
-    static String slug(String name)
+    public static String slug(String name)
     {
         String slug = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
         slug = slug.length() > 48 ? slug.substring(0, 48).replaceAll("-+$", "") : slug;

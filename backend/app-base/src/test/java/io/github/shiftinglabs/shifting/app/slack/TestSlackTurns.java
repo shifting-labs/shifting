@@ -74,7 +74,7 @@ class TestSlackTurns
     @BeforeEach
     void setUp()
     {
-        when(server.id()).thenReturn(Optional.of("slack-1"));
+        when(server.first()).thenReturn("slack-1");
         when(registry.definition("slack-1")).thenReturn(new McpServer.Remote("slack", URI.create("https://mcp.slack.com/mcp")));
         messagesModel("claude");
     }
@@ -94,7 +94,7 @@ class TestSlackTurns
             return new LaneAgents.Answer(new TurnResult.Completed("done", Usage.NONE, Duration.ZERO), Optional.empty());
         });
 
-        assertThat(turns.run(READ, "Call slack_read_user_profile.", Duration.ofMinutes(1))).containsExactly("User ID: U0DEMO7");
+        assertThat(turns.run("slack-1", READ, "Call slack_read_user_profile.", Duration.ofMinutes(1))).containsExactly("User ID: U0DEMO7");
 
         assertThat(options.get().mcpServers()).singleElement().extracting(McpServer::deniedTools).isEqualTo(ImmutableList.of("slack_send_message", "slack_search_public"));
         assertThat(options.get().approvals().decide(toolUse("mcp__slack__slack_read_user_profile")).toCompletableFuture().join()).isEqualTo(Decision.ALLOW_ONCE);
@@ -119,7 +119,7 @@ class TestSlackTurns
     {
         messagesModel("codex");
 
-        assertThatThrownBy(() -> turns.run(READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
+        assertThatThrownBy(() -> turns.run("slack-1", READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
                 .isInstanceOf(AgentUnavailableException.class)
                 .hasMessageContaining("Slack works with Claude only");
         verify(mcpLanes, never()).status(any(), any());
@@ -130,7 +130,7 @@ class TestSlackTurns
     {
         status(McpLaneView.State.SIGN_IN_NEEDED, ImmutableList.of());
 
-        assertThatThrownBy(() -> turns.run(READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
+        assertThatThrownBy(() -> turns.run("slack-1", READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
                 .isInstanceOf(AgentUnavailableException.class)
                 .hasMessage("Sign in to Slack in Settings → Slack");
         verify(lanes, never()).answerInScratch(any(), any(), any(), any(), any(), any());
@@ -144,7 +144,7 @@ class TestSlackTurns
                 .thenReturn(new LaneAgents.Answer(
                         new TurnResult.Failed(TurnResult.Failure.TIME_LIMIT, "The model did not answer in time", false, Duration.ZERO), Optional.empty()));
 
-        assertThatThrownBy(() -> turns.run(READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
+        assertThatThrownBy(() -> turns.run("slack-1", READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
                 .isInstanceOf(AgentUnavailableException.class)
                 .hasMessage("Slack could not be read: The model did not answer in time");
     }

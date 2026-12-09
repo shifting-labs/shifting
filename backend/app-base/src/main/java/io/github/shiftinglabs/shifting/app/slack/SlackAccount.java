@@ -41,15 +41,15 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /**
- * The user's Slack account in Shifting: which agent account signs in to it, who they are there, and the groups whose mentions mean
- * them. The sign-in itself is the agent's, made and kept through the Slack MCP server.
+ * The user's Slack workspaces in Shifting: which agent account signs in to them, who the user is in each, and the groups whose mentions
+ * mean them there. Each sign-in itself is the agent's, made and kept through that workspace's Slack MCP server.
  */
 @Service
 public class SlackAccount
 {
     private static final Logger log = LoggerFactory.getLogger(SlackAccount.class);
-    private static final String PROFILE_KEY = "slack.profile";
-    private static final String GROUPS_KEY = "slack.groups";
+    private static final String PROFILE_KEY = "slack.profile.";
+    private static final String GROUPS_KEY = "slack.groups.";
     private static final ObjectMapper JSON = JsonContracts.mapper();
     private static final Duration PROFILE_LIMIT = Duration.ofMinutes(2);
     private static final int MAX_GROUPS = 20;
@@ -72,21 +72,32 @@ public class SlackAccount
     public SlackView view()
     {
         AgentModelSetting model = models.agentModel(AgentModelType.MESSAGES, Optional.empty());
-        return new SlackView(server.id(), model.configId(), model.label(), new AgentLaneId(model.configId()).usesClaude(), profile(), groups());
+        List<SlackView.Workspace> workspaces = server.ids().stream()
+                .map(id -> new SlackView.Workspace(id, profile(id), groups(id)))
+                .collect(toImmutableList());
+        return new SlackView(model.configId(), model.label(), new AgentLaneId(model.configId()).usesClaude(), workspaces);
     }
 
-    /** Who the user is in Slack, saved once read; mentions of them carry its user ID. */
-    public Optional<SlackProfile> profile()
+    /** Adds a Slack workspace for the user to sign in to. */
+    public SlackView add()
     {
-        return Optional.ofNullable(JsonSettings.read(settings, JSON, PROFILE_KEY, SlackProfile.class, null));
+        server.add();
+        return view();
     }
 
-    /** Reads the signed-in user's own profile through the agent's Slack sign-in, and keeps it. */
-    public SlackView readProfile()
+    /** Who the user is in one Slack workspace, saved once read; mentions of them there carry its user ID. */
+    public Optional<SlackProfile> profile(String serverId)
     {
-        List<String> results = turns.run(ImmutableSet.of("slack_read_user_profile"), "Call slack_read_user_profile once, with no arguments.", PROFILE_LIMIT);
+        return Optional.ofNullable(JsonSettings.read(settings, JSON, PROFILE_KEY + serverId, SlackProfile.class, null));
+    }
+
+    /** Reads the signed-in user's own profile through the agent's sign-in to one Slack workspace, and keeps it. */
+    public SlackView readProfile(String serverId)
+    {
+        checkWorkspace(serverId);
+        List<String> results = turns.run(serverId, ImmutableSet.of("slack_read_user_profile"), "Call slack_read_user_profile once, with no arguments.", PROFILE_LIMIT);
         SlackProfile profile = SlackProfile.parse(results.getFirst()).orElseThrow(() -> new AgentUnavailableException("Slack did not say who you are. Try again."));
-        JsonSettings.write(settings, JSON, PROFILE_KEY, profile);
+        JsonSettings.write(settings, JSON, PROFILE_KEY + serverId, profile);
         return view();
     }
 
@@ -97,12 +108,12 @@ public class SlackAccount
     @EventListener
     public void signedIn(McpSignedIn event)
     {
-        if (server.id().filter(event.serverId()::equals).isEmpty()) {
+        if (!server.ids().contains(event.serverId())) {
             return;
         }
         Thread.ofVirtual().name("slack-profile").start(() -> {
             try {
-                readProfile();
+                readProfile(event.serverId());
             }
             catch (RuntimeException failure) {
                 // Settings → Slack reads it again when it opens.
@@ -111,23 +122,35 @@ public class SlackAccount
         });
     }
 
-    /** Signs the agent out of Slack and forgets who the user was, so Settings shows Slack signed out rather than expired. */
-    public SlackView signOut()
+    /**
+     * Signs the agent out of one Slack workspace and forgets who the user was there, so Settings shows it signed out rather than expired.
+     * Any but the last workspace goes away with its groups and what the reader saw there; the last one stays to sign in to again.
+     */
+    public SlackView signOut(String serverId)
     {
-        String serverId = server.id().orElseThrow(() -> new AgentUnavailableException("Slack is missing from Settings → MCP servers"));
-        mcpLanes.signOut(serverId, turns.lane());
-        settings.delete(PROFILE_KEY);
+        checkWorkspace(serverId);
+        if (server.ids().size() > 1) {
+            mcpLanes.signOutEverywhere(serverId);
+            server.remove(serverId);
+            settings.delete(GROUPS_KEY + serverId);
+            settings.delete(SlackReader.cursorsKey(serverId));
+        }
+        else {
+            mcpLanes.signOut(serverId, turns.lane());
+        }
+        settings.delete(PROFILE_KEY + serverId);
         return view();
     }
 
-    /** Group handles the user typed; Slack lists no one's groups, so this is the only way Shifting knows them. */
-    public List<String> groups()
+    /** Group handles the user typed for one Slack workspace; Slack lists no one's groups, so this is the only way Shifting knows them. */
+    public List<String> groups(String serverId)
     {
-        return ImmutableList.copyOf(JsonSettings.read(settings, JSON, GROUPS_KEY, String[].class, new String[0]));
+        return ImmutableList.copyOf(JsonSettings.read(settings, JSON, GROUPS_KEY + serverId, String[].class, new String[0]));
     }
 
-    public SlackView saveGroups(List<String> handles)
+    public SlackView saveGroups(String serverId, List<String> handles)
     {
+        checkWorkspace(serverId);
         List<String> groups = handles.stream()
                 .map(handle -> handle.strip().toLowerCase(Locale.ROOT))
                 .map(handle -> handle.startsWith("@") ? handle : "@" + handle)
@@ -135,7 +158,12 @@ public class SlackAccount
                 .collect(toImmutableList());
         groups.forEach(group -> checkArgument(group.matches("@[a-z0-9][a-z0-9._-]{0,79}"), "A group handle has letters, digits, dots, dashes and underscores: %s", group));
         checkArgument(groups.size() <= MAX_GROUPS, "Add at most %s groups", MAX_GROUPS);
-        JsonSettings.write(settings, JSON, GROUPS_KEY, groups);
+        JsonSettings.write(settings, JSON, GROUPS_KEY + serverId, groups);
         return view();
+    }
+
+    private void checkWorkspace(String serverId)
+    {
+        checkArgument(server.ids().contains(serverId), "Unknown Slack workspace");
     }
 }

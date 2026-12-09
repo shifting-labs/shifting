@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.slack;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
 import io.github.shiftinglabs.shifting.core.domain.SlackMessage;
@@ -70,8 +71,9 @@ class TestSlackReader
     @BeforeEach
     void setUp()
     {
-        when(account.profile()).thenReturn(Optional.of(SAM));
-        when(account.groups()).thenReturn(ImmutableList.of("@platform-team"));
+        when(turns.first()).thenReturn("slack-1");
+        when(account.profile("slack-1")).thenReturn(Optional.of(SAM));
+        when(account.groups("slack-1")).thenReturn(ImmutableList.of("@platform-team"));
     }
 
     @Test
@@ -92,7 +94,7 @@ class TestSlackReader
     @Test
     void keepsOthersMessagesFromTheirSearchesAndTheUsersOwnFromTheirs()
     {
-        when(turns.run(eq(ImmutableSet.of("slack_search_public_and_private")), anyString(), any(Duration.class)))
+        when(turns.run(eq("slack-1"), eq(ImmutableSet.of("slack_search_public_and_private")), anyString(), any(Duration.class)))
                 .thenReturn(ImmutableList.of(TestSlackSearchPage.PAGE, OWN_PAGE, "{\"error\":\"ratelimited\"}"));
 
         assertThat(reader.read()).isEqualTo(3);
@@ -106,18 +108,21 @@ class TestSlackReader
                 tuple("C0RELEASE", "1796725400.000300", SlackMessage.Kind.OWN));
         assertThat(kept.getValue().get(2).threadRoot()).isEqualTo("1796724964.417239");
         verify(messages).deleteBefore(NOW.minus(Duration.ofDays(30)));
-        assertThat(settings.get(SlackReader.CURSORS_KEY).orElseThrow()).contains("\"mention\":1796725200", "\"own\":1796725400");
+        assertThat(settings.get(SlackReader.cursorsKey("slack-1")).orElseThrow()).contains("\"mention\":1796725200", "\"own\":1796725400");
     }
 
     @Test
-    void checksNothingBeforeASignInOrInQuietHours()
+    void checksNothingBeforeASignInInQuietHoursOrWithoutSlack()
     {
-        when(account.profile()).thenReturn(Optional.empty());
+        when(account.profile("slack-1")).thenReturn(Optional.empty());
         reader.tick();
-        when(account.profile()).thenReturn(Optional.of(SAM));
+        when(account.profile("slack-1")).thenReturn(Optional.of(SAM));
         when(appSettings.inQuietHours()).thenReturn(true);
         reader.tick();
+        when(appSettings.inQuietHours()).thenReturn(false);
+        when(turns.first()).thenThrow(new AgentUnavailableException("Slack is missing from Settings → MCP servers"));
+        reader.tick();
 
-        verify(turns, never()).run(any(), any(), any());
+        verify(turns, never()).run(any(), any(), any(), any());
     }
 }

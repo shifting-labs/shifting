@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.app.slack.SlackTickets;
 import io.github.shiftinglabs.shifting.app.slack.SlackView;
 import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -126,22 +127,29 @@ public class SlackController
         return account.view();
     }
 
-    @PostMapping("/profile")
-    public SlackView readProfile()
+    /** Adds a Slack workspace for the user to sign in to. */
+    @PostMapping("/workspaces")
+    public SlackView addWorkspace()
     {
-        return account.readProfile();
+        return account.add();
     }
 
-    @PostMapping("/sign-out")
-    public SlackView signOut()
+    @PostMapping("/workspaces/{serverId}/profile")
+    public SlackView readProfile(@PathVariable String serverId)
     {
-        return account.signOut();
+        return account.readProfile(serverId);
     }
 
-    @PutMapping("/groups")
-    public SlackView saveGroups(@RequestBody GroupsRequest request)
+    @PostMapping("/workspaces/{serverId}/sign-out")
+    public SlackView signOut(@PathVariable String serverId)
     {
-        return account.saveGroups(request.groups());
+        return account.signOut(serverId);
+    }
+
+    @PutMapping("/workspaces/{serverId}/groups")
+    public SlackView saveGroups(@PathVariable String serverId, @RequestBody GroupsRequest request)
+    {
+        return account.saveGroups(serverId, request.groups());
     }
 
     /**

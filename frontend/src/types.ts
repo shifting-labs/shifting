@@ -1005,15 +1005,16 @@ export type SlackSentDto = { permalink: string; ts: string };
 /** A Slack thread as Slack returns it: its first message, then each reply. */
 export type SlackThreadDto = { channelId: string; posts: { ts: string; authorId: string; authorName: string; text: string }[] };
 
-/** Settings → Slack: the Slack MCP server, the Messages model's account that signs in to it, and the user's group handles. */
+/** Settings → Slack: the Messages model's account that signs in to Slack, and each Slack workspace; none when a server of the user's took the name Slack. */
 export type SlackViewDto = {
-  serverId: string | null;
   laneId: string;
   laneLabel: string;
   claude: boolean;
-  profile: SlackProfileDto | null;
-  groups: string[];
+  workspaces: SlackWorkspaceDto[];
 };
+
+/** One Slack workspace: its Slack MCP server, who the user is there once read, and the group handles that mean them there. */
+export type SlackWorkspaceDto = { serverId: string; profile: SlackProfileDto | null; groups: string[] };
 
 export type AgentTaskDefaultsDto = {
   mcpServerIds?: string[];
@@ -2962,11 +2963,11 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   cancelMcpSignIn: (serverId: string, laneId: string) => Promise<McpLaneDto[]>;
   signOutMcpServer: (serverId: string, laneId: string) => Promise<McpLaneDto[]>;
   getSlack: () => Promise<SlackViewDto>;
-  /** Reads who the user is in Slack through the agent's sign-in, and keeps it. */
-  readSlackProfile: () => Promise<SlackViewDto>;
-  /** Signs the agent out of Slack and forgets the profile, so Slack reads as signed out rather than expired. */
-  signOutSlack: () => Promise<SlackViewDto>;
-  saveSlackGroups: (groups: string[]) => Promise<SlackViewDto>;
+  /** Reads who the user is in one Slack workspace through the agent's sign-in, and keeps it. */
+  readSlackProfile: (serverId: string) => Promise<SlackViewDto>;
+  /** Signs the agent out of one Slack workspace and forgets the profile; any but the last workspace goes away. */
+  signOutSlack: (serverId: string) => Promise<SlackViewDto>;
+  saveSlackGroups: (serverId: string, groups: string[]) => Promise<SlackViewDto>;
   getSlackCards: () => Promise<SlackCardDto[]>;
   /** Reads a card's thread through the agent's Slack sign-in; a read from the last two minutes is reused. */
   getSlackThread: (channelId: string, threadTs: string) => Promise<SlackThreadDto>;

@@ -60,7 +60,7 @@ public class SlackThreads
             return read.thread();
         }
         String arguments = SlackResults.json(ImmutableMap.of("channel_id", channelId, "message_ts", threadTs, "limit", 200));
-        String result = turns.run(ImmutableSet.of("slack_read_thread"), "Call slack_read_thread once with exactly these arguments:\n" + arguments, LIMIT).getFirst();
+        String result = turns.run(turns.first(), ImmutableSet.of("slack_read_thread"), "Call slack_read_thread once with exactly these arguments:\n" + arguments, LIMIT).getFirst();
         SlackThread thread = SlackThread.parse(channelId, result).orElseThrow(() -> new AgentUnavailableException("Slack did not return the thread. Try again."));
         recent.values().removeIf(old -> old.at().isBefore(now.minus(FRESH)));
         recent.put(key, new Read(now, thread));
