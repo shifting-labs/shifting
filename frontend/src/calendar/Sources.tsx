@@ -96,7 +96,7 @@ function Source({ name, color, shown, onClick }: { name: string; color: string; 
   return (
     <button type="button" role="checkbox" aria-checked={shown} className="cal-source" style={{ '--c': `var(--label-${color})` } as CSSProperties}
       title={shown ? `${name} shows. Click to hide it.` : `${name} is hidden. Click to show it.`} onClick={onClick}>
-      <span className={`cal-source__box${shown ? ' is-on' : ''}`} aria-hidden="true">{shown && <Check size={11} strokeWidth={3} />}</span>
+      <span className={`cal-source__box${shown ? ' is-on' : ''}`} aria-hidden="true">{shown && <Check size={12} strokeWidth={3} />}</span>
       <span className="cal-cut">{name}</span>
     </button>
   );

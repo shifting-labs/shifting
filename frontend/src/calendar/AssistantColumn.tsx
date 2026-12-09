@@ -28,7 +28,7 @@ export function AssistantColumn({ onBack }: { onBack: () => void }) {
   return (
     <section className="cal-sum cal-talk" aria-label="Assistant">
       <div className="cal-sum__head">
-        <button type="button" className="cal-step" title="Back" aria-label="Back" onClick={onBack}><ChevronLeft size={15} aria-hidden="true" /></button>
+        <button type="button" className="cal-step" title="Back" aria-label="Back" onClick={onBack}><ChevronLeft size={16} aria-hidden="true" /></button>
         <Sparkles size={16} className="cal-ai" aria-hidden="true" />
         <h2 className="cal-talk__title">Assistant</h2>
         <span className="cal-small cal-muted">{REACH}</span>

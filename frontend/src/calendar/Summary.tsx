@@ -84,7 +84,7 @@ export function SummaryPanel(props: SummaryProps) {
   return (
     <section className="cal-sum" aria-label="Summary">
       <div className="cal-sum__head">
-        <button type="button" className="cal-step" title="Back" aria-label="Back" onClick={props.onBack}><ChevronLeft size={15} aria-hidden="true" /></button>
+        <button type="button" className="cal-step" title="Back" aria-label="Back" onClick={props.onBack}><ChevronLeft size={16} aria-hidden="true" /></button>
         <h2>Summary</h2>
         <div className="cal-seg" role="tablist" aria-label="Summary span">
           {SPANS.map(each => (

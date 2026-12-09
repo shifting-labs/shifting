@@ -45,7 +45,7 @@ export function ReminderPill({ reminder, now, open, onPick }: { reminder: Remind
   return (
     <button type="button" className={`cal-rem${done ? ' is-done' : ''}${open ? ' is-on' : ''}`} style={{ top: hoursOf(reminder.at) * HOUR - 12 }}
       aria-label={label} title={label} onClick={onPick}>
-      <AlarmClock size={13} aria-hidden="true" /><span className="cal-rem__title">{reminder.title}</span><span className="cal-rem__time">{clock24(reminder.at)}</span>
+      <AlarmClock size={14} aria-hidden="true" /><span className="cal-rem__title">{reminder.title}</span><span className="cal-rem__time">{clock24(reminder.at)}</span>
     </button>
   );
 }
@@ -65,12 +65,12 @@ export function ReminderPopover({ reminder, place, now, onClose, onEdit, onChang
   return (
     <div className="cal-pickpop cal-rempop" role="dialog" aria-label={reminder.title} style={{ top: place.top, left: place.left }}>
       <button type="button" className="cal-pickpop__close" aria-label="Close" title="Close" onClick={onClose}><X size={14} aria-hidden="true" /></button>
-      <div className="cal-rempop__title"><AlarmClock size={15} aria-hidden="true" /><span>{reminder.title}</span></div>
+      <div className="cal-rempop__title"><AlarmClock size={16} aria-hidden="true" /><span>{reminder.title}</span></div>
       <div className="cal-muted cal-small">
         {weekdayDate(isoDay(new Date(reminder.at)))} · {clock24(reminder.at)}{alarm !== undefined && alarm.minutes > 0 ? ` · alarm ${alarm.label}` : ''}
-        {reminder.repeat !== 'NEVER' && repeat !== undefined && <> · <Repeat size={11} aria-hidden="true" /> {repeat.label}</>}
+        {reminder.repeat !== 'NEVER' && repeat !== undefined && <> · <Repeat size={12} aria-hidden="true" /> {repeat.label}</>}
       </div>
-      {reminder.link !== null && <div className="cal-rempop__link"><Link2 size={13} aria-hidden="true" /><span className="cal-cut">{reminder.link.ref} · {reminder.link.title}</span></div>}
+      {reminder.link !== null && <div className="cal-rempop__link"><Link2 size={14} aria-hidden="true" /><span className="cal-cut">{reminder.link.ref} · {reminder.link.title}</span></div>}
       {reminder.note !== '' && <p className="cal-rempop__note">{reminder.note}</p>}
       {deleting ? (
         <div className="cal-rempop__actions">
@@ -81,7 +81,7 @@ export function ReminderPopover({ reminder, place, now, onClose, onEdit, onChang
       ) : (
         <div className="cal-rempop__actions">
           {reminder.doneAt === null ? (
-            <Button size="sm" type="button" onClick={() => run(window.bridge.reminderDone(reminder.id))}><Check size={13} aria-hidden="true" />Done</Button>
+            <Button size="sm" type="button" onClick={() => run(window.bridge.reminderDone(reminder.id))}><Check size={14} aria-hidden="true" />Done</Button>
           ) : <span className="cal-muted cal-small">Done</span>}
           {ringing(reminder, now) && (
             <Button size="sm" variant="outline" type="button" onClick={() => run(window.bridge.snoozeReminder(reminder.id))}>Snooze 10 min</Button>
@@ -156,7 +156,7 @@ export function ReminderForm({ reminder, day, now, onClose, onSaved }: {
         {link !== null && (
           <div className="cal-field">
             <span className="cal-field__label">Linked to</span>
-            <span className="cal-linkchip"><Link2 size={13} aria-hidden="true" /><span className="cal-cut">{link.ref} · {link.title}</span>
+            <span className="cal-linkchip"><Link2 size={14} aria-hidden="true" /><span className="cal-cut">{link.ref} · {link.title}</span>
               <button type="button" aria-label="Remove link" title="Remove link" onClick={() => setLink(null)}><X size={12} aria-hidden="true" /></button></span>
           </div>
         )}
@@ -176,13 +176,13 @@ export function ReminderForm({ reminder, day, now, onClose, onSaved }: {
         </div>
         <div className="cal-field">
           <span className="cal-field__label">Notify on</span>
-          <Toggle icon={<Monitor size={15} aria-hidden="true" />} name="This Mac" on={mac} onChange={setMac} />
-          <Toggle icon={<Smartphone size={15} aria-hidden="true" />} name="iPhone" on={phone} onChange={setPhone} />
+          <Toggle icon={<Monitor size={16} aria-hidden="true" />} name="This Mac" on={mac} onChange={setMac} />
+          <Toggle icon={<Smartphone size={16} aria-hidden="true" />} name="iPhone" on={phone} onChange={setPhone} />
         </div>
         {error !== null && <p className="cal-note" role="alert">{error}</p>}
         <div className="cal-dialog__actions">
           <Button variant="ghost" size="sm" type="button" onClick={onClose}>Cancel</Button>
-          <Button size="sm" type="submit" disabled={!ready || saving}><Bell size={13} aria-hidden="true" />{saving ? 'Saving…' : 'Save reminder'}</Button>
+          <Button size="sm" type="submit" disabled={!ready || saving}><Bell size={14} aria-hidden="true" />{saving ? 'Saving…' : 'Save reminder'}</Button>
         </div>
       </form>
     </div>

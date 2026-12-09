@@ -366,16 +366,16 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
         <div className="cal-seg" role="tablist" aria-label="Calendar view">
           {VIEWS.map(({ view: each, label, icon: Icon }) => (
             <button key={each} type="button" role="tab" aria-selected={view === each} className="cal-seg__item" onClick={() => move({ view: each })}>
-              <Icon size={13} aria-hidden="true" />{label}
+              <Icon size={14} aria-hidden="true" />{label}
             </button>
           ))}
         </div>
         <div className="cal-steps">
           <button type="button" className="cal-step" title={`Previous ${step}`} aria-label={`Previous ${step}`} onClick={() => move({ cursor: stepCursor(view, cursor, -1) })}>
-            <ChevronLeft size={15} aria-hidden="true" />
+            <ChevronLeft size={16} aria-hidden="true" />
           </button>
           <button type="button" className="cal-step" title={`Next ${step}`} aria-label={`Next ${step}`} onClick={() => move({ cursor: stepCursor(view, cursor, 1) })}>
-            <ChevronRight size={15} aria-hidden="true" />
+            <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>
         <Button variant="outline" size="sm" type="button" onClick={() => move({ cursor: today })}>Today</Button>

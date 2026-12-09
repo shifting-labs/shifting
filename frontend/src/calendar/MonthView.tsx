@@ -88,8 +88,8 @@ function Chip({ item, open, onClick }: { item: MonthItem; open: boolean; onClick
   return (
     <button type="button" className={`cal-mchip${item.dated !== null ? ' is-back' : ''}${item.reminder?.doneAt != null ? ' is-done' : ''}${open ? ' is-on' : ''}`}
       style={tint(item.color)} title={`${item.time} · ${item.reminder !== null ? 'Reminder: ' : ''}${item.title}`} onClick={onClick}>
-      {item.dated !== null && <RotateCcw size={11} aria-hidden="true" />}
-      {item.reminder !== null && <AlarmClock size={11} aria-hidden="true" />}
+      {item.dated !== null && <RotateCcw size={12} aria-hidden="true" />}
+      {item.reminder !== null && <AlarmClock size={12} aria-hidden="true" />}
       <span className="cal-cut">{item.title}</span>
     </button>
   );
@@ -115,19 +115,19 @@ function dayRows(day: string, data: CalendarData, meetings: CalendarMeetingDto[]
     ...meetings.filter(meeting => meetingOnDay(meeting, day) && !meeting.declined).map(meeting => ({ key: `m:${meeting.calendarKey}|${meeting.id}`,
       at: Date.parse(meeting.start), time: clock24(meeting.start), title: meeting.title || '(no title)', mark: dot(meeting.color), meeting: true, open: onOpenDay })),
     ...remindersOn(reminders, day).map(reminder => ({ key: `r:${reminderKey(reminder)}`, at: Date.parse(reminder.at), time: clock24(reminder.at), title: reminder.title,
-      mark: <AlarmClock size={13} className="cal-ink is-yellow" aria-hidden="true" />, meeting: false, open: onOpenDay })),
+      mark: <AlarmClock size={14} className="cal-ink is-yellow" aria-hidden="true" />, meeting: false, open: onOpenDay })),
   ];
   if (showWork && after <= 0) {
     (data.days.get(day)?.finished ?? []).filter(row => row.at !== null).forEach((row, index) => {
       const Icon = KINDS[row.kind].icon;
       const target = finishedTarget(row);
       rows.push({ key: `f:${index}`, at: Date.parse(row.at as string), time: clock24(row.at as string), title: row.title, meeting: false,
-        mark: <span className={`cal-ink is-${KINDS[row.kind].tone}`}><Icon size={13} aria-hidden="true" /></span>, open: target === null ? onOpenDay : () => openTarget(target) });
+        mark: <span className={`cal-ink is-${KINDS[row.kind].tone}`}><Icon size={14} aria-hidden="true" /></span>, open: target === null ? onOpenDay : () => openTarget(target) });
     });
   }
   if (showWork && after >= 0) {
     (data.dated.get(day) ?? []).forEach((each: Dated, index) => rows.push({ key: `d:${index}`, at: each.at ?? start, time: each.at === null ? 'Kept' : clock24(each.at),
-      title: `Back: ${each.title}`, meeting: false, mark: <RotateCcw size={13} className="cal-muted" aria-hidden="true" />, open: onOpenDay }));
+      title: `Back: ${each.title}`, meeting: false, mark: <RotateCcw size={14} className="cal-muted" aria-hidden="true" />, open: onOpenDay }));
   }
   return rows.sort((a, b) => a.at - b.at);
 }
@@ -148,10 +148,10 @@ function laterInMonth(cursor: string, data: CalendarData, meetings: CalendarMeet
     });
     remindersOn(reminders, day).filter(reminder => reminder.doneAt === null && !seen.has(reminder.id)).forEach(reminder => {
       seen.add(reminder.id);
-      later.push({ key: `r:${reminder.id}`, when: weekdayDate(day), title: reminder.title, mark: <AlarmClock size={13} className="cal-ink is-yellow" aria-hidden="true" /> });
+      later.push({ key: `r:${reminder.id}`, when: weekdayDate(day), title: reminder.title, mark: <AlarmClock size={14} className="cal-ink is-yellow" aria-hidden="true" /> });
     });
     if (showWork) (data.dated.get(day) ?? []).forEach((each, index) => later.push({ key: `d:${day}:${index}`, when: weekdayDate(day), title: `Back: ${each.title}`,
-      mark: <RotateCcw size={13} className="cal-muted" aria-hidden="true" /> }));
+      mark: <RotateCcw size={14} className="cal-muted" aria-hidden="true" /> }));
   });
   return later.slice(0, 5);
 }
@@ -190,7 +190,7 @@ function MonthPanel({ day, data, now, meetings, reminders, showWork, onOpenDay }
       <section aria-label={weekdayDate(day)}>
         <div className="cal-side__head is-day">
           <h3>{weekdayDate(day)}{isToday && <span className="cal-muted"> · today</span>}</h3>
-          <button type="button" className="cal-side__open" onClick={() => onOpenDay(day)}>Open day<ArrowRight size={13} aria-hidden="true" /></button>
+          <button type="button" className="cal-side__open" onClick={() => onOpenDay(day)}>Open day<ArrowRight size={14} aria-hidden="true" /></button>
         </div>
         {before.length > 0 && (
           <button type="button" className="cal-fold__head" aria-expanded={earlier} onClick={() => setEarlier(value => !value)}>

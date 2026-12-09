@@ -156,7 +156,7 @@ export function DayColumn({ day, data, now, meetings, showWork, openMeeting, onP
         <button key={`${each.kind}:${each.subject ?? each.title}`} type="button" className={`cal-back${(each.at as number) <= now.getTime() ? ' is-past' : ''}`}
           style={{ top: hoursOf(each.at as number) * HOUR - 12 }} title={`${datedVerb(each)} · ${each.title}`}
           onClick={() => { const target = datedTarget(each); if (target !== null) openTarget(target); }}>
-          <RotateCcw size={13} aria-hidden="true" /><span className="cal-back__title">Back: {each.title}</span><span className="cal-back__time">{clock24(each.at as number)}</span>
+          <RotateCcw size={14} aria-hidden="true" /><span className="cal-back__title">Back: {each.title}</span><span className="cal-back__time">{clock24(each.at as number)}</span>
         </button>
       ))}
       {remindersOn(reminders, day).map(reminder => (
@@ -278,7 +278,7 @@ function DayGrid({ day, data, now, meetings, problems, showWork, openMeeting, on
                 return (
                   <button key={`${row.kind}:${row.subject ?? row.title}`} type="button" className={`cal-mark is-${KINDS[row.kind].tone}`} style={{ top }} title={tip} aria-label={tip}
                     disabled={target === null} onClick={() => { if (target !== null) openTarget(target); }}>
-                    <Ink icon={KINDS[row.kind].icon} size={13} />
+                    <Ink icon={KINDS[row.kind].icon} size={14} />
                   </button>
                 );
               })}
@@ -319,10 +319,10 @@ export function PlanPick({ item, viewer, onMark, onStart }: { item: AgendaItemDt
       {open ? (
         <div className="cal-plan__actions">
           <Button size="sm" type="button" title={opensPull ? `Open ${key}` : step.title} disabled={step.starting || step.rerunning} onClick={step.run}>
-            {step.starting || step.rerunning ? <Spinner /> : <Primary size={13} aria-hidden="true" />}
+            {step.starting || step.rerunning ? <Spinner /> : <Primary size={14} aria-hidden="true" />}
             {step.rerunning ? 'Rerunning checks' : opensPull ? 'Open PR' : step.label}
           </Button>
-          <button type="button" className="cal-secondary" onClick={() => onMark(item.ref, 'DONE')}><Check size={13} aria-hidden="true" />Done</button>
+          <button type="button" className="cal-secondary" onClick={() => onMark(item.ref, 'DONE')}><Check size={14} aria-hidden="true" />Done</button>
           <button type="button" className="cal-plan__later" onClick={() => onMark(item.ref, 'TOMORROW')}>Tomorrow</button>
           <button type="button" className="cal-plan__less" onClick={() => onMark(item.ref, 'LESS')}>Less like this</button>
         </div>
@@ -378,7 +378,7 @@ export function DayPanel({ day, data, now, meetings, onOpenDay }: {
         <h2>{isToday ? 'Today' : weekdayDate(day)}</h2>
         <span className="cal-muted">{isToday ? shortDate(day) : nearName(day, data.today)}</span>
         {onOpenDay !== undefined && (
-          <button type="button" className="cal-side__open" onClick={onOpenDay}>Open day<ArrowRight size={13} aria-hidden="true" /></button>
+          <button type="button" className="cal-side__open" onClick={onOpenDay}>Open day<ArrowRight size={14} aria-hidden="true" /></button>
         )}
       </div>
       {old && <p className="cal-side__note">Older than 90 days: only finished work with its size, and lessons, are kept.</p>}
@@ -448,7 +448,7 @@ export function DayPanel({ day, data, now, meetings, onOpenDay }: {
           {recap.lesson !== null && <p className="cal-recap__lesson">{recap.lesson}</p>}
           {recap.worth !== null && (
             <div className="cal-muted cal-small cal-recap__worth">
-              {recap.worth ? <ThumbsUp size={13} aria-hidden="true" /> : <ThumbsDown size={13} aria-hidden="true" />}Worth it? {recap.worth ? 'Yes' : 'Not really'}
+              {recap.worth ? <ThumbsUp size={14} aria-hidden="true" /> : <ThumbsDown size={14} aria-hidden="true" />}Worth it? {recap.worth ? 'Yes' : 'Not really'}
             </div>
           )}
         </Fold>
