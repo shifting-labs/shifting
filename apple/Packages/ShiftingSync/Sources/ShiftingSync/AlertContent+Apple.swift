@@ -13,7 +13,6 @@
  */
 // swiftformat:options --ifdef no-indent
 #if canImport(CloudKit)
-import CloudKit
 import Foundation
 
 /// The keys live in the app group, which the notification extensions read too.
