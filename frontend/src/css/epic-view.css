@@ -174,11 +174,23 @@
   background: var(--fill);
 }
 
+/* The filters stay put while the work scrolls under them; their line shows only while something is under them. */
 .epic-view__toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  margin-block: -8px;
+  padding-block: 8px;
+  background: var(--background);
+  container-type: scroll-state;
+}
+.epic-view__toolbar::after { position: absolute; inset: auto 0 0; height: var(--divider-width); background: var(--border); }
+@container scroll-state(stuck: top) {
+  .epic-view__toolbar::after { content: ''; }
 }
 
 .epic-view__filters {

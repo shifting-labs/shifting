@@ -503,7 +503,8 @@ async function latestSummary(): Promise<void> {
     host.querySelector<HTMLButtonElement>('.home-main .upfront__tab.is-updates')?.click(); await settle();
     host.querySelector<HTMLButtonElement>('.home-main .home-updates__approved')?.click(); await settle();
     const column = element<HTMLElement>('.home-main', host, 'Home has its column');
-    const first = column.firstElementChild?.getBoundingClientRect();
+    // The top row spans the column edge to edge; the gap is the cards'.
+    const first = column.querySelector(':scope > .mw-home')?.getBoundingClientRect();
     const box = column.getBoundingClientRect();
     assert(first !== undefined && Math.abs((first.left - box.left) - (box.right - first.right)) <= 1,
       `Home's column keeps the same gap on both sides, its scrollbar's track included: ${first?.left} ${first?.right} ${box.left} ${box.right}`);

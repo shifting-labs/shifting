@@ -1204,25 +1204,6 @@ export function AgentTaskList({
         <div className="agt-tasks-head">
           <h1>Tasks</h1>
           <span className="agt-spacer" />
-          <div className="agt-tabs" role="tablist" aria-label="Task lists">
-            {([
-              ['active', 'Active', tasks.length - archivedCount + items.length, undefined],
-              ['archived', 'Archived', archivedCount, 'Tasks marked complete archive after 7 days. Idle tasks archive based on their pull request status.'],
-            ] as const).map(([id, label, count, hint]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                data-task-list={id}
-                title={hint}
-                className={`agt-tab${tab === id ? ' is-active' : ''}`}
-                onClick={() => switchTab(id)}
-              >
-                {label}<span className="agt-tab__count">{count}</span>
-              </button>
-            ))}
-          </div>
           {headerAction}
         </div>
         <div className="agt-type-tabs">
@@ -1240,6 +1221,25 @@ export function AgentTaskList({
                 {key === 'linked' ? 'Linked work' : key === 'all' ? 'All' : TASK_TYPES[key].label}
                 <span className="agt-type-tab__count">{key === 'linked' ? linkedShelf.length : shelf.filter((item) => inType(item, key)).length}</span>
                 {shelf.some((item) => inType(item, key) && item.state.label === 'Needs you') && <span className="agt-type-tab__needs" title="Needs you" />}
+              </button>
+            ))}
+          </div>
+          <div className="agt-tabs" role="tablist" aria-label="Task lists">
+            {([
+              ['active', 'Active', tasks.length - archivedCount + items.length, undefined],
+              ['archived', 'Archived', archivedCount, 'Tasks marked complete archive after 7 days. Idle tasks archive based on their pull request status.'],
+            ] as const).map(([id, label, count, hint]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                data-task-list={id}
+                title={hint}
+                className={`agt-tab${tab === id ? ' is-active' : ''}`}
+                onClick={() => switchTab(id)}
+              >
+                {label}<span className="agt-tab__count">{count}</span>
               </button>
             ))}
           </div>

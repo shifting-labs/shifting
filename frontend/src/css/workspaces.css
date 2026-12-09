@@ -1,6 +1,10 @@
 /* Workspaces list and per-workspace shell. */
 
-.ws-page { padding: 30px 36px; overflow: auto; height: 100%; }
+.ws-page { display: flex; flex-direction: column; height: 100%; padding: 30px 36px 0; }
+/* The head and its tabs stay put; the workspaces scroll under them. */
+.ws-page > :is(.ws-head, .ws-tabs) { flex: none; }
+/* Its scrollbar's 9px track is kept and taken out of the right padding, so the cards end where the head does. */
+.ws-page__body { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; margin: 0 -36px; padding: 0 27px 30px 36px; }
 
 .ws-head { display: flex; align-items: baseline; gap: 12px; }
 

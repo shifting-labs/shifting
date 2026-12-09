@@ -55,6 +55,8 @@
  * kept, and the frame is never shorter than 416px, so a short card coming or going moves nothing.
  */
 .upfront__stack { position: relative; min-width: 0; margin-top: 12px; padding-top: 36px; container: upfront-stack / inline-size; }
+/* On Home the tabs sit in the top row, so the stack leads the section. */
+.upfront__stack:first-child { margin-top: 0; }
 
 .upfront__beyond, .upfront-next {
   position: absolute;

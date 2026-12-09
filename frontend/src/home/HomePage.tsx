@@ -13,7 +13,7 @@
  */
 import { jiraIssueLocation } from '../jira/contracts';
 import { Button } from '@shifting/ui/slate';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import HomeComposer from '../assistant/HomeComposer';
 import RunningLog from '../assistant/RunningLog';
@@ -63,15 +63,18 @@ function HomePage({
   const { recap, rate } = useRecap(today.agenda);
   const { growth, see } = useGrowth();
   const moment = useMedalMoment(growth, see, medal => openAssistant({ view: 'growth', medal }));
+  // UpFront, or All my work, draws its tabs into the top row, which stays put while the page scrolls.
+  const [tabsSlot, setTabsSlot] = useState<HTMLDivElement | null>(null);
 
   if (allWork) {
     return (
       <div className="home-page">
-        <main className="home-main">
+        <main className="home-main is-window">
+          <div className="home-top"><div className="home-top__tabs" ref={setTabsSlot} /></div>
           {jiraError && <div className="ws-error" role="alert">{jiraError}</div>}
           {attentionError && <div className="ws-error" role="alert">Unable to load PR attention: {attentionError}</div>}
           {issueAttentionError && <div className="ws-error" role="alert">{issueAttentionError}</div>}
-          <AllMyWork items={work} onDecision={() => openAssistant({ view: 'decision' })} />
+          <AllMyWork items={work} onDecision={() => openAssistant({ view: 'decision' })} tabsHost={tabsSlot} />
         </main>
       </div>
     );
@@ -96,6 +99,7 @@ function HomePage({
     <div className="home-page">
       <main className="home-main is-window">
       <div className="home-top">
+        <div className="home-top__tabs" ref={setTabsSlot} />
         {onToggleAssistant !== undefined && (
           <Button variant="ghost" size="icon" type="button" aria-label={panelTip} aria-expanded={assistantDocked} title={`${panelTip} (⌘J)`} onClick={onToggleAssistant}>
             {assistantDocked ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
@@ -106,7 +110,7 @@ function HomePage({
       <AskProvider enabled={assistantChat} viewer={viewer}>
       <div className="mw-home">
         {moment.node}
-        <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} attention={candidates}
+        <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} attention={candidates} tabsHost={tabsSlot}
           onGrowth={() => openAssistant({ view: 'growth' })} onOpenUpdate={openUpdate}
           onStartUpdate={item => {
             if (item.jira) { zoomReference({ kind: 'jira', ...jiraIssueLocation(item.jira), start: true }); return; }

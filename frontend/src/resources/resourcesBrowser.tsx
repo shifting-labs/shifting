@@ -179,7 +179,7 @@ export async function showTab(label: 'Shifting' | 'This Mac') {
 }
 
 export function checkLayout() {
-  const page = element<HTMLElement>('.rs-page');
+  const page = element<HTMLElement>('.rs-body');
   assert(page.scrollWidth <= page.clientWidth + 1, 'The page scrolls sideways');
   for (const card of document.querySelectorAll<HTMLElement>('.rs-card')) {
     assert(card.scrollWidth <= card.clientWidth + 1, 'A card overflows sideways');

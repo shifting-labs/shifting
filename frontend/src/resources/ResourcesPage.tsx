@@ -68,7 +68,7 @@ export default function ResourcesPage() {
           ))}
         </div>
       </header>
-      {tab === 'mac' ? <ThisMacTab /> : <ShiftingTab />}
+      <div className="rs-body">{tab === 'mac' ? <ThisMacTab /> : <ShiftingTab />}</div>
     </div>
   );
 }

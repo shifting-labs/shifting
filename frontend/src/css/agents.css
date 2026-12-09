@@ -3104,13 +3104,23 @@
 :is(.agt-type-tab__icon, .agt-type-chip, .agt-type-tile).is-cherry { --type-fg: var(--warning-text); --type-bg: var(--warning-subtle); }
 :is(.agt-type-tab__icon, .agt-type-chip, .agt-type-tile).is-ci { --type-fg: var(--destructive); --type-bg: var(--destructive-subtle); }
 
+/* Every switch on the page sits in this row, which stays at the top while the tasks scroll under it; the title scrolls away. */
 .agt-type-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
   display: flex;
   align-items: flex-end;
   gap: 12px;
-  margin-top: 16px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-bottom: 1px solid var(--border);
+  background: var(--background);
 }
+
+/* Active · Archived ends the row, beside New. */
+.agt-type-tabs > .agt-tabs { flex: none; margin: 0 0 6px auto; }
+.agt-type-tabs > .agt-tabs + .agt-type-new { margin-left: 0; }
 
 /* In a narrow pane the tabs scroll sideways under the New button rather than pushing it out. */
 .agt-type-tabs__list {

@@ -70,7 +70,9 @@
 .cal-secondary:disabled { opacity: 0.5; cursor: default; }
 .cal-secondary:disabled:hover { background: transparent; }
 .cal-secondary__icon { color: var(--cal-text2); }
-.cal-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--cal-border); }
+/* The view switch and its date stay put while the days scroll under them. */
+.cal-toolbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; padding: 8px 0 12px;
+  border-bottom: 1px solid var(--cal-border); background: var(--cal-bg); }
 .cal-seg { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-md); border: 1px solid var(--cal-border); }
 .cal-seg__item { border: 0; height: 20px; padding: 0 8px; border-radius: var(--radius-sm); font-size: 14px; cursor: pointer; display: flex; align-items: center; gap: 4px; background: transparent; color: var(--foreground); }
 .cal-seg__item[aria-selected="true"] { background: var(--cal-seg); color: var(--foreground); }

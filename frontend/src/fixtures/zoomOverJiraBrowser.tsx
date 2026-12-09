@@ -217,7 +217,7 @@ async function assistantOverTicket(): Promise<void> {
 }
 
 /** Home's button for the panel, which starts closed. */
-const panelButton = () => document.querySelector<HTMLButtonElement>('.home-top button');
+const panelButton = () => document.querySelector<HTMLButtonElement>('.home-top > button');
 const dock = () => document.querySelector('.assistant-panel.is-docked');
 
 async function openPanel(): Promise<void> {

@@ -267,6 +267,7 @@ export default function WorkspacesPage({ onOpen, defaultProvider = 'GITHUB' }: {
           Retired {!loading && <span>{retired.length}</span>}
         </button>
       </div>
+      <div className="ws-page__body">
       <p className="ws-lede">
         {tab === 'watched'
           ? 'A workspace is a repository you watch. Shifting clones it and keeps code, pull requests and people in sync.'
@@ -294,6 +295,7 @@ export default function WorkspacesPage({ onOpen, defaultProvider = 'GITHUB' }: {
         onWatch={workspace => openWatch(workspace.hostingServer.provider === 'GITLAB' ? undefined : workspace.selectedRepositoryId, workspace)}
         onDelete={setDeleting}
       />)}
+      </div>
 
       {showModal && (
         <AddRepoModal

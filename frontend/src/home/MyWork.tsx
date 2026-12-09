@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight, Check, CircleDot, ExternalLink, GitMerge, GitPullRequest, GitPullRequestDraft, Hand, Hourglass, Laptop, LoaderCircle, MessageCircleQuestion,
   SquareKanban, TimerOff, X, type LucideIcon,
@@ -106,7 +107,8 @@ export function MyWorkBoard({ items, lane, onLane, onOpen, onDecision, onAllWork
 }
 
 /** Every piece of the viewer's work, open or ended, newest first, narrowed by source, repository, agent and when it last moved. */
-export function AllMyWork({ items, onDecision }: { items: WorkItem[]; onDecision: () => void }) {
+/** `tabsHost`: Home's top row, which stays put while the page scrolls; the filters go there. Without it they lead the section. */
+export function AllMyWork({ items, onDecision, tabsHost = null }: { items: WorkItem[]; onDecision: () => void; tabsHost?: HTMLElement | null }) {
   const [source, setSource] = useState<'all' | WorkSource>('all');
   const [repo, setRepo] = useState('');
   const [agent, setAgent] = useState('');
@@ -117,24 +119,28 @@ export function AllMyWork({ items, onDecision }: { items: WorkItem[]; onDecision
   const shown = items.filter(item => (source === 'all' || item.source === source) && (repo === '' || item.repos.includes(repo))
     && (agent === '' || item.agents.includes(agent)) && (days === 0 || Date.parse(item.updatedAt) >= since));
 
+  const filters = (
+    <div className="atn-head mw-filters">
+      <span className="atn-head__label">All my work</span>
+      <span className="atn-count">{shown.length}</span>
+      <SourceTabs source={source} onSource={setSource} />
+      <select className="mw-select" aria-label="Filter by repository" value={repo} onChange={event => setRepo(event.target.value)}>
+        <option value="">All repositories</option>
+        {repos.map(each => <option key={each} value={each}>{each}</option>)}
+      </select>
+      <select className="mw-select" aria-label="Filter by agent" value={agent} onChange={event => setAgent(event.target.value)}>
+        <option value="">All agents</option>
+        {agents.map(each => <option key={each} value={each}>{each}</option>)}
+      </select>
+      <select className="mw-select" aria-label="Filter by last update" value={days} onChange={event => setDays(Number(event.target.value))}>
+        {DATES.map(each => <option key={each.days} value={each.days}>{each.label}</option>)}
+      </select>
+    </div>
+  );
+
   return (
     <section className="mw" aria-label="All my work">
-      <div className="atn-head mw-filters">
-        <span className="atn-head__label">All my work</span>
-        <span className="atn-count">{shown.length}</span>
-        <SourceTabs source={source} onSource={setSource} />
-        <select className="mw-select" aria-label="Filter by repository" value={repo} onChange={event => setRepo(event.target.value)}>
-          <option value="">All repositories</option>
-          {repos.map(each => <option key={each} value={each}>{each}</option>)}
-        </select>
-        <select className="mw-select" aria-label="Filter by agent" value={agent} onChange={event => setAgent(event.target.value)}>
-          <option value="">All agents</option>
-          {agents.map(each => <option key={each} value={each}>{each}</option>)}
-        </select>
-        <select className="mw-select" aria-label="Filter by last update" value={days} onChange={event => setDays(Number(event.target.value))}>
-          {DATES.map(each => <option key={each.days} value={each.days}>{each.label}</option>)}
-        </select>
-      </div>
+      {tabsHost === null ? filters : createPortal(filters, tabsHost)}
       {shown.length === 0 ? <div className="atn-clear">{items.length === 0 ? 'No work yet.' : 'No work matches these filters.'}</div> : (
         <div className="mw-list" role="list" aria-label="Work">
           {shown.map(item => <WorkCard key={item.key} item={item} onOpen={openTarget} onDecision={onDecision} />)}

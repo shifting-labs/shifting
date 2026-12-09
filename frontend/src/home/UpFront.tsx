@@ -14,6 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlarmClock, ArrowUpRight, AtSign, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, CircleDot, CircleMinus, CircleX, Clock, Ellipsis, Eye,
   EyeOff, FileDiff, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Hourglass, Info, Link, MessageSquareReply, MessagesSquare, RefreshCw, Scale, Send, Sparkles, SquareKanban, Sun, Undo2, Wrench,
@@ -361,7 +362,7 @@ const HOST: CardHost = {
  * Finished. Every action waits five seconds before it runs: its card leaves Decide at once, and Undo beside the tabs takes
  * back the newest one still waiting. A card whose action failed comes back first and says why.
  */
-export default function UpFront({ notices, today, recap, rate, work, attention = NO_ATTENTION, onGrowth, onOpenUpdate, onStartUpdate }: {
+export default function UpFront({ notices, today, recap, rate, work, attention = NO_ATTENTION, onGrowth, onOpenUpdate, onStartUpdate, tabsHost = null }: {
   /** Null until the app's first read, so the decisions already waiting are not taken for new ones. */
   notices: AppNotice[] | null;
   today: TodayAgenda;
@@ -376,6 +377,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   onOpenUpdate?: (item: AttentionItem) => void;
   /** Starts development on an issue or ticket from its update. */
   onStartUpdate?: (item: AttentionItem) => void;
+  /** Home's top row, which stays put while the page scrolls: the tabs go there. Without it they lead the section. */
+  tabsHost?: HTMLElement | null;
 }) {
   const { cards, tasks, ready } = useDecisionCards(notices);
   const { holds, hold: holdAction, undo, heldOf, ran } = useHolds();
@@ -593,43 +596,47 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     void window.bridge.getSlackThread(channel, ts).catch(() => {});
   }, [nextThread]);
 
+  const bar = (
+    <div className="upfront__bar">
+      <div className="upfront__tabs" role="tablist" aria-label="Up front">
+        {tabs.map(each => (
+          <button key={each.id} type="button" role="tab" aria-selected={tab === each.id} className={`upfront__tab is-${each.id}${tab === each.id ? ' is-on' : ''}`}
+            title={each.tip} onClick={() => pick(each.id)}>
+            {each.label}
+            {each.count !== null && <span className="upfront__tab-count">{each.count}</span>}
+            {each.id === 'decide' && tab === 'today' && count > state.seen && <span className="upfront__tab-dot" title="New since you looked" />}
+          </button>
+        ))}
+      </div>
+      <span className="upfront__spacer" />
+      {noted !== undefined && (
+        <span className="upfront__note" role="status">
+          {noted.phase === 'held' && <HoldRing left={undoSeconds(noted, now)} />}
+          <span className="upfront__note-text" title={`${noted.phase === 'held' ? `${noted.pending}. Nothing happens for ${undoSeconds(noted, now)} more seconds` : noted.phase === 'running' ? noted.pending : noted.done} · ${noted.verdict}`}>
+            {noted.phase === 'done' ? noted.done : noted.pending}
+          </span>
+          {noted.itemKey !== '' && <span className="upfront__note-key">{noted.itemKey}</span>}
+          {noted.phase === 'held' && <>
+            <span className="upfront__note-left">{undoSeconds(noted, now)}s</span>
+            <button type="button" className="upfront__undo" title="Take it back before anything happens" onClick={undoNewest}>
+              <Undo2 size={14} aria-hidden="true" />Undo
+            </button>
+          </>}
+        </span>
+      )}
+      {noted === undefined && tab === 'decide' && !chatting && position !== null && (
+        <span className="upfront__position" title={`${count > 0 && fyi > 0 ? `${fyi} to read · ` : ''}one at a time · people first`}>{position}</span>
+      )}
+      {next !== undefined && <>
+        <IconButton label="Previous card" title="Previous card" onClick={stepBack}><ChevronLeft size={16} aria-hidden="true" /></IconButton>
+        <IconButton label="Next card" title="Next card" onClick={stepNext}><ChevronRight size={16} aria-hidden="true" /></IconButton>
+      </>}
+    </div>
+  );
+
   return (
     <section className="upfront" aria-label="Up front">
-      <div className="upfront__bar">
-        <div className="upfront__tabs" role="tablist" aria-label="Up front">
-          {tabs.map(each => (
-            <button key={each.id} type="button" role="tab" aria-selected={tab === each.id} className={`upfront__tab is-${each.id}${tab === each.id ? ' is-on' : ''}`}
-              title={each.tip} onClick={() => pick(each.id)}>
-              {each.label}
-              {each.count !== null && <span className="upfront__tab-count">{each.count}</span>}
-              {each.id === 'decide' && tab === 'today' && count > state.seen && <span className="upfront__tab-dot" title="New since you looked" />}
-            </button>
-          ))}
-        </div>
-        <span className="upfront__spacer" />
-        {noted !== undefined && (
-          <span className="upfront__note" role="status">
-            {noted.phase === 'held' && <HoldRing left={undoSeconds(noted, now)} />}
-            <span className="upfront__note-text" title={`${noted.phase === 'held' ? `${noted.pending}. Nothing happens for ${undoSeconds(noted, now)} more seconds` : noted.phase === 'running' ? noted.pending : noted.done} · ${noted.verdict}`}>
-              {noted.phase === 'done' ? noted.done : noted.pending}
-            </span>
-            {noted.itemKey !== '' && <span className="upfront__note-key">{noted.itemKey}</span>}
-            {noted.phase === 'held' && <>
-              <span className="upfront__note-left">{undoSeconds(noted, now)}s</span>
-              <button type="button" className="upfront__undo" title="Take it back before anything happens" onClick={undoNewest}>
-                <Undo2 size={14} aria-hidden="true" />Undo
-              </button>
-            </>}
-          </span>
-        )}
-        {noted === undefined && tab === 'decide' && !chatting && position !== null && (
-          <span className="upfront__position" title={`${count > 0 && fyi > 0 ? `${fyi} to read · ` : ''}one at a time · people first`}>{position}</span>
-        )}
-        {next !== undefined && <>
-          <IconButton label="Previous card" title="Previous card" onClick={stepBack}><ChevronLeft size={16} aria-hidden="true" /></IconButton>
-          <IconButton label="Next card" title="Next card" onClick={stepNext}><ChevronRight size={16} aria-hidden="true" /></IconButton>
-        </>}
-      </div>
+      {tabsHost === null ? bar : createPortal(bar, tabsHost)}
       {/* The room above the frame is kept when nothing waits behind, so the frame never moves. */}
       <div className="upfront__stack">
       {next !== undefined && queue.length > 2 && <div className="upfront__beyond" aria-hidden="true" />}

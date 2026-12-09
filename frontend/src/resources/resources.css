@@ -12,11 +12,14 @@
  * limitations under the License.
  */
 
-.rs-page { --rs-row-hover: color-mix(in oklab, var(--muted) 50%, transparent); display: flex; flex-direction: column; gap: 20px; height: 100%; box-sizing: border-box;
-  overflow: auto; padding: 28px 32px 48px; color: var(--foreground); font-size: 14px; line-height: 20px; }
-.rs-page > * { width: 100%; max-width: 1200px; flex: none; }
+.rs-page { --rs-row-hover: color-mix(in oklab, var(--muted) 50%, transparent); display: flex; flex-direction: column; height: 100%; box-sizing: border-box;
+  padding-top: 28px; color: var(--foreground); font-size: 14px; line-height: 20px; }
 .rs-page :where(h1, h2, p) { margin: 0; font: inherit; }
-.rs-head { display: flex; align-items: center; gap: 12px; }
+/* The head and its switch stay put; what the switch shows scrolls under them. */
+.rs-head { flex: none; display: flex; align-items: center; gap: 12px; box-sizing: content-box; max-width: 1200px; padding: 0 32px 20px; }
+/* The scrollbar's 9px track is always kept and taken out of the right padding, so the cards end where the head does. */
+.rs-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; overflow: auto; scrollbar-gutter: stable; padding: 0 23px 48px 32px; }
+.rs-body > * { width: 100%; max-width: 1200px; flex: none; }
 .rs-head h1 { font-size: 20px; line-height: 28px; font-weight: 600; }
 .rs-tabs { margin-left: auto; }
 .rs-live { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; }
@@ -171,5 +174,7 @@
 @media (max-width: 560px) {
   .rs-tiles { grid-template-columns: minmax(0, 1fr); }
   .rs-tile--wide { grid-column: auto; }
-  .rs-page { padding: 20px 16px 40px; }
+  .rs-page { padding-top: 20px; }
+  .rs-head { padding-inline: 16px; }
+  .rs-body { padding: 0 7px 40px 16px; }
 }
