@@ -32,9 +32,10 @@ import static java.util.Objects.requireNonNull;
 public class IssueSyncJob
 {
     private static final Logger log = LoggerFactory.getLogger(IssueSyncJob.class);
-    // A full sync reads every open issue, about 30 pages for a large repository; the one-minute recent refresh keeps Home
-    // current in between, and opening a workspace's Issues tab syncs it sooner.
-    private static final Duration FULL_SYNC_AGE = Duration.ofHours(4);
+    // A full sync reads every open issue, about 30 pages for a large repository. The recent refresh already keeps changed and
+    // closed issues current every few minutes, so a full sync only finds issues that left the repository; refreshing a
+    // workspace's Issues tab syncs it sooner.
+    private static final Duration FULL_SYNC_AGE = Duration.ofDays(1);
 
     private final WorkspaceIssueService issues;
     private final WorkspaceStore workspaces;

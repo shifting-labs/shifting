@@ -49,11 +49,11 @@ class TestIssueSyncJob
 
         new IssueSyncJob(issues, workspaces, mock(AppSettingsService.class)).tick();
 
-        // A full sync is due only after a few hours; the recent refresh keeps the stored issues current in between.
-        verify(issues).refreshIssuesOlderThan("gitlab", Duration.ofHours(4));
-        verify(issues).refreshIssuesOlderThan("first", Duration.ofHours(4));
-        verify(issues).refreshIssuesOlderThan("second", Duration.ofHours(4));
-        verify(issues).refreshIssuesOlderThan("third", Duration.ofHours(4));
+        // A full sync is due once a day; the recent refresh keeps the stored issues current in between.
+        verify(issues).refreshIssuesOlderThan("gitlab", Duration.ofDays(1));
+        verify(issues).refreshIssuesOlderThan("first", Duration.ofDays(1));
+        verify(issues).refreshIssuesOlderThan("second", Duration.ofDays(1));
+        verify(issues).refreshIssuesOlderThan("third", Duration.ofDays(1));
         verify(issues, times(4)).refreshIssuesOlderThan(ArgumentMatchers.anyString(), ArgumentMatchers.any());
         verify(issues, never()).refreshIssues(ArgumentMatchers.anyString());
     }
