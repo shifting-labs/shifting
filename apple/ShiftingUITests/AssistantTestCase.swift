@@ -129,9 +129,7 @@ class AssistantTestCase: XCTestCase {
     if field.name == "Own words" {
       // In its conversation, as Home's cards don't take own words.
       let app = openTaskField(field.scenario, nil, delay: delay, voice: voice, more: more)
-      let context = chatContext(app)
-      XCTAssertTrue(context.waitForExistence(timeout: 20), field.name)
-      context.tapWhenStill()
+      openContext(app, field.name)
       // At the largest text the opened Context leaves it under the page's top bar, which reaches about 60 points below its Back
       // button and would take the tap: the page is dragged down first.
       let answer = app.buttons["Answer in your own words"].firstMatch
@@ -324,6 +322,19 @@ class AssistantTestCase: XCTestCase {
   func openOwnWords(_ app: XCUIApplication, _ label: String) {
     let open = app.buttons["Answer in your own words"].firstMatch
     let talk = app.buttons["holdToTalk"].firstMatch
+    openContext(app, label)
+    if !talk.exists {
+      open.tapWhenStill()
+    }
+    XCTAssertTrue(talk.waitForExistence(timeout: 5), label)
+  }
+
+  /// Opens the question card's Context until its "Answer in your own words" (or own words already open) shows. A card redrawn as the
+  /// chat loads can draw Context closed again after a tap, so it is opened by its state, up to three times.
+  @MainActor
+  func openContext(_ app: XCUIApplication, _ label: String) {
+    let open = app.buttons["Answer in your own words"].firstMatch
+    let talk = app.buttons["holdToTalk"].firstMatch
     let context = chatContext(app)
     XCTAssertTrue(context.waitForExistence(timeout: 20), label)
     for _ in 0 ..< 3 where !open.exists && !talk.exists {
@@ -333,10 +344,6 @@ class AssistantTestCase: XCTestCase {
       }
       _ = waits(5) { open.exists || talk.exists }
     }
-    if !talk.exists {
-      open.tapWhenStill()
-    }
-    XCTAssertTrue(talk.waitForExistence(timeout: 5), label)
   }
 
   /// Closes the keyboard, which the chat's message would keep over Guide's or Continue's buttons, and taps the field's Send.

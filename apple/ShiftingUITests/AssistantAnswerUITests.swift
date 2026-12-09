@@ -55,20 +55,15 @@ final class AssistantAnswerUITests: AssistantTestCase {
   func testAnsweringInYourOwnWordsByVoice() {
     continueAfterFailure = false
     let app = launch(["--ui-sample", "--ui-task", "waitQuestion", "--ui-voice", "ready", "-talkDelay", "<integer>0</integer>"])
-    let context = chatContext(app)
-    XCTAssertTrue(context.waitForExistence(timeout: 10))
-    context.tapWhenStill()
-    let open = app.buttons["Answer in your own words"].firstMatch
-    open.tapWhenStill()
+    openOwnWords(app, "voice")
     let talk = app.buttons["holdToTalk"].firstMatch
-    XCTAssertTrue(talk.waitForExistence(timeout: 5))
     let finger = talk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     finger.holdToTalk(in: app)
     let words = app.staticTexts["What needs me"]
     XCTAssertTrue(words.waitForExistence(timeout: 10))
     XCTAssertTrue(talk.waitForExistence(timeout: 5))
     app.buttons["Cancel"].firstMatch.tapWhenStill()
-    XCTAssertTrue(open.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Answer in your own words"].firstMatch.waitForExistence(timeout: 5))
     XCTAssertTrue(words.waitForNonExistence(timeout: 5))
   }
 
@@ -82,11 +77,8 @@ final class AssistantAnswerUITests: AssistantTestCase {
       let app = launch(["--ui-sample", "--ui-task", "waitQuestion", "--ui-link", "asleep", "--ui-voice", "ready", "-talkDelay", "<integer>12</integer>"]
         + XCUIApplication.heldTimers)
       let context = chatContext(app)
-      XCTAssertTrue(context.waitForExistence(timeout: 10), name)
-      context.tapWhenStill()
-      app.buttons["Answer in your own words"].firstMatch.tapWhenStill()
+      openOwnWords(app, name)
       let talk = app.buttons["holdToTalk"].firstMatch
-      XCTAssertTrue(talk.waitForExistence(timeout: 5), name)
       // Own words focus themselves as they open, and the keyboard coming up moves the button: a press while it moves is a scroll.
       XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), name)
       talk.waitUntilStill()
