@@ -119,48 +119,23 @@ jobs:
         run: swift test --package-path apple/Packages/ShiftingSync
       - name: Test Remote's contracts against the shared examples
         run: swift test --package-path remote/apple/ShiftingRemote
-  # The test jobs share one build of about 7 minutes instead of each making its own.
-  build:
-    name: Build the iPhone app
+  iphone:
+    name: iPhone app · ${{ matrix.name }}
     needs: plan
     if: needs.plan.outputs.jobs != '[]'
     runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v6
-      - name: Build app and tests for the simulator
-        run: >-
-          xcodebuild build-for-testing
-          -project apple/Shifting.xcodeproj -scheme Shifting
-          -configuration Debug -destination 'generic/platform=iOS Simulator'
-          -derivedDataPath /tmp/shifting-iphone-build
-          CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
-      # An artifact keeps no file modes, and the app's executables need theirs.
-      - name: Pack the app and tests
-        run: tar -cf /tmp/shifting-iphone-products.tar -C /tmp/shifting-iphone-build/Build Products
-      - name: Share the app and tests
-        uses: actions/upload-artifact@v4
-        with:
-          name: iphone-products
-          path: /tmp/shifting-iphone-products.tar
-          retention-days: 1
-          # A rerun of the build replaces the products of the attempt before.
-          overwrite: true
-  iphone:
-    name: iPhone app · ${{ matrix.name }}
-    needs: [plan, build]
-    runs-on: macos-26
-    # On a hosted runner the UI tests take about 190 minutes; a job's classes take 12 to 43 of them, plus about 5 to boot the
-    # simulator. A slow runner pushed a passing job past 80 minutes, so the limit is 120.
+    # On a hosted runner the UI tests take about 190 minutes; a job's classes take 12 to 43 of them, plus about 7 to build. A slow
+    # runner pushed a passing job past 80 minutes, so the limit is 120.
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     steps:
-      # For minutes after a cold boot the simulator draws Home Screen widgets and wallpapers, whose watchdogs keep killing and
-      # restarting them; on three cores app launches in that window took over a minute and timed out. Booted before the fetch,
-      # it starts settling as early as this job allows.
+      - uses: actions/checkout@v6
+      # For about ten minutes after a cold boot the simulator indexes, draws Home Screen widgets and refreshes system services; on
+      # three cores app launches in that window took over a minute and timed out. Each job builds the app itself so that the
+      # simulator settles during the build; fetching a shared build takes too little time for that.
       - name: Boot an installed iPhone simulator
         run: |
           xcrun simctl list devices available --json > /tmp/shifting-simulators.json
@@ -177,20 +152,23 @@ jobs:
               target.write(f"SHIFTING_SIMULATOR_ID={phone['udid']}\n")
           subprocess.run(['xcrun', 'simctl', 'boot', phone['udid']], check=True)
           PY
-      - name: Fetch the app and tests
-        uses: actions/download-artifact@v4
-        with:
-          name: iphone-products
-          path: /tmp
-      - name: Unpack the app and tests
-        run: mkdir -p /tmp/shifting-iphone-build/Build && tar -xf /tmp/shifting-iphone-products.tar -C /tmp/shifting-iphone-build/Build
+      - name: Build app and tests for the simulator
+        run: >-
+          xcodebuild build-for-testing
+          -project apple/Shifting.xcodeproj -scheme Shifting
+          -configuration Debug -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath /tmp/shifting-iphone-build
+          CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
       # A runner can't give the simulator a push certificate, so its push daemon reconnects to Apple's push server about 13 times a
-      # second for the whole job, each time with a TLS handshake and keychain reads. This build never asks for pushes.
-      - name: Turn off the simulator's push daemon
+      # second for the whole job, each time with a TLS handshake and keychain reads. The App Store's engagement daemon woke once
+      # system services saved their accounts, and logged 35,000 lines in two minutes while a test stalled. The app uses neither.
+      - name: Turn off the simulator's push and App Store daemons
         run: |
           xcrun simctl bootstatus "$SHIFTING_SIMULATOR_ID" -b
-          xcrun simctl spawn "$SHIFTING_SIMULATOR_ID" launchctl disable user/501/com.apple.apsd
-          xcrun simctl spawn "$SHIFTING_SIMULATOR_ID" launchctl bootout user/501/com.apple.apsd
+          for daemon in apsd amsengagementd; do
+            xcrun simctl spawn "$SHIFTING_SIMULATOR_ID" launchctl disable user/501/com.apple.$daemon
+            xcrun simctl spawn "$SHIFTING_SIMULATOR_ID" launchctl bootout user/501/com.apple.$daemon
+          done
       - name: Test iPhone behavior
         # The UI tests' waits stretch threefold here; each still ends as soon as it is met. Swift Testing starts every unit test at
         # once, which on a three-core runner starved tests that check their own deadlines; two at a time keep the run near two minutes.
