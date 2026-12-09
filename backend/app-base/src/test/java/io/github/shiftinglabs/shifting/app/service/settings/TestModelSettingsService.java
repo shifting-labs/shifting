@@ -265,7 +265,7 @@ class TestModelSettingsService
     {
         ModelSettings settings = service.get();
         assertThat(settings.agents()).extracting(AgentModelSetting::type)
-                .containsExactly(AgentModelType.DEVELOPMENT, AgentModelType.REVIEW, AgentModelType.BROWSER);
+                .containsExactly(AgentModelType.DEVELOPMENT, AgentModelType.REVIEW, AgentModelType.BROWSER, AgentModelType.MESSAGES);
         assertThat(settings.agents()).allSatisfy(agent -> {
             assertThat(agent.explicit()).isFalse();
             assertThat(agent.configId()).isEqualTo("claude");
@@ -415,13 +415,15 @@ class TestModelSettingsService
 
         AgentModelSetting browser = new AgentModelSetting(
                 AgentModelType.BROWSER, false, development.configId(), development.label(), development.model(), development.modelLabel(), development.effort());
-        assertThat(service.get().agents()).containsExactly(development, review, browser);
+        AgentModelSetting messages = new AgentModelSetting(
+                AgentModelType.MESSAGES, false, development.configId(), development.label(), development.model(), development.modelLabel(), development.effort());
+        assertThat(service.get().agents()).containsExactly(development, review, browser, messages);
         assertThat(service.get(Optional.of("ws-1")).agents()).allSatisfy(agent -> assertThat(agent.explicit()).isFalse());
         assertThat(service.agentModel(AgentModelType.REVIEW, Optional.of("ws-1")).model()).isEqualTo(review.model());
 
         service.clearAgentModel(AgentModelType.REVIEW);
         assertThat(service.get().agents()).containsExactly(development, new AgentModelSetting(
-                AgentModelType.REVIEW, false, development.configId(), development.label(), development.model(), development.modelLabel(), development.effort()), browser);
+                AgentModelType.REVIEW, false, development.configId(), development.label(), development.model(), development.modelLabel(), development.effort()), browser, messages);
     }
 
     @Test

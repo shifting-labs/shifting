@@ -572,7 +572,7 @@ function modelApiKey(value: unknown, path: string): ModelApiKeyDto {
 export function parseAgentModelSetting(value: unknown, path: string): AgentModelSettingDto {
   const source = object(value, path);
   const type = source.type;
-  if (type !== 'DEVELOPMENT' && type !== 'REVIEW' && type !== 'BROWSER') {
+  if (type !== 'DEVELOPMENT' && type !== 'REVIEW' && type !== 'BROWSER' && type !== 'MESSAGES') {
     throw new Error(`${path}.type is not an agent model type`);
   }
   return {

@@ -1378,7 +1378,7 @@ export type WebPageRead = {
   stopsAt?: string;
 };
 
-export type AgentModelType = 'DEVELOPMENT' | 'REVIEW' | 'BROWSER';
+export type AgentModelType = 'DEVELOPMENT' | 'REVIEW' | 'BROWSER' | 'MESSAGES';
 
 /**
  * One agent type's resolved model. `explicit` is false when nothing is stored

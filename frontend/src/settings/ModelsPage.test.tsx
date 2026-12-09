@@ -23,6 +23,7 @@ const SETTINGS: ModelSettingsDto = {
     { type: 'DEVELOPMENT', explicit: true, configId: 'codex', label: 'Codex', model: 'sol', modelLabel: 'Sol', effort: 'high' },
     { type: 'REVIEW', explicit: false, configId: 'codex', label: 'Codex', model: 'sol', modelLabel: 'Sol', effort: 'high' },
     { type: 'BROWSER', explicit: false, configId: 'codex', label: 'Codex', model: 'sol', modelLabel: 'Sol', effort: 'high' },
+    { type: 'MESSAGES', explicit: false, configId: 'codex', label: 'Codex', model: 'sol', modelLabel: 'Sol', effort: 'high' },
   ],
   providers: [{
     id: 'codex',
@@ -148,12 +149,13 @@ describe('models page', () => {
     expect(markup).toContain('Task turns, the Assistant and CI Autofix');
     expect(markup).toContain('Review');
     expect(markup).toContain('Ask about this page, in the browser');
+    expect(markup).toContain('Slack cards and polishing replies');
     expect(markup).not.toContain('Set as main');
     expect(markup).not.toContain('MAIN');
   });
 
   it('shows an inheriting Review and Browser as following Development, with no effort of their own', () => {
-    expect(markup.split('Same as Development').length - 1).toBeGreaterThanOrEqual(2);
+    expect(markup.split('Same as Development').length - 1).toBeGreaterThanOrEqual(3);
     expect(markup).toContain('aria-label="Development effort"');
     expect(markup).not.toContain('aria-label="Review effort"');
     expect(markup).not.toContain('aria-label="Browser effort"');

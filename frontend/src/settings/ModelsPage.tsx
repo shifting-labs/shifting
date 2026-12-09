@@ -199,6 +199,7 @@ export default function ModelsPage({ settings, checking, saving = false, error, 
   const development = settings.agents.find(agent => agent.type === 'DEVELOPMENT');
   const review = settings.agents.find(agent => agent.type === 'REVIEW');
   const browser = settings.agents.find(agent => agent.type === 'BROWSER');
+  const messages = settings.agents.find(agent => agent.type === 'MESSAGES');
 
   return (
     <div className="setw-page">
@@ -238,6 +239,18 @@ export default function ModelsPage({ settings, checking, saving = false, error, 
             inheritLabel="Same as Development"
             onChoose={choice => onChoose('BROWSER', choice)}
             onInherit={() => onInherit('BROWSER')}
+            onAddKey={() => setAddingKey(true)}
+          />
+        )}
+        {messages !== undefined && (
+          <AgentModelRow
+            agent={messages}
+            settings={globalSettings}
+            saving={saving}
+            subtitle="Slack cards and polishing replies"
+            inheritLabel="Same as Development"
+            onChoose={choice => onChoose('MESSAGES', choice)}
+            onInherit={() => onInherit('MESSAGES')}
             onAddKey={() => setAddingKey(true)}
           />
         )}

@@ -304,6 +304,7 @@ describe('provider contracts', () => {
         { type: 'DEVELOPMENT', explicit: true, configId: 'codex', label: 'Codex', model: 'm', modelLabel: 'Model', effort: 'high' },
         { type: 'REVIEW', explicit: false, configId: 'codex', label: 'Codex', model: 'm', modelLabel: 'Model', effort: 'high' },
         { type: 'BROWSER', explicit: false, configId: 'codex', label: 'Codex', model: 'm', modelLabel: 'Model', effort: 'high' },
+        { type: 'MESSAGES', explicit: false, configId: 'codex', label: 'Codex', model: 'm', modelLabel: 'Model', effort: 'high' },
       ],
       providers: [{
         id: 'codex',
@@ -325,7 +326,7 @@ describe('provider contracts', () => {
       apiKeys: [],
       keyProviders: [],
     });
-    expect(settings.agents.map(agent => agent.type)).toEqual(['DEVELOPMENT', 'REVIEW', 'BROWSER']);
+    expect(settings.agents.map(agent => agent.type)).toEqual(['DEVELOPMENT', 'REVIEW', 'BROWSER', 'MESSAGES']);
     expect(settings.providers[0].capabilities).toEqual(capabilities);
     expect(settings.providers[0].models[0].inputModalities).toEqual(['text', 'image']);
     expect(settings.providers[0].models[1].inputModalities).toBeUndefined();

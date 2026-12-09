@@ -25,7 +25,9 @@ public enum AgentModelType
     /** Pull-request reviews and their discussions. */
     REVIEW(true),
     /** Ask about this page, in the browser. Pages belong to no repository, so no workspace overrides it. */
-    BROWSER(false);
+    BROWSER(false),
+    /** Slack cards and polishing replies. Slack messages belong to no repository, so no workspace overrides it. */
+    MESSAGES(false);
 
     private final boolean workspaceScoped;
 
