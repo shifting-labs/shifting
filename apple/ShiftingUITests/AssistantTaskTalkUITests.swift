@@ -147,7 +147,8 @@ final class AssistantTaskTalkUITests: AssistantTestCase {
       XCTAssertEqual(sent(app), "What needs me", label)
       app.terminate()
 
-      app = openTaskField(scenario, label, delay: 12)
+      // Its countdown waits for Edit, however long the look before the tap takes.
+      app = openTaskField(scenario, label, delay: 12, more: XCUIApplication.heldTimers)
       holdInTaskField(app, label)
       app.buttons["Edit"].firstMatch.tapWhenStill()
       XCTAssertTrue(waits(5) { taskWords(app).value as? String == "What needs me" }, label)

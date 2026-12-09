@@ -161,7 +161,8 @@ final class AssistantNewTaskUITests: AssistantTestCase {
   @MainActor
   func testAHoldThatClosesTheKeyboardIsKept() {
     let newTask = talkFields[0]
-    let app = openField(newTask, delay: 10)
+    // Its countdown waits for the test: a look that outlasts it would find the task started and the sheet gone.
+    let app = openField(newTask, delay: 10, more: XCUIApplication.heldTimers)
     fieldWords(app, newTask).tapWhenStill()
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     app.buttons["holdToTalk"].firstMatch.waitUntilStill()
