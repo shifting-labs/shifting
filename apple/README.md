@@ -233,8 +233,9 @@ xcodebuild build \
   CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
 python3 apple/Config/verify-helper-protocol.py \
   /tmp/shifting-mac-helper-build/Build/Products/Debug/ShiftingMacHelper.app
-python3 apple/Config/verify-helper-pairing.py
 ```
+
+Its six-digit pairing session is in `ShiftingSync`, whose tests cover it.
 
 The helper accepts one JSON object per stdin line, at most 512 KiB before the
 newline. Control requests additionally have a 64 KiB limit:

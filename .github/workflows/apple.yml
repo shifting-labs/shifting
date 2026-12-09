@@ -239,5 +239,3 @@ jobs:
         run: >-
           python3 apple/Config/verify-helper-protocol.py
           /tmp/shifting-mac-helper-build/Build/Products/Debug/ShiftingMacHelper.app
-      - name: Check six-digit pairing lifecycle without CloudKit
-        run: python3 apple/Config/verify-helper-pairing.py

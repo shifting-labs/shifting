@@ -12,8 +12,7 @@
  * limitations under the License.
  */
 import Foundation
-@testable import HelperPairing
-import ShiftingSync
+@testable import ShiftingSync
 import Testing
 
 @Test func codeExchangeKeepsTheExistingClaimBehindConfirmedEncryptedDelivery() throws {

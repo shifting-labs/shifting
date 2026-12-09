@@ -12,37 +12,37 @@
  * limitations under the License.
  */
 import Foundation
-import ShiftingSync
 
-/// One displayed code, with fresh single-use PAKE contexts and one fixed expiry.
-final class HelperPairingSession {
-  static let maximumAttempts = 5
-  let invitation: PairingInvitation
-  let code: String
+/// One displayed code, with fresh single-use PAKE contexts and one fixed expiry: a Mac's or a task host's side of pairing, whatever
+/// carries its records.
+public final class HelperPairingSession {
+  public static let maximumAttempts = 5
+  public let invitation: PairingInvitation
+  public let code: String
   private let mac: DeviceIdentity
   private var host: PairingCodeHost?
   private var responsePhone: DevicePublicIdentity?
-  private(set) var attempts = 1
-  private(set) var offer: CloudDocument?
-  private(set) var pendingResponse: CloudDocument?
-  private(set) var acceptedPhone: DevicePublicIdentity?
+  public private(set) var attempts = 1
+  public private(set) var offer: CloudDocument?
+  public private(set) var pendingResponse: CloudDocument?
+  public private(set) var acceptedPhone: DevicePublicIdentity?
 
-  var awaitingOfferID: UUID? {
+  public var awaitingOfferID: UUID? {
     pendingResponse == nil ? host?.offerID : nil
   }
 
-  var exhausted: Bool {
+  public var exhausted: Bool {
     host == nil && pendingResponse == nil && acceptedPhone == nil
   }
 
-  init(invitation: PairingInvitation, mac: DeviceIdentity, now: Int64) throws {
+  public init(invitation: PairingInvitation, mac: DeviceIdentity, now: Int64) throws {
     self.invitation = invitation
     self.mac = mac
     code = String(format: "%06u", UInt32.random(in: 0 ..< 1_000_000))
     try createHost(now: now)
   }
 
-  func receive(_ document: CloudDocument, now: Int64) throws {
+  public func receive(_ document: CloudDocument, now: Int64) throws {
     try requireCurrent(now)
     guard pendingResponse == nil, let host else { return }
     // Retire this context before inspecting a peer. Malformed records cannot reset the attempt limit.
@@ -67,8 +67,8 @@ final class HelperPairingSession {
     }
   }
 
-  /// Called only after the exact response has been confirmed in CloudKit.
-  func responsePublished(now: Int64) throws {
+  /// Called only after the exact response has been confirmed where the phone reads it.
+  public func responsePublished(now: Int64) throws {
     try requireCurrent(now)
     guard pendingResponse != nil else { return }
     pendingResponse = nil
@@ -79,7 +79,7 @@ final class HelperPairingSession {
     }
   }
 
-  func verify(_ claim: PairingClaim, now: Int64) throws -> PairingClaimPayload {
+  public func verify(_ claim: PairingClaim, now: Int64) throws -> PairingClaimPayload {
     try requireCurrent(now)
     guard let acceptedPhone else { throw PairingError.invalidInvitationProof }
     let value = try claim.verify(invitation: invitation, now: now)
