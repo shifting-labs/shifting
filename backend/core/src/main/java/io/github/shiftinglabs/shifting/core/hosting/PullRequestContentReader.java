@@ -72,7 +72,8 @@ public interface PullRequestContentReader
         return Optional.empty();
     }
 
-    StoredPrDetail discussion(HostingTarget target, int number, StoredPrDetail existing);
+    /** Reads the discussion again; a probe limits that to the sections it found changed and keeps the rest of {@code existing}. */
+    StoredPrDetail discussion(HostingTarget target, int number, StoredPrDetail existing, Optional<DiscussionProbe> probe);
 
     Checks checks(HostingTarget target, int number, String headSha,
             List<PrCheckRunState> existing, Optional<String> checksEtag, Optional<String> statusesEtag);

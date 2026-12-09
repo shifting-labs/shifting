@@ -14,14 +14,25 @@
 package io.github.shiftinglabs.shifting.core.hosting;
 
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 
 import java.util.Map;
+import java.util.Set;
 
-/** Unchanged only when every discussion source was validated; otherwise validators apply to a subsequent refetch. */
-public record DiscussionProbe(boolean unchanged, Map<String, String> etags)
+/**
+ * {@code changed} names the {@link io.github.shiftinglabs.shifting.core.domain.StoredPrDetail} sections whose source did not validate;
+ * {@code etags} are the validators to keep once those sections are read again.
+ */
+public record DiscussionProbe(Set<String> changed, Map<String, String> etags)
 {
     public DiscussionProbe
     {
+        changed = ImmutableSet.copyOf(changed);
         etags = ImmutableMap.copyOf(etags);
+    }
+
+    public boolean unchanged()
+    {
+        return changed.isEmpty();
     }
 }

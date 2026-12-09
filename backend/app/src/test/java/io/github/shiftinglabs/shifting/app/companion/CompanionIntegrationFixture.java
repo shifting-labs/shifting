@@ -113,7 +113,7 @@ final class CompanionIntegrationFixture
         when(reader.fetch(any(), anyInt(), any())).thenAnswer(call -> fetch(call.getArgument(1)));
         when(contents.viewerCanWrite(any())).thenReturn(true);
         when(contents.headRef(anyInt())).thenAnswer(call -> "refs/pull/" + call.getArgument(0) + "/head");
-        when(contents.discussion(any(), anyInt(), any())).thenAnswer(call -> new StoredPrDetail(raw(call.getArgument(1)),
+        when(contents.discussion(any(), anyInt(), any(), any())).thenAnswer(call -> new StoredPrDetail(raw(call.getArgument(1)),
                 ImmutableList.of(new PrReviewState(1L, "reviewer", "", false, "APPROVED", TIME, "Approved", "", head)),
                 ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), true));
         when(contents.checks(any(), anyInt(), anyString(), any(), any(), any())).thenReturn(

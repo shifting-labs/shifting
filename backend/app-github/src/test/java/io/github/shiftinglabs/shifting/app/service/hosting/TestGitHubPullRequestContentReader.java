@@ -24,6 +24,7 @@ import io.github.shiftinglabs.shifting.app.repository.github.GitHubRateLimitExce
 import io.github.shiftinglabs.shifting.core.domain.FetchedPullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PrCheckRunState;
 import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
+import io.github.shiftinglabs.shifting.core.domain.PrReaction;
 import io.github.shiftinglabs.shifting.core.domain.PrReviewState;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
@@ -32,6 +33,7 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestHistoryPage;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
+import io.github.shiftinglabs.shifting.core.hosting.DiscussionProbe;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
 import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
@@ -58,6 +60,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -125,7 +128,7 @@ class TestGitHubPullRequestContentReader
         when(gitHub.fetchPrIssueComments("pat", REF)).thenReturn(ImmutableList.of());
         StoredPrDetail existing = new StoredPrDetail(raw("head"), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(check), ImmutableList.of(), true);
 
-        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing));
+        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing, Optional.empty()));
 
         assertThat(stored.raw().body()).isEqualTo("body");
         assertThat(stored.reviews()).containsExactly(review);
@@ -141,7 +144,7 @@ class TestGitHubPullRequestContentReader
         when(gitHub.fetchPrTimeline("pat", REF)).thenReturn(null);
         when(gitHub.fetchPrIssueComments("pat", REF)).thenReturn(null);
 
-        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing()));
+        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing(), Optional.empty()));
 
         assertThat(stored.reviews()).isEmpty();
         assertThat(stored.timeline()).isEmpty();
@@ -161,7 +164,7 @@ class TestGitHubPullRequestContentReader
         when(gitHub.fetchPrIssueComments("pat", REF)).thenReturn(ImmutableList.of(issueComment));
         when(gitHub.fetchPrReviewThreads("pat", REF)).thenReturn(ImmutableList.of(thread));
 
-        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing()));
+        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing(), Optional.empty()));
 
         assertThat(stored.timeline()).containsExactly(issueComment, thread);
     }
@@ -171,7 +174,7 @@ class TestGitHubPullRequestContentReader
     {
         StoredPrDetail existing = new StoredPrDetail(raw(null), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(StoredPrDetail.CHECKS), false);
 
-        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing));
+        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing, Optional.empty()));
 
         assertThat(stored.checkRuns()).isEmpty();
         assertThat(stored.unavailableSections()).containsExactly(StoredPrDetail.CHECKS);
@@ -185,7 +188,7 @@ class TestGitHubPullRequestContentReader
         when(gitHub.fetchPrTimeline("pat", REF)).thenReturn(ImmutableList.of());
         when(gitHub.fetchPrIssueComments("pat", REF)).thenReturn(ImmutableList.of());
 
-        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing()));
+        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing(), Optional.empty()));
 
         assertThat(stored.reviews()).isEmpty();
         assertThat(stored.unavailableSections()).containsExactly("reviews");
@@ -197,7 +200,8 @@ class TestGitHubPullRequestContentReader
         when(gitHub.fetchPrReviews("pat", REF)).thenThrow(new GitHubRateLimitException("secondary", 60));
         when(gitHub.fetchPrTimeline("pat", REF)).thenThrow(new GitHubRateLimitException("secondary", 60));
 
-        assertThatThrownBy(() -> GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing()))).isInstanceOf(GitHubRateLimitException.class);
+        assertThatThrownBy(() -> GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing(), Optional.empty())))
+                .isInstanceOf(GitHubRateLimitException.class);
     }
 
     @Test
@@ -220,7 +224,7 @@ class TestGitHubPullRequestContentReader
         when(gitHub.fetchPrReviews("pat", REF)).thenAnswer(blocked);
         when(gitHub.fetchPrTimeline("pat", REF)).thenAnswer(blocked);
         var executor = Executors.newVirtualThreadPerTaskExecutor();
-        var discussion = new GitHubPullRequestContentReader(gitHub, actions, accounts, notifications, executor).fetchDiscussion("pat", REF, existing());
+        var discussion = new GitHubPullRequestContentReader(gitHub, actions, accounts, notifications, executor).fetchDiscussion("pat", REF, existing(), Optional.empty());
         AtomicReference<RuntimeException> failure = new AtomicReference<>();
         AtomicBoolean interruptRestored = new AtomicBoolean();
         Thread caller = Thread.startVirtualThread(() -> {
@@ -261,7 +265,7 @@ class TestGitHubPullRequestContentReader
         when(gitHub.fetchPrTimeline("pat", REF)).thenReturn(ImmutableList.of(timelineCopy, labeled));
         when(gitHub.fetchPrIssueComments("pat", REF)).thenReturn(ImmutableList.of(issueCopy));
 
-        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing()));
+        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing(), Optional.empty()));
 
         assertThat(stored.timeline()).containsExactly(labeled, issueCopy);
     }
@@ -278,7 +282,7 @@ class TestGitHubPullRequestContentReader
         when(gitHub.fetchPrIssueComments("pat", REF)).thenReturn(ImmutableList.of());
         when(gitHub.fetchPrCommits("pat", REF)).thenReturn(ImmutableList.of(listCopy));
 
-        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing()));
+        StoredPrDetail stored = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing(), Optional.empty()));
 
         assertThat(stored.timeline()).containsExactly(timelineOnly, listCopy);
     }
@@ -294,7 +298,7 @@ class TestGitHubPullRequestContentReader
         when(gitHub.fetchPrTimeline("pat", REF)).thenReturn(ImmutableList.of(cachedCommit));
         when(gitHub.fetchPrCommits("pat", REF)).thenReturn(ImmutableList.of(refreshedCommit));
 
-        StoredPrDetail refreshed = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing));
+        StoredPrDetail refreshed = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing, Optional.empty()));
 
         assertThat(refreshed.timeline()).containsExactly(refreshedCommit);
         assertThat(refreshed.raw()).isSameAs(existing.raw());
@@ -313,7 +317,7 @@ class TestGitHubPullRequestContentReader
         when(gitHub.fetchPrTimeline("pat", REF)).thenReturn(ImmutableList.of(timelineCopy, newCommit));
         when(gitHub.fetchPrCommits("pat", REF)).thenThrow(new ResponseStatusException(SERVICE_UNAVAILABLE));
 
-        StoredPrDetail refreshed = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing));
+        StoredPrDetail refreshed = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing, Optional.empty()));
 
         assertThat(refreshed.timeline()).containsExactly(newCommit, cachedCommit);
         assertThat(refreshed.unavailableSections()).containsExactly(StoredPrDetail.COMMITS);
@@ -327,7 +331,7 @@ class TestGitHubPullRequestContentReader
         when(gitHub.fetchPrTimeline("pat", REF)).thenReturn(ImmutableList.of());
         when(gitHub.fetchPrIssueComments("pat", REF)).thenReturn(ImmutableList.of());
 
-        GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing()));
+        GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing(), Optional.empty()));
 
         verify(gitHub).fetchPrTimeline("pat", REF);
         verify(gitHub).fetchPrIssueComments("pat", REF);
@@ -339,12 +343,62 @@ class TestGitHubPullRequestContentReader
         PrRawDetail raw = raw("head");
         StoredPrDetail existing = new StoredPrDetail(raw, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), false);
 
-        StoredPrDetail refreshed = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing));
+        StoredPrDetail refreshed = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing, Optional.empty()));
 
         assertThat(refreshed.raw()).isSameAs(raw);
         verify(gitHub).fetchPrIssueComments("pat", REF);
         verify(gitHub).fetchPrReviews("pat", REF);
         verify(gitHub).fetchPrCommits("pat", REF);
+    }
+
+    @Test
+    void aProbeReadsAgainOnlyTheSectionsWhoseSourceMoved()
+    {
+        Instant at = Instant.parse("2026-08-15T10:00:00Z");
+        PrReviewState review = new PrReviewState(1L, "alice", null, false, "APPROVED", at, null, null, null);
+        PrTimelineEvent labeled = new PrTimelineEvent(2L, "labeled", "alice", at, null, Optional.empty());
+        PrTimelineEvent first = comment(3L, "alice", at, "first");
+        PrTimelineEvent second = comment(4L, "bob", at.plusSeconds(60), "second");
+        PrTimelineEvent commit = commit("jane", "https://avatars.example.com/jane", "abc", at);
+        PrTimelineEvent thread = new PrTimelineEvent(5L, "review_thread", "alice", at, null, Optional.empty());
+        PrTimelineEvent reactions = new PrTimelineEvent(null, "description_reactions", null, null, null,
+                PrTimelinePayload.builder().reactions(ImmutableList.of(new PrReaction("+1", 2, false))).build(), Optional.empty());
+        StoredPrDetail existing = new StoredPrDetail(raw("head"), ImmutableList.of(review), ImmutableList.of(labeled, first, commit, thread, reactions),
+                ImmutableList.of(), ImmutableList.of(), false);
+        when(gitHub.fetchPrTimeline("pat", REF)).thenReturn(ImmutableList.of(labeled, first, second));
+        when(gitHub.fetchPrIssueComments("pat", REF)).thenReturn(ImmutableList.of(first, second));
+
+        StoredPrDetail refreshed = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing,
+                Optional.of(new DiscussionProbe(ImmutableSet.of(StoredPrDetail.COMMENTS), ImmutableMap.of()))));
+
+        assertThat(refreshed.reviews()).containsExactly(review);
+        assertThat(refreshed.timeline()).containsExactly(labeled, first, second, commit, thread, reactions);
+        assertThat(refreshed.unavailableSections()).isEmpty();
+        verify(gitHub, never()).fetchPrReviews("pat", REF);
+        verify(gitHub, never()).fetchPrCommits("pat", REF);
+        verify(gitHub, never()).fetchPrReviewThreads("pat", REF);
+        verify(gitHub, never()).fetchPrDescriptionReactions("pat", REF);
+    }
+
+    @Test
+    void aNewReviewReadsItsThreadsAgainAndKeepsTheRestAsStored()
+    {
+        Instant at = Instant.parse("2026-08-15T10:00:00Z");
+        PrTimelineEvent first = comment(3L, "alice", at, "first");
+        StoredPrDetail existing = new StoredPrDetail(raw("head"), ImmutableList.of(), ImmutableList.of(first), ImmutableList.of(),
+                ImmutableList.of(StoredPrDetail.REACTIONS), false);
+
+        StoredPrDetail refreshed = GitHubPullRequestContentReader.await(fetcher.fetchDiscussion("pat", REF, existing,
+                Optional.of(new DiscussionProbe(ImmutableSet.of(StoredPrDetail.REVIEWS), ImmutableMap.of()))));
+
+        assertThat(refreshed.timeline()).containsExactly(first);
+        // A section kept as stored keeps its gap too.
+        assertThat(refreshed.unavailableSections()).containsExactly(StoredPrDetail.REACTIONS);
+        verify(gitHub).fetchPrReviews("pat", REF);
+        verify(gitHub).fetchPrReviewThreads("pat", REF);
+        verify(gitHub, never()).fetchPrTimeline("pat", REF);
+        verify(gitHub, never()).fetchPrIssueComments("pat", REF);
+        verify(gitHub, never()).fetchPrDescriptionReactions("pat", REF);
     }
 
     private static StoredPrDetail existing()

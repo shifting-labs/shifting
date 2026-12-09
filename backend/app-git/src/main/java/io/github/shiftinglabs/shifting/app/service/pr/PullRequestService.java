@@ -980,20 +980,22 @@ public class PullRequestService
         PullRequest current = requireNonNull(row, "pull request is missing");
         Instant sourceAt = discussionSourceUpdatedAt(current);
         boolean headChanged = previous.isPresent() && !Objects.equals(previous.orElseThrow().raw().headSha(), detail.raw().headSha());
+        boolean settled = !missing && !policy.force() && !headChanged && detail.reviewsComplete() && detail.timelineComplete();
         // Opening uses a short freshness window; periodic refreshes reconcile quiet discussions less often
         // because every pass paginates the full history, including several GraphQL reaction/thread queries.
-        boolean quiet = !missing && !policy.force() && !headChanged && detail.reviewsComplete() && detail.timelineComplete() && !newer(sourceAt, times.discussionSourceUpdatedAt());
+        boolean quiet = settled && !newer(sourceAt, times.discussionSourceUpdatedAt());
         boolean discussionDue = !quiet || (timed && expired(times.discussionAt(), policy.discussionFreshness(), now));
         if ((!policy.checksOnly() || missing) && discussionDue) {
-            // A quiet warm reconcile rarely finds anything new, so it asks with ETags first and skips every GraphQL read on 304s.
-            // Refreshes someone waits for, opening included, still read everything: thread resolutions change no REST response.
-            Optional<DiscussionProbe> probe = policy.warm() && quiet
+            // A background read asks with ETags first and reads again only the sections whose source moved, so most of its GraphQL
+            // reads are skipped. Refreshes someone waits for, opening included, still read everything: thread resolutions change no
+            // REST response.
+            Optional<DiscussionProbe> probe = policy.warm() && settled
                     ? contents(route).probeDiscussion(route.target(), route.number(), details.findDiscussionEtags(current.id())) : Optional.empty();
             if (probe.filter(DiscussionProbe::unchanged).isPresent()) {
                 detail = snapshots.saveDiscussion(current.id(), detail, sourceAt, route);
             }
             else {
-                StoredPrDetail fetched = contents(route).discussion(route.target(), route.number(), detail);
+                StoredPrDetail fetched = contents(route).discussion(route.target(), route.number(), detail, probe);
                 detail = snapshots.saveDiscussion(current.id(), fetched, sourceAt, route);
                 // Taken before the refetch, these ETags can only be older than what was saved; a partial save keeps none.
                 boolean complete = fetched.reviewsComplete() && fetched.timelineComplete();

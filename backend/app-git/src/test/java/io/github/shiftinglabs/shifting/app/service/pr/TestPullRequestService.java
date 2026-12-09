@@ -266,7 +266,8 @@ class TestPullRequestService
         lenient().when(detailStore.findCredentialScope(anyLong())).thenReturn(Optional.of(read(PullRequestRef.of("owner", "repo", 7)).scope()));
         Mockito.lenient().when(diffStore.findDefaultEtags(anyLong())).thenReturn(PrDiffEtags.none());
         // Without stored ETags every source answers with a body.
-        lenient().when(gitHub.probeDiscussion(anyString(), any(), any())).thenReturn(new DiscussionProbe(false, ImmutableMap.of()));
+        lenient().when(gitHub.probeDiscussion(anyString(), any(), any())).thenReturn(new DiscussionProbe(ImmutableSet.of(
+                StoredPrDetail.REVIEWS, StoredPrDetail.TIMELINE, StoredPrDetail.COMMENTS, StoredPrDetail.REVIEW_THREADS, StoredPrDetail.REACTIONS), ImmutableMap.of()));
         Mockito.lenient().when(credentialService.resolveGitHubToken()).thenReturn("pat");
         lenient().when(credentialService.resolveGitHubCredential()).thenReturn(
                 new GitHubCredential("pat", new UserProfile("me", "Me", "", "", 0, 0, 0, "", "", "", "")));
@@ -4177,7 +4178,8 @@ class TestPullRequestService
         cacheDetail(stored(), new PrDetailFreshness(Optional.of(now), Optional.of(now.minus(Duration.ofMinutes(31))), Optional.of(now), Optional.of(pullRequest().updatedAt())));
         Map<String, String> etags = ImmutableMap.of("timeline", "\"t1\"");
         when(detailStore.findDiscussionEtags(12L)).thenReturn(etags);
-        when(gitHub.probeDiscussion("pat", ref, etags)).thenReturn(new DiscussionProbe(unchanged, ImmutableMap.of("timeline", "\"t2\"")));
+        when(gitHub.probeDiscussion("pat", ref, etags)).thenReturn(new DiscussionProbe(
+                unchanged ? ImmutableSet.of() : ImmutableSet.of(StoredPrDetail.COMMENTS, StoredPrDetail.REVIEW_THREADS), ImmutableMap.of("timeline", "\"t2\"")));
 
         service.refreshPullRequestDetailFromRemote("owner/repo", 7, Duration.ofSeconds(60));
         service.refreshPullRequestDetailFromRemote("owner/repo", 7, Duration.ofSeconds(60));
@@ -4188,6 +4190,28 @@ class TestPullRequestService
         verify(gitHub, times(unchanged ? 0 : 1)).fetchPrIssueComments("pat", ref);
         verify(gitHub, times(unchanged ? 0 : 1)).fetchPrReviewThreads("pat", ref);
         verify(detailStore, times(unchanged ? 0 : 1)).updateDiscussionEtags(12L, ImmutableMap.of("timeline", "\"t2\""));
+    }
+
+    @Test
+    void activityWithoutAPushReadsOnlyTheSectionsThatMovedAndKeepsTheirEtags()
+    {
+        Instant now = Instant.now();
+        PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
+        // The discussion was read a minute ago; a comment arrived since.
+        cacheDetail(stored(), new PrDetailFreshness(Optional.of(now), Optional.of(now.minus(Duration.ofMinutes(1))), Optional.of(now), Optional.of(pullRequest().updatedAt())));
+        when(store.findDiscussionActivityAt(12L)).thenReturn(Optional.of(pullRequest().updatedAt().plusSeconds(30)));
+        Map<String, String> etags = ImmutableMap.of("comments", "\"c1\"");
+        when(detailStore.findDiscussionEtags(12L)).thenReturn(etags);
+        when(gitHub.probeDiscussion("pat", ref, etags)).thenReturn(new DiscussionProbe(ImmutableSet.of(StoredPrDetail.COMMENTS), ImmutableMap.of("comments", "\"c2\"")));
+
+        service.refreshPullRequestDetailFromRemote("owner/repo", 7, Duration.ofSeconds(60));
+
+        verify(gitHub).fetchPrIssueComments("pat", ref);
+        verify(gitHub, never()).fetchPrReviews("pat", ref);
+        verify(gitHub, never()).fetchPrReviewThreads("pat", ref);
+        verify(gitHub, never()).fetchPrCommits("pat", ref);
+        verify(detailStore).saveDiscussion(eq(12L), any(), eq(pullRequest().updatedAt().plusSeconds(30)));
+        verify(detailStore).updateDiscussionEtags(12L, ImmutableMap.of("comments", "\"c2\""));
     }
 
     @ParameterizedTest

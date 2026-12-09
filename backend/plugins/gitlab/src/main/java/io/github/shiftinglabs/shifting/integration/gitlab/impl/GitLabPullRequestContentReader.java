@@ -39,6 +39,7 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
 import io.github.shiftinglabs.shifting.core.domain.StoredPrDiff;
+import io.github.shiftinglabs.shifting.core.hosting.DiscussionProbe;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
 import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
@@ -228,7 +229,7 @@ public final class GitLabPullRequestContentReader
     }
 
     @Override
-    public StoredPrDetail discussion(HostingTarget target, int number, StoredPrDetail existing)
+    public StoredPrDetail discussion(HostingTarget target, int number, StoredPrDetail existing, Optional<DiscussionProbe> probe)
     {
         String path = mergeRequestPath(target, number);
         List<String> unavailable = new ArrayList<>();

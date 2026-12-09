@@ -52,7 +52,7 @@ class TestGitHubPullRequestOverviewClient
         extends AbstractGitHubClientTest
 {
     private static final Map<String, String> DISCUSSION_SOURCES = ImmutableMap.of(
-            "reviews", "pulls/7/reviews", "timeline", "issues/7/timeline", "comments", "issues/7/comments", "reviewComments", "pulls/7/comments", "issue", "issues/7");
+            "reviews", "pulls/7/reviews", "timeline", "issues/7/timeline", "comments", "issues/7/comments", "reviewThreads", "pulls/7/comments", "reactions", "issues/7");
 
     private static final PullRequestRef PULL_REQUEST = PullRequestRef.of("owner", "repo", 42);
 
@@ -701,14 +701,30 @@ class TestGitHubPullRequestOverviewClient
         String fullPage = IntStream.range(0, 100).mapToObj(index -> "{}").collect(joining(",", "[", "]"));
         DISCUSSION_SOURCES.forEach((source, path) -> server.expect(requestTo("https://api.github.test/repos/owner/repo/" + path + "?per_page=100"))
                 .andExpect(headerDoesNotExist(HttpHeaders.IF_NONE_MATCH))
-                .andRespond(withSuccess(source.equals("timeline") ? fullPage : source.equals("issue") ? "{}" : "[{}]", MediaType.APPLICATION_JSON)
+                .andRespond(withSuccess(source.equals("timeline") ? fullPage : source.equals("reactions") ? "{}" : "[{}]", MediaType.APPLICATION_JSON)
                         .header(HttpHeaders.ETAG, "\"" + source + "\"")));
 
         DiscussionProbe probe = client.probeDiscussion("pat", PullRequestRef.of("owner", "repo", 7), ImmutableMap.of());
 
         // A row added to a full page lands on page two and leaves page one's ETag as it was.
-        assertThat(probe.unchanged()).isFalse();
-        assertThat(probe.etags()).containsOnlyKeys("reviews", "comments", "reviewComments", "issue");
+        assertThat(probe.changed()).containsExactlyInAnyOrderElementsOf(DISCUSSION_SOURCES.keySet());
+        assertThat(probe.etags()).containsOnlyKeys("reviews", "comments", "reviewThreads", "reactions");
+    }
+
+    @Test
+    void discussionProbeNamesOnlyTheSectionsWhoseSourceMoved()
+    {
+        DISCUSSION_SOURCES.forEach((source, path) -> server.expect(requestTo("https://api.github.test/repos/owner/repo/" + path + "?per_page=100"))
+                .andExpect(header(HttpHeaders.IF_NONE_MATCH, "\"" + source + "\""))
+                .andRespond(source.equals("comments")
+                        ? withSuccess("[{}]", MediaType.APPLICATION_JSON).header(HttpHeaders.ETAG, "\"comments-2\"")
+                        : withStatus(HttpStatus.NOT_MODIFIED)));
+        Map<String, String> stored = ImmutableMap.copyOf(Maps.transformEntries(DISCUSSION_SOURCES, (source, path) -> "\"" + source + "\""));
+
+        DiscussionProbe probe = client.probeDiscussion("pat", PullRequestRef.of("owner", "repo", 7), stored);
+
+        assertThat(probe.changed()).containsExactly("comments");
+        assertThat(probe.etags()).containsEntry("comments", "\"comments-2\"").containsEntry("timeline", "\"timeline\"").hasSize(5);
     }
 
     @Test

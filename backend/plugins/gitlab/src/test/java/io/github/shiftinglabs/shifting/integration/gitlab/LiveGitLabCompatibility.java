@@ -341,7 +341,8 @@ class LiveGitLabCompatibility
         probe("contents.viewerCanWrite()", () -> contents.viewerCanWrite(target));
         probe("contents.reviewRequested(!" + mr + ", " + login + ")", () -> contents.reviewRequested(target, mr, login));
         probe("contents.probeDiscussion(!" + mr + ", no ETags)", () -> contents.probeDiscussion(target, mr, ImmutableMap.of()));
-        Optional<StoredPrDetail> discussion = probe("contents.discussion(!" + mr + ")", () -> contents.discussion(target, mr, stored(need(detail(mr), "fetch failed"))));
+        Optional<StoredPrDetail> discussion = probe("contents.discussion(!" + mr + ")",
+                () -> contents.discussion(target, mr, stored(need(detail(mr), "fetch failed")), Optional.empty()));
         existingThread = discussion.flatMap(LiveGitLabCompatibility::firstThread);
         for (int number : requests()) {
             probe("contents.checks(!" + number + ")",
@@ -513,7 +514,7 @@ class LiveGitLabCompatibility
         probe("contents.identitiesByHead(" + project + ", " + branch + ")", () -> gitlab.contents().identitiesByHead(target, repoRef(project), branch));
         act("writer.markReady(new request)", () -> writer.markReady(target, need(request, "create failed").number()));
         act("writer.close(new request)", () -> writer.close(target, need(request, "create failed").number()));
-        probe("contents.discussion(!" + mr + ", after the writes)", () -> gitlab.contents().discussion(target, mr, stored(need(detail, "fetch failed"))));
+        probe("contents.discussion(!" + mr + ", after the writes)", () -> gitlab.contents().discussion(target, mr, stored(need(detail, "fetch failed")), Optional.empty()));
     }
 
     private void issues()

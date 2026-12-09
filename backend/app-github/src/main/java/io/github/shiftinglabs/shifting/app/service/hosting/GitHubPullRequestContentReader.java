@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.service.hosting;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.UncheckedExecutionException;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubAccountClient;
@@ -62,6 +63,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -94,6 +96,13 @@ public class GitHubPullRequestContentReader
 {
     private static final Pattern ACTIONS_JOB = Pattern.compile("^/[^/]+/[^/]+/actions/runs/[0-9]+/job/([0-9]+)/?$");
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestContentReader.class);
+    private static final Set<String> DISCUSSION_SECTIONS = ImmutableSet.of(
+            StoredPrDetail.REVIEWS, StoredPrDetail.TIMELINE, StoredPrDetail.COMMENTS, StoredPrDetail.REVIEW_THREADS, StoredPrDetail.REACTIONS);
+    private static final String COMMITTED = "committed";
+    private static final String REVIEW_THREAD = "review_thread";
+    private static final String DESCRIPTION_REACTIONS = "description_reactions";
+    /** Stored timeline events that come from their own source rather than the timeline and its comments. */
+    private static final Set<String> SEPARATE_EVENTS = ImmutableSet.of(COMMITTED, REVIEW_THREAD, DESCRIPTION_REACTIONS);
 
     private final GitHubPullRequestReadClient gitHub;
     private final Executor ioExecutor;
@@ -190,9 +199,9 @@ public class GitHubPullRequestContentReader
     }
 
     @Override
-    public StoredPrDetail discussion(HostingTarget target, int number, StoredPrDetail existing)
+    public StoredPrDetail discussion(HostingTarget target, int number, StoredPrDetail existing, Optional<DiscussionProbe> probe)
     {
-        return await(fetchDiscussion(target.access().token(), ref(target, number), existing));
+        return await(fetchDiscussion(target.access().token(), ref(target, number), existing, probe));
     }
 
     @Override
@@ -277,18 +286,32 @@ public class GitHubPullRequestContentReader
         return parseRef(target.repository().fullPath(), number);
     }
 
-    ListenableFuture<StoredPrDetail> fetchDiscussion(String pat, PullRequestRef ref, StoredPrDetail existing)
+    ListenableFuture<StoredPrDetail> fetchDiscussion(String pat, PullRequestRef ref, StoredPrDetail existing, Optional<DiscussionProbe> probe)
     {
         PrRawDetail raw = existing.raw();
-        ListenableFuture<SourceItems<PrReviewState>> reviews = fetchOptionalListAsync("fetchPrReviews", StoredPrDetail.REVIEWS, ref, () -> gitHub.fetchPrReviews(pat, ref));
-        ListenableFuture<SourceItems<PrTimelineEvent>> timeline = fetchOptionalListAsync("fetchPrTimeline", StoredPrDetail.TIMELINE, ref, () -> gitHub.fetchPrTimeline(pat, ref));
-        ListenableFuture<SourceItems<PrTimelineEvent>> comments = fetchOptionalListAsync(
-                "fetchPrIssueComments", StoredPrDetail.COMMENTS, ref, () -> gitHub.fetchPrIssueComments(pat, ref));
-        ListenableFuture<SourceItems<PrTimelineEvent>> commits = fetchOptionalListAsync("fetchPrCommits", StoredPrDetail.COMMITS, ref, () -> gitHub.fetchPrCommits(pat, ref));
-        ListenableFuture<SourceItems<PrTimelineEvent>> threads = fetchOptionalListAsync(
-                "fetchPrReviewThreads", StoredPrDetail.REVIEW_THREADS, ref, () -> gitHub.fetchPrReviewThreads(pat, ref));
-        ListenableFuture<SourceItems<PrReaction>> descriptionReactions = fetchOptionalListAsync(
-                "fetchPrDescriptionReactions", StoredPrDetail.REACTIONS, ref, () -> gitHub.fetchPrDescriptionReactions(pat, ref));
+        Set<String> changed = probe.map(DiscussionProbe::changed).orElse(DISCUSSION_SECTIONS);
+        // The timeline repeats the issue comments, so the two are read together. Resolving a thread changes no REST list, but it
+        // usually comes with a review, so a new review reads the threads too. Commits move only with the head, which no probe spans.
+        boolean timelineChanged = changed.contains(StoredPrDetail.TIMELINE) || changed.contains(StoredPrDetail.COMMENTS);
+        ListenableFuture<SourceItems<PrReviewState>> reviews = changed.contains(StoredPrDetail.REVIEWS)
+                ? fetchOptionalListAsync("fetchPrReviews", StoredPrDetail.REVIEWS, ref, () -> gitHub.fetchPrReviews(pat, ref))
+                : kept(existing, StoredPrDetail.REVIEWS, existing.reviews());
+        ListenableFuture<SourceItems<PrTimelineEvent>> timeline = timelineChanged
+                ? fetchOptionalListAsync("fetchPrTimeline", StoredPrDetail.TIMELINE, ref, () -> gitHub.fetchPrTimeline(pat, ref))
+                : kept(existing, StoredPrDetail.TIMELINE, stored(existing, event -> !SEPARATE_EVENTS.contains(event)));
+        ListenableFuture<SourceItems<PrTimelineEvent>> comments = timelineChanged
+                ? fetchOptionalListAsync("fetchPrIssueComments", StoredPrDetail.COMMENTS, ref, () -> gitHub.fetchPrIssueComments(pat, ref))
+                : kept(existing, StoredPrDetail.COMMENTS, ImmutableList.<PrTimelineEvent>of());
+        ListenableFuture<SourceItems<PrTimelineEvent>> commits = probe.isEmpty()
+                ? fetchOptionalListAsync("fetchPrCommits", StoredPrDetail.COMMITS, ref, () -> gitHub.fetchPrCommits(pat, ref))
+                : kept(existing, StoredPrDetail.COMMITS, stored(existing, COMMITTED::equals));
+        ListenableFuture<SourceItems<PrTimelineEvent>> threads = changed.contains(StoredPrDetail.REVIEW_THREADS) || changed.contains(StoredPrDetail.REVIEWS)
+                ? fetchOptionalListAsync("fetchPrReviewThreads", StoredPrDetail.REVIEW_THREADS, ref, () -> gitHub.fetchPrReviewThreads(pat, ref))
+                : kept(existing, StoredPrDetail.REVIEW_THREADS, stored(existing, REVIEW_THREAD::equals));
+        ListenableFuture<SourceItems<PrReaction>> descriptionReactions = changed.contains(StoredPrDetail.REACTIONS)
+                ? fetchOptionalListAsync("fetchPrDescriptionReactions", StoredPrDetail.REACTIONS, ref, () -> gitHub.fetchPrDescriptionReactions(pat, ref))
+                : kept(existing, StoredPrDetail.REACTIONS, stored(existing, DESCRIPTION_REACTIONS::equals).stream()
+                        .flatMap(event -> event.payload().reactions().stream()).collect(toImmutableList()));
         ListenableFuture<SourceItems<PrCheckRunState>> checks = immediateFuture(
                 new SourceItems<>(existing.checkRuns(), existing.checkRunsComplete() ? null : StoredPrDetail.CHECKS));
 
@@ -300,8 +323,7 @@ public class GitHubPullRequestContentReader
                                 mergeTimeline(
                                         getDone(timeline).items(),
                                         getDone(comments).items(),
-                                        getDone(commits).unavailableSection() == null ? getDone(commits).items()
-                                                : existing.timeline().stream().filter(event -> "committed".equals(event.event())).collect(toImmutableList()),
+                                        getDone(commits).unavailableSection() == null ? getDone(commits).items() : stored(existing, COMMITTED::equals),
                                         getDone(threads).items(),
                                         getDone(descriptionReactions).items()),
                                 getDone(checks).items(),
@@ -326,6 +348,17 @@ public class GitHubPullRequestContentReader
             throwIfUnchecked(e.getCause());
             throw new UncheckedExecutionException(e.getCause());
         }
+    }
+
+    /** A section the probe found unchanged keeps what is stored, a gap included. */
+    private static <T> ListenableFuture<SourceItems<T>> kept(StoredPrDetail existing, String section, List<T> items)
+    {
+        return immediateFuture(new SourceItems<>(items, existing.unavailableSections().contains(section) ? section : null));
+    }
+
+    private static List<PrTimelineEvent> stored(StoredPrDetail existing, Predicate<String> event)
+    {
+        return existing.timeline().stream().filter(item -> event.test(item.event())).collect(toImmutableList());
     }
 
     private <T> ListenableFuture<SourceItems<T>> fetchOptionalListAsync(String name, String section, PullRequestRef ref, Supplier<List<T>> task)
@@ -367,14 +400,14 @@ public class GitHubPullRequestContentReader
         Stream<PrTimelineEvent> base = Stream.concat(
                 timeline.stream()
                         .filter(event -> !"commented".equals(event.event()) || !commentKeys.contains(commentKey(event)))
-                        .filter(event -> !"committed".equals(event.event()) || !commitShas.contains(event.payload().commitSha())),
+                        .filter(event -> !COMMITTED.equals(event.event()) || !commitShas.contains(event.payload().commitSha())),
                 comments.stream());
         Stream<PrTimelineEvent> events = Stream.of(base, commits.stream(), threads.stream())
                 .flatMap(stream -> stream);
         if (!descriptionReactions.isEmpty()) {
             events = Stream.concat(events, Stream.of(new PrTimelineEvent(
                     null,
-                    "description_reactions",
+                    DESCRIPTION_REACTIONS,
                     null,
                     null,
                     null,

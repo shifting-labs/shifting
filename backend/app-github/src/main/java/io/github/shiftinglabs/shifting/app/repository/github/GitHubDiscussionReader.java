@@ -26,6 +26,7 @@ import io.github.shiftinglabs.shifting.core.domain.PrTimelineComment;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
+import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
 import io.github.shiftinglabs.shifting.core.hosting.DiscussionProbe;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -68,13 +69,13 @@ final class GitHubDiscussionReader
         this.paginator = requireNonNull(paginator, "paginator is null");
     }
 
-    /** The REST reads behind a stored discussion; the GraphQL reads only add to what these return. */
+    /** The REST reads behind each stored discussion section; the GraphQL reads only add to what these return. */
     private static final Map<String, String> DISCUSSION_SOURCES = ImmutableMap.of(
-            "reviews", "/repos/{owner}/{repo}/pulls/{number}/reviews",
-            "timeline", "/repos/{owner}/{repo}/issues/{number}/timeline",
-            "comments", "/repos/{owner}/{repo}/issues/{number}/comments",
-            "reviewComments", "/repos/{owner}/{repo}/pulls/{number}/comments",
-            "issue", "/repos/{owner}/{repo}/issues/{number}");
+            StoredPrDetail.REVIEWS, "/repos/{owner}/{repo}/pulls/{number}/reviews",
+            StoredPrDetail.TIMELINE, "/repos/{owner}/{repo}/issues/{number}/timeline",
+            StoredPrDetail.COMMENTS, "/repos/{owner}/{repo}/issues/{number}/comments",
+            StoredPrDetail.REVIEW_THREADS, "/repos/{owner}/{repo}/pulls/{number}/comments",
+            StoredPrDetail.REACTIONS, "/repos/{owner}/{repo}/issues/{number}");
 
     /**
      * Sends each discussion source's stored ETag with one request for its first page, so an unchanged discussion costs
@@ -84,7 +85,7 @@ final class GitHubDiscussionReader
     DiscussionProbe probeDiscussion(String pat, PullRequestRef pr, Map<String, String> etags)
     {
         ImmutableMap.Builder<String, String> fresh = ImmutableMap.builder();
-        boolean unchanged = true;
+        ImmutableSet.Builder<String> changed = ImmutableSet.builder();
         for (Map.Entry<String, String> source : DISCUSSION_SOURCES.entrySet()) {
             Optional<String> stored = Optional.ofNullable(etags.get(source.getKey()));
             RestClient.RequestHeadersSpec<?> request = get(gitHubRestClient, pat, uri -> uri.path(source.getValue())
@@ -94,12 +95,14 @@ final class GitHubDiscussionReader
             ResponseEntity<JsonNode> response = translating(() -> request.retrieve().toEntity(JsonNode.class));
             boolean notModified = stored.isPresent() && response.getStatusCode() == HttpStatus.NOT_MODIFIED;
             boolean roomLeft = notModified || Optional.ofNullable(response.getBody()).filter(body -> !body.isArray() || body.size() < GitHubPaginator.PAGE_SIZE).isPresent();
-            unchanged &= notModified;
+            if (!notModified) {
+                changed.add(source.getKey());
+            }
             Optional.ofNullable(response.getHeaders().getETag()).or(() -> notModified ? stored : Optional.empty())
                     .filter(etag -> roomLeft)
                     .ifPresent(etag -> fresh.put(source.getKey(), etag));
         }
-        return new DiscussionProbe(unchanged, fresh.buildOrThrow());
+        return new DiscussionProbe(changed.build(), fresh.buildOrThrow());
     }
 
     List<PrReaction> fetchPrDescriptionReactions(String pat, PullRequestRef pr)

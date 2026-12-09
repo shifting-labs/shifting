@@ -139,7 +139,7 @@ class TestGitLabPullRequestContentReader
         responses.put(PREFIX + "/notes/11/award_emoji?per_page=100&page=1", "[]");
         responses.put(PREFIX + "/award_emoji?per_page=100&page=1", "[{\"name\":\"thumbsup\"},{\"name\":\"thumbsup\"}]");
 
-        StoredPrDetail detail = reader.discussion(target(), 7, existing());
+        StoredPrDetail detail = reader.discussion(target(), 7, existing(), Optional.empty());
 
         assertThat(detail.reviews()).singleElement().satisfies(review -> {
             assertThat(review.login()).isEqualTo("reviewer");
@@ -162,7 +162,7 @@ class TestGitLabPullRequestContentReader
     void failedSourcesRemainExplicitlyUnavailable()
     {
         responses.put(PREFIX + "/commits?per_page=100&page=1", "[]");
-        StoredPrDetail detail = reader.discussion(target(), 7, existing());
+        StoredPrDetail detail = reader.discussion(target(), 7, existing(), Optional.empty());
         assertThat(detail.unavailableSections()).contains("reviews", "timeline", "comments", "reviewThreads", "reactions").doesNotContain("commits");
         assertThat(detail.reviewsComplete()).isFalse();
         assertThat(detail.timelineComplete()).isFalse();
@@ -180,7 +180,7 @@ class TestGitLabPullRequestContentReader
         statuses.put(PREFIX + "/approvals", status);
         responses.put(PREFIX + "/notes/10/award_emoji?per_page=100&page=1", "[]");
 
-        StoredPrDetail detail = reader.discussion(target(), 7, existing());
+        StoredPrDetail detail = reader.discussion(target(), 7, existing(), Optional.empty());
 
         assertThat(detail.unavailableSections()).containsExactly(StoredPrDetail.REVIEWS);
         assertThat(detail.reviewsComplete()).isFalse();
@@ -364,7 +364,7 @@ class TestGitLabPullRequestContentReader
         discussionData("[]");
         responses.put(PREFIX + "/award_emoji?per_page=100&page=1", "[{\"name\":\"smile\"},{\"name\":\"smile\"}]");
 
-        var detail = reader.discussion(target(), 7, existing());
+        var detail = reader.discussion(target(), 7, existing(), Optional.empty());
 
         assertThat(detail.timeline()).singleElement().satisfies(event -> assertThat(event.payload().reactions()).singleElement().satisfies(reaction -> {
             assertThat(reaction.content()).isEqualTo("laugh");
@@ -493,7 +493,7 @@ class TestGitLabPullRequestContentReader
                 """.formatted(oldHead, oldStart));
         responses.put(PREFIX + "/notes/10/award_emoji?per_page=100&page=1", "[]");
 
-        var thread = reader.discussion(target(), 7, existing()).timeline().getFirst();
+        var thread = reader.discussion(target(), 7, existing(), Optional.empty()).timeline().getFirst();
 
         assertThat(thread.payload().outdated()).isTrue();
         assertThat(thread.payload().line()).isNull();
@@ -512,7 +512,7 @@ class TestGitLabPullRequestContentReader
         responses.put(PREFIX + "/notes/10/award_emoji?per_page=100&page=1", "[]");
         responses.put(PREFIX + "/notes/11/award_emoji?per_page=100&page=1", "[]");
 
-        assertThat(reader.discussion(target(), 7, existing()).timeline()).singleElement().satisfies(thread -> {
+        assertThat(reader.discussion(target(), 7, existing(), Optional.empty()).timeline()).singleElement().satisfies(thread -> {
             assertThat(thread.event()).isEqualTo("review_thread");
             assertThat(thread.payload().resolved()).isTrue();
             assertThat(thread.payload().path()).isNull();
@@ -529,7 +529,7 @@ class TestGitLabPullRequestContentReader
                 """);
         responses.put(PREFIX + "/notes/10/award_emoji?per_page=100&page=1", "[]");
 
-        var detail = reader.discussion(target(), 7, existing());
+        var detail = reader.discussion(target(), 7, existing(), Optional.empty());
 
         assertThat(detail.unavailableSections()).contains(StoredPrDetail.TIMELINE, StoredPrDetail.COMMENTS, StoredPrDetail.REVIEW_THREADS);
     }
@@ -636,7 +636,7 @@ class TestGitLabPullRequestContentReader
             }
         };
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var result = executor.submit(() -> reader.discussion(target(), 7, existing()));
+            var result = executor.submit(() -> reader.discussion(target(), 7, existing(), Optional.empty()));
             try {
                 assertThat(firstBatch.await(5, SECONDS)).isTrue();
                 assertThat(received.stream().filter(path -> path.contains("/notes/"))).hasSize(4);
@@ -659,12 +659,12 @@ class TestGitLabPullRequestContentReader
                 """);
         statuses.put(PREFIX + "/notes/10/award_emoji?per_page=100&page=1", status);
         if (status == 403) {
-            var detail = reader.discussion(target(), 7, existing());
+            var detail = reader.discussion(target(), 7, existing(), Optional.empty());
             assertThat(detail.timeline()).hasSize(1);
             assertThat(detail.unavailableSections()).containsExactly("reactions");
         }
         else {
-            assertThatThrownBy(() -> reader.discussion(target(), 7, existing())).isInstanceOfSatisfying(HostingFailure.class,
+            assertThatThrownBy(() -> reader.discussion(target(), 7, existing(), Optional.empty())).isInstanceOfSatisfying(HostingFailure.class,
                     failure -> assertThat(failure.kind()).isEqualTo(status == 401 ? HostingFailure.Kind.AUTHENTICATION_REQUIRED : HostingFailure.Kind.RATE_LIMITED));
         }
     }
