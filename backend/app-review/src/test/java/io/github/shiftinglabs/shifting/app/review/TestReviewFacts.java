@@ -83,7 +83,8 @@ class TestReviewFacts
                 .containsExactly("description section \"Release notes\": marked \"Release notes are required. Please propose a release note for me.\"");
         assertThat(facts(asksForANote.replace("(x )", "( )"))).containsExactly("description section \"Release notes\": no option is marked");
         assertThat(facts(asksForANote.replace("() This", "(X) This")).getFirst()).startsWith("description section \"Release notes\": 2 options are marked: marked \"This is not");
-        assertThat(facts("## Description\nNo other section.")).containsExactly("the description has no \"Release notes\" section, which the pull request template offers with options");
+        assertThat(facts("## Description\nNo other section."))
+                .containsExactly("the description has no \"Release notes\" section, which the pull request template offers with options");
     }
 
     @Test

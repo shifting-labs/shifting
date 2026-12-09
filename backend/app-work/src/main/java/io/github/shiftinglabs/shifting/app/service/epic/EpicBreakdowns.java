@@ -152,7 +152,9 @@ public class EpicBreakdowns
         }
     }
 
-    /** @param reason why the Epic needs nothing more, which the model gives with an empty answer */
+    /**
+     * @param reason why the Epic needs nothing more, which the model gives with an empty answer
+     */
     record Reply(List<Proposed> items, Optional<String> reason)
     {
         Reply

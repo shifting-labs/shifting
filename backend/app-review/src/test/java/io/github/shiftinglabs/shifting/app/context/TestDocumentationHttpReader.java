@@ -182,7 +182,7 @@ class TestDocumentationHttpReader
             throws Exception
     {
         when(client.executeOpen(isNull(), any(), isNull()))
-                .thenReturn(response("text/plain; charset=ISO-8859-1", "café".getBytes(ISO_8859_1)), response("text/plain", new byte[] {(byte) 0xc3}));
+                .thenReturn(response("text/plain; charset=ISO-8859-1", "café".getBytes(ISO_8859_1)), response("text/plain", new byte[] {(byte) 0xC3}));
 
         assertThat(reader.read(PAGE).text()).isEqualTo("café");
         assertStatus(() -> reader.read(PAGE), HttpStatus.BAD_GATEWAY);

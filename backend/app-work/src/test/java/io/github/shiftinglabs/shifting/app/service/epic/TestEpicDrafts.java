@@ -107,8 +107,9 @@ class TestEpicDrafts
         Reply reply = drafts.answer("workspace", ImmutableList.of(ASK, new Message(Role.AGENT, "Here is a draft. Create it?", Optional.of(shown)),
                 new Message(Role.USER, "yes, create it", Optional.empty())));
         assertThat(reply).isEqualTo(new Reply("Creating it now.", Optional.of(shown), true));
-        verify(helper).answer(any(), argThat(prompt -> prompt.contains("\"repository\":\"owner/repository\"") && prompt.contains("<conversation>") && prompt.contains("\"role\":\"AGENT\"")
-                && prompt.contains("\"title\":\"Cache catalog metadata\"") && prompt.contains("yes, create it")), eq(""), anyString(), any(Duration.class), anyString());
+        verify(helper).answer(any(), argThat(prompt -> prompt.contains("\"repository\":\"owner/repository\"") && prompt.contains("<conversation>")
+                && prompt.contains("\"role\":\"AGENT\"") && prompt.contains("\"title\":\"Cache catalog metadata\"") && prompt.contains("yes, create it")),
+                eq(""), anyString(), any(Duration.class), anyString());
     }
 
     @Test
@@ -155,7 +156,8 @@ class TestEpicDrafts
     @Test
     void proseIsAReplyWithoutADraftAndAnythingElseIsUnreadable()
     {
-        assertThat(EpicDrafts.parse(" What should stay out of scope? ")).isEqualTo(new Answer(Optional.empty(), Optional.of("What should stay out of scope?"), Optional.empty(), Optional.empty()));
+        assertThat(EpicDrafts.parse(" What should stay out of scope? "))
+                .isEqualTo(new Answer(Optional.empty(), Optional.of("What should stay out of scope?"), Optional.empty(), Optional.empty()));
         assertThat(EpicDrafts.parse("{\"message\": \"Which catalogs?\", \"draft\": null, \"create\": false}"))
                 .isEqualTo(new Answer(Optional.empty(), Optional.of("Which catalogs?"), Optional.empty(), Optional.of(false)));
         assertThat(EpicDrafts.parse("{\"search\": \"catalog cache\"}")).isEqualTo(new Answer(Optional.of("catalog cache"), Optional.empty(), Optional.empty(), Optional.empty()));

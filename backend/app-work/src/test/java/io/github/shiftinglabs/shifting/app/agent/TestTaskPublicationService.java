@@ -869,7 +869,8 @@ class TestTaskPublicationService
     void wordsAskingForAnIssueInTheWorkspacesRepositoryActAtOnce(String message)
     {
         issueRoute(HostingProvider.GITHUB, "owner/repo");
-        assertThat(withUserWords(message).createIssue(id, turn.id(), newIssue(Optional.empty()), Optional.of(message)).authorization()).contains("the user asked: “" + message + "”");
+        assertThat(withUserWords(message).createIssue(id, turn.id(), newIssue(Optional.empty()), Optional.of(message)).authorization())
+                .contains("the user asked: “" + message + "”");
     }
 
     @ParameterizedTest
@@ -910,9 +911,9 @@ class TestTaskPublicationService
         }
         assertThat(withUserWords("No existing issue. Post the drafted bug report to upstream/engine-rust.")
                 .createIssue(id, turn.id(), request, Optional.of("Post the drafted bug report")).authorization()).isPresent();
-        for (String message : ImmutableList.of("Create an issue", "Create an issue in engine-rust", "Create an issue in upstream/engine", "Create an issue in upstream/engine-rust-old",
-                "Create an issue in mirror/upstream/engine-rust", "Create an issue in https://gitlab.example.com/upstream/engine-rust",
-                "Create an issue about other/project in upstream/engine-rust")) {
+        for (String message : ImmutableList.of("Create an issue", "Create an issue in engine-rust", "Create an issue in upstream/engine",
+                "Create an issue in upstream/engine-rust-old", "Create an issue in mirror/upstream/engine-rust",
+                "Create an issue in https://gitlab.example.com/upstream/engine-rust", "Create an issue about other/project in upstream/engine-rust")) {
             assertThat(withUserWords(message).createIssue(id, turn.id(), request, Optional.of(message)).authorization()).as(message).isEmpty();
         }
     }

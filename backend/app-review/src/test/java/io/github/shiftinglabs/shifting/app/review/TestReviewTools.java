@@ -256,7 +256,8 @@ class TestReviewTools
         ReviewContextReader context = new ReviewContextReader(store, pullRequests, selectedPullRequests, selectedPullRequestDiffs, selectedCommitPullRequests,
                 historySources, issues, events, workspaces, git, objectMapper, clock, locks, assignments, sourceAssignments, drafts,
                 new ReviewVoice(details, drafts, store), talkShares);
-        tools = new ReviewTools(store, context, objectMapper, locks, assignments, new MemoryService(memoryStore, new InMemoryAppSettingsStore(), objectMapper, clock), memoryStore, localRuns, clock);
+        tools = new ReviewTools(store, context, objectMapper, locks, assignments, new MemoryService(memoryStore, new InMemoryAppSettingsStore(), objectMapper, clock),
+                memoryStore, localRuns, clock);
 
         when(workspaces.requireReadyRepository(WORKSPACE_ID)).thenReturn(workspaceRepository());
         when(git.run(repository, "show", HEAD_SHA + ":" + DIFF_PATH)).thenReturn(new GitCommandRunner.Result(0, "alpha\nbeta\ngamma\n", false));

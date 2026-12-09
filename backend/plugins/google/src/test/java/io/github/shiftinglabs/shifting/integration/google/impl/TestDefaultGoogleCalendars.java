@@ -99,7 +99,8 @@ class TestDefaultGoogleCalendars
                  {"id":"e2","summary":"Release week","start":{"date":"2026-12-07"},"end":{"date":"2026-12-12"}},
                  {"id":"e3","summary":"Moved","status":"cancelled","start":{"date":"2026-12-08"},"end":{"date":"2026-12-09"}},
                  {"id":"e4","summary":"Go/no-go","start":{"dateTime":"2026-12-10T10:00:00+08:00"},"end":{"dateTime":"2026-12-10T10:30:00+08:00"},
-                  "attendees":[{"email":"jamie@example.com","self":true,"organizer":true,"responseStatus":"accepted"},{"email":"riley@example.com","responseStatus":"accepted"}]}]"""));
+                  "attendees":[{"email":"jamie@example.com","self":true,"organizer":true,"responseStatus":"accepted"},
+                   {"email":"riley@example.com","responseStatus":"accepted"}]}]"""));
         List<GoogleEvent> events = calendars.events(profile, "primary", MONDAY, MONDAY.plusSeconds(7 * 86400));
         assertThat(events).extracting(GoogleEvent::id).containsExactly("e1", "e2", "e4");
         assertThat(events.get(0).myReply()).contains(GoogleReply.NEEDS_ACTION);

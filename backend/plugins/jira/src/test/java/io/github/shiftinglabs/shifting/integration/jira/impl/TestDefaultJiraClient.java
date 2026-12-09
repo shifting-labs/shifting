@@ -299,8 +299,9 @@ class TestDefaultJiraClient
 
         JiraDtos.Detail detail = jira.detail("connection", "cloud", "1001", true);
         assertThat(searches).singleElement().asString().contains("parent = 1001 ORDER BY created ASC", "fields=summary,issuetype,status,priority,assignee");
-        assertThat(detail.children()).containsExactly(new JiraDtos.RelatedIssue("1002", "ENG-8", "Add the flag", "Subtask", new JiraDtos.Status("3", "In Progress", "indeterminate"),
-                Optional.of(new JiraDtos.Choice("2", "P2")), Optional.of(new JiraDtos.Person("alice", "Alice", Optional.empty()))));
+        assertThat(detail.children()).containsExactly(
+                new JiraDtos.RelatedIssue("1002", "ENG-8", "Add the flag", "Subtask", new JiraDtos.Status("3", "In Progress", "indeterminate"),
+                        Optional.of(new JiraDtos.Choice("2", "P2")), Optional.of(new JiraDtos.Person("alice", "Alice", Optional.empty()))));
         assertThat(detail.childrenTruncated()).isTrue();
         assertThat(detail.links()).extracting(link -> link.relation() + " " + link.issue().key()).containsExactly("blocks ENG-9", "is blocked by ENG-10");
         JiraDtos.Detail cached = jira.detail("connection", "cloud", "1001", false);

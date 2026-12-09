@@ -597,7 +597,8 @@ class TestDefaultProcessSupervisor
         Path begin = fifo("begin");
         Path finish = fifo("finish");
         ManagedProcess process = supervisor.prepare(spec(new ProcessOwner(LaunchOwnerKind.IDE, "test-task"),
-                "sleep 30 & printf 'service:%s\\n' \"$!\"; read value < begin; sleep 30 & job=$!; printf 'run:%s\\n' \"$job\"; read value < finish; kill \"$job\"; wait \"$job\"; read close"))
+                "sleep 30 & printf 'service:%s\\n' \"$!\"; read value < begin; sleep 30 & job=$!; printf 'run:%s\\n' \"$job\"; read value < finish;"
+                        + " kill \"$job\"; wait \"$job\"; read close"))
                 .start((stream, bytes) -> {
                     output.append(StandardCharsets.UTF_8.decode(bytes));
                     for (String line : output.toString().split("\\n")) {

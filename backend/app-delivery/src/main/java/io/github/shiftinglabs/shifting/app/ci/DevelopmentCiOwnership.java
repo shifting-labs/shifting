@@ -387,5 +387,4 @@ public final class DevelopmentCiOwnership
         return assignments.findByTaskId(task.id().toString())
                 .filter(assigned -> assigned.taskId().equals(task.id().toString()) && task.workspaceId().filter(assigned.workspaceId()::equals).isPresent());
     }
-
 }

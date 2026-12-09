@@ -49,7 +49,7 @@ public record PullRequestLookupBridge(Function<Query, String> read)
         READ,
         SEARCH,
         COMMIT,
-        ISSUE;
+        ISSUE
     }
 
     public record Query(Action action, Optional<String> repository, Optional<Integer> number, Optional<String> text, Optional<String> sha,

@@ -145,7 +145,9 @@ public class EpicDrafts
         }
     }
 
-    /** @param draft the draft an agent reply showed, so the model knows what the user is answering */
+    /**
+     * @param draft the draft an agent reply showed, so the model knows what the user is answering
+     */
     public record Message(Role role, String text, Optional<Draft> draft)
     {
         public Message
@@ -156,7 +158,9 @@ public class EpicDrafts
         }
     }
 
-    /** @param create the user's latest message approved the draft shown before this reply */
+    /**
+     * @param create the user's latest message approved the draft shown before this reply
+     */
     public record Reply(String message, Optional<Draft> draft, boolean create)
     {
         public Reply

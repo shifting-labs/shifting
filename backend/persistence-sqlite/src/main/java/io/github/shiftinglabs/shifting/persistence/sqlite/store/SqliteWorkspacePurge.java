@@ -200,7 +200,8 @@ final class SqliteWorkspacePurge
                 + " AND NOT EXISTS (SELECT 1 FROM pr_review_draft d WHERE lower(d.repo) = lower(p.repo) AND d.number = p.number)"
                 + " AND NOT EXISTS (SELECT 1 FROM agent_review r WHERE lower(r.repo) = lower(p.repo) AND r.number = p.number)";
         for (String table : ImmutableList.of("recent_touch", "recent_text")) {
-            update("DELETE FROM " + table + " WHERE item_type = 'PULL_REQUEST' AND item_key IN (SELECT 'pr:' || id FROM pull_requests WHERE id IN (" + pullRequests + "))", parameters);
+            update("DELETE FROM " + table + " WHERE item_type = 'PULL_REQUEST'"
+                    + " AND item_key IN (SELECT 'pr:' || id FROM pull_requests WHERE id IN (" + pullRequests + "))", parameters);
         }
         for (String table : ImmutableList.of("pr_check_runs", "pr_reviews", "pr_timeline", "pr_diff", "pr_detail", "pr_view_state", "pr_metadata_snapshots",
                 "pr_dashboard_accounts")) {

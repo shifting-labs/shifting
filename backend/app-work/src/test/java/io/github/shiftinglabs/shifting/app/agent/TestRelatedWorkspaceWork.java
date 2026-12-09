@@ -743,7 +743,8 @@ class TestRelatedWorkspaceWork
         return new PullRequestDetail(1, "owner/repo", 1, "Title", "https://github.com/owner/repo/pull/1", "open", false, true, "clean",
                 "contributor", "", Instant.EPOCH, Instant.EPOCH, null, "main", "feature-branch", "abc123", body, ImmutableList.of(), ImmutableList.of(), null,
                 ImmutableList.of(), 1, 0, 1, 0, PullRequestDetail.CiStatus.PENDING, ImmutableList.of(),
-                categories.stream().map(category -> new PullRequestDetail.CheckRun(1L, "ci / " + category, "completed", null, null, "actions", category, Instant.EPOCH, Instant.EPOCH))
+                categories.stream()
+                        .map(category -> new PullRequestDetail.CheckRun(1L, "ci / " + category, "completed", null, null, "actions", category, Instant.EPOCH, Instant.EPOCH))
                         .collect(ImmutableList.toImmutableList()),
                 ImmutableList.of(), true);
     }

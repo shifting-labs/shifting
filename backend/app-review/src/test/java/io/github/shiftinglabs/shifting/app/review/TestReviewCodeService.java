@@ -829,8 +829,8 @@ class TestReviewCodeService
     void savesEncodedIdeBytesAndRefusesStaleOrExistingFiles()
             throws IOException
     {
-        byte[] original = {(byte) 0xff, (byte) 0xfe, 'a', 0};
-        byte[] edited = {(byte) 0xff, (byte) 0xfe, 'b', 0};
+        byte[] original = {(byte) 0xFF, (byte) 0xFE, 'a', 0};
+        byte[] edited = {(byte) 0xFF, (byte) 0xFE, 'b', 0};
         Files.write(checkout.resolve(MAIN_PATH), original);
         String hash = Hashing.sha256().hashBytes(original).toString();
         service.saveBytes(service.reviewHost(REVIEW_ID), MAIN_PATH, edited, hash);

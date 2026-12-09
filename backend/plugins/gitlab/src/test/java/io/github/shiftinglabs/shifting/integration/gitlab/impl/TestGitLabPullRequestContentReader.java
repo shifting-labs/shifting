@@ -480,7 +480,6 @@ class TestGitLabPullRequestContentReader
                 .contains("HTTP 404", "Request: GET <api>/projects/{id}/jobs/{id}/trace", "Time (UTC):"));
     }
 
-
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void outdatedThreadsKeepOriginalCoordinatesWithoutAnchoringToCurrentCode(boolean changedHead)

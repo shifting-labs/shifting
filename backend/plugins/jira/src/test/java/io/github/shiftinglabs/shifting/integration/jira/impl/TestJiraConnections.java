@@ -463,7 +463,8 @@ class TestJiraConnections
     private void put(String id, String brokerUrl, String state, Optional<JiraDtos.Account> account, List<JiraDtos.Site> sites)
     {
         records.put(id, new JiraConnectionStore.Connection(id, brokerUrl, SECRET,
-                cache.encode(new JiraDtos.Connection(id, state, sites, Optional.empty(), Optional.empty(), Optional.empty(), account, Optional.empty(), "oauth", Optional.empty()))));
+                cache.encode(new JiraDtos.Connection(id, state, sites, Optional.empty(), Optional.empty(), Optional.empty(),
+                        account, Optional.empty(), "oauth", Optional.empty()))));
     }
 
     private static URI statusUri(String id)

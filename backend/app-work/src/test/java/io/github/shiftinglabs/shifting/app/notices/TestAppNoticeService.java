@@ -671,7 +671,8 @@ class TestAppNoticeService
     @Test
     void aForkTasksNoticeNamesTheRepositoryItsPullRequestIsIn()
     {
-        AgentTask fork = created(task.id(), task.workspaceId(), true, task.title(), task.laneId(), new RepositoryIdentity("fork-owner", "repo"), task.worktree(), task.defaults(), NOW);
+        AgentTask fork = created(task.id(), task.workspaceId(), true, task.title(), task.laneId(), new RepositoryIdentity("fork-owner", "repo"), task.worktree(),
+                task.defaults(), NOW);
         RepoRef upstream = RepoRef.of("owner", "repo");
         when(workspaces.findById("workspace")).thenReturn(Optional.of(new Workspace("workspace", "repo", 1, RepoRef.of("fork-owner", "repo"), Optional.of(2L),
                 Optional.of(upstream), 2, upstream, Workspace.Topology.FORK, "main", "https://github.com/fork-owner/repo.git", Optional.of("main"),
@@ -827,7 +828,8 @@ class TestAppNoticeService
     {
         AgentTurn stopped = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("The pull request already merged.")))
                 .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
-        show(task.complete(new TaskSummary("Merged", Optional.empty(), AgentMetrics.empty(), Optional.empty(), ImmutableList.of()), NOW.plusSeconds(20), NOW.plusSeconds(60)), stopped);
+        show(task.complete(new TaskSummary("Merged", Optional.empty(), AgentMetrics.empty(), Optional.empty(), ImmutableList.of()), NOW.plusSeconds(20), NOW.plusSeconds(60)),
+                stopped);
         AppNotice notice = service.current().getFirst();
         AssistantReport read = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()),
                 Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())

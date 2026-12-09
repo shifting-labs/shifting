@@ -84,8 +84,11 @@ public class SlackReplies
         }
     }
 
-    /** A posted reply, as Slack's own link names it. */
-    /** @param channelId where it landed, which for a new DM to a person is the DM, not the person's id */
+    /**
+     * A posted reply, as Slack's own link names it.
+     *
+     * @param channelId where it landed, which for a new DM to a person is the DM, not the person's id
+     */
     public record Sent(String permalink, String channelId, String ts) {}
 
     /** The draft in better words, for the user to use, change or drop; nothing is posted. */

@@ -620,7 +620,9 @@ public final class DefaultAgentTurnService
         return failDevelopmentContinuation(taskId, sourceTurnId, reason, true);
     }
 
-    /** @param undelivered whether the next development turn retries delivery: true after an error, false after the user's cancel */
+    /**
+     * @param undelivered whether the next development turn retries delivery: true after an error, false after the user's cancel
+     */
     private AgentTask failDevelopmentContinuation(TaskId taskId, TurnId sourceTurnId, String reason, boolean undelivered)
     {
         requireNonNull(sourceTurnId, "sourceTurnId is null");

@@ -396,7 +396,9 @@ public class ArtifactService
     public void settleInterrupted()
     {
         for (Artifact artifact : store.working()) {
-            List<AgentEventEnvelope> events = store.events(artifact.workspaceId(), artifact.id(), 0, Integer.MAX_VALUE).stream().map(ArtifactService::event).collect(toImmutableList());
+            List<AgentEventEnvelope> events = store.events(artifact.workspaceId(), artifact.id(), 0, Integer.MAX_VALUE).stream()
+                    .map(ArtifactService::event)
+                    .collect(toImmutableList());
             // The turn cut short is the one the log's last event belongs to.
             Optional<TurnId> turn = events.isEmpty() ? Optional.empty() : events.getLast().turnId();
             // A question it was waiting on went with it, so its card closes rather than taking an answer nobody waits for.
@@ -405,8 +407,7 @@ public class ArtifactService
                 switch (event.payload()) {
                     case AgentEventPayload.ApprovalRequested requested -> open.put(requested.approvalId(), event.source());
                     case AgentEventPayload.ApprovalResolved resolved -> open.remove(resolved.approvalId());
-                    default -> {
-                    }
+                    default -> {}
                 }
             }
             open.forEach((id, source) -> write(artifact, turn, source, new AgentEventPayload.ApprovalResolved(id, AgentEventPayload.ApprovalOutcome.CANCELLED, false)));
@@ -524,7 +525,8 @@ public class ArtifactService
         }
         else {
             failure.ifPresent(reason -> write(artifact, turn, new AgentEventPayload.Error("TURN_FAILED", ellipsize(reason, REASON), false)));
-            write(artifact, turn, lifecycle(AgentEventPayload.LifecyclePhase.TURN_COMPLETED, failure.map(reason -> "Turn failed: " + ellipsize(reason, REASON)).orElse("Turn completed")));
+            write(artifact, turn, lifecycle(AgentEventPayload.LifecyclePhase.TURN_COMPLETED,
+                    failure.map(reason -> "Turn failed: " + ellipsize(reason, REASON)).orElse("Turn completed")));
         }
         Artifact ended = current.orElseThrow().working(false, clock.instant());
         store.save(conversation.map(value -> ended.continuing(value, clock.instant())).orElse(ended));
@@ -751,11 +753,12 @@ public class ArtifactService
             }
             switch (event.payload()) {
                 case AgentEventPayload.UserMessage message -> lines.add("[user] " + ellipsize(message.text(), SEED_TEXT));
-                case AgentEventPayload.AssistantMessage message when message.messageKind() == AgentEventPayload.MessageKind.ANSWER -> lines.add("[you] " + ellipsize(message.text(), SEED_TEXT));
+                case AgentEventPayload.AssistantMessage message when message.messageKind() == AgentEventPayload.MessageKind.ANSWER ->
+                        lines.add("[you] " + ellipsize(message.text(), SEED_TEXT));
                 case AgentEventPayload.Error error -> lines.add("[no answer] " + error.message());
-                case AgentEventPayload.Lifecycle lifecycle when lifecycle.phase() == AgentEventPayload.LifecyclePhase.INTERRUPTED -> lines.add("[no answer] " + lifecycle.message());
-                default -> {
-                }
+                case AgentEventPayload.Lifecycle lifecycle when lifecycle.phase() == AgentEventPayload.LifecyclePhase.INTERRUPTED ->
+                        lines.add("[no answer] " + lifecycle.message());
+                default -> {}
             }
         }
         // The message being answered is the last user line and is sent below the seed.

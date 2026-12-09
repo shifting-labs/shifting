@@ -377,7 +377,8 @@ class LiveGitLabCompatibility
         Instant week = Instant.now().minus(Duration.ofDays(7));
         for (DiscoveryQuery query : ImmutableList.of(DiscoveryQuery.of(AUTHORED, OPEN), DiscoveryQuery.of(AUTHORED, CLOSED), DiscoveryQuery.of(REVIEW_REQUESTED, OPEN),
                 DiscoveryQuery.of(REVIEWED, ANY), DiscoveryQuery.of(INVOLVED, ANY), DiscoveryQuery.repository(project), DiscoveryQuery.repository(project).updatedSince(week))) {
-            probe("discovery.find(" + query.key() + (query.updatedSince().isPresent() ? ", updated in 7 days" : "") + ")", () -> discovery.find(access, query, Optional.empty(), 20));
+            probe("discovery.find(" + query.key() + (query.updatedSince().isPresent() ? ", updated in 7 days" : "") + ")",
+                    () -> discovery.find(access, query, Optional.empty(), 20));
         }
         List<ActivityNotice> notices = new ArrayList<>();
         probe("discovery.poll(" + login + ")", () -> {
@@ -468,7 +469,8 @@ class LiveGitLabCompatibility
         Optional<DiffLine> line = smallDiff.flatMap(LiveGitLabCompatibility::firstAddedLine);
         String where = line.map(found -> found.path() + ":" + found.line()).orElse("?");
         Optional<Long> created = probe("writer.createReviewComment(!" + mr + ", " + where + " RIGHT)",
-                () -> writer.createReviewComment(target, mr, inline(need(line, "the diff has no added line"), "Shifting probe line comment " + stamp))).map(PrTimelineEvent::remoteId);
+                () -> writer.createReviewComment(target, mr, inline(need(line, "the diff has no added line"), "Shifting probe line comment " + stamp)))
+                .map(PrTimelineEvent::remoteId);
         // Without a new thread, the request's own discussion stands in.
         Optional<Long> thread = created.or(() -> existingThread);
         probe("writer.createReviewComment(!" + mr + ", reply to thread " + thread.orElse(0L) + ")", () -> writer.createReviewComment(target, mr,

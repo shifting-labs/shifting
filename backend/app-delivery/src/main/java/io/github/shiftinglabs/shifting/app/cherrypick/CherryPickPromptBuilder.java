@@ -86,7 +86,8 @@ final class CherryPickPromptBuilder
         return prompt.toString();
     }
 
-    static String buildAndTest(String targetBranch, String baseSha, String tipSha, List<String> modules, int attempt, int maxAttempts, Optional<String> problem, Optional<String> userNote)
+    static String buildAndTest(String targetBranch, String baseSha, String tipSha, List<String> modules, int attempt, int maxAttempts, Optional<String> problem,
+            Optional<String> userNote)
     {
         StringBuilder prompt = new StringBuilder()
                 .append("Build and test this cherry-picked range before Shifting publishes it.\n\n")

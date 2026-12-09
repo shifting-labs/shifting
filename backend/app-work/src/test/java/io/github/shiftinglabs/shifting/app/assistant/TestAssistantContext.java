@@ -312,9 +312,10 @@ class TestAssistantContext
         AgendaTarget pull = AgendaTarget.pull(1, "owner/repository", 31402, Optional.of("ws1"));
         when(agendaService.today(Optional.empty())).thenReturn(new AgendaView(TODAY.toString(), NOW, ImmutableList.of(new AgendaView.Item("pr:owner/repository#31402",
                 "unfinished", "rerun", "Fix the retry test", "A check failed on your last push", Optional.empty(), Optional.of("ws1"), pull, Optional.empty(),
-                Optional.of("owner/repository:plugin/storage"), Optional.of("M"), Optional.empty(), "done", false, Optional.of("Merged"), Optional.of(NOW), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty())),
-                Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), ImmutableList.of(), Optional.empty(), false));
+                Optional.of("owner/repository:plugin/storage"), Optional.of("M"), Optional.empty(), "done", false, Optional.of("Merged"), Optional.of(NOW),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())),
+                Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), ImmutableList.of(),
+                Optional.empty(), false));
         AssistantContext context = context(Optional.empty(), ImmutableMap.of());
 
         JsonNode today = read(context.tool(), "today");
@@ -437,7 +438,8 @@ class TestAssistantContext
         assertThat(result.path("said").path("text").asText()).hasSizeLessThanOrEqualTo(400).endsWith("…");
 
         // Each item the agent named joins the day's refs, so a later message may act on it.
-        assertThat(context.served()).containsEntry("pr:owner/repository#31402", new ServedRef("lookup", Optional.of(AgendaTarget.pull(7, "owner/repository", 31402, Optional.of("ws1")))))
+        assertThat(context.served())
+                .containsEntry("pr:owner/repository#31402", new ServedRef("lookup", Optional.of(AgendaTarget.pull(7, "owner/repository", 31402, Optional.of("ws1")))))
                 .containsEntry("work:w22", new ServedRef("lookup", Optional.of(AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w22"))))
                 .containsEntry("task:" + FINISHED.id(), new ServedRef("result", Optional.of(AgendaTarget.of(AgendaTarget.Kind.TASK, "ws1", FINISHED.id().toString()))));
     }
@@ -457,8 +459,8 @@ class TestAssistantContext
                 Optional.of("head"), 2, 2, true, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(
                         digestFinding("F-1", "Cache keeps evicted entries", Optional.of("high"), Optional.of("src/cache.ts"), Optional.of(40), false),
                         digestFinding("F-3", "Nit: rename evict to drop", Optional.empty(), Optional.empty(), Optional.empty(), false),
-                        digestFinding("F-4", "Cache size is unbounded", Optional.of("low"), Optional.of("src/cache.ts"), Optional.of(9), true)), 0, Optional.empty(), Optional.empty())),
-                Optional.empty(), ImmutableList.of())));
+                        digestFinding("F-4", "Cache size is unbounded", Optional.of("low"), Optional.of("src/cache.ts"), Optional.of(9), true)),
+                0, Optional.empty(), Optional.empty())), Optional.empty(), ImmutableList.of())));
         AssistantContext context = new AssistantContext(reader, TODAY, ImmutableList.of(card.id()), Optional.empty(), ImmutableMap.of(), mapper, _ -> {});
 
         // The open findings the card shows, by label: an outdated one is not among them.
@@ -498,7 +500,8 @@ class TestAssistantContext
     {
         when(pullRequests.findAttentionCandidates()).thenReturn(ImmutableList.of(pull(7, 31402, "Retry Warehouse commit on conflict", NOW.minusSeconds(60)),
                 pull(8, 31377, "Add Warehouse snapshot cache", NOW.minusSeconds(7200))));
-        when(issues.findPage(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.eq(0), ArgumentMatchers.eq(200))).thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repository"),
+        when(issues.findPage(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.eq(0), ArgumentMatchers.eq(200))).thenReturn(new RepositoryIssuePage(1,
+                RepoRef.of("owner", "repository"),
                 ImmutableList.of(new RepositoryIssue(901, 77, "Snapshot ids in $snapshots", "body", "marlo-t", "", "https://github.com/owner/repository/issues/77", ImmutableList.of(),
                         ImmutableList.of(), 0, NOW.minusSeconds(86400), NOW.minusSeconds(600))), 0, 200, 1, false, Optional.empty()));
         when(jira.searchableCachedIssues()).thenReturn(ImmutableList.of(new JiraIssue("connection", "cloud", "10042", "ICE-7", "https://company.atlassian.net/browse/ICE-7",
@@ -516,7 +519,8 @@ class TestAssistantContext
         // Every word of the query in a title, the newest first, whichever store holds it.
         JsonNode snapshots = search(tool, "{\"kind\":\"search\",\"query\":\"Snapshot\"}");
         assertThat(keys(snapshots)).isEqualTo(ImmutableSet.of("kind", "query", "page", "entries", "nextPage"));
-        assertThat(refs(snapshots)).containsExactly("work:w22", "epic:LOCAL:w1", "jira:cloud:10042", "issue:ws1:owner/repository#77", "task:" + ASKING.id(), "pr:owner/repository#31377");
+        assertThat(refs(snapshots))
+                .containsExactly("work:w22", "epic:LOCAL:w1", "jira:cloud:10042", "issue:ws1:owner/repository#77", "task:" + ASKING.id(), "pr:owner/repository#31377");
         assertThat(keys(snapshots.path("entries").path(2))).isEqualTo(ImmutableSet.of("ref", "title", "state", "at"));
         assertThat(snapshots.path("entries").path(2).path("title").asText()).isEqualTo("ICE-7 Expire snapshots by branch");
         assertThat(snapshots.path("entries").path(2).path("state").asText()).isEqualTo("In progress");

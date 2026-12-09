@@ -84,7 +84,8 @@ class TestReviewCodeController
     private final LocalRunService localRuns = mock(LocalRunService.class);
     // Boot's date setting, so the runs assert the ISO instants the renderer parses.
     private final MockMvc mvc = standaloneSetup(new TaskCodeController(code, localRuns))
-            .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json().featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build()))
+            .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json()
+                    .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build()))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
 
@@ -150,7 +151,8 @@ class TestReviewCodeController
                         new LineChange(LineChange.Kind.MODIFIED, 1, 1, ImmutableList.of("class Before {}")),
                         new LineChange(LineChange.Kind.DELETED, 0, 2, ImmutableList.of("first", "second")))));
         when(code.file(host("review-1"), "image.png", Optional.empty())).thenReturn(new CodeFile(
-                "image.png", Optional.empty(), Optional.empty(), Optional.of("This review has ended — read-only"), Optional.of("Binary file"), Optional.empty(), ImmutableList.of()));
+                "image.png", Optional.empty(), Optional.empty(), Optional.of("This review has ended — read-only"), Optional.of("Binary file"), Optional.empty(),
+                ImmutableList.of()));
 
         mvc.perform(get("/api/agent-review/review-1/code/file").param("path", "src/test/java/TestCode.java"))
                 .andExpect(status().isOk())

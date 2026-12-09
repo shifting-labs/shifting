@@ -73,7 +73,8 @@ class TestGitHubPullRequestSummaryClient
         graphServer.expect(requestTo(ENDPOINT)).andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer pat"))
                 .andExpect(request -> {
                     var payload = MAPPER.readTree(((MockClientHttpRequest) request).getBodyAsString());
-                    assertThat(payload.path("query").asText()).contains("databaseId:fullDatabaseId", "reviews(last:1", "checkRunCountsByState", "reviewRequested:timelineItems(last:20")
+                    assertThat(payload.path("query").asText()).contains("databaseId:fullDatabaseId", "reviews(last:1", "checkRunCountsByState")
+                            .contains("reviewRequested:timelineItems(last:20")
                             .contains("activity:timelineItems(last:1)")
                             .contains("latestOpinionatedReviews(first:100,writersOnly:true)")
                             .doesNotContain("files(", "reviewThreads(", "on Team");

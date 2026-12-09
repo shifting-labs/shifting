@@ -205,8 +205,8 @@ public class AssistantService
 
     AssistantService(AssistantStore store, AssistantReader reader, AssistantActions actions, AssistantShow show, AssistantRows rows, AssistantWork work,
             AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, AgentSkillService skills, BriefRules standards, SlackTurns slack,
-            SlackReplies slackReplies, AssistantHandoff handoff, WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents, AgentProperties properties, ObjectMapper mapper,
-            List<AssistantListener> listeners, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
+            SlackReplies slackReplies, AssistantHandoff handoff, WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents, AgentProperties properties,
+            ObjectMapper mapper, List<AssistantListener> listeners, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -1005,7 +1005,8 @@ public class AssistantService
         prompt.append("\nActive user-authorized rules (scope remains enforced by the app):\n");
         rules.list().stream().filter(rule -> rule.mode() == AgentRule.Mode.AUTO && !rule.paused()).limit(20)
                 .forEach(rule -> prompt.append(clip(rule.text(), 1200)).append('\n'));
-        skills.userInstructions().ifPresent(text -> prompt.append("\nThe user's standing instructions, their Global skills in Settings; follow them unless their message says otherwise:\n")
+        skills.userInstructions().ifPresent(text -> prompt
+                .append("\nThe user's standing instructions, their Global skills in Settings; follow them unless their message says otherwise:\n")
                 .append(text).append("\n\n"));
         prompt.append("Local time: ").append(LOCAL_TIME.format(clock.instant().atZone(ZoneId.systemDefault()))).append('\n');
         reader.recentWork().ifPresent(work -> prompt.append("Recent work (14 days): ").append(work).append('\n'));

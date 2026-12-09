@@ -129,7 +129,8 @@ class TestReviewCommentReader
             throws Exception
     {
         List<PrTimelineComment> thread = IntStream.rangeClosed(1, 5)
-                .mapToObj(index -> comment((long) index, "user" + index, NOW.plusSeconds(index), "Comment " + index + (index == 2 ? "x".repeat(1_200) : ""), index == 5 ? 8L : null))
+                .mapToObj(index -> comment((long) index, "user" + index, NOW.plusSeconds(index), "Comment " + index + (index == 2 ? "x".repeat(1_200) : ""),
+                        index == 5 ? 8L : null))
                 .collect(toImmutableList());
         cache(ImmutableList.of(review(8L, "COMMENTED", "sha-8")), ImmutableList.of(thread(PrTimelinePayload.builder(), thread.toArray(PrTimelineComment[]::new))));
 

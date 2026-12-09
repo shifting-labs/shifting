@@ -362,9 +362,9 @@ class TestJiraMapping
                 {"transitions":[{"id":"11","name":"Start","to":{"id":"3","name":"In Progress","statusCategory":{"key":"indeterminate"}},
                   "fields":{"resolution":{"name":"Resolution","required":true,"schema":{"type":"resolution"}}}},{"id":"12"}]}
                 """))).containsExactly(
-                new JiraDtos.Transition("11", "Start", new JiraDtos.Status("3", "In Progress", "indeterminate"),
-                        ImmutableList.of(new JiraDtos.Field("resolution", "Resolution", true, "resolution", ImmutableList.of()))),
-                new JiraDtos.Transition("12", "", new JiraDtos.Status("", "", ""), ImmutableList.of()));
+                        new JiraDtos.Transition("11", "Start", new JiraDtos.Status("3", "In Progress", "indeterminate"),
+                                ImmutableList.of(new JiraDtos.Field("resolution", "Resolution", true, "resolution", ImmutableList.of()))),
+                        new JiraDtos.Transition("12", "", new JiraDtos.Status("", "", ""), ImmutableList.of()));
         assertThat(JiraMapping.linkTypes(mapper.readTree("""
                 {"issueLinkTypes":[{"id":"1","name":"Blocks","inward":"is blocked by","outward":"blocks"},{"id":"2"}]}
                 """))).containsExactly(new JiraDtos.LinkType("1", "Blocks", "is blocked by", "blocks"), new JiraDtos.LinkType("2", "", "", ""));

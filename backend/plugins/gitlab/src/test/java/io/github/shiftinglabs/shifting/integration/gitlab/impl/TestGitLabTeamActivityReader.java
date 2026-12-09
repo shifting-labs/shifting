@@ -123,8 +123,8 @@ class TestGitLabTeamActivityReader
         TeamObservation observed = reader.repositoryActivity(access, "group/sub/project", IDENTITY, 0, (number, updatedAt) -> Optional.empty());
 
         assertThat(observed.errors()).isEmpty();
-        assertThat(observed.events()).extracting(TeamActivityEvent::kind).containsExactly(TeamActivityEvent.Kind.PR_MERGED, TeamActivityEvent.Kind.PR_REVIEW_COMMENT, TeamActivityEvent.Kind.PR_REVIEWED,
-                TeamActivityEvent.Kind.ISSUE_CLOSED);
+        assertThat(observed.events()).extracting(TeamActivityEvent::kind).containsExactly(TeamActivityEvent.Kind.PR_MERGED, TeamActivityEvent.Kind.PR_REVIEW_COMMENT,
+                TeamActivityEvent.Kind.PR_REVIEWED, TeamActivityEvent.Kind.ISSUE_CLOSED);
         TeamActivityEvent merged = observed.events().getFirst();
         assertThat(merged.subjectAuthorId()).contains(2L);
         assertThat(merged.url()).isEqualTo(base + "/group/sub/project/-/merge_requests/7");

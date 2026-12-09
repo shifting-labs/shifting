@@ -408,7 +408,7 @@ public class EventReader
                 case COMMIT -> entries.add(new Entry(event.timestamp(), event.actor(), false, COMMIT,
                         text(Optional.ofNullable(event.payload().commitMessage()).orElse(event.body())), Optional.empty(), false, Optional.empty(), Optional.empty()));
                 case "review_thread" -> entries.addAll(thread(event, viewer));
-                default -> { }
+                default -> {}
             }
         }
         entries.sort(Comparator.comparing(Entry::at));
