@@ -49,6 +49,16 @@ it('correlates replies and never inherits provider or desktop session secrets', 
   client.stop();
 });
 
+it("gives a host's helper its own environment, which can't replace the variables every helper gets", () => {
+  const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: vi.fn() });
+  const launch = vi.fn(() => child) as unknown as typeof spawn;
+  const client = new HelperClient('/host-link', launch, 100, () => Date.now(), { SHIFTING_HOST_LINK_DIR: '/data/host-link', PATH: '/elsewhere' });
+  void client.request('checkConnection').catch(() => undefined);
+  expect(launch).toHaveBeenCalledWith('/host-link', [], { stdio: 'pipe',
+    env: { SHIFTING_HOST_LINK_DIR: '/data/host-link', PATH: '/usr/bin:/bin', HOME: process.env.HOME, TMPDIR: process.env.TMPDIR } });
+  client.stop();
+});
+
 it('times out and rejects all in-flight requests before killing the process', async () => {
   vi.useFakeTimers();
   const { child, client } = fixture();

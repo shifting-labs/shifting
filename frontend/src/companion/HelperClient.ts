@@ -103,8 +103,9 @@ export class HelperClient {
   private cooldown: HelperCooldown;
   private pending = new Map<string, { resolve: (value: HelperReply) => void; reject: (failure: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 
+  /** `environment` is what the helper gets beside its own few variables, such as where a task host keeps its keys. */
   constructor(private readonly executable: string | null, private readonly launch = spawn, private readonly timeout = 60_000,
-    now: () => number = () => performance.now()) { this.cooldown = new HelperCooldown(now); }
+    now: () => number = () => performance.now(), private readonly environment: Readonly<Record<string, string>> = {}) { this.cooldown = new HelperCooldown(now); }
 
   get available(): boolean { return this.executable !== null; }
 
@@ -141,7 +142,7 @@ export class HelperClient {
   private start(): void {
     if (this.child !== null || this.executable === null) return;
     // Only the native transport gets iCloud access. No desktop secret, provider token, or user shell environment crosses this boundary.
-    const child = this.launch(this.executable, [], { stdio: 'pipe', env: { PATH: '/usr/bin:/bin', HOME: process.env.HOME, TMPDIR: process.env.TMPDIR } });
+    const child = this.launch(this.executable, [], { stdio: 'pipe', env: { ...this.environment, PATH: '/usr/bin:/bin', HOME: process.env.HOME, TMPDIR: process.env.TMPDIR } });
     this.child = child;
     const frames = new HelperFrames();
     const failed = () => { if (this.child === child) this.stop(new Error('The companion helper disconnected. Try again.')); };
