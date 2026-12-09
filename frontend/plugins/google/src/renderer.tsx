@@ -18,6 +18,8 @@ import { GoogleHostProvider, type GoogleHost } from './renderer/host';
 import './renderer/google.css';
 
 export type { GoogleHost, GoogleSubject } from './renderer/host';
+export { GoogleHostProvider } from './renderer/host';
+export { useEventLayer, type EventItem } from './renderer/EventLayer';
 export { default as GoogleMark } from './renderer/GoogleMark';
 export { googleWorking, useGoogle } from './renderer/useGoogle';
 
