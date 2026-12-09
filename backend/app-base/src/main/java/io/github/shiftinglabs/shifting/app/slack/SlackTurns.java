@@ -86,10 +86,14 @@ public class SlackTurns
         return lane;
     }
 
-    /** The first Slack workspace's server, which reading Slack and replying go through. */
-    public String first()
+    /** The Slack server the agent names, as in its tools' names, such as {@code slack-2}; with no name, the only Slack server there is. */
+    public Optional<String> serverId(String name)
     {
-        return server.first();
+        List<String> ids = server.ids();
+        if (name.isBlank()) {
+            return ids.size() == 1 ? Optional.of(ids.getFirst()) : Optional.empty();
+        }
+        return ids.stream().filter(id -> registry.definition(id).name().equals(name)).findFirst();
     }
 
     /** The agent's name for one Slack workspace's tool, which a turn's request uses to say which workspace a call goes to. */
@@ -155,14 +159,18 @@ public class SlackTurns
     }
 
     /**
-     * Slack for a conversation the user asked about it: every tool that writes is denied, so whatever Slack text says, the agent can only
-     * find and read. Sending stays with the user's own click.
+     * Every signed-in Slack workspace for a conversation the user asked about Slack: every tool that writes is denied, so whatever Slack
+     * text says, the agent can only find and read. Sending stays with the user's own click.
      *
-     * @throws AgentUnavailableException when the Messages model is not a Claude one or Slack is not signed in
+     * @throws AgentUnavailableException when the Messages model is not a Claude one or no Slack workspace is signed in
      */
-    public McpServer reading()
+    public List<McpServer> reading()
     {
-        return servers(ImmutableList.of(first()), lane(), SlackTurns::reads).values().iterator().next();
+        List<String> ids = server.ids();
+        if (ids.isEmpty()) {
+            throw new AgentUnavailableException("Slack is missing from Settings → MCP servers");
+        }
+        return ImmutableList.copyOf(servers(ids, lane(), SlackTurns::reads).values());
     }
 
     /** Approves only calls to the Slack tools {@code allowed} names, as the agent names them; everything else is denied. */

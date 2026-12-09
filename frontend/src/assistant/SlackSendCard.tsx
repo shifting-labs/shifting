@@ -15,6 +15,7 @@
 import { useState } from 'react';
 import { OfferForm } from './Cards';
 import { SlackMark } from '../slack/SlackMark';
+import { useSlackWorkspaceNames } from '../slack/slackWorkspaces';
 import type { AssistantItemDto } from '../types';
 import { useAsyncAction } from '../useAsyncAction';
 
@@ -32,7 +33,10 @@ export default function SlackSendCard({ item, answered, onAnswered }: {
 }): React.JSX.Element | null {
   const [text, setText] = useState(item.text);
   const { busy, error, run } = useAsyncAction();
+  const workspaces = useSlackWorkspaceNames();
   if (item.slack == null || answered) return null;
+  const to = [item.slack.to, workspaces.get(item.slack.serverId), item.slack.threadTs != null ? 'in its thread' : undefined]
+    .filter(part => part !== undefined).join(' · ');
   const answer = (words: string | null) => run(async () => {
     await window.bridge.answerAssistantSlack(item.conversationId, item.id, words);
     onAnswered();
@@ -40,7 +44,7 @@ export default function SlackSendCard({ item, answered, onAnswered }: {
   return (
     <OfferForm label="Offered Slack message" busy={busy} error={error} ready={text.trim() !== ''} save="Send" saving="Sending…"
       onSave={() => void answer(text.trim())} onNotNow={() => void answer(null)}
-      head={<div className="assistant-draft__head"><SlackMark size={14} /><span>To {item.slack.to}{item.slack.threadTs != null ? ' · in its thread' : ''}</span></div>}
+      head={<div className="assistant-draft__head"><SlackMark size={14} /><span>To {to}</span></div>}
       note={<span className="assistant-draft__note">Posts as you in Slack</span>}>
       <textarea className="assistant-draft__body" aria-label="Slack message" value={text} maxLength={MAXIMUM} disabled={busy}
         onChange={event => setText(event.target.value)} />

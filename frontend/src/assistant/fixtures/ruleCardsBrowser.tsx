@@ -50,7 +50,7 @@ const STANDARDS: AssistantItemDto = { ...OFFER, id: 'standards-1', kind: 'STANDA
   text: 'All CI checks pass\nAt least one approval\nNo review thread left open', standards: { workspaceId: 'ws1', repository: 'acme/warehouse' } };
 
 const SLACK: AssistantItemDto = { ...OFFER, id: 'slack-1', kind: 'SLACK', rule: null, text: 'Yes, it is in the 4.12 cut.',
-  slack: { channelId: 'C0REL', threadTs: '1796720000.000100', to: '#release' } };
+  slack: { serverId: 'slack-1', channelId: 'C0REL', threadTs: '1796720000.000100', to: '#release' } };
 
 // Tomorrow at 10:30 and 15:00 here, so the chips name the weekday.
 const at = (hour: number, minute = 0) => { const day = new Date(); day.setDate(day.getDate() + 1); day.setHours(hour, minute, 0, 0); return day.toISOString(); };
@@ -253,6 +253,10 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       const answeredCount = () => answered;
       const previous = window.bridge;
       window.bridge = { ...previous,
+        getSlack: async () => ({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [
+          { serverId: 'slack-1', profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: [] },
+          { serverId: 'slack-2', profile: { userId: 'U0SAM2', name: 'Sam Rivera', workspace: 'Partner Co' }, groups: [] },
+        ] }),
         answerAssistantSlack: async (...args: unknown[]) => {
           answers.push(args);
           if (refuse) {
@@ -265,8 +269,10 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         <SlackSendCard key={item.id} item={item} answered={done} onAnswered={() => { answered++; }} />));
       try {
         show(SLACK, false);
+        await settle();
         const text = fixture.host.textContent ?? '';
-        assert(text.includes('To #release · in its thread') && text.includes('Posts as you in Slack'), `The card says where it goes and what Send does: ${text}`);
+        assert(text.includes('To #release · Platform Co · in its thread') && text.includes('Posts as you in Slack'),
+          `The card says where it goes, in which Slack workspace, and what Send does: ${text}`);
         const box = element<HTMLTextAreaElement>('textarea', fixture.host);
         assert(box.value === 'Yes, it is in the 4.12 cut.', 'The offered words show, to change in place');
         changeInput(box, ' Yes, it is in the 4.12 cut. '); await settle();
@@ -278,8 +284,9 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
           `Send posts the words as shown: ${JSON.stringify(answers)}`);
         button('Not now', fixture.host).click(); await settle();
         assert(JSON.stringify(answers[2]) === JSON.stringify(['c1', 'slack-1', null]) && answeredCount() === 2, 'Not now posts nothing');
-        show({ ...SLACK, id: 'slack-2', slack: { channelId: 'U0PRIYA', threadTs: null, to: 'Priya' } }, false);
-        assert((fixture.host.textContent ?? '').includes('To Priya') && !(fixture.host.textContent ?? '').includes('in its thread'),
+        show({ ...SLACK, id: 'slack-2', slack: { serverId: 'slack-2', channelId: 'U0PRIYA', threadTs: null, to: 'Priya' } }, false);
+        await settle();
+        assert((fixture.host.textContent ?? '').includes('To Priya · Partner Co') && !(fixture.host.textContent ?? '').includes('in its thread'),
           `A new DM names the person: ${fixture.host.textContent}`);
         show(SLACK, true);
         assert(fixture.host.querySelector('form') === null, 'An answered offer leaves only its receipt');

@@ -234,7 +234,7 @@ public class AssistantService
         this.listeners = ImmutableList.copyOf(listeners);
         this.clock = requireNonNull(clock, "clock is null");
         this.executor = requireNonNull(executor, "executor is null");
-        this.slackOffers = new AssistantSlack(mapper, clock);
+        this.slackOffers = new AssistantSlack(mapper, clock, slack::serverId);
         this.folders = properties.runtimeRoot().toAbsolutePath().normalize().resolve("assistant");
     }
 
@@ -542,7 +542,7 @@ public class AssistantService
             }
         }
         try {
-            slackReplies.send(new SlackReplies.Place(slack.first(), send.channelId(), send.threadTs()), text.orElseThrow());
+            slackReplies.send(new SlackReplies.Place(send.serverId(), send.channelId(), send.threadTs()), text.orElseThrow());
             append(AssistantItem.receipt(conversationId, clock.instant(), "Sent to " + send.to() + " in Slack",
                     AssistantReceipt.done(AssistantReceipt.Operation.COMMENT, Optional.empty()), key));
         }
@@ -1035,7 +1035,8 @@ public class AssistantService
         SessionOptions.Builder options = SessionOptions.in(folder(message.conversationId())).access(Access.TOOLS_ONLY).model(model.model())
                 .instructions(INSTRUCTIONS + (readsSlack ? "\n\n" + AssistantSlack.INSTRUCTIONS : "") + (readsCalendar ? "\n\n" + AssistantCalendar.INSTRUCTIONS : ""));
         if (readsSlack) {
-            options.mcpServer(slack.reading()).approvals(SlackTurns.approvals(SlackTurns::reads));
+            slack.reading().forEach(options::mcpServer);
+            options.approvals(SlackTurns.approvals(SlackTurns::reads));
         }
         return answer(run, model, resume, prompt, tools.build(), options);
     }

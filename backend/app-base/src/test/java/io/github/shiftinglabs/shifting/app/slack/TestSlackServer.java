@@ -66,7 +66,6 @@ class TestSlackServer
         server.register();
 
         assertThat(server.ids()).isEmpty();
-        assertThatThrownBy(server::first).hasMessageContaining("Slack is missing");
     }
 
     @Test

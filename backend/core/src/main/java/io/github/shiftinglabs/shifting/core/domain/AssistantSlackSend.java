@@ -21,14 +21,16 @@ import static java.util.Objects.requireNonNull;
 /**
  * Where a Slack message the Assistant offered would go, which only the user's Send posts.
  *
+ * @param serverId the Slack workspace's server it would be posted through
  * @param channelId a channel, DM, or a person's user id for a new DM
  * @param threadTs the thread it would answer, if any
  * @param to who it goes to, as the card names them, such as {@code #release} or {@code Priya}
  */
-public record AssistantSlackSend(String channelId, Optional<String> threadTs, String to)
+public record AssistantSlackSend(String serverId, String channelId, Optional<String> threadTs, String to)
 {
     public AssistantSlackSend
     {
+        requireNonNull(serverId, "serverId is null");
         checkArgument(requireNonNull(channelId, "channelId is null").matches("[A-Z0-9]{1,32}"), "Unknown Slack channel or person: %s", channelId);
         requireNonNull(threadTs, "threadTs is null").ifPresent(ts -> checkArgument(ts.matches("\\d{1,16}\\.\\d{1,8}"), "Unknown Slack thread: %s", ts));
         requireNonNull(to, "to is null");

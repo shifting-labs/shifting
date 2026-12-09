@@ -74,7 +74,7 @@ class TestSlackTurns
     @BeforeEach
     void setUp()
     {
-        when(server.first()).thenReturn("slack-1");
+        when(server.ids()).thenReturn(ImmutableList.of("slack-1"));
         when(registry.definition("slack-1")).thenReturn(new McpServer.Remote("slack", URI.create("https://mcp.slack.com/mcp")));
         messagesModel("claude");
     }
@@ -134,11 +134,25 @@ class TestSlackTurns
         connected(ImmutableList.of("slack_search_public_and_private", "slack_read_thread", "slack_list_user_channels", "slack_send_message",
                 "slack_send_message_draft", "slack_create_canvas", "slack_add_reaction"));
 
-        assertThat(turns.reading().deniedTools()).containsExactly("slack_send_message", "slack_send_message_draft", "slack_create_canvas", "slack_add_reaction");
+        assertThat(turns.reading()).singleElement().extracting(McpServer::deniedTools)
+                .isEqualTo(ImmutableList.of("slack_send_message", "slack_send_message_draft", "slack_create_canvas", "slack_add_reaction"));
         ApprovalHandler approvals = SlackTurns.approvals(SlackTurns::reads);
         assertThat(approvals.decide(toolUse("mcp__slack__slack_read_thread")).toCompletableFuture().join()).isEqualTo(Decision.ALLOW_ONCE);
         assertThat(approvals.decide(toolUse("mcp__slack__slack_send_message")).toCompletableFuture().join()).isEqualTo(Decision.DENY);
         assertThat(approvals.decide(toolUse("Bash")).toCompletableFuture().join()).isEqualTo(Decision.DENY);
+    }
+
+    @Test
+    void findsTheSlackServerTheAgentNames()
+    {
+        assertThat(turns.serverId("")).contains("slack-1");
+        assertThat(turns.serverId("slack")).contains("slack-1");
+        assertThat(turns.serverId("docs")).isEmpty();
+
+        when(server.ids()).thenReturn(ImmutableList.of("slack-1", "slack-2"));
+        when(registry.definition("slack-2")).thenReturn(new McpServer.Remote("slack-2", URI.create("https://mcp.slack.com/mcp")));
+        assertThat(turns.serverId("slack-2")).contains("slack-2");
+        assertThat(turns.serverId("")).isEmpty();
     }
 
     @Test

@@ -14,7 +14,6 @@
 package io.github.shiftinglabs.shifting.app.slack;
 
 import com.google.common.collect.ImmutableList;
-import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerView;
 import io.github.shiftinglabs.shifting.core.domain.McpServerConfig;
@@ -103,12 +102,6 @@ public class SlackServer
                 .filter(server -> server.transport() == McpServerConfig.Transport.HTTP && server.target().equals(URL))
                 .map(McpServerView::id)
                 .collect(toImmutableList());
-    }
-
-    /** The first Slack workspace's server, which reading Slack and replying go through. */
-    public String first()
-    {
-        return ids().stream().findFirst().orElseThrow(() -> new AgentUnavailableException("Slack is missing from Settings → MCP servers"));
     }
 
     private List<McpServerView> save(String name)

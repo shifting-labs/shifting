@@ -2222,7 +2222,7 @@ export type AssistantItemDto = {
   /** Where offered pull request rules apply: one watched repository, or every repository when it names none. */
   standards?: { workspaceId?: string | null; repository?: string | null } | null;
   /** Where an offered Slack message goes, which only the user's Send posts: `to` names it as the user would. */
-  slack?: { channelId: string; threadTs: string | null; to: string } | null;
+  slack?: { serverId: string; channelId: string; threadTs: string | null; to: string } | null;
   /** An event, a move or an email offered from the Calendar, which only the user's click sends. */
   calendar?: AssistantCalendarOfferDto | null;
   /** A message asked in the browser: the pages it was about. */

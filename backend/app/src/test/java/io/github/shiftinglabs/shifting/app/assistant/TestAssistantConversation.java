@@ -709,7 +709,7 @@ class TestAssistantConversation
         when(models.agentModel(AgentModelType.MESSAGES, Optional.empty()))
                 .thenReturn(new AgentModelSetting(AgentModelType.MESSAGES, true, "claude", "Claude", "haiku", "Haiku", Optional.empty()));
         McpServer reading = new McpServer.Remote("slack", URI.create("https://mcp.slack.com/mcp")).withDeniedTools(ImmutableList.of("slack_send_message"));
-        when(slackTurns.reading()).thenReturn(reading);
+        when(slackTurns.reading()).thenReturn(ImmutableList.of(reading));
         assistant.send(C1, "what's waiting on me?", ImmutableList.of(), Optional.empty(), "key-1");
         waitForReply();
         assistant.send(C1, "@Slack what did Priya ask in #release?", ImmutableList.of(), Optional.empty(), "key-2");
@@ -756,12 +756,11 @@ class TestAssistantConversation
             throws Exception
     {
         AssistantItem asked = AssistantItem.user(C1, now.get(), "@Slack tell Priya I'm on it", ImmutableList.of(), Optional.empty(), "key-1");
-        AssistantItem offered = AssistantItem.slack(C1, now.get(), "On it, Priya.", new AssistantSlackSend("C0REL", Optional.of("1796720000.000100"), "#release"));
-        AssistantItem declined = AssistantItem.slack(C1, now.get(), "Also, the docs can wait.", new AssistantSlackSend("U0PRIYA", Optional.empty(), "Priya"));
+        AssistantItem offered = AssistantItem.slack(C1, now.get(), "On it, Priya.", new AssistantSlackSend("slack-1", "C0REL", Optional.of("1796720000.000100"), "#release"));
+        AssistantItem declined = AssistantItem.slack(C1, now.get(), "Also, the docs can wait.", new AssistantSlackSend("slack-2", "U0PRIYA", Optional.empty(), "Priya"));
         store.add(asked);
         store.add(offered);
         store.add(declined);
-        when(slackTurns.first()).thenReturn("slack-1");
         when(slackReplies.send(any(), any())).thenReturn(new SlackReplies.Sent("https://example.slack.com/archives/C0REL/p1796730000123456", "C0REL", "1796730000.123456"));
 
         MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class), mock(GrowthView.class),
