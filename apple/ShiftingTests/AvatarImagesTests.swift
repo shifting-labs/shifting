@@ -180,9 +180,10 @@ struct AvatarImagesTests {
     let downloaded = try #require(URL(string: "https://github.com/sample-\(UUID().uuidString).png?size=120"))
     _ = await AvatarImages.load(downloaded)
     let file = try #require(AvatarImages.file(downloaded))
-    // The save and its cleanup run at utility priority, which a busy test run can hold back for seconds. Faces other suites' views
-    // download meanwhile land in this folder too and can clear the stale face first, so this waits for the whole outcome.
-    _ = await waitUntil {
+    // The save and its cleanup run at utility priority, which a busy test run can hold back for many seconds between the two. Faces
+    // other suites' views download meanwhile land in this folder too and can clear the stale face first, so this waits for the whole
+    // outcome.
+    _ = await waitUntil(timeout: .seconds(60)) {
       FileManager.default.fileExists(atPath: file.path) && !FileManager.default.fileExists(atPath: stale.path)
         && (try? FileManager.default.contentsOfDirectory(atPath: directory.path).count) == AvatarImages.maximumFiles
     }

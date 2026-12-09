@@ -103,7 +103,8 @@ enum AvatarImages {
           try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
           try? png.write(to: file, options: .atomic)
           let saved = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-          let oldest = saved.sorted { modified($0) < modified($1) }
+          // Each file's date is read once: a sort that reads them as it compares makes thousands of reads for a full folder.
+          let oldest = saved.map { ($0, modified($0)) }.sorted { $0.1 < $1.1 }.map(\.0)
           for extra in oldest.prefix(max(0, saved.count - limit)) {
             try? FileManager.default.removeItem(at: extra)
           }
