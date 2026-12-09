@@ -28,6 +28,7 @@
   },
   "scripts": {
     "build": "tsc -b && node ../../scripts/copy-plugin-assets.mjs",
+    "build:host": "vite build --config vite.host.config.ts",
     "typecheck": "tsc -b && tsc -p tsconfig.test.json",
     "lint": "eslint --ext .ts,.tsx src",
     "test": "vitest run --config ../../vitest.config.ts",

@@ -1,7 +1,10 @@
-# One server on a domain: the server, and Caddy in front for HTTPS.
+# One server on a domain: the server, and Caddy in front for HTTPS; with --profile host, a task host beside them too.
 #   SHIFTING_SERVER_HOST=shifting.example.com SHIFTING_SERVER_ADMIN=admin@example.com docker compose up -d --build
 #   docker compose logs server    # the setup line for the admin's Mac
 #   docker compose exec server shifting-server requests
+# The task host asks to join as the admin's; its log names the request to approve:
+#   docker compose --profile host up -d --build
+#   docker compose logs host
 services:
   server:
     build:
@@ -32,6 +35,33 @@ services:
     depends_on:
       - server
     restart: unless-stopped
+  # The task host: the backend and the agents it runs, each task in its own sandbox, and the phone part, which reaches the server
+  # inside this network. Build its files first, as Dockerfile.host says.
+  host:
+    profiles: [host]
+    build:
+      context: ../..
+      dockerfile: remote/deploy/Dockerfile.host
+    environment:
+      SHIFTING_SERVER_HOST: ${SHIFTING_SERVER_HOST}
+      SHIFTING_HOST_EMAIL: ${SHIFTING_SERVER_ADMIN}
+      SHIFTING_HOST_NAME: ${SHIFTING_HOST_NAME:-Cloud host}
+      SHIFTING_SERVER_URL: ws://server:8080/v1/connect
+    security_opt:
+      # Codex's and Claude's sandboxes make user namespaces, which Docker's default seccomp profile refuses.
+      - seccomp=unconfined
+      # Claude's sandbox mounts a fresh /proc, which Docker's partly hidden /proc refuses.
+      - systempaths=unconfined
+      # On a host with AppArmor, such as Ubuntu, Docker's default AppArmor profile also refuses the sandboxes' mounts:
+      # - apparmor=unconfined
+    # A runaway build stops here, before the server feels it.
+    mem_limit: ${SHIFTING_HOST_MEMORY:-6g}
+    volumes:
+      - host-data:/data
+    depends_on:
+      - server
+    restart: unless-stopped
 volumes:
   server-data:
   caddy-data:
+  host-data:

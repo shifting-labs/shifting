@@ -1,5 +1,10 @@
-# The build context is the repository root; the image needs only these three files.
+# The build context is the repository root; the image needs only these files and the Swift packages the link helper builds from.
 *
 !backend/app/target/shifting-backend.jar
 !remote/worker/target/shifting-worker.jar
 !remote/deploy/shifting-host
+!frontend/plugins/remote/dist-host/shifting-host.mjs
+!apple/Packages/ShiftingSync
+!remote/apple/ShiftingRemote
+**/.build
+**/.swiftpm

@@ -90,6 +90,7 @@ typings/
 frontend/dist/
 frontend/test-results/
 frontend/plugins/*/dist/
+frontend/plugins/remote/dist-host/
 frontend/packages/*/dist/
 
 # Electron-Forge
