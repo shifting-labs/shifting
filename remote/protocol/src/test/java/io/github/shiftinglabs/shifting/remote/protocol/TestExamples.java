@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Pair;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
@@ -55,7 +56,7 @@ class TestExamples
         try (Stream<Path> listed = Files.list(EXAMPLES)) {
             files = listed.filter(path -> !path.getFileName().toString().equals("devices.json")).collect(toImmutableList());
         }
-        assertThat(files).hasSize(26);
+        assertThat(files).hasSize(30);
         for (Path file : files) {
             ServerFrame frame = frame(file);
             JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
@@ -88,6 +89,10 @@ class TestExamples
         assertThat(ServerHello.open(setup.hello(), pairingKey(setup.publicKey())).deviceId()).isEqualTo(macId);
         Ask ask = (Ask) frame(EXAMPLES.resolve("ask.json"));
         assertThat(ServerHello.open(ask.hello(), pairingKey(ask.publicKey())).deviceId()).isEqualTo(macId);
+        // A phone pairing with a host proves its key as any device does.
+        Pair pair = (Pair) frame(EXAMPLES.resolve("pair.json"));
+        assertThat(ServerHello.open(pair.hello(), pairingKey(pair.publicKey())).deviceId()).isEqualTo(phoneId);
+        assertThat(pair.hostId()).isEqualTo(macId);
 
         SignedPayload member = ((Member) frame(EXAMPLES.resolve("member.json"))).signed();
         ServerMember note = ServerMember.open(member, macKey);

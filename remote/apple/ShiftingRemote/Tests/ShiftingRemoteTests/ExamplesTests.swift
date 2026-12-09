@@ -32,7 +32,7 @@ private struct Devices: Decodable {
 
 @Test func everyExampleReadsAndWritesBack() throws {
   let names = try FileManager.default.contentsOfDirectory(atPath: examples.path).filter { $0.hasSuffix(".json") && $0 != "devices.json" }
-  #expect(names.count == 26)
+  #expect(names.count == 30)
   for name in names {
     let value = try frame(String(name.dropLast(5)))
     if case .unknown = value {
@@ -48,7 +48,8 @@ private struct Devices: Decodable {
         case let .setup(setupCode, email, name, publicKey, macHello) = try frame("setup"), case let .member(member) = try frame("member"),
         case let .ask(_, _, askKey, askHello, again) = try frame("ask"), case let .key(phoneKey) = try frame("key"),
         case let .welcome(_, _, _, keys, peers, admin) = try frame("welcome"), case let .request(request) = try frame("request"),
-        case let .roster(roster) = try frame("roster"), case let .decide(decided, choice) = try frame("decide")
+        case let .roster(roster) = try frame("roster"), case let .decide(decided, choice) = try frame("decide"),
+        case let .pair(hostID, pairKey, pairHello) = try frame("pair")
   else { throw PairingError.invalidData }
   let hello = try ServerHello.open(signed, publicKey: devices.phone.publicKey)
   #expect(hello.deviceID == devices.phone.id && hello.nonce == nonce && hello.server == "shifting.example.com")
@@ -56,6 +57,8 @@ private struct Devices: Decodable {
   #expect(setupCode == "ABCD-EFGH-JKLM-NPQR" && email == "admin@example.com" && name == "Studio Mac" && publicKey == devices.mac.publicKey)
   #expect(try ServerHello.open(macHello, publicKey: publicKey).deviceID == devices.mac.id)
   #expect(try ServerHello.open(askHello, publicKey: askKey).deviceID == devices.mac.id && !again && !admin)
+  // A phone pairing with a host proves its key as any device does.
+  #expect(try ServerHello.open(pairHello, publicKey: pairKey).deviceID == devices.phone.id && hostID == devices.mac.id)
   #expect(request == ServerFrame.Request(state: .waiting, code: "482913", expiresAt: 2_000_086_400_000))
   #expect(roster.requests.map(\.macID) == [decided] && roster.members.map(\.admin) == [true] && choice == .approve)
   let note = try ServerMember.open(member, macPublicKey: devices.mac.publicKey)

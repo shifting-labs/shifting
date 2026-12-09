@@ -24,6 +24,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Pair;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Roster;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Setup;
@@ -153,6 +154,14 @@ final class TestDevice
             throws Exception
     {
         send(new Ask(email, email.replaceFirst("@.*", "") + "’s Mac", keys.getPublic().getEncoded(), hello(server), again));
+    }
+
+    /** A phone the server doesn't let in yet, pairing with a host: the host's offer, or nothing as the connection closes. */
+    ServerFrame pair(UUID host, String server)
+            throws Exception
+    {
+        send(new Pair(host, keys.getPublic().getEncoded(), hello(server)));
+        return poll(2000);
     }
 
     Welcome greet(String server)

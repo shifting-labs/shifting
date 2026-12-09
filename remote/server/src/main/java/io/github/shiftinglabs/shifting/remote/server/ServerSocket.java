@@ -35,6 +35,10 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Offer;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Offered;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Pair;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Pairing;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushFailed;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
@@ -78,6 +82,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PROTOCOL;
@@ -87,7 +92,9 @@ import static java.util.concurrent.CompletableFuture.completedFuture;
 
 /**
  * Each device's one connection. A new connection gets a challenge and has a few seconds to answer with one signed hello, or,
- * for a Mac the server doesn't know yet, with a setup or an ask; an asking Mac waits on its connection for the admin's answer.
+ * for a Mac the server doesn't know yet, with a setup or an ask; an asking Mac waits on its connection for the admin's answer. A
+ * phone the server doesn't let in yet may pair with a host whose pairing offer is open, passing pairing documents to it alone
+ * until the offer ends; the host's note then lets it in.
  * Once in, a device sends notes and envelopes. The server passes envelopes only between a Mac and the phones its notes let in,
  * and never opens them. Each one waits in memory until its recipient confirms it, so a device that connects gets what waited, then
  * {@code caughtUp}, then live envelopes. Each device hears where its peers are, connected, asleep or away, when it's welcomed and
@@ -101,6 +108,13 @@ public class ServerSocket
     /** Where the handshake leaves the address a connection comes from, when the server sits behind its proxy. */
     static final String ADDRESS = "shifting.address";
     private static final int MAX_HELLO_BYTES = 16 * 1024;
+    /** A pairing frame's text: its document, base64, and the rest. */
+    private static final int MAX_PAIRING_TEXT = 32 * 1024;
+    /** Pairing documents one pairing phone may send: five codes, a claim, and room to spare. */
+    private static final int MAX_PAIRING_FRAMES = 8;
+    private static final int MAX_PAIRING_PHONES = 4;
+    /** How far ahead an offer may end: a pairing code lasts five minutes, and clocks differ a little. */
+    private static final long MAX_OFFER_MILLIS = 5 * 60_000 + 30_000;
     private static final int DELIVERIES = 10_000;
     private static final Logger log = LoggerFactory.getLogger(ServerSocket.class);
     private static final ObjectMapper MAPPER = JsonContracts.mapper();
@@ -119,6 +133,8 @@ public class ServerSocket
     private final Map<UUID, Connection> admitted = Maps.newConcurrentMap();
     /** Macs waiting on their requests to join, by Mac ID. */
     private final Map<UUID, Connection> asking = Maps.newConcurrentMap();
+    /** Each host's open pairing offer, by host ID; in memory only, like what waits for a device. */
+    private final Map<UUID, Offer> offers = Maps.newConcurrentMap();
     /** Envelopes taken, by ID, so a resent one is kept once and its recipient's {@code received} reaches its sender. */
     private final Map<UUID, Delivery> deliveries = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, false)
     {
@@ -151,6 +167,9 @@ public class ServerSocket
 
     private record Delivery(UUID from, UUID to) {}
 
+    /** A phone not let in yet, pairing with one host, and the pairing documents it sent. */
+    private record PairingPhone(UUID phoneId, UUID hostId, AtomicInteger sent) {}
+
     /** Why a connection is closed; thrown while reading a frame. */
     private static final class Refused
             extends RuntimeException
@@ -176,6 +195,7 @@ public class ServerSocket
         private volatile long pingedAt;
         private volatile Admitted device;
         private volatile UUID askingFor;
+        private volatile PairingPhone pairing;
         /** What waited for it has been sent, so envelopes go to it as they come. */
         private volatile boolean caughtUp;
 
@@ -231,7 +251,10 @@ public class ServerSocket
             if (connection.device == null) {
                 synchronized (connection.joining) {
                     if (connection.device == null) {
-                        if (connection.askingFor == null) {
+                        if (connection.pairing != null) {
+                            pairing(connection, text);
+                        }
+                        else if (connection.askingFor == null) {
                             hello(connection, text);
                         }
                         else {
@@ -249,18 +272,23 @@ public class ServerSocket
     }
 
     /**
-     * Closes connections that never said hello in time or went silent, and pings the rest; moves waiting Macs on once their
-     * requests are answered, from the command line too; and tells the admin's Macs when the roster changes.
+     * Closes connections that never said hello in time, went silent, or paired with an offer that ended, and pings the rest; moves
+     * waiting Macs on once their requests are answered, from the command line too; and tells the admin's Macs when the roster
+     * changes.
      */
     @Scheduled(fixedDelayString = "${shifting.server.tick:1000}")
     public void tick()
     {
         long now = clock.millis();
+        offers.values().removeIf(offer -> offer.expiresAt() <= now);
         for (Connection connection : connections.values()) {
-            if (connection.device == null && connection.askingFor == null) {
+            if (connection.device == null && connection.askingFor == null && connection.pairing == null) {
                 if (now - connection.openedAt > properties.helloTimeout().toMillis()) {
                     close(connection, CloseCode.BAD_HELLO);
                 }
+            }
+            else if (connection.device == null && connection.pairing != null && !offers.containsKey(connection.pairing.hostId())) {
+                close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
             }
             else if (now - connection.seenAt > properties.silenceLimit().toMillis()) {
                 close(connection, CloseReason.CloseCodes.GOING_AWAY);
@@ -298,8 +326,48 @@ public class ServerSocket
             case Hello hello -> admit(connection, greet(connection, hello.signed()));
             case Setup setup -> admit(connection, setUp(connection, setup));
             case Ask ask -> ask(connection, ask);
+            case Pair pair -> pair(connection, pair);
             default -> throw new Refused(CloseCode.BAD_HELLO);
         }
+    }
+
+    /** A phone not let in yet starts pairing with a host whose offer is open, and hears the offer at once. */
+    private void pair(Connection connection, Pair pair)
+    {
+        ServerHello hello = open(pair.hello(), pairingKey(pair.publicKey()));
+        check(connection, hello);
+        Offer offer = openOffer(pair.hostId()).orElseThrow(() -> new Refused(CloseCode.NOT_ADMITTED));
+        if (pairingWith(pair.hostId()).size() >= MAX_PAIRING_PHONES) {
+            throw new Refused(CloseCode.TOO_MANY_REQUESTS);
+        }
+        connection.pairing = new PairingPhone(hello.deviceId(), pair.hostId(), new AtomicInteger());
+        send(connection, new Offered(pair.hostId(), offer.document()));
+    }
+
+    /** A pairing phone may only pass a few pairing documents to its host, which gets each with the phone's ID. */
+    private void pairing(Connection connection, String text)
+    {
+        PairingPhone phone = connection.pairing;
+        if (text.length() > MAX_PAIRING_TEXT || !(read(text, CloseCode.BAD_FRAME) instanceof Pairing pairing)
+                || !pairing.deviceId().equals(phone.hostId()) || phone.sent().incrementAndGet() > MAX_PAIRING_FRAMES) {
+            throw new Refused(CloseCode.BAD_FRAME);
+        }
+        Connection host = admitted.get(phone.hostId());
+        if (host != null && openOffer(phone.hostId()).isPresent()) {
+            send(host, new Pairing(phone.phoneId(), pairing.document()));
+        }
+    }
+
+    private Optional<Offer> openOffer(UUID hostId)
+    {
+        return Optional.ofNullable(offers.get(hostId)).filter(offer -> offer.expiresAt() > clock.millis());
+    }
+
+    private List<Connection> pairingWith(UUID hostId)
+    {
+        return connections.values().stream()
+                .filter(connection -> connection.device == null && connection.pairing != null && connection.pairing.hostId().equals(hostId))
+                .collect(toImmutableList());
     }
 
     private void admit(Connection connection, Admitted device)
@@ -450,10 +518,31 @@ public class ServerSocket
             case ActivityToken token when sender.role() == Role.PHONE -> devices.saveActivityToken(sender.id(), token);
             case ActivityEnded ended when sender.role() == Role.PHONE -> devices.endActivity(sender.id(), ended.activityId());
             case ActivityUpdate update when sender.role() == Role.MAC -> activity(sender, update);
+            case Offer offer when sender.role() == Role.MAC -> offer(sender, offer);
+            case Pairing pairing when sender.role() == Role.MAC -> pairingFrom(sender, pairing);
             case Envelope envelope -> envelope(connection, sender, envelope);
             case Received received -> received(sender, received);
             default -> throw new Refused(CloseCode.BAD_FRAME);
         }
+    }
+
+    /** A host's offer, opened or replaced; the phones pairing with it hear the new one. */
+    private void offer(Admitted host, Offer offer)
+    {
+        long now = clock.millis();
+        if (offer.expiresAt() <= now || offer.expiresAt() > now + MAX_OFFER_MILLIS) {
+            throw new Refused(CloseCode.BAD_FRAME);
+        }
+        offers.put(host.id(), offer);
+        pairingWith(host.id()).forEach(phone -> send(phone, new Offered(host.id(), offer.document())));
+    }
+
+    /** A host's pairing document for one of the phones pairing with it. */
+    private void pairingFrom(Admitted host, Pairing pairing)
+    {
+        pairingWith(host.id()).stream()
+                .filter(phone -> phone.pairing.phoneId().equals(pairing.deviceId()))
+                .forEach(phone -> send(phone, new Pairing(host.id(), pairing.document())));
     }
 
     private void member(Admitted mac, Member member)

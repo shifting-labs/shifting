@@ -28,6 +28,9 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Full;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Offer;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Offered;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Pairing;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushFailed;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
@@ -835,6 +838,105 @@ class TestServerSocket
         assertThat(mac.nextBesidesRoster()).isEqualTo(Request.answered(Request.State.REMOVED));
         assertThat(mac.closeCode()).isEqualTo(4403);
         assertThat(commands.run(new String[] {"remove", "not-an-id"}, quiet())).isEqualTo(2);
+    }
+
+    @Test
+    void aPhoneNotLetInPairsWithAHostWhileItsOfferIsOpenThenTheHostsNoteLetsItIn()
+            throws Exception
+    {
+        TestDevice host = admin();
+        byte[] offer = "an offer".getBytes(UTF_8);
+        host.send(new Offer(offer, clock.millis() + 300_000));
+        TestDevice phone = new TestDevice().connect(port);
+        assertDocument(phone.pair(host.id, HOST), host.id, offer);
+
+        // What the phone sends reaches the host with the phone's ID, and the host's answer reaches that phone alone.
+        byte[] exchange = "an exchange".getBytes(UTF_8);
+        phone.send(new Pairing(host.id, exchange));
+        assertDocument(host.nextBesidesRoster(), phone.id, exchange);
+        TestDevice other = new TestDevice().connect(port);
+        assertThat(other.pair(host.id, HOST)).isInstanceOf(Offered.class);
+        byte[] response = "a response".getBytes(UTF_8);
+        host.send(new Pairing(phone.id, response));
+        assertDocument(phone.next(), host.id, response);
+        assertThat(other.poll(300)).isNull();
+
+        // A new offer, as after a wrong code, reaches every phone pairing with the host.
+        byte[] again = "a new offer".getBytes(UTF_8);
+        host.send(new Offer(again, clock.millis() + 300_000));
+        assertDocument(phone.next(), host.id, again);
+        assertDocument(other.next(), host.id, again);
+
+        // Approved, the phone is let in by the host's note, like any phone.
+        host.send(host.member(phone, clock.millis()));
+        await(() -> devices.admitted(phone.id).isPresent());
+        assertThat(phone.twin().connect(port).greet(HOST)).isInstanceOf(Welcome.class);
+    }
+
+    @Test
+    void pairingNeedsAnOpenOfferAndStaysWithinItsHostAndLimits()
+            throws Exception
+    {
+        TestDevice host = admin();
+        TestDevice early = new TestDevice().connect(port);
+        assertThat(early.pair(host.id, HOST)).isNull();
+        assertThat(early.closeCode()).isEqualTo(4403);
+        // An offer that ends too far ahead is refused.
+        host.send(new Offer("too long".getBytes(UTF_8), clock.millis() + 3_600_000));
+        assertThat(host.closeCode()).isEqualTo(4400);
+
+        TestDevice again = host.twin().connect(port);
+        again.greet(HOST);
+        again.send(new Offer("an offer".getBytes(UTF_8), clock.millis() + 300_000));
+        TestDevice elsewhere = new TestDevice().connect(port);
+        assertThat(elsewhere.pair(again.id, HOST)).isInstanceOf(Offered.class);
+        elsewhere.send(new Pairing(UUID.randomUUID(), "to someone else".getBytes(UTF_8)));
+        assertThat(elsewhere.closeCode()).isEqualTo(4400);
+
+        TestDevice envelope = new TestDevice().connect(port);
+        assertThat(envelope.pair(again.id, HOST)).isInstanceOf(Offered.class);
+        envelope.send(envelope.envelope(UUID.randomUUID(), again, "sealed".getBytes(UTF_8)));
+        assertThat(envelope.closeCode()).isEqualTo(4400);
+
+        TestDevice chatty = new TestDevice().connect(port);
+        assertThat(chatty.pair(again.id, HOST)).isInstanceOf(Offered.class);
+        for (int sent = 0; sent < 9; sent++) {
+            chatty.send(new Pairing(again.id, "a document".getBytes(UTF_8)));
+        }
+        assertThat(chatty.closeCode()).isEqualTo(4400);
+
+        // Four at once at most.
+        List<TestDevice> pairing = new ArrayList<>();
+        for (int count = 0; count < 4; count++) {
+            TestDevice phone = new TestDevice().connect(port);
+            assertThat(phone.pair(again.id, HOST)).isInstanceOf(Offered.class);
+            pairing.add(phone);
+        }
+        TestDevice fifth = new TestDevice().connect(port);
+        assertThat(fifth.pair(again.id, HOST)).isNull();
+        assertThat(fifth.closeCode()).isEqualTo(4429);
+
+        // When the offer ends, so does pairing with it.
+        clock.advance(Duration.ofMinutes(6));
+        for (TestDevice phone : pairing) {
+            assertThat(phone.closeCode()).isEqualTo(1000);
+        }
+    }
+
+    /** An offer the server handed on, or a pairing document: whom it names and the bytes as they were sent. */
+    private static void assertDocument(ServerFrame frame, UUID device, byte[] document)
+    {
+        switch (frame) {
+            case Offered offered -> {
+                assertThat(offered.hostId()).isEqualTo(device);
+                assertThat(offered.document()).isEqualTo(document);
+            }
+            case Pairing pairing -> {
+                assertThat(pairing.deviceId()).isEqualTo(device);
+                assertThat(pairing.document()).isEqualTo(document);
+            }
+            case null, default -> throw new AssertionError("Not a pairing frame: " + frame);
+        }
     }
 
     /** The admin's Mac, set up with a new setup line, with the roster it hears first taken. */

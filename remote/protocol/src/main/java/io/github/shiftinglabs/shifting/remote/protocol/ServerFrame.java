@@ -62,7 +62,11 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ServerFrame.PushFailed.class, name = "pushFailed"),
         @JsonSubTypes.Type(value = ServerFrame.ActivityToken.class, name = "activityToken"),
         @JsonSubTypes.Type(value = ServerFrame.ActivityEnded.class, name = "activityEnded"),
-        @JsonSubTypes.Type(value = ServerFrame.ActivityUpdate.class, name = "activityUpdate")})
+        @JsonSubTypes.Type(value = ServerFrame.ActivityUpdate.class, name = "activityUpdate"),
+        @JsonSubTypes.Type(value = ServerFrame.Offer.class, name = "offer"),
+        @JsonSubTypes.Type(value = ServerFrame.Pair.class, name = "pair"),
+        @JsonSubTypes.Type(value = ServerFrame.Offered.class, name = "offered"),
+        @JsonSubTypes.Type(value = ServerFrame.Pairing.class, name = "pairing")})
 public sealed interface ServerFrame
 {
     int PROTOCOL = 1;
@@ -75,6 +79,8 @@ public sealed interface ServerFrame
     Pattern COLLAPSE = Pattern.compile("[A-Za-z0-9:._-]{1,64}");
     Pattern PUSH_TOPIC = Pattern.compile("[A-Za-z0-9.-]{1,155}");
     int MAX_PUSH_TOKEN_BYTES = 100;
+    /** A pairing document's bytes at most: offers, exchanges, responses, claims and grants are a few hundred. */
+    int MAX_PAIRING_BYTES = 16 * 1024;
 
     /** Server to device, first: sign this 32-byte nonce in a hello within 5 seconds. */
     record Challenge(byte[] nonce)
@@ -208,6 +214,64 @@ public sealed interface ServerFrame
             @JsonProperty("decline") DECLINE,
             @JsonProperty("remove") REMOVE
         }
+    }
+
+    /**
+     * Mac or task host to server: a pairing offer that phones the server doesn't let in yet may pair with, until it expires. A
+     * newer one replaces it, and the phones pairing with it hear the new one.
+     */
+    record Offer(byte[] document, long expiresAt)
+            implements ServerFrame
+    {
+        public Offer
+        {
+            checkPairing(document);
+        }
+    }
+
+    /**
+     * A phone the server doesn't let in yet, to pair with one host: the host's ID, and the key that signed the hello. It may then
+     * pass pairing documents to that host alone, while the host's offer is open.
+     */
+    record Pair(@JsonProperty("hostID") UUID hostId, byte[] publicKey, SignedPayload hello)
+            implements ServerFrame
+    {
+        public Pair
+        {
+            requireNonNull(hostId, "hostId is null");
+            pairingKey(requireNonNull(publicKey, "publicKey is null"));
+            requireNonNull(hello, "hello is null");
+        }
+    }
+
+    /** Server to a pairing phone: the host's offer as the host opened it, and again whenever the host replaces it. */
+    record Offered(@JsonProperty("hostID") UUID hostId, byte[] document)
+            implements ServerFrame
+    {
+        public Offered
+        {
+            requireNonNull(hostId, "hostId is null");
+            checkPairing(document);
+        }
+    }
+
+    /**
+     * A pairing document between a host and a pairing phone, which the server passes on as it is. {@code deviceID} names the other
+     * side: to the host, the phone it came from; from the host, the phone it goes to; to the phone, the host.
+     */
+    record Pairing(@JsonProperty("deviceID") UUID deviceId, byte[] document)
+            implements ServerFrame
+    {
+        public Pairing
+        {
+            requireNonNull(deviceId, "deviceId is null");
+            checkPairing(document);
+        }
+    }
+
+    private static void checkPairing(byte[] document)
+    {
+        checkArgument(document != null && document.length > 0 && document.length <= MAX_PAIRING_BYTES, "Invalid pairing document");
     }
 
     /**
