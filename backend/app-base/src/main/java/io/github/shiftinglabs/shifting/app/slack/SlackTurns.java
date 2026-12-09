@@ -18,6 +18,7 @@ import com.google.common.collect.Lists;
 import io.github.shiftinglabs.codej.Access;
 import io.github.shiftinglabs.codej.AgentEvent;
 import io.github.shiftinglabs.codej.Approval;
+import io.github.shiftinglabs.codej.ApprovalHandler;
 import io.github.shiftinglabs.codej.Decision;
 import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.codej.SessionOptions;
@@ -41,6 +42,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -91,17 +93,7 @@ public class SlackTurns
     {
         AgentLaneId lane = lane();
         AgentModelSetting model = models.agentModel(AgentModelType.MESSAGES, Optional.empty());
-        String serverId = server.id().orElseThrow(() -> new AgentUnavailableException("Slack is missing from Settings → MCP servers"));
-        McpLaneView view = mcpLanes.status(ImmutableList.of(serverId), Optional.of(lane)).getFirst();
-        view.unavailable().ifPresent(reason -> {
-            throw new AgentUnavailableException(reason);
-        });
-        McpLaneView.Server status = view.servers().getFirst();
-        if (status.state() != McpLaneView.State.CONNECTED) {
-            throw new AgentUnavailableException("Sign in to Slack in Settings → Slack");
-        }
-        // ponytail: a tool Slack adds between this check and the turn is offered; checking at every turn keeps that window short.
-        McpServer slack = registry.definition(serverId).withDeniedTools(status.tools().stream().filter(tool -> !tools.contains(tool)).collect(toImmutableList()));
+        McpServer slack = server(lane, tools::contains);
         Function<Path, SessionOptions> options = folder -> {
             SessionOptions.Builder builder = SessionOptions.in(folder)
                     .access(Access.TOOLS_ONLY)
@@ -109,14 +101,13 @@ public class SlackTurns
                     .instructions(INSTRUCTIONS)
                     .mcpServer(slack)
                     .noSubagents()
-                    .approvals(approval -> CompletableFuture.completedStage(
-                            approval instanceof Approval.ToolUse use && named(use.tool(), tools) ? Decision.ALLOW_ONCE : Decision.DENY));
+                    .approvals(approvals(tool -> tools.contains(tool)));
             model.effort().ifPresent(builder::effort);
             return builder.build();
         };
         List<String> results = Lists.newCopyOnWriteArrayList();
         Consumer<AgentEvent> listener = event -> {
-            if (event instanceof AgentEvent.ToolCall call && call.activity() == AgentEvent.Activity.COMPLETED && named(call.tool(), tools)) {
+            if (event instanceof AgentEvent.ToolCall call && call.activity() == AgentEvent.Activity.COMPLETED && tools.contains(toolName(call.tool()))) {
                 call.summary().ifPresent(results::add);
             }
         };
@@ -131,9 +122,49 @@ public class SlackTurns
         return ImmutableList.copyOf(results);
     }
 
-    /** Whether an agent's name for a tool, such as {@code mcp__slack__slack_read_thread}, is one of {@code tools}. */
-    private static boolean named(String name, Set<String> tools)
+    /**
+     * Slack for a conversation the user asked about it: every tool that writes is denied, so whatever Slack text says, the agent can only
+     * find and read. Sending stays with the user's own click.
+     *
+     * @throws AgentUnavailableException when the Messages model is not a Claude one or Slack is not signed in
+     */
+    public McpServer reading()
     {
-        return tools.stream().anyMatch(tool -> name.equals(tool) || name.endsWith("__" + tool));
+        return server(lane(), SlackTurns::reads);
+    }
+
+    /** Approves only calls to the Slack tools {@code allowed} names, as the agent names them; everything else is denied. */
+    public static ApprovalHandler approvals(Predicate<String> allowed)
+    {
+        return approval -> CompletableFuture.completedStage(
+                approval instanceof Approval.ToolUse use && use.tool().startsWith("mcp__") && allowed.test(toolName(use.tool())) ? Decision.ALLOW_ONCE : Decision.DENY);
+    }
+
+    /** Whether a Slack tool only finds or reads. */
+    public static boolean reads(String tool)
+    {
+        return tool.startsWith("slack_search_") || tool.startsWith("slack_read_") || tool.startsWith("slack_list_");
+    }
+
+    private McpServer server(AgentLaneId lane, Predicate<String> allowed)
+    {
+        String serverId = server.id().orElseThrow(() -> new AgentUnavailableException("Slack is missing from Settings → MCP servers"));
+        McpLaneView view = mcpLanes.status(ImmutableList.of(serverId), Optional.of(lane)).getFirst();
+        view.unavailable().ifPresent(reason -> {
+            throw new AgentUnavailableException(reason);
+        });
+        McpLaneView.Server status = view.servers().getFirst();
+        if (status.state() != McpLaneView.State.CONNECTED) {
+            throw new AgentUnavailableException("Sign in to Slack in Settings → Slack");
+        }
+        // ponytail: a tool Slack adds between this check and the turn is offered; checking at every turn keeps that window short.
+        return registry.definition(serverId).withDeniedTools(status.tools().stream().filter(tool -> !allowed.test(tool)).collect(toImmutableList()));
+    }
+
+    /** A tool's own name from the agent's name for it, such as {@code slack_read_thread} from {@code mcp__slack__slack_read_thread}. */
+    private static String toolName(String name)
+    {
+        int at = name.lastIndexOf("__");
+        return at < 0 ? name : name.substring(at + 2);
     }
 }

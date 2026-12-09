@@ -72,7 +72,8 @@ class TestSlackReplies
 
         SlackReplies.Sent sent = replies.send(THREAD, "Yes, it is in the 4.12 cut.");
 
-        assertThat(sent).isEqualTo(new SlackReplies.Sent("https://platform-co.slack.com/archives/C0REL/p1796730000123456?thread_ts=1796720000.000100", "1796730000.123456"));
+        assertThat(sent).isEqualTo(
+                new SlackReplies.Sent("https://platform-co.slack.com/archives/C0REL/p1796730000123456?thread_ts=1796720000.000100", "C0REL", "1796730000.123456"));
         ArgumentCaptor<String> request = ArgumentCaptor.forClass(String.class);
         verify(turns).run(eq(ImmutableSet.of("slack_send_message")), request.capture(), any(Duration.class));
         assertThat(request.getValue()).endsWith("\n{\"channel_id\":\"C0REL\",\"message\":\"Yes, it is in the 4.12 cut.\",\"thread_ts\":\"1796720000.000100\"}");
@@ -94,6 +95,10 @@ class TestSlackReplies
         assertThatThrownBy(() -> replies.send(THREAD, "On it")).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("Check Slack");
         verify(messages, never()).saveNew(any());
         assertThat(SlackReplies.sent("https://platform-co.slack.com/archives/C0OTHER/p1796730000123456", "C0REL")).isEmpty();
+        // A new DM to a person lands in a DM channel of its own.
+        assertThat(SlackReplies.sent("{\"link\":\"https://platform-co.slack.com/archives/D0PRIYA/p1796730000123456\"}", "U0PRIYA"))
+                .contains(new SlackReplies.Sent("https://platform-co.slack.com/archives/D0PRIYA/p1796730000123456", "D0PRIYA", "1796730000.123456"));
+        assertThat(SlackReplies.sent("https://platform-co.slack.com/archives/C0OTHER/p1796730000123456", "U0PRIYA")).isEmpty();
     }
 
     @Test

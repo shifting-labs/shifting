@@ -44,6 +44,8 @@ import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentSkillScope;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentSkillService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
+import io.github.shiftinglabs.shifting.app.slack.SlackReplies;
+import io.github.shiftinglabs.shifting.app.slack.SlackTurns;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionSession;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantAsk;
@@ -52,6 +54,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantDraft;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
 import io.github.shiftinglabs.shifting.core.domain.AssistantPage;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
+import io.github.shiftinglabs.shifting.core.domain.AssistantSlackSend;
 import io.github.shiftinglabs.shifting.core.domain.AssistantStandards;
 import io.github.shiftinglabs.shifting.core.domain.ServedRef;
 import io.github.shiftinglabs.shifting.core.store.AssistantStore;
@@ -76,6 +79,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Supplier;
@@ -181,6 +185,10 @@ public class AssistantService
     private final AssistantFollowing following;
     private final AgentRuleService rules;
     private final AssistantRules ruleOffers;
+    private final AssistantSlack slackOffers;
+    private final SlackTurns slack;
+    private final SlackReplies slackReplies;
+    private final Set<String> sending = ConcurrentHashMap.newKeySet();
     private final AgentSkillService skills;
     private final BriefRules standards;
     private final WorkspaceStore workspaces;
@@ -195,8 +203,8 @@ public class AssistantService
     private final Map<String, Run> running = new ConcurrentHashMap<>();
 
     AssistantService(AssistantStore store, AssistantReader reader, AssistantActions actions, AssistantShow show, AssistantRows rows, AssistantWork work,
-            AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, AgentSkillService skills, BriefRules standards,
-            WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents, AgentProperties properties, ObjectMapper mapper,
+            AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, AgentSkillService skills, BriefRules standards, SlackTurns slack,
+            SlackReplies slackReplies, WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents, AgentProperties properties, ObjectMapper mapper,
             List<AssistantListener> listeners, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
@@ -210,6 +218,8 @@ public class AssistantService
         this.ruleOffers = requireNonNull(ruleOffers, "ruleOffers is null");
         this.skills = requireNonNull(skills, "skills is null");
         this.standards = requireNonNull(standards, "standards is null");
+        this.slack = requireNonNull(slack, "slack is null");
+        this.slackReplies = requireNonNull(slackReplies, "slackReplies is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.setup = requireNonNull(setup, "setup is null");
         this.agents = requireNonNull(agents, "agents is null");
@@ -217,6 +227,7 @@ public class AssistantService
         this.listeners = ImmutableList.copyOf(listeners);
         this.clock = requireNonNull(clock, "clock is null");
         this.executor = requireNonNull(executor, "executor is null");
+        this.slackOffers = new AssistantSlack(mapper, clock);
         this.folders = properties.runtimeRoot().toAbsolutePath().normalize().resolve("assistant");
     }
 
@@ -483,6 +494,42 @@ public class AssistantService
         append(AssistantItem.receipt(conversationId, clock.instant(), "Saved rule “" + name + "”", new AssistantReceipt(AssistantReceipt.Operation.SAVE_RULE,
                 AssistantReceipt.Outcome.DONE, Optional.of("Starts at Watch"), Optional.empty(), Optional.of("settings/rules"), Optional.empty(), Optional.empty(),
                 Optional.empty()), key));
+    }
+
+    /**
+     * Keeps the user's answer on a Slack message the assistant offered, once: posted as the user with the words they approved, or not
+     * sent. The post runs outside the conversation's lock, since it is an agent turn; a second click while it runs does nothing.
+     *
+     * @param text the words to send, as offered or as the user changed them, or empty for Not now
+     * @throws IllegalArgumentException when the item is not one of the conversation's offered Slack messages
+     * @throws AgentUnavailableException when Slack did not take the message; nothing is recorded, so the user can try again
+     */
+    public void slackAnswered(String conversationId, String itemId, Optional<String> text)
+    {
+        String key = AssistantSlack.ANSWER + itemId;
+        AssistantSlackSend send;
+        synchronized (this) {
+            List<AssistantItem> items = store.items(conversationId);
+            send = items.stream().filter(item -> item.id().equals(itemId)).findFirst().flatMap(AssistantItem::slack)
+                    .orElseThrow(() -> new IllegalArgumentException("That is not one of this conversation's offered Slack messages"));
+            if (items.stream().anyMatch(item -> item.key().filter(key::equals).isPresent()) || !sending.add(key)) {
+                return;
+            }
+            if (text.isEmpty()) {
+                sending.remove(key);
+                append(AssistantItem.receipt(conversationId, clock.instant(), "Not sent · to " + send.to(),
+                        AssistantReceipt.refused(AssistantReceipt.Operation.COMMENT, Optional.empty()), key));
+                return;
+            }
+        }
+        try {
+            slackReplies.send(new SlackReplies.Place(send.channelId(), send.threadTs()), text.orElseThrow());
+            append(AssistantItem.receipt(conversationId, clock.instant(), "Sent to " + send.to() + " in Slack",
+                    AssistantReceipt.done(AssistantReceipt.Operation.COMMENT, Optional.empty()), key));
+        }
+        finally {
+            sending.remove(key);
+        }
     }
 
     /**
@@ -809,7 +856,9 @@ public class AssistantService
         String id = message.conversationId();
         AgentModelSetting model;
         try {
-            model = message.ask().isPresent() ? setup.requireUsableAgent(AgentModelType.BROWSER) : setup.requireUsableDevelopmentAgent();
+            // Slack is read with the Messages model, which is the one signed in to Slack.
+            model = message.ask().isPresent() ? setup.requireUsableAgent(AgentModelType.BROWSER)
+                    : AssistantSlack.asked(store.items(id)) ? setup.requireUsableAgent(AgentModelType.MESSAGES) : setup.requireUsableDevelopmentAgent();
         }
         catch (RuntimeException notReady) {
             complete(message, AssistantItem.failure(id, clock.instant(), reason(notReady), true));
@@ -886,15 +935,24 @@ public class AssistantService
         }
         AgentLaneId lane = new AgentLaneId(model.configId());
         ImmutableList.Builder<Tool> tools = ImmutableList.<Tool>builder().add(context.tool());
-        // A web page's own words are in this conversation and may ask for actions, so here only the user's buttons act.
-        if (!readsPages(store.items(message.conversationId()))) {
+        List<AssistantItem> conversation = store.items(message.conversationId());
+        boolean readsSlack = AssistantSlack.asked(conversation);
+        // A web page's or Slack's words are in this conversation and may ask for actions, so here only the user's buttons act.
+        if (!readsPages(conversation) && !readsSlack) {
             tools.add(actions.tool(message, context, this::append));
         }
         tools.add(show.tool(message, context, this::append));
-        if (AssistantRules.asked(store.items(message.conversationId()))) {
+        if (AssistantRules.asked(conversation)) {
             tools.add(ruleOffers.tool(message, this::append));
         }
-        SessionOptions.Builder options = SessionOptions.in(folder(message.conversationId())).access(Access.TOOLS_ONLY).model(model.model()).instructions(INSTRUCTIONS);
+        if (readsSlack) {
+            tools.add(slackOffers.tool(message, this::append));
+        }
+        SessionOptions.Builder options = SessionOptions.in(folder(message.conversationId())).access(Access.TOOLS_ONLY).model(model.model())
+                .instructions(readsSlack ? INSTRUCTIONS + "\n\n" + AssistantSlack.INSTRUCTIONS : INSTRUCTIONS);
+        if (readsSlack) {
+            options.mcpServer(slack.reading()).approvals(SlackTurns.approvals(SlackTurns::reads));
+        }
         model.effort().ifPresent(options::effort);
         tools.build().forEach(options::tool);
         return agents.answer(lane, options.build(), resume.map(value -> SessionRefs.api(new AgentSessionRef(lane, value.contractVersion(), value.providerValue()))), prompt,
@@ -959,9 +1017,11 @@ public class AssistantService
             case RULE -> "you offered a rule";
             case PREFERENCE -> "you offered a preference";
             case STANDARDS -> "you offered pull request rules";
+            case SLACK -> "you offered a Slack message";
         };
         String text = item.list().map(list -> item.text() + ": " + String.join(", ", list.refs()))
                 .or(() -> item.rule().map(rule -> AssistantRules.name(rule) + ": " + item.text()))
+                .or(() -> item.slack().map(send -> "to " + send.to() + ": " + item.text()))
                 .or(() -> item.standards().map(where -> String.join("; ", item.text().lines().toList()) + where.repository().map(name -> " (" + name + " only)").orElse("")))
                 .orElse(item.text());
         text += item.report().flatMap(report -> report.assessment()).map(assessment -> " · " + assessment).orElse("");

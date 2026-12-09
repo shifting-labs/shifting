@@ -50,7 +50,8 @@ public final class ReviewTool
             "assistant_context",
             "assistant_act",
             "assistant_show",
-            "assistant_rules");
+            "assistant_rules",
+            "assistant_slack");
 
     private ReviewTool() {}
 

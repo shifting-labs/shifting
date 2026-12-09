@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.Access;
 import io.github.shiftinglabs.codej.AgentException;
 import io.github.shiftinglabs.codej.AgentStatus;
+import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.codej.SessionOptions;
 import io.github.shiftinglabs.codej.SessionRef;
 import io.github.shiftinglabs.codej.Tool;
@@ -50,6 +51,8 @@ import io.github.shiftinglabs.shifting.app.service.settings.ModelCatalogs;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupPreferences;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
+import io.github.shiftinglabs.shifting.app.slack.SlackReplies;
+import io.github.shiftinglabs.shifting.app.slack.SlackTurns;
 import io.github.shiftinglabs.shifting.app.web.AssistantController;
 import io.github.shiftinglabs.shifting.app.web.GlobalExceptionHandler;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionSession;
@@ -62,6 +65,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantList;
 import io.github.shiftinglabs.shifting.core.domain.AssistantPage;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReceipt;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
+import io.github.shiftinglabs.shifting.core.domain.AssistantSlackSend;
 import io.github.shiftinglabs.shifting.core.domain.AssistantStandards;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
@@ -73,6 +77,7 @@ import org.mockito.MockMakers;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -151,6 +156,8 @@ class TestAssistantConversation
     private final AssistantRules ruleOffers = mock(AssistantRules.class);
     private final AgentSkillService skills = mock(AgentSkillService.class);
     private final BriefRules standards = new BriefRules(new InMemoryAppSettingsStore());
+    private final SlackTurns slackTurns = mock(SlackTurns.class);
+    private final SlackReplies slackReplies = mock(SlackReplies.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final FakeAgent agent = new FakeAgent("claude");
@@ -228,7 +235,8 @@ class TestAssistantConversation
                 temporaryDirectory.resolve("claude-home"));
         LaneAgents agents = LaneFixtures.lanes(properties, resources, LaneFixtures.lane(LANE, agent));
         setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, mock(ModelCatalogs.class), agents, AgendaFixtures.mapper());
-        assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, skills, standards, workspaces, setup, agents,
+        assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, skills, standards, slackTurns, slackReplies,
+                workspaces, setup, agents,
                 properties, AgendaFixtures.mapper(), ImmutableList.of(changes::incrementAndGet), clock, executor);
     }
 
@@ -683,6 +691,64 @@ class TestAssistantConversation
     }
 
     @Test
+    void anAtSlackMessageReadsSlackOnTheMessagesModelAndNeverActsForTheRestOfItsConversation()
+    {
+        when(models.agentModel(AgentModelType.MESSAGES, Optional.empty()))
+                .thenReturn(new AgentModelSetting(AgentModelType.MESSAGES, true, "claude", "Claude", "haiku", "Haiku", Optional.empty()));
+        McpServer reading = new McpServer.Remote("slack", URI.create("https://mcp.slack.com/mcp")).withDeniedTools(ImmutableList.of("slack_send_message"));
+        when(slackTurns.reading()).thenReturn(reading);
+        assistant.send(C1, "what's waiting on me?", ImmutableList.of(), Optional.empty(), "key-1");
+        waitForReply();
+        assistant.send(C1, "@Slack what did Priya ask in #release?", ImmutableList.of(), Optional.empty(), "key-2");
+        waitForReply();
+        assistant.send(C1, "tell her I'm on it", ImmutableList.of(), Optional.empty(), "key-3");
+        waitForReply();
+
+        assertThat(agent.opened()).extracting(opening -> opening.options().tools().stream().map(Tool::name).collect(toImmutableList())).containsExactly(
+                ImmutableList.of("assistant_context", "assistant_act", "assistant_show"),
+                ImmutableList.of("assistant_context", "assistant_show", "assistant_slack"),
+                ImmutableList.of("assistant_context", "assistant_show", "assistant_slack"));
+        SessionOptions slackTurn = agent.opened().get(1).options();
+        assertThat(slackTurn.model()).contains("haiku");
+        assertThat(slackTurn.mcpServers()).containsExactly(reading);
+        assertThat(slackTurn.instructions()).contains(AssistantService.INSTRUCTIONS + "\n\n" + AssistantSlack.INSTRUCTIONS);
+        assertThat(agent.opened().getFirst().options().mcpServers()).isEmpty();
+    }
+
+    @Test
+    void sendsAnOfferedSlackMessageOnceWithTheWordsTheUserApproved()
+            throws Exception
+    {
+        AssistantItem asked = AssistantItem.user(C1, now.get(), "@Slack tell Priya I'm on it", ImmutableList.of(), Optional.empty(), "key-1");
+        AssistantItem offered = AssistantItem.slack(C1, now.get(), "On it, Priya.", new AssistantSlackSend("C0REL", Optional.of("1796720000.000100"), "#release"));
+        AssistantItem declined = AssistantItem.slack(C1, now.get(), "Also, the docs can wait.", new AssistantSlackSend("U0PRIYA", Optional.empty(), "Priya"));
+        store.add(asked);
+        store.add(offered);
+        store.add(declined);
+        when(slackReplies.send(any(), any())).thenReturn(new SlackReplies.Sent("https://example.slack.com/archives/C0REL/p1796730000123456", "C0REL", "1796730000.123456"));
+
+        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class), mock(GrowthView.class),
+                        mock(AssistantDecisions.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        http.perform(post("/api/assistant/slack").contentType(MediaType.APPLICATION_JSON)
+                        .content(AgendaFixtures.mapper().writeValueAsString(ImmutableMap.of("conversationId", C1, "itemId", offered.id(), "text", "On it, Priya!"))))
+                .andExpect(status().isNoContent());
+        // A click recorded twice still posts once.
+        assistant.slackAnswered(C1, offered.id(), Optional.of("On it, Priya!"));
+        http.perform(post("/api/assistant/slack").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"conversationId\": \"" + C1 + "\", \"itemId\": \"" + declined.id() + "\"}"))
+                .andExpect(status().isNoContent());
+
+        verify(slackReplies, times(1)).send(new SlackReplies.Place("C0REL", Optional.of("1796720000.000100")), "On it, Priya!");
+        assertThat(store.items(C1)).extracting(AssistantItem::kind)
+                .containsExactly(USER, AssistantItem.Kind.SLACK, AssistantItem.Kind.SLACK, RECEIPT, RECEIPT);
+        assertThat(store.items(C1).get(3).text()).isEqualTo("Sent to #release in Slack");
+        assertThat(store.items(C1).get(3).key()).contains("slack-offer:" + offered.id());
+        assertThat(store.items(C1).getLast().text()).isEqualTo("Not sent · to Priya");
+        assertThat(store.items(C1).getLast().receipt().orElseThrow().outcome()).isEqualTo(AssistantReceipt.Outcome.REFUSED);
+    }
+
+    @Test
     void savesEachPreferenceTheAssistantOfferedOnceAsAGlobalSkill()
             throws Exception
     {
@@ -986,7 +1052,7 @@ class TestAssistantConversation
         store.add(new AssistantItem(UUID.randomUUID().toString(), C1, now.get(), AssistantItem.Kind.REPORT, "New result during inference", ImmutableList.of(), Optional.empty(),
                 Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
-                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
         slow.complete(completed("First reply"));
         waitForReply();
 
@@ -1016,7 +1082,7 @@ class TestAssistantConversation
         AssistantItem ready = new AssistantItem(UUID.randomUUID().toString(), C1, asked.plusSeconds(300), AssistantItem.Kind.REPORT, "“Fix the flaky test” is ready",
                 ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
-                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         store.add(ready);
         now.set(asked.plusSeconds(400));
         when(actions.reply(C1, new TaskId(UUID.fromString(STARTED_ID)), "also update the README", "reply-1")).thenAnswer(call -> AssistantItem.receipt(C1, now.get(),
@@ -1125,7 +1191,7 @@ class TestAssistantConversation
         AssistantItem result = new AssistantItem(UUID.randomUUID().toString(), C1, now.get(), AssistantItem.Kind.REPORT, "The task result is ready", ImmutableList.of(),
                 Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
-                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         doAnswer(call -> {
             call.<Consumer<AssistantItem>>getArgument(0).accept(result);
             return null;

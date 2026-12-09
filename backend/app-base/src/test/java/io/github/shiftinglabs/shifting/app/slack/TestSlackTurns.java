@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.codej.AgentEvent;
 import io.github.shiftinglabs.codej.Approval;
+import io.github.shiftinglabs.codej.ApprovalHandler;
 import io.github.shiftinglabs.codej.Decision;
 import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.codej.SessionOptions;
@@ -98,6 +99,19 @@ class TestSlackTurns
         assertThat(options.get().mcpServers()).singleElement().extracting(McpServer::deniedTools).isEqualTo(ImmutableList.of("slack_send_message", "slack_search_public"));
         assertThat(options.get().approvals().decide(toolUse("mcp__slack__slack_read_user_profile")).toCompletableFuture().join()).isEqualTo(Decision.ALLOW_ONCE);
         assertThat(options.get().approvals().decide(toolUse("mcp__slack__slack_send_message")).toCompletableFuture().join()).isEqualTo(Decision.DENY);
+    }
+
+    @Test
+    void readingDeniesEveryToolThatWritesAndApprovesOnlyReads()
+    {
+        connected(ImmutableList.of("slack_search_public_and_private", "slack_read_thread", "slack_list_user_channels", "slack_send_message",
+                "slack_send_message_draft", "slack_create_canvas", "slack_add_reaction"));
+
+        assertThat(turns.reading().deniedTools()).containsExactly("slack_send_message", "slack_send_message_draft", "slack_create_canvas", "slack_add_reaction");
+        ApprovalHandler approvals = SlackTurns.approvals(SlackTurns::reads);
+        assertThat(approvals.decide(toolUse("mcp__slack__slack_read_thread")).toCompletableFuture().join()).isEqualTo(Decision.ALLOW_ONCE);
+        assertThat(approvals.decide(toolUse("mcp__slack__slack_send_message")).toCompletableFuture().join()).isEqualTo(Decision.DENY);
+        assertThat(approvals.decide(toolUse("Bash")).toCompletableFuture().join()).isEqualTo(Decision.DENY);
     }
 
     @Test

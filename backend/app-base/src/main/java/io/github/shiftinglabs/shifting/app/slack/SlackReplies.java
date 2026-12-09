@@ -85,7 +85,8 @@ public class SlackReplies
     }
 
     /** A posted reply, as Slack's own link names it. */
-    public record Sent(String permalink, String ts) {}
+    /** @param channelId where it landed, which for a new DM to a person is the DM, not the person's id */
+    public record Sent(String permalink, String channelId, String ts) {}
 
     /** The draft in better words, for the user to use, change or drop; nothing is posted. */
     public String polish(Place place, String conversationTs, String draft)
@@ -108,7 +109,7 @@ public class SlackReplies
                 SEND_LIMIT).getFirst();
         Sent sent = sent(result, place.channelId()).orElseThrow(() -> new AgentUnavailableException("Slack did not confirm the reply. Check Slack before you send it again."));
         // The user's own message never heads a card, so its channel name is never shown.
-        messages.saveNew(ImmutableList.of(new SlackMessage(place.channelId(), "", sent.ts(), place.threadTs(), me.userId(), me.name(), words, sent.permalink(),
+        messages.saveNew(ImmutableList.of(new SlackMessage(sent.channelId(), "", sent.ts(), place.threadTs(), me.userId(), me.name(), words, sent.permalink(),
                 SlackMessage.Kind.OWN, Optional.empty(), clock.instant())));
         return sent;
     }
@@ -130,10 +131,12 @@ public class SlackReplies
     /** The post's link and id in Slack's answer, which must name the conversation it was posted to. */
     static Optional<Sent> sent(String result, String channelId)
     {
+        // A new DM goes to a person's id and lands in a DM channel of its own.
+        boolean person = channelId.startsWith("U") || channelId.startsWith("W");
         Matcher link = PERMALINK.matcher(result);
         while (link.find()) {
-            if (link.group(1).equals(channelId)) {
-                return Optional.of(new Sent(link.group(), link.group(2) + "." + link.group(3)));
+            if (link.group(1).equals(channelId) || person && link.group(1).startsWith("D")) {
+                return Optional.of(new Sent(link.group(), link.group(1), link.group(2) + "." + link.group(3)));
             }
         }
         return Optional.empty();

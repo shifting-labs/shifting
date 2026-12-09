@@ -253,6 +253,16 @@ public class AssistantController
         assistant.preferred(request.conversationId(), request.itemId(), request.text());
     }
 
+    /** What the user answered on a Slack message the assistant offered: Send, with the words they approved, or Not now. */
+    @PostMapping("/assistant/slack")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void slackAnswered(@RequestBody RuledRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.itemId(), "itemId", REF);
+        assistant.slackAnswered(request.conversationId(), request.itemId(), request.text());
+    }
+
     /** What the user answered on pull request rules the assistant offered: Save, with the rules they kept, or Not now. */
     @PostMapping("/assistant/standards")
     @ResponseStatus(HttpStatus.NO_CONTENT)
