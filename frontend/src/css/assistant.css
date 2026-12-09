@@ -206,7 +206,8 @@
   width: auto;
   max-width: none;
   margin-bottom: 8px;
-  padding: 0 0 8px;
+  /* Inset like the floating list, so a highlighted row stays inside the card's rounded corners. */
+  padding: 4px 4px 8px;
   border: 0;
   border-bottom: 1px solid var(--border);
   border-radius: 0;
