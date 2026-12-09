@@ -842,8 +842,6 @@ samp {
   opacity: 0.5;
 }
 .app-sidebar__item:disabled:hover { background: transparent; }
-.app-sidebar__item:disabled[aria-busy="true"] { opacity: 1; cursor: progress; }
-.app-sidebar__item[aria-busy="true"] > span:first-child { color: var(--foreground); }
 .app-sidebar__item.is-active {
   background: var(--sidebar-accent);
   color: var(--foreground);
@@ -860,6 +858,29 @@ samp {
 }
 
 .app-sidebar__update .app-sidebar__item { color: var(--foreground); }
+/* While busy the row stays focusable, so a screen reader can reach the percent in its name; it is aria-disabled, not disabled. */
+.app-sidebar__update .app-sidebar__item[aria-disabled="true"] { cursor: progress; }
+.app-sidebar__update .app-sidebar__item[aria-disabled="true"]:hover { background: transparent; }
+/* The glyph's colour says whether the update needs you: amber when stalled or failed, green when checked and waiting. */
+.app-sidebar__update .app-sidebar__item > span:first-child { position: relative; height: 16px; color: var(--foreground); }
+.app-sidebar__update.is-ready .app-sidebar__item > span:first-child { color: var(--success-text); }
+.app-sidebar__update:is(.is-stalled, .is-failed) .app-sidebar__item > span:first-child { color: var(--warning-text); }
+.app-sidebar__update-meta { margin-left: auto; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+.update-glyph svg { flex: none; stroke-width: 1.7; }
+.update-glyph__arrow { transform-box: view-box; transform-origin: 12px 12px; }
+.update-glyph.is-down .update-glyph__arrow { transform: rotate(180deg); }
+.update-glyph > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 1px; }
+.update-glyph__dots i { width: 2px; height: 2px; border-radius: 50%; background: currentColor; }
+/* Reduce Motion gets the same frames without any of this; the release test machines run with it on. */
+@media (prefers-reduced-motion: no-preference) {
+  .update-glyph { transition: color 0.2s ease; animation: update-in 0.2s ease-out; }
+  .update-glyph svg > *, .update-glyph > span { transition: opacity 0.15s ease, transform 0.2s ease-in-out, stroke-dashoffset 0.4s linear; }
+  .update-glyph.is-restart .update-glyph__turn { animation: sh-spin 1s linear infinite; }
+  .update-glyph.is-verify .update-glyph__dots i { animation: sh-pulse 1.2s ease-in-out infinite; }
+  .update-glyph.is-verify .update-glyph__dots i:nth-child(2) { animation-delay: 0.2s; }
+  .update-glyph.is-verify .update-glyph__dots i:nth-child(3) { animation-delay: 0.4s; }
+}
+@keyframes update-in { from { opacity: 0; transform: scale(0.8); } }
 .app-sidebar__update-error { margin: 4px 10px 8px; font-size: 12px; line-height: 1.4; color: var(--muted-foreground); }
 
 .app-sidebar__pinned { min-height: 0; flex: 0 1 auto; }

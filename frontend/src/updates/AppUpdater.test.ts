@@ -11,7 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppUpdater } from './AppUpdater';
 import { newerRelease, RELEASES_URL } from './contracts';
@@ -22,10 +26,13 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
 }));
 vi.mock('electron', () => ({ app: mocks.app, autoUpdater: mocks.native, dialog: { showMessageBox: mocks.confirm } }));
+const zip = new Uint8Array(1024).fill(7);
 const manifest = (version = '0.6.0') => ({ version, name: version, url: `${RELEASES_URL}/download/v${version}/Shifting-darwin-arm64-${version}.zip`,
-  sha256: 'a'.repeat(64), size: 1024 });
+  sha256: createHash('sha256').update(zip).digest('hex'), size: zip.byteLength });
 let events: EventEmitter;
-let fetcher = vi.fn<[], Promise<Response>>();
+let send = vi.fn();
+let download = vi.fn((): BodyInit => zip);
+let fetcher = vi.fn<[string, RequestInit?], Promise<Response>>();
 let updater: AppUpdater;
 let running = vi.fn<[], Promise<boolean>>();
 let shutdown = vi.fn<[], Promise<void>>();
@@ -37,18 +44,25 @@ beforeEach(() => {
   mocks.confirm.mockResolvedValue({ response: 1 });
   events = new EventEmitter();
   mocks.native.on.mockImplementation((event, handler) => events.on(event, handler));
-  fetcher = vi.fn(async () => new Response(JSON.stringify(manifest())));
+  download = vi.fn((): BodyInit => zip);
+  fetcher = vi.fn(async (url: string) => new Response(url.endsWith('.zip') ? download() : JSON.stringify(manifest())));
   vi.stubGlobal('fetch', fetcher);
   running = vi.fn<[], Promise<boolean>>().mockResolvedValue(false);
   shutdown = vi.fn<[], Promise<void>>().mockResolvedValue(undefined);
-  updater = new AppUpdater(() => ({ isDestroyed: () => false, webContents: { send: vi.fn() } }) as never, running, shutdown);
+  send = vi.fn();
+  updater = new AppUpdater(() => ({ isDestroyed: () => false, webContents: { send } }) as never, running, shutdown);
 });
 afterEach(() => { updater.stop(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function start() { updater.start(); await vi.advanceTimersByTimeAsync(0); }
+/** The local feed Squirrel was given, and the zip it names. */
+function feed() {
+  const path = fileURLToPath(mocks.native.setFeedURL.mock.calls[0][0].url);
+  return { path, zip: readFileSync(fileURLToPath(JSON.parse(readFileSync(path, 'utf8')).url)) };
+}
 
 it('checks metadata on startup and hourly without downloading, and hides equal or older versions', async () => {
   await start();
-  expect(updater.read()).toEqual({ status: 'available', version: '0.6.0' });
+  expect(updater.read()).toEqual({ status: 'available', version: '0.6.0', total: 1024 });
   expect(mocks.native.checkForUpdates).not.toHaveBeenCalled();
   fetcher.mockResolvedValueOnce(new Response(JSON.stringify(manifest('0.5.5'))));
   await vi.advanceTimersByTimeAsync(60 * 60_000);
@@ -77,8 +91,11 @@ it.each(['development', 'unsigned', 'linux', 'mas'])('does not check from %s bui
 it('downloads only after a click, pins the release, ignores repeat clicks, and restarts after shutdown', async () => {
   await start(); await Promise.all([updater.install(), updater.install()]);
   expect(mocks.confirm).not.toHaveBeenCalled();
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([`${RELEASES_URL}/latest/download/update-darwin-arm64.json`,
+    `${RELEASES_URL}/download/v0.6.0/update-darwin-arm64.json`, manifest().url]);
   expect(mocks.native.checkForUpdates).toHaveBeenCalledTimes(1);
-  expect(mocks.native.setFeedURL).toHaveBeenCalledWith({ url: `${RELEASES_URL}/download/v0.6.0/update-darwin-arm64.json` });
+  const { path, zip: handed } = feed();
+  expect(handed.equals(zip)).toBe(true);
   let finish!: () => void;
   shutdown.mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
   events.emit('update-downloaded'); events.emit('update-downloaded');
@@ -88,6 +105,41 @@ it('downloads only after a click, pins the release, ignores repeat clicks, and r
   expect(mocks.native.quitAndInstall).not.toHaveBeenCalled();
   finish(); await vi.advanceTimersByTimeAsync(0);
   expect(mocks.native.quitAndInstall).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(existsSync(dirname(path))).toBe(false));
+});
+it('reports download progress in whole percents and holds 100% until the checksum passes', async () => {
+  download.mockImplementation(() => new ReadableStream({
+    start(controller) { for (let at = 0; at < zip.byteLength; at += 256) controller.enqueue(zip.slice(at, at + 256)); controller.close(); },
+  }));
+  await start(); await updater.install();
+  const progress = send.mock.calls.map(([, state]) => (state as { progress?: number }).progress).filter(value => value !== undefined);
+  expect(progress).toEqual([0, 0.25, 0.5, 0.75, 0.99, 1]);
+  expect(mocks.native.checkForUpdates).toHaveBeenCalledTimes(1);
+});
+it('marks a quiet download stalled after 30 s, clears it at the next byte, and gives up after five minutes', async () => {
+  let push!: ReadableStreamDefaultController<Uint8Array>;
+  fetcher.mockImplementation(async (url, init) => new Response(url.endsWith('.zip') ? new ReadableStream({ start(controller) {
+    push = controller;
+    init?.signal?.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError')));
+  } }) : JSON.stringify(manifest())));
+  await start(); const installing = updater.install();
+  // The zip is written to disk, so each chunk lands after real file I/O, not after a timer.
+  await vi.waitFor(() => expect(push).toBeDefined());
+  push.enqueue(zip.slice(0, 256));
+  await vi.waitFor(() => expect(updater.read()).toMatchObject({ progress: 0.25, received: 256, total: 1024 }));
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(updater.read()).toMatchObject({ status: 'downloading', progress: 0.25, stalled: true });
+  push.enqueue(zip.slice(256, 512));
+  await vi.waitFor(() => expect(updater.read()).toMatchObject({ progress: 0.5, stalled: false }));
+  await vi.advanceTimersByTimeAsync(5 * 60_000); await installing;
+  expect(updater.read()).toMatchObject({ status: 'error', message: 'The download stopped. Shifting is still running.' });
+  expect(mocks.native.checkForUpdates).not.toHaveBeenCalled();
+});
+it('never hands Squirrel a download that does not match its manifest, and deletes it', async () => {
+  download.mockImplementation(() => new Uint8Array(1024).fill(8));
+  await start(); await updater.install();
+  expect(updater.read()).toMatchObject({ status: 'error', message: 'The download was damaged. Retry gets a fresh copy.' });
+  expect(mocks.native.setFeedURL).not.toHaveBeenCalled(); expect(mocks.native.checkForUpdates).not.toHaveBeenCalled();
 });
 it('holds a verified update when work starts during its download and the user defers', async () => {
   await start(); await updater.install();
@@ -96,7 +148,7 @@ it('holds a verified update when work starts during its download and the user de
   events.emit('update-downloaded');
   await vi.advanceTimersByTimeAsync(0);
   expect(mocks.confirm).toHaveBeenCalledTimes(1);
-  expect(updater.read()).toEqual({ status: 'downloaded', version: '0.6.0' });
+  expect(updater.read()).toEqual({ status: 'downloaded', version: '0.6.0', total: 1024 });
   expect(shutdown).not.toHaveBeenCalled();
   running.mockResolvedValue(false);
   await updater.install();
@@ -120,12 +172,13 @@ it('cancels without downloading or stopping work', async () => {
 it('fails closed if running work cannot be checked', async () => {
   await start(); running.mockRejectedValue(new Error('Backend offline'));
   await updater.install();
-  expect(updater.read().status).toBe('error');
+  expect(updater.read()).toMatchObject({ status: 'error', message: 'The update couldn’t start. Shifting is still running.' });
   expect(mocks.native.checkForUpdates).not.toHaveBeenCalled(); expect(shutdown).not.toHaveBeenCalled();
 });
 it('keeps the installed app running on a native download or signature error and allows retry', async () => {
   await start(); await updater.install(); events.emit('error', new Error('Invalid signature'));
-  expect(updater.read().status).toBe('error'); expect(shutdown).not.toHaveBeenCalled();
+  expect(updater.read()).toMatchObject({ status: 'error', message: 'macOS couldn’t verify the update. Shifting is still running.' });
+  expect(shutdown).not.toHaveBeenCalled();
   events.emit('update-downloaded');
   expect(mocks.native.quitAndInstall).not.toHaveBeenCalled();
   await updater.install(); expect(mocks.native.checkForUpdates).toHaveBeenCalledTimes(2);
@@ -134,7 +187,8 @@ it('retries a failed shutdown without downloading or confirming again', async ()
   await start(); running.mockResolvedValue(true); await updater.install();
   shutdown.mockRejectedValueOnce(new Error('Backend still stopping'));
   events.emit('update-downloaded'); await vi.advanceTimersByTimeAsync(0);
-  expect(updater.read().status).toBe('error'); expect(mocks.native.quitAndInstall).not.toHaveBeenCalled();
+  expect(updater.read()).toMatchObject({ status: 'error', message: 'The update couldn’t be installed. Shifting is still running.' });
+  expect(mocks.native.quitAndInstall).not.toHaveBeenCalled();
   await updater.install();
   expect(mocks.native.checkForUpdates).toHaveBeenCalledTimes(1); expect(mocks.confirm).toHaveBeenCalledTimes(1);
   expect(mocks.native.quitAndInstall).toHaveBeenCalledTimes(1);
@@ -142,10 +196,10 @@ it('retries a failed shutdown without downloading or confirming again', async ()
 it('does not let a late metadata response replace a download or restart after quit', async () => {
   await start();
   let response!: (value: Response) => void;
-  fetcher.mockReturnValue(new Promise<Response>(resolve => { response = resolve; }));
+  fetcher.mockReturnValueOnce(new Promise<Response>(resolve => { response = resolve; }));
   const pending = updater.check();
   await updater.install(); response(new Response(JSON.stringify(manifest('0.7.0')))); await pending;
-  expect(updater.read()).toEqual({ status: 'downloading', version: '0.6.0' });
+  expect(updater.read()).toEqual({ status: 'downloading', version: '0.6.0', progress: 1, total: 1024, received: 1024, stalled: false });
   updater.stop(); events.emit('update-downloaded'); expect(shutdown).not.toHaveBeenCalled();
 });
 it('stays quiet when a metadata check fails or the first updater release does not exist yet', async () => {

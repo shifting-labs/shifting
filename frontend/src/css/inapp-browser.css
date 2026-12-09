@@ -379,7 +379,7 @@
 .browser-rail .app-sidebar__nav { flex: none; gap: 2px; padding: 0; }
 .browser-rail__places { padding-bottom: 6px; }
 .browser-rail__tools { padding-top: 4px; border-top: 1px solid var(--border); }
-.browser-rail:not(.is-expanded) :is(.app-sidebar__label, .app-sidebar__fold, .app-sidebar__badge, .app-sidebar__update-error) { display: none; }
+.browser-rail:not(.is-expanded) :is(.app-sidebar__label, .app-sidebar__fold, .app-sidebar__badge, .app-sidebar__update-meta, .app-sidebar__update-error) { display: none; }
 .browser-rail:not(.is-expanded) .app-sidebar__item { height: 34px; justify-content: center; gap: 0; padding: 0; }
 .browser-rail__pages hr { border: 0; border-top: 1px solid var(--border); margin: 6px 4px; }
 .browser-rail__group { position: relative; display: flex; flex-direction: column; gap: 4px; }

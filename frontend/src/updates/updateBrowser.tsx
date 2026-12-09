@@ -37,11 +37,15 @@ export async function run() {
         const button = view.host.querySelector('button'); assert(button, 'A new release appears');
         flushSync(() => button.click());
         button.click();
-        assert(clicks === 1 && button.disabled, 'Progress disables repeat clicks');
-        flushSync(() => publish({ status: 'error', version: '0.6.0', message: 'Verification failed. Retry.' }));
-        assert(view.host.querySelector('[role="alert"]') && !button.disabled, 'Failure exposes a retry');
+        assert(clicks === 1 && button.getAttribute('aria-disabled') === 'true', 'Progress ignores repeat clicks');
+        flushSync(() => publish({ status: 'downloading', version: '0.6.0', progress: 0.37 }));
+        const arc = button.querySelectorAll<SVGCircleElement>('.update-glyph circle')[1];
+        assert(button.getAttribute('aria-label') === 'Downloading 37%' && arc.style.strokeDashoffset !== '',
+          'The ring and label show how much has downloaded');
+        flushSync(() => publish({ status: 'error', version: '0.6.0', message: 'The download stopped. Shifting is still running.' }));
+        assert(view.host.querySelector('[role="alert"]') && !button.hasAttribute('aria-disabled'), 'Failure exposes a retry');
         flushSync(() => publish({ status: 'restarting', version: '0.6.0' }));
-        assert(button.disabled && button.textContent?.includes('Restarting'), 'No second restart button appears');
+        assert(button.getAttribute('aria-disabled') === 'true' && button.textContent?.includes('Restarting'), 'No second restart button appears');
         flushSync(() => publish({ status: 'idle' }));
         assert(!view.host.querySelector('button'), 'The action disappears when current');
       } finally { view.dispose(); }

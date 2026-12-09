@@ -14,25 +14,48 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { UpdateAction } from './UpdateButton';
+import type { AppUpdateState } from './contracts';
+
+const markup = (state: AppUpdateState) => renderToStaticMarkup(<UpdateAction state={state} onClick={vi.fn()} />);
 
 it('omits the update row entirely when current', () => {
-  expect(renderToStaticMarkup(<UpdateAction state={{ status: 'idle' }} onClick={vi.fn()} />)).toBe('');
+  expect(markup({ status: 'idle' })).toBe('');
 });
-it('exposes the new version and automatic restart even when the sidebar label is collapsed', () => {
-  const markup = renderToStaticMarkup(<UpdateAction state={{ status: 'available', version: '0.6.0' }} onClick={vi.fn()} />);
-  expect(markup).toContain('aria-label="Update to v0.6.0"');
-  expect(markup).toContain('restart automatically'); expect(markup).not.toContain('disabled=""');
+it('names the new version and its size, and says in the tip that Shifting restarts by itself', () => {
+  const row = markup({ status: 'available', version: '0.6.0', total: 580_000_000 });
+  expect(row).toContain('aria-label="Update to v0.6.0"'); expect(row).toContain('580 MB');
+  expect(row).toContain('data-tip="Update to v0.6.0\n580 MB. Shifting restarts when it’s ready."');
+  expect(row).not.toContain('aria-disabled');
 });
-it.each(['confirming', 'downloading', 'restarting'] as const)('prevents repeat actions while %s', status => {
-  const markup = renderToStaticMarkup(<UpdateAction state={{ status, version: '0.6.0' }} onClick={vi.fn()} />);
-  expect(markup).toContain('disabled=""'); expect(markup).toContain('aria-busy="true"');
+it.each(['confirming', 'downloading', 'restarting'] as const)('ignores repeat clicks while %s but stays reachable', status => {
+  const row = markup({ status, version: '0.6.0' });
+  expect(row).toContain('aria-disabled="true"'); expect(row).toContain('aria-busy="true"'); expect(row).not.toContain('disabled=""');
 });
-it('offers a restart when a verified update is waiting', () => {
-  const markup = renderToStaticMarkup(<UpdateAction state={{ status: 'downloaded', version: '0.6.0' }} onClick={vi.fn()} />);
-  expect(markup).toContain('aria-label="Restart to install v0.6.0"');
-  expect(markup).not.toContain('disabled=""');
+it('fills the ring from the top as the download arrives, then closes it and shows dots while it is checked', () => {
+  const downloading = markup({ status: 'downloading', version: '0.6.0', progress: 0.427, received: 250_000_000, total: 586_000_000 });
+  expect(downloading).toContain('aria-label="Downloading 42%, 250 of 586 MB"'); expect(downloading).toContain('is-down');
+  expect(downloading).toContain(`stroke-dashoffset:${Number((2 * Math.PI * 9 * 0.58).toFixed(2))}`);
+  expect(markup({ status: 'downloading', version: '0.6.0', progress: 0 })).toContain(`stroke-dashoffset:${Number((2 * Math.PI * 9 - 0.3).toFixed(2))}`);
+  const verifying = markup({ status: 'downloading', version: '0.6.0', progress: 1 });
+  expect(verifying).toContain('aria-label="Verifying the download"'); expect(verifying).toContain('is-verify');
+  expect(verifying).toContain('stroke-dashoffset:0');
 });
-it('makes update failures readable and retryable', () => {
-  const markup = renderToStaticMarkup(<UpdateAction state={{ status: 'error', version: '0.6.0', message: 'Could not verify the update.' }} onClick={vi.fn()} />);
-  expect(markup).toContain('role="alert"'); expect(markup).toContain('Retry v0.6.0'); expect(markup).not.toContain('disabled=""');
+it('turns amber and says so when no data has arrived for a while', () => {
+  const row = markup({ status: 'downloading', version: '0.6.0', progress: 0.42, stalled: true });
+  expect(row).toContain('is-stalled'); expect(row).toContain('aria-label="Download stalled at 42%"');
+});
+it('announces each phase once, never each percent', () => {
+  const said = (state: AppUpdateState) => /role="status">([^<]*)</.exec(markup(state))?.[1];
+  expect(said({ status: 'downloading', version: '0.6.0', progress: 0.1 })).toBe(said({ status: 'downloading', version: '0.6.0', progress: 0.9 }));
+  expect(said({ status: 'downloading', version: '0.6.0', progress: 1 })).toBe('Download complete. Checking it.');
+});
+it('offers a restart when a checked update is waiting', () => {
+  const row = markup({ status: 'downloaded', version: '0.6.0' });
+  expect(row).toContain('aria-label="Restart to install v0.6.0"'); expect(row).toContain('is-ready'); expect(row).not.toContain('aria-disabled');
+});
+it('makes update failures readable and retryable, with the reason in the tip', () => {
+  const row = markup({ status: 'error', version: '0.6.0', message: 'The download stopped. Shifting is still running.' });
+  expect(row).toContain('role="alert"'); expect(row).toContain('Retry v0.6.0'); expect(row).toContain('is-failed');
+  expect(row).toContain('data-tip="Update failed. Click to retry.\nThe download stopped. Shifting is still running."');
+  expect(row).not.toContain('aria-disabled');
 });

@@ -15,6 +15,13 @@ export type AppUpdateState = { status: 'idle' } | {
   status: 'available' | 'confirming' | 'downloading' | 'downloaded' | 'restarting' | 'error';
   version: string;
   message?: string;
+  /** While downloading: the share received, 0 to 1. At 1, Squirrel is checking the app's signature. */
+  progress?: number;
+  /** The release's size in bytes and, while downloading, how many have arrived. */
+  total?: number;
+  received?: number;
+  /** No bytes have arrived for a while, though the download is still open. */
+  stalled?: boolean;
 };
 
 export const RELEASES_URL = 'https://github.com/shifting-labs/shifting/releases';
