@@ -1,0 +1,157 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.app.slack;
+
+import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.service.attention.AttentionMarkService;
+import io.github.shiftinglabs.shifting.core.domain.AttentionMark;
+import io.github.shiftinglabs.shifting.core.domain.SlackMessage;
+import io.github.shiftinglabs.shifting.core.store.SlackMessageStore;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static java.util.Objects.requireNonNull;
+import static java.util.stream.Collectors.groupingBy;
+
+/**
+ * Home's Slack cards: one per thread, or per DM conversation, that has messages for the user since their own last word there. A card
+ * leaves when the user replies, from Shifting or in Slack, while it is snoozed, and after Done until a newer message comes.
+ */
+@Service
+public class SlackCards
+{
+    // A thread nobody followed up on for this long is old news, though the reader keeps its messages longer.
+    private static final Duration SHOWN = Duration.ofDays(7);
+
+    private final SlackMessageStore messages;
+    private final AttentionMarkService marks;
+    private final Clock clock;
+
+    public SlackCards(SlackMessageStore messages, AttentionMarkService marks, Clock clock)
+    {
+        this.messages = requireNonNull(messages, "messages is null");
+        this.marks = requireNonNull(marks, "marks is null");
+        this.clock = requireNonNull(clock, "clock is null");
+    }
+
+    /**
+     * One message on a card, in its sender's words.
+     *
+     * @param sentAt when Slack says it was sent
+     */
+    public record Post(String ts, String authorId, String authorName, String text, String permalink, Instant sentAt) {}
+
+    /**
+     * One card.
+     *
+     * @param key the card's key for Done and Later: its thread's first message, or a DM conversation's first unanswered one
+     * @param threadTs the thread's first message, whose replies the card folds
+     * @param kind why the card is here: a mention of the user, of one of their groups, or a DM
+     * @param posts the messages for the user, oldest first
+     */
+    public record Card(String key, String channelId, String channelName, String threadTs, SlackMessage.Kind kind, Optional<String> group, List<Post> posts)
+    {
+        public Card
+        {
+            requireNonNull(key, "key is null");
+            posts = ImmutableList.copyOf(posts);
+        }
+    }
+
+    public List<Card> cards()
+    {
+        Instant now = clock.instant();
+        Set<String> snoozed = marks.snoozedKeys();
+        Map<String, AttentionMark> acknowledged = marks.marks().stream()
+                .filter(mark -> mark.kind() == AttentionMark.Kind.ACK)
+                .collect(toImmutableMap(mark -> mark.key().toLowerCase(Locale.ROOT), mark -> mark, (first, _) -> first));
+        List<SlackMessage> recent = messages.since(now.minus(SHOWN));
+        Set<String> dms = recent.stream().filter(message -> message.kind() == SlackMessage.Kind.DM).map(SlackMessage::channelId).collect(toImmutableSet());
+        return recent.stream()
+                .collect(groupingBy(message -> conversation(message, dms)))
+                .values().stream()
+                .map(SlackCards::card)
+                .flatMap(Optional::stream)
+                .filter(card -> !snoozed.contains(card.card().key().toLowerCase(Locale.ROOT)))
+                .filter(card -> Optional.ofNullable(acknowledged.get(card.card().key().toLowerCase(Locale.ROOT)))
+                        .map(mark -> seenAfter(card.newest(), mark)).orElse(true))
+                .sorted(Comparator.comparing((Open card) -> card.card().posts().getFirst().sentAt()))
+                .map(Open::card)
+                .collect(toImmutableList());
+    }
+
+    private record Open(Card card, Instant newest) {}
+
+    /** A thread, or, in a DM conversation, everything outside a thread, which the user's own messages there answer too. */
+    private static String conversation(SlackMessage message, Set<String> dms)
+    {
+        return message.channelId() + ":" + (dms.contains(message.channelId()) && message.threadTs().isEmpty() ? "" : message.threadRoot());
+    }
+
+    private static Optional<Open> card(List<SlackMessage> conversation)
+    {
+        List<SlackMessage> sorted = conversation.stream().sorted(Comparator.comparing(message -> new BigDecimal(message.ts()))).collect(toImmutableList());
+        int lastOwn = -1;
+        for (int index = 0; index < sorted.size(); index++) {
+            if (sorted.get(index).kind() == SlackMessage.Kind.OWN) {
+                lastOwn = index;
+            }
+        }
+        List<SlackMessage> open = sorted.subList(lastOwn + 1, sorted.size());
+        if (open.isEmpty()) {
+            return Optional.empty();
+        }
+        SlackMessage first = open.getFirst();
+        // A mention of the user outranks one of their groups, which outranks a plain DM.
+        SlackMessage strongest = open.stream().min(Comparator.comparing(SlackMessage::kind)).orElseThrow();
+        String threadTs = first.threadTs().orElse(first.ts());
+        String key = "slack:" + first.channelId() + ":" + threadTs;
+        List<Post> posts = open.stream()
+                .map(message -> new Post(message.ts(), message.authorId(), message.authorName(), message.text(), message.permalink(), sentAt(message.ts())))
+                .collect(toImmutableList());
+        Instant newest = open.stream().map(SlackMessage::firstSeen).max(Comparator.naturalOrder()).orElseThrow();
+        return Optional.of(new Open(new Card(key, first.channelId(), first.channelName(), threadTs, strongest.kind(), strongest.group(), posts), newest));
+    }
+
+    /** Done holds until a message the reader finds after it. */
+    private static boolean seenAfter(Instant newest, AttentionMark mark)
+    {
+        try {
+            return newest.isAfter(Instant.parse(mark.seenUpdatedAt()));
+        }
+        catch (DateTimeParseException _) {
+            return true;
+        }
+    }
+
+    private static Instant sentAt(String ts)
+    {
+        BigDecimal seconds = new BigDecimal(ts);
+        return Instant.ofEpochSecond(seconds.longValue(), seconds.remainder(BigDecimal.ONE).movePointRight(9).longValue());
+    }
+}
