@@ -18,7 +18,7 @@ import type { Dated } from './model';
 import { coversDay, dayCounts, meetingBlocks, monthItems, nextMeeting, placeMeetings, spanCounts, startsIn } from './day';
 
 const meeting = (id: string, start: string, end: string, extra: Partial<CalendarMeetingDto> = {}): CalendarMeetingDto => ({
-  calendarKey: 'a1|primary', color: 'blue', profile: 'p1', calendarId: 'primary', id, title: id, start, end, allDay: false, declined: false, mine: true, ...extra,
+  calendarKey: 'a1|primary', color: 'blue', profile: 'p1', calendarId: 'primary', id, title: id, start, end, allDay: false, declined: false, invited: false, mine: true, ...extra,
 });
 const at = (time: string) => new Date(`2026-12-09T${time}:00`).toISOString();
 

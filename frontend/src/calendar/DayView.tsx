@@ -115,11 +115,12 @@ export function DayColumn({ day, data, now, meetings, showWork, openMeeting, onP
       {Array.from({ length: 24 }, (_, hour) => <div key={hour} className="cal-day__line" style={{ top: hour * HOUR }} />)}
       {placed.map(({ meeting, start, end, column, columns }) => {
         const height = Math.max(20, (end - start) * HOUR - 2);
-        const label = `${meeting.title || '(no title)'}, ${clock24(meeting.start)}–${clock24(meeting.end)}${meeting.declined ? ', declined' : ''}`;
+        const label = `${meeting.title || '(no title)'}, ${clock24(meeting.start)}–${clock24(meeting.end)}${meeting.declined ? ', declined'
+          : meeting.invited ? ', waiting for your reply' : ''}`;
         const past = isToday ? end <= hoursOf(now) : after < 0;
         return (
           <button key={`${meeting.calendarKey}|${meeting.id}`} type="button" aria-label={label} title={label}
-            className={`cal-ev${meeting.declined ? ' is-declined' : ''}${past ? ' is-past' : ''}${openMeeting === meeting.id ? ' is-on' : ''}${height < 40 ? ' is-short' : ''}`}
+            className={`cal-ev${meeting.declined ? ' is-declined' : meeting.invited ? ' is-invite' : ''}${past ? ' is-past' : ''}${openMeeting === meeting.id ? ' is-on' : ''}${height < 40 ? ' is-short' : ''}`}
             style={{ ...tint(meeting.color), top: start * HOUR + 1, height, left: `calc(${column * 100 / columns}% + 4px)`, width: `calc(${100 / columns}% - 8px)` }}
             onClick={click => onPickMeeting(meeting, click)}>
             <span className="cal-ev__title">{meeting.title || '(no title)'}</span>

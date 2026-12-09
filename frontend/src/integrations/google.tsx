@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { GmailScreen as Gmail, GoogleCalendarScreen as Calendar, GoogleSettings as Settings, type GoogleHost, type GoogleSubject } from '@shifting/google/renderer';
+import { GmailScreen as Gmail, GoogleSettings as Settings, type GoogleHost, type GoogleSubject } from '@shifting/google/renderer';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { settingsRoute } from '../settings/routes';
 
@@ -44,8 +44,4 @@ export function GoogleSettings() {
 
 export function GmailScreen({ askAbout, askBlocked }: { askAbout?: AskAboutGoogle; askBlocked?: string }) {
   return <Gmail host={googleHost(askAbout, askBlocked)} />;
-}
-
-export function GoogleCalendarScreen({ askAbout, askBlocked }: { askAbout?: AskAboutGoogle; askBlocked?: string }) {
-  return <Calendar host={googleHost(askAbout, askBlocked)} />;
 }

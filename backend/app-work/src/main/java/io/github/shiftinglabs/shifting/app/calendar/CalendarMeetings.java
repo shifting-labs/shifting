@@ -132,10 +132,11 @@ public class CalendarMeetings
      * @param profile the account's sign-in, which reading the event's details or changing it takes
      * @param start an RFC 3339 time, or an ISO date for an all-day event
      * @param declined whether the user said no, so the event takes no time
+     * @param invited whether the user has not answered the invitation yet
      * @param mine whether the user organizes it or it has no guests, so the user may change it
      */
     public record Meeting(String calendarKey, String color, String profile, String calendarId, String id, String title, String start, String end, boolean allDay,
-            boolean declined, boolean mine)
+            boolean declined, boolean invited, boolean mine)
     {
         public Meeting
         {
@@ -234,7 +235,8 @@ public class CalendarMeetings
                     cached(reads, profile + "|" + calendar.calendar().id() + "|" + first + "|" + last, fresh,
                             () -> calendars.events(profile, calendar.calendar().id(), from, to))
                             .forEach(event -> read.add(new Meeting(calendar.key(), calendar.color(), profile, event.calendarId(), event.id(), event.title(), event.start(),
-                                    event.end(), event.allDay(), event.myReply().filter(reply -> reply == GoogleReply.DECLINED).isPresent(), event.mine())));
+                                    event.end(), event.allDay(), event.myReply().filter(reply -> reply == GoogleReply.DECLINED).isPresent(),
+                                    event.myReply().filter(reply -> reply == GoogleReply.NEEDS_ACTION).isPresent() && !event.mine(), event.mine())));
                 }
                 catch (RuntimeException failure) {
                     failed.add(new Problem(found.account().email(), Optional.of(calendar.calendar().name()), message(failure)));

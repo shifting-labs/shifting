@@ -21,7 +21,7 @@ import { RailPlaces, RailTools } from './RailPlaces';
 import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
 import JiraScreen, { JiraTicketLayer } from './jira/JiraScreen';
-import { GmailScreen, GoogleCalendarScreen } from './integrations/google';
+import { GmailScreen } from './integrations/google';
 import { useGoogle, type GoogleSubject } from '@shifting/google/renderer';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
 import HomePage from './home/HomePage';
@@ -95,7 +95,7 @@ function layerKey(layer: ZoomedReference): string {
 function pageFromRoute(hash: string): AppPage {
   if (hash === '#/jira' || hash.startsWith('#/jira?')) return 'jira';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
-  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail|gcal|resources)$/.exec(hash);
+  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail|resources)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
 
@@ -662,9 +662,9 @@ function AppContent() {
     }
   }, [githubConnected, page, replaceCurrentRoute, status]);
 
-  // "Ask about this" runs in a repository workspace: the one used last, else the first. Read when a Google page opens.
+  // "Ask about this" runs in a repository workspace: the one used last, else the first. Read when Gmail or the Calendar opens.
   useEffect(() => {
-    if (page !== 'gmail' && page !== 'gcal') return;
+    if (page !== 'gmail' && page !== 'calendar') return;
     let current = true;
     void window.bridge.listWorkspaces().then(list => { if (current) setGoogleWorkspaceIds(list.map(item => item.id)); }).catch(() => {});
     return () => { current = false; };
@@ -908,11 +908,10 @@ function AppContent() {
             />
           )}
           <RecentPage active={page === 'recent'} onOpenRow={openRecentRow} />
-          {page === 'calendar' && <CalendarPage />}
+          {page === 'calendar' && <CalendarPage askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
           {page === 'resources' && <ResourcesPage />}
           {page === 'jira' && <JiraScreen />}
           {page === 'gmail' && <GmailScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
-          {page === 'gcal' && <GoogleCalendarScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
           {page === 'teams' && <TeamsPage />}
           {page === 'pulls' && (
             <PullsScreen

@@ -77,7 +77,7 @@ const month = (shown: CalendarData) => renderToStaticMarkup(
 const local = (day: string, time: string) => new Date(`${day}T${time}:00`).toISOString();
 const meeting = (id: string, title: string, start: string, end: string, extra: Partial<CalendarMeetingDto> = {}): CalendarMeetingDto => ({
   calendarKey: 'a1|you@example.com', color: 'blue', profile: 'p1', calendarId: 'you@example.com', id, title, start: local(TODAY, start), end: local(TODAY, end), allDay: false,
-  declined: false, mine: true, ...extra,
+  declined: false, invited: false, mine: true, ...extra,
 });
 const MEETINGS = [meeting('standup', 'Standup', '10:00', '10:30'), meeting('review', 'Design review: query planner', '14:00', '15:00'),
   meeting('pitch', 'Vendor pitch', '16:00', '17:00', { declined: true }),

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-/* Google Workspace: settings, Gmail and Google Calendar. Values follow the design canvas's gw.css. */
+/* Google Workspace: settings, Gmail, and the event popover and dialog the Calendar shows. Values follow the design canvas's gw.css. */
 .gw-tile { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--muted); color: var(--foreground); }
 .gw-tile svg { width: 16px; height: 16px; }
 .gw-tile.is-bad { background: color-mix(in oklab, var(--destructive) 10%, transparent); color: var(--destructive); }
@@ -63,7 +63,7 @@
 .gw-result { align-items: flex-start; }
 .gw-add-row { padding: 6px 8px; }
 
-/* Pages: Gmail and Google Calendar share the header, toolbar and menus. */
+/* Pages: Gmail's header, toolbar and menus. */
 .gw-page { position: relative; display: flex; flex-direction: column; height: 100%; min-width: 0; overflow: hidden; background: var(--background); color: var(--foreground);
   font-family: var(--font-sans); font-size: 14px; line-height: 20px; -webkit-font-smoothing: antialiased; }
 .gw-page :where(h1, h2, h3, p, ul, dl, dd) { margin: 0; padding: 0; list-style: none; }
@@ -205,45 +205,8 @@
 .gw-stack-2 { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .gw-sub { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 
-/* Google Calendar: days across, hours down; a calendar's own colour on its events. */
-.gw-cal-head { gap: 8px; }
-.gw-cal-head h1 { margin-right: 4px; }
-.gw-range { flex: 1 1 0; min-width: 64px; margin-left: 4px; font-size: 14px; line-height: 20px; font-weight: 400; }
-.gw-cal-error { margin: 0 20px 8px; }
-.gw-cals { display: flex; flex: 0 0 208px; flex-direction: column; gap: 14px; padding: 14px 12px; overflow-y: auto; border-right: 1px solid var(--border); }
-.gw-cal-account { display: flex; flex-direction: column; gap: 2px; }
-.gw-cal-owner { padding: 0 6px 4px; }
-.gw-cal-toggle { min-height: 30px; padding: 0 6px; }
+/* An event: its calendar's own colour, its popover, and the dialog that creates or changes it. */
 .gw-sw { width: 12px; height: 12px; flex: none; border-radius: 4px; background: var(--c); }
-.gw-sw.is-off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
-.gw-cal-body { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; }
-.gw-cal-row { display: grid; grid-template-columns: 52px repeat(var(--cols), minmax(0, 1fr)); }
-.gw-cal-days { border-bottom: 1px solid var(--border); }
-.gw-cal-day { display: flex; align-items: center; justify-content: center; gap: 6px; height: 44px; border-left: 1px solid var(--border); }
-.gw-cal-date { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 4px; border-radius: 9999px; }
-.gw-cal-date.is-today { background: var(--primary); color: var(--primary-foreground); }
-.gw-cal-allday { grid-auto-rows: 22px; gap: 2px 0; min-height: 28px; padding: 3px 0; border-bottom: 1px solid var(--border); }
-.gw-cal-allday-label { grid-row: 1; grid-column: 1; padding: 3px 6px 0 0; text-align: right; }
-.gw-allday { overflow: hidden; margin: 0 3px; padding: 2px 6px; border: 1px solid color-mix(in oklab, var(--c) 45%, transparent); border-radius: 6px;
-  background: color-mix(in oklab, var(--c) 18%, var(--background)); color: var(--foreground); font-size: 12px; line-height: 16px; text-align: left; white-space: nowrap;
-  text-overflow: ellipsis; cursor: pointer; }
-.gw-cal-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
-/* Always-shown scroll bars take width from the hours grid; the rows above keep the same gutter so day columns stay in line. */
-.gw-cal-days, .gw-cal-allday { overflow-y: hidden; scrollbar-gutter: stable; }
-/* A block, not the caption's inline box: an empty first label would otherwise set a shorter line and lift every label after it. */
-.gw-cal-hour { display: block; height: 48px; padding-right: 8px; text-align: right; transform: translateY(-8px); }
-.gw-cal-column { position: relative; border-left: 1px solid var(--border); }
-.gw-hourline { height: 48px; border-top: 1px solid var(--border); }
-.gw-hourline:first-child { border-top: 0; }
-.gw-now { position: absolute; right: 0; left: -4px; z-index: 1; height: 2px; background: var(--destructive); pointer-events: none; }
-.gw-now::before { content: ''; position: absolute; top: -3px; left: 0; width: 8px; height: 8px; border-radius: 9999px; background: var(--destructive); }
-.gw-ev { position: absolute; display: flex; flex-direction: column; overflow: hidden; padding: 3px 6px; border: 1px solid color-mix(in oklab, var(--c) 45%, transparent);
-  border-radius: 6px; background: color-mix(in oklab, var(--c) 18%, var(--background)); color: var(--foreground); font-size: 12px; line-height: 16px; text-align: left; cursor: pointer; }
-.gw-ev.is-invite { border-style: dashed; background: var(--background); }
-.gw-ev.is-declined { opacity: 0.55; text-decoration: line-through; }
-.gw-ev.is-on, .gw-allday.is-on { box-shadow: 0 0 0 2px var(--ring); }
-.gw-ev:focus-visible, .gw-allday:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.gw-cal-nothing { position: absolute; top: 96px; right: 0; left: 52px; text-align: center; }
 .gw-pop { position: absolute; z-index: 5; display: flex; flex-direction: column; width: 380px; max-width: calc(100% - 32px); max-height: calc(100% - 24px); overflow-y: auto;
   border: 1px solid var(--border); border-radius: 14px; background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-lg); }
 .gw-pop-head { display: flex; align-items: center; gap: 2px; padding: 8px 8px 0 16px; }

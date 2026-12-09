@@ -85,13 +85,16 @@ class TestCalendarMeetings
         when(calendars.events("p1", "you@acme.dev", FROM, TO)).thenReturn(ImmutableList.of(
                 new GoogleEvent("e1", "you@acme.dev", "Design review", "2026-12-09T14:00:00+08:00", "2026-12-09T15:00:00+08:00", false, Optional.empty(), true),
                 new GoogleEvent("e2", "you@acme.dev", "Vendor pitch", "2026-12-09T16:00:00+08:00", "2026-12-09T17:00:00+08:00", false,
-                        Optional.of(GoogleReply.DECLINED), false)));
+                        Optional.of(GoogleReply.DECLINED), false),
+                new GoogleEvent("e3", "you@acme.dev", "Roadmap sync", "2026-12-10T10:00:00+08:00", "2026-12-10T10:30:00+08:00", false,
+                        Optional.of(GoogleReply.NEEDS_ACTION), false)));
         when(calendars.events("p1", "team", FROM, TO)).thenThrow(new IllegalStateException("Access to this calendar was denied."));
 
         CalendarMeetings.Meetings read = meetings.meetings(MONDAY, MONDAY.plusDays(6), false);
 
         assertThat(read.meetings()).extracting(CalendarMeetings.Meeting::title, CalendarMeetings.Meeting::color, CalendarMeetings.Meeting::profile,
-                CalendarMeetings.Meeting::declined).containsExactly(tuple("Design review", "blue", "p1", false), tuple("Vendor pitch", "blue", "p1", true));
+                CalendarMeetings.Meeting::declined, CalendarMeetings.Meeting::invited).containsExactly(tuple("Design review", "blue", "p1", false, false),
+                tuple("Vendor pitch", "blue", "p1", true, false), tuple("Roadmap sync", "blue", "p1", false, true));
         assertThat(read.problems()).containsExactly(
                 new CalendarMeetings.Problem("you@example.com", Optional.empty(), "Google ended the sign-in. Reconnect it in Settings."),
                 new CalendarMeetings.Problem("you@acme.dev", Optional.of("Team on-call"), "Access to this calendar was denied."));

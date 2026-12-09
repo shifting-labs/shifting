@@ -242,7 +242,7 @@ export function rowTitle(row: AssistantRowDto): string {
 }
 
 // The pages the assistant may open: the sidebar's, each Settings section outside a workspace, and a repository's tabs. AssistantShow.java holds the twins.
-const PAGES: readonly AppPage[] = ['home', 'workspaces', 'teams', 'recent', 'pulls', 'jira', 'gmail', 'gcal', 'settings'];
+const PAGES: readonly AppPage[] = ['home', 'workspaces', 'teams', 'recent', 'pulls', 'calendar', 'jira', 'gmail', 'settings'];
 const TABS: readonly WorkspaceTab[] = ['home', 'tasks', 'prs', 'issues', 'commits', 'context', 'artifacts'];
 
 /**

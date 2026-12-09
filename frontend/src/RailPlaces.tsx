@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useState, type ReactNode } from 'react';
-import { Activity, Calendar, CalendarDays, History, House, LayoutGrid, ListChecks, Mail, Settings, Users } from 'lucide-react';
+import { Activity, Calendar, History, House, LayoutGrid, ListChecks, Mail, Settings, Users } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { GoogleMark } from '@shifting/google/renderer';
 import type { AppPage } from './AppSidebar';
@@ -61,7 +61,6 @@ export function RailPlaces(props: PlaceProps & {
         <NavRow label="Google Workspace" icon={<GoogleMark size={16} />} active={false} expanded={googleOpen}
           onClick={() => { saveGoogleOpen(!googleOpen); setGoogleOpen(!googleOpen); }} />
         {googleOpen && place(props, 'gmail', 'Gmail', icon(Mail), true)}
-        {googleOpen && place(props, 'gcal', 'Google Calendar', icon(CalendarDays), true)}
       </>}
     </nav>
   );

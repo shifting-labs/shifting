@@ -17,8 +17,9 @@ import {
   type GoogleMailSummary, type GoogleMessage, type GoogleOutgoingMail, type GoogleStatus,
 } from '@shifting/google/contracts';
 import type { GoogleSubject } from '@shifting/google/renderer';
-import { GmailScreen, GoogleCalendarScreen, GoogleSettings, type AskAboutGoogle } from '../google';
-import type { Bridge } from '../../types';
+import { GmailScreen, GoogleSettings, type AskAboutGoogle } from '../google';
+import CalendarPage from '../../calendar/CalendarPage';
+import type { Bridge, CalendarMeetingDto, CalendarSourcesDto } from '../../types';
 import { assert, changeInput, element, settle, runScenarios, until } from '../../fixtures/harness';
 import '../../css/base.css';
 import '../../css/settings-window.css';
@@ -180,15 +181,41 @@ const DETAILS: Record<string, GoogleEventDetail> = {
 };
 let created: GoogleEventDraft[];
 
+/** The Calendar page's view of the two accounts: each calendar keyed by its account and coloured in list order, and their events as meetings. */
+function calendarSources(hidden: ReadonlySet<string>): CalendarSourcesDto {
+  const colors = ['blue', 'teal', 'purple', 'pink', 'green', 'red'];
+  let index = 0;
+  return { work: true, reminders: true, accounts: status.accounts.map(each => ({ accountId: each.accountId, email: each.email, state: each.state, problem: each.problem,
+    calendars: (CALENDARS[each.profile] ?? []).map(calendar => ({ key: `${each.accountId}|${calendar.id}`, id: calendar.id, name: calendar.name, primary: calendar.primary,
+      color: colors[index++ % colors.length], shown: !hidden.has(`${each.accountId}|${calendar.id}`) })) })) };
+}
+
+function calendarMeetings(hidden: ReadonlySet<string>): CalendarMeetingDto[] {
+  const sources = calendarSources(hidden);
+  return status.accounts.flatMap(each => sources.accounts.find(found => found.accountId === each.accountId)?.calendars.filter(calendar => calendar.shown)
+    .flatMap(calendar => (EVENTS[calendar.id] ?? []).map(event => ({ calendarKey: calendar.key, color: calendar.color, profile: each.profile, calendarId: calendar.id,
+      id: event.id, title: event.title, start: event.start, end: event.end, allDay: event.allDay, declined: event.myReply === 'DECLINED',
+      invited: event.myReply === 'NEEDS_ACTION' && !event.mine, mine: event.mine }))) ?? []);
+}
+
+/** The Calendar page in its week, with the accounts' calendars and events. */
 async function mountCalendar(ask: { askAbout?: AskAboutGoogle; askBlocked?: string } = {}) {
   root?.unmount();
   document.body.innerHTML = '<div id="root" style="height:100vh"></div>';
   status = ready([account(ONE, 'jamie@example.com'), account(TWO, 'jamie.lee@example.org')]);
   calls = []; created = [];
+  const hidden = new Set<string>();
+  const today = isoOf(new Date());
   const bridge: Partial<Bridge> = {
     getGoogleStatus: async () => structuredClone(status),
-    listGoogleCalendars: async profile => structuredClone(CALENDARS[profile] ?? []),
-    listGoogleEvents: async (_profile, calendarId) => structuredClone(EVENTS[calendarId] ?? []),
+    getCalendarDays: async () => ({ today, days: [] }),
+    getCalendarSources: async () => calendarSources(hidden),
+    showCalendarSource: async (key, shown) => { if (shown) hidden.delete(key); else hidden.add(key); return calendarSources(hidden); },
+    getCalendarMeetings: async () => ({ meetings: calendarMeetings(hidden), problems: [] }),
+    getAgendaToday: async () => ({ day: today, generatedAt: new Date().toISOString(), items: [], calendar: null, stepUp: null, lesson: null, lessons: {}, stories: {},
+      reads: {} }) as unknown as Awaited<ReturnType<Bridge['getAgendaToday']>>,
+    getWeeklyReportMarks: async () => [],
+    getUserProfile: async () => ({ login: 'jamie' }) as Awaited<ReturnType<Bridge['getUserProfile']>>,
     readGoogleEvent: async (_profile, _calendarId, eventId) => structuredClone(DETAILS[eventId]),
     answerGoogleInvite: async (_profile, _calendarId, eventId, reply) => { calls.push(`answer ${eventId} ${reply}`); },
     deleteGoogleEvent: async (_profile, _calendarId, eventId) => { calls.push(`delete ${eventId}`); },
@@ -196,16 +223,19 @@ async function mountCalendar(ask: { askAbout?: AskAboutGoogle; askBlocked?: stri
     updateGoogleEvent: async (_profile, eventId) => { calls.push(`update ${eventId}`); },
     openExternal: async url => { calls.push(`external ${url}`); },
   };
-  window.bridge = bridge as Bridge;
+  // The Calendar also reads the user's own work; whatever a call here leaves out answers with nothing.
+  window.bridge = new Proxy(bridge as Bridge, { get: (target, key: string) => key in target ? target[key as keyof Bridge] : async () => undefined });
   const host = document.getElementById('root');
   assert(host !== null, 'Fixture root exists');
   root = createRoot(host);
-  root.render(<GoogleCalendarScreen {...ask} />);
-  await settle(); await settle(); await settle(); await settle();
+  root.render(<CalendarPage {...ask} />);
+  await settle(); await settle();
+  button('Week').click();
+  await until(() => document.querySelectorAll('.cal-ev').length > 0, 'The week shows its meetings');
 }
 
 const eventButton = (title: string) => {
-  const found = [...document.querySelectorAll<HTMLButtonElement>('.gw-ev, .gw-allday')].find(item => item.textContent?.startsWith(title));
+  const found = [...document.querySelectorAll<HTMLButtonElement>('.cal-ev, .cal-allday')].find(item => item.textContent?.startsWith(title));
   assert(found !== undefined, `Missing event ${title}`);
   return found;
 };
@@ -341,20 +371,20 @@ export async function run() {
     },
     async 'draws a busy week with overlaps, a week-long all-day event and an invite'() {
       await mountCalendar();
-      assert(document.querySelectorAll('.gw-cal-day').length === 7 && document.querySelector('.gw-cal-day .gw-muted')?.textContent === 'Mon', 'The week runs Monday to Sunday');
+      assert(document.querySelectorAll('.cal-week__day').length === 7 && document.querySelector('.cal-week__day .cal-muted')?.textContent === 'Mon', 'The week runs Monday to Sunday');
       const week = eventButton('Release week');
-      assert(week.style.gridColumn === '2 / 7', `An all-day event spans its days: ${week.style.gridColumn}`);
+      assert(week.style.gridColumn === '1 / 6', `An all-day event spans its days: ${week.style.gridColumn}`);
       const overlap = ['Release go/no-go', 'Release sync', 'Customer call'].map(title => eventButton(title).style.width);
       assert(overlap.every(width => width.includes('33.3')), `Three overlapping events sit side by side: ${overlap.join(', ')}`);
       assert(eventButton('Design review').classList.contains('is-invite'), 'An invite waiting for my reply is drawn apart');
       assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'A long title never scrolls sideways');
-      const holidays = [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(item => item.textContent === 'Holidays');
-      assert(holidays?.getAttribute('aria-checked') === 'true' && text().includes('A holiday'), 'Every calendar starts shown');
-      holidays.click(); await settle();
-      assert(holidays.getAttribute('aria-checked') === 'false' && !text().includes('A holiday'), 'Hiding a calendar hides its events');
+      const holidays = () => [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find(item => item.textContent === 'Holidays');
+      assert(holidays()?.getAttribute('aria-checked') === 'true' && text().includes('A holiday'), 'Every calendar starts shown');
+      holidays()?.click();
+      await until(() => holidays()?.getAttribute('aria-checked') === 'false' && !text().includes('A holiday'), 'Hiding a calendar hides its events');
       button('Day').click(); await settle(); await settle();
       button('Next day').click(); await settle(); await settle();
-      assert(document.querySelectorAll('.gw-cal-day').length === 1, 'Day shows one day');
+      assert(document.querySelectorAll('.cal-week__day').length === 0 && document.querySelector('.cal-day') !== null, 'Day shows one day');
     },
     async 'answers an invite only after reviewing the reply'() {
       await mountCalendar();
@@ -381,7 +411,7 @@ export async function run() {
     },
     async 'creates an event after reviewing who gets invited'() {
       await mountCalendar();
-      button('New event').click(); await settle();
+      button('Event').click(); await settle();
       assert(button('Review').disabled, 'An event needs a title');
       changeInput(element<HTMLInputElement>('.gw-dialog input[aria-label="Title"]'), 'Design review: onboarding flow'); await settle();
       const guests = element<HTMLInputElement>('input[aria-label="Add guests"]');

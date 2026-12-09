@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 import { Calendar1, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Clapperboard, FileText, Plus, RefreshCw, Sparkles, type LucideIcon } from 'lucide-react';
 import { openArtifact } from '../artifacts/ArtifactsPage';
 import { errorMessage } from '../errorMessage';
-import { googleHost } from '../integrations/google';
+import { googleHost, type AskAboutGoogle } from '../integrations/google';
 import { useHandled } from '../home/useHandled';
 import { useTodayAgenda, type PickMark } from '../home/useTodayAgenda';
 import { isoDay } from '../recent/model';
@@ -166,8 +166,8 @@ function useNow(): Date {
 }
 
 /** One calendar for the user's work, their Google meetings, and what comes back on coming days. */
-export default function CalendarPage() {
-  const host = useMemo(() => googleHost(), []);
+export default function CalendarPage({ askAbout, askBlocked }: { askAbout?: AskAboutGoogle; askBlocked?: string }) {
+  const host = useMemo(() => googleHost(askAbout, askBlocked), [askAbout, askBlocked]);
   return <GoogleHostProvider host={host}><CalendarScreen /></GoogleHostProvider>;
 }
 
@@ -224,7 +224,7 @@ function CalendarScreen() {
   const pickMeeting = (meeting: CalendarMeetingDto, click: MouseEvent<HTMLElement>) => layer.pick({
     profile: meeting.profile, color: `var(--label-${meeting.color})`, calendar: names.get(meeting.calendarKey) ?? '',
     event: { id: meeting.id, calendarId: meeting.calendarId, title: meeting.title, start: meeting.start, end: meeting.end, allDay: meeting.allDay,
-      myReply: meeting.declined ? 'DECLINED' : null, mine: meeting.mine },
+      myReply: meeting.declined ? 'DECLINED' : meeting.invited ? 'NEEDS_ACTION' : null, mine: meeting.mine },
   }, click);
   const markPick = (ref: string, value: PickMark | null) => {
     if (value !== null) setClosedHere(current => new Set(current).add(ref));

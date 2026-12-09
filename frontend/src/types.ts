@@ -582,7 +582,8 @@ export type CalendarSourcesDto = {
 /** A meeting from a shown Google calendar; start and end are RFC 3339 times, or ISO dates for an all-day event. */
 export type CalendarMeetingDto = {
   calendarKey: string; color: string; profile: string; calendarId: string; id: string; title: string; start: string; end: string; allDay: boolean;
-  declined: boolean; mine: boolean;
+  /** Whether the user said no, or has not answered an invitation yet. */
+  declined: boolean; invited: boolean; mine: boolean;
 };
 
 /** The shown calendars' meetings, and the accounts or calendars that could not be read, with Google's words. */

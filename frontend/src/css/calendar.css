@@ -232,6 +232,8 @@ button.cal-plan__title:hover { text-decoration: underline; }
 .cal-ev.is-short .cal-ev__time { flex: none; }
 .cal-ev.is-past { opacity: 0.55; }
 .cal-ev.is-declined { border-style: dashed; background: transparent; color: var(--cal-text2); }
+/* An invitation waiting for the user's answer: the calendar's colour as an outline on the page's own ground. */
+.cal-ev.is-invite { border-width: 1.5px; border-color: var(--c); background: var(--cal-bg); }
 .cal-ev.is-declined .cal-ev__title { text-decoration: line-through; }
 .cal-pick { position: absolute; left: 4px; right: 4px; display: flex; align-items: center; gap: 6px; padding: 0 8px; box-sizing: border-box; overflow: hidden;
   border: 1.5px dashed var(--cal-text2); border-radius: 6px; background: var(--cal-bg); color: var(--foreground); font-size: 12px; text-align: left; cursor: pointer; }
