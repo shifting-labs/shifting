@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccounts;
 import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
 import io.github.shiftinglabs.shifting.core.hosting.HostingRepositories;
+import io.github.shiftinglabs.shifting.core.hosting.HostingTransport;
 import io.github.shiftinglabs.shifting.core.hosting.HostingUrls;
 import io.github.shiftinglabs.shifting.core.hosting.RemoteHostingAccount;
 import io.github.shiftinglabs.shifting.core.hosting.RemoteHostingRepository;
@@ -27,7 +28,6 @@ import io.github.shiftinglabs.shifting.core.hosting.RepositoryVisibility;
 
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
@@ -44,9 +44,9 @@ public final class GitHubConnectionClient
 {
     private final GitHubHttpClient http;
 
-    public GitHubConnectionClient(HttpClient http, ObjectMapper mapper)
+    public GitHubConnectionClient(HostingTransport transport, ObjectMapper mapper)
     {
-        this.http = new GitHubHttpClient(http, mapper);
+        this.http = new GitHubHttpClient(transport, mapper);
     }
 
     @Override

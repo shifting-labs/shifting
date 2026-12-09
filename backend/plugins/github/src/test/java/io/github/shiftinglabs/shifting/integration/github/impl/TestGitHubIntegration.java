@@ -24,6 +24,7 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingIntegration;
 import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
 import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
 import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
+import io.github.shiftinglabs.shifting.core.hosting.HostingTransport;
 import io.github.shiftinglabs.shifting.core.hosting.IssueClient;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestCi;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestContentReader;
@@ -48,6 +49,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -603,11 +605,8 @@ class TestGitHubIntegration
     }
 
     @Test
-    void rejectsRedirectingClientsAndDoesNotFollowResponses()
+    void reportsRedirectsWithoutFollowingThem()
     {
-        try (HttpClient redirecting = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.ALWAYS).build()) {
-            assertThatThrownBy(() -> connections(redirecting, new ObjectMapper())).isInstanceOf(IllegalArgumentException.class);
-        }
         AtomicInteger redirected = new AtomicInteger();
         server.createContext("/unexpected", exchange -> {
             redirected.incrementAndGet();
@@ -632,7 +631,7 @@ class TestGitHubIntegration
         AtomicBoolean interrupted = new AtomicBoolean();
         Thread reader = Thread.ofPlatform().start(() -> {
             try {
-                new GitHubHttpClient(http, new ObjectMapper()).get(access, "user", GitHubAccountResponse.class);
+                new GitHubHttpClient(transport(http), new ObjectMapper()).get(access, "user", GitHubAccountResponse.class);
             }
             catch (HostingFailure e) {
                 failure.set(e);
@@ -717,9 +716,14 @@ class TestGitHubIntegration
 
     private record Request(String path, Optional<String> query, String authorization, Optional<String> validator) {}
 
+    private static HostingTransport transport(HttpClient http)
+    {
+        return request -> http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+    }
+
     private static HostingIntegration connections(HttpClient http, ObjectMapper mapper)
     {
-        return GitHubIntegration.create(http, mapper, mock(PullRequestContentReader.class), mock(PullRequestWriter.class), mock(IssueClient.class),
+        return GitHubIntegration.create(transport(http), mapper, mock(PullRequestContentReader.class), mock(PullRequestWriter.class), mock(IssueClient.class),
                 mock(RepositoryMetadataReader.class), mock(PullRequestDiscovery.class), mock(PullRequestCi.class), mock(TeamActivityReader.class));
     }
 }

@@ -19,13 +19,13 @@ import io.github.shiftinglabs.shifting.core.domain.FetchedPullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
 import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
 import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
+import io.github.shiftinglabs.shifting.core.hosting.HostingTransport;
 import io.github.shiftinglabs.shifting.core.hosting.HostingUrls;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestFetch;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestListPage;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestReader;
 
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -47,9 +47,9 @@ public final class GitHubPullRequestReader
 {
     private final GitHubHttpClient http;
 
-    public GitHubPullRequestReader(HttpClient http, ObjectMapper mapper)
+    public GitHubPullRequestReader(HostingTransport transport, ObjectMapper mapper)
     {
-        this.http = new GitHubHttpClient(http, mapper);
+        this.http = new GitHubHttpClient(transport, mapper);
     }
 
     @Override

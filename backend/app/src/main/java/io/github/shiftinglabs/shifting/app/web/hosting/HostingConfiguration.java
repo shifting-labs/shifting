@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.web.hosting;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubActionsClient;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubHostingTransport;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestWriter;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubTeamActivityClient;
 import io.github.shiftinglabs.shifting.app.service.hosting.GitHubIssueClient;
@@ -34,10 +35,10 @@ import java.time.Duration;
 public class HostingConfiguration
 {
     @Bean
-    HostingIntegration gitHubHostingIntegration(@Qualifier("hostingHttpClient") HttpClient http, ObjectMapper mapper, GitHubPullRequestContentReader contents,
+    HostingIntegration gitHubHostingIntegration(GitHubHostingTransport transport, ObjectMapper mapper, GitHubPullRequestContentReader contents,
             GitHubPullRequestWriter writer, GitHubIssueClient issues, GitHubPullRequestDiscovery discovery, GitHubActionsClient ci, GitHubTeamActivityClient team)
     {
-        return GitHubIntegration.create(http, mapper, contents, writer, issues, issues, discovery, ci, team);
+        return GitHubIntegration.create(transport, mapper, contents, writer, issues, issues, discovery, ci, team);
     }
 
     @Bean

@@ -31,9 +31,17 @@ public final class GitHubRateLimitException
         DONE, RATE_LIMITED, FAILED
     }
 
+    private final Instant resetAt;
+
     public GitHubRateLimitException(String resource, long resetAtEpochSecond)
     {
         super(HttpStatus.TOO_MANY_REQUESTS, "GitHub " + resource + " API rate limit reached; retry after " + Instant.ofEpochSecond(resetAtEpochSecond));
+        this.resetAt = Instant.ofEpochSecond(resetAtEpochSecond);
+    }
+
+    public Instant resetAt()
+    {
+        return resetAt;
     }
 
     public static boolean isRateLimit(Throwable failure)

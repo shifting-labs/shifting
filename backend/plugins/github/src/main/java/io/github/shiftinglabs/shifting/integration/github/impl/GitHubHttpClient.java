@@ -24,10 +24,10 @@ import com.fasterxml.jackson.databind.type.LogicalType;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
 import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
+import io.github.shiftinglabs.shifting.core.hosting.HostingTransport;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -48,12 +48,12 @@ import static java.util.Objects.requireNonNull;
 
 final class GitHubHttpClient
 {
-    private final HttpClient http;
+    private final HostingTransport transport;
     private final ObjectReader reader;
 
-    GitHubHttpClient(HttpClient http, ObjectMapper mapper)
+    GitHubHttpClient(HostingTransport transport, ObjectMapper mapper)
     {
-        this.http = requireNonNull(http, "http is null");
+        this.transport = requireNonNull(transport, "transport is null");
         ObjectMapper responseMapper = requireNonNull(mapper, "mapper is null").copy();
         responseMapper.setConfig(responseMapper.getDeserializationConfig().without(MapperFeature.ALLOW_COERCION_OF_SCALARS));
         responseMapper.coercionConfigFor(LogicalType.Textual)
@@ -74,7 +74,6 @@ final class GitHubHttpClient
                 .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT, DeserializationFeature.ACCEPT_SINGLE_VALUE_AS_ARRAY,
                         DeserializationFeature.UNWRAP_SINGLE_VALUE_ARRAYS, DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT,
                         DeserializationFeature.ACCEPT_EMPTY_ARRAY_AS_NULL_OBJECT);
-        checkArgument(http.followRedirects() == HttpClient.Redirect.NEVER, "hosting clients must not forward credentials through redirects");
     }
 
     <T> T get(HostingAccess access, String path, Class<T> responseType)
@@ -133,7 +132,7 @@ final class GitHubHttpClient
     private HttpResponse<byte[]> send(HttpRequest request)
     {
         try {
-            return http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            return transport.send(request);
         }
         catch (InterruptedException e) {
             Thread.currentThread().interrupt();
