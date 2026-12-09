@@ -1298,20 +1298,21 @@ class TestReviewTools
     }
 
     @Test
-    void replaysReadNoCurrentGitHubDataAndCiteOnlyMemoryTheyCouldHaveKnown()
+    void replaysReadNoPullRequestTextOrCurrentGitHubDataAndCiteOnlyMemoryTheyCouldHaveKnown()
     {
         AgentReview original = store.findReview(REVIEW_ID).orElseThrow();
         store.updateReview(withSource(original, OptionalInt.empty(), OptionalLong.empty(), Optional.empty(),
                 Optional.of(new AgentReview.Replay("replay-1", 31188, true, MemoryFixtures.NOW.plusSeconds(3600)))));
-        for (String kind : ImmutableList.of("pr", "timeline", "thread", "checks", "issue", "history")) {
+        for (String kind : ImmutableList.of("pr", "timeline", "thread", "checks", "issue", "history", "commit_prs")) {
             assertThat(call("review_get_context", ImmutableMap.of("kind", kind, "number", 31188)).at("/error/message").asText())
                     .contains("a replay reviews past code, so it cannot read " + kind);
         }
-        verifyNoInteractions(selectedPullRequests, historySources);
+        verifyNoInteractions(selectedPullRequests, historySources, selectedCommitPullRequests);
         PullRequestDetail cached = pullRequestDetail(31188, "Cached description", ImmutableList.of(), ImmutableList.of(), ImmutableList.of());
         when(pullRequests.findWorkspacePullRequestDetail(WORKSPACE_ID, original.repo(), 31188)).thenReturn(Optional.of(cached));
-        assertThat(call("review_get_context", ImmutableMap.of("kind", "origin")).path("text").asText()).contains("Selected pull request 31188", "Cached description");
-        verify(pullRequests).findWorkspacePullRequestDetail(WORKSPACE_ID, original.repo(), 31188);
+        assertThat(call("review_get_context", ImmutableMap.of("kind", "origin")).path("text").asText()).contains("A replay reads no pull request text")
+                .doesNotContain("Cached description");
+        verify(pullRequests, never()).findWorkspacePullRequestDetail(WORKSPACE_ID, original.repo(), 31188);
         verify(pullRequests, never()).findPullRequestDetail(anyString(), anyInt());
         assertThat(call("review_get_context", ImmutableMap.of("kind", "assignment")).path("replayRestriction").asText()).contains("Do not read PR discussion");
 

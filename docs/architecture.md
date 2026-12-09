@@ -1467,8 +1467,10 @@ task and workspace association. CI tools reuse that PR identity even when the lo
 branch has a different name, without granting rerun or publication permissions.
 
 Private review requests name the frozen scope and retrieve pass guidance through
-`review_get_context`. Saved development intent and replay descriptions are paged
-reference data. The independent review pass receives its own read-only instance
+`review_get_context`. Saved development intent is paged reference data. A replay
+reads no pull request text, since a description may have changed after the
+review it replays; its commit messages are the change's intent. The independent
+review pass receives its own read-only instance
 of that tool, limited to captured assignment, scope, description, facts and rules.
 It cannot read the main review's hypotheses or write findings or evidence. Its
 access ends when the pass completes, stops or is replaced; closing the provider

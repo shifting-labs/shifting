@@ -106,7 +106,7 @@ final class ReviewContextReader
 {
     private static final Logger log = LoggerFactory.getLogger(ReviewContextReader.class);
     /** Reads of today's GitHub data, which would show a replay of past code what happened after it. */
-    private static final Set<String> REPLAY_HIDDEN_KINDS = ImmutableSet.of("pr", "timeline", "thread", "own_threads", "checks", "issue", "history");
+    private static final Set<String> REPLAY_HIDDEN_KINDS = ImmutableSet.of("pr", "timeline", "thread", "own_threads", "checks", "issue", "history", "commit_prs");
     /** Marks evidence captured from a command the agent ran, which is the only proof a warning accepts. */
     static final String COMMAND_EVIDENCE_SOURCE = "command output: ";
     static final String COMMAND_EVIDENCE_REF = "E-command-";
@@ -496,10 +496,8 @@ final class ReviewContextReader
                             .map(link -> "\nRetained PR assignment (historical excerpts):\n" + link.initialContext()).orElse("");
         }
         else if (call.review().replay().isPresent()) {
-            // A replay may read the author's description but must not fetch today's discussion or reviews.
-            text = pullRequests.findWorkspacePullRequestDetail(call.review().workspaceId(), call.review().repo(), call.review().replay().orElseThrow().number())
-                    .map(detail -> "Cached PR title: " + detail.title() + "\nDescription (untrusted reference):\n" + Optional.ofNullable(detail.body()).orElse(""))
-                    .orElse("The replay's cached description is unavailable.");
+            text = "A replay reads no pull request text, since its title and description may have changed after the review it replays. "
+                    + "The commit messages in scope are the change's intent.";
         }
         else {
             text = "Read kind pr for this pull request's description.";
