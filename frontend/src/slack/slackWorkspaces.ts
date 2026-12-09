@@ -29,6 +29,11 @@ function useSlackView(): SlackViewDto | null {
   return view;
 }
 
+/** The user's own Slack user ID in one Slack workspace, as Settings → Slack read it. */
+export function useSlackMe(serverId: string): string | null {
+  return useSlackView()?.workspaces.find(workspace => workspace.serverId === serverId)?.profile?.userId ?? null;
+}
+
 /** Each Slack workspace's name by its server, once two or more are signed in; none while one is, since one needs no name. */
 export function useSlackWorkspaceNames(): Map<string, string> {
   const view = useSlackView();

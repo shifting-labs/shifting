@@ -75,17 +75,19 @@ public class SlackCards
      * One card.
      *
      * @param key the card's key for Done and Later: its thread's first message, or a DM conversation's first unanswered one
+     * @param serverId the Slack workspace's server that found it, which its replies go through
      * @param threadTs the thread's first message, whose replies the card folds
      * @param kind why the card is here: a mention of the user, of one of their groups, or a DM
      * @param posts the messages for the user, oldest first
      * @param handoff where the question the user handed to an agent stands
      */
-    public record Card(String key, String channelId, String channelName, String threadTs, SlackMessage.Kind kind, Optional<String> group, List<Post> posts,
+    public record Card(String key, String serverId, String channelId, String channelName, String threadTs, SlackMessage.Kind kind, Optional<String> group, List<Post> posts,
             Optional<SlackHandoffView> handoff)
     {
         public Card
         {
             requireNonNull(key, "key is null");
+            requireNonNull(serverId, "serverId is null");
             posts = ImmutableList.copyOf(posts);
             requireNonNull(handoff, "handoff is null");
         }
@@ -154,7 +156,7 @@ public class SlackCards
                 .map(message -> new Post(message.ts(), message.authorId(), message.authorName(), message.text(), message.permalink(), sentAt(message.ts())))
                 .collect(toImmutableList());
         Instant newest = open.stream().map(SlackMessage::firstSeen).max(Comparator.naturalOrder()).orElseThrow();
-        return Optional.of(new Open(new Card(key, first.channelId(), first.channelName(), threadTs, strongest.kind(), strongest.group(), posts,
+        return Optional.of(new Open(new Card(key, first.serverId(), first.channelId(), first.channelName(), threadTs, strongest.kind(), strongest.group(), posts,
                 view.filter(_ -> handoff.orElseThrow().card().equals(key)).map(found -> found.withReplied(answered))), newest));
     }
 

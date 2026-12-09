@@ -22,7 +22,10 @@ import { settingsRoute } from './routes';
 import { useMcpLanes } from './mcpLanes';
 import '../css/slack-settings.css';
 
-type SlackAction = 'Sign in' | 'Reconnect' | 'Sign out' | 'Cancel' | 'Try again' | 'Open Models';
+type SlackAction = 'Sign in' | 'Reconnect' | 'Sign out' | 'Remove' | 'Cancel' | 'Try again' | 'Open Models';
+
+// Twin of SlackServer.MAX_WORKSPACES.
+const MAX_WORKSPACES = 5;
 
 export type SlackAccountRow = {
   title: string;
@@ -51,7 +54,8 @@ export function slackAccountRow(view: SlackViewDto, workspace: SlackWorkspaceDto
           ['Reconnect', 'Sign out'], true);
     case 'SIGN_IN_NEEDED':
       return who === null
-        ? row('Not signed in', `Sign in through ${view.laneLabel} to get Slack messages that need you on Home.`, 'slack', ['Sign in'])
+        ? row('Not signed in', `Sign in through ${view.laneLabel} to get Slack messages that need you on Home.`, 'slack',
+          view.workspaces.length > 1 ? ['Sign in', 'Remove'] : ['Sign in'])
         : row('Sign-in expired', who, 'warn', ['Reconnect', 'Sign out']);
     case 'WAITING': return row('Waiting for the browser', 'Finish signing in to Slack on the page that opened.', 'busy', ['Cancel']);
     case 'FAILED': return row('Slack could not be reached', found.detail ?? 'Try again in a moment.', 'warn', ['Try again']);
@@ -96,7 +100,7 @@ export default function SlackPage() {
     if (serverId === null) return;
     setBusy(true);
     try {
-      if (action === 'Sign out') {
+      if (action === 'Sign out' || action === 'Remove') {
         const next = await window.bridge.signOutSlack(serverId);
         setView(next);
         // Any but the last Slack workspace is gone once signed out.
@@ -104,6 +108,24 @@ export default function SlackPage() {
       }
       else if (action === 'Try again') await recheck([serverId], view.laneId);
       else await act(serverId, view.laneId, action === 'Cancel' ? 'Cancel' : 'Sign in');
+    }
+    catch (failure) {
+      setError(errorMessage(failure));
+    }
+    finally {
+      setBusy(false);
+    }
+  };
+
+  // A new Slack workspace starts its sign-in at once; Slack's page asks which workspace.
+  const add = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const next = await window.bridge.addSlackWorkspace();
+      setView(next);
+      const added = next.workspaces.find(workspace => !view.workspaces.some(known => known.serverId === workspace.serverId));
+      if (added !== undefined) await act(added.serverId, next.laneId, 'Sign in');
     }
     catch (failure) {
       setError(errorMessage(failure));
@@ -130,12 +152,18 @@ export default function SlackPage() {
       <h1>Slack</h1>
       {shown !== null && <div className="setw-error" role="alert">{shown}</div>}
 
-      {workspaces.map(workspace => {
+      {workspaces.map((workspace, index) => {
         const serverId = workspace?.serverId ?? null;
         const row = slackAccountRow(view, workspace, lane, serverId !== null && isChecking(serverId, view.laneId));
+        // Each Slack workspace goes by its own name once there are two.
+        const name = view.workspaces.length < 2 ? null : workspace?.profile?.workspace || 'New Slack workspace';
+        const canAdd = index === 0 && view.claude && view.workspaces.length > 0 && view.workspaces.length < MAX_WORKSPACES;
         return (
           <Fragment key={serverId ?? 'missing'}>
-            <div className="setw-section"><span className="setw-section-title">Account</span></div>
+            <div className="setw-section">
+              <span className="setw-section-title">{name ?? 'Account'}</span>
+              {canAdd && <Button type="button" size="sm" variant="outline" className="setw-btn" disabled={busy} onClick={() => void add()}>Add Slack workspace</Button>}
+            </div>
             <SettingsCard>
               <div className="setw-row">
                 <span className={`slack-tile${row.tile === 'warn' ? ' is-warn' : ''}`}>
@@ -161,7 +189,7 @@ export default function SlackPage() {
 
             {workspace !== null && (
               <>
-                <div className="setw-section"><span className="setw-section-title">Groups that mean me</span></div>
+                <div className="setw-section"><span className="setw-section-title">{name === null ? 'Groups that mean me' : `Groups that mean me in ${name}`}</span></div>
                 <SettingsCard>
                   <div className="setw-row">
                     <GroupHandles groups={workspace.groups} onChange={groups => void saveGroups(workspace.serverId, groups)} />

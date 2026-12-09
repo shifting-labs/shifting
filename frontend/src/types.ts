@@ -944,6 +944,8 @@ export type SlackPostDto = { ts: string; authorId: string; authorName: string; t
 /** One Home card: a Slack thread, or a DM conversation, with the messages for the user since their own last word there. */
 export type SlackCardDto = {
   key: string;
+  /** The Slack workspace's server that found it, which its replies go through. */
+  serverId: string;
   channelId: string;
   channelName: string;
   threadTs: string;
@@ -2968,6 +2970,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Signs the agent out of one Slack workspace and forgets the profile; any but the last workspace goes away. */
   signOutSlack: (serverId: string) => Promise<SlackViewDto>;
   saveSlackGroups: (serverId: string, groups: string[]) => Promise<SlackViewDto>;
+  /** Adds a Slack workspace to sign in to. */
+  addSlackWorkspace: () => Promise<SlackViewDto>;
   getSlackCards: () => Promise<SlackCardDto[]>;
   /** Reads a card's thread through the agent's Slack sign-in; a read from the last two minutes is reused. */
   getSlackThread: (channelId: string, threadTs: string) => Promise<SlackThreadDto>;

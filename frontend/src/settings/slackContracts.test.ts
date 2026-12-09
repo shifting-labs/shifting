@@ -43,7 +43,7 @@ describe('slackGroups', () => {
 });
 
 describe('Slack cards and threads', () => {
-  const card = { key: 'slack:C0REL:1796720000.000100', channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION', group: null,
+  const card = { key: 'slack:C0REL:1796720000.000100', serverId: 'slack-1', channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION', group: null,
     posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: '', permalink: 'https://example.slack.com/p', sentAt: '2026-12-08T10:00:00Z' }],
     handoff: null };
   const handoff = { taskId: 't1', workspaceId: 'ws1', title: 'Hive 403 setting', agent: 'Codex CLI', turnId: 'turn-1', model: null, repository: 'acme/engine', branch: 'release-4.12',

@@ -62,6 +62,7 @@ export function parseSlackCards(value: unknown): SlackCardDto[] {
     const card = object(entry, 'Slack card');
     return {
       key: text(card.key, 'card key'),
+      serverId: mcpServerId(card.serverId),
       channelId: slackId(card.channelId),
       channelName: text(card.channelName, 'channel'),
       threadTs: slackTs(card.threadTs),

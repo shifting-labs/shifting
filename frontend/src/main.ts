@@ -1695,6 +1695,7 @@ function registerIpc(): void {
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/profile`), { method: 'POST' }).then(parseSlackView));
   ipcMain.handle('slack:sign-out', (event, serverId: unknown) =>
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/sign-out`), { method: 'POST' }).then(parseSlackView));
+  ipcMain.handle('slack:add', event => backendJson(slackUrl(event, '/workspaces'), { method: 'POST' }).then(parseSlackView));
   ipcMain.handle('slack:cards', event => backendJson(slackUrl(event, '/cards')).then(parseSlackCards));
   ipcMain.handle('slack:thread', (event, channelId: unknown, threadTs: unknown) =>
     backendJson(slackUrl(event, `/thread?${new URLSearchParams({ channel: slackId(channelId), ts: slackTs(threadTs) })}`)).then(parseSlackThread));

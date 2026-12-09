@@ -30,6 +30,7 @@ import { SlackTicketForm, SlackTicketRow } from './SlackTicket';
 import { mentionAt, mentionPeople, offersAssistant, peopleIn, withMentions, type SlackPerson } from './slackMention';
 import { SLACK_CARDS_CHANGED } from './useSlackCards';
 import type { MoreChoice } from './UpFront';
+import { useSlackMe, useSlackWorkspaceNames } from '../slack/slackWorkspaces';
 import '../css/slack-card.css';
 
 /** Why a Slack card is in Decide, as its head names it. */
@@ -71,20 +72,6 @@ function SlackPost({ name, text, time, names }: { name: string; text: string; ti
       </div>
     </div>
   );
-}
-
-let myId: Promise<string | null> | null = null;
-
-/** The user's own Slack ID, read once from Settings → Slack. */
-function useSlackMe(): string | null {
-  const [me, setMe] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    myId ??= window.bridge.getSlack().then(view => view.workspaces[0]?.profile?.userId ?? null, () => null);
-    void myId.then(found => { if (live) setMe(found); });
-    return () => { live = false; };
-  }, []);
-  return me;
 }
 
 // What the user typed for each conversation, and whether it was to the Assistant, stays while they step to other cards and back.
@@ -133,7 +120,8 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
   const box = useRef<HTMLTextAreaElement>(null);
   const token = useRef<HTMLSpanElement>(null);
   const talk = useCardThread(card.key, false);
-  const me = useSlackMe();
+  const me = useSlackMe(card.serverId);
+  const workspace = useSlackWorkspaceNames().get(card.serverId);
   const dm = card.kind === 'DM' && card.channelName === 'DM';
   // The Assistant's turn saves the hand-off as it ends, so the cards are read again then.
   const wasRunning = useRef(talk.running);
@@ -299,10 +287,11 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
   const lastAsk = talk.messages.filter(message => message.mine).at(-1);
   const hasTalk = handoff !== null || talk.messages.length > 0 || talk.running;
   const listId = `slack-mention:${card.key}`;
+  const source = workspace === undefined ? where : `${where} · ${workspace}`;
 
   return (
     <div className="upfront-pick is-sheet slack-card" role="group" aria-label={`Slack, ${where}, ${kind.label}`}>
-      <CardHead kind={kind} source={where} tip={where}
+      <CardHead kind={kind} source={source} tip={source}
         meta={last !== undefined && <span className="upfront-pick__wait" title={`Sent ${new Date(last.sentAt).toLocaleString()}`}>
           <Clock size={14} aria-hidden="true" />{relativeTime(last.sentAt, { suffix: false, now })}
         </span>} />

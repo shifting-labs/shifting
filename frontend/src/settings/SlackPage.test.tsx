@@ -41,6 +41,12 @@ describe('slackAccountRow', () => {
       .toMatchObject({ title: 'Signed in as Sam Rivera', sub: 'Platform Co · with Claude', tile: 'slack', actions: ['Reconnect', 'Sign out'] });
   });
 
+  it('lets an added Slack workspace that never signed in go away', () => {
+    const two = { ...VIEW, workspaces: [WORKSPACE, { serverId: 'slack-2', profile: null, groups: [] }] };
+    expect(slackAccountRow(two, WORKSPACE, lane('SIGN_IN_NEEDED'), false)).toMatchObject({ title: 'Not signed in', actions: ['Sign in', 'Remove'] });
+    expect(slackAccountRow(VIEW, WORKSPACE, lane('SIGN_IN_NEEDED'), false)).toMatchObject({ actions: ['Sign in'] });
+  });
+
   it('waits, fails and checks in words', () => {
     expect(slackAccountRow(VIEW, WORKSPACE, lane('WAITING'), false)).toMatchObject({ title: 'Waiting for the browser', actions: ['Cancel'] });
     expect(slackAccountRow(VIEW, WORKSPACE, lane('FAILED', 'connection refused'), false)).toMatchObject({ sub: 'connection refused', actions: ['Try again'] });
