@@ -1,0 +1,26 @@
+# The Shifting host: the backend with its Linux tools and the agents it runs, as a user that isn't root.
+# Built from the repository root after the jars: mvn -f backend/pom.xml -pl :app,:remote-worker -am package -DskipTests
+FROM node:22-bookworm-slim AS node
+
+FROM eclipse-temurin:25-jdk
+# Git and ripgrep for the agents; bubblewrap and socat for Claude's sandbox; jq for the review gates; tini reaps the
+# processes the agents leave, so stopping one can be checked; curl for the health check.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ripgrep bubblewrap socat jq tini curl \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+ARG CLAUDE_CODE_VERSION=2.1.337
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+    && npm cache clean --force
+RUN useradd --create-home shifting && mkdir /data && chown shifting /data
+COPY backend/app/target/shifting-backend.jar remote/worker/target/shifting-worker.jar /app/
+COPY remote/deploy/shifting-host /usr/local/bin/shifting-host
+USER shifting
+# Codex for Linux, downloaded and checked by the agent SDK now, so a start needs no download.
+RUN shifting-host prepare
+ENV SHIFTING_DATA_DIR=/data
+VOLUME /data
+HEALTHCHECK --start-period=60s CMD curl -fsS http://127.0.0.1:9527/hello || exit 1
+ENTRYPOINT ["/usr/bin/tini", "--", "shifting-host"]

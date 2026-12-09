@@ -1,0 +1,23 @@
+#!/bin/sh
+# Starts the backend on 127.0.0.1 with the Linux tools, its data in SHIFTING_DATA_DIR. `shifting-host prepare` instead
+# downloads the agent SDK's Codex into this user's cache, as the image build does.
+set -e
+launch() {
+  exec java --enable-native-access=ALL-UNNAMED -Dloader.path=/app/shifting-worker.jar "$@" \
+    -cp /app/shifting-backend.jar org.springframework.boot.loader.launch.PropertiesLauncher
+}
+if [ "$1" = prepare ]; then
+  launch -Dloader.main=io.github.shiftinglabs.shifting.remote.worker.PrepareCodex
+fi
+data="${SHIFTING_DATA_DIR:?Set SHIFTING_DATA_DIR to the data folder}"
+umask 077
+mkdir -p "$data/logs"
+# A new token each start; what runs beside the backend reads it from the data folder.
+token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+printf '%s\n' "$token" > "$data/session-token"
+export SHIFTING_DESKTOP_SESSION_TOKEN="$token"
+export SHIFTING_WORKSPACE_ROOT="${SHIFTING_WORKSPACE_ROOT:-$data/workspaces}"
+export LOGGING_FILE_NAME="${LOGGING_FILE_NAME:-$data/logs/backend.log}"
+# Antigravity needs macOS's Seatbelt. Keep-awake, lid-closed, the IDE server and Google need no setting: they do nothing here.
+export SHIFTING_AGENT_ANTIGRAVITY_ENABLED=false
+launch

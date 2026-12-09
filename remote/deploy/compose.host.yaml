@@ -1,0 +1,19 @@
+# The Shifting host: the backend and the agents it runs, in one container, each agent's work in its own sandbox. The backend
+# listens only inside the container.
+#   docker compose -f compose.host.yaml up -d --build
+#   docker compose -f compose.host.yaml ps    # healthy once the backend answers
+services:
+  host:
+    build:
+      context: ../..
+      dockerfile: remote/deploy/Dockerfile.host
+    security_opt:
+      # Codex's and Claude's sandboxes make user namespaces, which Docker's default seccomp profile refuses.
+      - seccomp=unconfined
+      # On a host with AppArmor, such as Ubuntu, Docker's default AppArmor profile also refuses the sandboxes' mounts:
+      # - apparmor=unconfined
+    volumes:
+      - host-data:/data
+    restart: unless-stopped
+volumes:
+  host-data:
