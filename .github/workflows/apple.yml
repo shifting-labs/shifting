@@ -92,18 +92,13 @@ jobs:
         run: swift test --package-path apple/Packages/ShiftingSync
       - name: Test Remote's contracts against the shared examples
         run: swift test --package-path remote/apple/ShiftingRemote
-  iphone:
-    name: iPhone app · ${{ matrix.name }}
+  # The test jobs share one build of about 7 minutes instead of each making its own.
+  build:
+    name: Build the iPhone app
     needs: plan
     if: needs.plan.outputs.jobs != '[]'
     runs-on: macos-26
-    # On a hosted runner the UI tests take about 165 minutes, some suites over ten (AssistantTaskSendUITests 14 for three tests), plus
-    # about 7 per job to build. Six jobs of under 45 minutes of tests each; a slow runner has taken 60, so the limit is 80.
-    timeout-minutes: 80
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - name: Build app and tests for the simulator
@@ -113,6 +108,36 @@ jobs:
           -configuration Debug -destination 'generic/platform=iOS Simulator'
           -derivedDataPath /tmp/shifting-iphone-build
           CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
+      # An artifact keeps no file modes, and the app's executables need theirs.
+      - name: Pack the app and tests
+        run: tar -cf /tmp/shifting-iphone-products.tar -C /tmp/shifting-iphone-build/Build Products
+      - name: Share the app and tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-products
+          path: /tmp/shifting-iphone-products.tar
+          retention-days: 1
+          # A rerun of the build replaces the products of the attempt before.
+          overwrite: true
+  iphone:
+    name: iPhone app · ${{ matrix.name }}
+    needs: [plan, build]
+    runs-on: macos-26
+    # On a hosted runner the UI tests take about 190 minutes; a job's classes take 19 to 43 of them, plus about 5 to boot the
+    # simulator. A slow runner pushed a passing job past 80 minutes, so the limit is 120.
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    steps:
+      - name: Fetch the app and tests
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-products
+          path: /tmp
+      - name: Unpack the app and tests
+        run: mkdir -p /tmp/shifting-iphone-build/Build && tar -xf /tmp/shifting-iphone-products.tar -C /tmp/shifting-iphone-build/Build
       - name: Choose an installed iPhone simulator
         run: |
           xcrun simctl list devices available --json > /tmp/shifting-simulators.json
@@ -136,17 +161,15 @@ jobs:
           TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: '2'
         run: >-
           xcodebuild test-without-building
-          -project apple/Shifting.xcodeproj -scheme Shifting
+          -xctestrun /tmp/shifting-iphone-build/Build/Products/*.xctestrun
           -destination "platform=iOS Simulator,id=$SHIFTING_SIMULATOR_ID"
-          -derivedDataPath /tmp/shifting-iphone-build
           -resultBundlePath /tmp/shifting-iphone-tests.xcresult
-          CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
           ${{ matrix.tests }}
       - name: Retain test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: iphone-test-results-${{ strategy.job-index }}
+          name: iphone-test-results-${{ strategy.job-index }}-${{ github.run_attempt }}
           path: /tmp/shifting-iphone-tests.xcresult
           if-no-files-found: ignore
           retention-days: 7
