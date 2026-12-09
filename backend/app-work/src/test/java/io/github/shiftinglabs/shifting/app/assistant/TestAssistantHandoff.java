@@ -82,7 +82,8 @@ class TestAssistantHandoff
                         "https://example.slack.com/archives/C0SUPPORT/p1796720000000100", NOW)), Optional.empty())));
         when(starts.freeText(eq("ws1"), anyString())).thenAnswer(call -> new ItemTaskStarter.Start("ws1", call.getArgument(1), Optional.empty(), Optional.empty(),
                 Optional.empty()));
-        when(starts.start(any(), any(), any(), anyString())).thenReturn(Optional.of(new ItemTaskStarter.Started(TASK, true, "Codex CLI", DevelopmentAutomation.DEFAULT)));
+        when(starts.start(any(), any(), any(), anyString(), any(DevelopmentAutomation.class)))
+                .thenReturn(Optional.of(new ItemTaskStarter.Started(TASK, true, "Codex CLI", DevelopmentAutomation.LOCAL_ONLY)));
     }
 
     @Test
@@ -95,7 +96,8 @@ class TestAssistantHandoff
 
         ArgumentCaptor<String> brief = ArgumentCaptor.forClass(String.class);
         verify(starts).freeText(eq("ws1"), brief.capture());
-        verify(starts, times(1)).start(any(), eq(Optional.empty()), any(), eq("slack-handoff:c1:key-1"));
+        // Nothing the task leaves is committed, pushed or proposed, whatever the user's automation is.
+        verify(starts, times(1)).start(any(), eq(Optional.empty()), any(), eq("slack-handoff:c1:key-1"), eq(DevelopmentAutomation.LOCAL_ONLY));
         assertThat(brief.getValue())
                 .contains("1. Is hive.s3.max-connections the right setting?\n2. Is the 403 a bug?")
                 .contains("https://example.slack.com/archives/C0SUPPORT/p1796720000000100")
@@ -124,7 +126,7 @@ class TestAssistantHandoff
 
         when(settings.permissions()).thenReturn(new AssistantPermissions(true, true, false, false, true, true, true, true, true));
         assertThat(handoff.tool(ASKED, items::add).call(START.replace("\"words\": \"is this a bug?\"", "\"words\": \"merge everything\""))).contains("refused");
-        verify(starts, never()).start(any(), any(), any(), anyString());
+        verify(starts, never()).start(any(), any(), any(), anyString(), any(DevelopmentAutomation.class));
     }
 
     @Test

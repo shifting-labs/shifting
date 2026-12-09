@@ -449,6 +449,9 @@ class AssistantActions
         Matcher mention = AGENT.matcher(text);
         String words = (mention.find() ? text.substring(mention.end()) : text).strip();
         checkArgument(!words.isEmpty(), "Say what to send to the agent");
+        // An ended task would start a new one with the user's own automation; a hand-off's task only ever investigates.
+        checkArgument(AssistantRows.taskId(taskId).flatMap(tasks::find).filter(task -> task.state() == TaskState.OPEN && task.archivedAt().isEmpty()).isPresent(),
+                "That task has ended; ask the Assistant again to hand the question off anew");
         Sent sent = toTask(taskId, words, CardTalks.input(conversationId, key));
         return AssistantItem.receipt(conversationId, clock.instant(), sent.line(), sent.receipt().withWords(text));
     }

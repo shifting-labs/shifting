@@ -21,6 +21,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
+import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewTool;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
@@ -175,8 +176,9 @@ class AssistantHandoff
             String key = message.key().orElseThrow();
             String input = "slack-handoff:" + message.conversationId() + ":" + key;
             guard.before(key, "handoff", Operation.START_TASK, workspace);
+            // The task investigates only: whatever the user's automation does with other tasks, nothing it leaves is committed, pushed or proposed.
             Optional<ItemTaskStarter.Started> start = starts.start(starts.freeText(workspace.substring("ws:".length()), brief(card, questions, branch)),
-                    text(body, "agent"), new TaskId(UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8))), input);
+                    text(body, "agent"), new TaskId(UUID.nameUUIDFromBytes(input.getBytes(StandardCharsets.UTF_8))), input, DevelopmentAutomation.LOCAL_ONLY);
             guard.after(key, "handoff", start.isPresent());
             if (start.isEmpty()) {
                 return reply("refused", "That agent isn't ready");

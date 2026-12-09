@@ -1070,6 +1070,27 @@ class TestAssistantActions
     }
 
     @Test
+    void wordsOnAHandedOffSlackCardGoToItsTaskAndNeverStartAnotherOnceItEnded()
+    {
+        doReturn(Optional.empty()).when(turns).findTurnByIdempotencyKey(any(), any());
+        AssistantItem sent = actions.sendToHandoff("c1", "@dev also try 4.11", task.id().toString(), "k1");
+        ArgumentCaptor<StartAgentTurnCommand> turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(turns).start(turn.capture());
+        assertThat(turn.getValue().message()).isEqualTo("also try 4.11");
+        assertThat(sent.text()).startsWith("Sent to the dev agent");
+
+        // A new task would run with the user's own automation, which may push; a hand-off's task only investigates.
+        AgentTask ended = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
+        TaskId endedId = TaskId.random();
+        when(ended.id()).thenReturn(endedId);
+        when(ended.state()).thenReturn(TaskState.COMPLETED);
+        when(ended.archivedAt()).thenReturn(Optional.empty());
+        when(tasks.find(endedId)).thenReturn(Optional.of(ended));
+        assertThatThrownBy(() -> actions.sendToHandoff("c1", "also try 4.11", endedId.toString(), "k2")).hasMessageContaining("hand the question off anew");
+        verify(turns, times(1)).start(any());
+    }
+
+    @Test
     void startsTheUsersPullRequestTaskWithTheirWordsAsItsFirstMessage()
     {
         String pr = "pr:owner/repository#31402";
