@@ -22,13 +22,17 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
-/** Git-safe initial task branch names. */
+/**
+ * Git-safe task branch names, each in a folder named by the task's short ID: on Linux an agent's sandbox can grant a branch only
+ * its whole folder, so the folder holds this one task's branch.
+ */
 public final class TaskBranches
 {
     private static final int MAX_SLUG_WORDS = 4;
     private static final int MAX_SLUG_LENGTH = 32;
     private static final String LOGIN = "[a-z0-9](?:[a-z0-9_.-]{0,37}[a-z0-9_-])?";
-    private static final Pattern BRANCH = Pattern.compile(LOGIN + "/shifting/[a-z0-9]+(?:-[a-z0-9]+)*");
+    // Branches made before the folder still name their tasks.
+    private static final Pattern BRANCH = Pattern.compile(LOGIN + "/shifting/(?:[0-9a-f]{8}/)?[a-z0-9]+(?:-[a-z0-9]+)*");
     // The provisional slug is local; semantic naming runs after the conversation starts.
     private static final Pattern REQUEST_PREFIX = Pattern.compile("^(?:(?:let['’]s|let us|please|(?:can|could|would|will) you|"
             + "(?:i|we) (?:want|need|would like) to|(?:i|we)['’]d like to|help (?:me|us)(?: to)?)\\b[\\s,:;!]*)++");
@@ -39,7 +43,6 @@ public final class TaskBranches
     {
         requireNonNull(taskId, "taskId is null");
         checkText(description, "description");
-        String prefix = prefix(hostingLogin);
         String descriptionLine = TaskTitles.firstLine(description).toLowerCase(Locale.ROOT);
         String slug = Normalizer.normalize(REQUEST_PREFIX.matcher(descriptionLine).replaceFirst(""), Normalizer.Form.NFKD)
                 .replaceAll("\\p{M}+", "")
@@ -55,7 +58,13 @@ public final class TaskBranches
         if (!shortSlug.equals(slug)) {
             shortSlug = shortSlug.replaceFirst("(?:-(?:a|an|the|and|or|in|on|at|to|for|of|with|from))+$", "");
         }
-        return prefix + (shortSlug.isEmpty() ? "task" : shortSlug) + "-" + taskId.toString().substring(0, 8);
+        return named(taskId, hostingLogin, (shortSlug.isEmpty() ? "task" : shortSlug) + "-" + shortId(taskId));
+    }
+
+    /** The branch {@code name} in the task's own folder. */
+    public static String named(TaskId taskId, String hostingLogin, String name)
+    {
+        return prefix(hostingLogin) + shortId(taskId) + "/" + name;
     }
 
     public static String prefix(String hostingLogin)
@@ -70,7 +79,12 @@ public final class TaskBranches
     /** Whether the branch still has the name {@link #generate} gave it, which ends with the task's short ID. */
     public static boolean isInitial(TaskId taskId, String branch)
     {
-        return branch.endsWith("-" + taskId.toString().substring(0, 8));
+        return branch.endsWith("-" + shortId(taskId));
+    }
+
+    private static String shortId(TaskId taskId)
+    {
+        return taskId.toString().substring(0, 8);
     }
 
     static boolean isCleanName(String branch)

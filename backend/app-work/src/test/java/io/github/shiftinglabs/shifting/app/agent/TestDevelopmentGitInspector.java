@@ -190,7 +190,7 @@ class TestDevelopmentGitInspector
             throws IOException
     {
         DevelopmentBaseline initial = inspector.capture(task);
-        String branch = "user/shifting/rename-without-changing-code";
+        String branch = TaskBranches.named(task.id(), "user", "rename-without-changing-code");
         AtomicReference<AgentTask> saved = new AtomicReference<>(task);
         DevelopmentBranchRenameJournal journal = journal();
 
@@ -220,7 +220,7 @@ class TestDevelopmentGitInspector
     void recoversOnlyTheRecordedRenameAcrossCrashWindows(String phase)
     {
         DevelopmentBaseline baseline = inspector.capture(task);
-        String branch = "user/shifting/recover-the-recorded-name";
+        String branch = TaskBranches.named(task.id(), "user", "recover-the-recorded-name");
         DevelopmentBranchRename intent = new DevelopmentBranchRename(worktree.generatedBranch(), branch, baseSha);
         DevelopmentBranchRenameJournal journal = journal();
         AtomicReference<AgentTask> saved = new AtomicReference<>(task);
@@ -263,7 +263,7 @@ class TestDevelopmentGitInspector
     @ValueSource(strings = {"unrelated", "head", "old-ref", "target-ref", "detached"})
     void recoveryRefusesUnrelatedGitChanges(String change)
     {
-        String branch = "user/shifting/recover-the-recorded-name";
+        String branch = TaskBranches.named(task.id(), "user", "recover-the-recorded-name");
         DevelopmentBranchRename intent = new DevelopmentBranchRename(worktree.generatedBranch(), branch, baseSha);
         DevelopmentBranchRenameJournal journal = journal();
         journal.write(task.id(), intent);
@@ -402,7 +402,7 @@ class TestDevelopmentGitInspector
         commit("Convert storage time millis");
         String head = run(worktree.canonicalWorktree(), "rev-parse", "HEAD");
         Files.writeString(worktree.canonicalWorktree().resolve("README.md"), "uncommitted work\n");
-        String branch = "user/shifting/convert-storage-time-millis-to-micro";
+        String branch = TaskBranches.named(task.id(), "user", "convert-storage-time-millis-to-micro");
         List<TaskWorktree> recorded = new ArrayList<>();
 
         TaskWorktree renamed = inspector.renameBranch(baseline, branch, ignored -> {}, recorded::add);
@@ -440,7 +440,8 @@ class TestDevelopmentGitInspector
             run(repository, "config", "branch." + worktree.generatedBranch() + ".merge", "refs/heads/" + worktree.generatedBranch());
         }
         List<TaskWorktree> recorded = new ArrayList<>();
-        assertThat(inspector.renameBranch(baseline, "user/shifting/convert-storage-time-millis-to-micro", ignored -> {}, recorded::add)).isEqualTo(worktree);
+        String branch = TaskBranches.named(task.id(), "user", "convert-storage-time-millis-to-micro");
+        assertThat(inspector.renameBranch(baseline, branch, ignored -> {}, recorded::add)).isEqualTo(worktree);
         assertThat(recorded).isEmpty();
         assertThat(worktreeService.currentBranch(worktree)).contains(worktree.generatedBranch());
     }
@@ -450,7 +451,7 @@ class TestDevelopmentGitInspector
     void renameFailuresPreserveTheOriginalBranch(String kind)
     {
         DevelopmentBaseline baseline = inspector.capture(task);
-        String branch = (kind.equals("namespace") ? "other" : "user") + "/shifting/convert-storage-time-millis-to-micro";
+        String branch = TaskBranches.named(task.id(), kind.equals("namespace") ? "other" : "user", "convert-storage-time-millis-to-micro");
         if (kind.equals("local")) {
             run(repository, "branch", branch, baseSha);
         }

@@ -38,6 +38,7 @@ import io.github.shiftinglabs.shifting.agent.core.QueuedInputId;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
 import io.github.shiftinglabs.shifting.agent.core.SentWords;
 import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
+import io.github.shiftinglabs.shifting.agent.core.TaskBranches;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
 import io.github.shiftinglabs.shifting.agent.core.TaskSummary;
@@ -788,7 +789,8 @@ class TestAgentReviewService
         assertThat(created.getValue().workspaceId()).isEqualTo(WORKSPACE);
         assertThat(created.getValue().startCommit()).isEqualTo(HEAD);
         assertThat(created.getValue().title()).isEqualTo("Review owner/repo#7");
-        assertThat(created.getValue().generatedBranch()).isEqualTo("octocat/shifting/review-owner-repo-7-" + created.getValue().taskId().toString().substring(0, 8));
+        TaskId taskId = created.getValue().taskId();
+        assertThat(created.getValue().generatedBranch()).isEqualTo(TaskBranches.named(taskId, "octocat", "review-owner-repo-7-" + taskId.toString().substring(0, 8)));
 
         // The review request is written by Shifting, so the transcript must not attribute it to the user.
         ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);

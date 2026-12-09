@@ -433,7 +433,7 @@ class TestCiAutofixEndToEnd
         AgentTask task = tasks.get(TaskId.valueOf(run.agentTaskId().orElseThrow()));
         assertThat(task.taskWorktree()).hasValueSatisfying(worktree -> {
             assertThat(worktree.canonicalWorktree()).isNotEqualTo(fixture.repository().worktree());
-            assertThat(worktree.generatedBranch()).startsWith("author/shifting/ci-autofix-");
+            assertThat(worktree.generatedBranch()).matches("author/shifting/[0-9a-f]{8}/ci-autofix-.*");
             assertThat(worktree.startCommit()).isEqualTo(fixture.repository().initialHeadSha());
             assertThat(started.response().required("generatedLocalBranch").textValue())
                     .isEqualTo(worktree.generatedBranch());

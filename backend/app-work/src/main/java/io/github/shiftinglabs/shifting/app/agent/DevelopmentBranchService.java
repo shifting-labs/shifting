@@ -224,8 +224,8 @@ public class DevelopmentBranchService
     private static String fullName(AgentTask task, String suffix)
     {
         String current = task.taskWorktree().orElseThrow().generatedBranch();
-        String prefix = TaskBranches.prefix(current.split("/", 2)[0]);
-        checkState(current.startsWith(prefix), "The task branch has no user namespace");
-        return prefix + suffix;
+        String login = current.split("/", 2)[0];
+        checkState(current.startsWith(TaskBranches.prefix(login)), "The task branch has no user namespace");
+        return TaskBranches.named(task.id(), login, suffix);
     }
 }

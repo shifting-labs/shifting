@@ -80,6 +80,8 @@ class TestDevelopmentBranchService
     private final DevelopmentFollowupCoordinator followups = mock(DevelopmentFollowupCoordinator.class);
     private final DevelopmentBranchRenameJournal journal = mock(DevelopmentBranchRenameJournal.class);
     private final TaskId id = TaskId.random();
+    /** The agent's name for the branch, in the task's folder. */
+    private final String agentBranch = "contributor/shifting/" + id.toString().substring(0, 8) + "/" + SUFFIX;
     private final TurnId turnId = TurnId.random();
     private final TaskWorktree worktree = new TaskWorktree(id, "workspace", new RepositoryIdentity("owner", "repo"),
             Path.of("/tmp", id.toString()), TaskBranches.generate(id, "contributor", "Find and fix issue"), "a".repeat(40));
@@ -139,7 +141,7 @@ class TestDevelopmentBranchService
     @Test
     void defersTheRenameUntilProviderShutdownWithoutLosingTaskOrCheckoutState()
     {
-        String branch = "contributor/shifting/" + SUFFIX;
+        String branch = agentBranch;
         AgentTask updated = task.releaseWorktreeMutation(task.worktreeMutationClaim().orElseThrow(), NOW).withBranch(branch, NOW);
         when(git.renameBranch(any(), eq(branch), any(), any())).thenAnswer(call -> {
             Consumer<DevelopmentBranchRename> intent = call.getArgument(2);
@@ -176,7 +178,7 @@ class TestDevelopmentBranchService
         service.propose(id, "helper-finishes-after-the-agent-name");
         service.prepare(currentTask.get());
 
-        verify(git).renameBranch(any(), eq("contributor/shifting/" + SUFFIX), any(), any());
+        verify(git).renameBranch(any(), eq(agentBranch), any(), any());
     }
 
     @Test
@@ -200,7 +202,7 @@ class TestDevelopmentBranchService
     {
         service.propose(id, SUFFIX);
         finishTurn(TurnState.COMPLETED);
-        DevelopmentBranchRename intent = new DevelopmentBranchRename(worktree.generatedBranch(), "contributor/shifting/" + SUFFIX, worktree.startCommit());
+        DevelopmentBranchRename intent = new DevelopmentBranchRename(worktree.generatedBranch(), agentBranch, worktree.startCommit());
         IllegalStateException failure = new IllegalStateException("Persistence result unknown");
         when(git.renameBranch(any(), any(), any(), any())).thenAnswer(call -> {
             Consumer<DevelopmentBranchRename> recordIntent = call.getArgument(2);
@@ -278,7 +280,7 @@ class TestDevelopmentBranchService
     void recoveryReturnsTheFreshTaskBeforeTheNextWriterCanUseIt()
     {
         finishTurn(TurnState.COMPLETED);
-        String branch = "contributor/shifting/" + SUFFIX;
+        String branch = agentBranch;
         DevelopmentBranchRename intent = new DevelopmentBranchRename(worktree.generatedBranch(), branch, worktree.startCommit());
         TaskWorktree renamed = currentTask.get().withBranch(branch, NOW).taskWorktree().orElseThrow();
         when(journal.read(id)).thenReturn(Optional.of(intent));
@@ -315,7 +317,7 @@ class TestDevelopmentBranchService
         when(turns.list(id)).thenReturn(ImmutableList.of(first, turn));
 
         assertThat(service.hasInitialBranch(currentTask.get())).isTrue();
-        assertThat(service.rename(id, turnId, SUFFIX)).contains("Recorded proposed branch", "contributor/shifting/" + SUFFIX);
+        assertThat(service.rename(id, turnId, SUFFIX)).contains("Recorded proposed branch", agentBranch);
         verifyNoInteractions(git, followups);
     }
 

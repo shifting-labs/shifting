@@ -44,6 +44,7 @@ import io.github.shiftinglabs.shifting.agent.core.LogMark;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
 import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
 import io.github.shiftinglabs.shifting.agent.core.SteerAgentTurnCommand;
+import io.github.shiftinglabs.shifting.agent.core.TaskBranches;
 import io.github.shiftinglabs.shifting.agent.core.TaskCompletion;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskResources;
@@ -343,7 +344,7 @@ class TestCiAutofixService
         assertThat(task.getValue().workspaceId()).isEqualTo("workspace-1");
         assertThat(task.getValue().physicalRepository()).isEqualTo(REPOSITORY);
         assertThat(task.getValue().startCommit()).isEqualTo(HEAD);
-        assertThat(task.getValue().generatedBranch()).isEqualTo("author/shifting/ci-autofix-shifting-sample-" + taskId.toString().substring(0, 8));
+        assertThat(task.getValue().generatedBranch()).isEqualTo(TaskBranches.named(taskId, "author", "ci-autofix-shifting-sample-" + taskId.toString().substring(0, 8)));
 
         ArgumentCaptor<StartAgentTurnCommand> turn = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
         verify(turnService).start(turn.capture());
@@ -815,7 +816,7 @@ class TestCiAutofixService
         assertThat(recovered.status()).isEqualTo(Status.ACTIVE);
         assertThat(taskId).isEqualTo(reserved);
         assertThat(taskService.get(reserved).taskWorktree()).contains(taskWorktree);
-        assertThat(taskWorktree.generatedBranch()).isEqualTo("author/shifting/ci-autofix-shifting-sample-" + reserved.toString().substring(0, 8));
+        assertThat(taskWorktree.generatedBranch()).isEqualTo(TaskBranches.named(reserved, "author", "ci-autofix-shifting-sample-" + reserved.toString().substring(0, 8)));
     }
 
     @Test

@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentConflictException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskNotFoundException;
 import io.github.shiftinglabs.shifting.agent.core.ProvisionWorktreeCommand;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
+import io.github.shiftinglabs.shifting.agent.core.TaskBranches;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
 import io.github.shiftinglabs.shifting.agent.core.TurnState;
@@ -222,7 +223,8 @@ class TestCherryPickExecutionService
         assertThat(finished.status()).isEqualTo(Status.FINISHED);
         assertThat(finished.finishReason()).contains(FinishReason.COMPLETED);
         assertThat(finished.items()).allMatch(item -> item.result() == Result.APPLIED);
-        assertThat(finished.workspace().workBranch()).isEqualTo("contributor/shifting/cherry-pick-main-" + finished.agentTaskId().orElseThrow().substring(0, 8));
+        assertThat(finished.workspace().workBranch()).isEqualTo(TaskBranches.named(TaskId.valueOf(finished.agentTaskId().orElseThrow()), "contributor",
+                "cherry-pick-main-" + finished.agentTaskId().orElseThrow().substring(0, 8)));
 
         assertThat(finished.workspace().worktree()).doesNotExist();
         assertThat(git(clone, "rev-list", "--count", finished.range().initialTargetSha() + ".." + finished.workspace().workBranch()))

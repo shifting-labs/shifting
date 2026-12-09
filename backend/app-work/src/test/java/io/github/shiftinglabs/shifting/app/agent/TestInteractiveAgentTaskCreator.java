@@ -251,7 +251,7 @@ class TestInteractiveAgentTaskCreator
         assertThat(command.getValue().physicalRepository())
                 .isEqualTo(new RepositoryIdentity("selected", "fork"));
         assertThat(command.getValue().startCommit()).isEqualTo(START_COMMIT);
-        assertThat(command.getValue().generatedBranch()).isEqualTo("contributor/shifting/review-11111111");
+        assertThat(command.getValue().generatedBranch()).isEqualTo("contributor/shifting/11111111/review-11111111");
         assertThat(command.getValue().defaults().developmentAutomation()).contains(DevelopmentAutomation.DEFAULT);
         InOrder order = inOrder(provisioning, workspaces, git, tasks);
         order.verify(provisioning).synchronizeCode("workspace-1");
@@ -471,7 +471,7 @@ class TestInteractiveAgentTaskCreator
         ArgumentCaptor<CreateInteractiveAgentTaskCommand> command = ArgumentCaptor.forClass(CreateInteractiveAgentTaskCommand.class);
         verify(tasks).createInteractive(command.capture());
         assertThat(command.getValue().names()).isEmpty();
-        assertThat(command.getValue().generatedBranch()).isEqualTo("contributor/shifting/develop-the-following-github-11111111");
+        assertThat(command.getValue().generatedBranch()).isEqualTo("contributor/shifting/11111111/develop-the-following-github-11111111");
         assertThat(command.getValue().useTrustedCreationReadiness()).isTrue();
         verify(lanes, times(1)).status(eq(AgentLaneId.CODEX_CLI), any());
     }
@@ -484,25 +484,25 @@ class TestInteractiveAgentTaskCreator
         when(git.run(repository, "rev-parse", "--verify", "refs/remotes/origin/main^{commit}"))
                 .thenReturn(new GitCommandRunner.Result(0, START_COMMIT, false));
         when(git.run(repository, "for-each-ref", "--format=%(refname)",
-                "refs/heads/contributor/shifting/review-11111111", "refs/remotes/origin/contributor/shifting/review-11111111",
-                "refs/remotes/upstream/contributor/shifting/review-11111111"))
-                .thenReturn(new GitCommandRunner.Result(0, "refs/remotes/origin/contributor/shifting/review-11111111\n", false));
+                "refs/heads/contributor/shifting/11111111/review-11111111", "refs/remotes/origin/contributor/shifting/11111111/review-11111111",
+                "refs/remotes/upstream/contributor/shifting/11111111/review-11111111"))
+                .thenReturn(new GitCommandRunner.Result(0, "refs/remotes/origin/contributor/shifting/11111111/review-11111111\n", false));
         create(defaults());
         ArgumentCaptor<CreateInteractiveAgentTaskCommand> command = ArgumentCaptor.forClass(CreateInteractiveAgentTaskCommand.class);
         verify(tasks).createInteractive(command.capture());
-        assertThat(command.getValue().generatedBranch()).isEqualTo("contributor/shifting/review-11111111-11111111");
+        assertThat(command.getValue().generatedBranch()).isEqualTo("contributor/shifting/11111111/review-11111111-11111111");
 
         when(git.run(repository, "for-each-ref", "--format=%(refname)",
-                "refs/heads/contributor/shifting/review-11111111", "refs/remotes/origin/contributor/shifting/review-11111111",
-                "refs/remotes/upstream/contributor/shifting/review-11111111"))
+                "refs/heads/contributor/shifting/11111111/review-11111111", "refs/remotes/origin/contributor/shifting/11111111/review-11111111",
+                "refs/remotes/upstream/contributor/shifting/11111111/review-11111111"))
                 .thenReturn(new GitCommandRunner.Result(0, "", false));
         PullRequest previous = new PullRequest(1, "selected/fork", 1, "Fix samples", "user", "https://github.com/selected/fork/pull/1",
                 Instant.EPOCH, Instant.EPOCH, PullRequest.Origin.AUTHORED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null,
-                ImmutableList.of(), null, 0, 0, 0, "closed", Instant.EPOCH, null, null, null, null, "contributor/shifting/review-11111111", null, null, null, null);
-        when(pullRequests.findByHeadRef("selected/fork", "contributor/shifting/review-11111111")).thenReturn(ImmutableList.of(previous));
+                ImmutableList.of(), null, 0, 0, 0, "closed", Instant.EPOCH, null, null, null, null, "contributor/shifting/11111111/review-11111111", null, null, null, null);
+        when(pullRequests.findByHeadRef("selected/fork", "contributor/shifting/11111111/review-11111111")).thenReturn(ImmutableList.of(previous));
         create(defaults());
         verify(tasks, times(2)).createInteractive(command.capture());
-        assertThat(command.getValue().generatedBranch()).isEqualTo("contributor/shifting/review-11111111-11111111");
+        assertThat(command.getValue().generatedBranch()).isEqualTo("contributor/shifting/11111111/review-11111111-11111111");
     }
 
     private static HostedIssueSource issue()
