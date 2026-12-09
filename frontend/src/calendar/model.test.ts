@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import type { AttentionItem, Handled } from '../home/attention';
 import type { AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto } from '../types';
 import {
-  chips, datedDays, datedVerb, duration, placePicks, planSegments, shade, showsToday, stepCursor, storySubjects, viewSpan, viewTitle, weekAreas,
+  chips, datedDays, datedVerb, duration, placePicks, shade, showsToday, stepCursor, storySubjects, viewSpan, viewTitle, weekAreas,
 } from './model';
 
 const finished = (kind: CalendarFinishedDto['kind'], title: string, extra: Partial<CalendarFinishedDto> = {}): CalendarFinishedDto => ({
@@ -107,18 +107,10 @@ describe('the day plan', () => {
     expect(duration(1)).toBe('1 h');
   });
 
-  it('keeps a pick that fits nowhere without a time, after the day', () => {
+  it('keeps a pick that fits nowhere without a time', () => {
     const full = [{ s: 9, e: 18 }];
     const placed = placePicks([pick('owner/repo#1', 'review', 'M')], full);
     expect(placed[0].s).toBeNull();
-    const segments = planSegments(placed, full);
-    expect(segments.map(segment => segment.type)).toEqual(['busy', 'pick']);
-  });
-
-  it('lists the day in time order with the free time between', () => {
-    const placed = placePicks([pick('owner/repo#1', 'review', 'L')], [{ s: 9.5, e: 10 }]);
-    expect(planSegments(placed, [{ s: 9.5, e: 10 }]).map(segment => `${segment.type} ${segment.s}-${segment.e}`))
-      .toEqual(['free 9-9.5', 'busy 9.5-10', 'pick 10-10.75', 'free 10.75-18']);
   });
 });
 

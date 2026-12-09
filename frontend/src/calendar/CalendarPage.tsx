@@ -15,27 +15,27 @@
 import { GoogleHostProvider, useEventLayer, useGoogle } from '@shifting/google/renderer';
 import type { GoogleCalendar } from '@shifting/google/contracts';
 import { Button } from '@shifting/ui/slate';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { ArrowRight, Calendar1, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Clapperboard, FileText, Plus, RefreshCw, Sparkles, Target, type LucideIcon } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { ArrowRight, Calendar1, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Clapperboard, FileText, Plus, RefreshCw, Sparkles, type LucideIcon } from 'lucide-react';
 import { openArtifact } from '../artifacts/ArtifactsPage';
 import { errorMessage } from '../errorMessage';
 import { googleHost } from '../integrations/google';
 import { useHandled } from '../home/useHandled';
 import { useTodayAgenda, type PickMark } from '../home/useTodayAgenda';
 import { isoDay, shiftDay } from '../recent/model';
-import { settingsRoute } from '../settings/routes';
 import type {
   AgendaCalendarDto, CalendarMeetingDto, CalendarMeetingsDto, CalendarRangeDto, CalendarSourcesDto, WeeklyReportDto, WeeklyReportMarkDto,
 } from '../types';
-import { DayView } from './DayView';
+import { DayView, type DayViewProps } from './DayView';
 import {
-  DAY_END, DAY_START, KINDS, WEEKDAY_SHORT, busyBlocks, bySize, chips, clock12, datedDays, datedVerb, dayLabel, daysAfter, duration, hourText, peekLabel, pickRef,
-  placePicks, planPicks, refShort, sameMonth, shade, shortDate, stepCursor, trackAt, viewSpan, viewTitle, weekAreas, storySubjects, weekday, weekdayDate,
-  type Block, type CalendarData, type CalendarView, type Chip, type Placed, type Tone,
+  KINDS, WEEKDAY_SHORT, busyBlocks, bySize, chips, datedDays, datedVerb, daysAfter, duration, peekLabel,
+  refShort, sameMonth, shade, shortDate, stepCursor, viewSpan, viewTitle, storySubjects, weekday, weekdayDate,
+  type CalendarData, type CalendarView, type Chip, type Tone,
 } from './model';
 import { askedReport, onReportAsked, reportButton, takeAskedReport, type ReportButton } from './report';
 import ReportSheet, { Spinner } from './ReportSheet';
 import Sources from './Sources';
+import { WeekView } from './WeekView';
 import '../css/calendar.css';
 
 const VIEWS: { view: CalendarView; label: string; icon: LucideIcon }[] = [
@@ -43,9 +43,6 @@ const VIEWS: { view: CalendarView; label: string; icon: LucideIcon }[] = [
   { view: 'week', label: 'Week', icon: CalendarRange },
   { view: 'month', label: 'Month', icon: CalendarDays },
 ];
-
-/** The skeleton bars' widths for each weekday while a week loads. */
-const SKELETON: [string, string][] = [['62%', '38%'], ['48%', '52%'], ['70%', '28%'], ['55%', '44%'], ['40%', '24%'], ['30%', '18%'], ['36%', '20%']];
 
 /** The month's days, read again on focus and on Refresh; the week and month also read the busy times their picks and tracks use. */
 function useCalendarRange(from: string, to: string, withBusy: boolean, reread: number) {
@@ -93,15 +90,16 @@ function useSources() {
   return { sources, show, version };
 }
 
-/** A day's meetings from the shown calendars, read again on focus, when a calendar is shown or hidden, and fresh on Refresh. */
-function useMeetings(day: string | null, version: number) {
+/** A span's meetings from the shown calendars, read again on focus, when a calendar is shown or hidden, and fresh on Refresh. */
+function useMeetings(from: string | null, to: string, version: number) {
   const [read, setRead] = useState<{ key: string; value: CalendarMeetingsDto } | null>(null);
   const [fresh, setFresh] = useState(0);
-  const key = `${day}:${version}`;
+  const span = `${from}:${to}`;
+  const key = `${span}:${version}`;
   useEffect(() => {
-    if (day === null) return;
+    if (from === null) return;
     let live = true;
-    const load = (again: boolean) => void Promise.resolve().then(() => window.bridge.getCalendarMeetings(day, day, again))
+    const load = (again: boolean) => void Promise.resolve().then(() => window.bridge.getCalendarMeetings(from, to, again))
       .then(value => { if (live) setRead({ key, value }); }, () => undefined);
     load(fresh > 0);
     const onFocus = () => load(false);
@@ -110,8 +108,9 @@ function useMeetings(day: string | null, version: number) {
       live = false;
       window.removeEventListener('focus', onFocus);
     };
-  }, [day, key, fresh]);
-  const shown = read !== null && (read.key === key || read.key.startsWith(`${day}:`)) ? read.value : null;
+  }, [from, to, key, fresh]);
+  // A calendar shown or hidden keeps the last read on screen until the new one is back.
+  const shown = read !== null && read.key.startsWith(`${span}:`) ? read.value : null;
   return { meetings: shown?.meetings ?? null, problems: shown?.problems ?? [], refresh: useCallback(() => setFresh(count => count + 1), []) };
 }
 
@@ -193,9 +192,9 @@ function CalendarScreen() {
   const [reread, setReread] = useState(0);
   const { from, to } = viewSpan(view, cursor);
   const month = viewSpan('month', cursor);
-  const { range, busy, error } = useCalendarRange(month.from, month.to, view !== 'day', reread);
+  const { range, busy, error } = useCalendarRange(month.from, month.to, view === 'month', reread);
   const sources = useSources();
-  const meetings = useMeetings(view === 'day' ? cursor : null, sources.version);
+  const meetings = useMeetings(view === 'month' ? null : from, to, sources.version);
   const { status } = useGoogle(window.bridge);
   const { agenda, mark, start } = useTodayAgenda();
   const handled = useHandled();
@@ -231,7 +230,7 @@ function CalendarScreen() {
       .map((calendar): GoogleCalendar => ({ id: calendar.id, name: calendar.name, primary: calendar.primary }))])), [accounts, sources.sources]);
   const names = useMemo(() => new Map((sources.sources?.accounts ?? []).flatMap(account => account.calendars.map(calendar => [calendar.key, `${calendar.name} · ${account.email}`]))),
     [sources.sources]);
-  const layer = useEventLayer({ accounts, calendars, body: grid, day: view === 'day' ? cursor : today, onChanged: meetings.refresh });
+  const layer = useEventLayer({ accounts, calendars, body: grid, day: view === 'month' ? today : cursor, onChanged: meetings.refresh });
   const pickMeeting = (meeting: CalendarMeetingDto, click: MouseEvent<HTMLElement>) => layer.pick({
     profile: meeting.profile, color: `var(--label-${meeting.color})`, calendar: names.get(meeting.calendarKey) ?? '',
     event: { id: meeting.id, calendarId: meeting.calendarId, title: meeting.title, start: meeting.start, end: meeting.end, allDay: meeting.allDay,
@@ -277,6 +276,10 @@ function CalendarScreen() {
     meetings.refresh();
   };
   const step = view === 'day' ? 'day' : view;
+  const gridProps: DayViewProps | null = data === null ? null : {
+    day: cursor, data, now, meetings: meetings.meetings, problems: meetings.problems, showWork: sources.sources?.work ?? true, openMeeting: layer.open?.event.id ?? null,
+    onPickMeeting: pickMeeting, gridRef: grid, popover: layer.popover, onMark: markPick, onStart: start,
+  };
   return (
     <div className="cal-page">
       <header className="cal-top">
@@ -304,11 +307,11 @@ function CalendarScreen() {
             {daysAfter(from, today) <= 0 && <Button size="sm" variant="outline" type="button" title={button.title} onClick={() => { if (data !== null) openReport(from); }}>
               <ReportIcon button={button} size={14} />{button.label}
             </Button>}
-            <button type="button" className="cal-secondary" disabled={making || subjects.length === 0}
+            <Button size="sm" variant="outline" type="button" disabled={making || subjects.length === 0}
               title={subjects.length === 0 ? 'Nothing finished this week to tell yet'
                 : 'Draft a story page in Artifacts from the week\'s work: its timeline, what you asked and decided, and what you learned'} onClick={makeStory}>
-              <Clapperboard size={14} className="cal-secondary__icon" aria-hidden="true" />{making ? 'Writing the story…' : 'Make a story'}
-            </button>
+              <Clapperboard size={14} aria-hidden="true" />{making ? 'Writing the story…' : 'Make a story'}
+            </Button>
           </div>
         )}
         <Button variant="ghost" size="icon-sm" type="button" className="cal-quiet" aria-label="Refresh" title="Refresh" onClick={refresh}>
@@ -326,14 +329,18 @@ function CalendarScreen() {
             setSelected(day);
           }}
           onMonth={steps => move({ cursor: stepCursor('month', cursor, steps) })} />
-        {view === 'day' ? (data === null ? <main className="cal-main" /> : (
-          <DayView day={cursor} data={data} now={now} meetings={meetings.meetings} problems={meetings.problems} showWork={sources.sources?.work ?? true}
-            openMeeting={layer.open?.event.id ?? null} onPickMeeting={pickMeeting} gridRef={grid} popover={layer.popover} onMark={markPick} onStart={start} />
-        )) : (
-          <main className={`cal-main${shownReport !== null ? ' has-sheet' : ''}`}>
+        {gridProps === null ? <main className="cal-main" /> : view === 'day' ? (
+          <DayView {...gridProps} />
+        ) : view === 'week' ? (
+          <WeekView {...gridProps} from={from} onSelect={setCursor} onOpenDay={openDay} sheet={shownReport !== null && (
+            <ReportSheet key={`${shownReport.week}:${shownReport.draftedAt}:${shownReport.drafting}`} report={shownReport} onClose={() => setSheet(false)}
+              onWriteAgain={() => reports.write(shownReport.week).then(() => undefined)} onSaved={reports.keep} />
+          )} />
+        ) : (
+          <main className="cal-main">
             <div className="cal-scroll">
               <div className="cal-column">
-                <CalendarBody view={view} cursor={cursor} from={from} data={data} selected={selected} reports={reports.marks} onOpenReport={openReport}
+                <MonthView cursor={cursor} from={from} data={gridProps.data} selected={selected} reports={reports.marks} onOpenReport={openReport}
                   onOpenDay={openDay} onSelect={day => {
                     // The picked day becomes the one Day and Week open on.
                     setCursor(day);
@@ -341,10 +348,6 @@ function CalendarScreen() {
                   }} />
               </div>
             </div>
-            {shownReport !== null && (
-              <ReportSheet key={`${shownReport.week}:${shownReport.draftedAt}:${shownReport.drafting}`} report={shownReport} onClose={() => setSheet(false)}
-                onWriteAgain={() => reports.write(shownReport.week).then(() => undefined)} onSaved={reports.keep} />
-            )}
           </main>
         )}
       </div>
@@ -360,43 +363,8 @@ export function ReportIcon({ button, size }: { button: ReportButton; size: numbe
 }
 
 
-type BodyProps = {
-  view: 'week' | 'month';
-  cursor: string;
-  from: string;
-  data: CalendarData | null;
-  selected: string | null;
-  /** The span's weeks that have a report. */
-  reports: WeeklyReportMarkDto[];
-  onOpenReport: (week: string) => void;
-  onOpenDay: (day: string) => void;
-  onSelect: (day: string) => void;
-};
-
-/** The week or the month under the toolbar; drawn from data alone so each state can be shown without the app. */
-export function CalendarBody({ view, cursor, from, data, selected, reports, onOpenReport, onOpenDay, onSelect }: BodyProps) {
-  if (view === 'week') return data === null ? <WeekSkeleton from={from} /> : <WeekView from={from} data={data} onOpenDay={onOpenDay} />;
-  if (data === null) return null;
-  return <MonthView cursor={cursor} from={from} data={data} selected={selected} reports={reports} onOpenReport={onOpenReport} onSelect={onSelect} onOpenDay={onOpenDay} />;
-}
-
 function Ink({ icon: Icon, tone, size = 15, className = 'cal-ink' }: { icon: LucideIcon; tone: Tone; size?: number; className?: string }) {
   return <Icon size={size} className={`${className} is-${tone}`} aria-hidden="true" />;
-}
-
-function WeekSkeleton({ from }: { from: string }) {
-  return <>
-    <div className="cal-skel-chips" aria-hidden="true"><span /><span /><span /></div>
-    {SKELETON.map(([first, second], index) => {
-      const day = shiftDay(from, index);
-      return (
-        <Fragment key={day}>
-          <div className="cal-skel-head"><span>{WEEKDAY_SHORT[index].toUpperCase()}</span><span className="cal-skel-head__date">{shortDate(day)}</span></div>
-          <div className="cal-skel-card" aria-hidden="true"><span style={{ width: first }} /><span style={{ width: second }} /></div>
-        </Fragment>
-      );
-    })}
-  </>;
 }
 
 function ChipLine({ chip }: { chip: Chip }) {
@@ -407,142 +375,14 @@ function ChipLine({ chip }: { chip: Chip }) {
   );
 }
 
-/** Why busy time is missing: Google isn't connected, or it is and its busy times are turned off for the day's picks. */
-function NoCalendar({ missing, className }: { missing: 'off' | 'not_connected'; className: string }) {
-  const route = settingsRoute(missing === 'off' ? 'features' : 'google');
-  return (
-    <div className={className}>
-      {missing === 'off' ? "Your calendar's busy times are turned off, so busy time isn't shown." : "Google Calendar isn't connected, so busy time isn't shown."}{' '}
-      <a href={route} onClick={event => { event.preventDefault(); window.location.hash = route; }}>Settings</a>
-    </div>
-  );
-}
-
 /** Whether the user's calendar is turned on and read, or why not when the page should say so once. */
 function calendarState(data: CalendarData): { used: boolean; missing: 'off' | 'not_connected' | null } {
   const states = Object.values(data.busy).map(day => day.state);
   return { used: states.includes('used'), missing: states.includes('not_connected') ? 'not_connected' : states.includes('off') ? 'off' : null };
 }
 
-/**
- * Today's open picks, and those the user closed here, with the time each takes, placed into the free time when the calendar is read. A pick
- * closed earlier is shown where it belongs instead: done under what was finished, kept for tomorrow on tomorrow.
- */
-function todayPicks(data: CalendarData, used: boolean): Placed[] {
-  if (data.agenda === null || data.agenda.day !== data.today) return [];
-  const picks = planPicks(data.agenda).filter(item => item.status === 'open' || data.closedHere.has(item.ref));
-  return used ? placePicks(picks, busyBlocks(data.busy[data.today])) : picks.map(item => ({ item, s: null, e: null }));
-}
-
-type TrackBlock = { left: string; width: string; pick: boolean; tip: string };
-
-function trackBlocks(busy: Block[], picks: Placed[]): TrackBlock[] {
-  const blocks = busy.map(block => ({ left: trackAt(block.s), width: `${(block.e - block.s) / (DAY_END - DAY_START) * 100}%`, pick: false,
-    tip: `${hourText(block.s)}–${hourText(block.e)} · Busy` }));
-  picks.forEach(({ item, s, e }) => {
-    if (s !== null && e !== null && item.status !== 'tomorrow' && item.status !== 'less') {
-      blocks.push({ left: trackAt(s), width: `${(e - s) / (DAY_END - DAY_START) * 100}%`, pick: true, tip: `${hourText(s)}–${hourText(e)} · ${item.title}` });
-    }
-  });
-  return blocks;
-}
-
-function Track({ blocks, height, hours, className }: { blocks: TrackBlock[]; height: 'today' | 'coming' | 'day'; hours: number; className: string }) {
-  const labels: number[] = [];
-  for (let hour = DAY_START; hour <= DAY_END; hour += hours) labels.push(hour);
-  return (
-    <div className={className}>
-      <div className={`cal-track is-${height}`}>
-        {blocks.map(block => <div key={`${block.left}:${block.tip}`} className={`cal-track__block${block.pick ? ' is-pick' : ''}`} title={block.tip}
-          style={{ left: block.left, width: block.width }} />)}
-      </div>
-      {height !== 'coming' && (
-        <div className={`cal-hours${height === 'day' ? ' is-day' : ''}`}>
-          {labels.map(hour => <span key={hour} style={{ left: trackAt(hour), transform: `translateX(${hour === DAY_START ? '0' : hour === DAY_END ? '-100%' : '-50%'})` }}>{hour}</span>)}
-        </div>
-      )}
-    </div>
-  );
-}
-
-
-function WeekView({ from, data, onOpenDay }: { from: string; data: CalendarData; onOpenDay: (day: string) => void }) {
-  const { used, missing } = calendarState(data);
-  const days = [0, 1, 2, 3, 4, 5, 6].map(index => shiftDay(from, index));
-  const past = days.filter(day => daysAfter(day, data.today) <= 0).flatMap(day => data.days.get(day)?.finished ?? []);
-  const placed = days.includes(data.today) ? todayPicks(data, used) : [];
-  return <>
-    <div className="cal-summary">
-      {chips(past).map(chip => <ChipLine key={chip.key} chip={chip} />)}
-      {weekAreas(days.flatMap(day => data.days.get(day) ?? []), data.today).map(area => (
-        <span key={area.area} className="cal-area" title={`+${area.added.toLocaleString('en-US')} effort`}>
-          <Target size={12} className="cal-ink is-dim" aria-hidden="true" />{area.name}
-        </span>
-      ))}
-    </div>
-    {missing !== null && <NoCalendar missing={missing} className="cal-nocal" />}
-    {days.map(day => {
-      const after = daysAfter(day, data.today);
-      const isToday = after === 0;
-      const coming = after > 0;
-      const finished = coming ? [] : data.days.get(day)?.finished ?? [];
-      const dated = coming ? data.dated.get(day) ?? [] : [];
-      const busy = used ? busyBlocks(data.busy[day]) : [];
-      const hasTrack = used && (isToday || (coming && busy.length > 0));
-      const picks = isToday ? placed.filter(pick => pick.item.status === 'open').sort((a, b) => (a.s ?? DAY_END) - (b.s ?? DAY_END)) : [];
-      const rows: ReactNode[] = coming
-        ? dated.slice(0, 4).map((each, index) => <WeekRow key={`d${index}`} kind={each.kind} verb={datedVerb(each)} title={each.title} subject={each.subject} time=""
-          first={index === 0 && !hasTrack} onOpen={() => onOpenDay(day)} />)
-        : finished.slice(0, 4).map((row, index) => <WeekRow key={`f${index}`} kind={row.kind} verb={KINDS[row.kind].verb} title={row.title} subject={row.subject}
-          time={clock12(row.at)} first={index === 0 && !hasTrack && picks.length === 0} onOpen={() => onOpenDay(day)} />);
-      const total = coming ? dated.length : finished.length;
-      const hasCard = hasTrack || picks.length > 0 || rows.length > 0;
-      return (
-        <section key={day} aria-label={`${dayLabel(day, data.today)} ${shortDate(day)}`}>
-          <button type="button" className="cal-dayhead" onClick={() => onOpenDay(day)}>
-            <span className={`cal-dayhead__label${isToday ? ' is-today' : ''}`}>{dayLabel(day, data.today)}</span>
-            <span className="cal-dayhead__date">{shortDate(day)}</span>
-            {!coming && finished.length > 0 && <span className="cal-dayhead__count">{finished.length}</span>}
-          </button>
-          {!hasCard && <div className="cal-dayempty">{coming ? 'Nothing dated' : 'Nothing finished'}</div>}
-          {hasCard && (
-            <div className="cal-card">
-              {hasTrack && <Track blocks={trackBlocks(busy, isToday ? placed : [])} height={isToday ? 'today' : 'coming'} hours={3} className="cal-weektrack" />}
-              {picks.map(({ item, s }) => (
-                <div key={item.ref} className="cal-pickrow" onClick={() => onOpenDay(day)}>
-                  <Target size={15} className="cal-ink is-blue" aria-hidden="true" />
-                  <span className="cal-pickrow__lead">{used && s !== null ? hourText(s) : 'Pick'}</span>
-                  <span className="cal-pickrow__title">{item.title}</span>
-                  <span className="cal-pickrow__ref">{refShort(pickRef(item))}</span>
-                </div>
-              ))}
-              {rows}
-              {total > 4 && <button type="button" className="cal-more" onClick={() => onOpenDay(day)}>+{total - 4} more</button>}
-            </div>
-          )}
-        </section>
-      );
-    })}
-  </>;
-}
-
-function WeekRow({ kind, verb, title, subject, time, first, onOpen }: {
-  kind: keyof typeof KINDS; verb: string; title: string; subject: string | null; time: string; first: boolean; onOpen: () => void;
-}) {
-  const { icon, tone } = KINDS[kind];
-  return (
-    <div className={`cal-weekrow${first ? ' is-first' : ''}`} title={verb} onClick={onOpen}>
-      <Ink icon={icon} tone={tone} />
-      <span className="cal-weekrow__text">
-        {verb !== '' && <><span className="cal-verb">{verb}</span>{' '}</>}<span className="cal-name">{title}</span>{' '}<span className="cal-ref">{refShort(subject)}</span>
-      </span>
-      <span className="cal-time">{time}</span>
-    </div>
-  );
-}
-
-
-function MonthView({ cursor, from, data, selected, reports, onOpenReport, onSelect, onOpenDay }: {
+/** The month, shaded by what each day finished, with the picked day beside it; drawn from data alone. */
+export function MonthView({ cursor, from, data, selected, reports, onOpenReport, onSelect, onOpenDay }: {
   cursor: string; from: string; data: CalendarData; selected: string | null; reports: WeeklyReportMarkDto[]; onOpenReport: (week: string) => void;
   onSelect: (day: string) => void; onOpenDay: (day: string) => void;
 }) {

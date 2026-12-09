@@ -13,7 +13,7 @@
  */
 
 import { Button } from '@shifting/ui/slate';
-import { ArrowUpRight, Check, ChevronRight, RotateCcw, Target, ThumbsDown, ThumbsUp, Undo2, Video, X, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, ChevronRight, RotateCcw, Target, ThumbsDown, ThumbsUp, Undo2, Video, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import Avatar from '../Avatar';
 import { areaFolder, pickKey } from '../home/today';
@@ -46,7 +46,7 @@ export type DayViewProps = {
   onStart: TodayAgenda['start'];
 };
 
-const tint = (color: string): CSSProperties => ({ '--c': `var(--label-${color})` }) as CSSProperties;
+export const tint = (color: string): CSSProperties => ({ '--c': `var(--label-${color})` }) as CSSProperties;
 
 /** One day on a time grid, with the day's work, counts and folds beside it. */
 export function DayView(props: DayViewProps) {
@@ -98,33 +98,135 @@ function workMarkers(rows: CalendarFinishedDto[]): { row: CalendarFinishedDto; t
   });
 }
 
-function DayGrid({ day, data, now, meetings, problems, showWork, openMeeting, onPickMeeting, gridRef, popover, onMark, onStart }: DayViewProps) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const [pick, setPick] = useState<{ ref: string; top: number; left: number } | null>(null);
-  // The working day starts in view; earlier and later hours are a scroll away.
-  useEffect(() => { if (scroller.current) scroller.current.scrollTop = 8 * HOUR - 8; setPick(null); }, [day]);
+export type ColumnProps = Pick<DayViewProps, 'data' | 'now' | 'meetings' | 'showWork' | 'openMeeting' | 'onPickMeeting'> & {
+  day: string;
+  onOpenPick: (ref: string, click: MouseEvent<HTMLElement>) => void;
+};
+
+/** One day on the hours: its meetings, today's picks in the free time, what comes back, and the line at now. */
+export function DayColumn({ day, data, now, meetings, showWork, openMeeting, onPickMeeting, onOpenPick, className = '' }: ColumnProps & { className?: string }) {
   const after = daysAfter(day, data.today);
   const isToday = after === 0;
-  const shown = meetings ?? [];
-  const placed = placeMeetings(shown, day);
-  const allDay = shown.filter(meeting => coversDay(meeting, day));
+  const placed = placeMeetings(meetings ?? [], day);
   const picks = isToday && showWork && meetings !== null ? todayPicks(data, meetings) : [];
   const dated = showWork && after >= 0 ? data.dated.get(day) ?? [] : [];
-  const markers = showWork && after <= 0 ? workMarkers(data.days.get(day)?.finished ?? []) : [];
-  const picked = pick === null ? undefined : data.agenda?.items.find(item => item.ref === pick.ref);
-  const openPick = (ref: string, click: MouseEvent<HTMLElement>) => {
+  return (
+    <div className={`cal-day__plane${className}`}>
+      {Array.from({ length: 24 }, (_, hour) => <div key={hour} className="cal-day__line" style={{ top: hour * HOUR }} />)}
+      {placed.map(({ meeting, start, end, column, columns }) => {
+        const height = Math.max(20, (end - start) * HOUR - 2);
+        const label = `${meeting.title || '(no title)'}, ${clock24(meeting.start)}–${clock24(meeting.end)}${meeting.declined ? ', declined' : ''}`;
+        const past = isToday ? end <= hoursOf(now) : after < 0;
+        return (
+          <button key={`${meeting.calendarKey}|${meeting.id}`} type="button" aria-label={label} title={label}
+            className={`cal-ev${meeting.declined ? ' is-declined' : ''}${past ? ' is-past' : ''}${openMeeting === meeting.id ? ' is-on' : ''}${height < 40 ? ' is-short' : ''}`}
+            style={{ ...tint(meeting.color), top: start * HOUR + 1, height, left: `calc(${column * 100 / columns}% + 4px)`, width: `calc(${100 / columns}% - 8px)` }}
+            onClick={click => onPickMeeting(meeting, click)}>
+            <span className="cal-ev__title">{meeting.title || '(no title)'}</span>
+            <span className="cal-ev__time">{clock24(meeting.start)}–{clock24(meeting.end)}</span>
+          </button>
+        );
+      })}
+      {picks.filter(placedPick => placedPick.s !== null && placedPick.e !== null).map(({ item, s, e }) => (
+        <button key={item.ref} type="button" className="cal-pick" title={`${item.title}, today’s pick, about ${duration(estimate(item))}`}
+          style={{ top: (s as number) * HOUR + 1, height: Math.max(24, ((e as number) - (s as number)) * HOUR - 2) }} onClick={click => onOpenPick(item.ref, click)}>
+          <Target size={14} aria-hidden="true" /><span className="cal-pick__title">{item.title}</span>
+          <span className="cal-pick__meta">{duration(estimate(item))} · today’s pick</span>
+        </button>
+      ))}
+      {dated.filter(each => each.at !== null).map(each => (
+        <button key={`${each.kind}:${each.subject ?? each.title}`} type="button" className={`cal-back${(each.at as number) <= now.getTime() ? ' is-past' : ''}`}
+          style={{ top: hoursOf(each.at as number) * HOUR - 12 }} title={`${datedVerb(each)} · ${each.title}`}
+          onClick={() => { const target = datedTarget(each); if (target !== null) openTarget(target); }}>
+          <RotateCcw size={13} aria-hidden="true" /><span className="cal-back__title">Back: {each.title}</span><span className="cal-back__time">{clock24(each.at as number)}</span>
+        </button>
+      ))}
+      {isToday && <div className="cal-now" style={{ top: hoursOf(now) * HOUR }} aria-label={`Now, ${clock24(now)}`} />}
+    </div>
+  );
+}
+
+/** A day's things that have no hour: today's picks that fit no free time, and what comes back without a time. */
+export function UntimedChips({ day, data, meetings, showWork, onOpenPick, style }: Pick<ColumnProps, 'day' | 'data' | 'meetings' | 'showWork' | 'onOpenPick'> & {
+  style?: (index: number) => CSSProperties;
+}) {
+  const after = daysAfter(day, data.today);
+  const picks = after === 0 && showWork && meetings !== null ? todayPicks(data, meetings).filter(placed => placed.s === null) : [];
+  const dated = showWork && after >= 0 ? (data.dated.get(day) ?? []).filter(each => each.at === null) : [];
+  return <>
+    {picks.map(({ item }, index) => (
+      <button key={item.ref} type="button" className="cal-allday is-pick" style={style?.(index)} title={`Today’s pick · ${duration(estimate(item))}`}
+        onClick={click => onOpenPick(item.ref, click)}>
+        <Target size={12} aria-hidden="true" />{item.title}
+      </button>
+    ))}
+    {dated.map((each, index) => (
+      <span key={`${each.kind}:${each.subject ?? each.title}`} className="cal-allday is-back" style={style?.(picks.length + index)} title={datedVerb(each)}>
+        <RotateCcw size={12} aria-hidden="true" />{each.title}
+      </span>
+    ))}
+  </>;
+}
+
+/** Which pick's card is open, and where in the grid it sits; it closes when the grid moves to another span. */
+export function usePickPopover(gridRef: RefObject<HTMLElement | null> | undefined, span: string) {
+  const [pick, setPick] = useState<{ ref: string; top: number; left: number } | null>(null);
+  useEffect(() => setPick(null), [span]);
+  const open = (ref: string, click: MouseEvent<HTMLElement>) => {
     const host = gridRef?.current?.getBoundingClientRect();
     const rect = click.currentTarget.getBoundingClientRect();
     if (host === undefined) return;
     setPick({ ref, top: Math.max(12, Math.min(rect.top - host.top, host.height - 260)), left: Math.max(8, Math.min(rect.left - host.left + 24, host.width - 360)) });
   };
+  return { pick, open, close: () => setPick(null) };
+}
+
+/** An open pick's card: its next step, or what became of it with Undo. */
+export function PickPopover({ pick, data, onClose, onMark, onStart }: {
+  pick: { ref: string; top: number; left: number } | null; data: CalendarData; onClose: () => void;
+} & Pick<DayViewProps, 'onMark' | 'onStart'>) {
+  const picked = pick === null ? undefined : data.agenda?.items.find(item => item.ref === pick.ref);
+  if (pick === null || picked === undefined) return null;
+  return (
+    <div className="cal-pickpop" role="dialog" aria-label={picked.title} style={{ top: pick.top, left: pick.left }}>
+      <button type="button" className="cal-pickpop__close" aria-label="Close" title="Close" onClick={onClose}><X size={14} aria-hidden="true" /></button>
+      <PlanPick item={picked} viewer={data.viewer} onMark={onMark} onStart={onStart} />
+    </div>
+  );
+}
+
+/** The hour labels down the grid's left edge. */
+export function Hours() {
+  return (
+    <div className="cal-day__hours" aria-hidden="true">
+      {Array.from({ length: 23 }, (_, index) => index + 1).map(hour => <span key={hour} style={{ top: hour * HOUR }}>{`${String(hour).padStart(2, '0')}:00`}</span>)}
+    </div>
+  );
+}
+
+/** The meetings and calendars that could not be read, above the grid. */
+export function Problems({ problems }: { problems: CalendarMeetingsDto['problems'] }) {
+  return <>
+    {problems.map(problem => (
+      <p key={`${problem.email}:${problem.calendar ?? ''}`} className="cal-day__problem" role="status" title={problem.message}>
+        {problem.calendar ?? problem.email} could not be read: {problem.message}
+      </p>
+    ))}
+  </>;
+}
+
+function DayGrid({ day, data, now, meetings, problems, showWork, openMeeting, onPickMeeting, gridRef, popover, onMark, onStart }: DayViewProps) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const pick = usePickPopover(gridRef, day);
+  // The working day starts in view; earlier and later hours are a scroll away.
+  useEffect(() => { if (scroller.current) scroller.current.scrollTop = 8 * HOUR - 8; }, [day]);
+  const after = daysAfter(day, data.today);
+  const allDay = (meetings ?? []).filter(meeting => coversDay(meeting, day));
+  const markers = showWork && after <= 0 ? workMarkers(data.days.get(day)?.finished ?? []) : [];
+  const column = { day, data, now, meetings, showWork, openMeeting, onPickMeeting, onOpenPick: pick.open };
   return (
     <section ref={gridRef as RefObject<HTMLElement>} className="cal-day" aria-label={weekdayDate(day)}>
-      {problems.map(problem => (
-        <p key={`${problem.email}:${problem.calendar ?? ''}`} className="cal-day__problem" role="status" title={problem.message}>
-          {problem.calendar ?? problem.email} could not be read: {problem.message}
-        </p>
-      ))}
+      <Problems problems={problems} />
       <div className="cal-day__allday">
         <span className="cal-day__label">All day</span>
         <div className="cal-day__chips">
@@ -132,56 +234,14 @@ function DayGrid({ day, data, now, meetings, problems, showWork, openMeeting, on
             <button key={`${meeting.calendarKey}|${meeting.id}`} type="button" className={`cal-allday${openMeeting === meeting.id ? ' is-on' : ''}`} style={tint(meeting.color)}
               title={meeting.title} onClick={click => onPickMeeting(meeting, click)}>{meeting.title || '(no title)'}</button>
           ))}
-          {picks.filter(placedPick => placedPick.s === null).map(({ item }) => (
-            <button key={item.ref} type="button" className="cal-allday is-pick" title={`Today’s pick · ${duration(estimate(item))}`} onClick={click => openPick(item.ref, click)}>
-              <Target size={12} aria-hidden="true" />{item.title}
-            </button>
-          ))}
-          {dated.filter(each => each.at === null).map(each => (
-            <span key={`${each.kind}:${each.subject ?? each.title}`} className="cal-allday is-back" title={datedVerb(each)}>
-              <RotateCcw size={12} aria-hidden="true" />{each.title}
-            </span>
-          ))}
+          <UntimedChips {...column} />
         </div>
         {markers.length > 0 && <span className="cal-day__worklabel">Work</span>}
       </div>
       <div ref={scroller} className="cal-day__scroll">
         <div className="cal-day__grid" style={{ height: 24 * HOUR }}>
-          <div className="cal-day__hours" aria-hidden="true">
-            {Array.from({ length: 23 }, (_, index) => index + 1).map(hour => <span key={hour} style={{ top: hour * HOUR }}>{`${String(hour).padStart(2, '0')}:00`}</span>)}
-          </div>
-          <div className="cal-day__plane">
-            {Array.from({ length: 24 }, (_, hour) => <div key={hour} className="cal-day__line" style={{ top: hour * HOUR }} />)}
-            {placed.map(({ meeting, start, end, column, columns }) => {
-              const height = Math.max(20, (end - start) * HOUR - 2);
-              const label = `${meeting.title || '(no title)'}, ${clock24(meeting.start)}–${clock24(meeting.end)}${meeting.declined ? ', declined' : ''}`;
-              const past = isToday ? end <= hoursOf(now) : after < 0;
-              return (
-                <button key={`${meeting.calendarKey}|${meeting.id}`} type="button" aria-label={label} title={label}
-                  className={`cal-ev${meeting.declined ? ' is-declined' : ''}${past ? ' is-past' : ''}${openMeeting === meeting.id ? ' is-on' : ''}${height < 40 ? ' is-short' : ''}`}
-                  style={{ ...tint(meeting.color), top: start * HOUR + 1, height, left: `calc(${column * 100 / columns}% + 4px)`, width: `calc(${100 / columns}% - 8px)` }}
-                  onClick={click => onPickMeeting(meeting, click)}>
-                  <span className="cal-ev__title">{meeting.title || '(no title)'}</span>
-                  <span className="cal-ev__time">{clock24(meeting.start)}–{clock24(meeting.end)}</span>
-                </button>
-              );
-            })}
-            {picks.filter(placedPick => placedPick.s !== null && placedPick.e !== null).map(({ item, s, e }) => (
-              <button key={item.ref} type="button" className="cal-pick" title={`${item.title}, today’s pick, about ${duration(estimate(item))}`}
-                style={{ top: (s as number) * HOUR + 1, height: Math.max(24, ((e as number) - (s as number)) * HOUR - 2) }} onClick={click => openPick(item.ref, click)}>
-                <Target size={14} aria-hidden="true" /><span className="cal-pick__title">{item.title}</span>
-                <span className="cal-pick__meta">{duration(estimate(item))} · today’s pick</span>
-              </button>
-            ))}
-            {dated.filter(each => each.at !== null).map(each => (
-              <button key={`${each.kind}:${each.subject ?? each.title}`} type="button" className={`cal-back${(each.at as number) <= now.getTime() ? ' is-past' : ''}`}
-                style={{ top: hoursOf(each.at as number) * HOUR - 12 }} title={`${datedVerb(each)} · ${each.title}`}
-                onClick={() => { const target = datedTarget(each); if (target !== null) openTarget(target); }}>
-                <RotateCcw size={13} aria-hidden="true" /><span className="cal-back__title">Back: {each.title}</span><span className="cal-back__time">{clock24(each.at as number)}</span>
-              </button>
-            ))}
-            {isToday && <div className="cal-now" style={{ top: hoursOf(now) * HOUR }} aria-label={`Now, ${clock24(now)}`} />}
-          </div>
+          <Hours />
+          <DayColumn {...column} />
           {markers.length > 0 && (
             <div className="cal-day__lane" aria-label="Work finished">
               {markers.map(({ row, top }) => {
@@ -198,12 +258,7 @@ function DayGrid({ day, data, now, meetings, problems, showWork, openMeeting, on
           )}
         </div>
       </div>
-      {pick !== null && picked !== undefined && (
-        <div className="cal-pickpop" role="dialog" aria-label={picked.title} style={{ top: pick.top, left: pick.left }}>
-          <button type="button" className="cal-pickpop__close" aria-label="Close" title="Close" onClick={() => setPick(null)}><X size={14} aria-hidden="true" /></button>
-          <PlanPick item={picked} viewer={data.viewer} onMark={onMark} onStart={onStart} />
-        </div>
-      )}
+      <PickPopover pick={pick.pick} data={data} onClose={pick.close} onMark={onMark} onStart={onStart} />
       {popover}
     </section>
   );
@@ -262,7 +317,10 @@ const nearName = (day: string, today: string): string => {
 
 const FINISHED_SHOWN = 6;
 
-function DayPanel({ day, data, now, meetings }: { day: string; data: CalendarData; now: Date; meetings: CalendarMeetingDto[] | null }) {
+/** Beside the grid: the day's next meeting, its work as counts, and what it finished or brings back; the week view adds Open day. */
+export function DayPanel({ day, data, now, meetings, onOpenDay }: {
+  day: string; data: CalendarData; now: Date; meetings: CalendarMeetingDto[] | null; onOpenDay?: () => void;
+}) {
   const after = daysAfter(day, data.today);
   const isToday = after === 0;
   const coming = after > 0;
@@ -291,6 +349,9 @@ function DayPanel({ day, data, now, meetings }: { day: string; data: CalendarDat
       <div className="cal-side__head">
         <h2>{isToday ? 'Today' : weekdayDate(day)}</h2>
         <span className="cal-muted">{isToday ? shortDate(day) : nearName(day, data.today)}</span>
+        {onOpenDay !== undefined && (
+          <button type="button" className="cal-side__open" onClick={onOpenDay}>Open day<ArrowRight size={13} aria-hidden="true" /></button>
+        )}
       </div>
       {old && <p className="cal-side__note">Older than 90 days: only finished work with its size, and lessons, are kept.</p>}
       {next !== null && (

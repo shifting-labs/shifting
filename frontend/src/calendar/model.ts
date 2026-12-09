@@ -93,9 +93,6 @@ export const shortDate = (day: string): string => `${MONTH_SHORT[parseDay(day).g
 /** "Mon Nov 16", a month cell's tooltip lead. */
 export const weekdayDate = (day: string): string => `${WEEKDAY_SHORT[weekday(day)]} ${shortDate(day)}`;
 
-/** A day group's label: TODAY for today, else its weekday, as MON. */
-export const dayLabel = (day: string, today: string): string => day === today ? 'TODAY' : WEEKDAY_SHORT[weekday(day)].toUpperCase();
-
 /** The month panel's label, which also names the days either side of today. */
 export function peekLabel(day: string, today: string): string {
   const after = daysAfter(day, today);
@@ -148,20 +145,6 @@ export function chips(rows: { kind: RowKind }[]): Chip[] {
 /** "repo#2184" from "owner/repo#2184"; nothing for a subject without a number. */
 export const refShort = (subject: string | null): string => subject !== null && subject.includes('#') ? subject.slice(subject.lastIndexOf('/', subject.indexOf('#')) + 1) : '';
 
-/** "11:02 AM". */
-export function clock12(at: string | number | Date | null): string {
-  if (at === null) return '';
-  const date = new Date(at);
-  const hours = date.getHours();
-  return `${(hours + 11) % 12 + 1}:${`${date.getMinutes()}`.padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
-}
-
-/** "9:30" for 9.5 hours past midnight. */
-export function hourText(hours: number): string {
-  const whole = Math.floor(hours);
-  return `${whole}:${`${Math.round((hours - whole) * 60)}`.padStart(2, '0')}`;
-}
-
 /** "45 min", "1 h" or "1 h 30 min". */
 export function duration(hours: number): string {
   const minutes = Math.round(hours * 60);
@@ -209,9 +192,6 @@ export function busyBlocks(calendar: AgendaCalendarDto | undefined): Block[] {
   return calendar.busy.map(block => ({ s: Math.max(DAY_START, hoursOf(block.from)), e: Math.min(DAY_END, hoursOf(block.to)) })).filter(block => block.e > block.s);
 }
 
-/** Where on the track an hour falls, as a percentage of the working day. */
-export const trackAt = (hours: number): string => `${(hours - DAY_START) / (DAY_END - DAY_START) * 100}%`;
-
 // ponytail: fixed minutes by a pick's step and size; learning them from the user's own finish times would fit each person better.
 const MINUTES: Record<AgendaAction, Record<'S' | 'M' | 'L' | 'XL', number>> = {
   review: { S: 15, M: 30, L: 45, XL: 90 },
@@ -243,26 +223,6 @@ export function placePicks(items: AgendaItemDto[], busy: Block[]): Placed[] {
     taken.push({ s: start, e: start + length });
     return { item, s: start, e: start + length };
   });
-}
-
-export type Segment = { type: 'busy'; s: number; e: number } | { type: 'free'; s: number; e: number } | { type: 'pick'; s: number | null; e: number | null; item: AgendaItemDto };
-
-/** The day's plan in time order: busy stretches, timed picks and the free time between them, then the picks that kept no time. */
-export function planSegments(placed: Placed[], busy: Block[]): Segment[] {
-  const timed: Segment[] = [
-    ...busy.map(block => ({ type: 'busy' as const, s: block.s, e: block.e })),
-    ...placed.filter(pick => pick.s !== null).map(pick => ({ type: 'pick' as const, s: pick.s, e: pick.e, item: pick.item })),
-  ].sort((a, b) => (a.s ?? 0) - (b.s ?? 0));
-  const segments: Segment[] = [];
-  let at = DAY_START;
-  timed.forEach(segment => {
-    const start = segment.s ?? at;
-    if (start > at + 0.01) segments.push({ type: 'free', s: at, e: start });
-    segments.push(segment);
-    at = Math.max(at, segment.e ?? at);
-  });
-  if (at < DAY_END) segments.push({ type: 'free', s: at, e: DAY_END });
-  return [...segments, ...placed.filter(pick => pick.s === null).map(pick => ({ type: 'pick' as const, s: null, e: null, item: pick.item }))];
 }
 
 /** The picks a day plan shows: the list's own, not its FYI lines or the ones the user closed with Got it. */

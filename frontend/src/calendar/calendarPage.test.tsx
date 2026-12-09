@@ -15,8 +15,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto, CalendarMeetingDto, WeeklyReportMarkDto } from '../types';
-import { CalendarBody } from './CalendarPage';
+import { MonthView } from './CalendarPage';
 import { DayView, PlanPick, type DayViewProps } from './DayView';
+import { WeekView } from './WeekView';
 import type { CalendarData, Dated } from './model';
 
 const TODAY = '2026-11-19';
@@ -33,8 +34,6 @@ const pick = (number: number, action: AgendaItemDto['action'], size: AgendaItemD
 });
 
 const used = (busy: [string, string][]): AgendaCalendarDto => ({ state: 'used', busyHours: 2, allDay: false, busy: busy.map(([from, to]) => ({ from, to })), free: [] });
-const off: AgendaCalendarDto = { state: 'not_connected', busyHours: 0, allDay: false, busy: [], free: [] };
-const turnedOff: AgendaCalendarDto = { ...off, state: 'off' };
 
 const LONG = 'Handle 429 responses from the registry with exponential backoff and jitter, and surface the retry count in logs';
 
@@ -73,9 +72,8 @@ function data(extra: Partial<CalendarData> = {}): CalendarData {
   };
 }
 
-const render = (view: 'week' | 'month', cursor: string, from: string, shown: CalendarData | null, reports: WeeklyReportMarkDto[] = []) => renderToStaticMarkup(
-  <CalendarBody view={view} cursor={cursor} from={from} data={shown} selected={null} reports={reports} onOpenReport={() => {}}
-    onOpenDay={() => {}} onSelect={() => {}} />);
+const month = (cursor: string, from: string, shown: CalendarData, reports: WeeklyReportMarkDto[] = []) => renderToStaticMarkup(
+  <MonthView cursor={cursor} from={from} data={shown} selected={null} reports={reports} onOpenReport={() => {}} onOpenDay={() => {}} onSelect={() => {}} />);
 
 const local = (day: string, time: string) => new Date(`${day}T${time}:00`).toISOString();
 const meeting = (id: string, title: string, start: string, end: string, extra: Partial<CalendarMeetingDto> = {}): CalendarMeetingDto => ({
@@ -90,31 +88,28 @@ const day = (date: string, shown: CalendarData, extra: Partial<DayViewProps> = {
   <DayView day={date} data={shown} now={new Date(`${TODAY}T13:40:00`)} meetings={MEETINGS} problems={[]} showWork openMeeting={null} onPickMeeting={() => {}}
     onMark={() => {}} onStart={async () => {}} {...extra} />);
 
+const week = (shown: CalendarData) => renderToStaticMarkup(
+  <WeekView from="2026-11-16" day={TODAY} data={shown} now={new Date(`${TODAY}T13:40:00`)} meetings={MEETINGS} problems={[]} showWork openMeeting={null}
+    onPickMeeting={() => {}} onMark={() => {}} onStart={async () => {}} onSelect={() => {}} onOpenDay={() => {}} />);
+
 const planPick = (item: AgendaItemDto) => renderToStaticMarkup(<PlanPick item={item} viewer="you" onMark={() => {}} onStart={async () => {}} />);
 
 describe('the Calendar page', () => {
-  it('shows a week of finished days, today with its picks, and what comes back on coming days', () => {
-    const html = render('week', TODAY, '2026-11-16', data());
-    expect(html).toContain('2</span><span class="cal-chip__word">merged');
-    expect(html).toContain('>TODAY<');
-    expect(html).toContain('+1 more');
-    expect(html).toContain('Back 9:00');
-    expect(html).toContain('Nothing finished');
-    expect(html).toContain('Nothing dated');
-    // Today's open picks get their place in the free time; the done one leaves the list.
-    expect(html).toContain('cal-pickrow__lead">10:00<');
-    expect(html).not.toContain('cal-pickrow__title">Review quota headers for storage responses 409');
-    expect(html).not.toContain('isn&#x27;t connected');
-  });
-
-  it('draws the first open and a missing calendar', () => {
-    expect(render('week', TODAY, '2026-11-16', null)).toContain('cal-skel-card');
-    const missing = data({ busy: { [TODAY]: off, '2026-11-20': off, '2026-11-21': off, '2026-11-22': off } });
-    const week = render('week', TODAY, '2026-11-16', missing);
-    expect(week).toContain('Google Calendar isn&#x27;t connected, so busy time isn&#x27;t shown.');
-    expect(week).toContain('cal-pickrow__lead">Pick<');
-    // Connected, but its busy times are turned off for the day's picks.
-    expect(render('week', TODAY, '2026-11-16', data({ busy: { [TODAY]: turnedOff } }))).toContain('Your calendar&#x27;s busy times are turned off');
+  it('heads each day of the week with what it merged and committed, and puts the meetings in their day', () => {
+    const shown = data({ days: new Map(days().map(each => [each.day, each.day === '2026-11-16' ? { ...each, commits: 9 } : each])) });
+    const html = week(shown);
+    expect(html).toContain('title="1 merged, 9 commits"');
+    expect(html).toContain('cal-week__number is-today">19<');
+    expect(html.match(/class="cal-week__day/g)).toHaveLength(7);
+    expect(html.match(/cal-day__plane is-weekend/g)).toHaveLength(2);
+    expect(html).toContain('aria-label="Design review: query planner, 14:00–15:00"');
+    // An all-day meeting covers its own day's cell in the row above the hours.
+    expect(html).toContain('grid-column:4 / 5;grid-row:1">On call: you</button>');
+    // Today's picks go into today's free time, and what comes back sits on its day.
+    expect(html.match(/class="cal-pick"/g)).toHaveLength(2);
+    expect(html).toContain('Back: Add quota headers to storage responses');
+    // The picked day shows beside the week, with a way into its day.
+    expect(html).toContain('Open day');
   });
 
   it('opens a past day with its finished work down the work lane, what others did on it, and its recap', () => {
@@ -191,7 +186,7 @@ describe('the Calendar page', () => {
   });
 
   it('shades the month and keeps the picked day in a panel that opens it', () => {
-    const html = render('month', TODAY, '2026-10-26', data());
+    const html = month(TODAY, '2026-10-26', data());
     expect(html.match(/class="cal-cell /g)).toHaveLength(42);
     expect(html).toContain('cal-cell is-h1 is-selected');
     expect(html).toContain('cal-cell is-h3 ');
@@ -202,7 +197,7 @@ describe('the Calendar page', () => {
   });
 
   it('ends each week of the month with its saved report, and none for one still being written', () => {
-    const html = render('month', TODAY, '2026-10-26', data(), [{ week: '2026-11-02', drafting: false }, { week: '2026-11-16', drafting: true }]);
+    const html = month(TODAY, '2026-10-26', data(), [{ week: '2026-11-02', drafting: false }, { week: '2026-11-16', drafting: true }]);
     expect(html.match(/class="cal-month__report"/g)).toHaveLength(1);
     expect(html).toContain('title="Report saved · Week of Nov 2 – 8, 2026"');
     expect(html).toContain('Report saved</span>');
