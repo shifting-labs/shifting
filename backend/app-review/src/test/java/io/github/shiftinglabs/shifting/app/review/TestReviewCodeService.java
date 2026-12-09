@@ -428,6 +428,26 @@ class TestReviewCodeService
     }
 
     @Test
+    void aReplayWhoseBaseIsNamedByItsMergeBaseCommitShowsItsChangeAgainstThatCommit()
+    {
+        write(checkout, TEST_PATH, "replayed test\n");
+        git(checkout, "commit", "-am", "Replayed change");
+        String replayed = git(checkout, "rev-parse", "HEAD");
+        when(store.findReview(REVIEW_ID)).thenReturn(Optional.of(new AgentReview(REVIEW_ID, WORKSPACE_ID, REPOSITORY.fullName(), OptionalInt.empty(), OptionalLong.empty(),
+                worktree.taskId().toString(), Optional.empty(), AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, NOW, NOW,
+                Optional.empty(), Optional.of(new AgentReview.Replay("replay", 7, false, NOW)))));
+        givenRuns(new ReviewRun("run-replay", REVIEW_ID, 1, ReviewRun.Scope.FULL, head, head, head, replayed, Optional.empty(), Optional.empty(), ImmutableList.of(),
+                ImmutableList.of(new DiffFile(TEST_PATH, "modified", 1, 1, TEST_PATCH)), ImmutableList.of(), ReviewRun.State.RUNNING, Optional.empty(), Optional.empty(),
+                ImmutableList.of(), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW, Optional.empty()));
+
+        Changes live = service.changes(service.reviewHost(REVIEW_ID), ChangeScope.ALL, Optional.empty(), Optional.empty(), Optional.empty());
+
+        assertThat(live.baseSha()).isEqualTo(head);
+        assertThat(live.headSha()).isEqualTo(replayed);
+        assertThat(live.files()).extracting(DiffFile::filename).containsExactly(TEST_PATH);
+    }
+
+    @Test
     void refusesCodeReadsThatRaceAHeadMove()
     {
         GitCommandRunner runner = new GitCommandRunner()

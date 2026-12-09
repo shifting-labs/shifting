@@ -40,7 +40,7 @@ class TestReviewReplayController
             "https://github.com/owner/repository/pull/31201", "a".repeat(40), Optional.empty(), NOW, "bo", 1, NOW,
             ImmutableList.of(new ReviewReplayService.SideView(true, "review-with", "DONE", Optional.empty(), false, ImmutableList.of(
                     new ReviewReplayService.FindingView("finding-1", "F-1", "Missing documentation", Optional.of("Medium"), Optional.of("plugin/x/A.java"),
-                            Optional.of("RIGHT"), Optional.of(15), Optional.of(16))))),
+                            Optional.of("RIGHT"), Optional.of(15), Optional.of(16), "The property is not documented.")))),
             ImmutableList.of(new ReviewReplayService.CommentView("note-1", "bo", "plugin/x/A.java", "RIGHT", Optional.of(14), Optional.empty(), true,
                     "Please document it.", "https://github.com/owner/repository/pull/31201#discussion_r1", NOW,
                     ImmutableList.of(new ReviewReplayService.Mark(true, ImmutableList.of("finding-1"), true, false)))));
@@ -74,5 +74,33 @@ class TestReviewReplayController
         mvc.perform(delete("/api/agent-review/replays/replay-1").param("workspaceId", "workspace"))
                 .andExpect(status().isNoContent());
         verify(replays).delete("workspace", "replay-1");
+    }
+
+    @Test
+    void startsAndReadsOneSideAtTheCommitsAnExperimentNames()
+            throws Exception
+    {
+        ReviewReplayService.SideResult result = new ReviewReplayService.SideResult(VIEW.sides().getFirst(), new ReviewReplayService.Tokens(1200, 800, 30), "claude",
+                Optional.of("model"), Optional.of("high"));
+        when(replays.startSide("workspace", "owner/repository", 31201, "a".repeat(40), "b".repeat(40), NOW, false)).thenReturn(result);
+        mvc.perform(post("/api/agent-review/replays/sides").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"workspaceId\":\"workspace\",\"repo\":\"owner/repository\",\"number\":31201,\"head\":\"" + "a".repeat(40)
+                                + "\",\"mergeBase\":\"" + "b".repeat(40) + "\",\"cutoff\":\"2026-10-02T10:00:00Z\",\"memory\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.side.reviewId").value("review-with"))
+                .andExpect(jsonPath("$.side.findings[0].body").value("The property is not documented."))
+                .andExpect(jsonPath("$.tokens.input").value(1200))
+                .andExpect(jsonPath("$.effort").value("high"));
+
+        when(replays.sideResult("workspace", "review-with")).thenReturn(result);
+        mvc.perform(get("/api/agent-review/replays/sides/review-with").param("workspaceId", "workspace"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.side.state").value("DONE"))
+                .andExpect(jsonPath("$.tokens.output").value(30));
+
+        mvc.perform(post("/api/agent-review/replays/sides").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"workspaceId\":\"workspace\",\"repo\":\"owner/repository\",\"number\":31201,\"head\":\"" + "a".repeat(40)
+                                + "\",\"mergeBase\":\"" + "b".repeat(40) + "\",\"cutoff\":\"2026-10-02T10:00:00Z\"}"))
+                .andExpect(status().isBadRequest());
     }
 }

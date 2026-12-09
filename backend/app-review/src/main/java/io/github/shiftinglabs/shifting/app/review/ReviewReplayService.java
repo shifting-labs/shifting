@@ -18,6 +18,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.util.concurrent.Striped;
+import io.github.shiftinglabs.shifting.agent.core.AgentMetrics;
+import io.github.shiftinglabs.shifting.agent.core.AgentMetricsService;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.memory.MemoryService;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubHarvestClient;
@@ -34,6 +37,7 @@ import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException;
+import io.github.shiftinglabs.shifting.core.review.ReviewNotFoundException;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import org.slf4j.Logger;
@@ -57,13 +61,14 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.utils.Locks.withLock;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.abbreviate;
+import static io.github.shiftinglabs.shifting.core.domain.Checks.checkSha;
 import static java.util.Objects.requireNonNull;
 
 /**
  * Holdout replays: Agent Review run twice on a merged pull request at the head its maintainers first reviewed, once with repository
  * memory and once without, next to the maintainers' review comments on lines. A comment counts as raised by a side when one of its
- * findings sits on the same file and side within a few lines, and the user can correct that. Replays start only on a click, are
- * never posted, and GitHub is only read.
+ * findings sits on the same file and side within a few lines, and the user can correct that. Replays start only on a click, or one
+ * side at a time at commits a review experiment names; they are never posted, and GitHub is only read.
  */
 @Service
 public class ReviewReplayService
@@ -79,6 +84,7 @@ public class ReviewReplayService
     private final WorkspaceRepositoryService workspaces;
     private final AgentReviewService reviews;
     private final AgentReviewStore store;
+    private final AgentMetricsService metrics;
     private final MemoryService memories;
     private final GitCommandRunner git;
     private final AppSettingsStore settings;
@@ -87,13 +93,15 @@ public class ReviewReplayService
     private final Striped<Lock> locks = Striped.lock(16);
 
     public ReviewReplayService(GitHubHarvestClient github, CredentialService credentials, WorkspaceRepositoryService workspaces, AgentReviewService reviews,
-            AgentReviewStore store, MemoryService memories, GitCommandRunner git, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
+            AgentReviewStore store, AgentMetricsService metrics, MemoryService memories, GitCommandRunner git, AppSettingsStore settings, ObjectMapper mapper,
+            Clock clock)
     {
         this.github = requireNonNull(github, "github is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.store = requireNonNull(store, "store is null");
+        this.metrics = requireNonNull(metrics, "metrics is null");
         this.memories = requireNonNull(memories, "memories is null");
         this.git = requireNonNull(git, "git is null");
         this.settings = requireNonNull(settings, "settings is null");
@@ -196,6 +204,49 @@ public class ReviewReplayService
         update(workspaceId, stored -> stored.stream().filter(value -> !value.id().equals(replayId)).collect(toImmutableList()));
     }
 
+    /**
+     * Starts one replay side at commits a review experiment names. Nothing is read from GitHub and the Replays page does not list the
+     * side. A commit the workspace repository lacks is fetched by its id alone. The merge base also names the base, so the reviewer
+     * is shown no branch whose tip is newer than the head.
+     *
+     * @param cutoff when the pull request was first reviewed; the side does not get memory written from then on
+     */
+    public SideResult startSide(String workspaceId, String repo, int number, String head, String mergeBase, Instant cutoff, boolean memory)
+    {
+        checkSha(head, "head");
+        checkSha(mergeBase, "mergeBase");
+        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+        if (!workspace.monitoredRepository().fullName().equalsIgnoreCase(repo)) {
+            throw new ReviewInvalidRequestException("Pull request " + repo + "#" + number + " does not belong to this workspace");
+        }
+        if (head.equals(mergeBase)) {
+            throw new ReviewInvalidRequestException("The head is the merge base, so there is no change to review");
+        }
+        Path repository = workspace.repository();
+        for (String commit : ImmutableList.of(head, mergeBase)) {
+            if (!present(repository, commit) && !(fetch(repository, workspace.pullRequestRemote(), commit) && present(repository, commit))) {
+                throw new ReviewConflictException("Cannot fetch " + abbreviate(commit) + " into the workspace repository");
+            }
+        }
+        if (!git.run(repository, "merge-base", "--is-ancestor", mergeBase, head).successful()) {
+            throw new ReviewInvalidRequestException(abbreviate(mergeBase) + " is not in the history of " + abbreviate(head));
+        }
+        AgentReview.Replay replay = new AgentReview.Replay(UUID.randomUUID().toString(), number, memory, cutoff);
+        String reviewId = reviews.startReplay(workspaceId, new AgentReviewService.ReplayStart(replay, head, mergeBase, mergeBase)).review().id();
+        return sideResult(workspaceId, reviewId);
+    }
+
+    /** A replay side as a review experiment reads it: what it found, the tokens its task used, and the agent it ran with. */
+    public SideResult sideResult(String workspaceId, String reviewId)
+    {
+        AgentReview review = store.findReview(reviewId).filter(value -> value.workspaceId().equals(workspaceId) && value.replay().isPresent())
+                .orElseThrow(() -> new ReviewNotFoundException("Replay review " + reviewId + " is not in this workspace"));
+        AgentReviewProjection.TaskView task = reviews.get(reviewId).task();
+        AgentMetrics used = metrics.taskTotals(TaskId.valueOf(review.taskId()));
+        return new SideResult(side(new Side(review.replay().orElseThrow().memory(), reviewId)), new Tokens(used.inputTokens(), used.cachedInputTokens(),
+                used.outputTokens()), task.laneId(), task.model(), task.effort());
+    }
+
     private ReplayView view(Replay replay)
     {
         List<SideView> sides = replay.sides().stream().map(this::side).collect(toImmutableList());
@@ -220,7 +271,8 @@ public class ReviewReplayService
                 .filter(finding -> finding.state() != ReviewFinding.State.WITHDRAWN)
                 .filter(finding -> ReviewSelection.selected(finding, runs))
                 .map(finding -> new FindingView(finding.id(), finding.label(), finding.title(), finding.severity(), finding.anchor().map(anchor -> anchor.path()),
-                        finding.anchor().map(anchor -> anchor.side()), finding.anchor().map(anchor -> anchor.startLine()), finding.anchor().map(anchor -> anchor.endLine())))
+                        finding.anchor().map(anchor -> anchor.side()), finding.anchor().map(anchor -> anchor.startLine()), finding.anchor().map(anchor -> anchor.endLine()),
+                        finding.body()))
                 .collect(toImmutableList());
         return new SideView(side.memory(), side.reviewId(), state, run.flatMap(ReviewRun::outcome), waiting, findings);
     }
@@ -414,9 +466,23 @@ public class ReviewReplayService
         }
     }
 
-    /** A finding of one side, with where it sits; a finding about the whole change has no path. */
+    /**
+     * A finding of one side, with where it sits; a finding about the whole change has no path.
+     *
+     * @param body the text Shifting would post for it
+     */
     public record FindingView(String id, String label, String title, Optional<String> severity, Optional<String> path, Optional<String> side,
-            Optional<Integer> startLine, Optional<Integer> endLine) {}
+            Optional<Integer> startLine, Optional<Integer> endLine, String body) {}
+
+    /**
+     * One side as a review experiment reads it.
+     *
+     * @param lane the agent lane its task ran on, with the model and effort it was given
+     */
+    public record SideResult(SideView side, Tokens tokens, String lane, Optional<String> model, Optional<String> effort) {}
+
+    /** Tokens used, with cached input counted inside input as the providers report it. */
+    public record Tokens(long input, long cachedInput, long output) {}
 
     /** A maintainer comment and whether each side raised it. */
     public record CommentView(String id, String author, String path, String side, Optional<Integer> line, Optional<Integer> startLine, boolean onReplayedHead,

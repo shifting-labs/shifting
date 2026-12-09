@@ -27,12 +27,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
-/** Holdout replays of merged pull requests' reviews. Under the agent review routes, so only the desktop session can start one. */
+/**
+ * Holdout replays of merged pull requests' reviews, and single replay sides for review experiments. Under the agent review routes,
+ * so only the desktop session can start one.
+ */
 @RestController
 @RequestMapping("/api/agent-review/replays")
 public class ReviewReplayController
@@ -63,6 +67,20 @@ public class ReviewReplayController
         return replays.start(request.workspaceId(), request.repo(), request.number());
     }
 
+    @PostMapping("/sides")
+    public ReviewReplayService.SideResult startSide(@RequestBody SideRequest request)
+    {
+        PullRequestRefUtil.parseRef(request.repo(), request.number());
+        return replays.startSide(request.workspaceId(), request.repo(), request.number(), request.head(), request.mergeBase(), request.cutoff(), request.memory());
+    }
+
+    @GetMapping("/sides/{reviewId}")
+    public ReviewReplayService.SideResult side(@PathVariable String reviewId, @RequestParam String workspaceId)
+    {
+        checkText(workspaceId, "workspaceId");
+        return replays.sideResult(workspaceId, reviewId);
+    }
+
     @PutMapping("/{replayId}/marks")
     public ReviewReplayService.ReplayView mark(@PathVariable String replayId, @RequestBody MarkRequest request)
     {
@@ -85,6 +103,26 @@ public class ReviewReplayController
     public record ReplaysResponse(List<ReviewReplayService.ReplayView> replays) {}
 
     public record StartRequest(String workspaceId, String repo, Integer number) {}
+
+    /**
+     * One replay side at the commits a review experiment names.
+     *
+     * @param cutoff when the pull request was first reviewed
+     * @param memory whether the side gets the repository's memory
+     */
+    public record SideRequest(String workspaceId, String repo, Integer number, String head, String mergeBase, Instant cutoff, Boolean memory)
+    {
+        public SideRequest
+        {
+            checkText(workspaceId, "workspaceId");
+            checkText(repo, "repo");
+            requireNonNull(number, "number is null");
+            requireNonNull(head, "head is null");
+            requireNonNull(mergeBase, "mergeBase is null");
+            requireNonNull(cutoff, "cutoff is null");
+            requireNonNull(memory, "memory is null");
+        }
+    }
 
     /**
      * The user's call on one comment for one side of a replay.

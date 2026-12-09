@@ -18,6 +18,9 @@ import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.agent.core.AgentMetrics;
+import io.github.shiftinglabs.shifting.agent.core.AgentMetricsService;
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.memory.InMemoryMemoryStore;
 import io.github.shiftinglabs.shifting.app.memory.MemoryFixtures;
@@ -42,6 +45,7 @@ import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
 import io.github.shiftinglabs.shifting.core.review.ReviewCoverage;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException;
+import io.github.shiftinglabs.shifting.core.review.ReviewNotFoundException;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
@@ -51,9 +55,11 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
@@ -61,12 +67,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
+import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -84,6 +92,8 @@ class TestReviewReplayService
 
     @TempDir
     private Path repository;
+    @TempDir
+    private Path upstream;
 
     private final GitCommandRunner git = new GitCommandRunner();
     private final GitHubHarvestClient github = mock(GitHubHarvestClient.class);
@@ -91,10 +101,11 @@ class TestReviewReplayService
     private final WorkspaceRepositoryService workspaces = mock(WorkspaceRepositoryService.class);
     private final AgentReviewService reviews = mock(AgentReviewService.class);
     private final AgentReviewStore store = mock(AgentReviewStore.class);
+    private final AgentMetricsService metrics = mock(AgentMetricsService.class);
     private final InMemoryMemoryStore memoryStore = new InMemoryMemoryStore();
     private final ObjectMapper mapper = new ObjectMapper().registerModule(new Jdk8Module()).registerModule(new JavaTimeModule());
     private final Clock clock = Clock.fixed(MemoryFixtures.NOW, ZoneOffset.UTC);
-    private final ReviewReplayService service = new ReviewReplayService(github, credentials, workspaces, reviews, store,
+    private final ReviewReplayService service = new ReviewReplayService(github, credentials, workspaces, reviews, store, metrics,
             new MemoryService(memoryStore, new InMemoryAppSettingsStore(), mapper, clock), git, new InMemoryAppSettingsStore(), mapper, clock);
 
     private String fork;
@@ -123,6 +134,7 @@ class TestReviewReplayService
         AgentReviewProjection without = projection("review-without");
         when(reviews.startReplay(eq(WORKSPACE), any())).thenReturn(with, without);
         when(reviews.get(anyString())).thenReturn(with);
+        when(metrics.taskTotals(any())).thenReturn(AgentMetrics.empty());
         memoryStore.save(MemoryFixtures.rule("m1", WORKSPACE, "Rule from an earlier pull request.", ImmutableList.of(), 30000));
         memoryStore.save(MemoryFixtures.rule("m2", WORKSPACE, "Rule from the replayed pull request.", ImmutableList.of(), NUMBER));
     }
@@ -223,6 +235,78 @@ class TestReviewReplayService
         verify(reviews, never()).startReplay(any(), any());
     }
 
+    @Test
+    void startsOneSideAtTheCommitsAnExperimentNamesAndReadsWhatItFound()
+    {
+        sideOf("review-with", ReviewRun.State.ACCEPTED, finding("finding-1", "plugin/x/A.java", 15, 16));
+        when(metrics.taskTotals(TaskId.valueOf(taskOf("review-with")))).thenReturn(new AgentMetrics(1200, 800, 30, Optional.empty(), Duration.ofMinutes(3)));
+
+        ReviewReplayService.SideResult started = service.startSide(WORKSPACE, "Owner/Repository", NUMBER, firstHead, fork, FIRST_REVIEW, false);
+
+        ArgumentCaptor<AgentReviewService.ReplayStart> start = ArgumentCaptor.forClass(AgentReviewService.ReplayStart.class);
+        verify(reviews).startReplay(eq(WORKSPACE), start.capture());
+        assertThat(start.getValue().headSha()).isEqualTo(firstHead);
+        assertThat(start.getValue().mergeBaseSha()).isEqualTo(fork);
+        assertThat(start.getValue().baseRef()).isEqualTo(fork);
+        assertThat(start.getValue().replay().number()).isEqualTo(NUMBER);
+        assertThat(start.getValue().replay().memory()).isFalse();
+        assertThat(start.getValue().replay().cutoff()).isEqualTo(FIRST_REVIEW);
+        assertThat(started.side().reviewId()).isEqualTo("review-with");
+        assertThat(started.side().state()).isEqualTo("DONE");
+        assertThat(started.side().findings()).extracting(ReviewReplayService.FindingView::body).containsExactly("The property is not documented.");
+        assertThat(started.tokens()).isEqualTo(new ReviewReplayService.Tokens(1200, 800, 30));
+        assertThat(started.lane()).isEqualTo("codex");
+        assertThat(service.list(WORKSPACE)).isEmpty();
+        verify(github, never()).replay(anyString(), any(), anyInt());
+    }
+
+    @Test
+    void startsASideOnlyAtCommitsItCanReview()
+    {
+        String masterBeforeMerge = git.run(repository, "rev-parse", merge + "^1").output().strip();
+        assertThatThrownBy(() -> service.startSide(WORKSPACE, "owner/other", NUMBER, firstHead, fork, FIRST_REVIEW, false))
+                .isInstanceOf(ReviewInvalidRequestException.class).hasMessage("Pull request owner/other#31201 does not belong to this workspace");
+        assertThatThrownBy(() -> service.startSide(WORKSPACE, "owner/repository", NUMBER, "HEAD", fork, FIRST_REVIEW, false))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("head is not a full Git SHA");
+        assertThatThrownBy(() -> service.startSide(WORKSPACE, "owner/repository", NUMBER, firstHead, firstHead, FIRST_REVIEW, false))
+                .isInstanceOf(ReviewInvalidRequestException.class).hasMessage("The head is the merge base, so there is no change to review");
+        assertThatThrownBy(() -> service.startSide(WORKSPACE, "owner/repository", NUMBER, firstHead, masterBeforeMerge, FIRST_REVIEW, false))
+                .isInstanceOf(ReviewInvalidRequestException.class)
+                .hasMessage(masterBeforeMerge.substring(0, 7) + " is not in the history of " + firstHead.substring(0, 7));
+        assertThatThrownBy(() -> service.startSide(WORKSPACE, "owner/repository", NUMBER, "e".repeat(40), fork, FIRST_REVIEW, false))
+                .isInstanceOf(ReviewConflictException.class).hasMessage("Cannot fetch eeeeeee into the workspace repository");
+        verify(reviews, never()).startReplay(any(), any());
+
+        AgentReview pullRequestReview = new AgentReview("review-pr", WORKSPACE, "owner/repository", OptionalInt.of(NUMBER), OptionalLong.empty(), taskOf("review-pr"),
+                Optional.empty(), AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, MemoryFixtures.NOW, MemoryFixtures.NOW,
+                Optional.empty(), Optional.empty());
+        when(store.findReview("review-pr")).thenReturn(Optional.of(pullRequestReview));
+        assertThatThrownBy(() -> service.sideResult(WORKSPACE, "review-pr")).isInstanceOf(ReviewNotFoundException.class)
+                .hasMessage("Replay review review-pr is not in this workspace");
+        sideOf("review-with", ReviewRun.State.ACCEPTED);
+        assertThatThrownBy(() -> service.sideResult("other-workspace", "review-with")).isInstanceOf(ReviewNotFoundException.class);
+    }
+
+    @Test
+    void fetchesACommitTheWorkspaceRepositoryLacksByItsIdAlone()
+            throws IOException
+    {
+        assertThat(git.run(upstream, "clone", "-q", repository.toString(), ".").successful()).isTrue();
+        git.run(upstream, "checkout", "-q", "-b", "pushed", firstHead);
+        String pushed = commit(upstream, "plugin/x/C.java", "class C {}\n");
+        git.run(repository, "remote", "add", "origin", upstream.toString());
+        sideOf("review-with", ReviewRun.State.RUNNING);
+
+        service.startSide(WORKSPACE, "owner/repository", NUMBER, pushed, fork, FIRST_REVIEW, true);
+
+        assertThat(git.run(repository, "cat-file", "-e", pushed + "^{commit}").successful()).isTrue();
+        assertThat(git.run(repository, "for-each-ref", "refs/remotes", "refs/shifting").output()).isBlank();
+        ArgumentCaptor<AgentReviewService.ReplayStart> start = ArgumentCaptor.forClass(AgentReviewService.ReplayStart.class);
+        verify(reviews).startReplay(eq(WORKSPACE), start.capture());
+        assertThat(start.getValue().headSha()).isEqualTo(pushed);
+        assertThat(start.getValue().replay().memory()).isTrue();
+    }
+
     private PullReplay pull(Optional<String> firstReviewHead)
     {
         List<SubmittedReview> submitted = ImmutableList.of(
@@ -247,7 +331,7 @@ class TestReviewReplayService
 
     private void sideOf(String reviewId, ReviewRun.State state, ReviewFinding... findings)
     {
-        AgentReview review = new AgentReview(reviewId, WORKSPACE, "owner/repository", OptionalInt.empty(), OptionalLong.empty(), "task-" + reviewId, Optional.empty(),
+        AgentReview review = new AgentReview(reviewId, WORKSPACE, "owner/repository", OptionalInt.empty(), OptionalLong.empty(), taskOf(reviewId), Optional.empty(),
                 AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, MemoryFixtures.NOW, MemoryFixtures.NOW, Optional.empty(),
                 Optional.of(new AgentReview.Replay("replay", NUMBER, reviewId.equals("review-with"), FIRST_REVIEW)));
         List<ReviewFinding> scopedFindings = Arrays.stream(findings)
@@ -283,24 +367,36 @@ class TestReviewReplayService
 
     private static AgentReviewProjection projection(String reviewId)
     {
-        AgentReview review = new AgentReview(reviewId, WORKSPACE, "owner/repository", OptionalInt.empty(), OptionalLong.empty(), "task-" + reviewId, Optional.empty(),
+        AgentReview review = new AgentReview(reviewId, WORKSPACE, "owner/repository", OptionalInt.empty(), OptionalLong.empty(), taskOf(reviewId), Optional.empty(),
                 AgentReview.State.OPEN, false, Optional.empty(), Optional.empty(), Optional.empty(), 0, MemoryFixtures.NOW, MemoryFixtures.NOW, Optional.empty(),
                 Optional.of(new AgentReview.Replay("replay", NUMBER, true, FIRST_REVIEW)));
         return new AgentReviewProjection(review, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(),
-                new AgentReviewProjection.TaskView("task-" + reviewId, WORKSPACE, "OPEN", 1, "codex", "Codex",
+                new AgentReviewProjection.TaskView(taskOf(reviewId), WORKSPACE, "OPEN", 1, "codex", "Codex",
                         Optional.empty(), Optional.empty(), Optional.empty(), "codex", Optional.empty(), false, false),
                 Optional.empty(), ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
+    /** Agent task ids are UUIDs, so a review's task id is derived from the review's. */
+    private static String taskOf(String reviewId)
+    {
+        return UUID.nameUUIDFromBytes(reviewId.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     private String commit(String path, String content)
             throws IOException
     {
-        Path file = repository.resolve(path);
+        return commit(repository, path, content);
+    }
+
+    private String commit(Path in, String path, String content)
+            throws IOException
+    {
+        Path file = in.resolve(path);
         Files.createDirectories(file.getParent());
         Files.writeString(file, content);
-        git.run(repository, "add", "-A");
-        assertThat(git.run(repository, ImmutableList.of("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Change " + path)).successful())
+        git.run(in, "add", "-A");
+        assertThat(git.run(in, ImmutableList.of("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Change " + path)).successful())
                 .isTrue();
-        return git.run(repository, "rev-parse", "HEAD").output().strip();
+        return git.run(in, "rev-parse", "HEAD").output().strip();
     }
 }
