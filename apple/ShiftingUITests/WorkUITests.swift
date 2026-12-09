@@ -151,13 +151,16 @@ extension XCUIApplication {
     return descendants(matching: .any).matching(NSCompoundPredicate(andPredicateWithSubpredicates: [typed, predicate])).firstMatch
   }
 
-  /// Drags the keyboard closed down the page, as a tap on the page could press what's there. A command's suggestions sit in the
-  /// composer's own space, where the drag wouldn't reach the page, so it starts above them. They are read from the Mac and can show
-  /// only once the drag has begun where they then are: it's dragged once more, above them.
+  /// Drags the keyboard closed down the page, as a tap on the page could press what's there. On an iPhone held upright it starts a
+  /// little above the middle, clear of the keyboard and the composer on it. The keyboard's own frame isn't read: iOS draws it outside
+  /// the app, and XCTest has read it at a third of its size, which put the start under the status bar, where a drag opens Notification
+  /// Center instead. A command's suggestions sit in the composer's own space, where the drag wouldn't reach the page, so it starts
+  /// above them. They are read from the Mac and can show only once the drag has begun where they then are: it's dragged once more,
+  /// above them.
   func hideKeyboard() {
     let keyboard = keyboards.firstMatch
     for timeout in [3.0, 5.0] where keyboard.exists {
-      var top = keyboard.frame.minY / frame.height - 0.2
+      var top: CGFloat = 0.45
       let suggestions = otherElements.matching(NSPredicate(format: "label BEGINSWITH %@ OR label IN %@", "Repositories · ", ["Shortcuts", "Focus"]))
         .firstMatch
       if suggestions.exists {

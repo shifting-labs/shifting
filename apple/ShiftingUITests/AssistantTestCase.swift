@@ -365,8 +365,9 @@ class AssistantTestCase: XCTestCase {
 
   /// Scrolls Guide's or Continue's buttons out from under the chat's message, where XCTest calls them hittable but a tap or a hold
   /// reaches the message, and out from under the page's top bar, where the keyboard can leave them at the largest text. Each drag,
-  /// slow and in the page's margin, goes as far as they are out, and 16 points more. Only their middle, where a press lands, needs to
-  /// be clear, and a page at its end doesn't move: a needless drag can end an empty Guide's typing, which closes it.
+  /// slow and in the page's margin, holds still for `dragHold` and then goes as far as they are out, and 16 points more. Only their
+  /// middle, where a press lands, needs to be clear, and a page at its end doesn't move: a needless drag can end an empty Guide's
+  /// typing, which closes it.
   @MainActor
   func showTaskButtons(_ app: XCUIApplication, _ label: String) {
     let talk = app.buttons["holdToTalk"].firstMatch
@@ -386,7 +387,7 @@ class AssistantTestCase: XCTestCase {
       guard move != 0 else { break }
       // Above the composer's fade, which is its own, not the page's.
       let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: move < 0 ? low - 30 : high))
-      start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: move)), withVelocity: .slow, thenHoldForDuration: 0.3)
+      start.press(forDuration: dragHold, thenDragTo: start.withOffset(CGVector(dx: 0, dy: move)), withVelocity: .slow, thenHoldForDuration: 0.3)
       talk.settles()
       if talk.frame == before {
         break
