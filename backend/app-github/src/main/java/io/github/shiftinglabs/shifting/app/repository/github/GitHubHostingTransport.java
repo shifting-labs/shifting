@@ -17,8 +17,6 @@ import com.google.common.base.Throwables;
 import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
 import io.github.shiftinglabs.shifting.core.hosting.HostingTransport;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.client.ClientHttpRequestFactory;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -36,6 +34,7 @@ import java.time.Duration;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static io.github.shiftinglabs.shifting.app.repository.github.GitHubRestClients.newTimeoutRequestFactory;
 import static io.github.shiftinglabs.shifting.core.hosting.HostingFailure.Kind.RATE_LIMITED;
 import static java.util.Objects.requireNonNull;
 
@@ -50,26 +49,14 @@ public final class GitHubHostingTransport
     @Autowired
     public GitHubHostingTransport(GitHubRateLimitInterceptor rateLimit, Clock clock)
     {
-        this(RestClient.builder().requestFactory(requestFactory()), rateLimit, clock);
+        // The request carries the account's token, so a redirect is answered to the plugin, never followed.
+        this(RestClient.builder().requestFactory(newTimeoutRequestFactory(Duration.ofSeconds(10), Duration.ofSeconds(30), HttpClient.Redirect.NEVER)), rateLimit, clock);
     }
 
     GitHubHostingTransport(RestClient.Builder client, GitHubRateLimitInterceptor rateLimit, Clock clock)
     {
         this.client = client.requestInterceptor(requireNonNull(rateLimit, "rateLimit is null")).build();
         this.clock = requireNonNull(clock, "clock is null");
-    }
-
-    private static ClientHttpRequestFactory requestFactory()
-    {
-        // The request carries the account's token, so a redirect is answered to the plugin, never followed.
-        HttpClient http = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofSeconds(10))
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .build();
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
-        factory.setReadTimeout(Duration.ofSeconds(30));
-        return factory;
     }
 
     @Override

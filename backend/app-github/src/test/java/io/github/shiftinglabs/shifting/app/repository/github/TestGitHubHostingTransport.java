@@ -85,8 +85,7 @@ class TestGitHubHostingTransport
                     assertThat(failure.kind()).isEqualTo(RATE_LIMITED);
                     assertThat(failure.retryAfter()).contains(Duration.ofSeconds(30));
                 });
-        assertThatThrownBy(() -> transport.send(read().build()))
-                .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(RATE_LIMITED));
+        assertThatThrownBy(() -> transport.send(read().build())).isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(RATE_LIMITED));
         assertThat(interceptor.snapshot("pat").cooldowns()).containsKey("secondary");
         server.verify();
     }
