@@ -414,7 +414,7 @@ class AssistantTestCase: XCTestCase {
 
   @MainActor
   func launch(_ arguments: [String]) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = arguments
     app.launch()
     return app

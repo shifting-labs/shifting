@@ -109,7 +109,7 @@ final class IssuesAndTasksUITests: XCTestCase {
   /// A task's pull request sits in its header's status line, with its checks, and opens the pull request's page.
   @MainActor
   func testTaskHeaderOpensItsPullRequest() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "task-pr"]
     app.launch()
     let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pull request sample/mobile#61, 7 of 8 checks pass")).firstMatch
@@ -148,7 +148,7 @@ final class IssuesAndTasksUITests: XCTestCase {
 
   @MainActor
   private func launch(dark: Bool) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-design-capture"]
     if dark {
       app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]

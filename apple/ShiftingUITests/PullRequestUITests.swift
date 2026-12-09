@@ -18,7 +18,7 @@ final class PullRequestUITests: XCTestCase {
   func testDetailTabsDiffConfirmsAndReviewRangeOnSampleData() {
     continueAfterFailure = false
     for dark in [false, true] {
-      let app = XCUIApplication()
+      let app = XCUIApplication.scaled()
       app.launchArguments = ["--ui-sample", "--ui-design-capture", "--ui-screen", "pr-142"]
       if dark {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
@@ -84,7 +84,7 @@ final class PullRequestUITests: XCTestCase {
   /// and threads on code the diff no longer has sit above it.
   @MainActor
   func testReviewCommentsOpenInTheirFilesDiff() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     showWholeTimeline(app)
@@ -114,7 +114,7 @@ final class PullRequestUITests: XCTestCase {
   /// resolved one folds to a line until tapped.
   @MainActor
   func testReviewsGroupTheirLineComments() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     showWholeTimeline(app)
@@ -139,7 +139,7 @@ final class PullRequestUITests: XCTestCase {
   /// first and the latest behind "N more replies", and folds them again.
   @MainActor
   func testLongConversationsFoldTheirMiddle() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     let more = app.buttons["3 more replies"]
@@ -165,7 +165,7 @@ final class PullRequestUITests: XCTestCase {
   /// A finding opens whole on a tap; its actions go to the Mac, so sample data sends nothing, and a posted one shows Posted.
   @MainActor
   func testFindingsActThroughTheMac() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     let post = app.buttons["Post now"].firstMatch
@@ -186,7 +186,7 @@ final class PullRequestUITests: XCTestCase {
   @MainActor
   func testDictatedWordsJoinTypedOnesInAFindingsAsk() {
     continueAfterFailure = false
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142", "--ui-voice", "ready", "-talkDelay", "<integer>3</integer>"]
     app.launch()
     let label = "Ask the agent about this finding, press and hold to talk"
@@ -231,7 +231,7 @@ final class PullRequestUITests: XCTestCase {
   /// The design draws the cards' headers and small buttons 30 to 36 points tall; each still takes a tap across 44 × 44.
   @MainActor
   func testCardControlsKeepA44PointTapArea() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     let place = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "View in code:")).firstMatch
@@ -266,7 +266,7 @@ final class PullRequestUITests: XCTestCase {
   /// opens the composer from anywhere on the page.
   @MainActor
   func testDetailsAndFloatingComment() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     let details = app.buttons["Details"]
@@ -284,7 +284,7 @@ final class PullRequestUITests: XCTestCase {
   /// Checks says why it can't merge and counts the checks; a check opens its steps and log, and Re-run sends nothing in sample mode.
   @MainActor
   func testChecksOpenTheirStepsAndLog() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     let checks = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Checks")).firstMatch
@@ -303,7 +303,7 @@ final class PullRequestUITests: XCTestCase {
   /// Files marks each file added or modified; the diff steps to the previous and next file in place.
   @MainActor
   func testFilesMarkTheirChangeAndTheDiffStepsBetweenThem() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     let files = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Files")).firstMatch
@@ -329,7 +329,7 @@ final class PullRequestUITests: XCTestCase {
   /// A list row carries its labels and where its review stands: yours asked for, approved, or changes requested.
   @MainActor
   func testRowsShowLabelsAndReviewState() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "prs"]
     app.launch()
     let asked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "number 142:")).firstMatch
@@ -347,7 +347,7 @@ final class PullRequestUITests: XCTestCase {
   /// Changes lists the commits; Update branch merges the base in by default or rebases, and sends nothing in sample mode.
   @MainActor
   func testCommitsAndUpdateBranch() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     let commits = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Commits")).firstMatch
@@ -377,7 +377,7 @@ final class PullRequestUITests: XCTestCase {
   /// A filter on shows "≡ 1", whose menu clears every filter; a member's comment carries its badge.
   @MainActor
   func testFilterCountClearsAndCommentsBadgeMembers() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "prs"]
     app.launch()
     let open = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Open")).firstMatch
@@ -404,7 +404,7 @@ final class PullRequestUITests: XCTestCase {
   /// request without linked tasks shows neither.
   @MainActor
   func testLinkedTasksOpenTheirConversation() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-147"]
     app.launch()
     let developer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Developer")).firstMatch
@@ -441,7 +441,7 @@ final class PullRequestUITests: XCTestCase {
     var results: [String: String] = [:]
     for way in ["close", "role", "page", "app", "stay"] {
       for (voice, sign) in [("late", "Transcribing"), ("ready", "What needs me")] {
-        let app = XCUIApplication()
+        let app = XCUIApplication.scaled()
         // Its lines stay until the next, as a slow look can outlast one.
         app.launchArguments = ["--ui-sample", "--ui-screen", "pr-147", "--ui-voice", voice, "-talkDelay", "<integer>7</integer>", "--ui-toasts-stay"]
           + XCUIApplication.heldTimers
@@ -492,7 +492,7 @@ final class PullRequestUITests: XCTestCase {
   @MainActor
   func testALinkedTasksWordsStayWithThatTask() {
     continueAfterFailure = false
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-147", "--ui-voice", "ready", "-talkDelay", "<integer>0</integer>"]
     app.launch()
     let label = "Message, or press and hold to talk"
@@ -547,7 +547,7 @@ final class PullRequestUITests: XCTestCase {
   /// The conversation and Files read every page, so the timeline's latest entry shows and the file list is whole.
   @MainActor
   func testLongPullRequestsLoadEveryPage() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     let requested = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "requested a review")).firstMatch
@@ -560,7 +560,7 @@ final class PullRequestUITests: XCTestCase {
   /// Files marks a file viewed on the tap, which folds it and counts it; sample data sends nothing.
   @MainActor
   func testFilesMarkViewed() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-files"]
     app.launch()
     let cache = app.buttons["src/tax/cache.ts, 84 additions, 0 deletions"]
@@ -577,7 +577,7 @@ final class PullRequestUITests: XCTestCase {
   /// thread it answers.
   @MainActor
   func testCommentWithAMentionOnSampleData() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pr-142"]
     app.launch()
     let add = app.buttons["Add a comment, or press and hold to talk"]

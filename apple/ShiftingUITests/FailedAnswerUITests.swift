@@ -138,7 +138,7 @@ final class FailedAnswerUITests: XCTestCase {
 
   @MainActor
   private func launch(_ frame: String, dark: Bool, more: [String] = []) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-home", frame, "--ui-design-capture", "-AppleICUForce24HourTime", "YES"] + (dark ? ["-AppleInterfaceStyle", "Dark", "--ui-dark"] : []) + more
     app.launch()
     return app

@@ -19,7 +19,7 @@ final class WorkUITests: XCTestCase {
   @MainActor
   func testTheAreasButtonKeepsItsPlaceAndUnfolds() {
     for dark in [false, true] {
-      let app = XCUIApplication()
+      let app = XCUIApplication.scaled()
       app.launchArguments = ["--ui-sample"]
       if dark {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
@@ -51,7 +51,7 @@ final class WorkUITests: XCTestCase {
   /// Scrolling down slides a home's header away and scrolling back up brings it back; the areas button stays where it is.
   @MainActor
   func testHeaderHidesWhileScrollingDownAndTheAreasStay() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample"]
     app.launch()
     app.showArea("work")
@@ -74,7 +74,7 @@ final class WorkUITests: XCTestCase {
   func testWorkHomeListsFiltersAndMacFilterInLightAndDarkLargeText() {
     continueAfterFailure = false
     for dark in [false, true] {
-      let app = XCUIApplication()
+      let app = XCUIApplication.scaled()
       app.launchArguments = ["--ui-sample", "--ui-design-capture"]
       if dark {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
@@ -124,7 +124,7 @@ final class WorkUITests: XCTestCase {
   /// Scrolls a row of chips sideways until `element` can be tapped.
   @MainActor
   private func reach(_ element: XCUIElement, from chip: XCUIElement) {
-    let screen = XCUIApplication().frame
+    let screen = XCUIApplication.scaled().frame
     element.waitUntilStill()
     for _ in 0 ..< 3 where element.frame.maxX > screen.maxX {
       chip.swipeLeft()

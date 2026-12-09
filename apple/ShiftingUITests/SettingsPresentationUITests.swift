@@ -88,7 +88,7 @@ final class SettingsPresentationUITests: XCTestCase {
 
   @MainActor
   private func launch(largeText: Bool) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-design-capture"]
     if largeText {
       app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]

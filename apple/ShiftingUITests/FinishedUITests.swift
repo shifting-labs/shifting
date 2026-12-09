@@ -93,7 +93,7 @@ final class FinishedUITests: XCTestCase {
   }
 
   private func launch(_ arguments: [String] = []) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-home", "finished", "--ui-frozen", "--ui-design-capture"] + arguments
     app.launch()
     return app

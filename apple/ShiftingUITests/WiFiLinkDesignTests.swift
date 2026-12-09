@@ -36,7 +36,7 @@ final class WiFiLinkDesignTests: XCTestCase {
   func testEveryStateInLightAndDark() {
     for dark in [false, true] {
       for (name, arguments, text) in states {
-        let app = XCUIApplication()
+        let app = XCUIApplication.scaled()
         app.launchArguments = ["--ui-sample", "-AppleICUForce24HourTime", "YES"] + arguments + (dark ? ["-AppleInterfaceStyle", "Dark", "--ui-dark"] : [])
         app.launch()
         let shown = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
@@ -60,7 +60,7 @@ final class WiFiLinkDesignTests: XCTestCase {
   /// Not now leaves the phone on iCloud: the Mac's page then offers Turn on.
   @MainActor
   func testTheExplainerOffersContinueAndNotNow() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-screen", "pair", "--ui-link", "explainer"]
     app.launch()
     XCTAssertTrue(app.staticTexts["Paired with Studio Mac"].waitForExistence(timeout: 10))

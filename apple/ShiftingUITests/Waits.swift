@@ -36,6 +36,15 @@ extension XCUICoordinate {
   }
 }
 
+extension XCUIApplication {
+  /// The app, told how much slower this machine runs (`waitScale`), so a toast it shows for a moment stays as much longer.
+  static func scaled() -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchEnvironment["SHIFTING_WAIT_SCALE"] = String(waitScale)
+    return app
+  }
+}
+
 /// Whether `done` comes true within `seconds`, scaled as every wait here; it looks every `interval`.
 @MainActor
 func waits(_ seconds: TimeInterval, every interval: TimeInterval = 0.5, until done: () -> Bool) -> Bool {

@@ -57,7 +57,7 @@ final class HomeDesignTests: XCTestCase {
   @MainActor
   func testTheLargestTextWrapsWithoutScrollingSideways() {
     for arguments in [["--ui-home", "busy"], ["--ui-home", "stress"], ["--ui-home", "ask2"], ["--ui-cards", "stress"]] {
-      let app = XCUIApplication()
+      let app = XCUIApplication.scaled()
       app.launchArguments = arguments + ["--ui-frozen", "--ui-design-capture", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
       app.launch()
       XCTAssertTrue(app.scrollViews.firstMatch.waitForExistence(timeout: 10))
@@ -132,10 +132,10 @@ final class HomeDesignTests: XCTestCase {
     let mention = element(app, "riley asks you to confirm the timeouts come from the reader")
     XCTAssertTrue(mention.waitForExistence(timeout: 10))
     // Let go before the threshold: the card springs back and nothing holds.
-    drag(app, from: 0.6, to: 0.45, y: mention.frame.midY)
+    drag(app, from: 0.6, to: 0.45, on: mention)
     XCTAssertTrue(mention.waitForExistence(timeout: 3))
     XCTAssertTrue(app.buttons["Undo Dismissed"].waitForNonExistence(timeout: 5))
-    drag(app, from: 0.8, to: 0.1, y: mention.frame.midY)
+    drag(app, from: 0.8, to: 0.1, on: mention)
     XCTAssertTrue(app.buttons["Undo Dismissed"].waitForExistence(timeout: 5))
     XCTAssertTrue(element(app, "Dismissing").waitForExistence(timeout: 5))
     // The hold row repeats the verdict; the queue says the card left it.
@@ -151,7 +151,7 @@ final class HomeDesignTests: XCTestCase {
     XCTAssertTrue(openDraft.waitForNonExistence(timeout: 5))
     // Undo springs the first card back in; a drag aimed while it settles lands where the Review was moving from.
     review.waitUntilStill()
-    drag(app, from: 0.8, to: 0.1, y: review.frame.midY)
+    drag(app, from: 0.8, to: 0.1, on: review)
     XCTAssertTrue(app.buttons["Undo Dismissed"].waitForExistence(timeout: 5))
     XCTAssertTrue(element(app, "1–2 of 4").waitForExistence(timeout: 3))
     XCTAssertTrue(openDraft.waitForExistence(timeout: 3))
@@ -199,7 +199,7 @@ final class HomeDesignTests: XCTestCase {
       let app = launch(["--ui-home", frame, "--ui-frozen"] + motion, dark: false)
       let mention = element(app, "riley asks you to confirm the timeouts come from the reader")
       XCTAssertTrue(mention.waitForExistence(timeout: 10), frame)
-      drag(app, from: 0.8, to: 0.1, y: mention.frame.midY)
+      drag(app, from: 0.8, to: 0.1, on: mention)
       if frame == "swOverlap" {
         XCTAssertTrue(app.buttons["Undo Dismissed"].waitForExistence(timeout: 5), frame)
         XCTAssertTrue(element(app, "1–2 of 4").waitForExistence(timeout: 5), frame)
@@ -238,7 +238,7 @@ final class HomeDesignTests: XCTestCase {
     let app = launch(["--ui-home", "question", "--ui-frozen"], dark: false)
     let question = element(app, "Backfill all 18 tables, or only the 4 written this month?")
     XCTAssertTrue(question.waitForExistence(timeout: 10))
-    drag(app, from: 0.8, to: 0.1, y: question.frame.midY)
+    drag(app, from: 0.8, to: 0.1, on: question)
     XCTAssertTrue(question.waitForExistence(timeout: 3))
     XCTAssertTrue(element(app, "Sending").waitForNonExistence(timeout: 5))
     XCTAssertTrue(element(app, "Dismissing").waitForNonExistence(timeout: 5))
@@ -273,7 +273,7 @@ final class HomeDesignTests: XCTestCase {
       drag(app, from: 0.15, to: 0.85, y: y)
       XCTAssertTrue(today.waitForExistence(timeout: 5), place)
     }
-    drag(app, from: 0.5, to: 0.95, y: app.buttons["areas"].frame.midY)
+    drag(app, from: 0.5, to: 0.95, on: app.buttons["areas"])
     XCTAssertFalse(head.waitForExistence(timeout: 2), "composer")
     drag(app, from: 0.15, to: 0.85, y: row)
     XCTAssertTrue(head.waitForExistence(timeout: 5))
@@ -372,7 +372,7 @@ final class HomeDesignTests: XCTestCase {
         let review = element(app, "3 findings. Suggestion: cap the backoff below the lock timeout.")
         XCTAssertTrue(review.waitForExistence(timeout: 10), name)
         let decide = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Decide'")).firstMatch
-        drag(app, from: 0.6, to: 0.45, y: onCard ? review.frame.midY : decide.frame.midY, velocity: .slow, holding: 3)
+        drag(app, from: 0.6, to: 0.45, on: onCard ? review : decide, velocity: .slow, holding: 3)
         switch frame {
         case "swArea":
           XCTAssertTrue(decide.waitForNonExistence(timeout: 5), name)
@@ -549,6 +549,13 @@ final class HomeDesignTests: XCTestCase {
   }
 
   /// A horizontal drag across the screen at one height, between shares of its width.
+  /// A swipe across `element`'s middle once it has stopped moving: cards spring in as a page draws, and a swipe aimed at where one was
+  /// a moment ago misses it.
+  private func drag(_ app: XCUIApplication, from: CGFloat, to: CGFloat, on element: XCUIElement, velocity: XCUIGestureVelocity = .default, holding: TimeInterval = 0) {
+    element.waitUntilStill()
+    drag(app, from: from, to: to, y: element.frame.midY, velocity: velocity, holding: holding)
+  }
+
   private func drag(_ app: XCUIApplication, from: CGFloat, to: CGFloat, y: CGFloat, velocity: XCUIGestureVelocity = .default, holding: TimeInterval = 0) {
     let origin = app.coordinate(withNormalizedOffset: .zero)
     let start = origin.withOffset(CGVector(dx: app.frame.width * from, dy: y))
@@ -693,7 +700,7 @@ final class HomeDesignTests: XCTestCase {
   }
 
   private func launch(_ arguments: [String], dark: Bool) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = arguments + ["--ui-design-capture", "-AppleICUForce24HourTime", "YES"] + (dark ? ["-AppleInterfaceStyle", "Dark", "--ui-dark"] : [])
     app.launch()
     return app

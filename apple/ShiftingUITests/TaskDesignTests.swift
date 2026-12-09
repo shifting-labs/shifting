@@ -272,7 +272,7 @@ final class TaskDesignTests: XCTestCase {
   }
 
   private func launch(_ arguments: [String], dark: Bool) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = arguments + ["--ui-design-capture", "-AppleICUForce24HourTime", "YES"] + (dark ? ["-AppleInterfaceStyle", "Dark", "--ui-dark"] : [])
     app.launch()
     return app

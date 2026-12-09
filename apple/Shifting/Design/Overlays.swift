@@ -93,6 +93,16 @@ final class Overlays {
     #endif
   }()
 
+  /// `SHIFTING_WAIT_SCALE`, which UI tests pass on a machine that runs them slower: a toast shows as many times longer, so a look that
+  /// takes seconds still finds it.
+  private static let shownFor: Double = {
+    #if DEBUG
+      max(1, Double(ProcessInfo.processInfo.environment["SHIFTING_WAIT_SCALE"] ?? "") ?? 1)
+    #else
+      1
+    #endif
+  }()
+
   /// Replaces any toast showing; one shown `for` nil stays until `hide(toast:)` or another toast takes its place.
   @discardableResult func show(toast text: String, tail: String? = nil, action: Action? = nil, for duration: Duration? = .seconds(2)) -> UUID {
     let shown = Toast(text: text, tail: tail, action: action)
@@ -100,7 +110,7 @@ final class Overlays {
     toastTask?.cancel()
     if let duration, !Self.toastsStay {
       toastTask = Task { [weak self] in
-        try? await Task.sleep(for: duration)
+        try? await Task.sleep(for: duration * Self.shownFor)
         guard !Task.isCancelled else { return }
         self?.toast = nil
       }

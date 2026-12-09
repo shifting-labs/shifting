@@ -16,7 +16,7 @@ import XCTest
 final class CompanionNavigationTests: XCTestCase {
   @MainActor
   func testRootDesignInDarkAppearance() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-design-capture", "--ui-dark"]
     app.launch()
     for (tab, title) in [("assistant", "Assistant"), ("work", "Work"), ("settings", "Settings")] {
@@ -29,7 +29,7 @@ final class CompanionNavigationTests: XCTestCase {
 
   @MainActor
   func testPreviewNavigationAndExit() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launch()
     XCTAssertTrue(app.staticTexts["No Macs yet"].waitForExistence(timeout: 10))
     capture("Unpaired")
@@ -58,7 +58,7 @@ final class CompanionNavigationTests: XCTestCase {
 
   @MainActor
   func testUnsignedCloudConnectionAndPreviewIsolation() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launch()
     app.showArea("settings")
     XCTAssertTrue(app.staticTexts["Settings"].firstMatch.waitForExistence(timeout: 5))
@@ -87,7 +87,7 @@ final class CompanionNavigationTests: XCTestCase {
 
   @MainActor
   func testUnsignedPairingInDarkModeWithLargeText() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.scaled()
     app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-AppleInterfaceStyle", "Dark", "--ui-dark"]
     app.launch()
     app.showArea("settings")
