@@ -917,6 +917,34 @@ export type SlackCardDto = {
   kind: 'MENTION' | 'GROUP' | 'DM';
   group: string | null;
   posts: SlackPostDto[];
+  /** Where the question the user handed to an agent stands, read from its task. */
+  handoff: SlackHandoffDto | null;
+};
+
+export type SlackHandoffStatus = 'STARTING' | 'RUNNING' | 'NEEDS_YOU' | 'ANSWERED' | 'STOPPED' | 'FAILED';
+
+/** One task the Assistant started for a Slack card from the user's words, and where it stands. */
+export type SlackHandoffDto = {
+  taskId: string;
+  workspaceId: string | null;
+  title: string;
+  agent: string;
+  model: string | null;
+  repository: string;
+  branch: string | null;
+  status: SlackHandoffStatus;
+  /** The agent's own plan; a done step reads "step — result". */
+  steps: { text: string; state: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' }[];
+  /** The approval or question that waits on the user. */
+  approvalId: string | null;
+  answer: string | null;
+  reason: string | null;
+  questions: string[];
+  plan: string;
+  /** A short reply the user may post while the agent works. */
+  letThemKnow: string | null;
+  at: string;
+  endedAt: string | null;
 };
 
 /** A reply to a card's conversation: the thread it answers, or none for a DM outside any thread, and the card's first message. */

@@ -94,7 +94,8 @@ describe('The whole queue', () => {
 
   it('queues Slack conversations with people\'s asks, the longest waiting first', () => {
     const slack = (key: string, sentAt: string): SlackCardDto => ({ key, channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION',
-      group: null, posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: 'can you check?', permalink: 'https://example.slack.com/p', sentAt }] });
+      group: null, handoff: null, posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: 'can you check?', permalink: 'https://example.slack.com/p',
+        sentAt }] });
     const waiting = [ask(34, 'people', 'review', '2026-11-24T09:00:00Z'), ask(12, 'work', 'merge', '2026-11-24T07:00:00Z')];
     const queue = upFrontQueue([decision('question', 2)], waiting, () => false, null,
       [slack('slack:C0REL:2', '2026-11-24T10:00:00Z'), slack('slack:C0REL:1', '2026-11-24T08:00:00Z')]);

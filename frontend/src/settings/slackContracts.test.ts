@@ -39,10 +39,16 @@ describe('slackGroups', () => {
 
 describe('Slack cards and threads', () => {
   const card = { key: 'slack:C0REL:1796720000.000100', channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION', group: null,
-    posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: '', permalink: 'https://example.slack.com/p', sentAt: '2026-12-08T10:00:00Z' }] };
+    posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: '', permalink: 'https://example.slack.com/p', sentAt: '2026-12-08T10:00:00Z' }],
+    handoff: null };
+  const handoff = { taskId: 't1', workspaceId: 'ws1', title: 'Hive 403 setting', agent: 'Codex CLI', model: null, repository: 'acme/engine', branch: 'release-4.12',
+    status: 'RUNNING', steps: [{ text: 'Reproduce the 403 — fails on 4.12 only', state: 'COMPLETED' }], approvalId: null, answer: null, reason: null,
+    questions: ['Is the 403 a bug?'], plan: 'Reproduce on release-4.12', letThemKnow: 'Looking into it.', at: '2026-12-08T10:05:00Z', endedAt: null };
 
-  it('reads cards, including a message with no words', () => {
+  it('reads cards, including a message with no words, and where a hand-off stands', () => {
     expect(parseSlackCards([card])).toEqual([card]);
+    expect(parseSlackCards([{ ...card, handoff }])).toEqual([{ ...card, handoff }]);
+    expect(() => parseSlackCards([{ ...card, handoff: { ...handoff, status: 'DONE' } }])).toThrow();
     expect(() => parseSlackCards([{ ...card, kind: 'OWN' }])).toThrow();
     expect(() => parseSlackCards([{ ...card, threadTs: 'soon' }])).toThrow();
   });

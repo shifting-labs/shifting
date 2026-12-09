@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.service.attention.AttentionMarkService;
 import io.github.shiftinglabs.shifting.core.domain.AttentionMark;
+import io.github.shiftinglabs.shifting.core.domain.SlackHandoff;
 import io.github.shiftinglabs.shifting.core.domain.SlackMessage;
 import io.github.shiftinglabs.shifting.core.store.SlackMessageStore;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,13 +39,15 @@ class TestSlackCards
 
     private final SlackMessageStore store = mock(SlackMessageStore.class);
     private final AttentionMarkService marks = mock(AttentionMarkService.class);
-    private final SlackCards cards = new SlackCards(store, marks, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final SlackHandoffs handoffs = mock(SlackHandoffs.class);
+    private final SlackCards cards = new SlackCards(store, marks, handoffs, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp()
     {
         when(marks.snoozedKeys()).thenReturn(ImmutableSet.of());
         when(marks.marks()).thenReturn(ImmutableList.of());
+        when(handoffs.all()).thenReturn(ImmutableList.of());
     }
 
     @Test
@@ -82,6 +85,30 @@ class TestSlackCards
                 message("D0PRIYA", "1796720050.000100", Optional.empty(), SlackMessage.Kind.OWN, "U0SAM", 60),
                 message("D0PRIYA", "1796720090.000100", Optional.empty(), SlackMessage.Kind.DM, "U0PRIYA", 120));
         assertThat(cards.cards()).extracting(SlackCards.Card::key).containsExactly("slack:D0PRIYA:1796720090.000100");
+    }
+
+    @Test
+    void aCardHandedToAnAgentStaysThroughTheUsersRepliesAndCarriesWhereItStands()
+    {
+        // Priya asks, Sam answers, Priya asks again and Sam hands that to an agent, then tells her someone is on it.
+        messages(
+                message("C0REL", "1796720000.000100", Optional.empty(), SlackMessage.Kind.MENTION, "U0PRIYA", 0),
+                message("C0REL", "1796720100.000100", Optional.of("1796720000.000100"), SlackMessage.Kind.OWN, "U0SAM", 60),
+                message("C0REL", "1796720200.000100", Optional.of("1796720000.000100"), SlackMessage.Kind.MENTION, "U0PRIYA", 120),
+                message("C0REL", "1796720400.000100", Optional.of("1796720000.000100"), SlackMessage.Kind.OWN, "U0SAM", 240));
+        assertThat(cards.cards()).isEmpty();
+
+        SlackHandoff handoff = new SlackHandoff("slack:C0REL:1796720000.000100", "task-1", Optional.empty(), ImmutableList.of("Is it a bug?"), "Reproduce it",
+                Optional.of("Looking into it."), Instant.ofEpochSecond(1796720300));
+        SlackHandoffView view = new SlackHandoffView("task-1", Optional.of("ws1"), "Is it a bug?", "Codex CLI", Optional.empty(), "acme/engine", Optional.empty(),
+                SlackHandoffView.Status.RUNNING, ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty(), handoff.questions(), handoff.plan(),
+                handoff.letThemKnow(), handoff.at(), Optional.empty());
+        when(handoffs.all()).thenReturn(ImmutableList.of(handoff));
+        when(handoffs.view(handoff)).thenReturn(Optional.of(view));
+        assertThat(cards.cards()).singleElement().satisfies(card -> {
+            assertThat(card.posts()).extracting(SlackCards.Post::ts).containsExactly("1796720200.000100");
+            assertThat(card.handoff()).contains(view);
+        });
     }
 
     @Test

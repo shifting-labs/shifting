@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
-import type { SlackCardDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackViewDto } from '../types';
+import type { SlackCardDto, SlackHandoffDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackViewDto } from '../types';
 import { mcpLaneId, mcpServerId } from './mcpContracts';
 
 export function parseSlackView(value: unknown): SlackViewDto {
@@ -68,8 +68,26 @@ export function parseSlackCards(value: unknown): SlackCardDto[] {
           permalink: text(post.permalink, 'link'), sentAt: text(post.sentAt, 'sent'),
         };
       }),
+      handoff: card.handoff == null ? null : slackHandoff(card.handoff),
     };
   });
+}
+
+function slackHandoff(value: unknown): SlackHandoffDto {
+  const handoff = object(value, 'hand-off');
+  return {
+    taskId: text(handoff.taskId, 'task'), workspaceId: optionalText(handoff.workspaceId, 'workspace'), title: text(handoff.title, 'task title'),
+    agent: text(handoff.agent, 'agent'), model: optionalText(handoff.model, 'model'), repository: text(handoff.repository, 'repository'),
+    branch: optionalText(handoff.branch, 'branch'),
+    status: oneOf(handoff.status, ['STARTING', 'RUNNING', 'NEEDS_YOU', 'ANSWERED', 'STOPPED', 'FAILED'] as const, 'hand-off status'),
+    steps: list(handoff.steps, 'steps').map(item => {
+      const step = object(item, 'step');
+      return { text: text(step.text, 'step'), state: oneOf(step.state, ['PENDING', 'IN_PROGRESS', 'COMPLETED'] as const, 'step state') };
+    }),
+    approvalId: optionalText(handoff.approvalId, 'approval'), answer: optionalText(handoff.answer, 'answer'), reason: optionalText(handoff.reason, 'reason'),
+    questions: list(handoff.questions, 'questions').map(question => text(question, 'question')), plan: text(handoff.plan, 'plan'),
+    letThemKnow: optionalText(handoff.letThemKnow, 'suggested reply'), at: text(handoff.at, 'handed off'), endedAt: optionalText(handoff.endedAt, 'ended'),
+  };
 }
 
 export function parseSlackThread(value: unknown): SlackThreadDto {
