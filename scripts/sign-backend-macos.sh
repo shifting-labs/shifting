@@ -13,6 +13,8 @@ sqlite=$(unzip -Z1 "$backend" | grep -E '^BOOT-INF/lib/sqlite-jdbc-[^/]+\.jar$')
 mkdir -p "$stage/BOOT-INF/lib" "$stage/sqlite"
 unzip -p "$backend" "$sqlite" > "$stage/$sqlite"
 unzip -q "$stage/$sqlite" 'org/sqlite/native/Mac/*/*.dylib' -d "$stage/sqlite"
+# Only the Mac libraries can load here; the other platforms' copies are 22 MB. The signed Mac ones go back in below.
+zip -q -d "$stage/$sqlite" 'org/sqlite/native/*'
 
 cd "$stage/sqlite"
 libraries=(org/sqlite/native/Mac/*/*.dylib)
