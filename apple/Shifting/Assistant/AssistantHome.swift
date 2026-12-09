@@ -51,9 +51,12 @@ struct AssistantHome: View {
               UpFront(home: home, actions: actions)
               TasksSection(home: home, actions: actions) { id in
                 // Once the row has opened into its card, the least scroll that shows all of it above the composer; none when it shows.
+                // Again once the opening has settled: a scroll while the card still grows in, as on a busy phone, stops short.
                 Task { @MainActor in
-                  try? await Task.sleep(for: .milliseconds(250))
-                  withAnimation(.easeOut(duration: 0.25)) { scroller.scrollTo(id) }
+                  for wait in [250, 600] {
+                    try? await Task.sleep(for: .milliseconds(wait))
+                    withAnimation(.easeOut(duration: 0.25)) { scroller.scrollTo(id) }
+                  }
                 }
               }
             }
