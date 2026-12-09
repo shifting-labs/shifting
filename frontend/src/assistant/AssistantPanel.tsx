@@ -51,6 +51,7 @@ import { GrowthBlock, HomeGrowth, MilestoneList } from './Growth';
 import { LatelyBlock } from './Lately';
 import PreferenceOfferCard from './PreferenceOfferCard';
 import RuleOfferCard from './RuleOfferCard';
+import SlackSendCard from './SlackSendCard';
 import StandardsOfferCard from './StandardsOfferCard';
 import { DurableReportCard, ResultCard, ResultGroups, type CardHost } from './ResultCards';
 import { inDecision, laneOf, type ResultDigest } from './results';
@@ -1055,6 +1056,7 @@ function Entry({ item, waiting, rows, drafts, offersAnswered, model, retryable, 
   if (item.kind === 'RULE') return <RuleOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
   if (item.kind === 'PREFERENCE') return <PreferenceOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
   if (item.kind === 'STANDARDS') return <StandardsOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
+  if (item.kind === 'SLACK') return <SlackSendCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
   return (
     <div className="assistant-failure" role="status"
       title={item.notReady ? `${model ?? 'The Assistant'} answers through your Claude account. Sign in from Settings → Models.` : undefined}>

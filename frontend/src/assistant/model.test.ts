@@ -289,12 +289,13 @@ describe('createdDrafts', () => {
 });
 
 describe('answeredOffers', () => {
-  it('names each offered rule and preference a receipt answered, saved or not', () => {
+  it('names each offered rule, preference and Slack message a receipt answered, saved or not', () => {
     const item = (id: string, kind: AssistantItemDto['kind'], key: string | null): AssistantItemDto => ({
       id, conversationId: 'c1', at: '2026-11-06T07:00:00Z', kind, text: id, targets: {}, notReady: false, list: null, draft: null, report: null, key,
       receipt: kind === 'RECEIPT' ? { operation: 'SAVE_RULE', outcome: 'DONE', detail: null, target: null, page: 'settings/rules', turnId: null, fix: null, words: null } : null,
     });
     expect([...answeredOffers([item('o1', 'RULE', null), item('r1', 'RECEIPT', 'rule-offer:o1'), item('u1', 'USER', 'rule-offer:o2'), item('r2', 'RECEIPT', 'other'),
-      item('p1', 'PREFERENCE', null), item('r3', 'RECEIPT', 'preference-offer:p1')])]).toEqual(['o1', 'p1']);
+      item('p1', 'PREFERENCE', null), item('r3', 'RECEIPT', 'preference-offer:p1'), item('s1', 'SLACK', null), item('r4', 'RECEIPT', 'slack-offer:s1')])])
+      .toEqual(['o1', 'p1', 's1']);
   });
 });

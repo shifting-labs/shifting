@@ -2118,10 +2118,10 @@ export type AssistantItemDto = {
   id: string;
   conversationId: string;
   at: string;
-  kind: 'USER' | 'REPLY' | 'RECEIPT' | 'FAILURE' | 'LIST' | 'DRAFT' | 'REPORT' | 'RULE' | 'PREFERENCE' | 'STANDARDS';
+  kind: 'USER' | 'REPLY' | 'RECEIPT' | 'FAILURE' | 'LIST' | 'DRAFT' | 'REPORT' | 'RULE' | 'PREFERENCE' | 'STANDARDS' | 'SLACK';
   /**
    * The user's words, the reply's Markdown, a receipt's or a report's line, a list's or a draft's title, the data behind an offered rule, an
-   * offered preference's sentence, offered pull request rules one a line, or why the reply failed.
+   * offered preference's sentence, offered pull request rules one a line, an offered Slack message's words, or why the reply failed.
    */
   text: string;
   /** Where each ref a reply names opens; only refs the conversation served. */
@@ -2141,6 +2141,8 @@ export type AssistantItemDto = {
   rule?: string | null;
   /** Where offered pull request rules apply: one watched repository, or every repository when it names none. */
   standards?: { workspaceId?: string | null; repository?: string | null } | null;
+  /** Where an offered Slack message goes, which only the user's Send posts: `to` names it as the user would. */
+  slack?: { channelId: string; threadTs: string | null; to: string } | null;
   /** A message asked in the browser: the pages it was about. */
   ask?: AssistantAskDto | null;
   /** What a reply read to answer, such as "Read this page · Checked owner/repo#12". */
@@ -3000,6 +3002,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   answerAssistantPreference: (conversationId: string, itemId: string, text: string | null) => Promise<void>;
   /** Saves the pull request rules the assistant offered that the user kept, for briefs to check, or with null leaves them unsaved. */
   answerAssistantStandards: (conversationId: string, itemId: string, rules: string[] | null) => Promise<void>;
+  /** Send, with the words the user approved, posts an offered Slack message as the user; null is Not now. */
+  answerAssistantSlack: (conversationId: string, itemId: string, text: string | null) => Promise<void>;
   /** Keeps the receipt for a pull request the user approved, merged or closed with its card's own button. */
   recordAssistantPullAction: (conversationId: string, ref: string, action: 'approve' | 'merge' | 'close') => Promise<void>;
   /** Sends the user's words straight to the task a report named, with no model between; the conversation keeps the receipt. */

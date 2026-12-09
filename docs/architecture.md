@@ -1078,7 +1078,14 @@ Polish is a text-only turn with the thread fenced as data and no tool, so it can
 only suggest words. Send and Save as Slack draft each run a turn that holds one
 Slack write tool and carries only the channel, the thread and the approved
 words; a send counts only when Slack's answer links to the post in the same
-conversation, and the post is then kept as the user's own message.
+conversation, and the post is then kept as the user's own message. A new DM sent
+to a person's user ID counts when the link is to the DM it opened.
+
+`@Slack` in an Assistant message gives that conversation Slack's search and read
+tools, every Slack write tool denied, on the Messages model from then on. Its
+turns hold no tool that acts on the user's work, because Slack text is other
+people's words. To send, the Assistant offers the recipient and exact words as a
+card; the user's Send runs the same send turn, once per offer.
 
 The daily agenda, when the user turns its calendar on, reads that account's busy
 times directly in a background job, never while Today is read, and keeps start

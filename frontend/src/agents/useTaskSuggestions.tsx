@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
-import { BookMarked, BookOpen, Bug, CircleDot, Eraser, FileText, FlaskConical, Gauge, GitBranch, GitPullRequest, NotebookPen, Plug, type LucideIcon } from 'lucide-react';
+import { BookMarked, BookOpen, Bug, CircleDot, Eraser, FileText, FlaskConical, Gauge, GitBranch, GitPullRequest, MessageSquare, NotebookPen, Plug, type LucideIcon } from 'lucide-react';
 import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import type { ComposerItemDto, ComposerItemKind, ComposerSuggestionDto } from '../types';
@@ -24,6 +24,7 @@ const COMMANDS = [
 ];
 /** For a composer in no repository: what follows goes to the chosen repository, as its own composer would send it. */
 const REPOSITORY = { name: 'repo-', detail: 'Send this message to a watched repository', icon: BookMarked };
+const SLACK = { name: 'slack', detail: 'Ask about Slack; messages to send come back for your Send', icon: MessageSquare };
 const CONTRIBUTE = { name: 'contribute', detail: 'Find one small, worthwhile improvement', icon: GitPullRequest };
 /** Completed after / where the draft begins; it opens a control instead of becoming part of the message. */
 const MCP_COMMAND = { name: 'mcp', detail: 'Choose MCP servers for this conversation', icon: Plug };
@@ -125,7 +126,7 @@ export function useTaskSuggestions({ draft, onDraftChange, workspaceId, inputRef
   const [loaded, setLoaded] = useState<{ key: string; items: ComposerSuggestionDto[]; error: string | null; page: number; more: boolean } | null>(null);
   const [loadingMore, setLoadingMore] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ key: string; items: ComposerItemDto[]; error: string | null } | null>(null);
-  const offered = agents ?? (scoped ? [REPOSITORY] : COMMANDS.filter(entry => entry.name === 'artifacts' ? artifacts : backport));
+  const offered = agents ?? (scoped ? [REPOSITORY, SLACK] : COMMANDS.filter(entry => entry.name === 'artifacts' ? artifacts : backport));
   const current = !disabled && cursor?.value === draft && cursor.caret === cursor.end ? cursor : null;
   const typed = current === null || referenceSelected || !backport ? null : itemSearch(current);
   const search = typed === null || !workspaceId ? null : typed;

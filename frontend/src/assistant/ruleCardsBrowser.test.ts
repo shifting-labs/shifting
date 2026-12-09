@@ -15,8 +15,8 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 
 testBrowserScenarios([
   {
-    name: "answers a rule's move-up and activation cards, its finished work, an offered rule, preference and pull request rules from the Assistant in Chromium",
-    expected: 11, timeout: 30_000,
+    name: "answers a rule's move-up and activation cards, its finished work, an offered rule, preference, pull request rules and Slack message from the Assistant in Chromium",
+    expected: 12, timeout: 30_000,
     fixture: { prefix: 'shifting-rule-cards-', entry: 'src/assistant/fixtures/ruleCardsBrowser.tsx', global: 'RuleCardsTests', styles: true, width: 860, height: 680,
       body: `
         const results = await window.webContents.executeJavaScript('RuleCardsTests.run()');

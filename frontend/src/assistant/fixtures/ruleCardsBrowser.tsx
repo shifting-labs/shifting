@@ -21,6 +21,7 @@ import { DurableReportCard, ResultCard } from '../ResultCards';
 import { laneOf } from '../results';
 import PreferenceOfferCard from '../PreferenceOfferCard';
 import RuleOfferCard from '../RuleOfferCard';
+import SlackSendCard from '../SlackSendCard';
 import StandardsOfferCard from '../StandardsOfferCard';
 import type { TaskDiscussionDto } from '../../agents/discussions/contracts';
 import '../../index.css';
@@ -45,6 +46,9 @@ const PREFERENCE: AssistantItemDto = { ...OFFER, id: 'preference-1', kind: 'PREF
 
 const STANDARDS: AssistantItemDto = { ...OFFER, id: 'standards-1', kind: 'STANDARDS', rule: null,
   text: 'All CI checks pass\nAt least one approval\nNo review thread left open', standards: { workspaceId: 'ws1', repository: 'acme/warehouse' } };
+
+const SLACK: AssistantItemDto = { ...OFFER, id: 'slack-1', kind: 'SLACK', rule: null, text: 'Yes, it is in the 4.12 cut.',
+  slack: { channelId: 'C0REL', threadTs: '1796720000.000100', to: '#release' } };
 
 const MOVE_UP: AppNotice = { delivery: 'INTERRUPT', deliveryReason: 'A decision needs your attention.', report: null,
   id: `rule:${RULE}:1793001600000`, kind: 'QUESTION', taskId: `rule:${RULE}`, workspaceId: 'rules', turnId: null, reviewId: null,
@@ -223,6 +227,47 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         assert((fixture.host.textContent ?? '').includes('For every repository') && button('Save rule', fixture.host) !== null,
           `An offer naming no repository is for every one: ${fixture.host.textContent}`);
         show(STANDARDS, true);
+        assert(fixture.host.querySelector('form') === null, 'An answered offer leaves only its receipt');
+      }
+      finally { fixture.dispose(); window.bridge = previous; }
+    }],
+    ['sends an offered Slack message as the user changed it, says why a send failed, or posts nothing', async () => {
+      const fixture = createFixtureRoot();
+      const answers: unknown[][] = [];
+      let refuse = true;
+      let answered = 0;
+      const answeredCount = () => answered;
+      const previous = window.bridge;
+      window.bridge = { ...previous,
+        answerAssistantSlack: async (...args: unknown[]) => {
+          answers.push(args);
+          if (refuse) {
+            refuse = false;
+            throw new Error('Slack did not confirm the reply. Check Slack before you send it again.');
+          }
+        },
+      } as Bridge;
+      const show = (item: AssistantItemDto, done: boolean) => flushSync(() => fixture.root.render(
+        <SlackSendCard key={item.id} item={item} answered={done} onAnswered={() => { answered++; }} />));
+      try {
+        show(SLACK, false);
+        const text = fixture.host.textContent ?? '';
+        assert(text.includes('To #release · in its thread') && text.includes('Posts as you in Slack'), `The card says where it goes and what Send does: ${text}`);
+        const box = element<HTMLTextAreaElement>('textarea', fixture.host);
+        assert(box.value === 'Yes, it is in the 4.12 cut.', 'The offered words show, to change in place');
+        changeInput(box, ' Yes, it is in the 4.12 cut. '); await settle();
+        button('Send', fixture.host).click(); await settle();
+        const alert = fixture.host.querySelector('[role="alert"]')?.textContent ?? '';
+        assert(alert.includes('Check Slack') && answeredCount() === 0, `A failed send says why and keeps the card: ${alert}`);
+        button('Send', fixture.host).click(); await settle();
+        assert(JSON.stringify(answers[1]) === JSON.stringify(['c1', 'slack-1', 'Yes, it is in the 4.12 cut.']) && answeredCount() === 1,
+          `Send posts the words as shown: ${JSON.stringify(answers)}`);
+        button('Not now', fixture.host).click(); await settle();
+        assert(JSON.stringify(answers[2]) === JSON.stringify(['c1', 'slack-1', null]) && answeredCount() === 2, 'Not now posts nothing');
+        show({ ...SLACK, id: 'slack-2', slack: { channelId: 'U0PRIYA', threadTs: null, to: 'Priya' } }, false);
+        assert((fixture.host.textContent ?? '').includes('To Priya') && !(fixture.host.textContent ?? '').includes('in its thread'),
+          `A new DM names the person: ${fixture.host.textContent}`);
+        show(SLACK, true);
         assert(fixture.host.querySelector('form') === null, 'An answered offer leaves only its receipt');
       }
       finally { fixture.dispose(); window.bridge = previous; }

@@ -1823,6 +1823,10 @@ site logo; mail from a personal address shows a plain person mark.
    seconds with Undo; **More** can save it as a Slack draft instead.
 5. **Done** clears a card until someone writes again; **Later** brings it back
    when you say.
+6. To ask about Slack, start an Assistant message with `@slack`, such as
+   `@slack what did the release channel decide?`. That conversation reads Slack
+   from then on, and it can't act on your work. To send something, it shows the
+   message and who it goes to as a card; nothing posts until you click **Send**.
 
 Shifting checks Slack every five minutes while it's open, so a card shows up a
 few minutes after the message. Each check is a short Claude turn on your
