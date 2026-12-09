@@ -1,9 +1,22 @@
-[
-  {"name": "Home and work", "classes": ["HomeDesignTests", "WorkUITests", "CompanionNavigationTests", "FinishedUITests"]},
-  {"name": "Pull requests and tasks", "classes": ["PullRequestUITests", "TaskDesignTests", "IssuesAndTasksUITests", "FailedAnswerUITests",
-                                                  "WiFiLinkDesignTests", "SettingsPresentationUITests", "AssistantAnswerUITests"]},
-  {"name": "Assistant voice", "classes": ["AssistantDictationUITests", "AssistantJoinedWordsUITests"]},
-  {"name": "Leaving while talking", "classes": ["AssistantLeavingUITests"]},
-  {"name": "Assistant tasks", "classes": ["AssistantTaskSendUITests", "AssistantNewTaskUITests", "AssistantTaskTalkUITests"]},
-  {"name": "Unit tests and the Assistant", "classes": []}
-]
+{
+  "skip": ["**.md", "apple/AppStore/**", "apple/Config/verify-helper-*.py", "apple/ShiftingMacHelper/**", "apple/ShiftingMacHelperTests/**",
+           "remote/protocol/examples/**"],
+  "jobs": [
+    {"name": "Home and work", "classes": ["HomeDesignTests", "WorkUITests", "CompanionNavigationTests", "FinishedUITests"],
+     "paths": ["apple/Shifting/Assistant/**", "apple/Shifting/Work/**"]},
+    {"name": "Pull requests", "classes": ["PullRequestUITests"],
+     "paths": ["apple/Shifting/PullRequests/**"]},
+    {"name": "Tasks and settings", "classes": ["TaskDesignTests", "IssuesAndTasksUITests", "FailedAnswerUITests", "AssistantAnswerUITests",
+                                              "WiFiLinkDesignTests", "SettingsPresentationUITests"],
+     "paths": ["apple/Shifting/Assistant/**", "apple/Shifting/Conversation/**", "apple/Shifting/Settings/**", "apple/Shifting/Work/**"]},
+    {"name": "Assistant voice", "classes": ["AssistantDictationUITests", "AssistantJoinedWordsUITests"],
+     "paths": ["apple/Shifting/Assistant/**", "apple/Shifting/Settings/VoiceSettings.swift"]},
+    {"name": "Leaving while talking", "classes": ["AssistantLeavingUITests"],
+     "paths": ["apple/Shifting/Assistant/**"]},
+    {"name": "Assistant tasks", "classes": ["AssistantTaskSendUITests", "AssistantNewTaskUITests", "AssistantTaskTalkUITests"],
+     "paths": ["apple/Shifting/Assistant/**", "apple/Shifting/Conversation/**"]},
+    {"name": "Unit tests and the Assistant", "classes": [],
+     "paths": ["apple/Shifting/Assistant/**", "apple/ShiftingTests/**", "apple/ShiftingUITests/AssistantUITests.swift",
+               "apple/ShiftingUITests/AssistantSuggestionUITests.swift"]}
+  ]
+}

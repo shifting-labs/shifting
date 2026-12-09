@@ -1,14 +1,8 @@
 name: Apple
 
+# A pull request runs the iPhone jobs that cover the files it changes (see the plan job). Every job runs nightly on main, and on
+# Run workflow with an empty "only", the release gate.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'apple/**'
-      - 'remote/apple/**'
-      - 'remote/protocol/examples/**'
-      - '.github/workflows/apple.yml'
-      - '.github/iphone-test-jobs.json'
   pull_request:
     branches: [main]
     paths:
@@ -17,6 +11,8 @@ on:
       - 'remote/protocol/examples/**'
       - '.github/workflows/apple.yml'
       - '.github/iphone-test-jobs.json'
+  schedule:
+    - cron: '23 18 * * *'
   workflow_dispatch:
     inputs:
       only:
@@ -27,9 +23,9 @@ on:
 permissions:
   contents: read
 
-# A run of chosen jobs doesn't cancel a full run of the same branch.
+# A run of chosen jobs doesn't cancel a full run of the same branch, and the nightly run doesn't cancel a release gate.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.only }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ inputs.only }}
   cancel-in-progress: true
 
 # One image and Xcode for every Apple job, so a runner update can't change the toolchain under them.
@@ -40,6 +36,9 @@ jobs:
   plan:
     name: Pick the iPhone jobs
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       jobs: ${{ steps.pick.outputs.jobs }}
     steps:
@@ -48,15 +47,23 @@ jobs:
           sparse-checkout: .github/iphone-test-jobs.json
           sparse-checkout-cone-mode: false
       # A job with no classes runs every class the others don't, so a new test class needs no CI change.
+      # A pull request runs each job whose paths, or test class files, match a file it changes; "*" in a path crosses folders. A file
+      # under "skip" runs none, and a file no job names runs them all: Design, Model, the app's shell, the shared test waits and
+      # AssistantTestCase, the project, and this workflow and its jobs file.
       - id: pick
         env:
           ONLY: ${{ inputs.only }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PY'
+          import fnmatch
           import json
           import os
+          import subprocess
 
-          jobs = json.load(open('.github/iphone-test-jobs.json'))
+          config = json.load(open('.github/iphone-test-jobs.json'))
+          jobs = config['jobs']
           named = [c for job in jobs for c in job['classes']]
           for job in jobs:
               tests = [f'-only-testing:ShiftingUITests/{c}' for c in job['classes']] or [f'-skip-testing:ShiftingUITests/{c}' for c in named]
@@ -67,8 +74,28 @@ jobs:
           if unknown:
               raise SystemExit(f'No such job: {", ".join(sorted(unknown))}')
           picked = [job for job in jobs if not only or job['name'] in only]
+
+          def matches(path, globs):
+              return any(fnmatch.fnmatchcase(path, glob) for glob in globs)
+
+          if os.environ['PULL_REQUEST']:
+              files = subprocess.run(['gh', 'api', '--paginate', f'repos/{os.environ["GITHUB_REPOSITORY"]}/pulls/{os.environ["PULL_REQUEST"]}/files',
+                                      '--jq', '.[] | .filename, .previous_filename // empty'], check=True, capture_output=True, text=True).stdout.splitlines()
+              everything = {job['name'] for job in jobs}
+              wanted = set()
+              for path in files:
+                  if not matches(path, config['skip']):
+                      wanted |= {job['name'] for job in jobs if matches(path, job['paths'] + [f'apple/ShiftingUITests/{c}.swift' for c in job['classes']])} or everything
+              # GitHub lists at most 3,000 files of a pull request.
+              if len(files) >= 3000:
+                  wanted = everything
+              picked = [job for job in picked if job['name'] in wanted]
+              # The unit tests take minutes and cover every area, so a pull request always runs them.
+              if picked and all(job['classes'] for job in picked):
+                  picked[0]['tests'] += ' -only-testing:ShiftingTests'
+          print('\n'.join(job['name'] for job in picked) or 'No iPhone jobs')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-              out.write(f'jobs={json.dumps(picked)}\n')
+              out.write(f'jobs={json.dumps([{"name": job["name"], "tests": job["tests"]} for job in picked])}\n')
           PY
   shared:
     name: Shared Swift contracts
@@ -123,7 +150,7 @@ jobs:
     name: iPhone app · ${{ matrix.name }}
     needs: [plan, build]
     runs-on: macos-26
-    # On a hosted runner the UI tests take about 190 minutes; a job's classes take 19 to 43 of them, plus about 5 to boot the
+    # On a hosted runner the UI tests take about 190 minutes; a job's classes take 12 to 43 of them, plus about 5 to boot the
     # simulator. A slow runner pushed a passing job past 80 minutes, so the limit is 120.
     timeout-minutes: 120
     strategy:

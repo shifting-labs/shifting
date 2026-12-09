@@ -102,6 +102,15 @@ xcodebuild test-without-building \
   CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
 ```
 
+On GitHub, the Apple workflow builds the app and tests once and splits the
+iPhone tests into the jobs listed in `.github/iphone-test-jobs.json`. A pull
+request runs the jobs whose `paths` or test classes match a file it changes,
+with the unit tests added to them. A file no job names, such as one in `Design` or
+`Model`, the shared test waits, or the workflow itself, runs every job; files
+under `skip`, such as the Mac helper and Markdown, run none. Every job runs
+nightly on `main`, and **Run workflow** with an empty **only** runs them all
+before a release. A new test class runs in the job that lists no classes.
+
 The `DEVELOPER_DIR` override selects full Xcode without changing the machine's
 global Command Line Tools setting. Install an iOS simulator runtime through
 Xcode's component settings; Xcode also uses it to resolve the simulator build
