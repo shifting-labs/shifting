@@ -1300,7 +1300,7 @@ class TestPullRequestService
         assertThat(summarized.getAllValues()).allSatisfy(batch -> assertThat(batch).hasSize(5));
         assertThat(summarized.getAllValues().stream().flatMap(List::stream)).hasSize(120);
         verify(gitHub).searchPullRequestsPaged("pat", "is:pr is:open author:@me", 2, 100);
-        verify(gitHub, times(6)).searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100));
+        verify(gitHub, times(5)).searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100));
         verifyNoMoreInteractions(gitHub);
         verifyNoInteractions(detailStore, diffStore, actions, accounts, metadata);
     }
@@ -1316,9 +1316,22 @@ class TestPullRequestService
 
         service.discoverAccountPullRequests();
 
-        // Five searches of 50 ms, each followed by a rest as long.
-        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(500));
-        verify(gitHub, times(5)).searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100));
+        // Four searches of 50 ms, each followed by a rest as long.
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(400));
+        verify(gitHub, times(4)).searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100));
+    }
+
+    @Test
+    void involvementFindsTheViewersOwnClosedRequestsAsAuthored()
+    {
+        FetchedPullRequest closed = new FetchedPullRequest(30L, "owner/repo", 30, "Title", "me", "https://github.com/owner/repo/pull/30", REVIEWED_AT, REVIEWED_AT,
+                PullRequest.Origin.OTHER, ImmutableList.of(), ImmutableMap.of(), false, "closed", REVIEWED_AT, null, ImmutableList.of(), null, null, null);
+        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100))).thenAnswer(invocation -> new PullRequestHistoryPage(
+                invocation.<String>getArgument(1).contains("involves:") ? ImmutableList.of(closed) : ImmutableList.of(), false));
+
+        service.discoverAccountPullRequests();
+
+        verify(requests).saveSummaries(session, 20, ImmutableList.of(closed.withOrigin(PullRequest.Origin.AUTHORED)));
     }
 
     @Test
@@ -1613,7 +1626,7 @@ class TestPullRequestService
     {
         List<FetchedPullRequest> rows = IntStream.rangeClosed(1, 120).mapToObj(TestPullRequestService::pullRequestNumber).toList();
         when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100))).thenAnswer(invocation -> {
-            if (!invocation.<String>getArgument(1).startsWith("is:pr author:@me updated:>=")) {
+            if (!invocation.<String>getArgument(1).startsWith("is:pr review-requested:@me updated:>=")) {
                 return new PullRequestHistoryPage(ImmutableList.of(), false);
             }
             int page = invocation.getArgument(2);
@@ -1631,7 +1644,7 @@ class TestPullRequestService
     void failedIncrementalPageKeepsItsCheckpointAndEarlierRows()
     {
         when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100))).thenAnswer(invocation -> {
-            if (!invocation.<String>getArgument(1).startsWith("is:pr author:@me updated:>=")) {
+            if (!invocation.<String>getArgument(1).startsWith("is:pr review-requested:@me updated:>=")) {
                 return new PullRequestHistoryPage(ImmutableList.of(), false);
             }
             if (invocation.<Integer>getArgument(2) == 2) {
@@ -1640,14 +1653,14 @@ class TestPullRequestService
             return new PullRequestHistoryPage(ImmutableList.of(pullRequest()), true);
         });
         service.syncAttentionSummaries();
-        verify(requests).saveSummaries(session, 20, ImmutableList.of(pullRequest().withViewerOrigin("me")));
+        verify(requests).saveSummaries(session, 20, ImmutableList.of(pullRequest().withOrigin(PullRequest.Origin.REVIEW_REQUESTED)));
         verify(store).setDashboardVisible(10L, 12L, true);
         verify(syncSettings, never()).put(anyString(), anyString());
 
         // The failed query used its turn; the next tick moves on instead of retrying it first.
         service.syncAttentionSummaries();
         verify(syncSettings).put(anyString(), anyString());
-        verify(gitHub, times(2)).searchPullRequestsPaged(eq("pat"), startsWith("is:pr author:@me updated:>="), anyInt(), eq(100));
+        verify(gitHub, times(2)).searchPullRequestsPaged(eq("pat"), startsWith("is:pr review-requested:@me updated:>="), anyInt(), eq(100));
         verifyNoInteractions(detailStore, diffStore, actions);
     }
 
@@ -1785,7 +1798,7 @@ class TestPullRequestService
         verify(requests).saveSummaries(gitlabSession, 21, ImmutableList.of(merge.withOrigin(PullRequest.Origin.AUTHORED)));
         verify(gitlabDiscovery).summaries(gitlabSession.access(), ImmutableList.of(PullRequestRef.of("group", "project", 4)), "me");
         verify(connections, never()).readSession(10);
-        verify(gitHub, times(5)).searchPullRequestsPaged(eq("other-token"), anyString(), eq(1), eq(100));
+        verify(gitHub, times(4)).searchPullRequestsPaged(eq("other-token"), anyString(), eq(1), eq(100));
         verify(store).setDashboardVisible(11L, 12L, true);
         // Only the account that discovered a stale request hides its own mark.
         verify(store).setDashboardVisible(11L, 99L, false);
@@ -1822,7 +1835,8 @@ class TestPullRequestService
         verify(gitHub, times(5)).searchPullRequestsPaged(eq("pat"), queries.capture(), eq(1), eq(100));
         String since = " updated:>=" + completed.minusSeconds(300);
         assertThat(queries.getAllValues()).containsExactly(
-                "is:pr author:@me" + since, "is:pr review-requested:@me" + since, "is:pr reviewed-by:@me" + since, "is:pr involves:@me" + since, "is:pr author:@me" + since);
+                "is:pr review-requested:@me" + since, "is:pr reviewed-by:@me" + since, "is:pr involves:@me" + since, "is:pr review-requested:@me" + since,
+                "is:pr reviewed-by:@me" + since);
     }
 
     @Test

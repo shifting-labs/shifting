@@ -243,7 +243,7 @@ final class PullRequestDiscoverySync
         }
         Map<String, FetchedPullRequest> seen = new LinkedHashMap<>();
         Map<DiscoveryQuery, PullRequest.Origin> queries = new LinkedHashMap<>();
-        queries.put(DiscoveryQuery.of(Kind.AUTHORED, State.ANY), AUTHORED);
+        // Involvement covers the viewer's own requests; their origin comes from the author.
         queries.put(DiscoveryQuery.of(Kind.REVIEW_REQUESTED, State.ANY), REVIEW_REQUESTED);
         queries.put(DiscoveryQuery.of(Kind.REVIEWED, State.ANY), OTHER);
         queries.put(DiscoveryQuery.of(Kind.INVOLVED, State.ANY), OTHER);
@@ -364,10 +364,10 @@ final class PullRequestDiscoverySync
         }
     }
 
-    private void syncAttentionQuery(HostingReadSession session, Map<String, FetchedPullRequest> seen, DiscoveryQuery query, PullRequest.Origin origin)
+    private void syncAttentionQuery(HostingReadSession session, String login, Map<String, FetchedPullRequest> seen, DiscoveryQuery query, PullRequest.Origin origin)
     {
         boolean complete = discoverQuery(session, query, true, page -> page.forEach(fetched -> {
-            FetchedPullRequest pullRequest = fetched.withOrigin(origin);
+            FetchedPullRequest pullRequest = origin == OTHER ? fetched.withViewerOrigin(login) : fetched.withOrigin(origin);
             if (seen.putIfAbsent(pullRequest.repo() + "#" + pullRequest.number(), pullRequest) == null) {
                 saveDiscovered(session, pullRequest);
             }
@@ -411,12 +411,12 @@ final class PullRequestDiscoverySync
         String login = connections.account(session).login();
         baselineSummaries(session);
         Map<String, FetchedPullRequest> seen = new LinkedHashMap<>();
-        syncAttentionQuery(session, seen, DiscoveryQuery.of(Kind.AUTHORED, State.OPEN), AUTHORED);
+        // Only open requests not updated within the retention window need their own query: involvement covers the rest of the viewer's.
+        syncAttentionQuery(session, login, seen, DiscoveryQuery.of(Kind.AUTHORED, State.OPEN), AUTHORED);
+        syncAttentionQuery(session, login, seen, DiscoveryQuery.of(Kind.REVIEW_REQUESTED, State.OPEN), REVIEW_REQUESTED);
+        syncAttentionQuery(session, login, seen, DiscoveryQuery.of(Kind.REVIEWED, State.OPEN), OTHER);
         Instant since = LocalDate.now(ZoneOffset.UTC).minusDays(CLOSED_RETENTION_DAYS).atStartOfDay(ZoneOffset.UTC).toInstant();
-        syncAttentionQuery(session, seen, DiscoveryQuery.of(Kind.AUTHORED, State.CLOSED).updatedSince(since), AUTHORED);
-        syncAttentionQuery(session, seen, DiscoveryQuery.of(Kind.REVIEW_REQUESTED, State.OPEN), REVIEW_REQUESTED);
-        syncAttentionQuery(session, seen, DiscoveryQuery.of(Kind.REVIEWED, State.OPEN), OTHER);
-        syncAttentionQuery(session, seen, DiscoveryQuery.of(Kind.INVOLVED, State.ANY).updatedSince(since), OTHER);
+        syncAttentionQuery(session, login, seen, DiscoveryQuery.of(Kind.INVOLVED, State.ANY).updatedSince(since), OTHER);
         List<FetchedPullRequest> fresh = ImmutableList.copyOf(seen.values());
         hideUndiscovered(session, login, fresh);
         enrichCards(session, login, fresh.stream().map(row -> parseRef(row.repo(), row.number())).collect(toImmutableList()));

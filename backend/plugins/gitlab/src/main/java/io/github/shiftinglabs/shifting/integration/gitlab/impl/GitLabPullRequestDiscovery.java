@@ -78,11 +78,13 @@ public final class GitLabPullRequestDiscovery
         checkArgument(page > 0, "page must be positive");
         checkArgument(pageSize > 0 && pageSize <= 100, "pageSize must be between 1 and 100");
         Optional<String> filter = switch (query.kind()) {
-            case AUTHORED -> Optional.of("scope=created_by_me");
+            // GitLab has no "involves" filter; the account's own requests are the part of it GitLab lists, and mentions arrive through the
+            // to-do list instead.
+            case AUTHORED, INVOLVED -> Optional.of("scope=created_by_me");
             case REVIEW_REQUESTED -> Optional.of("scope=all&reviewer_username=" + encode(viewer(access).username()));
             case REPOSITORY -> Optional.of("scope=all");
-            // GitLab has no "reviewed by" or "involves" filter; mentions arrive through the to-do list instead.
-            case REVIEWED, INVOLVED -> Optional.empty();
+            // GitLab has no "reviewed by" filter.
+            case REVIEWED -> Optional.empty();
         };
         if (filter.isEmpty()) {
             return new PullRequestListPage(ImmutableList.of(), false);

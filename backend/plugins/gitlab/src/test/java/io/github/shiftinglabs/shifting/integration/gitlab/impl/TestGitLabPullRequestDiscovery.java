@@ -103,6 +103,7 @@ class TestGitLabPullRequestDiscovery
         PullRequestListPage authored = discovery.find(access, DiscoveryQuery.of(Kind.AUTHORED, State.OPEN).updatedSince(since), 1, 100);
         PullRequestListPage closed = discovery.find(access, DiscoveryQuery.of(Kind.REVIEW_REQUESTED, State.CLOSED), 2, 50);
         PullRequestListPage reviewed = discovery.find(access, DiscoveryQuery.of(Kind.REVIEWED, State.OPEN), 1, 100);
+        PullRequestListPage involved = discovery.find(access, DiscoveryQuery.of(Kind.INVOLVED, State.ANY), 1, 100);
 
         assertThat(authored.items()).extracting(FetchedPullRequest::repo, FetchedPullRequest::number)
                 .containsExactly(tuple("group/subgroup/repo", 17), tuple("group/subgroup/repo", 18));
@@ -110,10 +111,13 @@ class TestGitLabPullRequestDiscovery
         // A closed query reads every state, since GitLab's closed excludes merged, then keeps the finished ones.
         assertThat(closed.items()).extracting(FetchedPullRequest::number).containsExactly(18);
         assertThat(reviewed.items()).isEmpty();
+        // The account's own requests are the part of involvement GitLab can list.
+        assertThat(involved.items()).extracting(FetchedPullRequest::number).containsExactly(17, 18);
         assertThat(requests).containsExactly(
                 "/gitlab/api/v4/merge_requests?scope=created_by_me&state=opened&updated_after=2026-10-01T08:30:15Z&order_by=updated_at&sort=desc&per_page=100&page=1",
                 "/gitlab/api/v4/user",
-                "/gitlab/api/v4/merge_requests?scope=all&reviewer_username=me&state=all&order_by=updated_at&sort=desc&per_page=50&page=2");
+                "/gitlab/api/v4/merge_requests?scope=all&reviewer_username=me&state=all&order_by=updated_at&sort=desc&per_page=50&page=2",
+                "/gitlab/api/v4/merge_requests?scope=created_by_me&state=all&order_by=updated_at&sort=desc&per_page=100&page=1");
     }
 
     @Test
