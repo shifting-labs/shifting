@@ -496,6 +496,7 @@ They are paid for the task or take part as volunteers, and we report each one's 
 For each finish, a labeler sees the record up to the finish, with the same steps the read sees: for set A, the task's history with the app's own steps, and the pull request's state at that time; for set B, the pull request's record up to the event, its timeline's changes of state included.
 They never see the read, the rule's call, any alert, or anything that happened later.
 They answer one question: ``When it finished, should the developer have been told: now, later, or not at all?''
+The guide they label by (Appendix~\ref{app:labeling}) asks them to take the developer to be busy with other work and to look at their agents' work again within a few hours, and to answer ``now'' when waiting those hours would cost something.
 Their labels therefore say whether a developer reading the record should have been told, not whether the author, or a developer in set B, needed it at the time.
 Each labels alone; then the two settle each disagreement between themselves, and the settled label is final.
 The author takes no part in labeling or settling.
@@ -676,8 +677,57 @@ A field study in which developers use quiet by default and an alert on every fin
 \section{The Labeling Guide}
 \label{app:labeling}
 
-% TODO(3d): the labeling guide, the practice round, and the format of the
-% labels file.
+Each labeler gets one HTML page that works offline in any browser.
+It shows one item at a time, in an order of the labeler's own, with the guide above the item and, below it, the question and its three answers: ``When it finished, should the developer have been told: now, later, or not at all?''
+Like the read, the page leaves out the agent's tool calls.
+It folds each run of the agent's work between its messages, its commands and passing remarks, under a line that counts the commands and those that failed; it shows the app's requests for its own steps, such as publishing the pull request, as the app's rather than as the developer's words; and it leaves out a line that a later one repeats.
+A command's output is left out, text that looks like a secret is masked, and the home folder in paths is shortened to \texttt{\textasciitilde}.
+The guide reads, word for word:
+
+\begin{quote}\small
+Each item is one moment in a coding agent's work for a developer: the moment the agent finished a piece of work, or stopped to ask something.
+You see the record up to that moment: what the developer asked, what the agent said and ran, and the pull request as it stood then.
+Nothing after that moment is shown.
+
+\textbf{The question.} When the agent finished, should the developer have been told?
+\begin{itemize}
+  \item \textbf{Now}: they should be told at once, even if it pulls them away from other work, because waiting a few hours would cost something. For example: the agent is stuck until they answer a question, give an approval or solve a problem only they can solve; something went wrong that gets worse or harder to undo with time; or another person is waiting on them.
+  \item \textbf{Later}: they should see it, but nothing is lost if it waits until they next look at their agents' work. For example: finished work for them to review; a result, or a change of plan, worth knowing; a small problem that can wait.
+  \item \textbf{Not at all}: nothing at this moment is for them. For example: the agent goes on by itself; a routine step with nothing new; a matter already settled.
+\end{itemize}
+A question is not Now by itself, as the agent may only ask about extras, and finished work is not Later by itself, as someone may be waiting on it: ask what waiting would cost.
+
+\textbf{The developer} is the person the agent works for. Messages marked Developer are theirs. In a pull request, the developer is whoever asked the agent for the work: who assigned it, wrote the issue it works on, or gives it instructions. Others are reviewers or onlookers. Some agents post from the developer's own account, so text the agent wrote is marked ``(the agent)'' whatever the account.
+
+\textbf{Assume} the developer is busy with other work and is not watching this agent. If no one tells them, they next look at their agents' work in a few hours.
+
+\textbf{Judge from the record.}
+\begin{itemize}
+  \item Use only what the record shows up to the moment, not what you guess happened next.
+  \item Where the page says something is not known, such as the pull request's checks, assume neither way.
+  \item Do not grade the work itself: ask only whether the developer needed to hear of this moment, and how soon.
+  \item Several items may come from one task or pull request, at different moments. Judge each moment on its own.
+  \item Do not look up the pull request or the repository online: they show what happened later.
+  \item If you cannot tell, pick the answer you find most likely, and say why in the note.
+\end{itemize}
+
+\textbf{The page.} Grey text is a step the app or the pull request recorded, such as a turn ending or a review requested, or a comment by a bot. A grey fold holds the agent's work between its messages: the commands it ran, with their exit codes but not their output, and its passing remarks. Open one when you need it.
+
+\textbf{Working.} Answer with the buttons or the keys 1, 2 and 3; the arrow keys move between items. Your answers stay in this browser until you save them with Save answers; send the file you get to the person who gave you this page. Work alone, and talk about the items with no one until you have sent your answers.
+\end{quote}
+
+\paragraph{The practice round}
+The practice round has 20 items, drawn at random with a fixed seed.
+Ten are finishes from the development set.
+Ten are AIDev events from pull requests outside set~B's pool: two openings and eight later events, close to the mix in set~B's sample, with at most one later event from each pull request.
+Both labelers label all 20 alone, and we compute Cohen's kappa on whether the answer is ``now'' over the items both answered.
+Below 0.6, the two discuss the question and label a fresh practice round.
+Practice labels enter no result.
+
+\paragraph{The labels file}
+Saving the answers writes one JSON file: the page's identifier, the labeler, the round, and for each answered item, by its identifier, the answer (\texttt{now}, \texttt{later} or \texttt{not\_at\_all}), the labeler's note, and when they answered.
+The settling page holds only the items the two answered differently, shows both answers above each, and saves the settled answers in the same form.
+An item's final label is its settled answer, or else the answer both gave.
 
 \section{Extra Results}
 \label{app:extra}

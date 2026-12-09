@@ -3,13 +3,18 @@
 
     python3 study/analyze.py --self-test
     python3 study/analyze.py sample FINISHES READS --set A --size 100 > data/sample-A.jsonl
+    python3 study/analyze.py practice FINISHES [FINISHES ...] --size 20 > data/practice.jsonl
+    python3 study/analyze.py agreement FIRST.json SECOND.json
     python3 study/analyze.py report SAMPLE READS FIRST.json SECOND.json SETTLED.json [--finishes FINISHES] > data/results-A.json
     python3 study/analyze.py behavior RESPONSES FINISHES READS > data/behavior-B.json
 
 FINISHES are finish records and READS the replay's output, both JSON lines. The groups come from the replay's first run
 of each finish: delivered, question, flagged, quiet after a read, and quiet without a valid read. `sample` draws the
 items to label: half from the two quiet groups and half split equally among the others, a group with too few giving all
-it has, each item weighted by its group's size over the items drawn from it. `report` takes the three labels files the
+it has, each item weighted by its group's size over the items drawn from it. `practice` draws the practice round, none
+of it a test item: half from the development set's finishes and half from AIDev events of pull requests outside the
+test pool, a quarter of them openings, as in set B's sample. `agreement` gives two labelers' agreement on the items
+both answered, for the practice round's check. `report` takes the three labels files the
 labeling pages save, the two labelers' and the settled one, and gives every estimate the Method names, with 95%
 percentile intervals from bootstrap resamples drawn within each group. RESPONSES, for `behavior`, hold one JSON line
 for each agent event (aidev.py writes them): the hours until a person first answered, and whether one did before the
@@ -84,6 +89,31 @@ def sample(finishes, reads, which, size, seed=SEED):
         for item in sorted(rng.sample(sorted(members[name]), take.get(name, 0))):
             drawn.append({**records[item], "group": name, "weight": len(members[name]) / take[name]})  # the whole record, for the pages and later runs
     return drawn
+
+
+def practice(records, size, seed=SEED):
+    """The practice round's items, all at random with a fixed seed: half of them the development set's finishes, and
+    half AIDev events, a quarter of them openings and the rest later events, as in set B's sample, with at most one
+    later event of each pull request. The AIDev records must come from pull requests outside the test pool."""
+    rng = random.Random(seed)
+    dev = sorted((record for record in records if record["set"] == "dev"), key=lambda record: record["id"])
+    prs = defaultdict(list)
+    for record in records:
+        if record["set"] == "B":
+            prs[record["pr_id"]].append(record)
+    opened, later = [], []
+    for _, events in sorted(prs.items()):
+        events = sorted(events, key=lambda record: record["id"])
+        opened += [event for event in events if event["kind"] == "delivered"]
+        rest = [event for event in events if event["kind"] != "delivered"]
+        later += [rng.choice(rest)] if rest else []
+    half = size - size // 2
+    return rng.sample(dev, size // 2) + rng.sample(opened, half // 4) + rng.sample(later, half - half // 4)
+
+
+def answers(path):
+    """A labels file's answers, by item."""
+    return {item: answer["label"] for item, answer in json.loads(Path(path).read_text(encoding="utf-8"))["answers"].items()}
 
 
 # Estimates
@@ -256,7 +286,7 @@ def behavior(responses):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("command", nargs="?", choices=("sample", "report", "behavior"))
+    parser.add_argument("command", nargs="?", choices=("sample", "practice", "agreement", "report", "behavior"))
     parser.add_argument("files", nargs="*")
     parser.add_argument("--set", dest="which", default="A")
     parser.add_argument("--size", type=int, default=100)
@@ -271,8 +301,14 @@ def main(argv):
     if args.command == "sample" and len(args.files) == 2:
         for item in sample(lines(args.files[0]), lines(args.files[1]), args.which, args.size, args.seed):
             print(json.dumps(item))
+    elif args.command == "practice" and args.files:
+        for item in practice([record for path in args.files for record in lines(path)], args.size, args.seed):
+            print(json.dumps(item))
+    elif args.command == "agreement" and len(args.files) == 2:
+        first, second = map(answers, args.files)
+        print(json.dumps(agreement([(first[item], second[item]) for item in sorted(first.keys() & second.keys())]), indent=1))
     elif args.command == "report" and len(args.files) == 5:
-        labels = [{key: value["label"] for key, value in json.loads(Path(path).read_text(encoding="utf-8"))["answers"].items()} for path in args.files[2:]]
+        labels = [answers(path) for path in args.files[2:]]
         out = report(lines(args.files[0]), lines(args.files[1]), *labels, lines(args.finishes) if args.finishes else (), args.resamples, args.seed,
                      args.instructions)
         print(json.dumps(out, indent=1))
@@ -301,6 +337,13 @@ def self_test():
     assert Counter(item["group"] for item in drawn) == {"quiet_read": 5, "flagged": 4, "delivered": 1} and all(item["id"] != "x" for item in drawn)
     assert [item["weight"] for item in drawn if item["group"] == "quiet_read"] == [36 / 5] * 5 and drawn == sample(finishes, reads, "A", 10)
     assert Counter(item["agent"] for item in drawn) == {"claude": 9, "codex": 1}
+
+    # The practice round: half development finishes, half AIDev events (a quarter openings, one later event per pull request), never set A
+    records = finishes + [{"id": f"x{n}", "set": "dev", "kind": "other"} for n in range(7)]
+    records += [{"id": f"aidev:p{pr}:{n}", "set": "B", "pr_id": pr, "kind": "delivered" if n == 0 else "other"} for pr in range(8) for n in range(3)]
+    picked = practice(records, 16)
+    assert [item["set"] for item in picked] == ["dev"] * 8 + ["B"] * 8 and [item["kind"] for item in picked[8:]] == ["delivered"] * 2 + ["other"] * 6
+    assert len({item["pr_id"] for item in picked[10:]}) == 6 and picked == practice(records, 16) and len({item["id"] for item in picked}) == 16
 
     # Weighted estimates, worked by hand: two groups, weights 1 and 3
     calls = lambda every, no_model, full: {"every": every, "no_model": no_model, "full": full}

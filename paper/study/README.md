@@ -138,25 +138,41 @@ as failed. It keeps none of the task's words and not the model's whole answer.
 
 ## Labeling
 
+The practice round comes first, on items no test set holds: the development set's finishes, and AIDev events of pull
+requests outside the test pool. Each agent's pull requests come in one fixed order, so the practice pool takes those
+after the test pool's, and the test pool must keep its size from then on.
+
 ```bash
-python3 study/label_kit.py make study/data/sample-A.jsonl --labeler L1 --round practice --out study/data/kit-L1-practice.html
-python3 study/label_kit.py settle study/data/sample-A.jsonl labels-L1-test.json labels-L2-test.json --out study/data/settle.html
+study/data/venv/bin/python study/aidev.py study/data/aidev --per-agent 30 --exclude study/data/aidev-pool.jsonl \
+    --out study/data/aidev-practice.jsonl --responses study/data/responses-practice.jsonl
+python3 study/analyze.py practice study/data/app-finishes.jsonl study/data/aidev-practice.jsonl --size 20 > study/data/practice.jsonl
+python3 study/label_kit.py make study/data/practice.jsonl --labeler L1 --round practice --out study/data/kit-L1-practice.html
+python3 study/analyze.py agreement labels-L1-practice.json labels-L2-practice.json
+python3 study/label_kit.py make study/data/sample-B.jsonl --labeler L1 --round B --out study/data/kit-L1-B.html
+python3 study/label_kit.py settle study/data/sample-B.jsonl labels-L1-B.json labels-L2-B.json --round B --out study/data/settle-B.html
 ```
 
 Each labeler gets one HTML file that works offline in any browser. It shows each record up to its finish, the app's
 lifecycle lines or the pull request's timeline included as the read sees them, never the read, the rule's call, the
-card's line or anything later, in an order of its own for each labeler, and asks the one question. The settling page
-holds only the items the two answered differently; an item's label is the settled one, or else the answer both gave. The answers stay in the browser, where it allows that, and leave it only when the labeler saves them as a
-file; a saved file loads back into the same page. A command's output is left out, and text that looks like a secret,
-such as an access token, is masked. The guide in `GUIDE` is a draft until the paper's appendix fixes it, which must
-happen before the practice round.
+card's line or anything later, in an order of its own for each labeler, and asks the one question. Like the read, it
+leaves out the agent's tool calls. Each run of the agent's work between its messages, its commands and passing remarks,
+is folded under a line that counts it; the app's requests for its own steps, such as publishing the pull request, show
+as the app's, not as the developer's words; a line that a later one repeats is left out. The settling page holds only
+the items the two answered differently; an item's label is the settled one, or else the answer both gave. The answers
+stay in the browser, where it allows that, and leave it only when the labeler saves them as a file; a saved file loads
+back into the same page. A command's output is left out, text that looks like a secret, such as an access token, is
+masked, and the home folder in paths shows as `~`. The guide in `GUIDE` is the one the paper's appendix gives word for
+word: change both together, and never once labeling has begun.
+
+`agreement` gives, over the items both labelers answered, kappa on "now" and on all three answers, and positive and
+negative agreement. Below a kappa of 0.6 on "now", the two discuss the question and label a fresh practice round.
 
 ## Analysis
 
 ```bash
 python3 study/analyze.py sample study/data/app-finishes.jsonl study/data/reads-A.jsonl --set A --size 100 > study/data/sample-A.jsonl
-python3 study/analyze.py report study/data/sample-A.jsonl study/data/reads-A.jsonl labels-L1-test.json labels-L2-test.json \
-    labels-settled-settle.json --finishes study/data/app-finishes.jsonl --instructions SHA256 > study/data/results-A.json
+python3 study/analyze.py report study/data/sample-A.jsonl study/data/reads-A.jsonl labels-L1-A.json labels-L2-A.json \
+    labels-settled-A.json --finishes study/data/app-finishes.jsonl --instructions SHA256 > study/data/results-A.json
 python3 study/analyze.py behavior study/data/responses-B.jsonl study/data/aidev-pool.jsonl study/data/reads-B.jsonl > study/data/behavior-B.json
 ```
 
