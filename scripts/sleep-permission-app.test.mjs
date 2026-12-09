@@ -103,7 +103,7 @@ test('asks root to run exactly the rule for this one user, and refuses any other
   execFileSync('xcrun', ['swiftc', '-parse-as-library', '-swift-version', '6', new URL('../frontend/sleep-permission/SleepPermission.swift', import.meta.url).pathname,
     '-o', binary]);
   const shell = action => {
-    const source = execFileSync(binary, ['--source', action, 'jack.chen'], { encoding: 'utf8' });
+    const source = execFileSync(binary, ['--source', action, 'someone'], { encoding: 'utf8' });
     const literal = source.slice('do shell script '.length, source.indexOf(' with administrator privileges'));
     assert.match(source, /with administrator privileges with prompt "Shifting wants to /);
     return execFileSync('osascript', ['-e', `return ${literal}`], { encoding: 'utf8' }).replace(/\n$/, '');
@@ -112,7 +112,7 @@ test('asks root to run exactly the rule for this one user, and refuses any other
     'set -e',
     'f=$(/usr/bin/mktemp /private/tmp/shifting-lid.XXXXXX)',
     'trap \'/bin/rm -f "$f"\' EXIT',
-    '/usr/bin/printf \'%s ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1\\n\' \'jack.chen\' > "$f"',
+    '/usr/bin/printf \'%s ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1\\n\' \'someone\' > "$f"',
     '/usr/sbin/visudo -cf "$f" > /dev/null',
     '/usr/bin/grep -q \'^#includedir /private/etc/sudoers.d\' /etc/sudoers',
     '/usr/bin/install -m 0440 -o root -g wheel "$f" /private/etc/sudoers.d/shifting-lid-closed',
