@@ -558,6 +558,7 @@ const bridge: Bridge = {
   getAgendaSchedule: invoke('settings:agenda'),
   saveAgendaSchedule: invoke('settings:agenda:save'),
   listAssistantConversations: invoke('assistant:conversations'),
+  listCalendarConversations: invoke('assistant:calendar:conversations'),
   getAssistantConversation: invoke('assistant:conversation'),
   sendAssistantMessage: invoke('assistant:send'),
   cardTalk: invoke('assistant:card-talk'),

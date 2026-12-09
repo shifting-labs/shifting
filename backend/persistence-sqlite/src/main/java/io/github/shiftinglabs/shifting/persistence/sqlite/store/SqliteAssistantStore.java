@@ -41,6 +41,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -242,16 +243,30 @@ public class SqliteAssistantStore
     @Transactional
     public void deleteBefore(Instant updatedBefore, LocalDate actionsBefore)
     {
+        delete(updatedBefore, Optional.empty());
+        actions.deleteByDayLessThan(actionsBefore.toString());
+    }
+
+    @Override
+    @Transactional
+    public void deleteMatchingBefore(Instant updatedBefore, Predicate<List<AssistantItem>> matching)
+    {
+        delete(updatedBefore, Optional.of(matching));
+    }
+
+    // A conversation a follow, a queued message or an interrupted reply still needs stays.
+    private void delete(Instant updatedBefore, Optional<Predicate<List<AssistantItem>>> matching)
+    {
         List<String> retained = Stream.concat(follows.findAll().stream().flatMap(entity -> entity.toDomain().conversationId().stream()),
                 Stream.concat(queued().stream(), interrupted().stream()).map(AssistantItem::conversationId)).collect(toImmutableList());
         List<AssistantConversationEntity> old = conversations.findByUpdatedAtBefore(updatedBefore).stream()
-                .filter(conversation -> !retained.contains(conversation.getId())).collect(toImmutableList());
+                .filter(conversation -> !retained.contains(conversation.getId()))
+                .filter(conversation -> matching.map(test -> test.test(items(conversation.getId()))).orElse(true)).collect(toImmutableList());
         old.forEach(conversation -> sources.record(CompanionSourceDeletion.Kind.CONVERSATION, conversation.getId(), Optional.empty()));
         List<String> oldIds = old.stream().map(AssistantConversationEntity::getId).collect(toImmutableList());
         items.deleteByConversationIdIn(oldIds);
         assessments.deleteByConversationIdIn(oldIds);
         shares.deleteByTalkIn(oldIds);
         conversations.deleteAll(old);
-        actions.deleteByDayLessThan(actionsBefore.toString());
     }
 }

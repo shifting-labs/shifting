@@ -109,6 +109,8 @@ public class AssistantService
     public static final int MAXIMUM_TEXT = 16 * 1024;
     private static final Duration MAXIMUM_RUNTIME = Duration.ofMinutes(3);
     private static final int RETAINED_DAYS = 30;
+    /** The Calendar keeps its conversations a week; its history lists them that long. */
+    static final int CALENDAR_DAYS = 7;
     private static final int HISTORY = 50;
     private static final int TITLE = 100;
     private static final int SEED_ITEMS = 20;
@@ -241,6 +243,15 @@ public class AssistantService
     {
         return store.conversations(HISTORY).stream().map(value -> new AssistantSummary(value.id(), value.title(), value.updatedAt(), answering(value.id()), value.page()))
                 .collect(toImmutableList());
+    }
+
+    /** The conversations begun on the Calendar or with @Calendar in the last week, newest first, for the Calendar's history. */
+    public List<AssistantSummary> calendarConversations()
+    {
+        // ponytail: reads each recent conversation's items to tell; a stored mark on the conversation if the week holds many.
+        return store.recentConversations(clock.instant().minus(Duration.ofDays(CALENDAR_DAYS)), HISTORY + 1).stream()
+                .filter(value -> AssistantCalendar.asked(store.items(value.id())))
+                .map(value -> new AssistantSummary(value.id(), value.title(), value.updatedAt(), answering(value.id()), value.page())).collect(toImmutableList());
     }
 
     /**
@@ -1162,6 +1173,7 @@ public class AssistantService
     private synchronized void retain()
     {
         store.deleteBefore(clock.instant().minus(Duration.ofDays(RETAINED_DAYS)), currentDay().minusDays(RETAINED_DAYS));
+        store.deleteMatchingBefore(clock.instant().minus(Duration.ofDays(CALENDAR_DAYS)), AssistantCalendar::asked);
         if (!Files.isDirectory(folders)) {
             return;
         }

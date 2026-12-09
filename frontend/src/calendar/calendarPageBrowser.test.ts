@@ -17,6 +17,6 @@ testBrowserScenarios([
   {
     name: 'opens Calendar on today, works on its picks, summarizes spans, asks the Assistant, and writes reminders',
     expected: 4, timeout: 20_000,
-    fixture: { prefix: 'shifting-calendar-page-', entry: 'src/calendar/fixtures/calendarPageBrowser.tsx', global: 'CalendarPageTests' },
+    fixture: { prefix: 'shifting-calendar-page-', entry: 'src/calendar/fixtures/calendarPageBrowser.tsx', global: 'CalendarPageTests', styles: true, width: 1280, height: 820 },
   },
 ]);

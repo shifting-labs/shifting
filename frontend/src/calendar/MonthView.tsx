@@ -33,7 +33,7 @@ const SHOWN_IN_CELL = 3;
 export function MonthView(props: MonthViewProps) {
   return <>
     <main className="cal-main"><MonthGrid {...props} />{props.sheet}</main>
-    <div className="cal-col">{props.side ?? <MonthPanel {...props} />}{props.foot}</div>
+    {!props.folded && <div className="cal-col">{props.side ?? <MonthPanel {...props} />}{props.foot}</div>}
   </>;
 }
 

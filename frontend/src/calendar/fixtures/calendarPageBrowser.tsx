@@ -19,6 +19,7 @@ import { runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { isoDay } from '../../recent/model';
 import type { AgendaDto, AgendaItemDto, AgendaTargetDto, Bridge, ReminderDraft, ReminderDto, ReportSpan, WeeklyReportDto } from '../../types';
 import CalendarPage from '../CalendarPage';
+import '../../index.css';
 import { onOpenAssistant, type AssistantRequest } from '../../assistant/model';
 import { reportSpan, weekStart } from '../model';
 import { openCalendarDay, openWeekReport } from '../report';
@@ -201,7 +202,9 @@ async function asksTheAssistantInTheRightColumn(): Promise<void> {
   const today = isoDay(new Date());
   const previous = window.bridge;
   const hash = window.location.hash;
-  window.bridge = { ...previous, ...CALENDAR, getCalendarDays: async () => ({ today, days: [] }), getWeeklyReportMarks: async () => [] } as Bridge;
+  window.bridge = { ...previous, ...CALENDAR, getCalendarDays: async () => ({ today, days: [] }), getWeeklyReportMarks: async () => [],
+    listCalendarConversations: async () => [{ id: 'earlier-1', title: 'Move my 2 pm', updatedAt: new Date().toISOString(), running: false, page: null }] } as Bridge;
+  window.localStorage.removeItem('shifting.calendar.column-folded');
   const asked: AssistantRequest[] = [];
   const stop = onOpenAssistant(request => asked.push(request));
   const { host, root, dispose } = createFixtureRoot();
@@ -210,6 +213,16 @@ async function asksTheAssistantInTheRightColumn(): Promise<void> {
     flushSync(() => root.render(<CalendarPage assistantOn />));
     await until(() => composer() !== null && host.querySelector('.cal-summarize') !== null, 'The composer sits under the day, with Summarize');
     assert(composer()?.placeholder.startsWith('Ask about your days') === true, `The day's composer says what to ask: ${composer()?.placeholder}`);
+    const send = button('Send to the Assistant', host).getBoundingClientRect();
+    const box = host.querySelector('.cal-ask')?.getBoundingClientRect();
+    assert(box !== undefined && box.right - send.right < 24 && box.bottom - send.bottom < 24, `Send sits at the composer's bottom right: ${send.right} of ${box?.right}`);
+    const [day, week] = [button('Day', host), button('Week', host)];
+    assert(getComputedStyle(day).backgroundColor !== getComputedStyle(week).backgroundColor, 'The chosen view stands out from the others');
+    assert(host.querySelector<HTMLElement>('.cal-top')?.getBoundingClientRect().height === 40, `The header is the window row's height: ${host.querySelector('.cal-top')?.getBoundingClientRect().height}`);
+    button('Hide the right column', host).click();
+    await until(() => host.querySelector('.cal-col') === null, 'The right column folds away');
+    button('Show the right column', host).click();
+    await until(() => host.querySelector('.cal-col') !== null, 'It comes back');
     changeInput(composer() as HTMLTextAreaElement, 'move my 2 pm to 4 pm');
     await until(() => !button('Send to the Assistant', host).disabled, 'Words can be sent');
     button('Send to the Assistant', host).click();
@@ -218,6 +231,14 @@ async function asksTheAssistantInTheRightColumn(): Promise<void> {
       `It starts a conversation shown in place: ${JSON.stringify(asked)}`);
     assert(composer()?.value === '' && composer()?.placeholder === 'Reply, or ask for something else' && host.querySelector('.cal-summarize') === null,
       'The composer goes on with the conversation');
+    button('History', host).click();
+    await until(() => host.querySelector('.cal-history')?.textContent?.includes('Move my 2 pm') === true, 'History lists the week’s conversations');
+    host.querySelector<HTMLButtonElement>('.cal-history__row')?.click();
+    await until(() => host.querySelector('.cal-history') === null, 'Picking one goes back to the chat');
+    assert(asked.at(-1)?.conversation === 'earlier-1' && asked.at(-1)?.inCard === true, `It opens that conversation in place: ${JSON.stringify(asked.at(-1))}`);
+    button('New conversation', host).click();
+    const fresh = asked.at(2);
+    assert(fresh !== undefined && fresh.conversation !== 'earlier-1' && fresh.message === undefined, 'New conversation starts an empty one');
     button('Back', host).click();
     await until(() => host.querySelector('section[aria-label="Assistant"]') === null && host.querySelector('.cal-summarize') !== null, 'Back shows the day again');
     flushSync(() => root.render(<CalendarPage />));

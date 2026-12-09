@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 
@@ -167,5 +168,13 @@ final class MemoryAssistantStore
                 && items(conversation.id()).stream().noneMatch(item -> deliveries.containsKey(item.id())));
         items.removeIf(item -> !conversations.containsKey(item.conversationId()));
         actions.removeIf(action -> action.day().isBefore(actionsBefore));
+    }
+
+    @Override
+    public synchronized void deleteMatchingBefore(Instant updatedBefore, Predicate<List<AssistantItem>> matching)
+    {
+        conversations.values().removeIf(conversation -> conversation.updatedAt().isBefore(updatedBefore) && matching.test(items(conversation.id()))
+                && items(conversation.id()).stream().noneMatch(item -> deliveries.containsKey(item.id())));
+        items.removeIf(item -> !conversations.containsKey(item.conversationId()));
     }
 }

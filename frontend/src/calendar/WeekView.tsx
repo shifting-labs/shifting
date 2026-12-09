@@ -31,9 +31,11 @@ export type WeekViewProps = DayViewProps & {
 export function WeekView(props: WeekViewProps) {
   return <>
     <main className="cal-main"><WeekGrid {...props} />{props.sheet}</main>
-    <div className="cal-col">
-      {props.side ?? <DayPanel day={props.day} data={props.data} now={props.now} meetings={props.meetings} onOpenDay={() => props.onOpenDay(props.day)} />}{props.foot}
-    </div>
+    {!props.folded && (
+      <div className="cal-col">
+        {props.side ?? <DayPanel day={props.day} data={props.data} now={props.now} meetings={props.meetings} onOpenDay={() => props.onOpenDay(props.day)} />}{props.foot}
+      </div>
+    )}
   </>;
 }
 

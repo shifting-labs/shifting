@@ -224,6 +224,24 @@ class TestSqliteAssistantStore
     }
 
     @Test
+    void deletesOnlyTheOldConversationsWhoseItemsMatch()
+    {
+        store.save(AssistantConversation.start(CONVERSATION, "move my 2 pm", AT));
+        store.save(AssistantConversation.start(OTHER, "what's waiting on me?", AT));
+        store.add(AssistantItem.user(CONVERSATION, AT, "move my 2 pm", ImmutableList.of(), Optional.of("calendar:day:2026-10-09"), "key-1"));
+        store.add(AssistantItem.user(OTHER, AT, "what's waiting on me?", ImmutableList.of(), Optional.empty(), "key-2"));
+        store.deleteMatchingBefore(AT.plus(Duration.ofDays(8)),
+                items -> items.stream().anyMatch(item -> item.onScreen().filter(screen -> screen.startsWith("calendar:")).isPresent()));
+        entities.flush();
+        entities.clear();
+
+        assertThat(store.find(CONVERSATION)).isEmpty();
+        assertThat(store.items(CONVERSATION)).isEmpty();
+        assertThat(store.find(OTHER)).isPresent();
+        assertThat(store.items(OTHER)).hasSize(1);
+    }
+
+    @Test
     void listsItemsInTheOrderTheyWereAddedEvenWithinOneMillisecond()
     {
         AssistantItem message = AssistantItem.user(CONVERSATION, AT, "what's waiting on me?", ImmutableList.of("approval:a1"), Optional.of("pr:owner/repository#31402"), "key-1");

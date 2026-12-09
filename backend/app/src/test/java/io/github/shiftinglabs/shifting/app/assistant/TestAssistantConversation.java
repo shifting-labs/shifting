@@ -839,6 +839,34 @@ class TestAssistantConversation
         assertThat(store.items(C1)).hasSize(7);
     }
 
+    @Test
+    void listsTheCalendarsConversationsOfTheWeekAndRemovesOlderOnes()
+    {
+        Instant start = now.get();
+        Instant eightDaysAgo = start.minus(Duration.ofDays(8));
+        String oldCalendar = "1a2b3c4d-0000-4000-8000-000000000001";
+        String oldHome = "1a2b3c4d-0000-4000-8000-000000000002";
+        String recentCalendar = "1a2b3c4d-0000-4000-8000-000000000003";
+        earlier(oldCalendar, eightDaysAgo, Optional.of("calendar:day:2026-10-09"));
+        earlier(oldHome, eightDaysAgo, Optional.empty());
+        earlier(recentCalendar, start.minus(Duration.ofDays(1)), Optional.of("calendar:week:2026-10-12"));
+        assertThat(assistant.calendarConversations()).extracting(AssistantSummary::id).containsExactly(recentCalendar);
+
+        // A new conversation begins: the Calendar's from more than a week ago goes, while Home's keeps its 30 days.
+        assistant.send(C1, "what's on today?", ImmutableList.of(), Optional.of("calendar:day:2026-10-17"), "key-1");
+        waitForReply();
+        assertThat(store.find(oldCalendar)).isEmpty();
+        assertThat(store.items(oldCalendar)).isEmpty();
+        assertThat(store.find(oldHome)).isPresent();
+        assertThat(assistant.calendarConversations()).extracting(AssistantSummary::id).containsExactly(C1, recentCalendar);
+    }
+
+    private void earlier(String id, Instant at, Optional<String> onScreen)
+    {
+        store.save(new AssistantConversation(id, "earlier", Optional.empty(), Optional.empty(), Optional.empty(), ImmutableMap.of(), at, at, 0, Optional.empty()));
+        store.add(AssistantItem.user(id, at, "move my 2 pm", ImmutableList.of(), onScreen, "key-" + id));
+    }
+
     private static AssistantCalendarOffer mail(AssistantCalendarOffer.Mail words)
     {
         return new AssistantCalendarOffer(AssistantCalendarOffer.Kind.MAIL, "p1", "you@acme.dev", Optional.empty(), Optional.empty(), Optional.empty(), words.subject(),

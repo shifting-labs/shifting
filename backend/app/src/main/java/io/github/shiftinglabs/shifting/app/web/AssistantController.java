@@ -275,6 +275,13 @@ public class AssistantController
                 request.subject(), request.body(), request.edited()));
     }
 
+    /** The conversations begun on the Calendar in the last week, newest first. */
+    @GetMapping("/assistant/calendar/conversations")
+    public List<AssistantSummary> calendarConversations()
+    {
+        return assistant.calendarConversations();
+    }
+
     /** Undo on a reminder the assistant set: removes it. */
     @PostMapping("/assistant/calendar/undo")
     @ResponseStatus(HttpStatus.NO_CONTENT)

@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 public interface AssistantStore
 {
@@ -75,4 +76,7 @@ public interface AssistantStore
 
     /** Removes the conversations last updated before {@code updatedBefore} with their items, and the actions made before {@code actionsBefore}. */
     void deleteBefore(Instant updatedBefore, LocalDate actionsBefore);
+
+    /** Removes the conversations last updated before {@code updatedBefore} whose items {@code matching} accepts, with their items. */
+    void deleteMatchingBefore(Instant updatedBefore, Predicate<List<AssistantItem>> matching);
 }

@@ -16,7 +16,7 @@ import { GoogleHostProvider, useEventLayer, useGoogle } from '@shifting/google/r
 import type { GoogleCalendar } from '@shifting/google/contracts';
 import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react';
-import { AlarmClock, Calendar1, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Plus, RefreshCw, type LucideIcon } from 'lucide-react';
+import { AlarmClock, Calendar1, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Plus, RefreshCw, type LucideIcon } from 'lucide-react';
 import { openArtifact } from '../artifacts/ArtifactsPage';
 import { errorMessage } from '../errorMessage';
 import { googleHost, type AskAboutGoogle } from '../integrations/google';
@@ -160,6 +160,21 @@ function useViewer(): string | null {
   return login;
 }
 
+const FOLD_KEY = 'shifting.calendar.column-folded';
+
+/** Whether the right column is folded away, kept across launches. */
+function useStoredFold(): [boolean, (folded: boolean) => void] {
+  const [folded, setFolded] = useState(() => {
+    try { return window.localStorage.getItem(FOLD_KEY) === 'true'; }
+    catch { return false; }
+  });
+  const set = useCallback((next: boolean) => {
+    setFolded(next);
+    try { window.localStorage.setItem(FOLD_KEY, String(next)); } catch { /* the choice is optional */ }
+  }, []);
+  return [folded, set];
+}
+
 /** The time now, moved on each minute so the grid's line and the next meeting keep up. */
 function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
@@ -198,6 +213,8 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
   const [column, setColumn] = useState<Column>(() => calendarAsk()?.report === true ? 'summary' : 'day');
   const summary = column === 'summary';
   const [draft, setDraft] = useState('');
+  const [folded, setFolded] = useStoredFold();
+  const [history, setHistory] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const shownTarget = useShownTarget();
@@ -233,8 +250,9 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
       setCursor(asked.day);
       setColumn(asked.report ? 'summary' : 'day');
       setSheet(false);
+      if (asked.report) setFolded(false);
     });
-  }, []);
+  }, [setFolded]);
   const span = reportSpan(view, cursor);
   const reports = useReport(view, span.from, summary);
   const data = useMemo<CalendarData | null>(() => range === null ? null : {
@@ -312,21 +330,24 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
   const askAssistant = (text: string) => {
     setAskError(null);
     if (talking) {
+      setHistory(false);
       void shownTarget.onSend(text, []).then(taken => { if (taken) setDraft(current => current.trim() === text ? '' : current); },
         (failure: unknown) => setAskError(errorMessage(failure)));
       return;
     }
     openAssistant({ message: text, conversation: crypto.randomUUID(), inCard: true });
     setColumn('assistant');
+    setHistory(false);
     setSheet(false);
     setDraft('');
   };
   useEffect(() => {
     askRef.current = subject => {
+      setFolded(false);
       setDraft(`About the event "${subject.title || '(no title)'}", ${subject.detail}: `);
       window.setTimeout(() => composer.current?.focus());
     };
-  }, [askRef]);
+  }, [askRef, setFolded]);
   // What the Calendar shows goes with a message sent from it, so the Assistant knows the view and the day.
   useEffect(() => setCalendarScreen(`calendar:${view}:${cursor}`), [view, cursor]);
   useEffect(() => () => setCalendarScreen(null), []);
@@ -337,7 +358,7 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
     setEventEditor((values, saved) => latestLayer.current.createFrom(values, saved));
     return () => setEventEditor(null);
   }, []);
-  const side = column === 'assistant' ? <AssistantColumn onBack={() => setColumn('day')} /> : summary && data !== null ? (
+  const side = column === 'assistant' ? <AssistantColumn history={history} onHistory={setHistory} onBack={() => { setColumn('day'); setHistory(false); }} /> : summary && data !== null ? (
     <SummaryPanel span={view} from={span.from} to={span.to} label={spanLabel(view, cursor)} today={today} now={now} report={reports.report} days={spanDays}
       meetings={meetings.meetings ?? []} reminders={shownReminders} subjects={subjects} making={making} onBack={() => { setColumn('day'); setSheet(false); }}
       onSpan={which => move({ view: which })} onWrite={() => write(view, span.from)} onOpenReport={() => setSheet(true)} onMakeStory={makeStory} />
@@ -353,7 +374,7 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
           onEdit={() => { setForm({ reminder: openReminder }); reminderPop.close(); }} onChanged={remindersChanged} />
       )}
     </>,
-    sheet: sheetView, side, foot: (column === 'day' || assistantOn) && <div className="cal-foot">
+    sheet: sheetView, side, folded, foot: (column === 'day' || assistantOn) && <div className="cal-foot">
       {column === 'day' && <SummarizeChips onSummarize={summarize} />}
       {assistantOn && <CalendarComposer draft={draft} placeholder={PLACEHOLDERS[column]} reach={column === 'day'} busy={shownTarget?.busy === true && talking}
         error={askError ?? (talking ? shownTarget.error : null)} inputRef={composer} onDraft={setDraft} onSend={askAssistant} />}
@@ -386,6 +407,10 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
         </Button>
         <Button size="sm" variant="outline" type="button" onClick={() => setForm({ reminder: null })}><AlarmClock aria-hidden="true" />Reminder</Button>
         {accounts.length > 0 && <Button size="sm" type="button" onClick={layer.create}><Plus aria-hidden="true" />Event</Button>}
+        <Button variant="ghost" size="icon-sm" type="button" className="cal-quiet" aria-expanded={!folded} aria-label={folded ? 'Show the right column' : 'Hide the right column'}
+          title={folded ? 'Show the right column' : 'Hide the right column'} onClick={() => setFolded(!folded)}>
+          {folded ? <PanelRightOpen aria-hidden="true" /> : <PanelRightClose aria-hidden="true" />}
+        </Button>
       </header>
       {(storyError ?? reportError ?? (data === null ? error : null)) !== null && (
         <div className="cal-note" role="alert">{storyError ?? reportError ?? error}</div>

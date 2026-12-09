@@ -58,6 +58,8 @@ export type DayViewProps = {
   side?: ReactNode;
   /** Pinned under the right column. */
   foot?: ReactNode;
+  /** The right column is folded away, leaving the grid the width. */
+  folded?: boolean;
 };
 
 export const tint = (color: string): CSSProperties => ({ '--c': `var(--label-${color})` }) as CSSProperties;
@@ -66,7 +68,7 @@ export const tint = (color: string): CSSProperties => ({ '--c': `var(--label-${c
 export function DayView(props: DayViewProps) {
   return <>
     <main className="cal-main"><DayGrid {...props} />{props.sheet}</main>
-    <div className="cal-col">{props.side ?? <DayPanel day={props.day} data={props.data} now={props.now} meetings={props.meetings} />}{props.foot}</div>
+    {!props.folded && <div className="cal-col">{props.side ?? <DayPanel day={props.day} data={props.data} now={props.now} meetings={props.meetings} />}{props.foot}</div>}
   </>;
 }
 

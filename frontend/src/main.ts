@@ -1943,6 +1943,7 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/agenda/picks/less?ref=${encodeURIComponent(String(ref))}`, { method: 'DELETE', headers: agentHeaders() }));
   ipcMain.handle('agenda:picks:reset', () => backendJson(`${backendBase()}/api/agenda/picks/reset`, { method: 'POST', headers: agentHeaders() }));
   ipcMain.handle('assistant:conversations', sharedRead(() => backendJson(`${backendBase()}/api/assistant/conversations`, { headers: agentHeaders() })));
+  ipcMain.handle('assistant:calendar:conversations', () => backendJson(`${backendBase()}/api/assistant/calendar/conversations`, { headers: agentHeaders() }));
   ipcMain.handle('assistant:conversation', (_event, conversationId: unknown) =>
     backendJson(`${backendBase()}/api/assistant/conversations/${encodeURIComponent(String(conversationId))}`, { headers: agentHeaders() }));
   ipcMain.handle('assistant:card-talk', (_event, conversationId: unknown, onScreen: unknown) =>

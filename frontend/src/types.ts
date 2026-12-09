@@ -3101,6 +3101,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   saveAgendaSchedule: (schedule: AgendaScheduleDto) => Promise<AgendaScheduleDto>;
   /** The most recent conversations, newest first. */
   listAssistantConversations: () => Promise<AssistantSummaryDto[]>;
+  /** The conversations begun on the Calendar in the last week, newest first; older ones are removed. */
+  listCalendarConversations: () => Promise<AssistantSummaryDto[]>;
   /** One conversation; one nobody wrote in yet is empty. */
   getAssistantConversation: (conversationId: string) => Promise<AssistantViewDto>;
   /** The reply runs in the background; the same key twice adds the message once. A conversation id the panel made up begins a new one. */
