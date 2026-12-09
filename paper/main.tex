@@ -680,6 +680,7 @@ A field study in which developers use quiet by default and an alert on every fin
 Each labeler gets one HTML page that works offline in any browser.
 It shows one item at a time, in an order of the labeler's own, with the guide above the item and, below it, the question and its three answers: ``When it finished, should the developer have been told: now, later, or not at all?''
 Like the read, the page leaves out the agent's tool calls.
+It draws the record as a timeline: each message in a box under its writer's name, and each step the app or the pull request recorded as a grey line between them.
 It folds each run of the agent's work between its messages, its commands and passing remarks, under a line that counts the commands and those that failed; it shows the app's requests for its own steps, such as publishing the pull request, as the app's rather than as the developer's words; and it leaves out a line that a later one repeats.
 A command's output is left out, text that looks like a secret is masked, and the home folder in paths is shortened to \texttt{\textasciitilde}.
 Text written in Markdown shows formatted, as GitHub shows it, and Mermaid diagrams are drawn, with the libraries the app draws them with; links do not open, and no image loads.

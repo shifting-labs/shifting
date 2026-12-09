@@ -5,8 +5,8 @@
     python3 study/label_kit.py make ITEMS --labeler NAME --out data/kit-NAME.html [--round NAME]
     python3 study/label_kit.py settle ITEMS FIRST.json SECOND.json --out data/settle.html [--round NAME]
 
-ITEMS holds finish records, one JSON object a line. `make` writes a page that shows each record up to its finish,
-never the read, the rule's call, the card's line or anything later, and asks the one question. Like the read, it
+ITEMS holds finish records, one JSON object a line. `make` writes a page that shows each record up to its finish as
+a timeline, never the read, the rule's call, the card's line or anything later, and asks the one question. Like the read, it
 leaves out the agent's tool calls; it folds each run of the agent's work between its messages, shows the app's
 requests for its own steps as the app's, and leaves out a line that a later one repeats. The labeler's answers stay in
 their browser until they save them as a file, which they send back. `settle` writes a page for the two labelers
@@ -86,59 +86,101 @@ def clean(text):
     return html.escape(masked)
 
 
+# A pull request's changes of state, as its timeline shows them; {who} is the account that made the change.
+STATES = {"READY_FOR_REVIEW": "{who} marked the pull request ready for review", "CONVERT_TO_DRAFT": "{who} made the pull request a draft",
+          "REVIEW_REQUESTED": "{who} asked for a review", "MERGED": "{who} merged the pull request", "CLOSED": "{who} closed the pull request",
+          "REOPENED": "{who} reopened the pull request", "HEAD_REF_FORCE_PUSHED": "{who} force-pushed the branch",
+          "COPILOT_WORK_STARTED": "Copilot started work for {who}", "COPILOT_WORK_FINISHED": "Copilot finished work for {who}",
+          "COPILOT_WORK_FINISHED_FAILURE": "Copilot stopped with an error, working for {who}"}
+REVIEWED = {"APPROVED": "approved", "CHANGES_REQUESTED": "asked for changes"}
+
+
+def card(who, what, text, tone, title="", md=True):
+    """A message on the timeline: a tile on the rail with its writer's first letter, a line saying who wrote what, and
+    the text. `what` is HTML already."""
+    head = f'<div class="head"><span class="name">{clean(who)}</span>{" " + what if what else ""}</div>'
+    top = f'<div class="title">{clean(title)}</div>' if title else ""
+    body = f'<div class="text{" md" if md else ""}">{clean(text)}</div>' if text.strip() else ""
+    return f'<div class="ev card {tone}"><span class="mark" aria-hidden="true">{clean(who[:1].upper())}</span>{head}{top}{body}</div>'
+
+
+def line(text):
+    """A step on the timeline, such as a change of the pull request's state: grey, with a dot on the rail."""
+    return f'<div class="ev line"><span class="dot" aria-hidden="true"></span>{text}</div>'
+
+
+def fold(summary, inside):
+    return f'<details class="ev fold"><summary><span class="dot" aria-hidden="true"></span>{summary}</summary><div class="inside">{inside}</div></details>'
+
+
+def message_parts(kind, text, state=None):
+    """A pull request's message as the card shows it: what it is (a review comment names its file), a title if it has
+    one, and the text."""
+    if kind == "review comment" and (found := re.match(r"On (.+?): (.*)", text, re.S)):
+        return f"commented on <code>{clean(found[1])}</code>", "", found[2]
+    if kind == "review":
+        return REVIEWED.get(state, "reviewed"), "", re.sub(r"^\((?:approved|changes requested|commented)\)\s*", "", text)
+    if kind == "issue" and (found := re.match(r"Issue #(\d+): ([^\n]*)\n*(.*)", text, re.S)):
+        return f"opened issue #{clean(found[1])}", found[2], found[3]
+    if kind == "description" and (found := re.match(r"Opened pull request #(\d+): [^\n]*\n*(.*)", text, re.S)):
+        return f"opened pull request #{clean(found[1])}", "", found[2]  # its title heads the item
+    return {"comment": "commented"}.get(kind, clean(kind)), "", text
+
+
 def event_html(event):
-    """One event of a record, as the labeler reads it; None for one they need not see."""
+    """One event of a record on the timeline, as the labeler reads it; None for one they need not see."""
     kind = event["type"]
     if kind in HIDDEN:
         return None
-    if kind == "user" and not event.get("author") and event["words"].startswith(APP_STEP):  # the app's own request for a step it runs
-        step, _, said = event["words"].partition("\n")
-        return f'<details class="work"><summary>The app\'s own step: {clean(step[len(APP_STEP):])}</summary><div class="text small md">{clean(said)}</div></details>'
+    if kind == "user" and not event.get("author"):
+        if event["words"].startswith(APP_STEP):  # the app's own request for a step it runs
+            step, _, said = event["words"].partition("\n")
+            return fold(f"App step: {clean(step[len(APP_STEP):])}", f'<div class="text md">{clean(said)}</div>')
+        return card("Developer", "", event["words"], "person")
     if kind == "user":  # a pull request's record names who wrote each part
-        who = f'{clean(event["author"])} · {clean(event.get("kind", ""))}' if event.get("author") else "Developer"
-        side = " aside" if event.get("role") == "bot" else ""
-        return f'<div class="ev person{side}"><div class="who">{who}</div><div class="text md">{clean(event.get("body", event["words"]))}</div></div>'
+        what, title, text = message_parts(event.get("kind", ""), event.get("body", event["words"]), event.get("state"))
+        return card(event["author"], what, text, "bot" if event.get("role") == "bot" else "person", title)
     if kind == "agent":
-        who = f'{clean(event["author"])} · {clean(event.get("kind", ""))} (the agent)' if event.get("author") else "Agent"
-        side = " aside" if event.get("phase") == "PARTIAL" else ""
-        return f'<div class="ev agent{side}"><div class="who">{who}</div><div class="text md">{clean(event["text"])}</div></div>'
+        if not event.get("author"):
+            return card("Agent", "", event["text"], "agent")
+        what, title, text = message_parts(event.get("kind", ""), event["text"])
+        return card(f'{event["author"]} (the agent)', what, text, "agent", title)
     if kind == "readiness":
-        said = f':<div class="text md">{clean(event["message"])}</div>' if event.get("message") else ""
-        return f'<div class="ev note">The agent reported its work {"ready to deliver" if event["ready"] else "not ready to deliver"}{said}</div>'
-    if kind == "command":
-        code = "" if event.get("exit") is None else f' <span class="exit">exit {clean(event["exit"])}</span>'
-        return f'<div class="ev cmd"><code>$ {clean(" ".join(event["argv"]))}</code>{code}</div>'
+        return card("Agent", f'says the work is {"" if event["ready"] else "not "}ready to deliver', event.get("message") or "", "agent")
     if kind == "approval":
         by = f" by the rule “{clean(event['rules'][0]['ruleName'])}”" if event.get("rules") else ""
-        return f'<div class="ev note">Approval {clean(event["outcome"]).lower()}{by}</div>'
+        return line(f'Approval {clean(event["outcome"]).lower()}{by}')
     if kind == "approval_requested":  # a question to the developer comes as a request with its questions in the detail
         try:
             asked = [(one["question"], ", ".join(option["label"] for option in one.get("options", []))) for one in json.loads(event["detail"])["questions"]]
         except (KeyError, TypeError, ValueError):
             asked = []
         if asked:
-            return '<div class="ev note">The agent asked: ' + " ".join(f"{clean(question)}{f' ({clean(options)})' if options else ''}" for question, options in asked) + "</div>"
+            return card("Agent", "asked", "\n".join(question + (f" ({options})" if options else "") for question, options in asked), "agent")
         said = f': {event["detail"][:300]}' if event.get("detail") else ""
-        return f'<div class="ev note">The agent asked for approval: {clean(event.get("title", ""))}{clean(said)}</div>'
-    if kind == "lifecycle":  # the app's steps, or a pull request's timeline, as the read sees them
-        said = f" · {clean(event['message'])}" if event.get("message") else ""
-        return f'<div class="ev aside small">{clean(event["phase"].lower().replace("_", " "))}{said}</div>'
-    if kind in ("comment", "review", "issue", "description", "commit"):  # a pull request's record
-        who = clean(event.get("author") or kind)
-        role = {"agent": " agent", "bot": " aside"}.get(event.get("role"), " person")
-        what = f'{kind}{": " + clean(event["state"]).lower() if event.get("state") else ""}'
-        return f'<div class="ev{role}"><div class="who">{who} · {what}</div><div class="text md">{clean(event.get("text") or "")}</div></div>'
+        return card("Agent", "asked for approval", event.get("title", "") + said, "agent", md=False)
+    if kind == "lifecycle":  # the app's steps, or a pull request's changes of state, as the read sees them
+        if event["phase"] in STATES:
+            return line(clean(STATES[event["phase"]].format(who=event.get("message") or "someone")))
+        return line(clean(event.get("message") or event["phase"].lower().replace("_", " ").capitalize()))
     shown = [f"{clean(key)}: {clean(value)}" for key, value in event.items() if key not in ("seq", "at", "turn", "bytes", "type") and value not in (None, "")]
-    return f'<div class="ev aside small">{clean(kind)}{(" · " + " · ".join(shown)) if shown else ""}</div>'
+    return line(f'{clean(kind)}{(" · " + " · ".join(shown)) if shown else ""}')
+
+
+def work_html(event):
+    """A command with its exit code, or a passing remark, inside a fold of the agent's work."""
+    if event["type"] == "command":
+        code = "" if event.get("exit") is None else f' <span class="exit">exit {clean(event["exit"])}</span>'
+        return f'<div class="cmd"><code>$ {clean(" ".join(event["argv"]))}</code>{code}</div>'
+    return f'<div class="remark text md">{clean(event["text"])}</div>'
 
 
 def pull_request_html(pr):
     if not pr:
         return ""
-    known = [f"{clean(pr['state'])}"]
-    unknown = [name for name, key in (("whether it merged cleanly", "mergeable"), ("its checks", "checks"), ("its reviews", "review")) if pr.get(key) is None]
-    return (f'<div class="pr">Pull request {clean(pr["repo"])}#{clean(pr["number"])}: {", ".join(known)}.'
-            + (f' Not known at that time: {", ".join(unknown)}.' if unknown else "") + "</div>")
+    unknown = [name for name, key in (("merge conflicts", "mergeable"), ("checks", "checks"), ("reviews", "review")) if pr.get(key) is None]
+    return (f'<div class="pr">Pull request {clean(pr["repo"])}#{clean(pr["number"])}: {clean(pr["state"])}.'
+            + (f' Not known then: {", ".join(unknown)}.' if unknown else "") + "</div>")
 
 
 def shown(events):
@@ -159,15 +201,15 @@ def shown(events):
 def history_html(events):
     """The record, with each run of the agent's work between its messages (commands and passing remarks) folded under
     a line that counts it."""
-    parts, run = [], []
+    nodes, run = [], []
 
-    def fold():
+    def close():
         many = lambda count, word: f"{count} {word}{'' if count == 1 else 's'}"
         commands = [one for one in run if one["type"] == "command"]
         failed = sum(one.get("state") == "FAILED" or one.get("exit") not in (None, 0) for one in commands)
-        counts = [many(len(commands), "command") + (f", {failed} failed" if failed else "")] if commands else []
+        counts = [many(len(commands), "command") + (f" ({failed} failed)" if failed else "")] if commands else []
         counts += [many(len(run) - len(commands), "remark")] if len(run) > len(commands) else []
-        parts.append(f'<details class="work"><summary>The agent worked: {" and ".join(counts)}</summary>{"".join(map(event_html, run))}</details>')
+        nodes.append(fold(f'Agent worked: {", ".join(counts)}', "".join(map(work_html, run))))
         run.clear()
 
     for event in shown(events):
@@ -175,43 +217,61 @@ def history_html(events):
             run.append(event)
             continue
         if run:
-            fold()
-        parts.append(event_html(event))
+            close()
+        nodes.append(event_html(event))
     if run:
-        fold()
-    return "".join(parts)
+        close()
+    return "".join(nodes)
 
 
 def item_html(record):
     finished = record["at"][:16].replace("T", " ") + " UTC"
+    end = '<div class="ev end"><span class="dot" aria-hidden="true"></span>The agent finished or paused here. Nothing later is shown.</div>'
     return (f'<h2>{clean(record.get("title") or "Untitled work")}</h2><p class="where">{clean(record.get("repo") or "")} · '
-            f'finished {clean(finished)}</p>{pull_request_html(record.get("pull_request"))}<div class="history">{history_html(record["events"])}</div>'
-            f'<p class="end">The agent finished or paused here. Nothing later is shown.</p>')
+            f'finished {clean(finished)}</p>{pull_request_html(record.get("pull_request"))}<div class="timeline">{history_html(record["events"])}{end}</div>')
 
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>%(title)s</title>
 <style>
-:root { color-scheme: light dark; --line: #d0d4da; --soft: #6b7280; --accent: #2f5fd0; --back: #f6f7f9; }
-@media (prefers-color-scheme: dark) { :root { --line: #3a3f47; --soft: #9aa1ab; --accent: #7fa2ff; --back: #1c1f24; } }
-body { font: 15px/1.5 -apple-system, "Segoe UI", sans-serif; margin: 0; }
-main { max-width: 860px; margin: 0 auto; padding: 24px 20px 120px; }
+:root { color-scheme: light dark; --line: #d0d4da; --soft: #6b7280; --accent: #2f5fd0; --tint: #e7edfb; --back: #f6f7f9; }
+@media (prefers-color-scheme: dark) { :root { --line: #3a3f47; --soft: #9aa1ab; --accent: #7fa2ff; --tint: #232c40; --back: #1c1f24; } }
+body { font: 14px/1.5 -apple-system, "Segoe UI", sans-serif; margin: 0; }
+main { max-width: 860px; margin: 0 auto; padding: 20px 20px 140px; }
+h1 { font-size: 18px; margin: 0 0 12px; }
+h2 { font-size: 16px; margin: 20px 0 2px; }
 .guide { border: 1px solid var(--line); border-radius: 8px; padding: 4px 16px; background: var(--back); }
-.where, .end, .small, .aside .who { color: var(--soft); }
-.pr { border-left: 3px solid var(--accent); padding: 4px 10px; margin: 8px 0 16px; }
-.ev { border-bottom: 1px solid var(--line); padding: 8px 0; }
-.work { border-bottom: 1px solid var(--line); padding: 6px 0; }
-.work summary { color: var(--soft); cursor: pointer; font-size: 13px; }
-.work .ev { margin-left: 16px; }
-.work .ev:last-child { border-bottom: 0; }
-.who { font-weight: 600; font-size: 13px; }
+.where, .small { color: var(--soft); font-size: 13px; }
+.where { margin: 0 0 8px; }
+.pr { background: var(--back); border-radius: 8px; padding: 8px 12px; margin: 8px 0 16px; }
+/* The record is a timeline: messages are cards with their writer's tile on the rail; steps are grey lines with a dot. */
+.timeline { position: relative; padding-left: 40px; }
+.timeline::before { content: ""; position: absolute; left: 13px; top: 8px; bottom: 8px; width: 2px; background: var(--line); }
+.timeline > .ev { position: relative; margin: 6px 0; }
+.timeline > .card, .timeline > .end { margin: 14px 0; }
+.mark { position: absolute; left: -40px; top: 2px; width: 28px; height: 28px; box-sizing: border-box; border-radius: 50%%; border: 1px solid var(--line);
+  background: var(--back); display: grid; place-items: center; font-size: 12px; }
+.agent > .mark { background: var(--tint); border-color: var(--accent); color: var(--accent); }
+.bot > .mark, .bot .text { color: var(--soft); }
+.dot { position: absolute; left: -31px; top: 5px; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%%; border: 2px solid var(--soft); background: Canvas; }
+.end > .dot { border-color: var(--accent); background: var(--accent); }
+.card { border: 1px solid var(--line); border-radius: 8px; }
+.head { font-size: 13px; color: var(--soft); background: var(--back); padding: 6px 12px; border-radius: 7px 7px 0 0; }
+.head:last-child { border-radius: 7px; }
+.head:not(:last-child) { border-bottom: 1px solid var(--line); }
+.name { color: CanvasText; }
+.title { padding: 8px 12px 0; font-size: 15px; }
+.title:last-child { padding-bottom: 8px; }
+.card .text { padding: 8px 12px; }
+.line, .fold summary, .end { font-size: 13px; }
+.line, .fold summary { color: var(--soft); }
+.fold summary { cursor: pointer; }
+.inside { margin-top: 6px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.remark { color: var(--soft); margin: 4px 0; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.aside .text { color: var(--soft); }
-.cmd code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
-.exit { color: var(--soft); font-size: 13px; margin-left: 6px; }
-.note { font-style: italic; }
-.note .md { font-style: normal; }
+.cmd code { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.exit { color: var(--soft); font-size: 12px; margin-left: 6px; }
 .md.formatted { white-space: normal; overflow-wrap: break-word; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
@@ -220,10 +280,11 @@ main { max-width: 860px; margin: 0 auto; padding: 24px 20px 120px; }
 .md h1 { font-size: 1.25em; }
 .md h2 { font-size: 1.15em; }
 .md h3 { font-size: 1.05em; }
-.md code { font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.md code { font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .md :not(pre) > code { background: var(--back); padding: 1px 4px; border-radius: 4px; }
 .md pre { white-space: pre; overflow-x: auto; background: var(--back); padding: 8px 10px; border-radius: 6px; }
 .md blockquote { margin-left: 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--soft); }
+.md .callout { display: block; color: var(--accent); }
 .md table { border-collapse: collapse; display: block; overflow-x: auto; }
 .md th, .md td { border: 1px solid var(--line); padding: 3px 8px; vertical-align: top; }
 .md a { text-decoration: underline dotted; cursor: help; }
@@ -267,6 +328,18 @@ if (formats) {
     if (node.tagName === "A" && node.hasAttribute("href")) { node.title = node.getAttribute("href"); node.removeAttribute("href"); }
   });
 }
+// GitHub shows a quote that opens with [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION] as a callout headed by the word.
+function callout(quote) {
+  const first = quote.firstElementChild, text = first && first.firstChild;
+  const found = text && text.nodeType === Node.TEXT_NODE && /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i.exec(text.data);
+  if (!found) return;
+  text.data = text.data.slice(found[0].length);
+  if (!text.data && text.nextSibling && text.nextSibling.nodeName === "BR") text.nextSibling.remove();
+  const label = document.createElement("span");
+  label.className = "callout";
+  label.textContent = found[1][0].toUpperCase() + found[1].slice(1).toLowerCase();
+  first.prepend(label);
+}
 const drawings = new Map();
 let drawing = Promise.resolve(), drawn = 0;
 function format(root) {
@@ -275,6 +348,7 @@ function format(root) {
     try {
       block.innerHTML = DOMPurify.sanitize(marked.parse(block.textContent), PURIFY);
       block.querySelectorAll("img").forEach(image => image.replaceWith("[image" + (image.alt ? ": " + image.alt : "") + "]"));
+      block.querySelectorAll("blockquote").forEach(callout);
       block.classList.add("formatted");
     } catch (failed) {}
   }
@@ -475,23 +549,35 @@ def self_test():
                          {"seq": 11, "type": "approval_requested", "title": "Question", "detail": json.dumps({"questions": [
                              {"question": "English or French?", "options": [{"label": "English"}, {"label": "French"}]}]})},
                          {"seq": 12, "type": "approval_requested", "title": "Run command", "detail": "rm -rf build"},
-                         {"seq": 13, "type": "comment", "author": "octo", "role": "human", "text": "LGTM"},
-                         {"seq": 14, "type": "user", "author": "rev", "kind": "review", "role": "person", "words": "rev reviewed: Fine.", "body": "(approved) Fine."},
-                         {"seq": 15, "type": "user", "author": "ci[bot]", "kind": "comment", "role": "bot", "words": "ci[bot] commented: Green."},
+                         {"seq": 13, "type": "user", "author": "octo", "kind": "comment", "role": "person", "words": "octo commented: LGTM", "body": "LGTM"},
+                         {"seq": 14, "type": "user", "author": "rev", "kind": "review", "role": "person", "state": "APPROVED", "words": "rev reviewed (approved): Fine.",
+                          "body": "(approved) Fine."},
+                         {"seq": 15, "type": "user", "author": "ci[bot]", "kind": "comment", "role": "bot", "words": "ci[bot] commented: Green.", "body": "Green."},
                          {"seq": 16, "type": "lifecycle", "phase": "DEVELOPMENT_AUTOMATION_UPDATED", "message": "Automation stopped. Checks failed."},
-                         {"seq": 17, "type": "user", "words": f"{APP_STEP}Create draft PR\nWorktree: {Path.home()}/w, /tmp/{re.sub('[/.]', '-', str(Path.home()))}-x"}],
+                         {"seq": 17, "type": "user", "words": f"{APP_STEP}Create draft PR\nWorktree: {Path.home()}/w, /tmp/{re.sub('[/.]', '-', str(Path.home()))}-x"},
+                         {"seq": 18, "type": "user", "author": "dev1", "kind": "issue", "words": "Issue #3: Crash on start\n\nIt crashes."},
+                         {"seq": 19, "type": "agent", "author": "Copilot", "kind": "description", "text": "Opened pull request #7: Fix the parser\n\nFixes #3."},
+                         {"seq": 20, "type": "lifecycle", "phase": "COPILOT_WORK_STARTED", "message": "dev1"},
+                         {"seq": 21, "type": "agent", "author": "Copilot", "kind": "review comment", "text": "On src/a.py: Fixed: see 3f2a."},
+                         {"seq": 22, "type": "lifecycle", "phase": "TURN_COMPLETED", "message": "Turn completed"}],
               "live": [{"read": {"attention": "DECISION"}}]}
     out = item_html(record)
     assert token not in out and "[secret masked]" in out and "&lt;b&gt;now&lt;/b&gt;" in out and "finished 2026-12-08 12:30 UTC" in out
     assert "SECRET-OUTPUT" not in out and "DECISION" not in out and "Secret line" not in out and "usage" not in out and "src/A.java" not in out
-    assert "<summary>The agent worked: 2 commands, 1 failed and 1 remark</summary>" in out and out.count("$ mvn test") == 1 and "exit 0" in out
-    assert out.count("Tests pass.") == 1 and "Tests pass.</div></div><div" in out.split("</details>")[1] and 'ready to deliver:<div class="text md">Done</div>' in out
-    assert "The agent asked: English or French? (English, French)" in out and "The agent asked for approval: Run command: rm -rf build" in out
-    assert "octo · comment" in out and "open as a draft" in out and "Not known at that time: whether it merged cleanly, its checks, its reviews." in out
-    assert "development automation updated · Automation stopped. Checks failed." in out
-    assert "<summary>The app's own step: Create draft PR</summary>" in out and "Worktree: ~/w, /tmp/~-x" in out and str(Path.home()) not in out
-    assert "rev · review</div>" in out and "(approved) Fine." in out and "rev reviewed: Fine." not in out
-    assert 'class="ev person aside"><div class="who">ci[bot] · comment' in out and "Developer</div><div class=\"text md\">Fix it" in out
+    assert "Agent worked: 2 commands (1 failed), 1 remark</summary>" in out and out.count("$ mvn test") == 1 and "exit 0" in out
+    assert out.count("Tests pass.") == 1 and '<div class="text md">Tests pass.</div></div>' in out.split("</details>")[1]
+    assert 'says the work is ready to deliver</div><div class="text md">Done</div>' in out
+    assert 'asked</div><div class="text md">English or French? (English, French)</div>' in out and 'asked for approval</div><div class="text">Run command: rm -rf build</div>' in out
+    assert '<span class="name">octo</span> commented</div>' in out and "Pull request o/r#7: open as a draft. Not known then: merge conflicts, checks, reviews." in out
+    assert '</span>Automation stopped. Checks failed.</div>' in out and out.count("Turn completed") == 1
+    assert "App step: Create draft PR</summary>" in out and "Worktree: ~/w, /tmp/~-x" in out and str(Path.home()) not in out
+    assert '<span class="name">rev</span> approved</div><div class="text md">Fine.</div>' in out and "(approved)" not in out
+    assert 'class="ev card bot"><span class="mark" aria-hidden="true">C</span><div class="head"><span class="name">ci[bot]</span> commented' in out
+    assert '<span class="name">Developer</span></div><div class="text md">Fix it' in out
+    assert 'opened issue #3</div><div class="title">Crash on start</div><div class="text md">It crashes.</div>' in out
+    assert '<span class="name">Copilot (the agent)</span> opened pull request #7</div><div class="text md">Fixes #3.</div>' in out
+    assert '<span class="name">Copilot (the agent)</span> commented on <code>src/a.py</code></div><div class="text md">Fixed: see 3f2a.</div>' in out
+    assert "</span>Copilot started work for dev1</div>" in out and out.endswith("Nothing later is shown.</div></div>")
     assert SECRETS.sub("x", "Authorization: Bearer abcdefghijklmnopqrstuvwxyz") == "Authorization: Bearer x" and SECRETS.sub("x", "sk-ant-" + "b" * 30) == "x"
 
     records = [{**record, "id": f"app:t{n}"} for n in range(5)]
