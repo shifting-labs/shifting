@@ -1,0 +1,209 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { flushSync } from 'react-dom';
+import { createFixtureRoot } from '../../fixtures/reactFixture';
+import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
+import type { AssistantViewDto, Bridge, SlackCardDto, SlackHandoffDto, SlackReplyInput } from '../../types';
+import { SlackDecideCard } from '../SlackDecideCard';
+import '../../index.css';
+import '../../css/home-cards.css';
+
+const NOW = Date.parse('2026-12-09T10:06:00Z');
+const KEY = 'slack:C0ESC:1796720000.000100';
+const post = (ts: string, authorId: string, authorName: string, text: string, sentAt: string) =>
+  ({ ts, authorId, authorName, text, permalink: `https://example.slack.com/archives/C0ESC/p${ts.replace('.', '')}`, sentAt });
+const CARD: SlackCardDto = {
+  key: KEY, channelId: 'C0ESC', channelName: '#customer-escalations', threadTs: '1796720000.000100', kind: 'MENTION', group: null, handoff: null,
+  posts: [post('1796720000.000100', 'U0MORGAN', 'Morgan Ellis-Fairbanks', '<@U0SAM> a customer hit a hang on the Hive connector, can you take a look? Two asks:\n'
+    + '1. Is hive.s3.max-error-retries=1 the right setting?\n2. Why is it slower, and is it a bug?', '2026-12-09T09:54:00Z')],
+};
+const HANDOFF: SlackHandoffDto = {
+  taskId: 't1', workspaceId: 'ws1', title: 'Confirm the Hive S3 403 retry setting', agent: 'Claude Code', turnId: 'turn-1', model: 'opus', repository: 'owner/lakehouse',
+  branch: 'release-4.12', status: 'RUNNING', approvalId: null, answer: null, reason: null, questions: ['Is it the right setting?', 'Why is it slower?', 'Is it a bug?'],
+  plan: 'A dev agent will read the retry code, reproduce the hang on 4.12 with and without the setting, and time a 200 GB scan both ways.',
+  letThemKnow: 'Looking into it. I’ll reply here before Thursday’s change window.', at: '2026-12-09T10:00:00Z', endedAt: null,
+  steps: [
+    { text: 'Read the retry code and the docs — S3RetryPolicy, 3 doc pages', state: 'COMPLETED' },
+    { text: 'Reproduce the hang on 4.12 — hangs 15 min, then Access Denied', state: 'COMPLETED' },
+    { text: 'Try the setting — no hang', state: 'COMPLETED' },
+    { text: 'Time a 200 GB scan, with and without it', state: 'IN_PROGRESS' },
+    { text: 'Write the answer', state: 'PENDING' },
+  ],
+};
+const ANSWER = `All three confirmed on 4.12.
+
+## Answer
+1. **Right setting?** It ends the hang, but it lowers retries for every S3 error, not just 403. Better until a fix ships: keep the default and give the role \`s3:ListBucket\`.
+2. **Why slower?** About 6% of S3 requests get 503 SlowDown under load; with 1 retry those splits rerun from the start: 41 min instead of 29.
+3. **Fix or expected?** A bug: the retry policy treats 403 as retryable (\`S3RetryPolicy.java:88\`). Worth a ticket.
+
+## Evidence
+- repro log: hang for 15 min, then Access Denied
+- S3RetryPolicy.java:88 and S3FileSystem.java:412
+- 10 timed scans, 5 with the setting and 5 without`;
+
+type Calls = { asked: unknown[][]; sent: SlackReplyInput[] };
+
+function stub(calls: Calls): void {
+  const view = (): AssistantViewDto => ({ assessing: 0, id: 'conv-1', model: null, running: false, waiting: [], rows: {}, items: [] });
+  window.bridge = {
+    ...window.bridge,
+    getSlackThread: async () => ({ channelId: 'C0ESC', posts: [
+      { ts: '1796720000.000100', authorId: 'U0MORGAN', authorName: 'Morgan Ellis-Fairbanks', text: 'the ask' },
+      { ts: '1796720100.000100', authorId: 'U0JORDAN', authorName: 'Jordan Mbeki', text: 'Might be the same 403 retry problem Alex posted in #connectors.' },
+    ] }),
+    cardThread: async (_key: string, create: boolean) => create ? 'conv-1' : null,
+    cardTalk: async () => ({ answers: [], shares: [], offers: [], startsReview: false }),
+    getAssistantConversation: async () => view(),
+    sendAssistantMessage: async (...args: unknown[]) => { calls.asked.push(args); return 'item-1'; },
+    sendSlackReply: async (reply: SlackReplyInput) => { calls.sent.push(reply); return { permalink: 'https://example.slack.com/p', ts: '1796720200.000100' }; },
+    readAgentPendingApprovals: async () => [],
+    cancelAgentTurn: async () => ({}),
+  } as unknown as Bridge;
+}
+
+function show(card: SlackCardDto) {
+  const fixture = createFixtureRoot();
+  fixture.host.style.cssText = 'width:860px;margin:24px auto';
+  flushSync(() => fixture.root.render(
+    <SlackDecideCard card={card} now={NOW} hold={(_key, _words, _subject, run) => void run()} more={() => null} />));
+  return fixture;
+}
+
+const key = (target: HTMLElement, name: string) => target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+const text = (root: ParentNode) => (root as HTMLElement).textContent ?? '';
+const conversations = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>('.home-fold__row')].find(row => text(row).startsWith('Conversations'));
+
+export async function run(): Promise<{ name: string; error?: string }[]> {
+  return runScenarios([
+    ['hands the question to the Assistant from an @ alone at the start of the box, and the token goes with Backspace', async () => {
+      const calls: Calls = { asked: [], sent: [] };
+      stub(calls);
+      const fixture = show(CARD);
+      try {
+        await settle();
+        const box = element<HTMLTextAreaElement>('textarea', fixture.host);
+        changeInput(box, '@'); await settle();
+        const list = element('[role="listbox"]', fixture.host);
+        assert(text(list).startsWith('In Shifting, not postedAssistanthands it to an agent') && text(list).includes('Jordan Mbeki'),
+          `@ alone lists the Assistant first, then the thread's people: ${text(list)}`);
+        key(box, 'Enter'); await settle();
+        assert(fixture.host.querySelector('.slack-token') !== null && text(fixture.host).includes('To the Assistant · stays in Shifting, not posted to Slack')
+          && text(fixture.host).includes('Stays in Shifting') && button('Ask Assistant', fixture.host) !== null && box.value === '',
+          'Picking the Assistant turns the box into a question for it');
+        assert(![...fixture.host.querySelectorAll('button')].some(each => each.textContent === 'Send' || each.textContent === 'Polish'), 'Send and Polish hide');
+        changeInput(box, 'could you work with a dev agent to confirm both questions?'); await settle();
+        button('Ask Assistant', fixture.host).click();
+        await until(() => calls.asked.length === 1, 'Ask Assistant sends the words');
+        assert(JSON.stringify(calls.asked[0].slice(0, 4)) === JSON.stringify(['conv-1', 'could you work with a dev agent to confirm both questions?', [], KEY]),
+          `The words go to the card's conversation, about the card: ${JSON.stringify(calls.asked[0])}`);
+        await until(() => box.value === '' && fixture.host.querySelector('.slack-token') === null, 'The box is a Slack reply again after asking');
+
+        changeInput(box, '@as'); await settle();
+        key(box, 'Enter'); await settle();
+        box.setSelectionRange(0, 0);
+        key(box, 'Backspace'); await settle();
+        assert(fixture.host.querySelector('.slack-token') === null && button('Send', fixture.host) !== null, 'Backspace at the start deletes the token');
+      }
+      finally { fixture.dispose(); }
+    }],
+    ['mentions a person from the thread as Slack does, and offers no Assistant after other words', async () => {
+      const calls: Calls = { asked: [], sent: [] };
+      stub(calls);
+      const fixture = show(CARD);
+      try {
+        await settle();
+        const box = element<HTMLTextAreaElement>('textarea', fixture.host);
+        changeInput(box, 'thanks @jo'); await settle();
+        const list = element('[role="listbox"]', fixture.host);
+        assert(!text(list).includes('Assistant') && text(list).includes('Jordan Mbeki') && !text(list).includes('Morgan'), `Only the matching person: ${text(list)}`);
+        key(box, 'Enter'); await settle();
+        assert(box.value === 'thanks @Jordan Mbeki ', `The name goes in the box: ${box.value}`);
+        changeInput(box, 'thanks @Jordan Mbeki, see Morgan’s question'); await settle();
+        button('Send', fixture.host).click();
+        await until(() => calls.sent.length === 1, 'Send posts the reply');
+        assert(calls.sent[0].text === 'thanks <@U0JORDAN>, see Morgan’s question', `Slack gets its own mention: ${calls.sent[0].text}`);
+      }
+      finally { fixture.dispose(); }
+    }],
+    ['shows where the hand-off stands, its answer with the evidence folded, and why it could not start', async () => {
+      const calls: Calls = { asked: [], sent: [] };
+      stub(calls);
+      let fixture = show({ ...CARD, handoff: HANDOFF });
+      try {
+        await settle();
+        const row = conversations(fixture.host);
+        assert(row !== undefined, 'The card has its Conversations fold');
+        assert(text(row).includes('Conversations') && text(row).includes('Dev agent, running · 3 of 5 · 6m'), `The folded line: ${text(row)}`);
+        if (row.getAttribute('aria-expanded') !== 'true') row.click();
+        await settle();
+        const all = text(fixture.host);
+        assert(all.includes('Confirm the Hive S3 403 retry setting') && all.includes('Dev agent · Claude Code · opus · owner/lakehouse · release-4.12')
+          && all.includes('Running · 6m') && all.includes('Only you see this') && all.includes('S3RetryPolicy, 3 doc pages'), `The task row and its steps: ${all}`);
+        assert(button('Stop the task', fixture.host) !== null && button('Open task', fixture.host) !== null, 'A working task can be opened or stopped');
+        fixture.dispose();
+
+        fixture = show({ ...CARD, handoff: { ...HANDOFF, status: 'NEEDS_YOU', approvalId: 'a1' } });
+        await settle();
+        assert(text(fixture.host).includes('Dev agent asks · 6m') && text(fixture.host).includes('Needs you') && text(fixture.host).includes('waiting for you'),
+          `A question waits on the user: ${text(fixture.host)}`);
+        fixture.dispose();
+
+        fixture = show({ ...CARD, handoff: { ...HANDOFF, status: 'ANSWERED', answer: ANSWER, endedAt: '2026-12-09T10:24:00Z',
+          steps: HANDOFF.steps.map(step => ({ ...step, state: 'COMPLETED' as const })) } });
+        await settle();
+        const answered = text(fixture.host);
+        assert(answered.includes('Dev agent answered · 24m') && answered.includes('Dev agent’s answer') && answered.includes('24m · 5 of 5 steps')
+          && answered.includes('treats 403 as retryable') && answered.includes('Evidence') && !answered.includes('10 timed scans, 5 with'),
+          `The answer shows with its evidence folded: ${answered}`);
+        button('Ask a follow-up', fixture.host).click(); await settle();
+        assert(fixture.host.querySelector('.slack-token') !== null, 'Ask a follow-up turns the box to the Assistant');
+        const box = element<HTMLTextAreaElement>('textarea', fixture.host);
+        changeInput(box, '@'); await settle();
+        assert(fixture.host.querySelector('[role="listbox"]') === null, 'Words to the Assistant mention no one in Slack');
+        changeInput(box, ''); box.setSelectionRange(0, 0);
+        key(box, 'Backspace'); await settle();
+        fixture.dispose();
+
+        fixture = show({ ...CARD, handoff: { ...HANDOFF, status: 'FAILED', reason: 'Claude is not signed in', steps: [] } });
+        await settle();
+        assert(text(fixture.host).includes('Couldn’t start') && text(fixture.host).includes('Claude is not signed in'), `Why it could not start: ${text(fixture.host)}`);
+      }
+      finally { fixture.dispose(); }
+    }],
+  ]);
+}
+
+let preview: ReturnType<typeof createFixtureRoot> | null = null;
+
+/** One state for a screenshot: running, answered, or the Assistant box. */
+export async function showPreview(state: 'running' | 'answered' | 'asking'): Promise<void> {
+  preview?.dispose();
+  stub({ asked: [], sent: [] });
+  document.body.style.background = 'var(--background)';
+  const handoff = state === 'running' ? HANDOFF : state === 'answered'
+    ? { ...HANDOFF, status: 'ANSWERED' as const, answer: ANSWER, endedAt: '2026-12-09T10:24:00Z', steps: HANDOFF.steps.map(step => ({ ...step, state: 'COMPLETED' as const })) }
+    : null;
+  preview = show({ ...CARD, handoff });
+  await settle();
+  const row = conversations(preview.host);
+  if (row !== undefined && row.getAttribute('aria-expanded') !== 'true') row.click();
+  if (state === 'asking') {
+    const box = element<HTMLTextAreaElement>('textarea', preview.host);
+    changeInput(box, '@');
+    await settle();
+  }
+  await settle();
+}

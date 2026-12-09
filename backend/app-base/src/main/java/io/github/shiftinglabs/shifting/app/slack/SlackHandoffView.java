@@ -23,6 +23,7 @@ import java.util.Optional;
  * Where a Slack card's hand-off stands, read from its task.
  *
  * @param agent the task's agent as Settings names it
+ * @param turnId the task's latest turn, whose approvals and question are read by it
  * @param model the model of the task's latest turn, once it runs
  * @param steps the agent's own plan, each step rewritten as "step — result" once done
  * @param approvalId the approval or question that waits on the user, while it needs them
@@ -30,7 +31,7 @@ import java.util.Optional;
  * @param reason why the task failed
  * @param endedAt when its latest turn ended
  */
-public record SlackHandoffView(String taskId, Optional<String> workspaceId, String title, String agent, Optional<String> model, String repository,
+public record SlackHandoffView(String taskId, Optional<String> workspaceId, String title, String agent, Optional<String> turnId, Optional<String> model, String repository,
         Optional<String> branch, Status status, List<AgentEventPayload.PlanItem> steps, Optional<String> approvalId, Optional<String> answer,
         Optional<String> reason, List<String> questions, String plan, Optional<String> letThemKnow, Instant at, Optional<Instant> endedAt)
 {

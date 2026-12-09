@@ -13,16 +13,20 @@
  */
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
-import { AtSign, Check, ChevronDown, Clock, FilePen, LoaderCircle, MessageSquare, Send, Sparkles, Users } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { AtSign, Check, ChevronDown, Clock, FilePen, LoaderCircle, Lock, MessageSquare, Send, Sparkles, Users } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SlackCardDto, SlackReplyInput, SlackThreadDto } from '../types';
 import { errorMessage } from '../errorMessage';
 import { SlackText } from '../slack/slackText';
+import { useCardThread } from './askInCard';
 import { CardHead, FailTile, type CardKind } from './HomeCard';
 import { Fold, FoldEnd, Folds } from './Folds';
 import { SnoozeMenu } from './AttentionList';
 import { loadHandled, saveHandled, snoozeUntil, type HandledEntry } from './attention';
 import type { HoldSubject, HoldWords } from './hold';
+import { SlackHandoffTalk } from './SlackHandoffTalk';
+import { mentionAt, mentionPeople, offersAssistant, peopleIn, withMentions, type SlackPerson } from './slackMention';
+import { SLACK_CARDS_CHANGED } from './useSlackCards';
 import type { MoreChoice } from './UpFront';
 import '../css/slack-card.css';
 
@@ -67,8 +71,9 @@ function SlackPost({ name, text, time, names }: { name: string; text: string; ti
   );
 }
 
-// What the user typed for each conversation stays while they step to other cards and back.
+// What the user typed for each conversation, and whether it was to the Assistant, stays while they step to other cards and back.
 const replies = new Map<string, string>();
+const toAssistant = new Set<string>();
 
 /** The draft's last line, when it reads as a word about the polish, such as "more formal", named back while it runs. */
 export function polishAsk(draft: string): string | null {
@@ -96,7 +101,24 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
   const [text, setText] = useState(() => replies.get(card.key) ?? '');
   const [polish, setPolish] = useState<{ phase: 'polishing'; ask: string | null } | { phase: 'polished'; ask: string | null; text: string } | null>(null);
   const [note, setNote] = useState<{ error: boolean; words: string } | null>(null);
+  const [assistant, setAssistant] = useState(() => toAssistant.has(card.key));
+  const [caret, setCaret] = useState<number | null>(null);
+  const [chosen, setChosen] = useState(0);
+  const [picked, setPicked] = useState<SlackPerson[]>([]);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const token = useRef<HTMLSpanElement>(null);
+  const talk = useCardThread(card.key, false);
   const dm = card.kind === 'DM' && card.channelName === 'DM';
+  // The Assistant's turn saves the hand-off as it ends, so the cards are read again then.
+  const wasRunning = useRef(talk.running);
+  useEffect(() => {
+    if (wasRunning.current && !talk.running) window.dispatchEvent(new Event(SLACK_CARDS_CHANGED));
+    wasRunning.current = talk.running;
+  }, [talk.running]);
+  // The token sits at the start of the box's first line, so the words begin right after it.
+  useLayoutEffect(() => {
+    if (box.current !== null) box.current.style.textIndent = assistant && token.current !== null ? `${token.current.offsetWidth + 6}px` : '';
+  }, [assistant]);
   useEffect(() => {
     if (dm) return;
     let live = true;
@@ -123,12 +145,71 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
     replies.set(card.key, next);
     setNote(null);
   };
+  const addressAssistant = (on: boolean) => {
+    setAssistant(on);
+    if (on) toAssistant.add(card.key);
+    else toAssistant.delete(card.key);
+  };
+  const people = peopleIn([...card.posts, ...(thread?.posts ?? [])]);
+  const mention = caret === null ? null : mentionAt(text, caret);
+  // Words to the Assistant stay in Shifting, so they mention no one in Slack.
+  const options: (SlackPerson | 'assistant')[] = mention === null || assistant ? []
+    : [...mention.alone && offersAssistant(mention.query) ? ['assistant' as const] : [], ...mentionPeople(people, mention.query)];
+  const active = Math.min(chosen, options.length - 1);
+  const pick = (option: SlackPerson | 'assistant') => {
+    if (mention === null) return;
+    const end = mention.start + 1 + mention.query.length;
+    const inserted = option === 'assistant' ? '' : `@${option.name} `;
+    type(text.slice(0, mention.start) + inserted + text.slice(end));
+    if (option === 'assistant') addressAssistant(true);
+    else setPicked(current => current.some(person => person.id === option.id) ? current : [...current, option]);
+    const at = mention.start + inserted.length;
+    setCaret(at);
+    setChosen(0);
+    requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(at, at); });
+  };
+  const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (options.length > 0) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        setChosen((active + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length);
+        return;
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        event.preventDefault();
+        pick(options[active]);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setCaret(null);
+        return;
+      }
+    }
+    // Deleting the token makes the words a Slack reply again.
+    const target = event.currentTarget;
+    if (assistant && event.key === 'Backspace' && target.selectionStart === 0 && target.selectionEnd === 0) {
+      event.preventDefault();
+      addressAssistant(false);
+    }
+  };
+  const ask = async (body: string) => {
+    if (await talk.send(body, [], card.key, [])) {
+      type('');
+      addressAssistant(false);
+    }
+  };
+  const followUp = () => {
+    addressAssistant(true);
+    requestAnimationFrame(() => box.current?.focus());
+  };
   const send = () => {
     if (words === '') return;
-    const body = text;
+    const body = withMentions(text, picked);
     hold(card.key, { pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, subject, async () => {
       await window.bridge.sendSlackReply(reply(body));
       replies.delete(card.key);
+      setPicked([]);
     });
   };
   const polishNow = async () => {
@@ -155,6 +236,10 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
     }
   };
   const polishing = polish?.phase === 'polishing';
+  const handoff = card.handoff;
+  const lastAsk = talk.messages.filter(message => message.mine).at(-1);
+  const hasTalk = handoff !== null || talk.messages.length > 0 || talk.running;
+  const listId = `slack-mention:${card.key}`;
 
   return (
     <div className="upfront-pick is-sheet slack-card" role="group" aria-label={`Slack, ${where}, ${kind.label}`}>
@@ -199,20 +284,69 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
             {polish.phase === 'polished' ? <p className="slack-polish__text">{polish.text}</p> : <><div className="slack-skel" /><div className="slack-skel is-short" /></>}
           </div>
         )}
+        {hasTalk && (
+          <SlackHandoffTalk card={card.key} asker={card.posts[0]?.authorName.split(' ')[0] ?? where} handoff={talk.running ? null : handoff} messages={talk.messages}
+            handingOff={talk.running} now={now} onChanged={() => window.dispatchEvent(new Event(SLACK_CARDS_CHANGED))}
+            onRetry={lastAsk === undefined ? null : () => void ask(lastAsk.text)} onContinue={() => void ask('Continue')}
+            answerActions={<Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={followUp}>Ask a follow-up</Button>} />
+        )}
       </div>
-      <div className="home-reply">
-        <label htmlFor={`slack-reply:${card.key}`} className="sr-only">{place}</label>
-        <textarea id={`slack-reply:${card.key}`} value={text} rows={2} placeholder={place} onChange={event => type(event.target.value)} />
+      <div className={`home-reply slack-box${assistant ? ' is-assistant' : ''}`}>
+        {assistant
+          ? <label htmlFor={`slack-reply:${card.key}`} className="is-ai"><Sparkles size={14} aria-hidden="true" />To the Assistant · stays in Shifting, not posted to Slack</label>
+          : <label htmlFor={`slack-reply:${card.key}`} className="sr-only">{place}</label>}
+        <div className="slack-box__field">
+          {assistant && <span ref={token} className="slack-token"><Sparkles size={14} aria-hidden="true" />Assistant</span>}
+          <textarea id={`slack-reply:${card.key}`} ref={box} value={text} rows={2} aria-label={assistant ? 'Ask the Assistant' : undefined}
+            placeholder={assistant ? '' : handoff === null ? `${place}, or type @Assistant to hand it off` : place}
+            role={options.length > 0 ? 'combobox' : undefined} aria-expanded={options.length > 0 ? true : undefined} aria-controls={options.length > 0 ? listId : undefined}
+            aria-autocomplete={options.length > 0 ? 'list' : undefined} aria-activedescendant={options.length > 0 ? `${listId}:${active}` : undefined}
+            onChange={event => { type(event.target.value); setCaret(event.target.selectionStart); setChosen(0); }}
+            onSelect={event => setCaret(event.currentTarget.selectionStart)} onBlur={() => setCaret(null)} onKeyDown={keyDown} />
+          {options.length > 0 && (
+            <div className="slack-mentions" id={listId} role="listbox" aria-label="Mention">
+              {options[0] === 'assistant' && <span className="slack-cap slack-mentions__group"><Lock size={12} aria-hidden="true" />In Shifting, not posted</span>}
+              {options.map((option, index) => {
+                const first = index === 0 || options[index - 1] === 'assistant';
+                return (
+                  <div key={option === 'assistant' ? 'assistant' : option.id}>
+                    {option !== 'assistant' && first && <>
+                      {index > 0 && <div className="slack-mentions__sep" />}
+                      <span className="slack-cap slack-mentions__group">Mention in Slack</span>
+                    </>}
+                    <div id={`${listId}:${index}`} role="option" aria-selected={index === active} className={`slack-mentions__item${index === active ? ' is-on' : ''}`}
+                      onMouseDown={event => { event.preventDefault(); pick(option); }}>
+                      {option === 'assistant'
+                        ? <><span className="slack-tile is-ai"><Sparkles size={14} aria-hidden="true" /></span><span>Assistant</span>
+                          <span className="slack-cap slack-mentions__hint">hands it to an agent</span><kbd>↵</kbd></>
+                        : <><span className="slack-ava" aria-hidden="true">{initials(option.name)}</span><span className="slack-mentions__name">{option.name}</span>
+                          <span className="slack-cap">in this thread</span></>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
       {note !== null && <p className={`slack-reply-note${note.error ? ' is-error' : ''}`} role={note.error ? 'alert' : 'status'}>{note.words}</p>}
+      {talk.error !== null && <p className="slack-reply-note is-error" role="alert">{talk.error}</p>}
       <div className="upfront-pick__foot">
-        <Button size="sm" type="button" className="upfront-button is-primary" disabled={words === ''} title="Posts it in Slack as you, after 5 seconds with Undo" onClick={send}>
-          <Send size={14} aria-hidden="true" />Send
-        </Button>
-        <Button variant="ghost" size="sm" type="button" className="upfront-button" disabled={words === '' || polishing}
-          title="Better words for your reply; the last line can say how, such as “more formal”" onClick={() => void polishNow()}>
-          {polishing ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkles size={14} aria-hidden="true" />}{polishing ? 'Polishing' : 'Polish'}
-        </Button>
+        {assistant ? (
+          <Button size="sm" type="button" className="upfront-button is-primary" disabled={words === '' || talk.running}
+            title={handoff !== null && handoff.status !== 'FAILED' ? 'Sends your words to the agent that has the question' : 'Hands the question to an agent'}
+            onClick={() => void ask(words)}>
+            <Sparkles size={14} aria-hidden="true" />Ask Assistant
+          </Button>
+        ) : <>
+          <Button size="sm" type="button" className="upfront-button is-primary" disabled={words === ''} title="Posts it in Slack as you, after 5 seconds with Undo" onClick={send}>
+            <Send size={14} aria-hidden="true" />Send
+          </Button>
+          <Button variant="ghost" size="sm" type="button" className="upfront-button" disabled={words === '' || polishing}
+            title="Better words for your reply; the last line can say how, such as “more formal”" onClick={() => void polishNow()}>
+            {polishing ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkles size={14} aria-hidden="true" />}{polishing ? 'Polishing' : 'Polish'}
+          </Button>
+        </>}
         <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Clears it until someone writes again" onClick={done}>
           <Check size={14} aria-hidden="true" />Done
         </Button>
@@ -220,9 +354,12 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
           onClick={event => setLater(event.currentTarget.getBoundingClientRect())}>
           Later<ChevronDown size={14} aria-hidden="true" />
         </Button>
-        {more(words === '' ? [] : [{ id: 'draft', label: 'Save as Slack draft', icon: <FilePen size={14} aria-hidden="true" />, hint: 'send it from Slack', run: () => void saveDraft() }])}
+        {more(words === '' || assistant ? [] : [{ id: 'draft', label: 'Save as Slack draft', icon: <FilePen size={14} aria-hidden="true" />, hint: 'send it from Slack',
+          run: () => void saveDraft() }])}
         <span className="upfront__spacer" />
-        <span className="slack-cap" title="Slack adds this line under every message sent from Shifting">Slack adds “Sent using Claude”</span>
+        {assistant
+          ? <span className="slack-cap slack-stays"><Lock size={12} aria-hidden="true" />Stays in Shifting</span>
+          : <span className="slack-cap" title="Slack adds this line under every message sent from Shifting">Slack adds “Sent using Claude”</span>}
       </div>
       {later !== null && <SnoozeMenu anchor={later} onClose={() => setLater(null)} onPick={option => {
         setLater(null);

@@ -71,14 +71,14 @@ describe('SlackDecideCard', () => {
     expect(html).toContain('Done');
     expect(html).toContain('Later');
     expect(html).not.toMatch(/<(b|strong)>/);
-    expect(html).toContain('placeholder="Reply in thread"');
+    expect(html).toContain('placeholder="Reply in thread, or type @Assistant to hand it off"');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*?Send<\/button>/);
     expect(html).toContain('Slack adds “Sent using Claude”');
   });
 
   it('names the reply box after the people in a DM and shows why a send failed', () => {
     const html = renderToStaticMarkup(<SlackDecideCard card={DM} now={NOW} hold={() => {}} more={() => null} failed="Slack did not confirm the reply." />);
-    expect(html).toContain('placeholder="Reply to Priya Shah"');
+    expect(html).toContain('placeholder="Reply to Priya Shah, or type @Assistant to hand it off"');
     expect(html).toContain('Slack did not confirm the reply.');
   });
 

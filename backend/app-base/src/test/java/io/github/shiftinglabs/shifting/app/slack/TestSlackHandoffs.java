@@ -109,6 +109,7 @@ class TestSlackHandoffs
         when(approvals.listPending(RUNNING.id(), 1)).thenReturn(ImmutableList.of(pending));
         assertThat(view().status()).isEqualTo(Status.NEEDS_YOU);
         assertThat(view().approvalId()).contains(approval.toString());
+        assertThat(view().turnId()).contains(RUNNING.id().toString());
         when(approvals.listPending(RUNNING.id(), 1)).thenReturn(ImmutableList.of());
 
         latest(RUNNING.finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(360)));

@@ -100,7 +100,7 @@ class TestSlackCards
 
         SlackHandoff handoff = new SlackHandoff("slack:C0REL:1796720000.000100", "task-1", Optional.empty(), ImmutableList.of("Is it a bug?"), "Reproduce it",
                 Optional.of("Looking into it."), Instant.ofEpochSecond(1796720300));
-        SlackHandoffView view = new SlackHandoffView("task-1", Optional.of("ws1"), "Is it a bug?", "Codex CLI", Optional.empty(), "acme/engine", Optional.empty(),
+        SlackHandoffView view = new SlackHandoffView("task-1", Optional.of("ws1"), "Is it a bug?", "Codex CLI", Optional.empty(), Optional.empty(), "acme/engine", Optional.empty(),
                 SlackHandoffView.Status.RUNNING, ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty(), handoff.questions(), handoff.plan(),
                 handoff.letThemKnow(), handoff.at(), Optional.empty());
         when(handoffs.all()).thenReturn(ImmutableList.of(handoff));

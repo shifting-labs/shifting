@@ -77,7 +77,7 @@ function slackHandoff(value: unknown): SlackHandoffDto {
   const handoff = object(value, 'hand-off');
   return {
     taskId: text(handoff.taskId, 'task'), workspaceId: optionalText(handoff.workspaceId, 'workspace'), title: text(handoff.title, 'task title'),
-    agent: text(handoff.agent, 'agent'), model: optionalText(handoff.model, 'model'), repository: text(handoff.repository, 'repository'),
+    agent: text(handoff.agent, 'agent'), turnId: optionalText(handoff.turnId, 'turn'), model: optionalText(handoff.model, 'model'), repository: text(handoff.repository, 'repository'),
     branch: optionalText(handoff.branch, 'branch'),
     status: oneOf(handoff.status, ['STARTING', 'RUNNING', 'NEEDS_YOU', 'ANSWERED', 'STOPPED', 'FAILED'] as const, 'hand-off status'),
     steps: list(handoff.steps, 'steps').map(item => {

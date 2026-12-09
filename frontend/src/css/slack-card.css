@@ -53,3 +53,66 @@
 
 /* A Slack reply spans the card, unlike a pull request reply drawn as the user's own bubble. */
 .slack-card > .home-reply { width: auto; max-width: none; align-self: stretch; }
+
+/* The reply box: to Slack, or, with the Assistant token, to the Assistant, which stays in Shifting. */
+.slack-box > label.is-ai { color: var(--brand-text); }
+.slack-box.is-assistant { background: color-mix(in oklab, var(--muted) 55%, transparent); }
+.slack-box__field { position: relative; display: flex; min-width: 0; flex-direction: column; }
+.slack-token { position: absolute; top: 0; left: 0; display: inline-flex; height: 22px; align-items: center; gap: 4px; padding: 0 6px; border-radius: var(--radius-md);
+  background: var(--brand-subtle); color: var(--brand-text); font-size: 13px; pointer-events: none; }
+.slack-stays { display: inline-flex; align-items: center; gap: 4px; }
+.slack-mentions { position: absolute; bottom: calc(100% + 16px); left: -14px; z-index: 3; display: flex; width: 380px; max-width: calc(100vw - 48px); flex-direction: column;
+  padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); color: var(--popover-foreground);
+  box-shadow: 0 8px 24px color-mix(in oklab, var(--foreground) 14%, transparent); }
+.slack-mentions__group { display: flex; align-items: center; gap: 4px; padding: 6px 8px 4px; }
+.slack-mentions__sep { height: 1px; margin: 4px 0; background: var(--border); }
+.slack-mentions__item { display: flex; min-height: 36px; align-items: center; gap: 8px; padding: 0 8px; border-radius: var(--radius-md); cursor: pointer; }
+.slack-mentions__item.is-on { background: var(--accent); color: var(--accent-foreground); }
+.slack-mentions__item .slack-ava { width: 24px; height: 24px; font-size: 11px; }
+.slack-mentions__name, .slack-mentions__hint { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slack-mentions__item kbd { color: var(--muted-foreground); font: inherit; font-size: 12px; }
+
+/* The card's private talk with the Assistant, and the task it started. */
+.slack-talk-line { display: inline-flex; min-width: 0; align-items: center; gap: 6px; }
+.slack-private { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--muted) 55%, transparent); }
+.slack-private__head { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.slack-private__about { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slack-private__only { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+.slack-bubble { max-width: 80%; align-self: flex-end; margin: 0; padding: 6px 12px; border-radius: 14px; background: var(--card); line-height: 22px; overflow-wrap: anywhere;
+  white-space: pre-line; }
+.slack-handing { display: flex; min-height: 28px; align-items: center; gap: 8px; }
+.slack-said { margin: 0; line-height: 20px; overflow-wrap: anywhere; }
+.slack-said.is-error { color: var(--destructive); }
+.slack-task { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); }
+.slack-task__row { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.slack-task__name { display: flex; min-width: 200px; flex: 1; flex-direction: column; }
+.slack-task__name > .slack-cap { overflow-wrap: anywhere; }
+.slack-task__title { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.slack-task__actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.slack-task__ask { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.slack-tile { display: inline-flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: var(--radius-md);
+  background: var(--muted); color: var(--foreground); }
+.slack-tile.is-good { background: var(--success-subtle); color: var(--success-text); }
+.slack-tile.is-warning { background: var(--warning-subtle); color: var(--warning-text); }
+.slack-tile.is-error { background: color-mix(in oklab, var(--destructive) 14%, transparent); color: var(--destructive); }
+.slack-tile.is-ai { width: 24px; height: 24px; background: var(--card); color: var(--brand-text); }
+.slack-chip { display: inline-flex; height: 24px; flex: none; align-items: center; gap: 4px; padding: 0 8px; border-radius: 9999px; background: var(--muted);
+  color: var(--muted-foreground); font-size: 12px; }
+.slack-chip.is-info { background: var(--info-subtle); color: var(--info-text); }
+.slack-chip.is-warning { background: var(--warning-subtle); color: var(--warning-text); }
+.slack-chip.is-error { background: color-mix(in oklab, var(--destructive) 14%, transparent); color: var(--destructive); }
+.slack-steps { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.slack-steps > li { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.slack-steps > li > svg { flex: none; }
+.slack-steps > li.is-pending { color: var(--muted-foreground); }
+.slack-steps__step { flex: none; max-width: 60%; overflow-wrap: anywhere; }
+.slack-steps__result { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slack-task__answer ol { display: flex; flex-direction: column; gap: 10px; margin: 0; padding-left: 20px; }
+/* Cards carry no bold; the agent's lead words read as a quiet label instead. */
+.slack-task__answer strong, .slack-task__evidence strong { color: var(--muted-foreground); font-weight: inherit; }
+.slack-private .is-ai, .slack-talk-line.is-ai { color: var(--brand-text); }
+.slack-private .is-info, .slack-talk-line.is-info { color: var(--info-text); }
+.slack-private .is-warning, .slack-talk-line.is-warning { color: var(--warning-text); }
+.slack-private .is-good, .slack-talk-line.is-good { color: var(--success-text); }
+.slack-talk-line.is-error { color: var(--destructive); }

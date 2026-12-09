@@ -929,6 +929,8 @@ export type SlackHandoffDto = {
   workspaceId: string | null;
   title: string;
   agent: string;
+  /** The latest turn, whose waiting question is read by it. */
+  turnId: string | null;
   model: string | null;
   repository: string;
   branch: string | null;
