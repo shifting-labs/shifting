@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.web.review;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.review.ReviewReplayService;
+import io.github.shiftinglabs.shifting.core.review.ReviewTokens;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -80,7 +81,7 @@ class TestReviewReplayController
     void startsAndReadsOneSideAtTheCommitsAnExperimentNames()
             throws Exception
     {
-        ReviewReplayService.SideResult result = new ReviewReplayService.SideResult(VIEW.sides().getFirst(), new ReviewReplayService.Tokens(1200, 800, 30), "claude",
+        ReviewReplayService.SideResult result = new ReviewReplayService.SideResult(VIEW.sides().getFirst(), new ReviewTokens(1200, 800, 30), "claude",
                 Optional.of("model"), Optional.of("high"));
         when(replays.startSide("workspace", "owner/repository", 31201, "a".repeat(40), "b".repeat(40), NOW, false)).thenReturn(result);
         mvc.perform(post("/api/agent-review/replays/sides").contentType(MediaType.APPLICATION_JSON)

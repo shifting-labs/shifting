@@ -24,6 +24,7 @@ import io.github.shiftinglabs.shifting.core.review.ReviewInvestigation;
 import io.github.shiftinglabs.shifting.core.review.ReviewOperation;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
+import io.github.shiftinglabs.shifting.core.review.ReviewTokens;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -120,6 +121,10 @@ public class AgentReviewRunEntity
     @Column(name = "checks_json", columnDefinition = "TEXT")
     private String checksJson;
 
+    // A run a released version saved has none: its helper sessions' tokens were never kept.
+    @Column(name = "helper_tokens_json", columnDefinition = "TEXT")
+    private String helperTokensJson;
+
     @Column(columnDefinition = "TEXT")
     private String outcome;
 
@@ -168,6 +173,7 @@ public class AgentReviewRunEntity
         operationsJson = REVIEW.write(run.operations(), "review operations");
         evidenceJson = REVIEW.write(run.evidence(), "review evidence");
         checksJson = REVIEW.write(run.checks(), "review checks");
+        helperTokensJson = REVIEW.write(run.helperTokens(), "review helper tokens");
         outcome = run.outcome().orElse(null);
         createdAt = run.createdAt();
         updatedAt = run.updatedAt();
@@ -197,6 +203,7 @@ public class AgentReviewRunEntity
                 REVIEW.read(operationsJson, OPERATIONS, "review operations"),
                 REVIEW.read(evidenceJson, EVIDENCE, "review evidence"),
                 Optional.ofNullable(checksJson).map(json -> REVIEW.read(json, CHECKS, "review checks")).orElseGet(ImmutableList::of),
+                Optional.ofNullable(helperTokensJson).map(json -> REVIEW.read(json, ReviewTokens.class, "review helper tokens")).orElse(ReviewTokens.NONE),
                 Optional.ofNullable(outcome),
                 version,
                 createdAt,

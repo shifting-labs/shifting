@@ -53,6 +53,7 @@ import io.github.shiftinglabs.shifting.core.review.ReviewRunOverview;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 import io.github.shiftinglabs.shifting.core.review.ReviewTestCheck;
 import io.github.shiftinglabs.shifting.core.review.ReviewThreadVerdict;
+import io.github.shiftinglabs.shifting.core.review.ReviewTokens;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
 import io.github.shiftinglabs.shifting.core.review.ReviewVerification;
 import io.github.shiftinglabs.shifting.core.store.HostingIdentityStore;
@@ -240,6 +241,8 @@ class TestSqliteReviewStores
                         Optional.of("finding-1"), Optional.of(1)), NOW.plusSeconds(5))
                 .withCheck(new ReviewCandidateCheck("1", ReviewCandidateCheck.Outcome.LEFT, "Only a run shows the order", ImmutableList.of(), Optional.empty(), Optional.empty()),
                         NOW.plusSeconds(5))
+                .withHelperTokensAdded(new ReviewTokens(5000, 4000, 300))
+                .withHelperTokensAdded(new ReviewTokens(700, 500, 40))
                 .withCompletionRepairUsed(NOW.plusSeconds(6))
                 .ended(ReviewRun.State.ACCEPTED, Optional.of("accepted"), NOW.plusSeconds(7));
         ReviewFinding finding = newFinding("finding-1", "review-1", "run-1");

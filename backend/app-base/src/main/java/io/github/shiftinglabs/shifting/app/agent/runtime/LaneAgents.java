@@ -32,6 +32,7 @@ import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.codej.Turn;
 import io.github.shiftinglabs.codej.TurnOptions;
 import io.github.shiftinglabs.codej.TurnResult;
+import io.github.shiftinglabs.codej.Usage;
 import io.github.shiftinglabs.shifting.agent.core.AgentLanes;
 import io.github.shiftinglabs.shifting.agent.core.AgentResourceService;
 import io.github.shiftinglabs.shifting.agent.core.AgentSetup;
@@ -70,6 +71,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -461,8 +463,14 @@ public class LaneAgents
 
     private record Lane(AgentLaneId lane, AgentSetup setup) {}
 
-    /** How one turn ended, and the conversation it belongs to, to resume later; empty when the provider never saved it. */
-    public record Answer(TurnResult result, Optional<SessionRef> reference) {}
+    /**
+     * How one turn ended, the conversation it belongs to, to resume later, and what it used.
+     *
+     * @param reference empty when the provider never saved the conversation
+     * @param usage the root agent's running total, as a task's turns count theirs; it is kept from the turn's events, since a turn that fails
+     *        or runs out of time carries none in its result
+     */
+    public record Answer(TurnResult result, Optional<SessionRef> reference, Usage usage) {}
 
     /**
      * Runs one turn on the lane's agent and closes its session, which shows its process stopped. The driver stops the turn at
@@ -479,9 +487,16 @@ public class LaneAgents
             Agent agent = require(lane);
             Session session = resume.isPresent() ? agent.resumeSession(resume.orElseThrow(), options) : agent.startSession(options);
             try {
-                Turn turn = session.start(Input.text(prompt), TurnOptions.defaults().withTimeLimit(limit), listener);
+                AtomicReference<Usage> used = new AtomicReference<>(Usage.NONE);
+                Turn turn = session.start(Input.text(prompt), TurnOptions.defaults().withTimeLimit(limit), event -> {
+                    if (event instanceof AgentEvent.UsageUpdate update && update.source().isRoot()) {
+                        used.set(update.usage());
+                    }
+                    listener.accept(event);
+                });
                 started.accept(turn);
-                return new Answer(await(turn, limit), session.ref());
+                TurnResult result = await(turn, limit);
+                return new Answer(result, session.ref(), used.get());
             }
             finally {
                 session.close();

@@ -36,6 +36,8 @@ import static java.util.Objects.requireNonNull;
  * @param operations replay results by assignment, tool and operation key, committed with the write they name
  * @param evidence retained source excerpts by reference
  * @param checks the checker's verdicts on candidates, one per candidate, given while the investigation runs
+ * @param helperTokens what the run's second reader and checker sessions used; they are not turns of the review's task, so its
+ *        totals leave them out
  */
 @Builder(builderClassName = "Draft", builderMethodName = "", toBuilder = true, access = AccessLevel.PRIVATE)
 public record ReviewRun(
@@ -60,12 +62,24 @@ public record ReviewRun(
         Map<String, ReviewOperation> operations,
         Map<String, ReviewEvidence> evidence,
         List<ReviewCandidateCheck> checks,
+        ReviewTokens helperTokens,
         Optional<String> outcome,
         long version,
         Instant createdAt,
         Instant updatedAt,
         Optional<Instant> endedAt)
 {
+    /** A run whose helper sessions have used nothing yet. */
+    public ReviewRun(String id, String reviewId, int ordinal, Scope scope, String baseRef, String baseSha, String mergeBaseSha, String headSha,
+            Optional<String> worktreeTreeSha, Optional<String> priorHeadSha, List<ReviewCommit> commits, List<DiffFile> diff, List<String> turnIds, State state,
+            Optional<ReviewCoverage> coverage, Optional<ReviewInvestigation> investigation, List<ReviewStep> steps, boolean completionRepairUsed,
+            Map<String, ReviewOperation> operations, Map<String, ReviewEvidence> evidence, List<ReviewCandidateCheck> checks, Optional<String> outcome, long version,
+            Instant createdAt, Instant updatedAt, Optional<Instant> endedAt)
+    {
+        this(id, reviewId, ordinal, scope, baseRef, baseSha, mergeBaseSha, headSha, worktreeTreeSha, priorHeadSha, commits, diff, turnIds, state, coverage,
+                investigation, steps, completionRepairUsed, operations, evidence, checks, ReviewTokens.NONE, outcome, version, createdAt, updatedAt, endedAt);
+    }
+
     public ReviewRun
     {
         requireNonNull(id, "id is null");
@@ -92,6 +106,7 @@ public record ReviewRun(
         evidence = ImmutableMap.copyOf(evidence);
         checks = ImmutableList.copyOf(checks);
         checkArgument(checks.stream().map(ReviewCandidateCheck::candidate).distinct().count() == checks.size(), "a candidate has more than one check");
+        requireNonNull(helperTokens, "helperTokens is null");
         requireNonNull(outcome, "outcome is null");
         checkArgument(version >= 0, "version is negative");
         requireNonNull(createdAt, "createdAt is null");
@@ -186,6 +201,12 @@ public record ReviewRun(
     public ReviewRun withChecks(List<ReviewCandidateCheck> updatedChecks, Instant now)
     {
         return toBuilder().checks(updatedChecks).updatedAt(now).build();
+    }
+
+    /** The run with a helper session's tokens added; when the run was last changed stays as it was, since the review itself did not move. */
+    public ReviewRun withHelperTokensAdded(ReviewTokens used)
+    {
+        return toBuilder().helperTokens(helperTokens.plus(used)).build();
     }
 
     public ReviewRun withCompletionRepairUsed(Instant now)

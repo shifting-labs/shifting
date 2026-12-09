@@ -97,7 +97,7 @@ class TestSlackTurns
             listener.accept(call("mcp__slack__slack_read_user_profile", AgentEvent.Activity.STARTED, "ignored"));
             listener.accept(call("mcp__slack__slack_read_user_profile", AgentEvent.Activity.COMPLETED, "User ID: U0DEMO7"));
             listener.accept(call("mcp__slack__slack_search_public", AgentEvent.Activity.COMPLETED, "not asked for"));
-            return new LaneAgents.Answer(new TurnResult.Completed("done", Usage.NONE, Duration.ZERO), Optional.empty());
+            return new LaneAgents.Answer(new TurnResult.Completed("done", Usage.NONE, Duration.ZERO), Optional.empty(), Usage.NONE);
         });
 
         assertThat(turns.run(ImmutableList.of("slack-1"), READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
@@ -128,7 +128,7 @@ class TestSlackTurns
             listener.accept(call("mcp__slack-2__slack_read_user_profile", AgentEvent.Activity.COMPLETED, "User ID: U0OTHER"));
             listener.accept(call("mcp__slack__slack_read_user_profile", AgentEvent.Activity.COMPLETED, "User ID: U0DEMO7"));
             listener.accept(call("mcp__docs__slack_read_user_profile", AgentEvent.Activity.COMPLETED, "not a Slack server of the turn"));
-            return new LaneAgents.Answer(new TurnResult.Completed("done", Usage.NONE, Duration.ZERO), Optional.empty());
+            return new LaneAgents.Answer(new TurnResult.Completed("done", Usage.NONE, Duration.ZERO), Optional.empty(), Usage.NONE);
         });
 
         assertThat(turns.run(ImmutableList.of("slack-1", "slack-2", "slack-3"), READ, "Call slack_read_user_profile through each.", Duration.ofMinutes(1)))
@@ -193,7 +193,7 @@ class TestSlackTurns
             listener.accept(call("codex_apps/slack.slack_read_user_profile", AgentEvent.Activity.COMPLETED, "codex_apps/slack.slack_read_user_profile"));
             listener.accept(call("codex_apps/slack.slack_read_user_profile", AgentEvent.Activity.COMPLETED, "{\"result\":\"User ID: U0DEMO7\"}"));
             listener.accept(call("codex_apps/slack.slack_send_message", AgentEvent.Activity.COMPLETED, "not asked for"));
-            return new LaneAgents.Answer(new TurnResult.Completed("done", Usage.NONE, Duration.ZERO), Optional.empty());
+            return new LaneAgents.Answer(new TurnResult.Completed("done", Usage.NONE, Duration.ZERO), Optional.empty(), Usage.NONE);
         });
 
         assertThat(turns.run(ImmutableList.of("codex-slack-1"), READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
@@ -233,7 +233,7 @@ class TestSlackTurns
         connected(ImmutableList.of("slack_read_user_profile"));
         when(lanes.answerInScratch(eq(CLAUDE), eq("slack"), any(), any(), any(), any()))
                 .thenReturn(new LaneAgents.Answer(
-                        new TurnResult.Failed(TurnResult.Failure.TIME_LIMIT, "The model did not answer in time", false, Duration.ZERO), Optional.empty()));
+                        new TurnResult.Failed(TurnResult.Failure.TIME_LIMIT, "The model did not answer in time", false, Duration.ZERO), Optional.empty(), Usage.NONE));
 
         assertThatThrownBy(() -> turns.run(ImmutableList.of("slack-1"), READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
                 .isInstanceOf(AgentUnavailableException.class)

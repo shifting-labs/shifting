@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.review;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.codej.Usage;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
@@ -31,6 +32,7 @@ import io.github.shiftinglabs.shifting.core.review.ReviewCandidateCheck;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvestigation;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
+import io.github.shiftinglabs.shifting.core.review.ReviewTokens;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -89,14 +91,17 @@ class TestReviewChecker
         store.insertRun(investigating(1, 2, 3, 4, 5, 6));
         when(sweeps.leads("review", "run")).thenReturn(ImmutableList.of(lead("First"), lead("Second")));
         // Each session settles every candidate it was given apart from 6, which it leaves without a verdict.
-        ReviewChecker checker = checker((task, prompt, sessionTools, started) -> batches.getLast().stream().filter(id -> !id.equals("6"))
-                .forEach(id -> record(id, ReviewCandidateCheck.Outcome.LEFT)));
+        ReviewChecker checker = checker((task, prompt, sessionTools, started) -> {
+            batches.getLast().stream().filter(id -> !id.equals("6")).forEach(id -> record(id, ReviewCandidateCheck.Outcome.LEFT));
+            return new Usage(700, 500, 40, Optional.empty());
+        });
 
         checker.nudge(REVIEW, store.findRun("run").orElseThrow(), TASK);
 
         // Candidate 3 carries an earlier finding, which validation reassesses; candidate 6 is not offered twice.
         assertThat(batches).containsExactly(ImmutableSet.of("1", "2", "4", "5"), ImmutableSet.of("6", "L1", "L2"));
         assertThat(store.findRun("run").orElseThrow().checks()).extracting(ReviewCandidateCheck::candidate).containsExactlyInAnyOrder("1", "2", "4", "5", "L1", "L2");
+        assertThat(store.findRun("run").orElseThrow().helperTokens()).isEqualTo(new ReviewTokens(1400, 1000, 80));
     }
 
     @Test
@@ -105,7 +110,7 @@ class TestReviewChecker
         ReviewRun run = investigating(1, 2);
         ReviewStep sealed = run.currentStep().orElseThrow().withInvestigation(run.investigation().orElseThrow());
         store.insertRun(run.replaceCurrentStep(sealed, NOW).withStep(sealed.next(ReviewStep.Kind.VALIDATE), NOW));
-        ReviewChecker checker = checker((task, prompt, sessionTools, started) -> {});
+        ReviewChecker checker = checker((task, prompt, sessionTools, started) -> Usage.NONE);
 
         checker.nudge(REVIEW, store.findRun("run").orElseThrow(), TASK);
 
@@ -121,6 +126,7 @@ class TestReviewChecker
             assertThat(actives.getLast().getAsBoolean()).isTrue();
             holder.getFirst().cancel("review");
             assertThat(actives.getLast().getAsBoolean()).isFalse();
+            return Usage.NONE;
         }));
 
         holder.getFirst().nudge(REVIEW, store.findRun("run").orElseThrow(), TASK);
@@ -140,6 +146,7 @@ class TestReviewChecker
                 holder.getFirst().nudge(REVIEW, store.findRun("run").orElseThrow(), TASK);
                 assertThat(batches).hasSize(1);
             }
+            return Usage.NONE;
         }));
 
         holder.getFirst().nudge(REVIEW, store.findRun("run").orElseThrow(), TASK);
@@ -149,7 +156,7 @@ class TestReviewChecker
 
     private ReviewChecker checker(ReviewChecker.Checker session)
     {
-        return new ReviewChecker(store, tools, sweeps, Runnable::run, session);
+        return new ReviewChecker(store, tools, sweeps, new ReviewHelperTokens(store, new ReviewLocks()), Runnable::run, session);
     }
 
     private void record(String candidate, ReviewCandidateCheck.Outcome outcome)

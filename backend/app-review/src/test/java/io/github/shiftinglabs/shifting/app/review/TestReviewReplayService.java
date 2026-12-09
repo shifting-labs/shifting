@@ -48,6 +48,7 @@ import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException
 import io.github.shiftinglabs.shifting.core.review.ReviewNotFoundException;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
+import io.github.shiftinglabs.shifting.core.review.ReviewTokens;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -239,6 +240,8 @@ class TestReviewReplayService
     void startsOneSideAtTheCommitsAnExperimentNamesAndReadsWhatItFound()
     {
         sideOf("review-with", ReviewRun.State.ACCEPTED, finding("finding-1", "plugin/x/A.java", 15, 16));
+        ReviewRun run = store.listRuns("review-with").getFirst();
+        when(store.listRuns("review-with")).thenReturn(ImmutableList.of(run.withHelperTokensAdded(new ReviewTokens(300, 100, 5))));
         when(metrics.taskTotals(TaskId.valueOf(taskOf("review-with")))).thenReturn(new AgentMetrics(1200, 800, 30, Optional.empty(), Duration.ofMinutes(3)));
 
         ReviewReplayService.SideResult started = service.startSide(WORKSPACE, "Owner/Repository", NUMBER, firstHead, fork, FIRST_REVIEW, false);
@@ -254,7 +257,7 @@ class TestReviewReplayService
         assertThat(started.side().reviewId()).isEqualTo("review-with");
         assertThat(started.side().state()).isEqualTo("DONE");
         assertThat(started.side().findings()).extracting(ReviewReplayService.FindingView::body).containsExactly("The property is not documented.");
-        assertThat(started.tokens()).isEqualTo(new ReviewReplayService.Tokens(1200, 800, 30));
+        assertThat(started.tokens()).isEqualTo(new ReviewTokens(1500, 900, 35));
         assertThat(started.lane()).isEqualTo("codex");
         assertThat(service.list(WORKSPACE)).isEmpty();
         verify(github, never()).replay(anyString(), any(), anyInt());

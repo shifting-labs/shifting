@@ -19,6 +19,7 @@ import io.github.shiftinglabs.shifting.core.review.ReviewCommit;
 import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
+import io.github.shiftinglabs.shifting.core.review.ReviewTokens;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,6 +66,21 @@ class TestSqliteAgentReviewStoreUpgrade
         entities.clear();
 
         assertThat(store.findRun(run.id())).contains(run);
+    }
+
+    @Test
+    void readsARunThatKeptNoHelperTokensAsHavingUsedNone()
+    {
+        ReviewRun run = store.insertRun(new ReviewRun("run-before-tokens", "review-1", 3, ReviewRun.Scope.FULL, "main", "0".repeat(40), "1".repeat(40), HEAD_SHA,
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of("turn-4"), ReviewRun.State.RUNNING, Optional.empty(),
+                Optional.empty(), ImmutableList.of(ReviewStep.initial()), false, ImmutableMap.of(), ImmutableMap.of(), ImmutableList.of(), Optional.empty(), 0, NOW, NOW,
+                Optional.empty()).withHelperTokensAdded(new ReviewTokens(10, 4, 2)));
+        entities.flush();
+        // What a released version stored: no column for the helper sessions' tokens.
+        entities.createNativeQuery("update agent_review_run set helper_tokens_json = null where id = 'run-before-tokens'").executeUpdate();
+        entities.clear();
+
+        assertThat(store.findRun(run.id()).orElseThrow().helperTokens()).isEqualTo(ReviewTokens.NONE);
     }
 
     @Test

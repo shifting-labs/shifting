@@ -17,8 +17,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.codej.Agent;
+import io.github.shiftinglabs.codej.AgentEvent;
 import io.github.shiftinglabs.codej.AgentStatus;
 import io.github.shiftinglabs.codej.Capabilities;
+import io.github.shiftinglabs.codej.SessionOptions;
+import io.github.shiftinglabs.codej.Source;
+import io.github.shiftinglabs.codej.TurnResult;
+import io.github.shiftinglabs.codej.Usage;
 import io.github.shiftinglabs.shifting.agent.core.AgentResourceService;
 import io.github.shiftinglabs.shifting.agent.core.AgentSetup;
 import io.github.shiftinglabs.shifting.agent.core.impl.FakeAgent;
@@ -278,6 +283,25 @@ class TestLaneAgents
         claude.status(AgentStatus.Readiness.READY, "Ready");
         assertThat(agents.recentStatus(AgentLaneId.CLAUDE_CLI).available()).isTrue();
         assertThat(claude.statusChecks()).isEqualTo(3);
+    }
+
+    @Test
+    void anAnswerKeepsTheRootAgentsRunningTotalWhenItsTurnFails()
+    {
+        FakeAgent codex = new FakeAgent("codex");
+        agents = agents(true, LaneFixtures.lane(AgentLaneId.CODEX_CLI, codex));
+        codex.onStart(turn -> {
+            turn.emit(new AgentEvent.UsageUpdate(Source.root(), new Usage(100, 40, 10, Optional.empty())));
+            turn.emit(new AgentEvent.UsageUpdate(new Source(Optional.of("subagent"), Optional.empty(), Optional.empty()), new Usage(900, 0, 90, Optional.empty())));
+            turn.emit(new AgentEvent.UsageUpdate(Source.root(), new Usage(250, 90, 30, Optional.empty())));
+            turn.fail(TurnResult.Failure.TIME_LIMIT, "The model did not answer in time", false);
+        });
+
+        LaneAgents.Answer answer = agents.answer(AgentLaneId.CODEX_CLI, SessionOptions.in(folder).build(), Optional.empty(), "Read the change.", Duration.ofMinutes(1),
+                _ -> {}, _ -> {});
+
+        assertThat(answer.result()).isInstanceOf(TurnResult.Failed.class);
+        assertThat(answer.usage()).isEqualTo(new Usage(250, 90, 30, Optional.empty()));
     }
 
     /** A lane that builds a new agent for each setup, as a Claude lane does. */

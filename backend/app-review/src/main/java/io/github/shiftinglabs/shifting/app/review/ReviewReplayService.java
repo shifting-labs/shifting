@@ -39,6 +39,7 @@ import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException;
 import io.github.shiftinglabs.shifting.core.review.ReviewNotFoundException;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
+import io.github.shiftinglabs.shifting.core.review.ReviewTokens;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -236,15 +237,19 @@ public class ReviewReplayService
         return sideResult(workspaceId, reviewId);
     }
 
-    /** A replay side as a review experiment reads it: what it found, the tokens its task used, and the agent it ran with. */
+    /**
+     * A replay side as a review experiment reads it: what it found, the tokens it used, and the agent it ran with. Its tokens are its task's
+     * turns and its runs' second reader and checker sessions.
+     */
     public SideResult sideResult(String workspaceId, String reviewId)
     {
         AgentReview review = store.findReview(reviewId).filter(value -> value.workspaceId().equals(workspaceId) && value.replay().isPresent())
                 .orElseThrow(() -> new ReviewNotFoundException("Replay review " + reviewId + " is not in this workspace"));
         AgentReviewProjection.TaskView task = reviews.get(reviewId).task();
-        AgentMetrics used = metrics.taskTotals(TaskId.valueOf(review.taskId()));
-        return new SideResult(side(new Side(review.replay().orElseThrow().memory(), reviewId)), new Tokens(used.inputTokens(), used.cachedInputTokens(),
-                used.outputTokens()), task.laneId(), task.model(), task.effort());
+        AgentMetrics turns = metrics.taskTotals(TaskId.valueOf(review.taskId()));
+        ReviewTokens used = store.listRuns(reviewId).stream().map(ReviewRun::helperTokens)
+                .reduce(new ReviewTokens(turns.inputTokens(), turns.cachedInputTokens(), turns.outputTokens()), ReviewTokens::plus);
+        return new SideResult(side(new Side(review.replay().orElseThrow().memory(), reviewId)), used, task.laneId(), task.model(), task.effort());
     }
 
     private ReplayView view(Replay replay)
@@ -479,10 +484,7 @@ public class ReviewReplayService
      *
      * @param lane the agent lane its task ran on, with the model and effort it was given
      */
-    public record SideResult(SideView side, Tokens tokens, String lane, Optional<String> model, Optional<String> effort) {}
-
-    /** Tokens used, with cached input counted inside input as the providers report it. */
-    public record Tokens(long input, long cachedInput, long output) {}
+    public record SideResult(SideView side, ReviewTokens tokens, String lane, Optional<String> model, Optional<String> effort) {}
 
     /** A maintainer comment and whether each side raised it. */
     public record CommentView(String id, String author, String path, String side, Optional<Integer> line, Optional<Integer> startLine, boolean onReplayedHead,
