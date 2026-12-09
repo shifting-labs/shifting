@@ -145,12 +145,27 @@ final class RemoteOutbox {
     didSet { showVisible() }
   }
 
+  /// The iCloud account's scope: its requests go through iCloud too.
   private var activeScope: String? {
     didSet {
       if activeScope != oldValue {
         showVisible()
       }
     }
+  }
+
+  /// Each paired task host's own scope: a host has no iCloud, so its requests go by its server alone.
+  private var hostScopes: Set<String> = [] {
+    didSet {
+      if hostScopes != oldValue {
+        showVisible()
+      }
+    }
+  }
+
+  /// A request this phone sends now: its iCloud account's, or a paired host's.
+  private func isActive(_ scope: String) -> Bool {
+    activeScope != nil && (scope == activeScope || hostScopes.contains(scope))
   }
 
   /// Newest first; a withdrawn request shows again only if its Mac answered it after all. Worked out once per change, since every
@@ -197,11 +212,11 @@ final class RemoteOutbox {
   }
 
   private func showVisible() {
-    visibleEntries = entries.filter { $0.request.accountScope == activeScope && ($0.withdrawnAt == nil || $0.receipt != nil) }
+    visibleEntries = entries.filter { isActive($0.request.accountScope) && ($0.withdrawnAt == nil || $0.receipt != nil) }
       .sorted { $0.request.createdAt > $1.request.createdAt }
   }
 
-  func activate(accountScope: String) {
+  func activate(accountScope: String, hostScopes: Set<String> = []) {
     guard accountScope.count == 64, accountScope.allSatisfy({ "0123456789abcdef".contains($0) }) else { suspend(); return }
     // A cold background launch can precede the first unlock and readable protected files.
     if reloadOnActivation || !storageReadable {
@@ -212,15 +227,16 @@ final class RemoteOutbox {
       generation = UUID()
     }
     activeScope = accountScope
+    self.hostScopes = hostScopes
   }
 
   func suspend() {
-    generation = UUID(); activeScope = nil
+    generation = UUID(); activeScope = nil; hostScopes = []
   }
 
   @discardableResult
   func enqueue(_ operation: RemoteOperation, grant: PairingGrant, phone: DeviceIdentity, now: Date = .now) throws -> UUID {
-    guard isEnabled, activeScope == grant.accountScope, grant.status == .active else { throw OutboxError.unavailable }
+    guard isEnabled, isActive(grant.accountScope), grant.status == .active else { throw OutboxError.unavailable }
     let publicPhone = try phone.publicIdentity
     let mac = try DevicePublicIdentity(id: grant.macID, publicKey: grant.macPublicKey)
     try grant.checkReceipt(mac: mac, phone: publicPhone, accountScope: grant.accountScope, now: Self.milliseconds(now))
@@ -252,7 +268,7 @@ final class RemoteOutbox {
                viaLink: (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? = nil,
                viaServer: (@MainActor (LinkMessage) async -> Bool)? = nil) async
   {
-    guard isEnabled, !busy.contains(requestID), let entry = entries.first(where: { $0.id == requestID }), activeScope == entry.request.accountScope,
+    guard isEnabled, !busy.contains(requestID), let entry = entries.first(where: { $0.id == requestID }), isActive(entry.request.accountScope),
           entry.withdrawnAt == nil else { return }
     busy.insert(requestID)
     defer { release([requestID]) }
@@ -265,13 +281,23 @@ final class RemoteOutbox {
       if entry.receipt != nil {
         return
       }
-      if entry.delivery != .localUnsent, try await readReceipt(entry, via: cloud, generation: current, now: now) {
+      let viaICloud = entry.request.accountScope == activeScope
+      if viaICloud, entry.delivery != .localUnsent, try await readReceipt(entry, via: cloud, generation: current, now: now) {
         return
       }
       guard entry.request.expiresAt > now else { throw OutboxError.expired }
       var attempted = entry
       attempted.delivery = .unconfirmed
       try replace(attempted)
+      guard viaICloud else {
+        // A task host has no iCloud: its server carries the request, again after a failed try, and its receipt comes back that way.
+        guard let viaServer, await viaServer(.request(entry.signedRequest)) else { throw OutboxError.unavailable }
+        try check(current)
+        attempted.onServer = true
+        try replace(attempted)
+        message = nil
+        return
+      }
       if entry.delivery == .localUnsent, let viaLink, let signed = await viaLink(.request(entry.signedRequest), entry.id) {
         try check(current)
         var linked = attempted
@@ -357,7 +383,7 @@ final class RemoteOutbox {
 
   /// Only a request never attempted in CloudKit can be discarded as unsent.
   func discardUnsent(_ id: UUID) throws {
-    guard let entry = entries.first(where: { $0.id == id }), entry.request.accountScope == activeScope,
+    guard let entry = entries.first(where: { $0.id == id }), isActive(entry.request.accountScope),
           entry.delivery == .localUnsent, entry.receipt == nil, !busy.contains(id) else { throw OutboxError.unavailable }
     try save(entries.filter { $0.id != id })
   }
@@ -371,12 +397,14 @@ final class RemoteOutbox {
     for _ in 0 ..< 100 where busy.contains(id) {
       try await Task.sleep(for: .milliseconds(100))
     }
-    guard let entry = entries.first(where: { $0.id == id }), entry.request.accountScope == activeScope, entry.receipt == nil, entry.withdrawnAt == nil,
+    guard let entry = entries.first(where: { $0.id == id }), isActive(entry.request.accountScope), entry.receipt == nil, entry.withdrawnAt == nil,
           !busy.contains(id) else { throw OutboxError.unavailable }
     if entry.delivery == .localUnsent {
       try save(entries.filter { $0.id != id })
       return
     }
+    // What a task host's server took can't be taken back: only iCloud keeps a request a Mac hasn't fetched yet.
+    guard entry.request.accountScope == activeScope else { throw OutboxError.unavailable }
     busy.insert(id)
     defer { release([id]) }
     let current = generation
@@ -423,7 +451,7 @@ final class RemoteOutbox {
       held[requestID] = signed
       return
     }
-    guard let entry = entries.first(where: { $0.id == requestID }), entry.request.accountScope == activeScope else { return }
+    guard let entry = entries.first(where: { $0.id == requestID }), isActive(entry.request.accountScope) else { return }
     try? adopt(signed, for: entry, now: now)
   }
 

@@ -166,3 +166,19 @@ private func alteredJSON(_ data: Data, changes: [String: Any]) throws -> Data {
   }
   return try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes])
 }
+
+/// A task host has no iCloud account: its grants carry its own scope, made from its ID, so another device's ID or an iCloud
+/// account's scope never passes for it.
+@Test func aTaskHostsGrantCarriesItsOwnScope() throws {
+  let host = DeviceIdentity()
+  let phone = DeviceIdentity()
+  func grant(_ scope: String) throws -> PairingGrant {
+    try PairingGrant(grantID: UUID(), claimID: UUID(), macID: host.id, accountScope: scope, macName: "Cloud host", macPublicKey: host.publicIdentity.publicKey,
+                     phoneID: phone.id, phoneName: "Test iPhone", phonePublicKey: phone.publicIdentity.publicKey, issuedAt: 1, expiresAt: 2, revision: 1, status: .active)
+  }
+  let scope = PairingAccount.scope(hostID: host.id)
+  #expect(scope.count == 64 && scope == PairingAccount.scope(hostID: host.id) && scope != PairingAccount.scope(hostID: phone.id))
+  #expect(try grant(scope).isHost)
+  #expect(try !grant(PairingAccount.scope(hostID: phone.id)).isHost)
+  #expect(try !grant(PairingAccount.scope(containerIdentifier: "iCloud.com.example.app", environment: "Development", userRecordName: "opaque-account")).isHost)
+}

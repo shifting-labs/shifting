@@ -52,7 +52,10 @@ final class CompanionReadService {
   private(set) var progress: [ReadAddress: ReadProgress] = [:]
   /// Watched reads whose Mac has answered again on its own, which says it answers them as they change.
   private(set) var watched: Set<ReadAddress> = []
+  /// The iCloud account's scope: its reads go through iCloud too.
   private var scope: String?
+  /// Each paired task host's own scope: a host has no iCloud, so its reads go by its server alone.
+  private var hostScopes: Set<String> = []
   private var sources: [UUID: SourceRevision] = [:]
   private var generation = UUID()
   @ObservationIgnored private var pending: [ReadAddress: PendingRead] = [:]
@@ -81,18 +84,32 @@ final class CompanionReadService {
     lists = CompanionSnapshotCache(directory: cacheDirectory?.appendingPathExtension("lists"))
   }
 
-  func activate(accountScope: String) {
-    guard scope != accountScope else { expireViews(); return }
-    suspend()
-    scope = accountScope
-    cache.retainOnly(scope: accountScope)
-    lists.retainOnly(scope: accountScope)
+  /// Reads for the iCloud account and the paired task hosts. Another account starts over; a host paired or forgotten keeps the rest.
+  func activate(accountScope: String, hostScopes: Set<String> = []) {
+    guard scope != accountScope || self.hostScopes != hostScopes else { expireViews(); return }
+    if scope != accountScope {
+      suspend()
+      scope = accountScope
+    }
+    self.hostScopes = hostScopes
+    cache.retainOnly(scopes: hostScopes.union([accountScope]))
+    lists.retainOnly(scopes: hostScopes.union([accountScope]))
     expireViews()
+  }
+
+  /// A read this phone makes now: for its iCloud account, or for a paired host.
+  private func isActive(_ accountScope: String) -> Bool {
+    scope != nil && (accountScope == scope || hostScopes.contains(accountScope))
+  }
+
+  private var activeScopes: [String] {
+    scope.map { [$0] + hostScopes.sorted() } ?? []
   }
 
   func suspend() {
     pause()
     scope = nil
+    hostScopes = []
     sources = [:]
     states = [:]
   }
@@ -150,8 +167,8 @@ final class CompanionReadService {
   func clear(macID: UUID) {
     let addresses = Set(states.keys).union(pending.keys).filter { $0.macID == macID }
     for address in addresses {
-      if let scope, let record = pending[address], let id = try? record.interest.cacheID {
-        cache.remove(documentID: id, scope: scope)
+      if let record = pending[address], isActive(record.interest.accountScope), let id = try? record.interest.cacheID {
+        cache.remove(documentID: id, scope: record.interest.accountScope)
       }
       states.removeValue(forKey: address)
       pending.removeValue(forKey: address)
@@ -160,7 +177,7 @@ final class CompanionReadService {
       touched.removeValue(forKey: address)
     }
     // Previously cached views for this Mac must not return after revocation or forgetting.
-    if let scope {
+    for scope in activeScopes {
       cache.remove(scope: scope) { data in
         (try? JSONDecoder().decode(StoredRead.self, from: data).interest.destinationMacID) == macID
       }
@@ -172,8 +189,8 @@ final class CompanionReadService {
   /// answers: cached and without heads, so it authorizes nothing, and only for the grant, sign-in and Mac source it was read under.
   func showSavedList(_ query: ReadQuery, grant: PairingGrant, account: String) -> Bool {
     let address = ReadAddress(macID: grant.macID, query: query)
-    guard case let .pullRequests(workspaceID, 1, _) = query, states[address] == nil, let scope, scope == grant.accountScope, let source = sources[grant.macID],
-          let data = lists.load(documentID: Self.listID(macID: grant.macID, workspaceID: workspaceID, account: account), scope: scope),
+    guard case let .pullRequests(workspaceID, 1, _) = query, states[address] == nil, isActive(grant.accountScope), let source = sources[grant.macID],
+          let data = lists.load(documentID: Self.listID(macID: grant.macID, workspaceID: workspaceID, account: account), scope: grant.accountScope),
           let saved = try? JSONDecoder().decode(SavedList.self, from: data), saved.macID == grant.macID, saved.grantID == grant.grantID,
           saved.account == account, saved.source == source, saved.list.workspaceID == workspaceID, saved.list.page == 1,
           (try? saved.list.validate()) != nil else { return false }
@@ -184,18 +201,19 @@ final class CompanionReadService {
   }
 
   func saveList(_ list: ReadPullRequests, grant: PairingGrant, account: String) {
-    guard list.page == 1, let scope, scope == grant.accountScope, let source = sources[grant.macID],
+    guard list.page == 1, isActive(grant.accountScope), let source = sources[grant.macID],
           let data = try? JSONEncoder().encode(SavedList(macID: grant.macID, grantID: grant.grantID, account: account, source: source, list: list.headless))
     else { return }
-    lists.save(data, documentID: Self.listID(macID: grant.macID, workspaceID: list.workspaceID, account: account), scope: scope)
+    lists.save(data, documentID: Self.listID(macID: grant.macID, workspaceID: list.workspaceID, account: account), scope: grant.accountScope)
   }
 
   /// Signing out of a host, or the host no longer showing a repository, ends its saved pages.
   func removeLists(account: String? = nil, macID: UUID? = nil, workspaceID: String? = nil) {
-    guard let scope else { return }
-    lists.remove(scope: scope) { data in
-      guard let saved = try? JSONDecoder().decode(SavedList.self, from: data) else { return true }
-      return (account.map { $0 == saved.account } ?? true) && (macID.map { $0 == saved.macID } ?? true) && (workspaceID.map { $0 == saved.list.workspaceID } ?? true)
+    for scope in activeScopes {
+      lists.remove(scope: scope) { data in
+        guard let saved = try? JSONDecoder().decode(SavedList.self, from: data) else { return true }
+        return (account.map { $0 == saved.account } ?? true) && (macID.map { $0 == saved.macID } ?? true) && (workspaceID.map { $0 == saved.list.workspaceID } ?? true)
+      }
     }
   }
 
@@ -218,7 +236,7 @@ final class CompanionReadService {
             background: Bool = false, viaLink: (@MainActor (LinkMessage, UUID) async -> SignedPayload?)? = nil) async
   {
     let address = ReadAddress(macID: grant.macID, query: query)
-    guard let source = sources[grant.macID], scope == grant.accountScope, !busy.contains(address) else { return }
+    guard let source = sources[grant.macID], isActive(grant.accountScope), !busy.contains(address) else { return }
     // The scheduled sweep clears expired views; a read never scans the whole cache.
     active.insert(address)
     busy.insert(address)
@@ -285,6 +303,8 @@ final class CompanionReadService {
       }
       var document: CloudDocument?
       if linked == nil {
+        // A task host has no iCloud: a read its server didn't answer in time waits for the view to ask again.
+        guard grant.accountScope == scope else { return }
         if !record.submitted {
           let interest = try CloudDocument(key: CloudDocument.key(.readInterest, id: id), kind: .readInterest, macID: mac.id,
                                            expiresAt: Date(milliseconds: record.interest.expiresAt), payload: record.signed.encoded())
@@ -399,7 +419,7 @@ final class CompanionReadService {
   func adoptWatched(_ signed: SignedPayload, now: Date = .now) async -> ReadAddress? {
     guard let requestID = try? ReadProjection.decode(signed.payload).requestID,
           let (address, record) = pending.first(where: { $0.value.interest.requestID == requestID }).map({ ($0.key, $0.value) }),
-          let grant = states[address]?.sourceGrant, let source = sources[address.macID], scope == grant.accountScope,
+          let grant = states[address]?.sourceGrant, let source = sources[address.macID], isActive(grant.accountScope),
           let mac = try? DevicePublicIdentity(id: grant.macID, publicKey: grant.macPublicKey),
           let id = try? address.query.cacheID(accountScope: grant.accountScope, macID: mac.id, phoneID: record.interest.phoneID) else { return nil }
     let current = generation
@@ -429,7 +449,7 @@ final class CompanionReadService {
     if states[address]?.isWaiting == true {
       states[address]?.isWaiting = false
     }
-    guard let record = pending.removeValue(forKey: address), let id = try? record.interest.cacheID,
+    guard let record = pending.removeValue(forKey: address), record.interest.accountScope == scope, let id = try? record.interest.cacheID,
           let bytes = try? record.signed.encoded() else { return }
     // Views release as they disappear, from a task that is already cancelled, and CloudKit refuses work from a cancelled task.
     let key = CloudDocument.key(.readInterest, id: id)
@@ -442,7 +462,7 @@ final class CompanionReadService {
   /// iPhone last verified, and cached, so it authorizes nothing until a current answer replaces it. False when none is usable.
   func showSaved(_ query: ReadQuery, grant: PairingGrant, phoneID: UUID, now: Date = .now) -> Bool {
     let address = ReadAddress(macID: grant.macID, query: query)
-    guard states[address] == nil, scope == grant.accountScope, sources[grant.macID] != nil,
+    guard states[address] == nil, isActive(grant.accountScope), sources[grant.macID] != nil,
           let id = try? query.cacheID(accountScope: grant.accountScope, macID: grant.macID, phoneID: phoneID),
           let mac = try? DevicePublicIdentity(id: grant.macID, publicKey: grant.macPublicKey) else { return false }
     let state = restored(id: id, query: query, grant: grant, mac: mac, now: Int64(now.timeIntervalSince1970 * 1000))
@@ -498,24 +518,26 @@ final class CompanionReadService {
     expiryTask?.cancel()
     expiryTask = nil
     nextExpiry = nil
-    guard let scope else { return }
+    guard scope != nil else { return }
     let now = Int64(clock().timeIntervalSince1970 * 1000)
     var next: Int64?
-    cache.remove(scope: scope) { data in
-      guard let saved = try? JSONDecoder().decode(StoredRead.self, from: data),
-            let projection = try? ReadProjection.decode(saved.projection.payload) else { return true }
-      let (cacheDeadline, overflow) = projection.generatedAt.addingReportingOverflow(86_400_000)
-      guard !overflow else { return true }
-      let deadline = min(cacheDeadline, (try? projection.displayExpiresAt) ?? Int64.max)
-      if deadline <= now {
-        return true
+    for scope in activeScopes {
+      cache.remove(scope: scope) { data in
+        guard let saved = try? JSONDecoder().decode(StoredRead.self, from: data),
+              let projection = try? ReadProjection.decode(saved.projection.payload) else { return true }
+        let (cacheDeadline, overflow) = projection.generatedAt.addingReportingOverflow(86_400_000)
+        guard !overflow else { return true }
+        let deadline = min(cacheDeadline, (try? projection.displayExpiresAt) ?? Int64.max)
+        if deadline <= now {
+          return true
+        }
+        next = min(next ?? deadline, deadline)
+        return false
       }
-      next = min(next ?? deadline, deadline)
-      return false
-    }
-    // A saved pull request page older than a day no longer shows, so it leaves the disk too.
-    lists.remove(scope: scope) { data in
-      (try? JSONDecoder().decode(SavedList.self, from: data)).map { $0.list.generatedAt <= now - 86_400_000 } ?? true
+      // A saved pull request page older than a day no longer shows, so it leaves the disk too.
+      lists.remove(scope: scope) { data in
+        (try? JSONDecoder().decode(SavedList.self, from: data)).map { $0.list.generatedAt <= now - 86_400_000 } ?? true
+      }
     }
     for address in Array(states.keys) {
       guard var state = states[address], state.data != nil, let generated = state.generatedAt else { continue }
@@ -550,7 +572,7 @@ final class CompanionReadService {
       .min(by: { touched[$0.key, default: .distantPast] < touched[$1.key, default: .distantPast] }) else { return false }
     pending.removeValue(forKey: victim)
     progress.removeValue(forKey: victim)
-    if let id = try? record.interest.cacheID, let bytes = try? record.signed.encoded() {
+    if record.interest.accountScope == scope, let id = try? record.interest.cacheID, let bytes = try? record.signed.encoded() {
       let key = CloudDocument.key(.readInterest, id: id)
       let scope = record.interest.accountScope
       let mac = record.interest.destinationMacID

@@ -163,3 +163,11 @@ public extension SignedPayload {
     return request
   }
 }
+
+public extension PairingGrant {
+  /// A task host's grant. A host has no iCloud account, so its grants carry the host's own scope, made from its ID, and a phone
+  /// checks the host's messages against that scope instead of its own iCloud account's.
+  var isHost: Bool {
+    accountScope == PairingAccount.scope(hostID: macID)
+  }
+}

@@ -71,9 +71,9 @@ struct CompanionSnapshotCache {
     }
   }
 
-  func retainOnly(scope: String) {
+  func retainOnly(scopes: Set<String>) {
     guard let directory, let folders = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
-    for folder in folders where folder.lastPathComponent != scope {
+    for folder in folders where !scopes.contains(folder.lastPathComponent) {
       try? FileManager.default.removeItem(at: folder)
     }
   }

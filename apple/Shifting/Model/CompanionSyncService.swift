@@ -447,7 +447,8 @@ final class CompanionSyncService {
   /// the next call.
   func markSession(now: Date = .now) async {
     guard isEnabled else { return }
-    let active = paired.filter { $0.grant.status == .active }
+    // A task host has no iCloud; its server tells it the app is open.
+    let active = paired.filter { $0.grant.status == .active && !$0.grant.isHost }
     let cloud = connection()
     await cloud.share(devices: 1 + active.count)
     for entry in active where !directMacs.contains(entry.id) && now.timeIntervalSince(marked[entry.id] ?? .distantPast) >= SessionMark.renewal - 10 {
@@ -518,7 +519,8 @@ final class CompanionSyncService {
       // The Mac a tapped or arriving alert names goes first.
       let urgent = urgentMacID
       urgentMacID = nil
-      for entry in paired.sorted(by: { $0.id == urgent && $1.id != urgent }) where entry.grant.status == .active {
+      // A task host has nothing in iCloud: its status, receipts and answers come by its server.
+      for entry in paired.sorted(by: { $0.id == urgent && $1.id != urgent }) where entry.grant.status == .active && !entry.grant.isHost {
         // The Mac's documents come in one request beside its presence mark. Until a mark this run says this iPhone can read the
         // Mac, the mark comes first, since an older iPhone can't decode a newer Mac's documents; after that the documents are
         // read as they arrive and the mark follows.
@@ -575,7 +577,7 @@ final class CompanionSyncService {
         // After the Macs, so what changed shows first; polling still works if notification registration is unavailable.
         // Each on its own, so a failed one never leaves this iPhone without alerts.
         await CloudBudget.$priority.withValue(.background) {
-          for entry in paired where entry.grant.status == .active {
+          for entry in paired where entry.grant.status == .active && !entry.grant.isHost {
             try? await cloud.ensureChangeSubscription(accountScope: scope, macID: entry.id)
           }
           try? await cloud.ensureAlertSubscription(accountScope: scope)
@@ -1268,8 +1270,18 @@ final class CompanionSyncService {
 
   func activeGrant(_ macID: UUID) -> PairingGrant? {
     guard accountVerified, let grant = paired.first(where: { $0.id == macID })?.grant,
-          grant.status == .active, grant.accountScope == savedScope, grant.expiresAt > Self.now else { return nil }
+          grant.status == .active, holds(grant), grant.expiresAt > Self.now else { return nil }
     return grant
+  }
+
+  /// A grant this phone acts on: one under its iCloud account, or a task host's, which carries the host's own scope.
+  private func holds(_ grant: PairingGrant) -> Bool {
+    grant.accountScope == savedScope || grant.isHost
+  }
+
+  /// Each paired task host's own scope, which its requests, reads and status carry.
+  private var hostScopes: Set<String> {
+    Set(paired.map(\.grant).filter(\.isHost).map(\.accountScope))
   }
 
   /// Success means the exact request was saved locally; its receipt supplies execution status.
@@ -1600,9 +1612,9 @@ final class CompanionSyncService {
 
   /// A snapshot a linked Mac pushed, such as a decision it just raised: shown at once, without waiting for iCloud or a poll.
   func adoptLinkSnapshot(_ signed: SignedPayload, from macID: UUID, store: AppStore) {
-    guard isEnabled, !store.isPreview, accountVerified, let scope = savedScope, let grant = activeGrant(macID), versionNotes[macID] == nil,
+    guard isEnabled, !store.isPreview, accountVerified, let grant = activeGrant(macID), versionNotes[macID] == nil,
           let mac = try? DevicePublicIdentity(id: macID, publicKey: grant.macPublicKey),
-          (try? adoptSnapshot(signed, from: macID, mac: mac, scope: scope)) != nil else { return }
+          (try? adoptSnapshot(signed, from: macID, mac: mac, scope: grant.accountScope)) != nil else { return }
     showMacs(store: store)
   }
 
@@ -1708,8 +1720,8 @@ final class CompanionSyncService {
     }
     savedScope = scope
     store.retainSources(Dictionary(uniqueKeysWithValues: paired.compactMap { entry in entry.sources.map { (entry.id, $0.source) } }))
-    reads.activate(accountScope: scope)
-    outbox.activate(accountScope: scope)
+    reads.activate(accountScope: scope, hostScopes: hostScopes)
+    outbox.activate(accountScope: scope, hostScopes: hostScopes)
     accountVerified = true
     persist()
   }
@@ -1733,7 +1745,7 @@ final class CompanionSyncService {
     if snapshots.removeValue(forKey: macID) != nil {
       navigationID = UUID()
     }
-    if let scope = savedScope {
+    if let scope = paired.first(where: { $0.id == macID })?.grant.accountScope ?? savedScope {
       cache.remove(documentID: macID, scope: scope)
     }
   }
@@ -1743,7 +1755,7 @@ final class CompanionSyncService {
   func showSaved(store: AppStore, phone: DevicePublicIdentity?) {
     guard isEnabled, !store.isPreview, let savedScope, let phone else { return }
     // Saved reads check against the sources restored here; the first refresh keeps them for the same account, else clears all.
-    reads.activate(accountScope: savedScope)
+    reads.activate(accountScope: savedScope, hostScopes: hostScopes)
     savedPhoneID = phone.id
     restoreCache(scope: savedScope, phone: phone)
     showMacs(store: store)
@@ -1766,7 +1778,7 @@ final class CompanionSyncService {
   /// generation still clears it.
   func showSavedRead(_ query: ReadQuery, macID: UUID, store: AppStore) {
     guard isEnabled, !store.isPreview, let savedPhoneID, versionNotes[macID] == nil,
-          let grant = paired.first(where: { $0.id == macID })?.grant, grant.status == .active, grant.accountScope == savedScope,
+          let grant = paired.first(where: { $0.id == macID })?.grant, grant.status == .active, holds(grant),
           grant.expiresAt > Self.now else { return }
     if let workspaceID = HostedPullRequests.workspaceID(query) {
       // Of the host's reads only a repository's first page is saved, under the sign-in that read it.
@@ -1801,6 +1813,7 @@ final class CompanionSyncService {
     guard !cacheRestored else { return }
     cacheRestored = true
     for entry in paired {
+      let scope = entry.grant.isHost ? entry.grant.accountScope : scope
       do {
         let mac = try DevicePublicIdentity(id: entry.id, publicKey: entry.grant.macPublicKey)
         try entry.grant.checkReceipt(mac: mac, phone: phone, accountScope: scope, now: Self.now)
@@ -1826,7 +1839,7 @@ final class CompanionSyncService {
         guard let value = try? PairingClaimPayload.decode(entry.claim.payload), value.accountScope == scope,
               value.macID == entry.macID, (try? DevicePublicIdentity(id: entry.macID, publicKey: entry.macPublicKey)) != nil else { return false }
         return entry.macName.utf8.count <= 120
-      } && paired.allSatisfy { ($0.sources?.isValid ?? true) && $0.grant.accountScope == scope && ($0.lastPublishedAt == nil && $0.lastDigest == nil || $0.lastPublishedAt != nil && $0.lastDigest?.count == 32) }
+      } && paired.allSatisfy { ($0.sources?.isValid ?? true) && ($0.grant.accountScope == scope || $0.grant.isHost) && ($0.lastPublishedAt == nil && $0.lastDigest == nil || $0.lastPublishedAt != nil && $0.lastDigest?.count == 32) }
     }
   }
 

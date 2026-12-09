@@ -91,6 +91,11 @@ CloudKit user-record name are bounded and cannot contain control characters.
 Account changes cancel pending work; an old scope cannot authorize another
 account or CloudKit environment.
 
+A task host has no iCloud account. Its scope is lowercase SHA-256 hex of UTF-8
+`Shifting.account.v1\nhost\n<host device ID, lowercase>`, and its grants carry
+it. A phone tells a host's grant by that scope and checks the host's messages
+against it, never against its own iCloud account's.
+
 `PairingClaim` is `{payload, signature, authenticationCode}`, with each value
 base64-encoded bytes. `SignedPayload` is `{payload, signature}`. Payloads use
 sorted-key JSON without escaped slashes. The Swift wire `decode` methods

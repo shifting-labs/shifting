@@ -1382,6 +1382,37 @@ struct CompanionSyncServiceTests {
     #expect(service.snapshots[fixture.mac.id]?.publishedAt == fixture.now + 1)
   }
 
+  /// A task host has no iCloud account: its grant carries the host's own scope and lives beside the phone's Macs, and nothing of
+  /// it is read from iCloud.
+  @Test func aTaskHostsGrantHoldsItsOwnScopeAndNothingOfItIsReadFromICloud() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let first = fixture.service()
+    let store = fixture.store()
+    let claim = try await fixture.pair(first, store: store)
+    try await fixture.publish(claim: claim)
+    await first.refresh(store: store)
+    // Saved beside the Mac, as pairing through the server leaves it.
+    let host = DeviceIdentity()
+    let hostScope = PairingAccount.scope(hostID: host.id)
+    let grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: host.id, accountScope: hostScope, macName: "Cloud host",
+                                 macPublicKey: host.publicIdentity.publicKey, phoneID: fixture.phone.id, phoneName: "Test iPhone",
+                                 phonePublicKey: fixture.phone.publicIdentity.publicKey, issuedAt: fixture.now, expiresAt: fixture.now + 86_400_000,
+                                 revision: 1, status: .active)
+    let data = try #require(fixture.defaults.data(forKey: "companionPairings"))
+    var saved = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let hostEntry = try JSONSerialization.jsonObject(with: JSONEncoder().encode(["grant": grant]))
+    saved["paired"] = try #require(saved["paired"] as? [Any]) + [hostEntry]
+    try fixture.defaults.set(JSONSerialization.data(withJSONObject: saved), forKey: "companionPairings")
+
+    let service = fixture.service()
+    let before = await fixture.cloud.readKeys.count
+    #expect(await service.refresh(store: store) != .failed)
+    #expect(service.activeGrant(host.id) == grant && service.activeGrant(fixture.mac.id) != nil)
+    #expect(await !fixture.cloud.readKeys.dropFirst(before).contains { $0.contains(host.id.uuidString.lowercased()) })
+    #expect(service.snapshots[fixture.mac.id] != nil)
+  }
+
   @Test func restoredPairingsForAnotherDeviceKeyAreDropped() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }

@@ -99,6 +99,40 @@ struct RemoteOutboxTests {
     #expect(launched.visibleEntries.map(\.id) == [saved])
   }
 
+  /// A task host has no iCloud: its request carries the host's own scope and goes by its server alone, its receipt comes back that
+  /// way, and iCloud's looks for receipts pass it by.
+  @Test func aTaskHostsRequestGoesByItsServerAloneUnderItsOwnScope() async throws {
+    let f = try OutboxFixture(host: true)
+    defer { f.clean() }
+    let outbox = f.outbox()
+    let id = try outbox.enqueue(.startTask(workspaceID: "workspace", prompt: "Run on the host"), grant: f.grant, phone: f.phone, now: f.now)
+    let entry = try #require(outbox.visibleEntries.first)
+    #expect(entry.request.accountScope == PairingAccount.scope(hostID: f.mac.id) && entry.request.accountScope != f.account)
+    // The server can't take it now: nothing goes to iCloud instead.
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now, viaServer: { _ in false })
+    #expect(await f.cloud.writes.isEmpty && outbox.message != nil)
+    var sent: [LinkMessage] = []
+    await outbox.deliver(id, via: f.cloud, grant: f.grant, now: f.now, viaServer: { sent.append($0); return true })
+    #expect(sent == [.request(entry.signedRequest)] && outbox.visibleEntries.first?.onServer == true)
+    #expect(await f.cloud.writes.isEmpty && outbox.message == nil)
+    await outbox.refresh(via: f.cloud, now: f.now)
+    #expect(await f.cloud.reads == 0)
+    // What the server took can't be taken back.
+    await #expect(throws: (any Error).self) { try await outbox.withdraw(id, via: f.cloud, now: f.now) }
+    try outbox.adoptLinkReceipt(f.signedReceipt(#require(outbox.visibleEntries.first), status: .completed), now: f.now)
+    #expect(outbox.visibleEntries.first?.receipt?.status == .completed)
+  }
+
+  /// A grant under a scope the phone doesn't hold, such as a host it hasn't paired, sends nothing.
+  @Test func aGrantUnderAScopeThePhoneDoesntHoldSendsNothing() throws {
+    let host = try OutboxFixture(host: true)
+    defer { host.clean() }
+    let accountOnly = RemoteOutbox(isEnabled: true, file: host.file)
+    accountOnly.activate(accountScope: host.account)
+    #expect(throws: (any Error).self) { try accountOnly.enqueue(.startTask(workspaceID: "workspace", prompt: "Unpaired host"), grant: host.grant, phone: host.phone, now: host.now) }
+    #expect(accountOnly.visibleEntries.isEmpty)
+  }
+
   @Test func taskFollowUpRetriesOriginalVersionAndExpiresAfterFiveMinutes() async throws {
     let f = try OutboxFixture()
     defer { f.clean() }
@@ -579,14 +613,18 @@ struct RemoteOutboxTests {
 private struct OutboxFixture {
   let mac = DeviceIdentity()
   let phone = DeviceIdentity()
-  let scope = String(repeating: "a", count: 64)
+  /// The phone's iCloud account.
+  let account = String(repeating: "a", count: 64)
+  /// The grant's: the account's, or with `host`, the task host's own.
+  let scope: String
   let now = Date.now
   let file = FileManager.default.temporaryDirectory.appending(path: "outbox-\(UUID())", directoryHint: .isDirectory).appending(path: "requests.json")
   let cloud = OutboxCloud()
   let grant: PairingGrant
 
-  init() throws {
+  init(host: Bool = false) throws {
     let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
+    scope = host ? PairingAccount.scope(hostID: mac.id) : account
     grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: mac.id, accountScope: scope, macName: "Test Mac", macPublicKey: mac.publicIdentity.publicKey,
                              phoneID: phone.id, phoneName: "Test iPhone", phonePublicKey: phone.publicIdentity.publicKey, issuedAt: milliseconds,
                              expiresAt: milliseconds + 30 * 86_400_000, revision: 1, status: .active)
@@ -594,7 +632,7 @@ private struct OutboxFixture {
 
   func outbox() -> RemoteOutbox {
     let value = RemoteOutbox(isEnabled: true, file: file)
-    value.activate(accountScope: scope)
+    value.activate(accountScope: account, hostScopes: grant.isHost ? [scope] : [])
     return value
   }
 
