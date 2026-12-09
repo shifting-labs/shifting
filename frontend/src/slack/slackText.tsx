@@ -106,7 +106,7 @@ function pieceNodes(pieces: SlackPiece[]): ReactNode[] {
 }
 
 /** Code longer than this many lines shows its first ones until asked, so a pasted log never makes a card a page long. */
-export const SHOWN_CODE_LINES = 8;
+const SHOWN_CODE_LINES = 8;
 
 function Code({ text }: { text: string }) {
   const [open, setOpen] = useState(false);

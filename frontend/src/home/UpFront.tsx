@@ -1231,7 +1231,7 @@ function QueueHold({ itemRef, pullRef, canPush, checks, today, hold, buttonClass
 }
 
 /** One thing a card can do behind its "…". */
-type MoreChoice = { id: string; label: string; icon: ReactNode; hint: string; run: () => void };
+export type MoreChoice = { id: string; label: string; icon: ReactNode; hint: string; run: () => void };
 
 /** What else a card can do, behind its "…", such as a queue card's Not interested, which keeps it out for a year. */
 function MoreMenu({ options }: { options: MoreChoice[] }) {

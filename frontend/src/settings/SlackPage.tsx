@@ -20,10 +20,9 @@ import { SlackMark } from '../slack/SlackMark';
 import { SettingsCard } from './primitives';
 import { settingsRoute } from './routes';
 import { useMcpLanes } from './mcpLanes';
-import '../css/slack-card.css';
 import '../css/slack-settings.css';
 
-export type SlackAction = 'Sign in' | 'Reconnect' | 'Sign out' | 'Cancel' | 'Try again' | 'Open Models';
+type SlackAction = 'Sign in' | 'Reconnect' | 'Sign out' | 'Cancel' | 'Try again' | 'Open Models';
 
 export type SlackAccountRow = {
   title: string;
@@ -130,7 +129,7 @@ export default function SlackPage() {
         <div className="setw-row">
           <span className={`slack-tile${row.tile === 'warn' ? ' is-warn' : ''}`}>
             {row.tile === 'warn' ? <AlertTriangle size={16} aria-hidden="true" />
-              : row.tile === 'busy' ? <LoaderCircle size={16} className="slack-spin" aria-hidden="true" /> : <SlackMark size={16} />}
+              : row.tile === 'busy' ? <span className="sh-spinner is-spinning"><LoaderCircle size={16} aria-hidden="true" /></span> : <SlackMark />}
           </span>
           <div className="setw-row-main">
             <div className="setw-row-title">{row.signedIn && row.tile === 'slack' && <Check size={14} className="slack-ok" aria-hidden="true" />}{row.title}</div>
@@ -155,7 +154,7 @@ export default function SlackPage() {
           <GroupHandles groups={view.groups} onChange={groups => void saveGroups(groups)} />
         </div>
       </SettingsCard>
-      <p className="slack-note">Slack doesn’t tell Shifting which groups you’re in, so type their handles here. A message that mentions one becomes a card.</p>
+      <p className="setw-footnote">Slack doesn’t tell Shifting which groups you’re in, so type their handles here. A message that mentions one becomes a card.</p>
     </div>
   );
 }
@@ -176,7 +175,7 @@ function GroupHandles({ groups, onChange }: { groups: string[]; onChange: (group
   };
   return (
     <div className="slack-groups">
-      <label className="slack-sr" htmlFor="slack-group-input">Add a group handle</label>
+      <label className="sr-only" htmlFor="slack-group-input">Add a group handle</label>
       {groups.map(group => (
         <span key={group} className="slack-chip">
           {group}

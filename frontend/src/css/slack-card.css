@@ -26,7 +26,7 @@
 .slack-text pre {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--muted);
   font-family: var(--font-mono);
   font-size: 12.5px;
@@ -36,13 +36,13 @@
 }
 .slack-more { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: 12px; cursor: pointer; }
 .slack-more:hover { color: var(--foreground); }
-.slack-text blockquote { margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--muted); color: var(--muted-foreground); white-space: pre-wrap; }
+.slack-text blockquote { margin: 0; padding: 6px 10px; border-radius: var(--radius-md); background: var(--muted); color: var(--muted-foreground); white-space: pre-wrap; }
 .slack-text a { color: var(--brand-text); text-decoration: none; }
 .slack-text a:hover { text-decoration: underline; }
 .slack-men { color: var(--brand-text); }
 
 /* The reply: Polish's suggestion over the box, and what Save as draft or a failure says under it. */
-.slack-polish { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--brand-subtle); }
+.slack-polish { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--brand-subtle); }
 .slack-polish__head { display: flex; min-height: 28px; align-items: center; gap: 6px; color: var(--brand-text); font-size: 13px; }
 .slack-polish__label { flex: none; }
 .slack-polish__text { margin: 0; padding-left: 20px; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -51,9 +51,5 @@
 .slack-reply-note { margin: 0 14px; color: var(--muted-foreground); font-size: 12px; }
 .slack-reply-note.is-error { color: var(--destructive); }
 
-.slack-spin { animation: slack-spin 1s linear infinite; }
-@keyframes slack-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .slack-spin { animation: none; } }
-.slack-sr { position: absolute; overflow: hidden; width: 1px; height: 1px; margin: -1px; border: 0; padding: 0; clip-path: inset(50%); white-space: nowrap; }
 /* A Slack reply spans the card, unlike a pull request reply drawn as the user's own bubble. */
 .slack-card > .home-reply { width: auto; max-width: none; align-self: stretch; }

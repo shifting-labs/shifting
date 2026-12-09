@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { SlackCardDto } from '../types';
 import { HANDLED_CHANGED } from './attention';
 
@@ -22,11 +22,11 @@ const RELOAD_MS = 60_000;
 /** Home's Slack cards as the backend keeps them, read again every minute, on focus, and after Done or Later. A failed read keeps the last. */
 export function useSlackCards(): SlackCardDto[] {
   const [cards, setCards] = useState<SlackCardDto[]>(NO_CARDS);
-  const reload = useCallback(() => {
-    // A bridge without Slack, as in a window that has none, answers with nothing to list.
-    void window.bridge.getSlackCards?.().then(next => setCards(Array.isArray(next) ? next : NO_CARDS), () => {});
-  }, []);
   useEffect(() => {
+    const reload = () => {
+      // A bridge without Slack, as in a window that has none, answers with nothing to list.
+      void window.bridge.getSlackCards?.().then(next => setCards(Array.isArray(next) ? next : NO_CARDS), () => {});
+    };
     reload();
     const timer = setInterval(reload, RELOAD_MS);
     window.addEventListener('focus', reload);
@@ -36,6 +36,6 @@ export function useSlackCards(): SlackCardDto[] {
       window.removeEventListener('focus', reload);
       window.removeEventListener(HANDLED_CHANGED, reload);
     };
-  }, [reload]);
+  }, []);
   return cards;
 }

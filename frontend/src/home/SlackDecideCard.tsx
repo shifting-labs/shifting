@@ -11,9 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
 import { AtSign, Check, ChevronDown, Clock, FilePen, LoaderCircle, MessageSquare, Send, Sparkles, Users } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { SlackCardDto, SlackReplyInput, SlackThreadDto } from '../types';
 import { errorMessage } from '../errorMessage';
 import { SlackText } from '../slack/slackText';
@@ -22,6 +23,7 @@ import { Fold, FoldEnd, Folds } from './Folds';
 import { SnoozeMenu } from './AttentionList';
 import { loadHandled, saveHandled, snoozeUntil, type HandledEntry } from './attention';
 import type { HoldSubject, HoldWords } from './hold';
+import type { MoreChoice } from './UpFront';
 import '../css/slack-card.css';
 
 /** Why a Slack card is in Decide, as its head names it. */
@@ -42,12 +44,6 @@ export function slackVerdict(card: SlackCardDto): string {
   if (first === undefined) return slackWhere(card);
   const line = first.text.split('\n').find(each => each.trim() !== '') ?? '';
   return `${first.authorName}: ${line.replace(/<[^<>|]*\|([^<>]+)>/g, '$1').replace(/<([^<>]+)>/g, '$1')}`.slice(0, 160);
-}
-
-/** "now", "4m", "2h", "3d": how long ago, as a card's head says it. */
-export function slackAge(sentAt: string, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - Date.parse(sentAt)) / 60_000));
-  return minutes < 1 ? 'now' : minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
 }
 
 /** The thread's replies the card does not show already, with who wrote them. */
@@ -71,9 +67,6 @@ function SlackPost({ name, text, time, names }: { name: string; text: string; ti
   );
 }
 
-/** A choice in a card's More menu, as Decide draws it. */
-export type SlackMoreChoice = { id: string; label: string; icon: ReactNode; hint: string; run: () => void };
-
 // What the user typed for each conversation stays while they step to other cards and back.
 const replies = new Map<string, string>();
 
@@ -94,7 +87,7 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
   now: number;
   hold: (key: string, words: HoldWords, subject: HoldSubject, run: () => Promise<void>) => void;
   /** Draws the card's More menu with its own choices first, as Decide draws it for every card. */
-  more: (choices: SlackMoreChoice[]) => ReactNode;
+  more: (choices: MoreChoice[]) => ReactNode;
   /** Why the last Send failed, which brought the card back. */
   failed?: string;
 }) {
@@ -103,7 +96,6 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
   const [text, setText] = useState(() => replies.get(card.key) ?? '');
   const [polish, setPolish] = useState<{ phase: 'polishing'; ask: string | null } | { phase: 'polished'; ask: string | null; text: string } | null>(null);
   const [note, setNote] = useState<{ error: boolean; words: string } | null>(null);
-  const laterButton = useRef<HTMLButtonElement>(null);
   const dm = card.kind === 'DM' && card.channelName === 'DM';
   useEffect(() => {
     if (dm) return;
@@ -118,7 +110,7 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
   const names = Object.fromEntries([...card.posts, ...(thread?.posts ?? [])].map(post => [post.authorId, post.authorName]));
   const replyList = slackReplies(card, thread);
   const replyWho = [...new Set(replyList.map(post => post.authorName.split(' ')[0]))].slice(0, 4).join(', ');
-  const latest = replyList.length === 0 ? null : slackAge(new Date(Number(replyList[replyList.length - 1].ts) * 1000).toISOString(), now);
+  const latest = replyList.length === 0 ? null : relativeTime(Number(replyList[replyList.length - 1].ts) * 1000, { suffix: false, now });
   const subject: HoldSubject = { verdict: slackVerdict(card), itemKey: where, by: `Slack · ${kind.label}` };
   const mark = (entry: HandledEntry) => async () => { saveHandled({ ...loadHandled(), [card.key]: entry }); };
   const done = () => hold(card.key, { pending: 'Marking done', done: 'Done', icon: Check, tone: 'muted' }, subject,
@@ -168,7 +160,7 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
     <div className="upfront-pick is-sheet slack-card" role="group" aria-label={`Slack, ${where}, ${kind.label}`}>
       <CardHead kind={kind} source={where} tip={where}
         meta={last !== undefined && <span className="upfront-pick__wait" title={`Sent ${new Date(last.sentAt).toLocaleString()}`}>
-          <Clock size={14} aria-hidden="true" />{slackAge(last.sentAt, now)}
+          <Clock size={14} aria-hidden="true" />{relativeTime(last.sentAt, { suffix: false, now })}
         </span>} />
       {failed !== undefined && <FailTile why={failed} onRetry={send} />}
       <div className="upfront-pick__main">
@@ -177,7 +169,7 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
             const sameAuthor = index > 0 && card.posts[index - 1].authorId === post.authorId;
             return sameAuthor
               ? <div key={post.ts} className="slack-post is-more"><SlackText text={post.text} names={names} /></div>
-              : <SlackPost key={post.ts} name={post.authorName} text={post.text} names={names} time={dm ? slackAge(post.sentAt, now) : undefined} />;
+              : <SlackPost key={post.ts} name={post.authorName} text={post.text} names={names} time={dm ? relativeTime(post.sentAt, { suffix: false, now }) : undefined} />;
           })}
         </div>
         {!dm && replyList.length > 0 && (
@@ -195,7 +187,7 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
         {polish !== null && (
           <div className="slack-polish" role="status" aria-live="polite">
             <div className="slack-polish__head">
-              {polish.phase === 'polishing' ? <LoaderCircle size={14} className="slack-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+              {polish.phase === 'polishing' ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkles size={14} aria-hidden="true" />}
               <span className="slack-polish__label">{polish.phase === 'polishing' ? 'Polishing' : 'Polished'}</span>
               {polish.ask !== null && <span className="slack-cap">{polish.ask}</span>}
               <span className="upfront__spacer" />
@@ -209,7 +201,7 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
         )}
       </div>
       <div className="home-reply">
-        <label htmlFor={`slack-reply:${card.key}`} className="slack-sr">{place}</label>
+        <label htmlFor={`slack-reply:${card.key}`} className="sr-only">{place}</label>
         <textarea id={`slack-reply:${card.key}`} value={text} rows={2} placeholder={place} onChange={event => type(event.target.value)} />
       </div>
       {note !== null && <p className={`slack-reply-note${note.error ? ' is-error' : ''}`} role={note.error ? 'alert' : 'status'}>{note.words}</p>}
@@ -219,13 +211,13 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
         </Button>
         <Button variant="ghost" size="sm" type="button" className="upfront-button" disabled={words === '' || polishing}
           title="Better words for your reply; the last line can say how, such as “more formal”" onClick={() => void polishNow()}>
-          {polishing ? <LoaderCircle size={14} className="slack-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}{polishing ? 'Polishing' : 'Polish'}
+          {polishing ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkles size={14} aria-hidden="true" />}{polishing ? 'Polishing' : 'Polish'}
         </Button>
         <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Clears it until someone writes again" onClick={done}>
           <Check size={14} aria-hidden="true" />Done
         </Button>
-        <Button ref={laterButton} variant="ghost" size="sm" type="button" className="upfront-button" title="Brings it back later"
-          onClick={() => setLater(laterButton.current?.getBoundingClientRect() ?? null)}>
+        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Brings it back later"
+          onClick={event => setLater(event.currentTarget.getBoundingClientRect())}>
           Later<ChevronDown size={14} aria-hidden="true" />
         </Button>
         {more(words === '' ? [] : [{ id: 'draft', label: 'Save as Slack draft', icon: <FilePen size={14} aria-hidden="true" />, hint: 'send it from Slack', run: () => void saveDraft() }])}

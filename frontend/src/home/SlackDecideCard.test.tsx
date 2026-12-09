@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { SlackCardDto, SlackThreadDto } from '../types';
-import { SlackDecideCard, polishAsk, slackAge, slackKind, slackReplies, slackVerdict, slackWhere } from './SlackDecideCard';
+import { SlackDecideCard, polishAsk, slackKind, slackReplies, slackVerdict, slackWhere } from './SlackDecideCard';
 
 const NOW = Date.parse('2026-12-08T10:42:00Z');
 const post = (ts: string, authorId: string, authorName: string, text: string, sentAt: string) =>
@@ -40,13 +40,6 @@ describe('Slack card words', () => {
 
   it('reads the first words as the queue line, mentions by name', () => {
     expect(slackVerdict(MENTION)).toBe('Priya Natarajan-Whitfield: sam can you confirm the fix made the `4.12` cut?');
-  });
-
-  it('says how long ago in a few letters', () => {
-    expect(slackAge('2026-12-08T10:41:40Z', NOW)).toBe('now');
-    expect(slackAge('2026-12-08T10:38:00Z', NOW)).toBe('4m');
-    expect(slackAge('2026-12-08T07:42:00Z', NOW)).toBe('3h');
-    expect(slackAge('2026-12-05T10:42:00Z', NOW)).toBe('3d');
   });
 
   it('folds only the replies the card does not show', () => {

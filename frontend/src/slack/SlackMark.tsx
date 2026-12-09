@@ -12,10 +12,10 @@
  * limitations under the License.
  */
 /** Slack's mark in one color, drawn like the other line icons; the glyph is Lucide's own slack icon (ISC). */
-export function SlackMark({ size = 16, strokeWidth = 2, className }: { size?: number; strokeWidth?: number; className?: string }) {
+export function SlackMark({ size = 16 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"
-      className={className} aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"
+      className="lucide" aria-hidden="true">
       <rect width="3" height="8" x="13" y="2" rx="1.5" />
       <path d="M19 8.5V10h1.5A1.5 1.5 0 1 0 19 8.5" />
       <rect width="3" height="8" x="8" y="14" rx="1.5" />

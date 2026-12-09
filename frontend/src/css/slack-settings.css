@@ -6,7 +6,7 @@
   justify-content: center;
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: var(--muted);
   color: var(--muted-foreground);
 }
@@ -23,7 +23,7 @@
   min-height: 36px;
   padding: 3px 6px;
   border: 1px solid var(--input);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .slack-groups:focus-within { border-color: var(--ring); }
 .slack-chip {
@@ -47,4 +47,3 @@
   outline: none;
 }
 .slack-group-input::placeholder { color: var(--muted-foreground); }
-.slack-note { margin: 8px 2px 0; color: var(--muted-foreground); font-size: 13px; }
