@@ -22,6 +22,11 @@ let waitScale = max(1, Double(ProcessInfo.processInfo.environment["SHIFTING_WAIT
 /// stretches as the waits do; a finger that lifts first only hears "Hold to talk".
 let talkHold = 1.2 * waitScale
 
+/// How long a drag holds still before it moves. The app's own gestures don't see a touch move until SpringBoard has said it isn't one
+/// of its gestures, or UIKit has waited about 0.77 s for that, and a busy SpringBoard answers late: a short drag that moved at once
+/// then scrolled a page part of the way, or not at all. It stretches as the waits do, as a busy app also stops waiting late.
+let dragHold = 1.0 * waitScale
+
 @MainActor
 extension XCUICoordinate {
   /// Holds here to talk for `talkHold`, then moves by `slide`, as a finger that moves a little does. A machine too busy to run the app
