@@ -158,19 +158,16 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     steps:
-      - name: Fetch the app and tests
-        uses: actions/download-artifact@v4
-        with:
-          name: iphone-products
-          path: /tmp
-      - name: Unpack the app and tests
-        run: mkdir -p /tmp/shifting-iphone-build/Build && tar -xf /tmp/shifting-iphone-products.tar -C /tmp/shifting-iphone-build/Build
-      - name: Choose an installed iPhone simulator
+      # For minutes after a cold boot the simulator draws Home Screen widgets and wallpapers, whose watchdogs keep killing and
+      # restarting them; on three cores app launches in that window took over a minute and timed out. Booted before the fetch,
+      # it starts settling as early as this job allows.
+      - name: Boot an installed iPhone simulator
         run: |
           xcrun simctl list devices available --json > /tmp/shifting-simulators.json
           python3 - <<'PY'
           import json
           import os
+          import subprocess
 
           with open('/tmp/shifting-simulators.json') as source:
               devices = json.load(source)['devices']
@@ -178,7 +175,22 @@ jobs:
                        if device['name'].startswith('iPhone'))
           with open(os.environ['GITHUB_ENV'], 'a') as target:
               target.write(f"SHIFTING_SIMULATOR_ID={phone['udid']}\n")
+          subprocess.run(['xcrun', 'simctl', 'boot', phone['udid']], check=True)
           PY
+      - name: Fetch the app and tests
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-products
+          path: /tmp
+      - name: Unpack the app and tests
+        run: mkdir -p /tmp/shifting-iphone-build/Build && tar -xf /tmp/shifting-iphone-products.tar -C /tmp/shifting-iphone-build/Build
+      # A runner can't give the simulator a push certificate, so its push daemon reconnects to Apple's push server about 13 times a
+      # second for the whole job, each time with a TLS handshake and keychain reads. This build never asks for pushes.
+      - name: Turn off the simulator's push daemon
+        run: |
+          xcrun simctl bootstatus "$SHIFTING_SIMULATOR_ID" -b
+          xcrun simctl spawn "$SHIFTING_SIMULATOR_ID" launchctl disable user/501/com.apple.apsd
+          xcrun simctl spawn "$SHIFTING_SIMULATOR_ID" launchctl bootout user/501/com.apple.apsd
       - name: Test iPhone behavior
         # The UI tests' waits stretch threefold here; each still ends as soon as it is met. Swift Testing starts every unit test at
         # once, which on a three-core runner starved tests that check their own deadlines; two at a time keep the run near two minutes.
