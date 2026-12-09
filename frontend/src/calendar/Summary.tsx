@@ -32,7 +32,7 @@ const SHOWN = 3;
 /** Under the day's column: asks the Assistant to summarize today, this week or this month. */
 export function SummarizeChips({ onSummarize }: { onSummarize: (span: ReportSpan) => void }) {
   return (
-    <div className="cal-foot">
+    <div className="cal-summarize">
       <span className="cal-muted cal-small">Summarize</span>
       <button type="button" className="cal-chip" onClick={() => onSummarize('day')}><Sparkles size={12} className="cal-ai" aria-hidden="true" />Today</button>
       <button type="button" className="cal-chip" onClick={() => onSummarize('week')}>This week</button>

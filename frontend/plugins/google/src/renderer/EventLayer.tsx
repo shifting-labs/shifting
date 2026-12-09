@@ -25,7 +25,11 @@ import PersonMark from './PersonMark';
 export type EventItem = { profile: string; event: GoogleEvent; color: string; calendar: string };
 type Open = EventItem & { left: number; top: number; maxHeight: number };
 type Form = { profile: string; calendarId: string; title: string; day: string; startTime: string; endTime: string; allDay: boolean; guests: string[]; description: string };
-type Dialog = { form: Form; editing: GoogleEvent | null; review: boolean; saving: boolean; error: string | null };
+/** `saved` runs once Google took a new event the dialog was opened with, such as one the Assistant offered. */
+type Dialog = { form: Form; editing: GoogleEvent | null; review: boolean; saving: boolean; error: string | null; saved?: () => void };
+
+/** A new event's values to open the dialog with: its account and calendar, title, times, guests and description. */
+export type EventFill = { profile: string; calendarId: string; title: string; start: string; end: string; guests: string[]; description: string };
 type Review = { kind: 'reply'; reply: Exclude<GoogleReply, 'NEEDS_ACTION'> } | { kind: 'delete' } | null;
 
 export const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
@@ -37,7 +41,10 @@ const REPLY_WORD: Record<Exclude<GoogleReply, 'NEEDS_ACTION'>, string> = { ACCEP
  */
 export function useEventLayer({ accounts, calendars, body, day, onChanged }: {
   accounts: GoogleAccount[]; calendars: Record<string, GoogleCalendar[]>; body: RefObject<HTMLElement | null>; day: string; onChanged: () => Promise<void> | void;
-}): { open: EventItem | null; pick: (item: EventItem, click: MouseEvent<HTMLElement>) => void; create: () => void; popover: ReactNode; dialog: ReactNode } {
+}): {
+  open: EventItem | null; pick: (item: EventItem, click: MouseEvent<HTMLElement>) => void; create: () => void;
+  createFrom: (fill: EventFill, saved: () => void) => void; popover: ReactNode; dialog: ReactNode;
+} {
   const { bridge } = useGoogleHost();
   const [open, setOpen] = useState<Open | null>(null);
   const [detail, setDetail] = useState<GoogleEventDetail | null>(null);
@@ -90,17 +97,23 @@ export function useEventLayer({ accounts, calendars, body, day, onChanged }: {
     try {
       if (editing) await bridge.updateGoogleEvent(form.profile, editing.id, draftOf(form));
       else await bridge.createGoogleEvent(form.profile, draftOf(form));
-      setDialog(null); close(); await onChanged();
+      setDialog(null); close(); dialog.saved?.(); await onChanged();
     } catch (cause) {
       setDialog(value => value && { ...value, saving: false, error: errorText(cause, 'Google Calendar did not save it.') });
     }
   };
   const create = () => { close(); setDialog({ form: newForm(), editing: null, review: false, saving: false, error: null }); };
+  const createFrom = (fill: EventFill, saved: () => void) => {
+    close();
+    setDialog({ form: { profile: fill.profile, calendarId: fill.calendarId, title: fill.title, day: isoDay(new Date(fill.start)), startTime: clockOf(fill.start),
+      endTime: clockOf(fill.end), allDay: false, guests: fill.guests, description: fill.description }, editing: null, review: false, saving: false, error: null, saved });
+  };
 
   return {
     open,
     pick,
     create,
+    createFrom,
     popover: open && <EventPopover open={open} detail={detail} error={detailError} review={review} writing={writing} writeError={writeError}
       color={open.color} calendar={open.calendar} onClose={close} onReview={setReview}
       onReply={reply => { void write(() => bridge.answerGoogleInvite(open.profile, open.event.calendarId, open.event.id, reply)); }}
@@ -126,7 +139,7 @@ function EventPopover({ open, detail, error, review, writing, writeError, color,
   const yes = tally('ACCEPTED'); const no = tally('DECLINED'); const waiting = tally('NEEDS_ACTION') + tally('TENTATIVE');
   const others = guests.filter(person => !person.self).length;
   const ask = host.askAbout && <Button variant="ghost" size="sm" type="button" className={`gw-ask${host.askBlocked ? ' gw-blocked' : ''}`}
-    aria-disabled={host.askBlocked !== undefined} title={host.askBlocked ?? 'Start a task with your default agent, with Google Workspace picked and this event named'}
+    aria-disabled={host.askBlocked !== undefined} title={host.askBlocked ?? 'Ask the Assistant about this event'}
     onClick={() => !host.askBlocked && host.askAbout?.({ kind: 'event', profile: open.profile, id: event.id, title: event.title, detail: when(event) })}><Sparkles aria-hidden="true" className="gw-ai" />Ask about this</Button>;
   return <div className="gw-pop" role="dialog" aria-label={event.title || 'Event'} style={{ left: open.left, top: open.top, maxHeight: open.maxHeight }}>
     <div className="gw-pop-head">

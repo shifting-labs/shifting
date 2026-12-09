@@ -49,6 +49,7 @@ import io.github.shiftinglabs.shifting.app.slack.SlackTurns;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionSession;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantAsk;
+import io.github.shiftinglabs.shifting.core.domain.AssistantCalendarOffer;
 import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantDraft;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
@@ -189,6 +190,7 @@ public class AssistantService
     private final SlackTurns slack;
     private final SlackReplies slackReplies;
     private final AssistantHandoff handoff;
+    private final AssistantCalendar calendar;
     private final Set<String> sending = ConcurrentHashMap.newKeySet();
     private final AgentSkillService skills;
     private final BriefRules standards;
@@ -205,8 +207,8 @@ public class AssistantService
 
     AssistantService(AssistantStore store, AssistantReader reader, AssistantActions actions, AssistantShow show, AssistantRows rows, AssistantWork work,
             AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, AgentSkillService skills, BriefRules standards, SlackTurns slack,
-            SlackReplies slackReplies, AssistantHandoff handoff, WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents, AgentProperties properties,
-            ObjectMapper mapper, List<AssistantListener> listeners, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
+            SlackReplies slackReplies, AssistantHandoff handoff, AssistantCalendar calendar, WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents,
+            AgentProperties properties, ObjectMapper mapper, List<AssistantListener> listeners, Clock clock, @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -222,6 +224,7 @@ public class AssistantService
         this.slack = requireNonNull(slack, "slack is null");
         this.slackReplies = requireNonNull(slackReplies, "slackReplies is null");
         this.handoff = requireNonNull(handoff, "handoff is null");
+        this.calendar = requireNonNull(calendar, "calendar is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.setup = requireNonNull(setup, "setup is null");
         this.agents = requireNonNull(agents, "agents is null");
@@ -535,6 +538,62 @@ public class AssistantService
         finally {
             sending.remove(key);
         }
+    }
+
+    /**
+     * Keeps the user's answer on an event, a move or an email the assistant offered on the Calendar, once: sent to Google as the user chose,
+     * sent from the event editor already, or not sent. Google is called outside the conversation's lock; a second click while it runs does
+     * nothing.
+     *
+     * @throws IllegalArgumentException when the item is not one of the conversation's Calendar offers
+     * @throws RuntimeException when Google did not take it; nothing is recorded, so the user can try again
+     */
+    public void calendarAnswered(String conversationId, String itemId, AssistantCalendar.Answer answer)
+    {
+        String key = AssistantCalendar.ANSWER + itemId;
+        AssistantCalendarOffer offer;
+        synchronized (this) {
+            List<AssistantItem> items = store.items(conversationId);
+            offer = items.stream().filter(item -> item.id().equals(itemId)).findFirst().flatMap(AssistantItem::calendar)
+                    .orElseThrow(() -> new IllegalArgumentException("That is not one of this conversation's Calendar offers"));
+            if (items.stream().anyMatch(item -> item.key().filter(key::equals).isPresent()) || !sending.add(key)) {
+                return;
+            }
+            if (!answer.send() || answer.edited()) {
+                sending.remove(key);
+                append(AssistantItem.receipt(conversationId, clock.instant(), (answer.edited() ? "Sent from the event editor · " : "Not sent · ") + offer.title(),
+                        answer.edited() ? AssistantReceipt.done(AssistantReceipt.Operation.SEND_INVITE, Optional.empty())
+                                : AssistantReceipt.refused(AssistantReceipt.Operation.SEND_INVITE, Optional.empty()), key));
+                return;
+            }
+        }
+        try {
+            AssistantCalendar.Sent sent = calendar.send(offer, answer);
+            append(AssistantItem.receipt(conversationId, clock.instant(), sent.text(), new AssistantReceipt(sent.operation(), sent.outcome(), Optional.empty(),
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()), key));
+        }
+        finally {
+            sending.remove(key);
+        }
+    }
+
+    /**
+     * Removes a reminder the assistant set, from its receipt's Undo, once.
+     *
+     * @throws IllegalArgumentException when the item is not one of the conversation's reminder receipts
+     */
+    public synchronized void reminderUndone(String conversationId, String itemId)
+    {
+        List<AssistantItem> items = store.items(conversationId);
+        AssistantItem receipt = items.stream().filter(item -> item.id().equals(itemId) && item.key().filter(key -> key.startsWith(AssistantCalendar.REMINDER)).isPresent())
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("That is not one of this conversation's reminders"));
+        String id = receipt.key().orElseThrow().substring(AssistantCalendar.REMINDER.length());
+        String key = AssistantCalendar.UNDONE + id;
+        if (items.stream().anyMatch(item -> item.key().filter(key::equals).isPresent())) {
+            return;
+        }
+        String text = calendar.undo(id) ? "Removed the reminder" : "The reminder was already gone";
+        append(AssistantItem.receipt(conversationId, clock.instant(), text, AssistantReceipt.done(AssistantReceipt.Operation.REMIND, Optional.empty()), key));
     }
 
     /**
@@ -947,8 +1006,9 @@ public class AssistantService
         }
         List<AssistantItem> conversation = store.items(message.conversationId());
         boolean readsSlack = AssistantSlack.asked(conversation);
-        // A web page's or Slack's words are in this conversation and may ask for actions, so here only the user's buttons act.
-        if (!readsPages(conversation) && !readsSlack) {
+        boolean readsCalendar = AssistantCalendar.asked(conversation);
+        // A web page's, Slack's or the calendars' words are in this conversation and may ask for actions, so here only the user's buttons act.
+        if (!readsPages(conversation) && !readsSlack && !readsCalendar) {
             tools.add(actions.tool(message, context, this::append));
         }
         tools.add(show.tool(message, context, this::append));
@@ -958,8 +1018,11 @@ public class AssistantService
         if (readsSlack) {
             tools.add(slackOffers.tool(message, this::append));
         }
+        if (readsCalendar) {
+            tools.add(calendar.tool(message, this::append));
+        }
         SessionOptions.Builder options = SessionOptions.in(folder(message.conversationId())).access(Access.TOOLS_ONLY).model(model.model())
-                .instructions(readsSlack ? INSTRUCTIONS + "\n\n" + AssistantSlack.INSTRUCTIONS : INSTRUCTIONS);
+                .instructions(INSTRUCTIONS + (readsSlack ? "\n\n" + AssistantSlack.INSTRUCTIONS : "") + (readsCalendar ? "\n\n" + AssistantCalendar.INSTRUCTIONS : ""));
         if (readsSlack) {
             options.mcpServer(slack.reading()).approvals(SlackTurns.approvals(SlackTurns::reads));
         }
@@ -1036,10 +1099,16 @@ public class AssistantService
             case PREFERENCE -> "you offered a preference";
             case STANDARDS -> "you offered pull request rules";
             case SLACK -> "you offered a Slack message";
+            case CALENDAR -> "you offered";
         };
         String text = item.list().map(list -> item.text() + ": " + String.join(", ", list.refs()))
                 .or(() -> item.rule().map(rule -> AssistantRules.name(rule) + ": " + item.text()))
                 .or(() -> item.slack().map(send -> "to " + send.to() + ": " + item.text()))
+                .or(() -> item.calendar().map(offer -> switch (offer.kind()) {
+                    case EVENT -> "the event " + offer.title();
+                    case MOVE -> "a new time for " + offer.title();
+                    case MAIL -> "an email: " + offer.title();
+                }))
                 .or(() -> item.standards().map(where -> String.join("; ", item.text().lines().toList()) + where.repository().map(name -> " (" + name + " only)").orElse("")))
                 .orElse(item.text());
         text += item.report().flatMap(report -> report.assessment()).map(assessment -> " · " + assessment).orElse("");

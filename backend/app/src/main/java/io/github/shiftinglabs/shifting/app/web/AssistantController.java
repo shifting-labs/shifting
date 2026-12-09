@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.app.activity.GrowthView;
 import io.github.shiftinglabs.shifting.app.activity.Lately;
+import io.github.shiftinglabs.shifting.app.assistant.AssistantCalendar;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantDecisions;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantPermissions;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
@@ -263,6 +264,27 @@ public class AssistantController
         assistant.slackAnswered(request.conversationId(), request.itemId(), request.text());
     }
 
+    /** What the user answered on an event, a move or an email the assistant offered on the Calendar. */
+    @PostMapping("/assistant/calendar")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void calendarAnswered(@RequestBody CalendarRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.itemId(), "itemId", REF);
+        assistant.calendarAnswered(request.conversationId(), request.itemId(), new AssistantCalendar.Answer(request.send(), request.time(), request.remind(),
+                request.subject(), request.body(), request.edited()));
+    }
+
+    /** Undo on a reminder the assistant set: removes it. */
+    @PostMapping("/assistant/calendar/undo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reminderUndone(@RequestBody RuledRequest request)
+    {
+        checkConversation(request.conversationId());
+        checkText(request.itemId(), "itemId", REF);
+        assistant.reminderUndone(request.conversationId(), request.itemId());
+    }
+
     /** What the user answered on pull request rules the assistant offered: Save, with the rules they kept, or Not now. */
     @PostMapping("/assistant/standards")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -340,6 +362,17 @@ public class AssistantController
      * @param text the rule or the preference to save, as offered or as the user edited it; absent for Not now
      */
     public record RuledRequest(String conversationId, String itemId, Optional<String> text) {}
+
+    /**
+     * @param send Send invite, Move and send or Send; false for Cancel
+     * @param time which of the offered times
+     * @param remind whether the offered reminder stays on
+     * @param subject the email's subject as the user left it
+     * @param body the email's words as the user left them
+     * @param edited sent from the event editor, so nothing more goes to Google
+     */
+    public record CalendarRequest(String conversationId, String itemId, boolean send, int time, boolean remind, Optional<String> subject, Optional<String> body,
+            boolean edited) {}
 
     /**
      * @param rules the offered pull request rules the user kept; absent for Not now

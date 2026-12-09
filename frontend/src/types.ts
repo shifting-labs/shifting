@@ -2183,7 +2183,7 @@ export type AssistantItemDto = {
   id: string;
   conversationId: string;
   at: string;
-  kind: 'USER' | 'REPLY' | 'RECEIPT' | 'FAILURE' | 'LIST' | 'DRAFT' | 'REPORT' | 'RULE' | 'PREFERENCE' | 'STANDARDS' | 'SLACK';
+  kind: 'USER' | 'REPLY' | 'RECEIPT' | 'FAILURE' | 'LIST' | 'DRAFT' | 'REPORT' | 'RULE' | 'PREFERENCE' | 'STANDARDS' | 'SLACK' | 'CALENDAR';
   /**
    * The user's words, the reply's Markdown, a receipt's or a report's line, a list's or a draft's title, the data behind an offered rule, an
    * offered preference's sentence, offered pull request rules one a line, an offered Slack message's words, or why the reply failed.
@@ -2208,11 +2208,45 @@ export type AssistantItemDto = {
   standards?: { workspaceId?: string | null; repository?: string | null } | null;
   /** Where an offered Slack message goes, which only the user's Send posts: `to` names it as the user would. */
   slack?: { channelId: string; threadTs: string | null; to: string } | null;
+  /** An event, a move or an email offered from the Calendar, which only the user's click sends. */
+  calendar?: AssistantCalendarOfferDto | null;
   /** A message asked in the browser: the pages it was about. */
   ask?: AssistantAskDto | null;
   /** What a reply read to answer, such as "Read this page · Checked owner/repo#12". */
   read?: string | null;
 };
+
+/** An event, a move or an email the Assistant offers from the Calendar, in its exact values. */
+export type AssistantCalendarOfferDto = {
+  kind: 'EVENT' | 'MOVE' | 'MAIL';
+  /** The Google sign-in it goes out from, and that sign-in's address. */
+  profile: string;
+  account: string;
+  calendarId: string | null;
+  /** The calendar's name, as the card names it. */
+  calendar: string | null;
+  /** The event a move changes. */
+  eventId: string | null;
+  /** The event's title, or an email's subject when the email goes alone. */
+  title: string;
+  /** A new event's times to choose from, soonest first, or a move's one new time. */
+  times: { start: string; end: string }[];
+  /** The time a moved event had. */
+  was: { start: string; end: string } | null;
+  /** At each of the times, whether each guest is free; null when their calendar can't be read. */
+  guests: { name: string; email: string; free: boolean[] | null }[];
+  description: string;
+  meet: boolean;
+  /** A reminder this long before a new event, while the user leaves it switched on. */
+  remindMinutes: number | null;
+  /** What a new event is about, such as owner/repo#12. */
+  about: string | null;
+  /** An email: to a moved event's guests, or alone. */
+  mail: { to: string[]; subject: string; body: string } | null;
+};
+
+/** What the user chose on a Calendar offer: Send (or Cancel), which time, whether its reminder stays on, and the email's words. */
+export type AssistantCalendarAnswer = { send: boolean; time?: number; remind?: boolean; subject?: string; body?: string; edited?: boolean };
 
 /** The task notice a report tells, drawn as that notice's own card while it lasts; then the line opens the task. */
 export type AssistantReportState = 'APPROVAL_REQUIRED' | 'ANSWER_REQUIRED' | 'PROPOSAL' | 'RESULT_READY' | 'COMPLETED' | 'ATTENTION' | 'PROGRESS';
@@ -2298,7 +2332,7 @@ export type AssistantReceiptDto = {
   operation: 'START_TASK' | 'ANSWER_APPROVAL' | 'ANSWER_QUESTION' | 'REPLY_TO_TASK' | 'OPEN' | 'MARK_EPIC' | 'ADD_TO_EPIC' | 'CREATE_WORK_ITEM' | 'CREATE_EPIC' | 'ACKNOWLEDGE'
     | 'SNOOZE' | 'MAKE_AGENDA' | 'SAVE_RULE' | 'SAVE_PREFERENCE' | 'CLOSE_PULL_REQUEST' | 'MARK_READY' | 'RERUN_CHECKS' | 'REQUEST_REVIEW' | 'SET_LABELS' | 'COMMENT' | 'APPROVE'
     | 'EDIT_PULL_REQUEST' | 'MERGE' | 'REOPEN_PULL_REQUEST' | 'MARK_DRAFT' | 'UPDATE_BRANCH'
-    | 'RENAME_BRANCH' | 'POST_FINDINGS' | 'FIX_FINDINGS' | 'DISMISS_FINDINGS';
+    | 'RENAME_BRANCH' | 'POST_FINDINGS' | 'FIX_FINDINGS' | 'DISMISS_FINDINGS' | 'SEND_INVITE' | 'MOVE_EVENT' | 'SEND_MAIL' | 'REMIND';
   outcome: 'DONE' | 'REFUSED' | 'FAILED';
   /** A second line, such as where a started task runs. */
   detail: string | null;
@@ -3089,6 +3123,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   answerAssistantStandards: (conversationId: string, itemId: string, rules: string[] | null) => Promise<void>;
   /** Send, with the words the user approved, posts an offered Slack message as the user; null is Not now. */
   answerAssistantSlack: (conversationId: string, itemId: string, text: string | null) => Promise<void>;
+  /** Sends a Calendar offer as the user chose it, or records Cancel; Google is reached only from here. */
+  answerAssistantCalendar: (conversationId: string, itemId: string, answer: AssistantCalendarAnswer) => Promise<void>;
+  /** Undo on a reminder the Assistant set: removes it. */
+  undoAssistantReminder: (conversationId: string, itemId: string) => Promise<void>;
   /** Keeps the receipt for a pull request the user approved, merged or closed with its card's own button. */
   recordAssistantPullAction: (conversationId: string, ref: string, action: 'approve' | 'merge' | 'close') => Promise<void>;
   /** Sends the user's words straight to the task a report named, with no model between; the conversation keeps the receipt. */

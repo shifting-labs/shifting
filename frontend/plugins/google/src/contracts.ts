@@ -47,7 +47,7 @@ export type GoogleEventDetail = {
   event: GoogleEvent; place: string; video: string | null; organizer: GoogleMailAddress; attendees: GoogleAttendee[]; description: string; editable: boolean;
   link: string | null;
 };
-export type GoogleEventDraft = { calendarId: string; title: string; start: string; end: string; allDay: boolean; attendees: string[]; description: string };
+export type GoogleEventDraft = { calendarId: string; title: string; start: string; end: string; allDay: boolean; attendees: string[]; description: string; meet?: boolean };
 
 export type GoogleBridge = {
   getGoogleStatus: () => Promise<GoogleStatus>;

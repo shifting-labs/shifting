@@ -15,12 +15,14 @@
 import { GoogleHostProvider, useEventLayer, useGoogle } from '@shifting/google/renderer';
 import type { GoogleCalendar } from '@shifting/google/contracts';
 import { Button } from '@shifting/ui/slate';
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { AlarmClock, Calendar1, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Plus, RefreshCw, type LucideIcon } from 'lucide-react';
 import { openArtifact } from '../artifacts/ArtifactsPage';
 import { errorMessage } from '../errorMessage';
 import { googleHost, type AskAboutGoogle } from '../integrations/google';
+import { useShownTarget } from '../home/askTarget';
 import { useHandled } from '../home/useHandled';
+import { openAssistant } from '../assistant/model';
 import { useTodayAgenda, type PickMark } from '../home/useTodayAgenda';
 import { isoDay } from '../recent/model';
 import type { CalendarMeetingDto, CalendarMeetingsDto, CalendarRangeDto, CalendarSourcesDto, ReminderDto, ReportSpan, WeeklyReportDto } from '../types';
@@ -30,6 +32,8 @@ import { ReminderForm, ReminderPopover, reminderKey } from './Reminders';
 import { calendarAsk, onCalendarAsk, takeCalendarAsk } from './report';
 import ReportSheet from './ReportSheet';
 import { MonthView } from './MonthView';
+import { AssistantColumn, CalendarComposer } from './AssistantColumn';
+import { setCalendarScreen, setEventEditor } from './offers';
 import Sources from './Sources';
 import { SummarizeChips, SummaryPanel } from './Summary';
 import { WeekView } from './WeekView';
@@ -166,17 +170,37 @@ function useNow(): Date {
   return now;
 }
 
-/** One calendar for the user's work, their Google meetings, and what comes back on coming days. */
-export default function CalendarPage({ askAbout, askBlocked }: { askAbout?: AskAboutGoogle; askBlocked?: string }) {
-  const host = useMemo(() => googleHost(askAbout, askBlocked), [askAbout, askBlocked]);
-  return <GoogleHostProvider host={host}><CalendarScreen /></GoogleHostProvider>;
+type GoogleSubject = Parameters<NonNullable<AskAboutGoogle>>[0];
+
+/**
+ * One calendar for the user's work, their Google meetings, and what comes back on coming days. With the Assistant on, its composer sits
+ * under the right column, and an event's Ask about this names the event there.
+ */
+export default function CalendarPage({ assistantOn = false }: { assistantOn?: boolean }) {
+  const ask = useRef<(subject: GoogleSubject) => void>(() => undefined);
+  const host = useMemo(() => googleHost(assistantOn ? subject => ask.current(subject) : undefined), [assistantOn]);
+  return <GoogleHostProvider host={host}><CalendarScreen assistantOn={assistantOn} askRef={ask} /></GoogleHostProvider>;
 }
 
-function CalendarScreen() {
+const PLACEHOLDERS: Record<Column, string> = {
+  day: 'Ask about your days, or say what to arrange: “move my 2 pm to 4 pm”',
+  summary: 'Ask about this span, or say what to change in the summary',
+  assistant: 'Reply, or ask for something else',
+};
+
+/** What the right column shows: the view's own day or month, the Summary, or the Assistant's conversation. */
+type Column = 'day' | 'summary' | 'assistant';
+
+function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef: RefObject<(subject: GoogleSubject) => void> }) {
   // Home's Report opens the page at its week with its Summary, and a reminder's alert at its day; otherwise the page opens on today.
-  const [view, setView] = useState<CalendarView>(() => calendarAsk()?.report === true ? 'week' : 'day');
+  const [view, setView] = useState<CalendarView>(() => calendarAsk()?.report === true ? calendarAsk()?.span ?? 'week' : 'day');
   const [cursor, setCursor] = useState(() => calendarAsk()?.day ?? isoDay(new Date()));
-  const [summary, setSummary] = useState(() => calendarAsk()?.report === true);
+  const [column, setColumn] = useState<Column>(() => calendarAsk()?.report === true ? 'summary' : 'day');
+  const summary = column === 'summary';
+  const [draft, setDraft] = useState('');
+  const [askError, setAskError] = useState<string | null>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const shownTarget = useShownTarget();
   // The span's report, open over the grid.
   const [sheet, setSheet] = useState(false);
   // The reminder being written: a new one, or one opened for Edit.
@@ -205,9 +229,9 @@ function CalendarScreen() {
       const asked = calendarAsk();
       takeCalendarAsk();
       if (asked === null) return;
-      setView(asked.report ? 'week' : 'day');
+      setView(asked.report ? asked.span ?? 'week' : 'day');
       setCursor(asked.day);
-      setSummary(asked.report);
+      setColumn(asked.report ? 'summary' : 'day');
       setSheet(false);
     });
   }, []);
@@ -259,7 +283,7 @@ function CalendarScreen() {
   const summarize = (which: ReportSpan) => {
     const first = reportSpan(which, today).from;
     move({ view: which, cursor: today });
-    setSummary(true);
+    setColumn('summary');
     void Promise.resolve().then(() => window.bridge.getReport(which, first)).then(found => {
       if (found !== null && (found.drafting || found.text !== found.drafted)) reports.keep(found);
       else write(which, first);
@@ -283,9 +307,39 @@ function CalendarScreen() {
     <ReportSheet key={`${shownReport.span}:${shownReport.start}:${shownReport.draftedAt}:${shownReport.drafting}`} report={shownReport} onClose={() => setSheet(false)}
       onWriteAgain={() => reports.write(shownReport.span, shownReport.start).then(() => undefined)} onSaved={reports.keep} />
   );
-  const side = summary && data !== null ? (
+  // The Assistant's conversation shown in the column takes the composer's words; anything else starts a new one there.
+  const talking = column === 'assistant' && shownTarget !== null && shownTarget.id.startsWith('conversation:');
+  const askAssistant = (text: string) => {
+    setAskError(null);
+    if (talking) {
+      void shownTarget.onSend(text, []).then(taken => { if (taken) setDraft(current => current.trim() === text ? '' : current); },
+        (failure: unknown) => setAskError(errorMessage(failure)));
+      return;
+    }
+    openAssistant({ message: text, conversation: crypto.randomUUID(), inCard: true });
+    setColumn('assistant');
+    setSheet(false);
+    setDraft('');
+  };
+  useEffect(() => {
+    askRef.current = subject => {
+      setDraft(`About the event "${subject.title || '(no title)'}", ${subject.detail}: `);
+      window.setTimeout(() => composer.current?.focus());
+    };
+  }, [askRef]);
+  // What the Calendar shows goes with a message sent from it, so the Assistant knows the view and the day.
+  useEffect(() => setCalendarScreen(`calendar:${view}:${cursor}`), [view, cursor]);
+  useEffect(() => () => setCalendarScreen(null), []);
+  // An event the Assistant offered opens in the editor here, filled in.
+  const latestLayer = useRef(layer);
+  useLayoutEffect(() => { latestLayer.current = layer; });
+  useEffect(() => {
+    setEventEditor((values, saved) => latestLayer.current.createFrom(values, saved));
+    return () => setEventEditor(null);
+  }, []);
+  const side = column === 'assistant' ? <AssistantColumn onBack={() => setColumn('day')} /> : summary && data !== null ? (
     <SummaryPanel span={view} from={span.from} to={span.to} label={spanLabel(view, cursor)} today={today} now={now} report={reports.report} days={spanDays}
-      meetings={meetings.meetings ?? []} reminders={shownReminders} subjects={subjects} making={making} onBack={() => { setSummary(false); setSheet(false); }}
+      meetings={meetings.meetings ?? []} reminders={shownReminders} subjects={subjects} making={making} onBack={() => { setColumn('day'); setSheet(false); }}
       onSpan={which => move({ view: which })} onWrite={() => write(view, span.from)} onOpenReport={() => setSheet(true)} onMakeStory={makeStory} />
   ) : undefined;
   const gridProps: DayViewProps | null = data === null ? null : {
@@ -299,7 +353,11 @@ function CalendarScreen() {
           onEdit={() => { setForm({ reminder: openReminder }); reminderPop.close(); }} onChanged={remindersChanged} />
       )}
     </>,
-    sheet: sheetView, side, foot: summary ? undefined : <SummarizeChips onSummarize={summarize} />,
+    sheet: sheetView, side, foot: (column === 'day' || assistantOn) && <div className="cal-foot">
+      {column === 'day' && <SummarizeChips onSummarize={summarize} />}
+      {assistantOn && <CalendarComposer draft={draft} placeholder={PLACEHOLDERS[column]} reach={column === 'day'} busy={shownTarget?.busy === true && talking}
+        error={askError ?? (talking ? shownTarget.error : null)} inputRef={composer} onDraft={setDraft} onSend={askAssistant} />}
+    </div>,
   };
   return (
     <div className="cal-page">

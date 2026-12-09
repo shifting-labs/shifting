@@ -119,8 +119,12 @@ public class DefaultGoogleCalendars
     public void create(String profile, GoogleEventDraft draft)
     {
         Map<String, Object> fields = fields(draft);
-        accounts.withAccount(profile, session -> GoogleData.required(session.call("calendar_createEvent", ImmutableMap.<String, Object>builder()
-                .putAll(fields).put("calendarId", draft.calendarId()).put("sendUpdates", draft.attendees().isEmpty() ? "none" : "all").buildOrThrow()), "id"));
+        ImmutableMap.Builder<String, Object> call = ImmutableMap.<String, Object>builder().putAll(fields).put("calendarId", draft.calendarId())
+                .put("sendUpdates", draft.attendees().isEmpty() ? "none" : "all");
+        if (draft.meet()) {
+            call.put("addGoogleMeet", true);
+        }
+        accounts.withAccount(profile, session -> GoogleData.required(session.call("calendar_createEvent", call.buildOrThrow()), "id"));
     }
 
     @Override
@@ -130,6 +134,17 @@ public class DefaultGoogleCalendars
         Map<String, Object> fields = fields(draft);
         accounts.withAccount(profile, session -> session.call("calendar_updateEvent", ImmutableMap.<String, Object>builder()
                 .putAll(fields).put("calendarId", draft.calendarId()).put("eventId", eventId).buildOrThrow()));
+    }
+
+    @Override
+    public void move(String profile, String calendarId, String eventId, Instant start, Instant end)
+    {
+        checkCalendar(calendarId);
+        checkEvent(eventId);
+        checkArgument(end.isAfter(start), "End the event after it starts.");
+        // Only the times go: the connector keeps the fields a change leaves out, so the guest list keeps its rooms.
+        accounts.withAccount(profile, session -> session.call("calendar_updateEvent", ImmutableMap.of("calendarId", calendarId, "eventId", eventId,
+                "start", ImmutableMap.of("dateTime", start.toString()), "end", ImmutableMap.of("dateTime", end.toString()))));
     }
 
     @Override

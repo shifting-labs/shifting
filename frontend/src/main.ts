@@ -1968,6 +1968,14 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/assistant/standards`, jsonInit('POST', { conversationId, itemId, rules }, agentHeaders())));
   ipcMain.handle('assistant:slack', (_event, conversationId: unknown, itemId: unknown, text: unknown) =>
     backendJson(`${backendBase()}/api/assistant/slack`, jsonInit('POST', { conversationId, itemId, text }, agentHeaders())));
+  ipcMain.handle('assistant:calendar', (_event, conversationId: unknown, itemId: unknown, answer: unknown) => {
+    const chosen = typeof answer === 'object' && answer !== null ? answer as Record<string, unknown> : {};
+    const { send, time, remind, subject, body, edited } = chosen;
+    return backendJson(`${backendBase()}/api/assistant/calendar`, jsonInit('POST', { conversationId, itemId, send: send === true, time: typeof time === 'number' ? time : 0,
+      remind: remind === true, subject: typeof subject === 'string' ? subject : null, body: typeof body === 'string' ? body : null, edited: edited === true }, agentHeaders()));
+  });
+  ipcMain.handle('assistant:calendar:undo', (_event, conversationId: unknown, itemId: unknown) =>
+    backendJson(`${backendBase()}/api/assistant/calendar/undo`, jsonInit('POST', { conversationId, itemId }, agentHeaders())));
   ipcMain.handle('assistant:result-discussion', (_event, target: unknown, sourceTurnId: unknown, question: unknown) =>
     backendJson(`${backendBase()}/api/assistant/result-discussions`, jsonInit('POST', { target, sourceTurnId, question }, agentHeaders())));
   ipcMain.handle('assistant:reply', (_event, conversationId: unknown, itemId: unknown, text: unknown, key: unknown) =>

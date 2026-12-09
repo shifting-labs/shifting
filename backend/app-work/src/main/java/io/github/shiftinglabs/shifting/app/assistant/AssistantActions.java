@@ -655,6 +655,8 @@ class AssistantActions
                 case CREATE_WORK_ITEM -> optional("epic").orElse(text("workspace"));
                 // The findings too, so "Already done" compares the same findings, not just the same review.
                 case POST_FINDINGS, FIX_FINDINGS, DISMISS_FINDINGS -> text("review") + " " + String.join(",", names(body, "findings"));
+                // assistant_calendar's receipts; this tool parses none of them.
+                case SEND_INVITE, MOVE_EVENT, SEND_MAIL, REMIND -> throw new IllegalStateException(operation + " is not an assistant_act operation");
             };
         }
     }
@@ -787,6 +789,7 @@ class AssistantActions
                         allowed.changePullRequests() ? Optional.empty() : Optional.of("Changing pull requests is off");
                 case ANSWER_APPROVAL, ANSWER_QUESTION, REPLY_TO_TASK, OPEN, CREATE_EPIC, MAKE_AGENDA, SAVE_RULE, SAVE_PREFERENCE ->
                         allowed.answerTasks() ? Optional.empty() : Optional.of("Answering tasks is off");
+                case SEND_INVITE, MOVE_EVENT, SEND_MAIL, REMIND -> throw new IllegalStateException(operation + " is not an assistant_act operation");
             };
             if (off.isPresent()) {
                 return Optional.of(Result.refused(operation, off.orElseThrow(), Fix.SETTINGS));
@@ -807,6 +810,7 @@ class AssistantActions
                 case POST_FINDINGS, FIX_FINDINGS, DISMISS_FINDINGS -> namedFindings(request);
                 case ANSWER_APPROVAL, ANSWER_QUESTION -> approvalState(request);
                 case REPLY_TO_TASK -> taskState(request);
+                case SEND_INVITE, MOVE_EVENT, SEND_MAIL, REMIND -> throw new IllegalStateException(operation + " is not an assistant_act operation");
             };
             if (state.isPresent()) {
                 return state;
@@ -991,9 +995,10 @@ class AssistantActions
                 case POST_FINDINGS -> done(request, findings.post(request.text("review"), names(request.body(), "findings")));
                 case FIX_FINDINGS -> done(request, findings.fix(request.text("review"), names(request.body(), "findings"), identity(request)));
                 case DISMISS_FINDINGS -> done(request, findings.dismiss(request.text("review"), names(request.body(), "findings")));
-                // assistant_show opens and makes the agenda, and only the user's click creates a draft's issue or saves an offered rule; this tool
-                // parses none of them.
-                case OPEN, CREATE_EPIC, MAKE_AGENDA, SAVE_RULE, SAVE_PREFERENCE -> throw new IllegalStateException("assistant_act does not " + request.operation());
+                // assistant_show opens and makes the agenda, only the user's click creates a draft's issue or saves an offered rule, and
+                // assistant_calendar keeps its own receipts; this tool parses none of them.
+                case OPEN, CREATE_EPIC, MAKE_AGENDA, SAVE_RULE, SAVE_PREFERENCE, SEND_INVITE, MOVE_EVENT, SEND_MAIL, REMIND ->
+                        throw new IllegalStateException("assistant_act does not " + request.operation());
             };
         }
 

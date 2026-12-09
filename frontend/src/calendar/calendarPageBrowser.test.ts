@@ -15,8 +15,8 @@ import { testBrowserScenarios } from '../fixtures/browserScenarios';
 
 testBrowserScenarios([
   {
-    name: 'opens Calendar on today, works on its picks, summarizes spans, and writes reminders',
-    expected: 3, timeout: 20_000,
+    name: 'opens Calendar on today, works on its picks, summarizes spans, asks the Assistant, and writes reminders',
+    expected: 4, timeout: 20_000,
     fixture: { prefix: 'shifting-calendar-page-', entry: 'src/calendar/fixtures/calendarPageBrowser.tsx', global: 'CalendarPageTests' },
   },
 ]);

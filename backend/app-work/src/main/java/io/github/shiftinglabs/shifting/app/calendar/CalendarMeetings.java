@@ -186,6 +186,25 @@ public class CalendarMeetings
         return new Sources(!hidden.contains(WORK), !hidden.contains(REMINDERS), accounts);
     }
 
+    /** A signed-in account the Assistant can offer events and emails from: its sign-in, its address, and its calendars. */
+    public record Place(String profile, String email, List<GoogleCalendar> calendars)
+    {
+        public Place
+        {
+            requireNonNull(profile, "profile is null");
+            requireNonNull(email, "email is null");
+            calendars = ImmutableList.copyOf(calendars);
+        }
+    }
+
+    /** The accounts whose calendars could be read, shown or hidden, as the Calendar lists them. */
+    public List<Place> places()
+    {
+        return listed(false).stream().filter(found -> found.problem().isEmpty())
+                .map(found -> new Place(found.account().profile(), found.account().email(), found.calendars().stream().map(Colored::calendar).collect(toImmutableList())))
+                .collect(toImmutableList());
+    }
+
     /** Shows or hides one source: {@link #WORK}, {@link #REMINDERS}, or a calendar by its key. */
     public synchronized void show(String key, boolean shown)
     {

@@ -151,7 +151,7 @@ export function screenRef(layer: ZoomedReference | undefined, hash: string, work
   return null;
 }
 
-const KIND_NAMES: Record<string, string> = { jira: 'Jira ticket', work: 'work item', epic: 'Epic', task: 'task', review: 'review' };
+const KIND_NAMES: Record<string, string> = { jira: 'Jira ticket', work: 'work item', epic: 'Epic', task: 'task', review: 'review', calendar: 'Calendar' };
 
 /** A ref's short name, as the On screen chip and an unlabelled reply link show it. */
 export function refLabel(ref: string): string {
@@ -278,7 +278,7 @@ export function createdDrafts(items: AssistantItemDto[]): ReadonlySet<string> {
 
 // Twins of AssistantRules.ANSWER, AssistantSlack.ANSWER and AssistantService's PREFERENCE_ANSWER and STANDARDS_ANSWER: the key of the
 // receipt that answers an offer, then the offer's id.
-const OFFER_ANSWERS = ['rule-offer:', 'preference-offer:', 'standard-offer:', 'slack-offer:'];
+const OFFER_ANSWERS = ['rule-offer:', 'preference-offer:', 'standard-offer:', 'slack-offer:', 'calendar-offer:'];
 
 /** The offered rules, preferences, pull request rules and Slack messages the user already answered, by the receipts their answers left. */
 export function answeredOffers(items: AssistantItemDto[]): ReadonlySet<string> {

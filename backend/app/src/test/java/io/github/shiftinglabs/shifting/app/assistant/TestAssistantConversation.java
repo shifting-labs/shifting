@@ -39,6 +39,8 @@ import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneFixtures;
 import io.github.shiftinglabs.shifting.app.brief.BriefRules;
+import io.github.shiftinglabs.shifting.app.calendar.CalendarMeetings;
+import io.github.shiftinglabs.shifting.app.calendar.ReminderService;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.rules.AgentRuleService;
@@ -58,6 +60,7 @@ import io.github.shiftinglabs.shifting.app.web.GlobalExceptionHandler;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionSession;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantAsk;
+import io.github.shiftinglabs.shifting.core.domain.AssistantCalendarOffer;
 import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantDraft;
 import io.github.shiftinglabs.shifting.core.domain.AssistantItem;
@@ -69,10 +72,14 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantSlackSend;
 import io.github.shiftinglabs.shifting.core.domain.AssistantStandards;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
+import io.github.shiftinglabs.shifting.integration.google.GoogleCalendars;
+import io.github.shiftinglabs.shifting.integration.google.GoogleMailbox;
+import io.github.shiftinglabs.shifting.integration.google.GoogleOutgoingMail;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -159,6 +166,9 @@ class TestAssistantConversation
     private final SlackTurns slackTurns = mock(SlackTurns.class);
     private final SlackReplies slackReplies = mock(SlackReplies.class);
     private final AssistantHandoff handoff = mock(AssistantHandoff.class);
+    private final CalendarMeetings calendarMeetings = mock(CalendarMeetings.class);
+    private final GoogleMailbox mailbox = mock(GoogleMailbox.class);
+    private final ReminderService reminders = mock(ReminderService.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final FakeAgent agent = new FakeAgent("claude");
@@ -238,8 +248,9 @@ class TestAssistantConversation
                 temporaryDirectory.resolve("claude-home"));
         LaneAgents agents = LaneFixtures.lanes(properties, resources, LaneFixtures.lane(LANE, agent));
         setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, mock(ModelCatalogs.class), agents, AgendaFixtures.mapper());
+        AssistantCalendar calendar = new AssistantCalendar(calendarMeetings, mock(GoogleCalendars.class), mailbox, reminders, AgendaFixtures.mapper(), clock);
         assistant = new AssistantService(store, reader, actions, show, rows, work, following, rules, ruleOffers, skills, standards, slackTurns, slackReplies,
-                handoff, workspaces, setup, agents, properties, AgendaFixtures.mapper(), ImmutableList.of(changes::incrementAndGet), clock, executor);
+                handoff, calendar, workspaces, setup, agents, properties, AgendaFixtures.mapper(), ImmutableList.of(changes::incrementAndGet), clock, executor);
     }
 
     @AfterEach
@@ -773,6 +784,68 @@ class TestAssistantConversation
     }
 
     @Test
+    void aMessageFromTheCalendarReadsItsCalendarsAndNeverActsForTheRestOfItsConversation()
+    {
+        assistant.send(C1, "move my 2 pm to 4 pm", ImmutableList.of(), Optional.of("calendar:day:2026-10-17"), "key-1");
+        waitForReply();
+        assistant.send(C1, "and tell them why", ImmutableList.of(), Optional.empty(), "key-2");
+        waitForReply();
+
+        assertThat(agent.opened()).extracting(opening -> opening.options().tools().stream().map(Tool::name).collect(toImmutableList())).containsExactly(
+                ImmutableList.of("assistant_context", "assistant_show", "assistant_calendar"),
+                ImmutableList.of("assistant_context", "assistant_show", "assistant_calendar"));
+        assertThat(agent.opened().getFirst().options().instructions()).contains(AssistantService.INSTRUCTIONS + "\n\n" + AssistantCalendar.INSTRUCTIONS);
+        assertThat(prompts.getFirst()).contains("On screen: calendar:day:2026-10-17");
+    }
+
+    @Test
+    void sendsACalendarOfferOnceAndUndoesAReminderOnce()
+            throws Exception
+    {
+        AssistantCalendarOffer.Mail words = new AssistantCalendarOffer.Mail(ImmutableList.of("dana@acme.dev"), "Retry backoff", "Can we look at it Thursday?");
+        AssistantItem offered = AssistantItem.calendar(C1, now.get(), mail(words));
+        AssistantItem declined = AssistantItem.calendar(C1, now.get(), mail(words));
+        AssistantItem reminded = AssistantItem.receipt(C1, now.get(), "Reminder: Cut release notes", AssistantReceipt.done(AssistantReceipt.Operation.REMIND, Optional.empty()),
+                AssistantCalendar.REMINDER + "r1");
+        store.add(AssistantItem.user(C1, now.get(), "email Dana", ImmutableList.of(), Optional.of("calendar:day:2026-10-17"), "key-1"));
+        store.add(offered);
+        store.add(declined);
+        store.add(reminded);
+        when(reminders.delete("r1")).thenReturn(true);
+
+        MockMvc http = standaloneSetup(new AssistantController(assistant, mock(AssistantSettings.class), mock(Lately.class), mock(GrowthView.class),
+                        mock(AssistantDecisions.class)))
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        http.perform(post("/api/assistant/calendar").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"conversationId\": \"" + C1 + "\", \"itemId\": \"" + offered.id() + "\", \"send\": true, \"time\": 0, \"body\": \"Thursday at 10?\"}"))
+                .andExpect(status().isNoContent());
+        // A click recorded twice still sends once.
+        assistant.calendarAnswered(C1, offered.id(), new AssistantCalendar.Answer(true, 0, false, Optional.empty(), Optional.empty(), false));
+        http.perform(post("/api/assistant/calendar").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"conversationId\": \"" + C1 + "\", \"itemId\": \"" + declined.id() + "\", \"send\": false}"))
+                .andExpect(status().isNoContent());
+        http.perform(post("/api/assistant/calendar/undo").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"conversationId\": \"" + C1 + "\", \"itemId\": \"" + reminded.id() + "\"}"))
+                .andExpect(status().isNoContent());
+        assistant.reminderUndone(C1, reminded.id());
+
+        ArgumentCaptor<GoogleOutgoingMail> sent = ArgumentCaptor.forClass(GoogleOutgoingMail.class);
+        verify(mailbox, times(1)).send(eq("p1"), sent.capture());
+        assertThat(sent.getValue().body()).isEqualTo("Thursday at 10?");
+        verify(reminders, times(1)).delete("r1");
+        assertThat(store.items(C1).subList(4, 7)).extracting(AssistantItem::text)
+                .containsExactly("Sent · Retry backoff", "Not sent · Retry backoff", "Removed the reminder");
+        assertThat(store.items(C1).get(4).key()).contains(AssistantCalendar.ANSWER + offered.id());
+        assertThat(store.items(C1)).hasSize(7);
+    }
+
+    private static AssistantCalendarOffer mail(AssistantCalendarOffer.Mail words)
+    {
+        return new AssistantCalendarOffer(AssistantCalendarOffer.Kind.MAIL, "p1", "you@acme.dev", Optional.empty(), Optional.empty(), Optional.empty(), words.subject(),
+                ImmutableList.of(), Optional.empty(), ImmutableList.of(), "", false, Optional.empty(), Optional.empty(), Optional.of(words));
+    }
+
+    @Test
     void savesEachPreferenceTheAssistantOfferedOnceAsAGlobalSkill()
             throws Exception
     {
@@ -1076,7 +1149,7 @@ class TestAssistantConversation
         store.add(new AssistantItem(UUID.randomUUID().toString(), C1, now.get(), AssistantItem.Kind.REPORT, "New result during inference", ImmutableList.of(), Optional.empty(),
                 Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
-                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
         slow.complete(completed("First reply"));
         waitForReply();
 
@@ -1106,7 +1179,7 @@ class TestAssistantConversation
         AssistantItem ready = new AssistantItem(UUID.randomUUID().toString(), C1, asked.plusSeconds(300), AssistantItem.Kind.REPORT, "“Fix the flaky test” is ready",
                 ImmutableList.of(), Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
-                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         store.add(ready);
         now.set(asked.plusSeconds(400));
         when(actions.reply(C1, new TaskId(UUID.fromString(STARTED_ID)), "also update the README", "reply-1")).thenAnswer(call -> AssistantItem.receipt(C1, now.get(),
@@ -1215,7 +1288,7 @@ class TestAssistantConversation
         AssistantItem result = new AssistantItem(UUID.randomUUID().toString(), C1, now.get(), AssistantItem.Kind.REPORT, "The task result is ready", ImmutableList.of(),
                 Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:t1", STARTED, Optional.empty(), Optional.empty(), ImmutableList.of(),
-                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                        ImmutableList.of(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         doAnswer(call -> {
             call.<Consumer<AssistantItem>>getArgument(0).accept(result);
             return null;

@@ -26,7 +26,10 @@ import static java.util.Objects.requireNonNull;
  * @param end the same, exclusive
  * @param attendees guests' emails; Google invites them by email when the event is created
  */
-public record GoogleEventDraft(String calendarId, String title, String start, String end, boolean allDay, List<String> attendees, String description)
+/**
+ * @param meet whether a new event gets a Google Meet link
+ */
+public record GoogleEventDraft(String calendarId, String title, String start, String end, boolean allDay, List<String> attendees, String description, boolean meet)
 {
     public GoogleEventDraft
     {
@@ -36,5 +39,10 @@ public record GoogleEventDraft(String calendarId, String title, String start, St
         requireNonNull(end, "end is null");
         attendees = ImmutableList.copyOf(attendees);
         requireNonNull(description, "description is null");
+    }
+
+    public GoogleEventDraft(String calendarId, String title, String start, String end, boolean allDay, List<String> attendees, String description)
+    {
+        this(calendarId, title, start, end, allDay, attendees, description, false);
     }
 }

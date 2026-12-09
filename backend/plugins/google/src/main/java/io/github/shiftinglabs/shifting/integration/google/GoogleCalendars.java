@@ -33,6 +33,9 @@ public interface GoogleCalendars
     /** Changes the user's own event; Google does not email its guests about the change. */
     void update(String profile, String eventId, GoogleEventDraft draft);
 
+    /** Moves the user's own event to a new time, keeping everything else on it, its guests and rooms too; Google does not email its guests. */
+    void move(String profile, String calendarId, String eventId, Instant start, Instant end);
+
     /** Deletes the user's own event; Google does not email its guests. */
     void delete(String profile, String calendarId, String eventId);
 

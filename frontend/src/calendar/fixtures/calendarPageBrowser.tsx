@@ -19,6 +19,7 @@ import { runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { isoDay } from '../../recent/model';
 import type { AgendaDto, AgendaItemDto, AgendaTargetDto, Bridge, ReminderDraft, ReminderDto, ReportSpan, WeeklyReportDto } from '../../types';
 import CalendarPage from '../CalendarPage';
+import { onOpenAssistant, type AssistantRequest } from '../../assistant/model';
 import { reportSpan, weekStart } from '../model';
 import { openCalendarDay, openWeekReport } from '../report';
 
@@ -165,11 +166,11 @@ async function summarizesASpan(): Promise<void> {
   const shows = (text: string) => panel()?.textContent?.includes(text) === true;
   try {
     flushSync(() => root.render(<CalendarPage />));
-    await until(() => host.querySelector('.cal-foot') !== null, 'Summarize sits under the day');
+    await until(() => host.querySelector('.cal-summarize') !== null, 'Summarize sits under the day');
     button('This week', host).click();
     await until(() => shows('Shipped retries this week.'), 'This week drafts the week and shows its bullet points');
     assert(button('Week', host).getAttribute('aria-selected') === 'true' && writes.join() === `week:${monday}`, 'The grid moves to this week, and only it is written');
-    assert(host.querySelector('.cal-foot') === null, 'Summarize leaves while the Summary is open');
+    assert(host.querySelector('.cal-summarize') === null, 'Summarize leaves while the Summary is open');
 
     button('Open report', host).click();
     await until(() => host.querySelector('aside[aria-label="Report"]')?.textContent?.includes(`Report on week ${monday}`) === true, 'Open report shows the report over the grid');
@@ -182,7 +183,7 @@ async function summarizesASpan(): Promise<void> {
     assert(writes.join() === `week:${monday},month:${first}`, 'The month is written from its first day');
 
     button('Back', host).click();
-    await until(() => panel() === null && host.querySelector('.cal-foot') !== null, 'Back shows the column and Summarize again');
+    await until(() => panel() === null && host.querySelector('.cal-summarize') !== null, 'Back shows the column and Summarize again');
 
     openWeekReport(monday);
     await until(() => button('Week', host).getAttribute('aria-selected') === 'true' && shows('Shipped retries this week.'),
@@ -190,6 +191,40 @@ async function summarizesASpan(): Promise<void> {
     assert(writes.length === 2, 'Opening a saved report writes nothing');
   }
   finally {
+    dispose();
+    window.bridge = previous;
+    window.location.hash = hash;
+  }
+}
+
+async function asksTheAssistantInTheRightColumn(): Promise<void> {
+  const today = isoDay(new Date());
+  const previous = window.bridge;
+  const hash = window.location.hash;
+  window.bridge = { ...previous, ...CALENDAR, getCalendarDays: async () => ({ today, days: [] }), getWeeklyReportMarks: async () => [] } as Bridge;
+  const asked: AssistantRequest[] = [];
+  const stop = onOpenAssistant(request => asked.push(request));
+  const { host, root, dispose } = createFixtureRoot();
+  const composer = () => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Ask the Assistant"]');
+  try {
+    flushSync(() => root.render(<CalendarPage assistantOn />));
+    await until(() => composer() !== null && host.querySelector('.cal-summarize') !== null, 'The composer sits under the day, with Summarize');
+    assert(composer()?.placeholder.startsWith('Ask about your days') === true, `The day's composer says what to ask: ${composer()?.placeholder}`);
+    changeInput(composer() as HTMLTextAreaElement, 'move my 2 pm to 4 pm');
+    await until(() => !button('Send to the Assistant', host).disabled, 'Words can be sent');
+    button('Send to the Assistant', host).click();
+    await until(() => host.querySelector('section[aria-label="Assistant"] .cal-talk__place') !== null, 'Sending opens the Assistant in the column');
+    assert(asked.length === 1 && asked[0].message === 'move my 2 pm to 4 pm' && asked[0].inCard === true && asked[0].conversation !== undefined,
+      `It starts a conversation shown in place: ${JSON.stringify(asked)}`);
+    assert(composer()?.value === '' && composer()?.placeholder === 'Reply, or ask for something else' && host.querySelector('.cal-summarize') === null,
+      'The composer goes on with the conversation');
+    button('Back', host).click();
+    await until(() => host.querySelector('section[aria-label="Assistant"]') === null && host.querySelector('.cal-summarize') !== null, 'Back shows the day again');
+    flushSync(() => root.render(<CalendarPage />));
+    await until(() => composer() === null && host.querySelector('.cal-summarize') !== null, 'With the Assistant off, only Summarize shows');
+  }
+  finally {
+    stop();
     dispose();
     window.bridge = previous;
     window.location.hash = hash;
@@ -286,5 +321,6 @@ async function writesAndAnswersAReminder(): Promise<void> {
 
 export function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([['opens on today and starts and marks its picks', startsFromDay], ['summarizes a week and a month, and opens a week from Home', summarizesASpan],
+    ['asks the Assistant from the right column', asksTheAssistantInTheRightColumn],
     ['writes a reminder, opens it, and marks it done', writesAndAnswersAReminder]]);
 }

@@ -82,7 +82,7 @@ class TestSqliteAssistantStore
                 Optional.empty(), Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:turn-1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"),
                         Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         store.add(before);
         store.add(report);
         entities.flush();
@@ -362,7 +362,7 @@ class TestSqliteAssistantStore
                 Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:turn-1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"),
                         Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         AssistantAssessment job = new AssistantAssessment(item.id(), CONVERSATION, "task-1", "source-version", item, "Explain the result", true, false,
                 AssistantAssessment.State.QUEUED);
         follows.save(job);
@@ -390,7 +390,7 @@ class TestSqliteAssistantStore
                 Optional.empty(), ImmutableMap.of(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantReport(AssistantReport.State.RESULT_READY, "finished:turn-1", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "task-1"),
                         Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         AssistantAssessment job = new AssistantAssessment(item.id(), CONVERSATION, "task-1", "source-version", item, "Follow this work", true, false,
                 AssistantAssessment.State.QUEUED);
         follows.save(follow);

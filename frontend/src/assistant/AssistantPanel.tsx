@@ -16,13 +16,14 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutE
   type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlarmClock, ArrowUp, ArrowUpRight, Ban, CalendarCheck, CheckCheck, CircleCheck, CircleDot, Clock, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest,
+  AlarmClock, ArrowUp, ArrowUpRight, Ban, CalendarCheck, CalendarClock, CalendarPlus, CheckCheck, CircleCheck, CircleDot, Clock, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest,
   GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, Globe, History, ArrowLeft, LoaderCircle, Maximize2, Minimize2, PanelRightClose, Sparkles,
-  EyeOff, ListEnd, ListPlus, ListTodo, MessageSquare, MessageSquarePlus, MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck,
-  SquareLibrary, SquarePen, SquarePlus, SlidersHorizontal, Tag, TrendingUp, TriangleAlert, UserPlus, Wrench, X, type LucideIcon,
+  EyeOff, ListEnd, ListPlus, ListTodo, Mail, MessageSquare, MessageSquarePlus, MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck,
+  SquareLibrary, SquarePen, SquarePlus, SlidersHorizontal, Tag, TrendingUp, TriangleAlert, Undo2, UserPlus, Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import Composer from '../Composer';
+import { errorMessage } from '../errorMessage';
 import { renderMarkdown } from '../agents/markdown';
 import { runningTaskRoute } from '../agents/RunningTasks';
 import { usePickedDraft } from '../agents/usePickedDraft';
@@ -43,7 +44,7 @@ import type { WorkItem, WorkLane } from '../home/work';
 import { requestPullComment } from '../pulls/PullOverview';
 import { APPROVAL_NOTICE, type AppNotice } from '../notices/contracts';
 import { settingsRoute, type SettingsSection } from '../settings/routes';
-import type { AgendaItemDto, AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, AssistantSummaryDto, MedalKind } from '../types';
+import type { AgendaItemDto, AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, AssistantSummaryDto, MedalKind, ReportSpan } from '../types';
 import AssistantList from './AssistantList';
 import { ApprovalCard, NoticeCard, RunningCard, RunningFold, StopButton } from './Cards';
 import DraftCard from './DraftCard';
@@ -52,6 +53,8 @@ import { LatelyBlock } from './Lately';
 import PreferenceOfferCard from './PreferenceOfferCard';
 import RuleOfferCard from './RuleOfferCard';
 import SlackSendCard from './SlackSendCard';
+import CalendarOfferCard from './CalendarOfferCard';
+import { openSummary } from '../calendar/report';
 import StandardsOfferCard from './StandardsOfferCard';
 import { DurableReportCard, ResultCard, ResultGroups, type CardHost } from './ResultCards';
 import { inDecision, laneOf, type ResultDigest } from './results';
@@ -154,7 +157,8 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   const [full, setFull] = useState(false);
   // Home can also show it in place of its cards, without the window; this still draws it, so its replies keep all they can do.
   const place = useShownPlace('conversation');
-  const carded = docked && place !== null && !zoomed;
+  // Home shows it in place of its cards, and the Calendar in its right column, while the floating box is closed.
+  const carded = place !== null && !zoomed && (docked || !open);
   const { view: chat, conversations, error, sending, busy, send, stop, retry, refresh } = useAssistant(open || zoomed || carded, conversation);
   const [draft, setDraft] = useState('');
   const [hiddenScreen, setHiddenScreen] = useState<string | null>(null);
@@ -276,19 +280,21 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
 
   // Where a receipt opens, a page before an item.
   const openReceipt = useCallback((receipt: AssistantReceiptDto) => {
-    const hash = receipt.page === null ? null : pageRoute(receipt.page);
-    if (hash !== null) leave(() => onPage(hash));
+    const summary = receipt.page === null ? null : /^calendar\/summary\/(day|week|month)\/(\d{4}-\d{2}-\d{2})$/.exec(receipt.page);
+    const hash = receipt.page === null || summary !== null ? null : pageRoute(receipt.page);
+    if (summary !== null) leave(() => openSummary(summary[1] as ReportSpan, summary[2]));
+    else if (hash !== null) leave(() => onPage(hash));
     else if (receipt.target !== null) show(receipt.target);
   }, [leave, onPage, show]);
 
   // An open the assistant made while the user watched goes there once; read later, its receipt only offers Open.
   useEffect(() => {
-    if (!open || covered) return;
+    if (!(open || carded) || covered) return;
     const arrived = arrivedOpen(chat?.items ?? [], openedAt.current, followed.current);
     if (arrived === null || arrived.receipt === null) return;
     followed.current.add(arrived.id);
     openReceipt(arrived.receipt);
-  }, [open, covered, chat, openReceipt]);
+  }, [open, carded, covered, chat, openReceipt]);
 
   // The lists read marks once at start, so a mark the assistant made reaches them when its receipt does.
   const marked = items.filter(item => item.receipt?.outcome === 'DONE' && (item.receipt.operation === 'ACKNOWLEDGE' || item.receipt.operation === 'SNOOZE')).length;
@@ -396,6 +402,11 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   for (const item of items) Object.assign(targets, item.targets);
   const drafts = createdDrafts(items);
   const offersAnswered = answeredOffers(items);
+  // A reminder the Assistant set keeps Undo until its removal's receipt is in.
+  const undone = new Set(items.flatMap(item => item.key?.startsWith(UNDONE_KEY) === true ? [item.key.slice(UNDONE_KEY.length)] : []));
+  const undoReminder = (item: AssistantItemDto) => {
+    void window.bridge.undoAssistantReminder(item.conversationId, item.id).then(refresh, (failure: unknown) => setFailure(errorMessage(failure)));
+  };
   // Reply links carry refs, so they open where the item's work lives instead of as a web page.
   const openLink = (event: ReactMouseEvent) => {
     const anchor = event.target instanceof Element ? event.target.closest('a') : null;
@@ -495,7 +506,8 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   };
 
   const entries: ReactNode[] = shown.map(item => item.kind === 'RECEIPT'
-    ? <Receipt key={item.id} item={item} ended={ended.has(item.id)} onOpen={openReceipt} onSettings={openSettings} />
+    ? <Receipt key={item.id} item={item} ended={ended.has(item.id)} onOpen={openReceipt} onSettings={openSettings}
+      onUndo={item.key?.startsWith(REMINDER_KEY) === true && !undone.has(item.key.slice(REMINDER_KEY.length)) ? () => undoReminder(item) : undefined} />
     : item.kind === 'REPORT'
       ? reportEntry(item)
       : <Entry key={item.id} item={item} waiting={waitingIds.has(item.id)} rows={chat?.rows ?? {}} drafts={drafts} offersAnswered={offersAnswered} model={chat?.model ?? null}
@@ -611,9 +623,10 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     <div ref={zoomScroller} className="home-chat" role="log" aria-label="Conversation" tabIndex={0}>
       {turnsTalk ?? (sending && <span className="assistant-typing" role="status" aria-label="Sending"><span /><span /><span /></span>)}
     </div>
-    <div className="home-chat__foot">
+    {/* Only Home has the window to open it in. */}
+    {docked && <div className="home-chat__foot">
       <Button variant="ghost" size="sm" type="button" title="Open it in a window" onClick={() => setZoomed(true)}>Open<ArrowUpRight size={14} aria-hidden="true" /></Button>
-    </div>
+    </div>}
   </>, place);
 
   // The conversation window over Home, which stays while the dock is closed.
@@ -1057,6 +1070,7 @@ function Entry({ item, waiting, rows, drafts, offersAnswered, model, retryable, 
   if (item.kind === 'PREFERENCE') return <PreferenceOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
   if (item.kind === 'STANDARDS') return <StandardsOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
   if (item.kind === 'SLACK') return <SlackSendCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
+  if (item.kind === 'CALENDAR') return <CalendarOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
   return (
     <div className="assistant-failure" role="status"
       title={item.notReady ? `${model ?? 'The Assistant'} answers through your Claude account. Sign in from Settings → Models.` : undefined}>
@@ -1107,13 +1121,18 @@ function Report({ item, notice, conversation, onAnswered, onOpenNotice, onClearN
     onOffer={onReply === undefined ? undefined : words => onReply(words, `offer:${item.id}`)} /></div>;
 }
 
+// Twins of AssistantCalendar.REMINDER and UNDONE: a reminder's receipt, and the one its Undo leaves.
+const REMINDER_KEY = 'reminder:';
+const UNDONE_KEY = 'reminder-undo:';
+
 const ACTED: Record<AssistantReceiptDto['operation'], LucideIcon> = {
   START_TASK: Play, ANSWER_APPROVAL: ShieldCheck, ANSWER_QUESTION: MessageSquareReply, REPLY_TO_TASK: Send, OPEN: ArrowUpRight, MARK_EPIC: Flag,
   ADD_TO_EPIC: ListPlus, CREATE_WORK_ITEM: SquarePlus, CREATE_EPIC: CircleDot, ACKNOWLEDGE: CheckCheck, SNOOZE: AlarmClock,
   MAKE_AGENDA: CalendarCheck, SAVE_RULE: ScrollText, SAVE_PREFERENCE: SquareLibrary, CLOSE_PULL_REQUEST: GitPullRequestClosed, MARK_READY: GitPullRequestArrow, RERUN_CHECKS: RefreshCw,
   REQUEST_REVIEW: UserPlus, SET_LABELS: Tag, COMMENT: MessageSquare, APPROVE: CircleCheck, EDIT_PULL_REQUEST: Pencil, MERGE: GitMerge,
   REOPEN_PULL_REQUEST: GitPullRequest, MARK_DRAFT: GitPullRequestDraft, UPDATE_BRANCH: GitCompareArrows, RENAME_BRANCH: GitBranch,
-  POST_FINDINGS: MessageSquarePlus, FIX_FINDINGS: Wrench, DISMISS_FINDINGS: EyeOff,
+  POST_FINDINGS: MessageSquarePlus, FIX_FINDINGS: Wrench, DISMISS_FINDINGS: EyeOff, SEND_INVITE: CalendarPlus, MOVE_EVENT: CalendarClock, SEND_MAIL: Mail,
+  REMIND: AlarmClock,
 };
 
 /**
@@ -1121,12 +1140,14 @@ const ACTED: Record<AssistantReceiptDto['operation'], LucideIcon> = {
  * task until that turn ends, Settings to the switch that is off, and Open to where it acted, or to where to settle what refused it. A
  * refusal points down at the card's buttons when they are the way to do it.
  */
-function Receipt({ item, ended, onOpen, onSettings }: {
+function Receipt({ item, ended, onOpen, onSettings, onUndo }: {
   item: AssistantItemDto;
   /** The turn it started has ended, as a later report or receipt in the conversation says. */
   ended: boolean;
   onOpen: (receipt: AssistantReceiptDto) => void;
   onSettings: (section: SettingsSection) => void;
+  /** Takes back what it did, as a reminder the Assistant set; absent once taken back. */
+  onUndo?: () => void;
 }) {
   const receipt = item.receipt;
   if (receipt === null) return null;
@@ -1145,6 +1166,7 @@ function Receipt({ item, ended, onOpen, onSettings }: {
       {turnId !== null && !ended && <StopButton turnId={turnId} />}
       {fix === 'SETTINGS' && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={() => onSettings('features')}>Settings</Button>}
       {(outcome === 'DONE' || fix === 'OPEN') && (target !== null || page !== null) && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={() => onOpen(receipt)}>Open</Button>}
+      {onUndo !== undefined && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={onUndo}><Undo2 size={12} aria-hidden="true" />Undo</Button>}
     </div>
   );
 }

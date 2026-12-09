@@ -569,6 +569,8 @@ const bridge: Bridge = {
   answerAssistantPreference: invoke('assistant:preference'),
   answerAssistantStandards: invoke('assistant:standards'),
   answerAssistantSlack: invoke('assistant:slack'),
+  answerAssistantCalendar: invoke('assistant:calendar'),
+  undoAssistantReminder: invoke('assistant:calendar:undo'),
   recordAssistantPullAction: invoke('assistant:pull-acted'),
   askAssistantResult: invoke('assistant:result-discussion'),
   replyFromAssistant: invoke('assistant:reply'),

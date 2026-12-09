@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import type { WeeklyReportDto, WeeklyReportMarkDto } from '../types';
+import type { ReportSpan, WeeklyReportDto, WeeklyReportMarkDto } from '../types';
 
 /** What the report button says for a week: write one, the Assistant writing it, or the saved one. */
 export type ReportButton = { label: string; icon: 'sparkles' | 'file-text' | null; busy: boolean; title: string };
@@ -127,8 +127,8 @@ export function savedAt(at: string, now: Date): string {
 }
 
 const OPEN_CALENDAR = 'shifting:open-calendar';
-/** A week with its Summary, or a day, the Calendar is asked to open on. */
-export type CalendarAsk = { day: string; report: boolean };
+/** A span with its Summary, or a day, the Calendar is asked to open on. */
+export type CalendarAsk = { day: string; report: boolean; span?: ReportSpan };
 let asked: CalendarAsk | null = null;
 
 function ask(value: CalendarAsk): void {
@@ -139,7 +139,12 @@ function ask(value: CalendarAsk): void {
 
 /** Opens the Calendar at a week, with its Summary beside it. */
 export function openWeekReport(week: string): void {
-  ask({ day: week, report: true });
+  openSummary('week', week);
+}
+
+/** Opens the Calendar on a day, a week or a month, with its Summary beside it, as the Assistant's summary receipt does. */
+export function openSummary(span: ReportSpan, start: string): void {
+  ask({ day: start, report: true, span });
 }
 
 /** Opens the Calendar on a day, as a reminder's alert does. */

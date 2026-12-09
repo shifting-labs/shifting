@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -146,7 +147,22 @@ class TestDefaultGoogleCalendars
         calendars.update(profile, "new", draft);
         verify(session).call(eq("calendar_updateEvent"), argThat(args -> "new".equals(args.get("eventId")) && !args.containsKey("sendUpdates")));
         calendars.create(profile, new GoogleEventDraft("primary", "Focus", "2026-12-11", "2026-12-12", true, ImmutableList.of(), ""));
-        verify(session).call(eq("calendar_createEvent"), argThat(args -> Map.of("date", "2026-12-11").equals(args.get("start")) && "none".equals(args.get("sendUpdates"))));
+        verify(session).call(eq("calendar_createEvent"), argThat(args -> Map.of("date", "2026-12-11").equals(args.get("start")) && "none".equals(args.get("sendUpdates"))
+                && !args.containsKey("addGoogleMeet")));
+        calendars.create(profile, new GoogleEventDraft("primary", "Retry backoff", "2026-12-10T02:30:00Z", "2026-12-10T03:00:00Z", false, ImmutableList.of(), "", true));
+        verify(session).call(eq("calendar_createEvent"), argThat(args -> "Retry backoff".equals(args.get("summary")) && Boolean.TRUE.equals(args.get("addGoogleMeet"))));
+    }
+
+    @Test
+    void movesAnEventWithItsTimesAlone()
+            throws Exception
+    {
+        when(session.call(eq("calendar_updateEvent"), anyMap())).thenReturn(json("{\"id\":\"e1\"}"));
+        calendars.move(profile, "primary", "e1", Instant.parse("2026-12-10T08:00:00Z"), Instant.parse("2026-12-10T09:00:00Z"));
+        verify(session).call(eq("calendar_updateEvent"), argThat(args -> args.keySet().equals(Set.of("calendarId", "eventId", "start", "end"))
+                && Map.of("dateTime", "2026-12-10T08:00:00Z").equals(args.get("start"))));
+        assertThatThrownBy(() -> calendars.move(profile, "primary", "e1", Instant.parse("2026-12-10T09:00:00Z"), Instant.parse("2026-12-10T08:00:00Z")))
+                .hasMessage("End the event after it starts.");
     }
 
     @Test

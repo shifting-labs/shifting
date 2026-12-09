@@ -44,6 +44,7 @@ import { useTaskAttention } from './agents/attention';
 import TaskOverview from './agents/TaskOverview';
 import PullsScreen from './pulls/PullsScreen';
 import CalendarPage from './calendar/CalendarPage';
+import { useCalendarScreen } from './calendar/offers';
 import { openCalendarDay } from './calendar/report';
 import RecentPage from './recent/RecentPage';
 import ResourcesPage from './resources/ResourcesPage';
@@ -128,6 +129,8 @@ function AppContent() {
   const [startupError, setStartupError] = useState<string | null>(null);
   const availability = useAgentAvailability();
   const [page, setPage] = useState<AppPage>('home');
+  // What the Calendar shows, which a message sent from it names.
+  const calendarScreen = useCalendarScreen();
   useScreenTimeFocus();
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const [settingsWorkspaceId, setSettingsWorkspaceId] = useState<string | null>(null);
@@ -374,12 +377,13 @@ function AppContent() {
   // conversation its own window over the page, whether the dock is open or not.
   useEffect(() => onOpenAssistant(request => {
     setAssistantDetails(new Set());
-    if (request.quiet !== true) {
+    // The Calendar shows a conversation in its own column, so its messages open no box over it.
+    if (request.quiet !== true && !(request.inCard === true && page === 'calendar')) {
       if (!onHome) setAssistantOpen(true);
       else if (request.view !== undefined) { setDockOpen(true); setDockAsked(true); setDockRaised(layers.length > 0); }
     }
     setAssistantRequest(request);
-  }), [layers.length, onHome, setDockOpen]);
+  }), [layers.length, onHome, page, setDockOpen]);
 
   // The open Assistant lists every notice, so the window's own alerts stay quiet while it shows.
   useEffect(() => window.bridge.setAssistantPanelOpen?.(assistantShown || dockShown), [assistantShown, dockShown]);
@@ -848,7 +852,8 @@ function AppContent() {
     window.location.hash = workspaceRoute(workspaceId);
   };
 
-  const onScreen = screenRef(layers.at(-1), window.location.hash, inWorkspace ? `${workspace.monitoredOwner}/${workspace.monitoredRepo}` : null);
+  const onScreen = page === 'calendar' && layers.length === 0 ? calendarScreen
+    : screenRef(layers.at(-1), window.location.hash, inWorkspace ? `${workspace.monitoredOwner}/${workspace.monitoredRepo}` : null);
   // Only the tasks tab swaps its whole page for a route-owned task, so clicking that tab with
   // one open returns to the task list instead of doing nothing.
   const taskPageOpen = workspaceTab === 'tasks'
@@ -912,7 +917,7 @@ function AppContent() {
             />
           )}
           <RecentPage active={page === 'recent'} onOpenRow={openRecentRow} />
-          {page === 'calendar' && <CalendarPage askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
+          {page === 'calendar' && <CalendarPage assistantOn={assistantAvailable} />}
           {page === 'resources' && <ResourcesPage />}
           {page === 'jira' && <JiraScreen />}
           {page === 'gmail' && <GmailScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}

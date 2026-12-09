@@ -199,7 +199,7 @@ function calendarMeetings(hidden: ReadonlySet<string>): CalendarMeetingDto[] {
 }
 
 /** The Calendar page in its week, with the accounts' calendars and events. */
-async function mountCalendar(ask: { askAbout?: AskAboutGoogle; askBlocked?: string } = {}) {
+async function mountCalendar(assistantOn = false) {
   root?.unmount();
   document.body.innerHTML = '<div id="root" style="height:100vh"></div>';
   status = ready([account(ONE, 'jamie@example.com'), account(TWO, 'jamie.lee@example.org')]);
@@ -217,6 +217,9 @@ async function mountCalendar(ask: { askAbout?: AskAboutGoogle; askBlocked?: stri
     getWeeklyReportMarks: async () => [],
     getReminders: async () => [],
     getUserProfile: async () => ({ login: 'jamie' }) as Awaited<ReturnType<Bridge['getUserProfile']>>,
+    // The Assistant's composer reads whether dictation is on.
+    getVoiceSettings: async () => ({ enabled: false, spoken: null, written: null }),
+    onVoiceChanged: () => () => undefined,
     readGoogleEvent: async (_profile, _calendarId, eventId) => structuredClone(DETAILS[eventId]),
     answerGoogleInvite: async (_profile, _calendarId, eventId, reply) => { calls.push(`answer ${eventId} ${reply}`); },
     deleteGoogleEvent: async (_profile, _calendarId, eventId) => { calls.push(`delete ${eventId}`); },
@@ -229,7 +232,7 @@ async function mountCalendar(ask: { askAbout?: AskAboutGoogle; askBlocked?: stri
   const host = document.getElementById('root');
   assert(host !== null, 'Fixture root exists');
   root = createRoot(host);
-  root.render(<CalendarPage {...ask} />);
+  root.render(<CalendarPage assistantOn={assistantOn} />);
   await settle(); await settle();
   button('Week').click();
   // Today's Day may already show meetings, so wait for the week's own columns to hold them.
@@ -426,7 +429,7 @@ export async function run() {
       assert(created.at(0)?.title === 'Design review: onboarding flow' && created.at(0)?.attendees.join() === 'riley@example.com', 'Save creates the event');
       assert(document.querySelector('.gw-dialog') === null, 'The dialog closes once saved');
     },
-    async 'asks about an email or an event in a task, or says why it cannot'() {
+    async 'asks about an email in a task, or an event in the Calendar’s composer, or says why it cannot'() {
       const asked: GoogleSubject[] = [];
       await mountGmail(undefined, { askAbout: subject => { asked.push(subject); } });
       rowButton('Release sync').click(); await settle(); await settle();
@@ -438,10 +441,12 @@ export async function run() {
       assert(blocked.getAttribute('aria-disabled') === 'true' && blocked.title === 'Add a workspace first', 'Without a workspace it says why on hover');
       blocked.click(); await settle();
       assert(asked.length === 1, 'A blocked Ask starts nothing');
-      await mountCalendar({ askAbout: subject => { asked.push(subject); } });
+      // On the Calendar, Ask names the event in the Assistant's composer under the right column.
+      await mountCalendar(true);
       eventButton('Design review').click(); await settle(); await settle();
-      button('Ask about this').click(); await settle();
-      assert(asked.at(1)?.kind === 'event' && asked.at(1)?.id === 'review', 'Ask names the event');
+      button('Ask about this').click(); await settle(); await settle();
+      const composer = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Ask the Assistant"]');
+      assert(composer?.value.startsWith('About the event "Design review", ') === true && document.activeElement === composer, `Ask names the event: ${composer?.value}`);
     },
     async 'confirms before removing an account and removes only that one'() {
       await mount(ready([account(ONE, 'jamie@example.com'), account(TWO, 'jamie.lee@example.org')]));

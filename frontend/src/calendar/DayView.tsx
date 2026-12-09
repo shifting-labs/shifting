@@ -17,6 +17,7 @@ import { ArrowRight, ArrowUpRight, Check, ChevronRight, RotateCcw, Target, Thumb
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import Avatar from '../Avatar';
 import { areaFolder, pickKey } from '../home/today';
+import { isoDay } from '../recent/model';
 import { openTarget, usePickStep } from '../home/TodayList';
 import type { PickMark, TodayAgenda } from '../home/useTodayAgenda';
 import type { AgendaItemDto, AgendaTargetDto, CalendarEventDto, CalendarFinishedDto, CalendarMeetingDto, CalendarMeetingsDto, ReminderDto } from '../types';
@@ -26,6 +27,7 @@ import {
   type Placed, type Tone,
 } from './model';
 import { ReminderPill, reminderKey, remindersOn } from './Reminders';
+import { useGhosts } from './offers';
 import { Spinner } from './ReportSheet';
 
 export type DayViewProps = {
@@ -124,6 +126,7 @@ export function DayColumn({ day, data, now, meetings, showWork, openMeeting, onP
   const placed = placeMeetings(meetings ?? [], day);
   const picks = isToday && showWork && meetings !== null ? todayPicks(data, meetings) : [];
   const dated = showWork && after >= 0 ? data.dated.get(day) ?? [] : [];
+  const ghosts = useGhosts().filter(ghost => isoDay(new Date(ghost.start)) === day);
   return (
     <div className={`cal-day__plane${className}`}>
       {Array.from({ length: 24 }, (_, hour) => <div key={hour} className="cal-day__line" style={{ top: hour * HOUR }} />)}
@@ -158,6 +161,13 @@ export function DayColumn({ day, data, now, meetings, showWork, openMeeting, onP
       ))}
       {remindersOn(reminders, day).map(reminder => (
         <ReminderPill key={reminderKey(reminder)} reminder={reminder} now={now} open={openReminder === reminderKey(reminder)} onPick={click => onPickReminder(reminder, click)} />
+      ))}
+      {ghosts.map(ghost => (
+        <div key={ghost.id} className="cal-ev is-ghost" aria-label={`Offered: ${ghost.title}, ${clock24(ghost.start)}–${clock24(ghost.end)}`}
+          style={{ ...tint(ghost.color), top: hoursOf(ghost.start) * HOUR + 1, height: Math.max(20, (hoursOf(ghost.end) - hoursOf(ghost.start)) * HOUR - 2), left: 4, right: 4 }}>
+          <span className="cal-ev__title">{ghost.title}</span>
+          <span className="cal-ev__time">{clock24(ghost.start)}–{clock24(ghost.end)}</span>
+        </div>
       ))}
       {isToday && <div className="cal-now" style={{ top: hoursOf(now) * HOUR }} aria-label={`Now, ${clock24(now)}`} />}
     </div>
