@@ -70,7 +70,7 @@ public class SlackMessageEntity
     public static SlackMessageEntity of(SlackMessage message)
     {
         SlackMessageEntity entity = new SlackMessageEntity();
-        entity.id = id(message.channelId(), message.ts());
+        entity.id = message.channelId() + ":" + message.ts();
         entity.channelId = message.channelId();
         entity.channelName = message.channelName();
         entity.ts = message.ts();
@@ -83,11 +83,6 @@ public class SlackMessageEntity
         entity.groupHandle = message.group().orElse(null);
         entity.firstSeen = message.firstSeen();
         return entity;
-    }
-
-    public static String id(String channelId, String ts)
-    {
-        return channelId + ":" + ts;
     }
 
     public String id()

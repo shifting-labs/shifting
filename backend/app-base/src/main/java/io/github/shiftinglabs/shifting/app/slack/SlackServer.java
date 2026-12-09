@@ -35,11 +35,11 @@ import static java.util.Objects.requireNonNull;
 public class SlackServer
 {
     private static final Logger log = LoggerFactory.getLogger(SlackServer.class);
-    static final String URL = "https://mcp.slack.com/mcp";
+    private static final String URL = "https://mcp.slack.com/mcp";
     // Claude Code's Slack client. Slack signs in only clients it approved, and returns only to this client's registered port.
-    static final String CLIENT_ID = "1601185624273.8899143856786";
-    static final int CALLBACK_PORT = 3118;
-    static final String NAME = "Slack";
+    private static final String CLIENT_ID = "1601185624273.8899143856786";
+    private static final int CALLBACK_PORT = 3118;
+    private static final String NAME = "Slack";
 
     private final McpServerRegistry registry;
 

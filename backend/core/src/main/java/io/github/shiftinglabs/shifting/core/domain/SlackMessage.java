@@ -58,12 +58,6 @@ public record SlackMessage(String channelId, String channelName, String ts, Opti
         requireNonNull(firstSeen, "firstSeen is null");
     }
 
-    /** Its key on Home, as acknowledge and snooze know it. */
-    public String key()
-    {
-        return "slack:" + channelId + ":" + ts;
-    }
-
     /** The thread it belongs to: its thread's first message, or itself. */
     public String threadRoot()
     {

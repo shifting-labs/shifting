@@ -100,13 +100,12 @@ class TestSlackReader
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<SlackMessage>> kept = ArgumentCaptor.forClass(List.class);
         verify(messages).saveNew(kept.capture());
-        assertThat(kept.getValue()).extracting(SlackMessage::key, SlackMessage::kind).containsExactly(
-                tuple("slack:C0RELEASE:1796724964.417239", SlackMessage.Kind.MENTION),
-                tuple("slack:C0RELEASE:1796725200.000200", SlackMessage.Kind.MENTION),
-                tuple("slack:C0RELEASE:1796725400.000300", SlackMessage.Kind.OWN));
+        assertThat(kept.getValue()).extracting(SlackMessage::channelId, SlackMessage::ts, SlackMessage::kind).containsExactly(
+                tuple("C0RELEASE", "1796724964.417239", SlackMessage.Kind.MENTION),
+                tuple("C0RELEASE", "1796725200.000200", SlackMessage.Kind.MENTION),
+                tuple("C0RELEASE", "1796725400.000300", SlackMessage.Kind.OWN));
         assertThat(kept.getValue().get(2).threadRoot()).isEqualTo("1796724964.417239");
         verify(messages).deleteBefore(NOW.minus(Duration.ofDays(30)));
-        assertThat(reader.lastRead()).contains(NOW);
         assertThat(settings.get(SlackReader.CURSORS_KEY).orElseThrow()).contains("\"mention\":1796725200", "\"own\":1796725400");
     }
 

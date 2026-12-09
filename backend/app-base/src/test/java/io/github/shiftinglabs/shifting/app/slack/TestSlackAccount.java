@@ -87,8 +87,7 @@ class TestSlackAccount
     @Test
     void savesGroupHandlesAsSlackWritesThem()
     {
-        assertThat(account.saveGroups(ImmutableList.of(" Platform-Team ", "@release-crew", "platform-team")).groups())
-                .containsExactly("@platform-team", "@release-crew");
+        assertThat(account.saveGroups(ImmutableList.of(" Platform-Team ", "@release-crew", "platform-team")).groups()).containsExactly("@platform-team", "@release-crew");
         assertThat(account.groups()).containsExactly("@platform-team", "@release-crew");
         assertThatThrownBy(() -> account.saveGroups(ImmutableList.of("@on call"))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("@on call");
         assertThat(account.groups()).containsExactly("@platform-team", "@release-crew");

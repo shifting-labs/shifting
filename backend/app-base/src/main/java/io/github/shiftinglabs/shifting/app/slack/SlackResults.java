@@ -48,6 +48,17 @@ final class SlackResults
         }
     }
 
+    /** {@code value} as JSON, for a tool call's arguments. */
+    static String json(Object value)
+    {
+        try {
+            return JSON.writeValueAsString(value);
+        }
+        catch (JsonProcessingException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
     /** Each {@code Name: value} line of a block, by name; a later line with the same name is ignored. */
     static Map<String, String> fields(String block)
     {

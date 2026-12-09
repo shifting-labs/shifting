@@ -43,8 +43,8 @@ import static java.util.Objects.requireNonNull;
 @Service
 public class SlackAccount
 {
-    static final String PROFILE_KEY = "slack.profile";
-    static final String GROUPS_KEY = "slack.groups";
+    private static final String PROFILE_KEY = "slack.profile";
+    private static final String GROUPS_KEY = "slack.groups";
     private static final ObjectMapper JSON = JsonContracts.mapper();
     private static final Duration PROFILE_LIMIT = Duration.ofMinutes(2);
     private static final int MAX_GROUPS = 20;

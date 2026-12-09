@@ -129,7 +129,7 @@ public class SlackCards
         SlackMessage first = open.getFirst();
         // A mention of the user outranks one of their groups, which outranks a plain DM.
         SlackMessage strongest = open.stream().min(Comparator.comparing(SlackMessage::kind)).orElseThrow();
-        String threadTs = first.threadTs().orElse(first.ts());
+        String threadTs = first.threadRoot();
         String key = "slack:" + first.channelId() + ":" + threadTs;
         List<Post> posts = open.stream()
                 .map(message -> new Post(message.ts(), message.authorId(), message.authorName(), message.text(), message.permalink(), sentAt(message.ts())))

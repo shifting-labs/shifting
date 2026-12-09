@@ -13,7 +13,6 @@
  */
 package io.github.shiftinglabs.shifting.app.slack;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -23,7 +22,6 @@ import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.core.domain.SlackMessage;
 import io.github.shiftinglabs.shifting.core.store.SlackMessageStore;
-import io.github.shiftinglabs.shifting.support.JsonContracts;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -44,8 +42,8 @@ import static java.util.Objects.requireNonNull;
 @Service
 public class SlackReplies
 {
-    static final String SEND = "slack_send_message";
-    static final String DRAFT = "slack_send_message_draft";
+    private static final String SEND = "slack_send_message";
+    private static final String DRAFT = "slack_send_message_draft";
     private static final Duration POLISH_LIMIT = Duration.ofMinutes(2);
     private static final Duration SEND_LIMIT = Duration.ofMinutes(2);
     private static final int MAX_TEXT = 5000;
@@ -109,12 +107,8 @@ public class SlackReplies
         String result = turns.run(ImmutableSet.of(SEND), "Call " + SEND + " once with exactly these arguments, changing nothing in the message:\n" + arguments(place, words),
                 SEND_LIMIT).getFirst();
         Sent sent = sent(result, place.channelId()).orElseThrow(() -> new AgentUnavailableException("Slack did not confirm the reply. Check Slack before you send it again."));
-        String channelName = messages.since(clock.instant().minus(Duration.ofDays(30))).stream()
-                .filter(message -> message.channelId().equals(place.channelId()))
-                .map(SlackMessage::channelName)
-                .findFirst()
-                .orElse("");
-        messages.saveNew(ImmutableList.of(new SlackMessage(place.channelId(), channelName, sent.ts(), place.threadTs(), me.userId(), me.name(), words, sent.permalink(),
+        // The user's own message never heads a card, so its channel name is never shown.
+        messages.saveNew(ImmutableList.of(new SlackMessage(place.channelId(), "", sent.ts(), place.threadTs(), me.userId(), me.name(), words, sent.permalink(),
                 SlackMessage.Kind.OWN, Optional.empty(), clock.instant())));
         return sent;
     }
@@ -149,12 +143,7 @@ public class SlackReplies
     {
         ImmutableMap.Builder<String, Object> arguments = ImmutableMap.<String, Object>builder().put("channel_id", place.channelId()).put("message", words);
         place.threadTs().ifPresent(ts -> arguments.put("thread_ts", ts));
-        try {
-            return JsonContracts.mapper().writeValueAsString(arguments.buildOrThrow());
-        }
-        catch (JsonProcessingException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return SlackResults.json(arguments.buildOrThrow());
     }
 
     // The fence tags must not close early, whatever the words hold.

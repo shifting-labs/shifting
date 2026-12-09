@@ -13,11 +13,9 @@
  */
 package io.github.shiftinglabs.shifting.app.slack;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
-import io.github.shiftinglabs.shifting.support.JsonContracts;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -61,13 +59,7 @@ public class SlackThreads
         if (read != null && read.at().isAfter(now.minus(FRESH))) {
             return read.thread();
         }
-        String arguments;
-        try {
-            arguments = JsonContracts.mapper().writeValueAsString(ImmutableMap.of("channel_id", channelId, "message_ts", threadTs, "limit", 200));
-        }
-        catch (JsonProcessingException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        String arguments = SlackResults.json(ImmutableMap.of("channel_id", channelId, "message_ts", threadTs, "limit", 200));
         String result = turns.run(ImmutableSet.of("slack_read_thread"), "Call slack_read_thread once with exactly these arguments:\n" + arguments, LIMIT).getFirst();
         SlackThread thread = SlackThread.parse(channelId, result).orElseThrow(() -> new AgentUnavailableException("Slack did not return the thread. Try again."));
         recent.values().removeIf(old -> old.at().isBefore(now.minus(FRESH)));

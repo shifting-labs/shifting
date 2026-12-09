@@ -95,8 +95,7 @@ class TestSlackTurns
 
         assertThat(turns.run(READ, "Call slack_read_user_profile.", Duration.ofMinutes(1))).containsExactly("User ID: U0DEMO7");
 
-        assertThat(options.get().mcpServers()).singleElement()
-                .extracting(McpServer::deniedTools).isEqualTo(ImmutableList.of("slack_send_message", "slack_search_public"));
+        assertThat(options.get().mcpServers()).singleElement().extracting(McpServer::deniedTools).isEqualTo(ImmutableList.of("slack_send_message", "slack_search_public"));
         assertThat(options.get().approvals().decide(toolUse("mcp__slack__slack_read_user_profile")).toCompletableFuture().join()).isEqualTo(Decision.ALLOW_ONCE);
         assertThat(options.get().approvals().decide(toolUse("mcp__slack__slack_send_message")).toCompletableFuture().join()).isEqualTo(Decision.DENY);
     }

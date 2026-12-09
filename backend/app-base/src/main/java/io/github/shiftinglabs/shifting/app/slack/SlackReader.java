@@ -13,7 +13,6 @@
  */
 package io.github.shiftinglabs.shifting.app.slack;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -54,8 +53,7 @@ public class SlackReader
     private static final Logger log = LoggerFactory.getLogger(SlackReader.class);
     private static final ObjectMapper JSON = JsonContracts.mapper();
     static final String CURSORS_KEY = "slack.reader.cursors";
-    static final String LAST_READ_KEY = "slack.reader.lastRead";
-    static final String SEARCH = "slack_search_public_and_private";
+    private static final String SEARCH = "slack_search_public_and_private";
     // Slack's search finds a message about a minute after it is sent, so each search starts a little before the newest it found.
     private static final Duration SEARCH_DELAY = Duration.ofMinutes(2);
     private static final Duration FIRST_LOOK = Duration.ofDays(1);
@@ -96,12 +94,6 @@ public class SlackReader
         }
     }
 
-    /** When Slack was last read, for Settings to say how fresh Home's Slack cards are. */
-    public Optional<Instant> lastRead()
-    {
-        return settings.get(LAST_READ_KEY).map(Instant::parse);
-    }
-
     /**
      * Reads Slack once now and keeps what is new.
      *
@@ -136,7 +128,6 @@ public class SlackReader
         messages.saveNew(kept);
         messages.deleteBefore(now.minus(KEEP));
         JsonSettings.write(settings, JSON, CURSORS_KEY, new Cursors(next));
-        settings.put(LAST_READ_KEY, now.toString());
         return kept.size();
     }
 
@@ -167,8 +158,7 @@ public class SlackReader
     {
         StringBuilder request = new StringBuilder("Call " + SEARCH + " once for each line below, with exactly the arguments on that line:\n");
         for (Search search : searches) {
-            long after = Optional.ofNullable(cursors.get(search.key())).map(cursor -> cursor - SEARCH_DELAY.toSeconds())
-                    .orElse(now.minus(FIRST_LOOK).getEpochSecond());
+            long after = Optional.ofNullable(cursors.get(search.key())).map(cursor -> cursor - SEARCH_DELAY.toSeconds()).orElse(now.minus(FIRST_LOOK).getEpochSecond());
             ImmutableMap.Builder<String, Object> arguments = ImmutableMap.<String, Object>builder()
                     .put("query", search.query())
                     .put("after", Long.toString(after))
@@ -177,12 +167,7 @@ public class SlackReader
                     .put("limit", PAGE)
                     .put("include_context", false);
             search.channelTypes().ifPresent(types -> arguments.put("channel_types", types));
-            try {
-                request.append(JSON.writeValueAsString(arguments.buildOrThrow())).append('\n');
-            }
-            catch (JsonProcessingException impossible) {
-                throw new IllegalStateException(impossible);
-            }
+            request.append(SlackResults.json(arguments.buildOrThrow())).append('\n');
         }
         return request.toString();
     }
