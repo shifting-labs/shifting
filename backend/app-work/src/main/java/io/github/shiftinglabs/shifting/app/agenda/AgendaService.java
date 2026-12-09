@@ -61,7 +61,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -87,7 +86,6 @@ public class AgendaService
     private static final int RETAINED_DAYS = 30;
     // A calendar not read yet, which Today shows as not checked.
     private static final String UNREAD = "unavailable";
-    private static final Duration BUSY_KEPT = Duration.ofMinutes(10);
     private static final String PEOPLE = "people";
     private static final String WORK = "work";
     private static final String NOTICE_HOLD_PREFIX = "notice:";
@@ -111,7 +109,6 @@ public class AgendaService
     private final PickLive live;
     private final AssistantSettings assistant;
     private final Clock clock;
-    private final Map<String, BusyRead> busyReads = new ConcurrentHashMap<>();
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, AgendaDone done, AgendaSettings settings, PickSettingsService picks,
             AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities, StoryLinks stories,
@@ -472,29 +469,6 @@ public class AgendaService
             log.warn("Could not read today's calendar: {}", unavailable.getMessage());
         }
     }
-
-    /**
-     * The busy times of each day in a span, read when the Calendar page asks and kept ten minutes so stepping between weeks and back
-     * reads each span once. Only a read of the user's calendar is kept: one that failed, or found Google not connected or the busy times
-     * turned off, is asked again next time, so connecting or turning it on shows at once.
-     */
-    public Map<LocalDate, AgendaCalendar> busy(LocalDate first, LocalDate last)
-    {
-        Instant now = clock.instant();
-        busyReads.values().removeIf(read -> read.at().isBefore(now.minus(BUSY_KEPT)));
-        String span = first + "/" + last;
-        BusyRead kept = busyReads.get(span);
-        if (kept != null) {
-            return kept.days();
-        }
-        Map<LocalDate, AgendaCalendar> days = calendars.days(settings.schedule(), first, last);
-        if (days.values().stream().allMatch(AgendaCalendar::used)) {
-            busyReads.put(span, new BusyRead(now, days));
-        }
-        return days;
-    }
-
-    private record BusyRead(Instant at, Map<LocalDate, AgendaCalendar> days) {}
 
     /** A pick on today's list, the week's step up, or an item of the queue. */
     private AgendaItem listedOrQueued(AgendaDay day, String ref)

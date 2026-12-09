@@ -14,10 +14,10 @@
 
 import { dayLayout, eventHours } from '@shifting/google/contracts';
 import { plural } from '@shifting/ui/displayText';
-import { Bot, Eye, GitCommitHorizontal, GitMerge, GitPullRequestArrow, type LucideIcon } from 'lucide-react';
+import { Bot, CalendarClock, Eye, GitCommitHorizontal, GitMerge, GitPullRequestArrow, type LucideIcon } from 'lucide-react';
 import { isoDay, shiftDay } from '../recent/model';
 import type { CalendarDayDto, CalendarMeetingDto } from '../types';
-import { DAY_END, DAY_START, type Block, type Tone } from './model';
+import { DAY_END, DAY_START, datedVerb, type Block, type Dated, type Tone } from './model';
 
 /** One hour of the day grid, in pixels. */
 export const HOUR = 52;
@@ -82,4 +82,36 @@ export function dayCounts(day: CalendarDayDto): Count[] {
     ['tasks', day.tasksStarted, 'tasks', Bot, 'blue', n => `${plural(n, 'agent task')} started`],
   ];
   return counts.filter(([, n]) => n > 0).map(([key, n, word, icon, tone, tip]) => ({ key, n, word, icon, tone, tip: tip(n) }));
+}
+
+/** One line in a month cell or the picked day's list: an all-day event, something coming back, or a meeting. */
+export type MonthItem = { key: string; title: string; time: string; color: string; meeting: CalendarMeetingDto | null; dated: Dated | null };
+
+/**
+ * A day's things for its month cell, most worth seeing first: all-day events, then what comes back, then meetings by time; on today,
+ * meetings that already ended come last. A declined meeting is left out.
+ */
+export function monthItems(day: string, meetings: CalendarMeetingDto[], dated: Dated[], now: Date): MonthItem[] {
+  const allDay = meetings.filter(meeting => coversDay(meeting, day));
+  const timed = meetings.filter(meeting => meetingOnDay(meeting, day) && !meeting.declined).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  const ended = (meeting: CalendarMeetingDto) => isoDay(now) === day && new Date(meeting.end) <= now;
+  const meeting = (each: CalendarMeetingDto): MonthItem =>
+    ({ key: `${each.calendarKey}|${each.id}`, title: each.title || '(no title)', time: each.allDay ? 'All day' : clock24(each.start), color: each.color, meeting: each, dated: null });
+  return [
+    ...allDay.map(meeting),
+    ...dated.map(each => ({ key: `${each.kind}:${each.subject ?? each.title}`, title: each.title, time: datedVerb(each), color: 'gray', meeting: null, dated: each })),
+    ...timed.filter(each => !ended(each)).map(meeting),
+    ...timed.filter(ended).map(meeting),
+  ];
+}
+
+/** A span's work and meetings so far as icons and counts, zeros left out. */
+export function spanCounts(days: CalendarDayDto[], meetings: CalendarMeetingDto[], now: Date): Count[] {
+  const total = { ...days[0], commits: days.reduce((sum, day) => sum + day.commits, 0), tasksStarted: days.reduce((sum, day) => sum + day.tasksStarted, 0),
+    finished: days.flatMap(day => day.finished) } as CalendarDayDto;
+  const held = meetings.filter(meeting => !meeting.allDay && !meeting.declined && new Date(meeting.start) <= now);
+  const hours = held.reduce((sum, meeting) => sum + (Date.parse(meeting.end) - Date.parse(meeting.start)) / 3_600_000, 0);
+  const counts = days.length === 0 ? [] : dayCounts(total);
+  return held.length === 0 ? counts : [...counts, { key: 'meetings', n: held.length, word: 'meetings', icon: CalendarClock, tone: 'gray',
+    tip: `${plural(held.length, 'meeting')}, ${Math.round(hours * 10) / 10} h` }];
 }

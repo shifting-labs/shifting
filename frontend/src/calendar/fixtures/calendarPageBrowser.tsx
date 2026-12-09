@@ -42,7 +42,6 @@ const PULL = pick(`pr:${REPO}#${NUMBER}`, 'Handle empty exports', 'review', {
 
 /** No Google account: the page reads its sources and meetings, and finds none. */
 const CALENDAR: Partial<Bridge> = {
-  getCalendarBusy: async () => ({ days: {} }),
   getCalendarSources: async () => ({ work: true, reminders: true, accounts: [] }),
   getCalendarMeetings: async () => ({ meetings: [], problems: [] }),
   getGoogleStatus: async () => ({ connector: { state: 'READY', step: 0, failure: null }, accounts: [], signIn: null }),

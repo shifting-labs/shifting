@@ -13,18 +13,15 @@
  */
 
 import { AlarmClock, Bot, Check, Eye, FileDiff, GitMerge, GitPullRequestArrow, GitPullRequestClosed, Lightbulb, MessageSquare, Target, type LucideIcon } from 'lucide-react';
-import { plural } from '@shifting/ui/displayText';
 import type { Handled } from '../home/attention';
 import { areaFolder } from '../home/today';
 import { isoDay, parseDay, shiftDay } from '../recent/model';
-import type { AgendaAction, AgendaCalendarDto, AgendaDto, AgendaItemDto, AgendaTargetDto, CalendarDayDto, CalendarEventDto, CalendarFinishedDto } from '../types';
+import type { AgendaAction, AgendaDto, AgendaItemDto, AgendaTargetDto, CalendarDayDto, CalendarEventDto, CalendarFinishedDto } from '../types';
 
 /** What the page draws from, read for the cursor's month; null until that read is back. */
 export type CalendarData = {
   today: string;
   days: Map<string, CalendarDayDto>;
-  /** Each day's calendar from today on, for the week and month; empty for a span that ended before today. */
-  busy: Record<string, AgendaCalendarDto>;
   dated: Map<string, Dated[]>;
   agenda: AgendaDto | null;
   viewer: string | null;
@@ -93,12 +90,6 @@ export const shortDate = (day: string): string => `${MONTH_SHORT[parseDay(day).g
 /** "Mon Nov 16", a month cell's tooltip lead. */
 export const weekdayDate = (day: string): string => `${WEEKDAY_SHORT[weekday(day)]} ${shortDate(day)}`;
 
-/** The month panel's label, which also names the days either side of today. */
-export function peekLabel(day: string, today: string): string {
-  const after = daysAfter(day, today);
-  return after === 0 ? 'TODAY' : after === -1 ? 'YESTERDAY' : after === 1 ? 'TOMORROW' : WEEKDAY_SHORT[weekday(day)].toUpperCase();
-}
-
 export type Tone = 'purple' | 'green' | 'yellow' | 'red' | 'blue' | 'gray';
 export type RowKind = CalendarFinishedDto['kind'] | 'snooze' | 'kept';
 
@@ -125,22 +116,6 @@ export const EVENTS: Record<CalendarEventDto['kind'], { icon: LucideIcon; tone: 
   merged: { icon: GitMerge, tone: 'purple', verb: 'Merged' },
   closed: { icon: GitPullRequestClosed, tone: 'red', verb: 'Closed' },
 };
-
-const REVIEWS: ReadonlySet<RowKind> = new Set(['approved', 'changes', 'reviewed']);
-
-export type Chip = { key: string; n: number; word: string; icon: LucideIcon; tone: Tone; tip: string };
-
-/** The counts by kind, zeros left out, each with its sentence for the tooltip. */
-export function chips(rows: { kind: RowKind }[]): Chip[] {
-  const count = (test: (kind: RowKind) => boolean) => rows.filter(row => test(row.kind)).length;
-  return [
-    { key: 'merged', n: count(kind => kind === 'merged'), word: 'merged', icon: GitMerge, tone: 'purple' as Tone, tip: (n: number) => `${plural(n, 'PR')} merged` },
-    { key: 'reviewed', n: count(kind => REVIEWS.has(kind)), word: 'reviewed', icon: Eye, tone: 'blue' as Tone,
-      tip: (n: number) => `${plural(n, 'review')} (approved, changes requested or commented)` },
-    { key: 'task', n: count(kind => kind === 'task'), word: 'tasks done', icon: Bot, tone: 'blue' as Tone, tip: (n: number) => `${plural(n, 'agent task')} done` },
-    { key: 'lesson', n: count(kind => kind === 'lesson'), word: 'lessons', icon: Lightbulb, tone: 'yellow' as Tone, tip: (n: number) => `${plural(n, 'lesson')} kept` },
-  ].filter(chip => chip.n > 0).map(chip => ({ ...chip, tip: chip.tip(chip.n) }));
-}
 
 /** "repo#2184" from "owner/repo#2184"; nothing for a subject without a number. */
 export const refShort = (subject: string | null): string => subject !== null && subject.includes('#') ? subject.slice(subject.lastIndexOf('/', subject.indexOf('#')) + 1) : '';
@@ -174,23 +149,11 @@ export function weekAreas(days: CalendarDayDto[], today: string): { area: string
   return [...totals].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([area, added]) => ({ area, name: areaFolder(area), added }));
 }
 
-/** Hours past midnight from "09:30". */
-const hoursOf = (clock: string): number => {
-  const [hours, minutes] = clock.split(':').map(Number);
-  return hours + minutes / 60;
-};
-
 export type Block = { s: number; e: number };
 
 /** The working day the track draws, 9:00 to 18:00. */
 export const DAY_START = 9;
 export const DAY_END = 18;
-
-/** A day's busy stretches inside the working day. */
-export function busyBlocks(calendar: AgendaCalendarDto | undefined): Block[] {
-  if (calendar === undefined || calendar.state !== 'used') return [];
-  return calendar.busy.map(block => ({ s: Math.max(DAY_START, hoursOf(block.from)), e: Math.min(DAY_END, hoursOf(block.to)) })).filter(block => block.e > block.s);
-}
 
 // ponytail: fixed minutes by a pick's step and size; learning them from the user's own finish times would fit each person better.
 const MINUTES: Record<AgendaAction, Record<'S' | 'M' | 'L' | 'XL', number>> = {

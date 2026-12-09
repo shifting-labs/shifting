@@ -47,8 +47,6 @@
 .cal-page a { color: var(--cal-link); text-decoration: none; }
 .cal-page a:hover { text-decoration: underline; }
 .cal-page button { font-family: inherit; }
-.cal-scroll { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; box-sizing: border-box; }
-.cal-column { max-width: 760px; margin: 0 auto; padding: 16px 32px 48px; box-sizing: border-box; }
 
 .cal-ink { flex: none; }
 .cal-ink.is-purple { color: var(--cal-purple); }
@@ -75,10 +73,6 @@
 /* Something the user asked for failed: said where they look, in the colour that says so. */
 .cal-note[role="alert"] { color: var(--cal-red); }
 
-/* Counts over the month */
-.cal-monthchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 14px 0 12px; }
-.cal-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; margin-right: 8px; font-size: 14px; color: var(--foreground); font-variant-numeric: tabular-nums; }
-.cal-chip__word { color: var(--cal-text2); }
 
 /* A pick's card */
 .cal-plan__pick { display: flex; flex-direction: column; gap: 6px; }
@@ -102,53 +96,12 @@ button.cal-plan__title:hover { text-decoration: underline; }
 .cal-recap__worth { display: flex; align-items: center; gap: 6px; color: var(--foreground); }
 .cal-recap__worth svg { color: var(--cal-text2); }
 
-/* Month */
-.cal-month { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-.cal-month__grid { flex: 1 1 400px; min-width: 0; }
-.cal-month__heads, .cal-month__cells { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 22px; gap: 4px; }
-.cal-month__report { all: unset; cursor: pointer; align-self: center; width: 22px; height: 22px; border-radius: var(--radius-sm); display: grid; place-items: center; color: var(--cal-text3); }
-.cal-month__report:hover { background: var(--cal-hover); color: var(--foreground); }
-.cal-month__heads { margin-bottom: 4px; }
-.cal-month__heads span { font-size: 12px; letter-spacing: 0.06em; color: var(--cal-text3); padding-left: 6px; }
-.cal-cell { all: unset; cursor: pointer; position: relative; height: 64px; border-radius: var(--radius-sm); padding: 6px 8px; box-sizing: border-box; font-size: 12px; font-variant-numeric: tabular-nums; }
-.cal-cell:hover { filter: brightness(1.1); }
-.cal-cell.is-h0 { background: var(--cal-h0); color: var(--cal-hf0); }
-.cal-cell.is-h1 { background: var(--cal-h1); color: var(--cal-hf1); }
-.cal-cell.is-h2 { background: var(--cal-h2); color: var(--cal-hf2); }
-.cal-cell.is-h3 { background: var(--cal-h3); color: var(--cal-hf3); }
-.cal-cell.is-h4 { background: var(--cal-h4); color: var(--cal-hf4); }
-.cal-cell.is-hc { background: transparent; color: var(--cal-text2); }
-.cal-cell.is-coming { box-shadow: inset 0 0 0 1px var(--cal-border); }
-.cal-cell.is-today { box-shadow: inset 0 0 0 2px var(--foreground); }
-.cal-cell.is-selected { box-shadow: 0 0 0 2px var(--cal-blue); }
-.cal-cell.is-outside { opacity: 0.4; }
-.cal-cell__dot { position: absolute; right: 8px; bottom: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--cal-blue); }
-.cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 12px; font-size: 12px; color: var(--cal-text3); }
-.cal-legend__less { margin-right: 2px; }
-.cal-legend__more { margin-left: 2px; }
 .cal-legend__swatch { width: 11px; height: 11px; border-radius: 4px; }
 .cal-legend__swatch.is-h0 { background: var(--cal-h0); }
 .cal-legend__swatch.is-h1 { background: var(--cal-h1); }
 .cal-legend__swatch.is-h2 { background: var(--cal-h2); }
 .cal-legend__swatch.is-h3 { background: var(--cal-h3); }
 .cal-legend__swatch.is-h4 { background: var(--cal-h4); }
-.cal-legend__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cal-blue); margin-left: 14px; }
-.cal-legend__report { display: inline-flex; align-items: center; gap: 4px; margin-left: 14px; }
-.cal-peek { flex: 1 1 240px; min-width: 0; border: 1px solid var(--cal-border); border-radius: var(--radius-md); background: var(--cal-card); overflow: hidden; }
-.cal-peek__head { display: flex; align-items: baseline; gap: 8px; padding: 10px 12px 6px; }
-.cal-peek__label { font-size: 12px; letter-spacing: 0.06em; color: var(--cal-text2); }
-.cal-peek__date { font-size: 12px; color: var(--cal-text2); }
-.cal-peek__count { font-size: 12px; color: var(--cal-text3); }
-.cal-peek__chips { display: flex; flex-wrap: wrap; gap: 2px 0; padding: 0 12px 8px; }
-.cal-peek__chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; margin-right: 10px; font-size: 12px; color: var(--foreground); font-variant-numeric: tabular-nums; }
-.cal-peek__busy { padding: 0 12px 8px; font-size: 12px; color: var(--cal-text3); }
-.cal-peek__empty { padding: 2px 12px 12px; font-size: 12px; color: var(--cal-text3); }
-.cal-peek__row { display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; gap: 8px; align-items: center; height: 32px; padding: 0 12px; border-top: 1px solid var(--cal-row); }
-.cal-peek__title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--foreground); }
-.cal-peek__ref { font-size: 12px; color: var(--cal-text3); white-space: nowrap; }
-.cal-peek__more { height: 28px; line-height: 28px; padding: 0 12px 0 36px; border-top: 1px solid var(--cal-row); font-size: 12px; color: var(--cal-text3); }
-.cal-peek__open { all: unset; cursor: pointer; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-top: 1px solid var(--cal-row); font-size: 14px; color: var(--cal-link); }
-.cal-peek__open:hover { background: var(--cal-hover); }
 
 /* The week's report beside the page, as the design draws it: over the week on a narrow window, beside it when the page has room. */
 .cal-sheet { position: absolute; top: 0; right: 0; bottom: 0; box-sizing: content-box; width: min(560px, 100%); min-width: 0; background: var(--cal-bg); border-left: 1px solid var(--cal-border);
@@ -372,3 +325,42 @@ button.cal-plan__title:hover { text-decoration: underline; }
 .cal-side__open { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 0; border: 0; background: transparent; color: var(--cal-text2); font: inherit;
   font-size: 12px; cursor: pointer; }
 .cal-side__open:hover { color: var(--foreground); }
+
+/* Month: each day shaded by what it finished, with its first things; the month's counts and the picked day beside it. */
+.cal-month__weekdays { flex: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 8px 12px 4px; font-size: 12px; line-height: 16px;
+  color: var(--cal-text2); }
+.cal-month__weekdays span { padding-left: 6px; }
+.cal-month__cells { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(var(--weeks), minmax(0, 1fr)); gap: 4px;
+  padding: 0 12px 12px; }
+.cal-mcell { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 3px; padding: 4px 6px 6px; overflow: hidden; box-sizing: border-box;
+  border: 1px solid var(--cal-border); border-radius: var(--radius-md); background: var(--cal-bg); }
+.cal-mcell.is-h1 { background: color-mix(in oklab, var(--success) 6%, var(--cal-bg)); }
+.cal-mcell.is-h2 { background: color-mix(in oklab, var(--success) 12%, var(--cal-bg)); }
+.cal-mcell.is-h3 { background: color-mix(in oklab, var(--success) 18%, var(--cal-bg)); }
+.cal-mcell.is-h4 { background: color-mix(in oklab, var(--success) 26%, var(--cal-bg)); }
+.cal-mcell.is-outside { opacity: 0.5; }
+.cal-mcell.is-picked { box-shadow: inset 0 0 0 1.5px var(--foreground); }
+.cal-mcell__day { flex: none; display: flex; align-items: center; gap: 4px; height: 22px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.cal-mcell__number { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; box-sizing: border-box; border-radius: 9999px; font-size: 12px; font-weight: 500; }
+.cal-mcell__number.is-today { background: var(--primary); color: var(--primary-foreground); }
+.cal-mcell__merged { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; font-size: 12px; color: var(--merged-text); font-variant-numeric: tabular-nums; }
+.cal-mchip { display: flex; flex: none; align-items: center; gap: 3px; height: 18px; padding: 0 5px; border: 0; border-radius: 4px; overflow: hidden;
+  background: color-mix(in oklab, var(--c) 16%, var(--cal-bg)); color: var(--foreground); font: inherit; font-size: 11px; line-height: 16px; text-align: left; cursor: pointer; }
+.cal-mchip.is-on { box-shadow: inset 0 0 0 1.5px var(--c); }
+.cal-mchip.is-back > svg { flex: none; color: var(--cal-text2); }
+.cal-mcell__more { align-self: flex-start; padding: 0 5px; border: 0; background: transparent; color: var(--cal-text2); font: inherit; font-size: 12px; cursor: pointer; }
+.cal-mcell__more:hover { color: var(--foreground); }
+.cal-counts.is-wide { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; padding: 12px 10px; }
+.cal-counts.is-wide .cal-counts__cell { flex-direction: row; justify-content: flex-start; gap: 6px; }
+.cal-counts.is-wide .cal-counts__n { font-size: 14px; line-height: 20px; }
+.cal-side__head.is-day { align-items: center; padding: 0 4px 4px; }
+.cal-side__head.is-day h3 { font-weight: 500; }
+.cal-side__now { display: flex; align-items: center; gap: 6px; height: 16px; padding: 0 4px; font: 12px var(--font-mono); color: var(--destructive); }
+.cal-side__now::after { content: ''; flex: 1; border-top: 2px solid var(--destructive); }
+.cal-peekrow { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 4px; box-sizing: border-box; border: 0; border-radius: var(--radius-md);
+  background: transparent; color: inherit; font: inherit; text-align: left; }
+button.cal-peekrow { cursor: pointer; }
+button.cal-peekrow:hover { background: color-mix(in oklab, var(--cal-hover) 70%, transparent); }
+.cal-peekrow__time { width: 52px; flex: none; font: 12px var(--font-mono); color: var(--cal-text2); white-space: nowrap; }
+.cal-peekrow__time.is-when { width: 76px; font-family: var(--font-sans); }
+.cal-dot { width: 10px; height: 10px; flex: none; margin: 0 2px; border-radius: 3px; background: var(--c); }

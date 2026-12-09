@@ -166,24 +166,6 @@ class TestAgendaService
     }
 
     @Test
-    void keepsOnlyAReadOfTheUsersCalendarSoConnectingItShowsAtOnce()
-    {
-        LocalDate today = LocalDate.ofInstant(MORNING, ZONE);
-        LocalDate tomorrow = today.plusDays(1);
-        when(calendars.days(any(), eq(today), eq(today))).thenReturn(ImmutableMap.of(today, AgendaCalendar.of("not_connected")));
-        AgendaCalendar used = new AgendaCalendar("used", 1, false, ImmutableList.of(new AgendaCalendar.Block("10:00", "11:00")), ImmutableList.of());
-        when(calendars.days(any(), eq(tomorrow), eq(tomorrow))).thenReturn(ImmutableMap.of(tomorrow, used));
-
-        agenda.busy(today, today);
-        agenda.busy(today, today);
-        agenda.busy(tomorrow, tomorrow);
-        agenda.busy(tomorrow, tomorrow);
-
-        verify(calendars, times(2)).days(any(), eq(today), eq(today));
-        verify(calendars, times(1)).days(any(), eq(tomorrow), eq(tomorrow));
-    }
-
-    @Test
     void opensTheDayWithoutWaitingOnTheCalendarAndTakesItFromTheBackgroundRead()
     {
         LocalDate today = LocalDate.ofInstant(MORNING, ZONE);

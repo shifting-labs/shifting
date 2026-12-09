@@ -62,15 +62,6 @@ public class CalendarController
         return calendar.days(first, last);
     }
 
-    @GetMapping("/busy")
-    public CalendarService.Busy busy(@RequestParam String from, @RequestParam String to)
-    {
-        LocalDate first = day(from);
-        LocalDate last = day(to);
-        checkSpan(first, last, CalendarService.MAXIMUM_DAYS);
-        return calendar.busy(first, last);
-    }
-
     /** Every Google account's calendars, and which of them and of Shifting's own sources show. */
     @GetMapping("/sources")
     public CalendarMeetings.Sources sources()

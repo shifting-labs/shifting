@@ -24,11 +24,9 @@ import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
-import io.github.shiftinglabs.shifting.app.agenda.AgendaService;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.done.DoneService;
 import io.github.shiftinglabs.shifting.core.domain.Activity;
-import io.github.shiftinglabs.shifting.core.domain.AgendaCalendar;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.CommitDay;
 import io.github.shiftinglabs.shifting.core.domain.DoneActivity;
@@ -88,9 +86,8 @@ class TestCalendarService
     private final CredentialService credentials = mock(CredentialService.class);
     private final LessonDraftStore lessons = mock(LessonDraftStore.class);
     private final AgendaStore agenda = mock(AgendaStore.class);
-    private final AgendaService agendaService = mock(AgendaService.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
-    private final CalendarService calendar = new CalendarService(activities, commits, done, gains, pullRequests, tasks, team, credentials, lessons, agenda, agendaService,
+    private final CalendarService calendar = new CalendarService(activities, commits, done, gains, pullRequests, tasks, team, credentials, lessons, agenda,
             workspaces, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
@@ -287,18 +284,8 @@ class TestCalendarService
     }
 
     @Test
-    void busyTimesStartAtTodayAndSpansStayWithinSixWeeks()
+    void spansStayWithinSixWeeks()
     {
-        AgendaCalendar used = new AgendaCalendar("used", 1, false, ImmutableList.of(new AgendaCalendar.Block("09:30", "10:30")), ImmutableList.of());
-        when(agendaService.busy(TODAY, TODAY.plusDays(2))).thenReturn(ImmutableMap.of(TODAY, used, TODAY.plusDays(1), used, TODAY.plusDays(2), used));
-
-        CalendarService.Busy busy = calendar.busy(TODAY.minusDays(4), TODAY.plusDays(2));
-
-        assertThat(busy.days()).containsOnlyKeys(TODAY.toString(), TODAY.plusDays(1).toString(), TODAY.plusDays(2).toString());
-        assertThat(calendar.busy(TODAY.minusDays(9), TODAY.minusDays(3)).days()).isEmpty();
-        // A month grid reaches past what one calendar read covers; the days beyond it go unread.
-        calendar.busy(TODAY, TODAY.plusDays(40));
-        verify(agendaService).busy(TODAY, TODAY.plusDays(30));
         assertThatThrownBy(() -> calendar.days(TODAY.minusDays(42), TODAY)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> calendar.days(TODAY, TODAY.minusDays(1))).isInstanceOf(IllegalArgumentException.class);
     }

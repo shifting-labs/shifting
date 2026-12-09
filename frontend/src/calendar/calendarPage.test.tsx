@@ -14,9 +14,9 @@
 
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto, CalendarMeetingDto, WeeklyReportMarkDto } from '../types';
-import { MonthView } from './CalendarPage';
+import type { AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto, CalendarMeetingDto } from '../types';
 import { DayView, PlanPick, type DayViewProps } from './DayView';
+import { MonthView } from './MonthView';
 import { WeekView } from './WeekView';
 import type { CalendarData, Dated } from './model';
 
@@ -33,7 +33,6 @@ const pick = (number: number, action: AgendaItemDto['action'], size: AgendaItemD
   where: null, area: null, size, upNextOf: null, explore: null, status, byYou: status !== 'open', doneText: null, doneAt: null, finish: null,
 });
 
-const used = (busy: [string, string][]): AgendaCalendarDto => ({ state: 'used', busyHours: 2, allDay: false, busy: busy.map(([from, to]) => ({ from, to })), free: [] });
 
 const LONG = 'Handle 429 responses from the registry with exponential backoff and jitter, and surface the retry count in logs';
 
@@ -63,7 +62,6 @@ function data(extra: Partial<CalendarData> = {}): CalendarData {
   return {
     today: TODAY,
     days: new Map(days().map(day => [day.day, day])),
-    busy: { [TODAY]: used([['09:30', '10:00'], ['11:30', '12:00'], ['14:00', '15:00']]), '2026-11-20': used([['10:00', '11:00']]), '2026-11-21': used([]), '2026-11-22': used([]) },
     dated: new Map([['2026-11-20', dated]]),
     agenda: { day: TODAY, items: [pick(2215, 'review', 'L'), pick(2198, 'start', 'L'), pick(409, 'reply', null, 'done')] } as AgendaDto,
     viewer: 'you',
@@ -72,8 +70,9 @@ function data(extra: Partial<CalendarData> = {}): CalendarData {
   };
 }
 
-const month = (cursor: string, from: string, shown: CalendarData, reports: WeeklyReportMarkDto[] = []) => renderToStaticMarkup(
-  <MonthView cursor={cursor} from={from} data={shown} selected={null} reports={reports} onOpenReport={() => {}} onOpenDay={() => {}} onSelect={() => {}} />);
+const month = (shown: CalendarData) => renderToStaticMarkup(
+  <MonthView day={TODAY} data={shown} now={new Date(`${TODAY}T13:40:00`)} meetings={MEETINGS} problems={[]} showWork openMeeting={null} onPickMeeting={() => {}}
+    onMark={() => {}} onStart={async () => {}} onSelect={() => {}} onOpenDay={() => {}} />);
 
 const local = (day: string, time: string) => new Date(`${day}T${time}:00`).toISOString();
 const meeting = (id: string, title: string, start: string, end: string, extra: Partial<CalendarMeetingDto> = {}): CalendarMeetingDto => ({
@@ -185,21 +184,28 @@ describe('the Calendar page', () => {
     expect(day('2026-11-21', data(), { meetings: [] })).toContain('Nothing dated');
   });
 
-  it('shades the month and keeps the picked day in a panel that opens it', () => {
-    const html = month(TODAY, '2026-10-26', data());
-    expect(html.match(/class="cal-cell /g)).toHaveLength(42);
-    expect(html).toContain('cal-cell is-h1 is-selected');
-    expect(html).toContain('cal-cell is-h3 ');
-    expect(html).toContain('cal-cell__dot');
-    expect(html).toContain('More finished');
-    expect(html).toContain('Open day');
-    expect(html).toContain('>TODAY<');
+  it('shades each day by what it finished and shows its first things, all-day ones first', () => {
+    const html = month(data());
+    expect(html.match(/class="cal-mcell /g)).toHaveLength(42);
+    expect(html).toContain('cal-mcell is-h3');
+    expect(html).toContain('cal-mcell__number is-today">19<');
+    expect(html).toContain('title="1 merged, 0 commits"');
+    const today = html.slice(html.indexOf('cal-mcell__number is-today'));
+    expect(today.indexOf('On call: you')).toBeLessThan(today.indexOf('Design review: query planner'));
+    // The meeting that already ended today comes after the one still ahead; the declined one is left out.
+    expect(today.indexOf('Design review: query planner')).toBeLessThan(today.indexOf('>Standup<'));
+    expect(html).not.toContain('Vendor pitch');
+    expect(html).toContain('cal-mchip is-back');
   });
 
-  it('ends each week of the month with its saved report, and none for one still being written', () => {
-    const html = month(TODAY, '2026-10-26', data(), [{ week: '2026-11-02', drafting: false }, { week: '2026-11-16', drafting: true }]);
-    expect(html.match(/class="cal-month__report"/g)).toHaveLength(1);
-    expect(html).toContain('title="Report saved · Week of Nov 2 – 8, 2026"');
-    expect(html).toContain('Report saved</span>');
+  it('counts the month so far and lists the picked day around now, then what comes later in the month', () => {
+    const html = month(data());
+    expect(html).toContain('>November</h2><span class="cal-muted">so far');
+    expect(html).toContain('title="2 pull requests merged"');
+    expect(html).toContain('title="1 meeting, 0.5 h"');
+    expect(html).toContain('title="Meetings earlier today"');
+    expect(html).toContain('aria-label="Now, 13:40"');
+    expect(html).toContain('Later this month');
+    expect(html).toContain('Back: Add quota headers to storage responses');
   });
 });

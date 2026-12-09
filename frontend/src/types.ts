@@ -569,8 +569,6 @@ export type WeeklyReportDto = {
 export type WeeklyReportMarkDto = { week: string; drafting: boolean };
 
 /** Each day's busy times from today on, by yyyy-MM-dd. */
-export type CalendarBusyDto = { days: Record<string, AgendaCalendarDto> };
-
 /** One Google calendar on the Calendar page: its key names it when showing or hiding it, its colour is a Slate label name such as blue. */
 export type CalendarSourceDto = { key: string; id: string; name: string; primary: boolean; color: string; shown: boolean };
 
@@ -2446,8 +2444,6 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   fetchDone: (from: string, to: string) => Promise<DoneActivityDto>;
   /** The Calendar's days between two local days, inclusive, as yyyy-MM-dd; at most six weeks. */
   getCalendarDays: (from: string, to: string) => Promise<CalendarRangeDto>;
-  /** Busy times of the days from today on in a span, read from the user's calendar when it is turned on. */
-  getCalendarBusy: (from: string, to: string) => Promise<CalendarBusyDto>;
   /** Every Google account's calendars, and which of them and of Shifting's own sources the Calendar shows. */
   getCalendarSources: () => Promise<CalendarSourcesDto>;
   /** Shows or hides one source: work, reminders, or a calendar by its key. */

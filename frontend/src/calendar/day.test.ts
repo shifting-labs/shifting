@@ -14,7 +14,8 @@
 
 import { describe, expect, it } from 'vitest';
 import type { CalendarDayDto, CalendarMeetingDto } from '../types';
-import { coversDay, dayCounts, meetingBlocks, nextMeeting, placeMeetings, startsIn } from './day';
+import type { Dated } from './model';
+import { coversDay, dayCounts, meetingBlocks, monthItems, nextMeeting, placeMeetings, spanCounts, startsIn } from './day';
 
 const meeting = (id: string, start: string, end: string, extra: Partial<CalendarMeetingDto> = {}): CalendarMeetingDto => ({
   calendarKey: 'a1|primary', color: 'blue', profile: 'p1', calendarId: 'primary', id, title: id, start, end, allDay: false, declined: false, mine: true, ...extra,
@@ -57,5 +58,25 @@ describe('the day grid', () => {
 
     expect(dayCounts(day).map(count => [count.key, count.n])).toEqual([['merged', 2], ['commits', 14], ['reviewed', 1]]);
     expect(dayCounts(day)[1].tip).toBe('14 commits on GitHub');
+  });
+
+  it('lists a month cell’s all-day events first, then what comes back, then meetings, with today’s ended ones last', () => {
+    const now = new Date(at('13:40'));
+    const back: Dated = { kind: 'snooze', title: 'Flaky upload test', subject: 'acme/app#9', repository: 'acme/app', author: null, at: new Date(at('17:00')).getTime(),
+      target: null };
+    const items = monthItems('2026-12-09', [meeting('standup', at('10:00'), at('10:30')), meeting('review', at('14:00'), at('15:00')),
+      meeting('pitch', at('16:00'), at('17:00'), { declined: true }), meeting('oncall', '2026-12-09', '2026-12-10', { allDay: true })], [back], now);
+
+    expect(items.map(item => `${item.time} ${item.title}`)).toEqual(['All day oncall', 'Back 17:00 Flaky upload test', '14:00 review', '10:00 standup']);
+  });
+
+  it('counts a span’s work and the meetings held so far', () => {
+    const day = (commits: number, kinds: string[]) => ({ day: '2026-12-01', old: false, events: [], recap: null, commits, tasksStarted: 1,
+      finished: kinds.map(kind => ({ kind })) }) as unknown as CalendarDayDto;
+    const counts = spanCounts([day(3, ['merged']), day(4, ['merged', 'opened'])], [meeting('a', at('10:00'), at('11:30')), meeting('b', at('15:00'), at('16:00')),
+      meeting('c', at('09:00'), at('09:30'), { declined: true })], new Date(at('13:40')));
+
+    expect(counts.map(count => [count.key, count.n])).toEqual([['merged', 2], ['opened', 1], ['commits', 7], ['tasks', 2], ['meetings', 1]]);
+    expect(counts[4].tip).toBe('1 meeting, 1.5 h');
   });
 });

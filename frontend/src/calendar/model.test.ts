@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import type { AttentionItem, Handled } from '../home/attention';
 import type { AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto } from '../types';
 import {
-  chips, datedDays, datedVerb, duration, placePicks, shade, showsToday, stepCursor, storySubjects, viewSpan, viewTitle, weekAreas,
+  datedDays, datedVerb, duration, placePicks, shade, showsToday, stepCursor, storySubjects, viewSpan, viewTitle, weekAreas,
 } from './model';
 
 const finished = (kind: CalendarFinishedDto['kind'], title: string, extra: Partial<CalendarFinishedDto> = {}): CalendarFinishedDto => ({
@@ -66,12 +66,6 @@ describe('calendar counts and the week report', () => {
     // A coming day's rows never count.
     { day: '2026-11-20', old: false, commits: 0, tasksStarted: 0, events: [], recap: null, finished: [finished('merged', 'Not yet')] },
   ];
-
-  it('counts each kind once, leaving out zeros', () => {
-    expect(chips(days[0].finished).map(chip => `${chip.n} ${chip.word}`)).toEqual(['1 merged', '1 reviewed', '1 tasks done', '1 lessons']);
-    expect(chips(days[1].finished).map(chip => chip.tip)).toEqual(['1 review (approved, changes requested or commented)']);
-    expect(chips([])).toEqual([]);
-  });
 
   it('tells the week as a story from its biggest finished items, as many as a story takes', () => {
     const change = (kind: CalendarFinishedDto['kind'], number: number) => finished(kind, `Change ${number}`, { subject: `owner/repo#${number}`, additions: number, deletions: 0 });

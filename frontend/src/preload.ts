@@ -91,7 +91,6 @@ const bridge: Bridge = {
   fetchAuthoredIssues: invoke('issues:authored'),
   fetchDone: invoke('done:list'),
   getCalendarDays: invoke('calendar:days'),
-  getCalendarBusy: invoke('calendar:busy'),
   getCalendarSources: invoke('calendar:sources'),
   showCalendarSource: invoke('calendar:sources:show'),
   getCalendarMeetings: invoke('calendar:meetings'),

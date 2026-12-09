@@ -22,12 +22,10 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.app.activity.ActivityCollector;
 import io.github.shiftinglabs.shifting.app.activity.AreaGrowth;
 import io.github.shiftinglabs.shifting.app.activity.Growth;
-import io.github.shiftinglabs.shifting.app.agenda.AgendaService;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.done.DoneService;
 import io.github.shiftinglabs.shifting.core.domain.Activity;
-import io.github.shiftinglabs.shifting.core.domain.AgendaCalendar;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.CommitDay;
 import io.github.shiftinglabs.shifting.core.domain.DoneActivity;
@@ -115,12 +113,11 @@ public class CalendarService
     private final CredentialService credentials;
     private final LessonDraftStore lessons;
     private final AgendaStore agenda;
-    private final AgendaService agendaService;
     private final WorkspaceStore workspaces;
     private final Clock clock;
 
     public CalendarService(ActivityStore activities, CommitDayStore commits, DoneService done, GainStore gains, PullRequestStore pullRequests, AgentTaskStore tasks,
-            TeamActivityStore team, CredentialService credentials, LessonDraftStore lessons, AgendaStore agenda, AgendaService agendaService, WorkspaceStore workspaces,
+            TeamActivityStore team, CredentialService credentials, LessonDraftStore lessons, AgendaStore agenda, WorkspaceStore workspaces,
             Clock clock)
     {
         this.activities = requireNonNull(activities, "activities is null");
@@ -133,7 +130,6 @@ public class CalendarService
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.lessons = requireNonNull(lessons, "lessons is null");
         this.agenda = requireNonNull(agenda, "agenda is null");
-        this.agendaService = requireNonNull(agendaService, "agendaService is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -243,17 +239,6 @@ public class CalendarService
         }
     }
 
-    /**
-     * @param days each day's calendar from today on, by its yyyy-MM-dd date
-     */
-    public record Busy(Map<String, AgendaCalendar> days)
-    {
-        public Busy
-        {
-            days = ImmutableMap.copyOf(days);
-        }
-    }
-
     public Range days(LocalDate first, LocalDate last)
     {
         checkSpan(first, last);
@@ -307,22 +292,6 @@ public class CalendarService
                     past ? recap(day, records, once, zone) : Optional.empty(), committed.getOrDefault(day, 0), started.getOrDefault(day, 0)));
         }
         return new Range(today.toString(), days.build());
-    }
-
-    /**
-     * Each day's busy times from today on, for at most 31 days, as one read of the calendar may cover; earlier days are left out, since
-     * what the calendar held then no longer matters.
-     */
-    public Busy busy(LocalDate first, LocalDate last)
-    {
-        checkSpan(first, last);
-        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneId.systemDefault());
-        LocalDate from = first.isBefore(today) ? today : first;
-        if (from.isAfter(last)) {
-            return new Busy(ImmutableMap.of());
-        }
-        LocalDate until = last.isAfter(from.plusDays(30)) ? from.plusDays(30) : last;
-        return new Busy(agendaService.busy(from, until).entrySet().stream().collect(toImmutableMap(entry -> entry.getKey().toString(), Map.Entry::getValue)));
     }
 
     private static void checkSpan(LocalDate first, LocalDate last)
