@@ -82,8 +82,6 @@ function installBridge(overrides: Partial<Bridge> = {}) {
     mountInAppBrowser: async () => {},
     setInAppBrowserBounds: async () => {},
     unmountInAppBrowser: async () => {},
-    getFullScreen: async () => false,
-    onFullScreenChange: () => () => {},
     setPrAttentionHandled: async () => {},
     onPrAttentionUpdated: () => () => {},
     onPrNotificationOpen: () => () => {},

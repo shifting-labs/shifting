@@ -768,7 +768,7 @@ samp {
   padding: 0 8px 4px;
 }
 
-.app-sidebar__traffic .app-sidebar__history {
+.window-bar .app-sidebar__history {
   height: auto;
   flex: none;
   padding: 0;
@@ -861,8 +861,6 @@ samp {
 
 .app-sidebar__update .app-sidebar__item { color: var(--foreground); }
 .app-sidebar__update-error { margin: 4px 10px 8px; font-size: 12px; line-height: 1.4; color: var(--muted-foreground); }
-
-.app-sidebar__spacer { flex: 1; }
 
 .app-sidebar__pinned { min-height: 0; flex: 0 1 auto; }
 /* The work list's header: the open workspace or "Your work", then New task. */

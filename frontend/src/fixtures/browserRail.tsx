@@ -12,6 +12,8 @@
  * limitations under the License.
  */
 import { flushSync } from 'react-dom';
+import type { CSSProperties } from 'react';
+import { WindowBar } from '../AppSidebar';
 import BrowserRail from '../BrowserRail';
 import { BrowserSpacesCard } from '../settings/BrowserSpacesCard';
 import { DefaultBrowserCard } from '../settings/DefaultBrowserCard';
@@ -20,6 +22,7 @@ import type { Bridge, BrowserSpace, InAppBrowserState, InAppBrowserTab } from '.
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
 import '../index.css';
+import '../css/assistant.css';
 
 const WORK: BrowserSpace = { id: 'default', name: 'Work' };
 const PERSONAL: BrowserSpace = { id: 'personal', name: 'Personal' };
@@ -271,7 +274,61 @@ async function foldSpaces() {
   finally { rail.dispose(); }
 }
 
+async function windowRow() {
+  const fixture = createFixtureRoot();
+  const calls: string[] = [];
+  window.bridge = {
+    controlWindow: async action => { calls.push(action); },
+    listRunningTasks: async () => [],
+  } satisfies Partial<Bridge> as unknown as Bridge;
+  // As App lays it out; App adds is-banded for a folded column with the list hidden.
+  const render = (expanded: boolean, hidden: boolean) => flushSync(() => fixture.root.render(
+    <div className={`browser-workspace${hidden && !expanded ? ' is-banded' : ''}`}
+      style={{ '--browser-rail-width': expanded ? '220px' : '52px', '--work-list-width': hidden ? '0px' : '320px' } as CSSProperties}>
+      <BrowserRail state={{ tabs: [], activeTabId: null, spaces: [WORK], linksSpace: null }} expanded={expanded} error={null} onToggle={() => {}}
+        places={null} tools={null} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />
+      <div className="app-surfaces"><div className="app-shell">
+        {!hidden && <aside className="app-sidebar" style={{ width: 320, flexBasis: 320 }}><div className="app-sidebar__traffic" /></aside>}
+        <main className="app-content"><button type="button">Page action</button></main>
+      </div></div>
+      <div className="assistant-panel is-docked"><button type="button">Dock tab</button></div>
+      <WindowBar workListHidden={hidden} onToggleWorkList={() => calls.push('toggle')} canGoBack canGoForward={false} onBack={() => {}} onForward={() => {}} />
+    </div>,
+  ));
+  const names = ['Close', 'Minimize', 'Toggle fullscreen', 'Back', 'Forward'];
+  const spots = () => [...names.map(name => button(name)), element('.window-bar .work-toggle')].map(control => {
+    const rect = control.getBoundingClientRect();
+    assert(control.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)), `${control.getAttribute('aria-label')} is on top`);
+    return `${Math.round(rect.x)},${Math.round(rect.y)}`;
+  }).join(' ');
+  try {
+    let first: string | null = null;
+    for (const [expanded, hidden] of [[false, false], [false, true], [true, false], [true, true]]) {
+      render(expanded, hidden);
+      const state = `${expanded ? 'Opened' : 'Folded'} column, list ${hidden ? 'hidden' : 'shown'}`;
+      first ??= spots();
+      assert(spots() === first, `${state}: the row's buttons stay where they were: ${spots()} vs ${first}`);
+      const page = element('.app-content').getBoundingClientRect();
+      const row = element('.window-bar').getBoundingClientRect();
+      assert(hidden && !expanded ? page.top >= row.bottom : page.top === 0 && button('Forward').getBoundingClientRect().right <= page.left,
+        `${state}: the row never covers the page (page ${page.left},${page.top}; row ends ${row.right},${row.bottom})`);
+      assert(button(expanded ? 'Hide names' : 'Show names').getBoundingClientRect().top >= 40, `${state}: the column starts under the row`);
+      const dock = button('Dock tab').getBoundingClientRect();
+      assert(button('Dock tab').contains(document.elementFromPoint(dock.x + dock.width / 2, dock.y + dock.height / 2)) && dock.top === page.top,
+        `${state}: the Home dock is not covered and lines up with the page (dock ${dock.top}, page ${page.top})`);
+      if (hidden && !expanded) assert(element('.browser-rail').getBoundingClientRect().top >= row.bottom, `${state}: the column starts under the band, so the row sits on one colour`);
+      const colors = [...element('[aria-label="Window controls"]').querySelectorAll('button')].map(light => getComputedStyle(light).backgroundColor);
+      assert(colors.join() === 'rgb(255, 95, 87),rgb(254, 188, 46),rgb(40, 200, 64)', `${state}: red, yellow and green: ${colors.join(' ')}`);
+    }
+    button('Minimize').click();
+    element('.window-bar .work-toggle').click();
+    assert(calls.join() === 'minimize,toggle', `The row's buttons reach main and the list: ${calls.join()}`);
+  }
+  finally { fixture.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['The window row keeps its buttons in one place in every column and list state, and never covers the page', windowRow],
   ['A space folds to one line, keeps the page in front and remembers the fold', foldSpaces],
   ['Settings lists saved passwords, shows and copies them through main, deletes one and forgets a never-saved site', passwordsSettings],
   ['Settings makes Shifting the default browser, only in the installed app', defaultBrowser],

@@ -16,6 +16,7 @@
 .app-content::before,
 :is(
   .app-sidebar__traffic,
+  .window-bar,
   .agt-screen-head,
   .agt-panel__head,
   .agt-tasks-head,

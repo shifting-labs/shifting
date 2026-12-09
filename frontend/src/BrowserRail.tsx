@@ -22,8 +22,6 @@ type Props = {
   expanded: boolean;
   error: string | null;
   onToggle: () => void;
-  /** Shown under the names toggle: the button that brings the hidden work list back. */
-  showWork?: ReactNode;
   /** The app's places, above the pages. */
   places: ReactNode;
   /** The app's tools, below the pages. */
@@ -116,7 +114,7 @@ function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, 
   );
 }
 
-export default function BrowserRail({ state, expanded, error, onToggle, showWork, places, tools, onNewPage, onSelect, onClose, onRename, onMove, onMute }: Props) {
+export default function BrowserRail({ state, expanded, error, onToggle, places, tools, onNewPage, onSelect, onClose, onRename, onMove, onMute }: Props) {
   const [dragging, setDragging] = useState<string | null>(null);
   const [folded, setFolded] = useState(readFolded);
   const fold = (spaceId: string) => setFolded(current => {
@@ -188,13 +186,10 @@ export default function BrowserRail({ state, expanded, error, onToggle, showWork
   };
   return (
     <div id="browser-rail" className={`browser-rail${expanded ? ' is-expanded' : ''}`}>
-      <div className="browser-rail__head">
-        <button type="button" className="browser-rail__action browser-rail__toggle" onClick={onToggle}
-          title={expanded ? 'Hide names' : 'Show names'} aria-label={expanded ? 'Hide names' : 'Show names'} aria-expanded={expanded}>
-          {expanded ? <PanelLeftClose size={16} strokeWidth={1.7} /> : <PanelLeftOpen size={16} strokeWidth={1.7} />}
-        </button>
-        {showWork}
-      </div>
+      <button type="button" className="browser-rail__action browser-rail__toggle" onClick={onToggle}
+        title={expanded ? 'Hide names' : 'Show names'} aria-label={expanded ? 'Hide names' : 'Show names'} aria-expanded={expanded}>
+        {expanded ? <PanelLeftClose size={16} strokeWidth={1.7} /> : <PanelLeftOpen size={16} strokeWidth={1.7} />}
+      </button>
       {places}
       <nav className="browser-rail__pages" aria-label="Web pages">
         {state.spaces.length < 2 ? pages(state.tabs, state.spaces[0]?.id ?? '', '') : state.spaces.map(space => {

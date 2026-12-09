@@ -13,7 +13,7 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import AppSidebar, { ShowWorkButton, type AppPage } from './AppSidebar';
+import AppSidebar, { WindowBar, type AppPage } from './AppSidebar';
 import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
 import { RailPlaces, RailTools } from './RailPlaces';
 import WorkspaceBar from './workspaces/WorkspaceBar';
@@ -36,10 +36,7 @@ const WORKSPACE = {
 function render(workspace: WorkspaceDto | null, { settings = false }: { settings?: boolean } = {}) {
   return renderToStaticMarkup(
     <AppSidebar
-      canGoBack={false}
-      canGoForward={false}
-      onBack={vi.fn()}
-      onForward={vi.fn()} onNewTask={vi.fn()} onSearch={vi.fn()} onOpenRecent={vi.fn()} onAllRecent={vi.fn()} onHide={vi.fn()} pane={{ width: 320, resizing: false, startResize: () => {} }}
+      onNewTask={vi.fn()} onSearch={vi.fn()} onOpenRecent={vi.fn()} onAllRecent={vi.fn()} pane={{ width: 320, resizing: false, startResize: () => {} }}
       workspace={workspace}
       settings={settings ? {
         section: 'models',
@@ -135,12 +132,19 @@ describe('app sidebar', () => {
     expect(settings).not.toContain('aria-label="New task"');
   });
 
-  it('hides itself in place of folding to icons, and comes back from a button or ⌃⌘S', () => {
-    expect(app).toContain('aria-label="Hide your work" title="Hide your work (⌃⌘S)"');
+  it('hides itself in place of folding to icons, and comes back from the same button in the window row or ⌃⌘S', () => {
+    const bar = (hidden: boolean) => renderToStaticMarkup(
+      <WindowBar workListHidden={hidden} onToggleWorkList={vi.fn()} canGoBack={false} canGoForward onBack={vi.fn()} onForward={vi.fn()} />);
+    expect(bar(false)).toContain('aria-label="Hide your work" title="Hide your work (⌃⌘S)"');
+    expect(bar(true)).toContain('aria-label="Show your work" title="Show your work (⌃⌘S)"');
+    expect(bar(true)).not.toContain('work-toggle__dot');
+    for (const markup of [bar(false), bar(true)]) {
+      expect(markup).toContain('aria-label="Window controls"');
+      expect(markup).toContain('aria-label="Back" title="Back (⌘[)" disabled=""');
+    }
+    expect(app).not.toContain('aria-label="Window controls"');
+    expect(app).not.toContain('Hide your work');
     expect(app).not.toContain('Collapse sidebar');
-    const show = renderToStaticMarkup(<ShowWorkButton className="browser-rail__action" onShow={vi.fn()} />);
-    expect(show).toContain('aria-label="Show your work" title="Show your work (⌃⌘S)"');
-    expect(show).not.toContain('work-toggle__dot');
     expect(APP_NAVIGATION_SHORTCUTS.find(shortcut => shortcut.page === 'work-list')?.accelerator).toBe('Control+Command+S');
   });
 
@@ -179,7 +183,7 @@ describe('app sidebar', () => {
   it('shares the chrome that makes the boundary draggable', () => {
     for (const markup of [app, workspace, settings]) {
       expect(markup).toContain('class="app-sidebar__resize"');
-      expect(markup).toContain('aria-label="Window controls"');
+      expect(markup).toContain('class="app-sidebar__traffic"');
     }
   });
 });

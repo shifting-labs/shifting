@@ -71,8 +71,6 @@ export async function run(): Promise<{ name: string }[]> {
     setInAppBrowserBounds: async () => {},
     unmountInAppBrowser: async () => {},
     onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, onInAppBrowserFill: () => () => {}, onInAppBrowserAsk: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {},
-    getFullScreen: async () => false,
-    onFullScreenChange: () => () => {},
     setPrAttentionHandled: async () => {},
     onPrAttentionUpdated: () => () => {},
     onPrNotificationOpen: callback => { notificationOpens = callback; return () => { notificationOpens = () => {}; }; },
@@ -112,8 +110,8 @@ export async function run(): Promise<{ name: string }[]> {
     finishStartup(true);
     await until(() => jiraButton() !== null && window.location.hash === '#/recent' && document.querySelector('.app-sidebar__history') !== null,
       'Jira navigation did not settle');
-    const back = () => element<HTMLButtonElement>('.app-sidebar [aria-label="Back"]', document, `Back button is present at ${window.location.hash}`);
-    const forward = () => element<HTMLButtonElement>('.app-sidebar [aria-label="Forward"]', document, `Forward button is present at ${window.location.hash}`);
+    const back = () => element<HTMLButtonElement>('.window-bar [aria-label="Back"]', document, `Back button is present at ${window.location.hash}`);
+    const forward = () => element<HTMLButtonElement>('.window-bar [aria-label="Forward"]', document, `Forward button is present at ${window.location.hash}`);
     const at = (hash: string, canGoBack: boolean, canGoForward: boolean) => until(() =>
       window.location.hash === hash && back().disabled === !canGoBack && forward().disabled === !canGoForward,
     `History controls did not update for ${hash}`);

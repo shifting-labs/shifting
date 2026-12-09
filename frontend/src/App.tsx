@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import AppSidebar, { ShowWorkButton, type AppPage } from './AppSidebar';
+import AppSidebar, { WindowBar, type AppPage } from './AppSidebar';
 import AssistantPanel from './assistant/AssistantPanel';
 import { onOpenAssistant, screenRef, type AssistantRequest } from './assistant/model';
 import BrowserRail from './BrowserRail';
@@ -219,7 +219,6 @@ function AppContent() {
   const takeMcpLaunch = useCallback(() => setMcpLaunch(null), []);
   const [composerFocus, setComposerFocus] = useState<{ route: string; workspaceId?: string } | null>(null);
   const [pageComposerFocus, setPageComposerFocus] = useState(false);
-  const [fullScreen, setFullScreen] = useState(false);
   const workspaceRef = useRef(workspace);
   const [navigation, setNavigation] = useState({ canGoBack: false, canGoForward: false });
 
@@ -303,12 +302,9 @@ function AppContent() {
     void window.bridge.getInAppBrowserState().then(next => {
       if (!receivedState) setBrowser(next);
     }).catch(cause => setBrowserError(cause instanceof Error ? cause.message : 'Unable to load web pages.'));
-    const stopFullScreen = window.bridge.onFullScreenChange(setFullScreen);
-    void window.bridge.getFullScreen().then(setFullScreen);
     return () => {
       receivedState = true;
       stopBrowser();
-      stopFullScreen();
     };
   }, []);
 
@@ -842,7 +838,7 @@ function AppContent() {
 
   return (
     <FocusBreakProvider>
-    <div className={`browser-workspace${browserOpen ? ' is-browsing' : ''}`} style={{
+    <div className={`browser-workspace${browserOpen ? ' is-browsing' : ''}${workListHidden && !railExpanded ? ' is-banded' : ''}`} style={{
       '--browser-rail-width': railExpanded ? '220px' : '52px',
       '--work-list-width': workListHidden ? '0px' : `${workListPane.width}px`,
     } as CSSProperties}>
@@ -851,7 +847,6 @@ function AppContent() {
           try { localStorage.setItem('shifting.browser-rail-expanded', String(!value)); } catch { /* preference is optional */ }
           return !value;
         })}
-        showWork={workListHidden ? <ShowWorkButton className="browser-rail__action" onShow={toggleWorkList} /> : undefined}
         places={<RailPlaces current={currentPlace} onNavigate={openPlace} githubConnected={githubConnected} jiraConnected={jiraConnected}
           googleConnected={(googleStatus?.accounts.length ?? 0) > 0} />}
         tools={<RailTools current={currentPlace} onNavigate={openPlace} />}
@@ -868,12 +863,7 @@ function AppContent() {
         {!workListHidden && <div style={{ display: 'contents' }} onClickCapture={event => {
           if (browserOpen && (event.target as Element).closest('.app-sidebar__item, .app-sidebar__find, .setw-menu-item')) backToApp();
         }}><AppSidebar
-          onHide={toggleWorkList}
           pane={workListPane}
-          canGoBack={navigation.canGoBack}
-          canGoForward={navigation.canGoForward}
-          onBack={() => window.history.back()}
-          onForward={() => window.history.forward()}
           settings={settingsPage === null ? undefined : {
             section: settingsPage,
             workspaces: settingsWorkspaces,
@@ -1012,8 +1002,9 @@ function AppContent() {
         }}
         onNewTask={() => openTaskComposer(taskSwitcher.workspaceId)} onDismiss={() => setTaskSwitcher(null)} />}
       </div>
-      {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} fullScreen={fullScreen} railExpanded={railExpanded}
-        showWork={workListHidden ? <ShowWorkButton className="inapp-browser__nav-btn" onShow={toggleWorkList} /> : undefined}
+      <WindowBar workListHidden={workListHidden} onToggleWorkList={toggleWorkList} canGoBack={navigation.canGoBack} canGoForward={navigation.canGoForward}
+        onBack={() => window.history.back()} onForward={() => window.history.forward()} />
+      {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} railExpanded={railExpanded}
         error={browserError} onError={setBrowserError} onBack={backToApp}
         assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)} />}
       <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} raised={onHome && dockRaised} beneath={onHome && layers.length > 0 && !dockRaised} chatEnabled={assistantAvailable} notices={notices}

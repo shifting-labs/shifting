@@ -577,11 +577,6 @@ async function createWindow(): Promise<void> {
     artifactView.releaseWindow();
     mainWindow = null;
   });
-  const sendFullScreen = (isFullScreen: boolean) => {
-    mainWindow?.webContents.send('window:fullscreen-state', { isFullScreen });
-  };
-  mainWindow.on('enter-full-screen', () => sendFullScreen(true));
-  mainWindow.on('leave-full-screen', () => sendFullScreen(false));
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     requestBrowser(url);
     return { action: 'deny' };
@@ -776,7 +771,6 @@ function prDiffUrl(pathname: string, repo: string, number: number, baseSha?: str
 
 function registerIpc(): void {
   registerCompanionIpc(ipcMain, () => mainWindow, companion);
-  ipcMain.handle('window:fullscreen', () => mainWindow?.isFullScreen() ?? false);
   ipcMain.handle('window:control', (_event, action: string) => {
     if (!mainWindow) return;
     if (action === 'close') mainWindow.close();

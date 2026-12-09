@@ -355,8 +355,6 @@ const bridge: Bridge = {
   onInAppBrowserPull: callback => subscribe('inapp:pull', callback),
 
   controlWindow: invoke('window:control'),
-  getFullScreen: invoke('window:fullscreen'),
-  onFullScreenChange: callback => subscribe<{ isFullScreen: boolean }>('window:fullscreen-state', payload => callback(payload.isFullScreen)),
   getAppVersion: invoke('app:version'),
   findInPage: invoke('find:start'),
   stopFindInPage: invoke('find:stop'),

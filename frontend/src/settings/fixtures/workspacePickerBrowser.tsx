@@ -75,11 +75,7 @@ function Harness({ exits }: { exits: () => void }) {
   return (
     <>
       <AppSidebar
-        canGoBack={false}
-        canGoForward={false}
-        onBack={() => {}}
-        onForward={() => {}}
-        onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}} onHide={() => {}} pane={pane}
+        onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}} pane={pane}
         workspace={null}
         settings={{
           section: 'ws-repository',

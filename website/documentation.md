@@ -115,9 +115,11 @@ top opens it to show each name. Beside it, the work list holds your work:
 recent**. Its top has **New task** and **Search or jump to** (**⌘K**). In a
 workspace, the work list's header switches to another workspace, and the
 workspace's tabs, **Overview**, **Tasks**, **Pull requests**, **Work items**,
-**Commits**, **Memory** and **Artifacts**, sit over its page. **⌃⌘S** hides the
-work list; **Show your work** brings it back, with a dot while a task waits on
-you.
+**Commits**, **Memory** and **Artifacts**, sit over its page. The window's top
+left keeps the window buttons, the work list button, and **Back** and
+**Forward** in the same place whether the work list shows or not. That button,
+or **⌃⌘S**, hides the work list and brings it back, with a dot while a task
+waits on you.
 
 Home puts what waits on you first, one card at a time. The tabs above the card
 are **Decide**, **Today**, **My work**, **Updates**, and **Week**; the card

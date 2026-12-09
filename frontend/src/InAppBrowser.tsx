@@ -11,9 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppWindow, ArrowLeft, ArrowRight, Check, Ellipsis, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, X } from 'lucide-react';
-import { WindowControls } from './AppSidebar';
 import { readBrowserDisplayMode } from './browserPreferences';
 import type { BrowserSpace, InAppBrowserTab } from './types';
 import { SpaceTile } from './BrowserRail';
@@ -35,10 +34,7 @@ type Props = {
   /** Every page, for the address bar's suggestions. */
   tabs: InAppBrowserTab[];
   spaces: BrowserSpace[];
-  fullScreen: boolean;
   railExpanded: boolean;
-  /** The button that brings the hidden work list back, while it is hidden. */
-  showWork?: ReactNode;
   error: string | null;
   onError: (message: string | null) => void;
   onBack: () => void;
@@ -67,7 +63,7 @@ function coveredByModal(slot: HTMLElement | null): boolean {
     .some(dialog => !dialog.contains(slot) && !browser?.contains(dialog) && dialog.checkVisibility());
 }
 
-export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpanded, showWork, error, onError, onBack, assistantOn, onStartTask }: Props) {
+export default function InAppBrowser({ tab, tabs, spaces, railExpanded, error, onError, onBack, assistantOn, onStartTask }: Props) {
   // One space needs no mark; with more, the page's own sign-ins are worth knowing.
   const space = spaces.length > 1 ? spaces.find(other => other.id === tab.spaceId) : undefined;
   useFocusBreakSurface(JSON.stringify([tab.id, tab.url, tab.loading]));
@@ -229,9 +225,6 @@ export default function InAppBrowser({ tab, tabs, spaces, fullScreen, railExpand
       {zoomed && <button type="button" className="inapp-browser__backdrop" aria-label="Back to Shifting" onClick={onBack} />}
     <section className="inapp-browser" role="dialog" aria-label={tab.title || 'Web browser'}>
       <div className="inapp-browser__toolbar">
-        {/* The work list holds the window buttons while it shows beside the page. */}
-        {!zoomed && !fullScreen && showWork !== undefined && <WindowControls />}
-        {!zoomed && showWork}
         <button type="button" className="inapp-browser__back-to-app" onClick={onBack} title="Return to Shifting and keep your pages open">
           <ArrowLeft size={16} aria-hidden="true" /> Back to app
         </button>

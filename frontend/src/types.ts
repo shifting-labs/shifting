@@ -2678,8 +2678,6 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   inAppPopOut: (id: string) => Promise<void>;
 
   controlWindow: (action: 'close' | 'minimize' | 'zoom') => Promise<void>;
-  getFullScreen: () => Promise<boolean>;
-  onFullScreenChange: (callback: (fullScreen: boolean) => void) => () => void;
   getAppVersion: () => Promise<{ version: string }>;
   findInPage: (text: string, options: { forward: boolean; findNext: boolean }, tabId?: string) => Promise<void>;
   stopFindInPage: (tabId?: string) => Promise<void>;

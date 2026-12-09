@@ -48,7 +48,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   const onError = (message: string | null) => { if (message !== null) throw new Error(message); };
   const render = (next: InAppBrowserTab) => {
     tab = next;
-    flushSync(() => fixture.root.render(<InAppBrowser tab={tab} tabs={[tab, ...otherTabs]} spaces={spaces} fullScreen railExpanded={false} error={null} onError={onError} onBack={onBack}
+    flushSync(() => fixture.root.render(<InAppBrowser tab={tab} tabs={[tab, ...otherTabs]} spaces={spaces} railExpanded={false} error={null} onError={onError} onBack={onBack}
       assistantOn onStartTask={draft => actions.push(`task ${draft}`)} />));
   };
   const bridge = {

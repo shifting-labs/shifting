@@ -80,7 +80,7 @@ function mount({ front = DOCS, assistantOn = true, ready = true, summaries = [] 
   } satisfies Partial<Bridge>;
   window.bridge = bridge as unknown as Bridge;
   window.localStorage.setItem('shifting.browser-display-mode', 'fullscreen');
-  const render = (on = assistantOn) => flushSync(() => fixture.root.render(<InAppBrowser tab={front} tabs={tabs} spaces={[{ id: 'default', name: 'Work' }]} fullScreen
+  const render = (on = assistantOn) => flushSync(() => fixture.root.render(<InAppBrowser tab={front} tabs={tabs} spaces={[{ id: 'default', name: 'Work' }]}
     railExpanded={false} error={null} onError={message => { if (message !== null) throw new Error(message); }} onBack={() => actions.push('back')} assistantOn={on}
     onStartTask={draft => actions.push(`task ${draft}`)} />));
   render();

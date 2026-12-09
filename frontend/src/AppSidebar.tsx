@@ -67,7 +67,7 @@ const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
   'ws-advanced': <TriangleAlert size={16} strokeWidth={1.7} aria-hidden="true" />,
 };
 
-/** The window buttons, in whichever sidebar is currently flush with the window's left edge. */
+/** The window buttons: in the window row, and in onboarding's sidebar. */
 export function WindowControls() {
   return (
     <div className="app-sidebar__lights" aria-label="Window controls">
@@ -84,29 +84,41 @@ export function WindowControls() {
   );
 }
 
+/** The window's own row at its top-left, outside both columns, so nothing in it moves when the work list hides. */
+export function WindowBar({ workListHidden, onToggleWorkList, canGoBack, canGoForward, onBack, onForward }: {
+  workListHidden: boolean;
+  onToggleWorkList: () => void;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  onBack: () => void;
+  onForward: () => void;
+}) {
+  return (
+    <div className="window-bar">
+      <WindowControls />
+      <WorkListToggle hidden={workListHidden} onToggle={onToggleWorkList} />
+      <div className="app-sidebar__history" role="group" aria-label="View history">
+        <button type="button" aria-label="Back" title="Back (⌘[)" disabled={!canGoBack} onClick={onBack}><ChevronLeft aria-hidden="true" /></button>
+        <button type="button" aria-label="Forward" title="Forward (⌘])" disabled={!canGoForward} onClick={onForward}><ChevronRight aria-hidden="true" /></button>
+      </div>
+    </div>
+  );
+}
+
 /** `work` is All my work, which opens from Home and keeps Home marked in the sidebar. */
 export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'gcal' | 'resources' | 'settings';
 
 
 
 export default function AppSidebar({
-  canGoBack,
-  canGoForward,
-  onBack,
-  onForward,
   workspace,
   onNewTask,
   onSearch,
   onOpenRecent,
   onAllRecent,
-  onHide,
   pane: sidebar,
   settings,
 }: {
-  canGoBack: boolean;
-  canGoForward: boolean;
-  onBack: () => void;
-  onForward: () => void;
   workspace: WorkspaceDto | null;
   /** Starts a task, in the open workspace when there is one. */
   onNewTask: () => void;
@@ -114,8 +126,6 @@ export default function AppSidebar({
   onSearch: () => void;
   onOpenRecent: (row: RecentRowDto) => void;
   onAllRecent: () => void;
-  /** Hides the whole list until Show your work or ⌃⌘S brings it back. */
-  onHide: () => void;
   /** The list's width, which App also uses to place a web page beside it. */
   pane: { width: number; resizing: boolean; startResize: (event: ReactMouseEvent) => void };
   /** Present only while settings is open, when the sidebar becomes its category nav. */
@@ -132,13 +142,6 @@ export default function AppSidebar({
   useLayoutEffect(() => {
     if (pickerOpen) pickerMenu.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [pickerOpen]);
-
-  const historyControls = (
-    <div className="app-sidebar__history" role="group" aria-label="View history">
-      <button type="button" aria-label="Back" title="Back (⌘[)" disabled={!canGoBack} onClick={onBack}><ChevronLeft aria-hidden="true" /></button>
-      <button type="button" aria-label="Forward" title="Forward (⌘])" disabled={!canGoForward} onClick={onForward}><ChevronRight aria-hidden="true" /></button>
-    </div>
-  );
 
   const row = ({ key, ...props }: NavRowProps & { key: string }) => <NavRow key={key} {...props} />;
 
@@ -232,20 +235,8 @@ export default function AppSidebar({
       className={`app-sidebar${sidebar.resizing ? ' is-resizing' : ''}`}
       style={{ width: sidebar.width, flexBasis: sidebar.width }}
     >
-      <div className="app-sidebar__traffic">
-        <WindowControls />
-        <button
-          type="button"
-          className="app-sidebar__toggle"
-          aria-label="Hide your work"
-          title="Hide your work (⌃⌘S)"
-          onClick={onHide}
-        >
-          <PanelLeft aria-hidden="true" />
-        </button>
-        <div className="app-sidebar__spacer" />
-        {historyControls}
-      </div>
+      {/* The window row sits over this band. */}
+      <div className="app-sidebar__traffic" />
       {settingsBody !== null ? settingsBody : <>
       <div className="app-sidebar__head">
         {workspace !== null ? <WorkspaceSwitcher workspace={workspace} /> : <span className="app-sidebar__title app-sidebar__label">Your work</span>}
@@ -344,14 +335,14 @@ function WorkspaceSwitcher({ workspace }: { workspace: WorkspaceDto }) {
   );
 }
 
-/** Brings the hidden work list back; a dot says a task waits for you meanwhile. */
-export function ShowWorkButton({ className, onShow }: { className: string; onShow: () => void }) {
+/** Hides the work list or brings it back; while it is hidden, a dot says a task waits for you. */
+function WorkListToggle({ hidden, onToggle }: { hidden: boolean; onToggle: () => void }) {
   const waiting = useRunningTasks().filter(task => task.status === 'WAITING' || task.status === 'BLOCKED').length;
-  const label = waiting > 0 ? `Show your work, ${waiting} need you` : 'Show your work';
+  const label = !hidden ? 'Hide your work' : waiting > 0 ? `Show your work, ${waiting} need you` : 'Show your work';
   return (
-    <button type="button" className={`${className} work-toggle`} aria-label={label} title={`${label} (⌃⌘S)`} onClick={onShow}>
-      <PanelLeft size={16} strokeWidth={1.7} aria-hidden="true" />
-      {waiting > 0 && <span className="work-toggle__dot" aria-hidden="true" />}
+    <button type="button" className="app-sidebar__toggle work-toggle" aria-label={label} title={`${label} (⌃⌘S)`} onClick={onToggle}>
+      <PanelLeft aria-hidden="true" />
+      {hidden && waiting > 0 && <span className="work-toggle__dot" aria-hidden="true" />}
     </button>
   );
 }

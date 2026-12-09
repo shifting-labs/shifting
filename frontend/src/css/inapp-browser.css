@@ -295,9 +295,7 @@
 
 .inapp-browser__toolbar > .web-address { flex-basis: 180px; }
 .inapp-browser__toolbar > button,
-.inapp-browser__toolbar > .app-sidebar__lights,
 .inapp-browser__nav { flex-shrink: 0; }
-.inapp-browser__toolbar > .app-sidebar__lights { margin: 0 6px; }
 .inapp-browser__open-external { gap: 4px; white-space: nowrap; }
 .inapp-browser__open-external.is-pinned { color: var(--foreground); background: var(--fill); border-color: var(--border); }
 .inapp-browser__error { color: var(--destructive); background: var(--popover); padding: 6px 12px; font-size: var(--font-size-sm); }
@@ -351,18 +349,27 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 4px;
+  /* The window row covers the top 40 px. */
+  padding: 44px 4px 4px;
   color: var(--foreground);
   background: var(--sidebar);
-  border-right: 1px solid var(--border);
 }
+/* The edge starts under the window row, so no line runs through its buttons when they reach past the folded column. */
+.browser-rail::after { content: ''; position: absolute; top: 40px; right: 0; bottom: 0; width: 1px; background: var(--border); pointer-events: none; }
+/* The window's own row: above both columns (rendered after them), below the Assistant (1102). */
+.window-bar { position: fixed; top: 0; left: 0; z-index: 1101; display: flex; align-items: center; min-width: var(--browser-rail-width); height: 40px; padding: 0 8px 0 14px; }
+/* Folded column, hidden list: the row is wider than the column, so it spans the window on the page's own colour,
+   and the column, the page and the Home dock all start under it, lined up with each other. */
+.browser-workspace.is-banded .window-bar { right: 0; }
+.browser-workspace.is-banded .browser-rail { top: 40px; padding-top: 4px; }
+.browser-workspace.is-banded .browser-rail::after { top: 0; }
+.browser-workspace.is-banded .app-surfaces { padding-top: 40px; }
+.browser-workspace.is-banded .app-shell { height: calc(100vh - 40px); }
+.browser-workspace.is-banded :is(.inapp-browser-overlay, .assistant-panel.is-docked) { top: 40px; }
 .browser-rail button { font: inherit; color: inherit; border: 0; cursor: pointer; background: transparent; }
 .browser-rail button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .browser-rail__action { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 32px; border-radius: var(--radius-sm); flex-shrink: 0; }
 .browser-rail__toggle { -webkit-app-region: no-drag; }
-/* Opened, the names toggle and Show your work share one row; folded, they stack in the narrow column. */
-.browser-rail__head { display: flex; flex-direction: column; gap: 4px; }
-.browser-rail.is-expanded .browser-rail__head { flex-direction: row; }
 .browser-rail.is-expanded .browser-rail__action { justify-content: flex-start; padding: 0 12px; font-size: var(--font-size-sm); }
 .browser-rail__action:hover, .browser-rail__row:hover { background: var(--sidebar-accent); }
 /* The place or page in front is a raised tile, in both widths. */

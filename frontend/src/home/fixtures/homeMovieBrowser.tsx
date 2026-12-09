@@ -155,7 +155,7 @@ function render() {
     <div className="browser-workspace is-web-rail-hidden">
       <div className="app-surfaces">
         <div className="app-shell">
-          <AppSidebar canGoBack={false} canGoForward={false} onBack={() => {}} onForward={() => {}} onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}} onHide={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} workspace={null} />
+          <AppSidebar onNewTask={() => {}} onSearch={() => {}} onOpenRecent={() => {}} onAllRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} workspace={null} />
           <main className="app-content">
             <HomePage assistantChat notices={notices} onSelectRepo={() => {}} />
           </main>

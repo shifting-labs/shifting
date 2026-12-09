@@ -69,7 +69,7 @@ function harness(step: SetupStep = 'APPEARANCE', available = true, connected = f
     controlWindow: async () => {},
     getInAppBrowserState: async () => ({ tabs: [], activeTabId: null, spaces: [{ id: 'default', name: 'Work' }], linksSpace: null }),
     onInAppBrowserPull: () => () => {},
-    onInAppBrowserState: () => () => {}, getFullScreen: async () => false, onFullScreenChange: () => () => {},
+    onInAppBrowserState: () => () => {},
     onCompanionOpenTask: () => () => {},
     setPrAttentionHandled: async () => {}, onPrAttentionUpdated: () => () => {}, onPrNotificationOpen: () => () => {},
     onFindResult: () => () => {}, stopFindInPage: async () => {}, listJiraConnections: async () => [], listJiraAttention: async () => [],
