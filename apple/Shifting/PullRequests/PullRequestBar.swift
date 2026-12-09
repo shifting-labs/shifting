@@ -32,7 +32,7 @@ struct PullRequestBar: View {
   let people: [String]
   /// Review, with how many findings wait in your review; nil hides it. Approved shows once approved.
   let review: (count: Int, approved: Bool, open: () -> Void)?
-  /// Starts a private review; nil while there is one.
+  /// Starts a private review; nil while one is open.
   let aiReview: (() -> Void)?
   let more: () -> Void
   let posting: Bool
