@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.web;
 
+import io.github.shiftinglabs.shifting.app.calendar.CalendarMeetings;
 import io.github.shiftinglabs.shifting.app.calendar.CalendarService;
 import io.github.shiftinglabs.shifting.app.calendar.WeeklyReports;
 import org.springframework.http.HttpStatusCode;
@@ -38,15 +39,19 @@ import static java.util.Objects.requireNonNull;
 public class CalendarController
 {
     private final CalendarService calendar;
+    private final CalendarMeetings meetings;
     private final WeeklyReports reports;
 
-    public CalendarController(CalendarService calendar, WeeklyReports reports)
+    public CalendarController(CalendarService calendar, CalendarMeetings meetings, WeeklyReports reports)
     {
         this.calendar = requireNonNull(calendar, "calendar is null");
+        this.meetings = requireNonNull(meetings, "meetings is null");
         this.reports = requireNonNull(reports, "reports is null");
     }
 
     public record ReportText(String text) {}
+
+    public record Shown(String key, boolean shown) {}
 
     @GetMapping
     public CalendarService.Range days(@RequestParam String from, @RequestParam String to)
@@ -64,6 +69,33 @@ public class CalendarController
         LocalDate last = day(to);
         checkSpan(first, last, CalendarService.MAXIMUM_DAYS);
         return calendar.busy(first, last);
+    }
+
+    /** Every Google account's calendars, and which of them and of Shifting's own sources show. */
+    @GetMapping("/sources")
+    public CalendarMeetings.Sources sources()
+    {
+        return meetings.sources();
+    }
+
+    @PutMapping("/sources")
+    public CalendarMeetings.Sources show(@RequestBody Shown request)
+    {
+        if (request == null || request.key() == null || request.key().isBlank()) {
+            throw new ResponseStatusException(HttpStatusCode.valueOf(400), "Name a calendar to show or hide");
+        }
+        meetings.show(request.key(), request.shown());
+        return meetings.sources();
+    }
+
+    /** The shown calendars' meetings, read from Google on request; {@code fresh} reads again rather than reuse a read of the last two minutes. */
+    @GetMapping("/meetings")
+    public CalendarMeetings.Meetings meetings(@RequestParam String from, @RequestParam String to, @RequestParam(defaultValue = "false") boolean fresh)
+    {
+        LocalDate first = day(from);
+        LocalDate last = day(to);
+        checkSpan(first, last, CalendarService.MAXIMUM_DAYS);
+        return meetings.meetings(first, last, fresh);
     }
 
     /** The weeks starting from {@code from} to {@code to} that have a report. */
