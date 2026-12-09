@@ -1860,12 +1860,22 @@ site logo; mail from a personal address shows a plain person mark.
    `@slack what did the release channel decide?`. That conversation reads Slack
    from then on, and it can't act on your work. To send something, it shows the
    message and who it goes to as a card; nothing posts until you click **Send**.
+7. When a question needs the code to answer, type `@` at the start of the
+   card's reply box and pick **Assistant**, then say what you want found out.
+   The Assistant starts one task for it and the card shows the task's steps;
+   the card leaves **Decide** while it runs, and a chip beside the tabs shows
+   how far it is. It comes back when the agent asks you something or answers.
+   **Use as reply** drafts your reply from the answer, and **Draft Jira ticket**
+   drafts a ticket you can change before **Create in Jira** makes it as you.
 
 Shifting checks Slack every five minutes while it's open, so a card shows up a
 few minutes after the message. Each check is a short Claude turn on your
 subscription. Slack adds “Sent using Claude” under every message sent from
 Shifting, and your workspace admin must allow Claude's Slack app. Done and
-Later stay in Shifting; Slack's own unread marks are left alone.
+Later stay in Shifting; Slack's own unread marks are left alone. A hand-off is a
+full development task on your subscription. Its brief tells it to read and
+reproduce on this Mac only, to ask before starting containers or touching
+anything outside its worktree, and never to push or post.
 
 ## Take a companion break
 

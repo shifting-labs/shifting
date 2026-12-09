@@ -1111,6 +1111,21 @@ turns hold no tool that acts on the user's work, because Slack text is other
 people's words. To send, the Assistant offers the recipient and exact words as a
 card; the user's Send runs the same send turn, once per offer.
 
+A Slack card's question can be handed to an agent. Words sent to the Assistant
+from the card's box start a turn whose only acting tool, `assistant_handoff`,
+starts one development task for that card; the card's stored messages are in
+the turn as data, and no Slack server is attached. The app writes the parts of
+the brief that keep the task safe: the messages fenced, read and reproduce
+only, no push, pull request or post, and an answer that ends with Answer and
+Evidence. One row per card keeps the task's id, the branch, the questions and a
+suggested short reply; its status is read from the task, its latest turn, its
+pending approvals and its plan each time the cards are read, every five seconds
+while one works. Later words on the card go to that task while it can take more.
+The card stays through the user's replies until the agent's turn ends. Use as
+reply and Draft Jira ticket are turns with no tools that get the thread and the
+answer as data; Create in Jira makes the ticket as the user with the words they
+approved, then sets its labels and assignee, and the row keeps its key.
+
 A message sent from the Calendar, or one that starts with `@Calendar`, gives
 that conversation `assistant_calendar` from then on and no tool that acts on the
 user's work, since event titles, guests and mail are other people's words. The
