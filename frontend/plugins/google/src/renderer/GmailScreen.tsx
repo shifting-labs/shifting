@@ -28,6 +28,10 @@ import { useGoogle } from './useGoogle';
 
 // Mail stays in memory while Shifting runs, so coming back shows the last page at once and reads it again quietly.
 const pages = new Map<string, GoogleMailPage>();
+// An opened email keeps its body, which Gmail never changes, so opening it again needs no read; its star and unread come from the list row.
+// ponytail: the 50 latest, oldest dropped first; an LRU if people reopen old mail often.
+const opened = new Map<string, GoogleMessage>();
+const KEPT = 50;
 let rememberedProfile: string | null = null;
 
 const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
@@ -59,6 +63,7 @@ export default function GmailScreen() {
   const [menu, setMenu] = useState(false);
   const menuRef = usePopoverDismiss(useCallback(() => setMenu(false), []), true, menu);
   const generation = useRef(0);
+  const reading = useRef('');
 
   const load = useCallback(async (user: boolean, pageToken = '') => {
     if (!account) return;
@@ -94,13 +99,22 @@ export default function GmailScreen() {
 
   const open = async (id: string) => {
     if (!account) return;
-    setSelected(id); setMessage(null); setReadError(null); setQuoted(false); setDraft(null); setSend({ state: 'editing' });
+    const cacheKey = `${account.profile}\n${id}`;
+    const row = page?.mail.find(item => item.id === id);
+    const kept = opened.get(cacheKey);
+    reading.current = id;
+    setSelected(id); setReadError(null); setQuoted(false); setDraft(null); setSend({ state: 'editing' });
+    // An unread row is read again: that read is what marks it read in Gmail.
+    if (kept && !row?.unread) { setMessage(row ? { ...kept, starred: row.starred } : kept); return; }
+    setMessage(null);
     try {
       const read = await bridge.openGoogleMail(account.profile, id);
-      setMessage(current => current?.id === id ? current : read);
+      opened.set(cacheKey, read);
+      if (opened.size > KEPT) opened.delete(opened.keys().next().value ?? '');
       patch(id, { unread: false });
+      if (reading.current === id) setMessage(read);
     } catch (cause) {
-      setReadError(errorText(cause, 'The message could not be read.'));
+      if (reading.current === id) setReadError(errorText(cause, 'The message could not be read.'));
     }
   };
 

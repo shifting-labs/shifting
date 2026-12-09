@@ -115,7 +115,7 @@ async function mountGmail(page: GoogleMailPage | null = { mail: ROWS, nextPageTo
       return structuredClone(query.includes('from:') ? { mail: [], nextPageToken: null } : page);
     },
     getGoogleSenderLogo: async site => site === 'ci.example.net' ? LOGO : null,
-    openGoogleMail: async (_profile, id) => structuredClone(id === 'm1' ? HTML_MAIL : PLAIN_MAIL),
+    openGoogleMail: async (_profile, id) => { calls.push(`read ${id}`); return structuredClone(id === 'm1' ? HTML_MAIL : { ...PLAIN_MAIL, id }); },
     starGoogleMail: async (_profile, id, starred) => { calls.push(`star ${id} ${starred}`); },
     archiveGoogleMail: async (_profile, id) => { calls.push(`archive ${id}`); },
     markGoogleMailUnread: async (_profile, id) => { calls.push(`unread ${id}`); },
@@ -328,6 +328,15 @@ export async function run() {
       assert(![...document.querySelectorAll('button')].some(item => item.getAttribute('aria-label') === 'Open run.command'), 'A file that could run is saved, not opened');
       button('Save run.command').click(); await settle();
       assert(calls.includes('open a1') && calls.includes('save a2'), 'Open and Save name their attachment');
+      const reads = (id: string) => calls.filter(call => call === `read ${id}`).length;
+      rowButton('Quarterly planning: one shared').click(); await settle(); await settle();
+      rowButton('Release sync').click(); await settle();
+      await frameDoc();
+      assert(reads('m1') === 1, 'An email opened before opens again without a read');
+      rowButton('Design review').click(); await settle(); await settle();
+      button('Mark unread').click(); await settle();
+      rowButton('Design review').click(); await settle(); await settle();
+      assert(reads('m2') === 2, 'An email marked unread is read again, which marks it read');
     },
     async 'reviews a reply all and keeps it when Google refuses to send'() {
       await mountGmail();
