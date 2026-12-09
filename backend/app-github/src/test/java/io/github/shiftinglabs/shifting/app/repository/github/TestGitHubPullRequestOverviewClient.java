@@ -22,6 +22,7 @@ import io.github.shiftinglabs.shifting.core.domain.PrReviewState;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
+import io.github.shiftinglabs.shifting.core.hosting.DiscoveryPage;
 import io.github.shiftinglabs.shifting.core.hosting.DiscussionProbe;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -185,6 +186,48 @@ class TestGitHubPullRequestOverviewClient
                 .andRespond(withSuccess("{\"total_count\":0,\"items\":[]}", MediaType.APPLICATION_JSON));
 
         assertThat(client.searchPullRequestsPaged("pat", "is:pr author:me", 1, 20).items()).isEmpty();
+    }
+
+    @Test
+    void graphqlSearchReadsOnlyTheRowFieldsAndFollowsItsCursor()
+    {
+        graphServer.expect(requestTo("https://api.github.test/graphql"))
+                .andExpect(content().json("""
+                        {"variables":{"q":"is:pr involves:@me sort:updated-desc","first":100,"after":"c1"}}
+                        """))
+                .andRespond(withSuccess("""
+                        {"data":{"search":{"pageInfo":{"hasNextPage":true,"endCursor":"c2"},"nodes":[
+                          {"databaseId":"9001","number":7,"title":"Merged","url":"https://github.com/owner/repo/pull/7",
+                           "createdAt":"2026-09-20T00:00:00Z","updatedAt":"2026-09-21T00:00:00Z","closedAt":"2026-09-21T00:00:00Z",
+                           "mergedAt":"2026-09-21T00:00:00Z","state":"MERGED","isDraft":false,"author":null,
+                           "repository":{"nameWithOwner":"owner/repo"},"labels":{"nodes":[{"name":"bug","color":"d73a4a"}]}}]}}}
+                        """, MediaType.APPLICATION_JSON));
+
+        DiscoveryPage page = client.searchPullRequests("pat", "is:pr involves:@me", Optional.of("c1"), 100);
+
+        assertThat(page.next()).contains("c2");
+        assertThat(page.items()).singleElement().satisfies(row -> {
+            assertThat(row.repo()).isEqualTo("owner/repo");
+            assertThat(row.number()).isEqualTo(7);
+            // Search reports a merged pull request as closed with its merge time.
+            assertThat(row.state()).isEqualTo("closed");
+            assertThat(row.mergedAt()).isEqualTo(Instant.parse("2026-09-21T00:00:00Z"));
+            assertThat(row.author()).isEqualTo("ghost");
+            assertThat(row.labelColors()).containsExactly(Map.entry("bug", "d73a4a"));
+        });
+        graphServer.verify();
+    }
+
+    @Test
+    void graphqlSearchWithErrorsCannotReportACompletePage()
+    {
+        graphServer.expect(requestTo("https://api.github.test/graphql"))
+                .andRespond(withSuccess("""
+                        {"data":{"search":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}},"errors":[{"message":"Something went wrong"}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.searchPullRequests("pat", "is:pr involves:@me", Optional.empty(), 100))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
     }
 
     @ParameterizedTest

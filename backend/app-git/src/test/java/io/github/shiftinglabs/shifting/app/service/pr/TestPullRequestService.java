@@ -69,7 +69,6 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestCheckLog;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetailRefresh;
-import io.github.shiftinglabs.shifting.core.domain.PullRequestHistoryPage;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestIdentity;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RecentReason;
@@ -83,6 +82,7 @@ import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
 import io.github.shiftinglabs.shifting.core.domain.StoredPrDiff;
 import io.github.shiftinglabs.shifting.core.domain.UserProfile;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.hosting.DiscoveryPage;
 import io.github.shiftinglabs.shifting.core.hosting.DiscussionProbe;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccount;
@@ -979,8 +979,8 @@ class TestPullRequestService
             candidates.set(0, merged);
             return null;
         }).when(store).setMonitored(merged.id(), false);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
 
         service.syncAttentionSummaries();
         service.syncAttentionSummaries();
@@ -1005,7 +1005,7 @@ class TestPullRequestService
         when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         when(requests.refresh(session, 20, ref.number(), false)).thenReturn(snapshot(fetched));
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100))).thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         when(requests.refreshPage(eq(session), eq(20L), anyBoolean(), eq(1), eq(100))).thenReturn(new PullRequestListPage(ImmutableList.of(fetched), false));
         when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenAnswer(invocation -> {
             summarizing.countDown();
@@ -1065,8 +1065,8 @@ class TestPullRequestService
         List<PullRequest> candidates = IntStream.rangeClosed(1, 12)
                 .mapToObj(number -> storedPullRequest(pullRequestNumber(number))).collect(toImmutableList());
         when(store.findAttentionCandidates()).thenReturn(candidates);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         if (failed) {
             when(summaries.fetchSummaries(eq("pat"), anyList(), eq("me")))
                     .thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Summary unavailable"));
@@ -1090,8 +1090,8 @@ class TestPullRequestService
                 .mapToObj(number -> storedPullRequest(pullRequestNumber(number).withOrigin(number > 8 ? PullRequest.Origin.AUTHORED : PullRequest.Origin.REVIEW_REQUESTED)))
                 .collect(toImmutableList());
         when(store.findAttentionCandidates()).thenReturn(candidates);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
 
         service.syncAttentionSummaries();
         service.syncAttentionSummaries();
@@ -1111,8 +1111,8 @@ class TestPullRequestService
                 .mapToObj(number -> storedPullRequest(pullRequestNumber(number).withOrigin(number > 8 ? PullRequest.Origin.AUTHORED : PullRequest.Origin.REVIEW_REQUESTED)))
                 .collect(toImmutableList());
         when(store.findAttentionCandidates()).thenReturn(candidates);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         service.syncAttentionSummaries();
 
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
@@ -1142,8 +1142,8 @@ class TestPullRequestService
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
         AtomicReference<Instant> now = new AtomicReference<>(REVIEWED_AT);
         service = serviceAt(now);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary(fetched, PullRequestDetail.CiStatus.PENDING, "v1")));
@@ -1167,8 +1167,8 @@ class TestPullRequestService
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
         AtomicReference<Instant> now = new AtomicReference<>(REVIEWED_AT);
         service = serviceAt(now);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary(fetched, PullRequestDetail.CiStatus.PASSING, "v1")));
@@ -1196,8 +1196,8 @@ class TestPullRequestService
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
         AtomicReference<Instant> now = new AtomicReference<>(REVIEWED_AT);
         service = serviceAt(now);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary(fetched, PullRequestDetail.CiStatus.PENDING, "v1")));
@@ -1214,7 +1214,7 @@ class TestPullRequestService
         // The account search lists a pull request Copilot opened for the viewer as the viewer's own, under Copilot's REST login.
         PullRequest row = storedPullRequest(pullRequest().withAuthor("Copilot"));
         FetchedPullRequest read = pullRequest().withAuthor("copilot-swe-agent").withOrigin(PullRequest.Origin.REVIEW_REQUESTED);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100))).thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
@@ -1231,7 +1231,7 @@ class TestPullRequestService
         // Someone else's pull request is read on each pass only while it is followed.
         PullRequest row = monitored(storedPullRequest(pullRequest().withAuthor("bob").withOrigin(PullRequest.Origin.OTHER)));
         FetchedPullRequest read = pullRequest().withAuthor("bob").withOrigin(PullRequest.Origin.REVIEW_REQUESTED);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100))).thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
@@ -1247,8 +1247,8 @@ class TestPullRequestService
     {
         PullRequest monitored = monitoredPullRequest(91);
         when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(monitored));
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         service.syncAttentionSummaries();
         verify(summaries).fetchSummaries("pat", ImmutableList.of(PullRequestRef.of("owner", "repo", 91)), "me");
         verifyNoInteractions(detailStore, diffStore, actions);
@@ -1262,8 +1262,8 @@ class TestPullRequestService
         PullRequest others = storedPullRequest(pullRequestNumber(92).withOrigin(PullRequest.Origin.OTHER));
         List<PullRequest> candidates = new ArrayList<>(ImmutableList.of(open, storedPullRequest("merged", REVIEWED_AT, REVIEWED_AT), others));
         when(store.findAttentionCandidates()).thenAnswer(ignored -> ImmutableList.copyOf(candidates));
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
 
         service.syncAttentionSummaries();
         verify(summaries).fetchSummaries("pat", ImmutableList.of(PullRequestRef.of("owner", "repo", 91)), "me");
@@ -1279,13 +1279,13 @@ class TestPullRequestService
     {
         service = spy(service);
         List<FetchedPullRequest> rows = IntStream.rangeClosed(1, 120).mapToObj(TestPullRequestService::pullRequestNumber).toList();
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100))).thenAnswer(invocation -> {
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), any(), eq(100))).thenAnswer(invocation -> {
             String query = invocation.getArgument(1);
-            int page = invocation.getArgument(2);
+            Optional<String> after = invocation.getArgument(2);
             if (!query.equals("is:pr is:open author:@me")) {
-                return new PullRequestHistoryPage(ImmutableList.of(), false);
+                return new DiscoveryPage(ImmutableList.of(), Optional.empty());
             }
-            return new PullRequestHistoryPage(page == 1 ? rows.subList(0, 100) : rows.subList(100, 120), page == 1);
+            return new DiscoveryPage(after.isEmpty() ? rows.subList(0, 100) : rows.subList(100, 120), after.isEmpty() ? Optional.of("next") : Optional.empty());
         });
 
         service.discoverAccountPullRequests();
@@ -1299,8 +1299,8 @@ class TestPullRequestService
         verify(summaries, times(24)).fetchSummaries(eq("pat"), summarized.capture(), eq("me"));
         assertThat(summarized.getAllValues()).allSatisfy(batch -> assertThat(batch).hasSize(5));
         assertThat(summarized.getAllValues().stream().flatMap(List::stream)).hasSize(120);
-        verify(gitHub).searchPullRequestsPaged("pat", "is:pr is:open author:@me", 2, 100);
-        verify(gitHub, times(5)).searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100));
+        verify(gitHub).searchPullRequests("pat", "is:pr is:open author:@me", Optional.of("next"), 100);
+        verify(gitHub, times(5)).searchPullRequests(eq("pat"), anyString(), any(), eq(100));
         verifyNoMoreInteractions(gitHub);
         verifyNoInteractions(detailStore, diffStore, actions, accounts, metadata);
     }
@@ -1308,9 +1308,9 @@ class TestPullRequestService
     @Test
     void dashboardSearchesRestAsLongAsEachPageTook()
     {
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100))).thenAnswer(invocation -> {
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), any(), eq(100))).thenAnswer(invocation -> {
             Thread.sleep(50);
-            return new PullRequestHistoryPage(ImmutableList.of(), false);
+            return new DiscoveryPage(ImmutableList.of(), Optional.empty());
         });
         long started = System.nanoTime();
 
@@ -1318,7 +1318,7 @@ class TestPullRequestService
 
         // Four searches of 50 ms, each followed by a rest as long.
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(400));
-        verify(gitHub, times(4)).searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100));
+        verify(gitHub, times(4)).searchPullRequests(eq("pat"), anyString(), any(), eq(100));
     }
 
     @Test
@@ -1326,8 +1326,8 @@ class TestPullRequestService
     {
         FetchedPullRequest closed = new FetchedPullRequest(30L, "owner/repo", 30, "Title", "me", "https://github.com/owner/repo/pull/30", REVIEWED_AT, REVIEWED_AT,
                 PullRequest.Origin.OTHER, ImmutableList.of(), ImmutableMap.of(), false, "closed", REVIEWED_AT, null, ImmutableList.of(), null, null, null);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100))).thenAnswer(invocation -> new PullRequestHistoryPage(
-                invocation.<String>getArgument(1).contains("involves:") ? ImmutableList.of(closed) : ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), any(), eq(100))).thenAnswer(invocation -> new DiscoveryPage(
+                invocation.<String>getArgument(1).contains("involves:") ? ImmutableList.of(closed) : ImmutableList.of(), Optional.empty()));
 
         service.discoverAccountPullRequests();
 
@@ -1337,13 +1337,13 @@ class TestPullRequestService
     @Test
     void discoveryLimitFailureRetainsObservedRowsWithoutClaimingACompleteSweep()
     {
-        when(gitHub.searchPullRequestsPaged(eq("pat"), eq("is:pr is:open author:@me"), anyInt(), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(pullRequest()), true));
+        when(gitHub.searchPullRequests(eq("pat"), eq("is:pr is:open author:@me"), any(), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(pullRequest()), Optional.of("next")));
 
         assertThatThrownBy(service::discoverAccountPullRequests).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("search result limit");
 
-        verify(gitHub, times(10)).searchPullRequestsPaged(eq("pat"), eq("is:pr is:open author:@me"), anyInt(), eq(100));
+        verify(gitHub, times(10)).searchPullRequests(eq("pat"), eq("is:pr is:open author:@me"), any(), eq(100));
         verify(requests).saveSummaries(session, 20, ImmutableList.of(pullRequest()));
         verify(store).setDashboardVisible(10L, 12L, true);
         // Only a complete pass hides what it no longer finds.
@@ -1355,12 +1355,12 @@ class TestPullRequestService
     @Test
     void recentDiscoveryAtTheSearchLimitKeepsItsRowsAndMovesItsCheckpoint()
     {
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(pullRequest()), true));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), any(), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(pullRequest()), Optional.of("next")));
 
         service.syncAttentionSummaries();
 
-        verify(gitHub, times(10)).searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100));
+        verify(gitHub, times(10)).searchPullRequests(eq("pat"), anyString(), any(), eq(100));
         // A checkpoint held at the limit would make this query fail the same way every turn.
         verify(syncSettings).put(ArgumentMatchers.startsWith("hosting.discovery."), anyString());
     }
@@ -1371,8 +1371,8 @@ class TestPullRequestService
     {
         service = spy(service);
         List<FetchedPullRequest> rows = IntStream.rangeClosed(1, 31).mapToObj(TestPullRequestService::pullRequestNumber).collect(toImmutableList());
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenAnswer(invocation ->
-                new PullRequestHistoryPage(invocation.getArgument(1).equals("is:pr is:open author:@me") ? rows : ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100))).thenAnswer(invocation ->
+                new DiscoveryPage(invocation.getArgument(1).equals("is:pr is:open author:@me") ? rows : ImmutableList.of(), Optional.empty()));
         when(summaries.fetchSummaries(eq("pat"), anyList(), eq("me"))).thenAnswer(invocation -> {
             List<PullRequestRef> batch = invocation.getArgument(1);
             if (batch.getFirst().number() == 6) {
@@ -1405,8 +1405,8 @@ class TestPullRequestService
     {
         service = spy(service);
         List<FetchedPullRequest> rows = IntStream.rangeClosed(1, 6).mapToObj(TestPullRequestService::pullRequestNumber).collect(toImmutableList());
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenAnswer(invocation ->
-                new PullRequestHistoryPage(invocation.getArgument(1).equals("is:pr is:open author:@me") ? rows : ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100))).thenAnswer(invocation ->
+                new DiscoveryPage(invocation.getArgument(1).equals("is:pr is:open author:@me") ? rows : ImmutableList.of(), Optional.empty()));
         List<PullRequestRef> firstBatch = rows.subList(0, 5).stream().map(row -> PullRequestRef.of("owner", "repo", row.number())).collect(toImmutableList());
         ResponseStatusException failure = new ResponseStatusException(HttpStatus.valueOf(status), "GitHub rejected the request");
         when(summaries.fetchSummaries("pat", firstBatch, "me")).thenThrow(failure);
@@ -1462,8 +1462,8 @@ class TestPullRequestService
     {
         FetchedPullRequest fetched = pullRequest("open", REVIEWED_AT.plusSeconds(60), null, mergeable, mergeableState);
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(fetched), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(fetched), Optional.empty()));
         when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary(fetched, PullRequestDetail.CiStatus.PASSING, "v1")));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest(fetched)));
 
@@ -1479,8 +1479,8 @@ class TestPullRequestService
         FetchedPullRequest pending = pullRequest("open", REVIEWED_AT.plusSeconds(60), null, null, "unknown");
         FetchedPullRequest known = pullRequest("open", REVIEWED_AT.plusSeconds(60), null, true, "blocked");
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(pending), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(pending), Optional.empty()));
         when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(
                 ImmutableList.of(summary(pending, PullRequestDetail.CiStatus.PASSING, "v1")),
                 ImmutableList.of(summary(known, PullRequestDetail.CiStatus.PASSING, "v2")));
@@ -1504,8 +1504,8 @@ class TestPullRequestService
         PullRequest row = storedPullRequest(fetched);
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
         PullRequestCardSummary summary = summary(fetched, PullRequestDetail.CiStatus.FAILING, "checks-v2");
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(fetched), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(fetched), Optional.empty()));
         when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         PrViewState reviewed = new PrViewState(row.id(), REVIEWED_AT, REVIEWED_AT, action, "previous-head");
@@ -1531,8 +1531,8 @@ class TestPullRequestService
         PullRequestCardSummary summary = new PullRequestCardSummary(pullRequest(), PullRequestDetail.CiStatus.PASSING, 4, 2, 1, "head",
                 Optional.of(REVIEWED_AT), Optional.of("APPROVED"),
                 Optional.of(new PrReviewState(1L, "me", null, false, "APPROVED", reviewedAt, null, null, "head")), Optional.empty(), "review-v2", REVIEWED_AT, Optional.empty());
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(pullRequest()), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(pullRequest()), Optional.empty()));
         when(summaries.fetchSummaries("pat", ImmutableList.of(PullRequestRef.of("owner", "repo", 7)), "me")).thenReturn(ImmutableList.of(summary));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         PrViewState previous = new PrViewState(row.id(), REVIEWED_AT, REVIEWED_AT, HandledAction.APPROVED, "old-head");
@@ -1555,8 +1555,8 @@ class TestPullRequestService
                 Optional.of(REVIEWED_AT), Optional.empty(),
                 Optional.of(new PrReviewState(1L, "me", null, false, "COMMENTED", REVIEWED_AT, null, null, "previous-head")), Optional.empty(), "review-v2", REVIEWED_AT,
                 Optional.empty());
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(pullRequest()), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(pullRequest()), Optional.empty()));
         when(summaries.fetchSummaries("pat", ImmutableList.of(PullRequestRef.of("owner", "repo", 7)), "me")).thenReturn(ImmutableList.of(summary));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         PrViewState cleared = new PrViewState(row.id(), REVIEWED_AT, REVIEWED_AT, null, "previous-head");
@@ -1578,8 +1578,8 @@ class TestPullRequestService
         PullRequest row = storedPullRequest(fetched);
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
         PullRequestCardSummary summary = summary(fetched, PullRequestDetail.CiStatus.PASSING, "reply-v2");
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(fetched), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(fetched), Optional.empty()));
         when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         PrViewState reviewed = new PrViewState(row.id(), REVIEWED_AT, REVIEWED_AT, action, "head");
@@ -1609,8 +1609,8 @@ class TestPullRequestService
                 Optional.of(REVIEWED_AT), Optional.empty(),
                 requestedAgain ? Optional.empty() : Optional.of(new PrReviewState(1L, "me", null, false, "DISMISSED", changedAt, null, null, "head")),
                 requestedAgain ? Optional.of(changedAt) : Optional.empty(), "review-v2", changedAt, Optional.empty());
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(pullRequest()), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(pullRequest()), Optional.empty()));
         when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         PrViewState reviewed = new PrViewState(row.id(), REVIEWED_AT, REVIEWED_AT, HandledAction.APPROVED, "head");
@@ -1625,32 +1625,32 @@ class TestPullRequestService
     void incrementalDiscoveryReadsEveryPageAndCommitsOnlyCompleteQueries()
     {
         List<FetchedPullRequest> rows = IntStream.rangeClosed(1, 120).mapToObj(TestPullRequestService::pullRequestNumber).toList();
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100))).thenAnswer(invocation -> {
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), any(), eq(100))).thenAnswer(invocation -> {
             if (!invocation.<String>getArgument(1).startsWith("is:pr review-requested:@me updated:>=")) {
-                return new PullRequestHistoryPage(ImmutableList.of(), false);
+                return new DiscoveryPage(ImmutableList.of(), Optional.empty());
             }
-            int page = invocation.getArgument(2);
-            return new PullRequestHistoryPage(page == 1 ? rows.subList(0, 100) : rows.subList(100, 120), page == 1);
+            Optional<String> after = invocation.getArgument(2);
+            return new DiscoveryPage(after.isEmpty() ? rows.subList(0, 100) : rows.subList(100, 120), after.isEmpty() ? Optional.of("next") : Optional.empty());
         });
         service.syncAttentionSummaries();
         verify(requests, times(120)).saveSummaries(eq(session), eq(20L), anyList());
         verify(store, times(120)).setDashboardVisible(10L, 12L, true);
         verify(syncSettings).put(anyString(), anyString());
-        verify(gitHub, times(2)).searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100));
+        verify(gitHub, times(2)).searchPullRequests(eq("pat"), anyString(), any(), eq(100));
         verifyNoInteractions(detailStore, diffStore, actions);
     }
 
     @Test
     void failedIncrementalPageKeepsItsCheckpointAndEarlierRows()
     {
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100))).thenAnswer(invocation -> {
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), any(), eq(100))).thenAnswer(invocation -> {
             if (!invocation.<String>getArgument(1).startsWith("is:pr review-requested:@me updated:>=")) {
-                return new PullRequestHistoryPage(ImmutableList.of(), false);
+                return new DiscoveryPage(ImmutableList.of(), Optional.empty());
             }
-            if (invocation.<Integer>getArgument(2) == 2) {
+            if (invocation.<Optional<String>>getArgument(2).isPresent()) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Page unavailable");
             }
-            return new PullRequestHistoryPage(ImmutableList.of(pullRequest()), true);
+            return new DiscoveryPage(ImmutableList.of(pullRequest()), Optional.of("next"));
         });
         service.syncAttentionSummaries();
         verify(requests).saveSummaries(session, 20, ImmutableList.of(pullRequest().withOrigin(PullRequest.Origin.REVIEW_REQUESTED)));
@@ -1660,7 +1660,7 @@ class TestPullRequestService
         // The failed query used its turn; the next tick moves on instead of retrying it first.
         service.syncAttentionSummaries();
         verify(syncSettings).put(anyString(), anyString());
-        verify(gitHub, times(2)).searchPullRequestsPaged(eq("pat"), startsWith("is:pr review-requested:@me updated:>="), anyInt(), eq(100));
+        verify(gitHub, times(2)).searchPullRequests(eq("pat"), startsWith("is:pr review-requested:@me updated:>="), any(), eq(100));
         verifyNoInteractions(detailStore, diffStore, actions);
     }
 
@@ -1770,12 +1770,12 @@ class TestPullRequestService
         when(connections.account(gitlabSession)).thenReturn(account);
         when(connections.readSession(12)).thenReturn(githubSession);
         when(connections.account(githubSession)).thenReturn(new HostingAccount(12, 1, "300", "other"));
-        when(gitHub.searchPullRequestsPaged(eq("other-token"), anyString(), eq(1), eq(100))).thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("other-token"), anyString(), eq(Optional.empty()), eq(100))).thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         FetchedPullRequest merge = new FetchedPullRequest(400L, "group/project", 4, "Title", "me", "https://gitlab.example.com/group/project/-/merge_requests/4",
                 Instant.parse("2026-08-20T00:00:00Z"), Instant.parse("2026-08-21T00:00:00Z"), PullRequest.Origin.OTHER, ImmutableList.of(), ImmutableMap.of(),
                 false, "open", null, null, ImmutableList.of(), null, null, "feature");
         PullRequestDiscovery gitlabDiscovery = mock(PullRequestDiscovery.class);
-        when(gitlabDiscovery.find(eq(gitlabSession.access()), any(), eq(1), eq(100))).thenReturn(new PullRequestListPage(ImmutableList.of(merge), false));
+        when(gitlabDiscovery.find(eq(gitlabSession.access()), any(), eq(Optional.empty()), eq(100))).thenReturn(new DiscoveryPage(ImmutableList.of(merge), Optional.empty()));
         when(gitlabDiscovery.summaryBatchSize()).thenReturn(5);
         HostingRepository project = new HostingRepository(21, 2, "500", "group/project", URI.create("https://gitlab.example.com/group/project"),
                 URI.create("https://gitlab.example.com/group/project.git"), Optional.empty(), Optional.of("main"));
@@ -1790,7 +1790,7 @@ class TestPullRequestService
             when(credentialService.captureHostingRead()).thenThrow(failure);
         }
         else {
-            when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenThrow(failure);
+            when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100))).thenThrow(failure);
         }
 
         assertThatThrownBy(service::discoverAccountPullRequests).isSameAs(failure);
@@ -1798,7 +1798,7 @@ class TestPullRequestService
         verify(requests).saveSummaries(gitlabSession, 21, ImmutableList.of(merge.withOrigin(PullRequest.Origin.AUTHORED)));
         verify(gitlabDiscovery).summaries(gitlabSession.access(), ImmutableList.of(PullRequestRef.of("group", "project", 4)), "me");
         verify(connections, never()).readSession(10);
-        verify(gitHub, times(4)).searchPullRequestsPaged(eq("other-token"), anyString(), eq(1), eq(100));
+        verify(gitHub, times(4)).searchPullRequests(eq("other-token"), anyString(), eq(Optional.empty()), eq(100));
         verify(store).setDashboardVisible(11L, 12L, true);
         // Only the account that discovered a stale request hides its own mark.
         verify(store).setDashboardVisible(11L, 99L, false);
@@ -1825,14 +1825,14 @@ class TestPullRequestService
     {
         Instant completed = Instant.now().minus(Duration.ofMinutes(10)).truncatedTo(ChronoUnit.SECONDS);
         when(syncSettings.get(anyString())).thenReturn(Optional.of(completed.toString()));
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100))).thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
 
         for (int tick = 0; tick < 5; tick++) {
             service.syncAttentionSummaries();
         }
 
         ArgumentCaptor<String> queries = ArgumentCaptor.forClass(String.class);
-        verify(gitHub, times(5)).searchPullRequestsPaged(eq("pat"), queries.capture(), eq(1), eq(100));
+        verify(gitHub, times(5)).searchPullRequests(eq("pat"), queries.capture(), eq(Optional.empty()), eq(100));
         String since = " updated:>=" + completed.minusSeconds(300);
         assertThat(queries.getAllValues()).containsExactly(
                 "is:pr review-requested:@me" + since, "is:pr reviewed-by:@me" + since, "is:pr involves:@me" + since, "is:pr review-requested:@me" + since,
@@ -1850,8 +1850,8 @@ class TestPullRequestService
         PullRequestCardSummary caughtUp = new PullRequestCardSummary(fetched, stale.ciStatus(), 4, 2, 1, "head", stale.headCommittedAt(),
                 stale.reviewDecision(), Optional.empty(), Optional.empty(), "new-discussion", notificationAt, Optional.empty());
         service = serviceAt(new AtomicReference<>(notificationAt.plusSeconds(5)));
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         when(store.findDiscussionActivityAt(row.id())).thenReturn(Optional.of(notificationAt));
@@ -1877,8 +1877,8 @@ class TestPullRequestService
         Instant notificationAt = fetched.updatedAt().plusSeconds(20);
         AtomicReference<Instant> now = new AtomicReference<>(notificationAt.plusSeconds(5));
         service = serviceAt(now);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         when(store.findDiscussionActivityAt(row.id())).thenReturn(Optional.of(notificationAt));
@@ -1901,8 +1901,8 @@ class TestPullRequestService
         FetchedPullRequest fetched = pullRequest("open", REVIEWED_AT.plusSeconds(60), null).withOrigin(PullRequest.Origin.REVIEW_REQUESTED);
         PullRequest row = storedPullRequest(fetched);
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
         when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me"))
@@ -1937,7 +1937,7 @@ class TestPullRequestService
             return null;
         }).when(notifications).poll(eq("pat"), eq("me"), any());
         when(requests.refresh(session, 20, ref.number(), false)).thenReturn(snapshot(askingTeam(pullRequest())));
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
                 .thenThrow(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Search limit reached"));
 
         service.syncAttentionSummaries();
@@ -1958,8 +1958,8 @@ class TestPullRequestService
             invocation.<Consumer<GitHubNotificationRef>>getArgument(2).accept(notification);
             return null;
         }).when(notifications).poll(eq("pat"), eq("me"), any());
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
 
         service.syncAttentionSummaries();
 
@@ -1975,8 +1975,8 @@ class TestPullRequestService
             invocation.<Consumer<GitHubNotificationRef>>getArgument(2).accept(notification);
             return null;
         }).when(notifications).poll(eq("pat"), eq("me"), any());
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100)))
-                .thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100)))
+                .thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         service.syncAttentionSummaries();
         verify(issues).refreshNotifiedIssue(20, 7);
         verifyNoInteractions(detailStore, diffStore, actions);
@@ -2338,12 +2338,12 @@ class TestPullRequestService
     {
         AtomicReference<Instant> now = new AtomicReference<>(REVIEWED_AT);
         service = serviceAt(now);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100))).thenAnswer(invocation -> {
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), any(), eq(100))).thenAnswer(invocation -> {
             String query = invocation.getArgument(1);
             if (query.equals("is:pr is:open author:@me")) {
-                return new PullRequestHistoryPage(ImmutableList.of(pullRequestNumber(7)), false);
+                return new DiscoveryPage(ImmutableList.of(pullRequestNumber(7)), Optional.empty());
             }
-            return new PullRequestHistoryPage(query.contains("involves:") ? ImmutableList.of(pullRequestNumber(8)) : ImmutableList.of(), false);
+            return new DiscoveryPage(query.contains("involves:") ? ImmutableList.of(pullRequestNumber(8)) : ImmutableList.of(), Optional.empty());
         });
         when(summaries.fetchSummaries(eq("pat"), anyList(), eq("me"))).thenAnswer(invocation -> invocation.<List<PullRequestRef>>getArgument(1).stream()
                 .map(ref -> summary(pullRequestNumber(ref.number()), PullRequestDetail.CiStatus.PASSING, "v1")).toList());
@@ -2536,7 +2536,7 @@ class TestPullRequestService
         service.observeWorkspacePullRequest("workspace", 7);
 
         verify(store).saveHosted(route.repository().id(), fetched.withViewerOrigin("me"));
-        verify(gitHub, never()).searchPullRequestsPaged(anyString(), anyString(), anyInt(), anyInt());
+        verify(gitHub, never()).searchPullRequests(anyString(), anyString(), any(), anyInt());
     }
 
     @Test
@@ -4317,7 +4317,7 @@ class TestPullRequestService
                 any(), any(), any());
         // The card is on no attention list, yet the next tick reads GitHub's combined status for it.
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
-        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), eq(1), eq(100))).thenReturn(new PullRequestHistoryPage(ImmutableList.of(), false));
+        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100))).thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
         when(store.findAttentionCandidates()).thenReturn(ImmutableList.of());
         when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me"))
                 .thenReturn(ImmutableList.of(summary(pullRequest(), PullRequestDetail.CiStatus.FAILING, "v2")));

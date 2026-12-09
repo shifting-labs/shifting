@@ -25,13 +25,13 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.hosting.ActivityNotice;
 import io.github.shiftinglabs.shifting.core.hosting.ActivityNotice.Reason;
+import io.github.shiftinglabs.shifting.core.hosting.DiscoveryPage;
 import io.github.shiftinglabs.shifting.core.hosting.DiscoveryQuery;
 import io.github.shiftinglabs.shifting.core.hosting.DiscoveryQuery.State;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestCardSummary;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestDiscovery;
-import io.github.shiftinglabs.shifting.core.hosting.PullRequestListPage;
 
 import java.net.http.HttpClient;
 import java.time.Instant;
@@ -73,8 +73,10 @@ public final class GitLabPullRequestDiscovery
     }
 
     @Override
-    public PullRequestListPage find(HostingAccess access, DiscoveryQuery query, int page, int pageSize)
+    public DiscoveryPage find(HostingAccess access, DiscoveryQuery query, Optional<String> after, int pageSize)
     {
+        // GitLab pages by number, so a page's cursor is its number.
+        int page = after.map(Integer::parseInt).orElse(1);
         checkArgument(page > 0, "page must be positive");
         checkArgument(pageSize > 0 && pageSize <= 100, "pageSize must be between 1 and 100");
         Optional<String> filter = switch (query.kind()) {
@@ -87,7 +89,7 @@ public final class GitLabPullRequestDiscovery
             case REVIEWED -> Optional.empty();
         };
         if (filter.isEmpty()) {
-            return new PullRequestListPage(ImmutableList.of(), false);
+            return new DiscoveryPage(ImmutableList.of(), Optional.empty());
         }
         String resource = query.repository().map(path -> "projects/" + encode(path) + "/merge_requests").orElse("merge_requests");
         // GitLab's closed state excludes merged requests, which a closed query also wants.
@@ -100,7 +102,7 @@ public final class GitLabPullRequestDiscovery
                 .filter(request -> query.state() != State.CLOSED || !"open".equals(request.requestState()))
                 .map(request -> GitLabPullRequestReader.summary(request.referencedProject(), access.server().webBaseUrl(), request))
                 .collect(toImmutableList()));
-        return new PullRequestListPage(items, response.hasNext());
+        return new DiscoveryPage(items, response.hasNext() ? Optional.of(Integer.toString(page + 1)) : Optional.empty());
     }
 
     @Override

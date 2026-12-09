@@ -376,7 +376,7 @@ class LiveGitLabCompatibility
         Instant week = Instant.now().minus(Duration.ofDays(7));
         for (DiscoveryQuery query : ImmutableList.of(DiscoveryQuery.of(AUTHORED, OPEN), DiscoveryQuery.of(AUTHORED, CLOSED), DiscoveryQuery.of(REVIEW_REQUESTED, OPEN),
                 DiscoveryQuery.of(REVIEWED, ANY), DiscoveryQuery.of(INVOLVED, ANY), DiscoveryQuery.repository(project), DiscoveryQuery.repository(project).updatedSince(week))) {
-            probe("discovery.find(" + query.key() + (query.updatedSince().isPresent() ? ", updated in 7 days" : "") + ")", () -> discovery.find(access, query, 1, 20));
+            probe("discovery.find(" + query.key() + (query.updatedSince().isPresent() ? ", updated in 7 days" : "") + ")", () -> discovery.find(access, query, Optional.empty(), 20));
         }
         List<ActivityNotice> notices = new ArrayList<>();
         probe("discovery.poll(" + login + ")", () -> {

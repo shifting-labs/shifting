@@ -34,6 +34,7 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.hosting.ActivityNotice;
+import io.github.shiftinglabs.shifting.core.hosting.DiscoveryPage;
 import io.github.shiftinglabs.shifting.core.hosting.DiscoveryQuery;
 import io.github.shiftinglabs.shifting.core.hosting.DiscoveryQuery.Kind;
 import io.github.shiftinglabs.shifting.core.hosting.DiscoveryQuery.State;
@@ -385,16 +386,18 @@ final class PullRequestDiscoverySync
     private boolean discoverQuery(HostingReadSession session, DiscoveryQuery query, boolean paced, Consumer<List<FetchedPullRequest>> save)
     {
         PullRequestDiscovery discovery = discovery(session);
+        Optional<String> after = Optional.empty();
         for (int page = 1; page <= 10; page++) {
             long started = System.nanoTime();
-            PullRequestListPage result = discovery.find(session.access(), query, page, SEARCH_PAGE_SIZE);
+            DiscoveryPage result = discovery.find(session.access(), query, after, SEARCH_PAGE_SIZE);
             save.accept(result.items());
             if (paced) {
                 rest(Duration.ofNanos(System.nanoTime() - started));
             }
-            if (!result.hasNext()) {
+            if (result.next().isEmpty()) {
                 return true;
             }
+            after = result.next();
         }
         return false;
     }

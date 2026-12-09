@@ -17,14 +17,15 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
 /** Requests across everything an account can see, beyond any one watched repository. */
 public interface PullRequestDiscovery
 {
-    /** One-based pages, most recently updated first. */
-    PullRequestListPage find(HostingAccess access, DiscoveryQuery query, int page, int pageSize);
+    /** Most recently updated first; {@code after} is the previous page's {@link DiscoveryPage#next()}, empty for the first page. */
+    DiscoveryPage find(HostingAccess access, DiscoveryQuery query, Optional<String> after, int pageSize);
 
     /** Delivers what the account's activity feed reported since the last poll; the provider keeps its own checkpoint. */
     void poll(HostingAccess access, String login, Consumer<ActivityNotice> notices);

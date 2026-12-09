@@ -22,13 +22,13 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail.CiStatus;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.hosting.ActivityNotice;
 import io.github.shiftinglabs.shifting.core.hosting.ActivityNotice.Reason;
+import io.github.shiftinglabs.shifting.core.hosting.DiscoveryPage;
 import io.github.shiftinglabs.shifting.core.hosting.DiscoveryQuery;
 import io.github.shiftinglabs.shifting.core.hosting.DiscoveryQuery.Kind;
 import io.github.shiftinglabs.shifting.core.hosting.DiscoveryQuery.State;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestCardSummary;
-import io.github.shiftinglabs.shifting.core.hosting.PullRequestListPage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +43,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -100,10 +101,10 @@ class TestGitLabPullRequestDiscovery
         replies.put("/gitlab/api/v4/user", "{\"id\":5,\"username\":\"me\"}");
         Instant since = Instant.parse("2026-10-01T08:30:15.250Z");
 
-        PullRequestListPage authored = discovery.find(access, DiscoveryQuery.of(Kind.AUTHORED, State.OPEN).updatedSince(since), 1, 100);
-        PullRequestListPage closed = discovery.find(access, DiscoveryQuery.of(Kind.REVIEW_REQUESTED, State.CLOSED), 2, 50);
-        PullRequestListPage reviewed = discovery.find(access, DiscoveryQuery.of(Kind.REVIEWED, State.OPEN), 1, 100);
-        PullRequestListPage involved = discovery.find(access, DiscoveryQuery.of(Kind.INVOLVED, State.ANY), 1, 100);
+        DiscoveryPage authored = discovery.find(access, DiscoveryQuery.of(Kind.AUTHORED, State.OPEN).updatedSince(since), Optional.empty(), 100);
+        DiscoveryPage closed = discovery.find(access, DiscoveryQuery.of(Kind.REVIEW_REQUESTED, State.CLOSED), Optional.of("2"), 50);
+        DiscoveryPage reviewed = discovery.find(access, DiscoveryQuery.of(Kind.REVIEWED, State.OPEN), Optional.empty(), 100);
+        DiscoveryPage involved = discovery.find(access, DiscoveryQuery.of(Kind.INVOLVED, State.ANY), Optional.empty(), 100);
 
         assertThat(authored.items()).extracting(FetchedPullRequest::repo, FetchedPullRequest::number)
                 .containsExactly(tuple("group/subgroup/repo", 17), tuple("group/subgroup/repo", 18));

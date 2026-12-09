@@ -17,6 +17,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.GraphQlResponse;
 import io.github.shiftinglabs.shifting.core.ci.CiDeliveryChecks;
 import io.github.shiftinglabs.shifting.core.domain.DiffCommit;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
@@ -32,6 +33,7 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestIdentity;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoUser;
+import io.github.shiftinglabs.shifting.core.hosting.DiscoveryPage;
 import io.github.shiftinglabs.shifting.core.hosting.DiscussionProbe;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestAssociation;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -48,15 +50,20 @@ import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.get;
+import static io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.graphql;
+import static io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.graphqlData;
+import static io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.presentNodes;
 import static io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.requireBody;
 import static io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.requirePat;
 import static io.github.shiftinglabs.shifting.app.repository.github.GitHubApiSupport.toReadableException;
@@ -72,7 +79,16 @@ import static java.util.Objects.requireNonNull;
 public class GitHubPullRequestReadClient
 {
     private static final int MAX_CODE_SNIPPET_BYTES = 1024 * 1024;
+    // Only what a list row keeps: a REST search page carries every description, user and milestone, about thirteen times the bytes.
+    private static final String SEARCH = """
+            query($q:String!,$first:Int!,$after:String) { search(type:ISSUE,query:$q,first:$first,after:$after) {
+              pageInfo { hasNextPage endCursor }
+              nodes { ... on PullRequest { databaseId:fullDatabaseId number title url createdAt updatedAt closedAt mergedAt state isDraft
+                author { login } repository { nameWithOwner } labels(first:100) { nodes { name color } } } }
+            } }
+            """;
     private final RestClient gitHubRestClient;
+    private final RestClient graphQlRestClient;
     private final GitHubPaginator paginator;
     private final GitHubDeliveryChecks deliveryChecks;
     private final GitHubDiscussionReader discussions;
@@ -80,6 +96,7 @@ public class GitHubPullRequestReadClient
     public GitHubPullRequestReadClient(RestClient gitHubRestClient, @Qualifier("gitHubGraphQLRestClient") RestClient graphQlRestClient)
     {
         this.gitHubRestClient = requireNonNull(gitHubRestClient, "gitHubRestClient is null");
+        this.graphQlRestClient = requireNonNull(graphQlRestClient, "graphQlRestClient is null");
         this.paginator = new GitHubPaginator(gitHubRestClient);
         this.deliveryChecks = new GitHubDeliveryChecks(gitHubRestClient, graphQlRestClient);
         this.discussions = new GitHubDiscussionReader(gitHubRestClient, graphQlRestClient, paginator);
@@ -372,6 +389,68 @@ public class GitHubPullRequestReadClient
                         && loadedSoFar < response.totalCount();
         return new PullRequestHistoryPage(items, hasMore);
     }
+
+    /** Pull requests a search finds, most recently updated first; {@code after} is the previous page's cursor. */
+    public DiscoveryPage searchPullRequests(String pat, String query, Optional<String> after, int first)
+    {
+        requirePat(pat);
+        checkArgument(first > 0 && first <= 100, "first must be between 1 and 100");
+        Map<String, Object> variables = new HashMap<>();
+        variables.put("q", query + " sort:updated-desc");
+        variables.put("first", first);
+        after.ifPresent(cursor -> variables.put("after", cursor));
+        GraphQlResponse<SearchData> response = translating(() -> graphqlData(graphql(graphQlRestClient, pat, SEARCH, variables), SearchData.class));
+        // A partial answer would hide every request it left out, so only a complete one counts.
+        Search search = response.data().filter(ignored -> response.errors().isEmpty()).map(SearchData::search)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub returned incomplete pull request search results"));
+        PullRequest.Origin origin = query.contains("review-requested") ? REVIEW_REQUESTED : AUTHORED;
+        List<FetchedPullRequest> items = presentNodes(search.nodes()).stream().map(node -> toPullRequest(node, origin)).collect(toImmutableList());
+        return new DiscoveryPage(items, search.pageInfo().hasNextPage() ? search.pageInfo().endCursor() : Optional.empty());
+    }
+
+    private static FetchedPullRequest toPullRequest(SearchNode node, PullRequest.Origin origin)
+    {
+        List<SearchLabel> labels = node.labels().map(SearchLabels::nodes).map(GitHubApiSupport::presentNodes).orElse(ImmutableList.of());
+        // Search reports a merged pull request as closed with its merge time, as the REST search did.
+        String state = "OPEN".equals(node.state()) ? "open" : "closed";
+        return new FetchedPullRequest(
+                Long.parseLong(node.databaseId()),
+                node.repository().nameWithOwner(),
+                node.number(),
+                node.title(),
+                node.author().map(SearchUser::login).orElse(null),
+                node.url(),
+                node.createdAt(),
+                node.updatedAt(),
+                origin,
+                labels.stream().map(SearchLabel::name).collect(toImmutableList()),
+                labels.stream().collect(toImmutableMap(SearchLabel::name, SearchLabel::color, (first, second) -> first)),
+                node.isDraft(),
+                state,
+                node.closedAt().orElse(null),
+                node.mergedAt().orElse(null),
+                ImmutableList.of(),
+                null,
+                null,
+                null);
+    }
+
+    private record SearchData(Search search) {}
+
+    private record Search(SearchPage pageInfo, List<SearchNode> nodes) {}
+
+    private record SearchPage(boolean hasNextPage, Optional<String> endCursor) {}
+
+    private record SearchNode(String databaseId, int number, String title, String url, Instant createdAt, Instant updatedAt, Optional<Instant> closedAt,
+            Optional<Instant> mergedAt, String state, boolean isDraft, Optional<SearchUser> author, SearchRepository repository, Optional<SearchLabels> labels) {}
+
+    private record SearchUser(String login) {}
+
+    private record SearchRepository(String nameWithOwner) {}
+
+    private record SearchLabels(List<SearchLabel> nodes) {}
+
+    private record SearchLabel(String name, String color) {}
 
     // ── Pull request detail ───────────────────────────────────────────────────
 

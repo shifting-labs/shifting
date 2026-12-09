@@ -17,20 +17,20 @@ import io.github.shiftinglabs.shifting.app.repository.github.GitHubNotificationC
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubNotificationRef;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestSummaryClient;
-import io.github.shiftinglabs.shifting.core.domain.PullRequestHistoryPage;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.hosting.ActivityNotice;
 import io.github.shiftinglabs.shifting.core.hosting.ActivityNotice.Reason;
+import io.github.shiftinglabs.shifting.core.hosting.DiscoveryPage;
 import io.github.shiftinglabs.shifting.core.hosting.DiscoveryQuery;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestCardSummary;
 import io.github.shiftinglabs.shifting.core.hosting.PullRequestDiscovery;
-import io.github.shiftinglabs.shifting.core.hosting.PullRequestListPage;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -53,10 +53,9 @@ public class GitHubPullRequestDiscovery
     }
 
     @Override
-    public PullRequestListPage find(HostingAccess access, DiscoveryQuery query, int page, int pageSize)
+    public DiscoveryPage find(HostingAccess access, DiscoveryQuery query, Optional<String> after, int pageSize)
     {
-        PullRequestHistoryPage result = reads.searchPullRequestsPaged(access.token(), search(query), page, pageSize);
-        return new PullRequestListPage(result.items(), result.hasMore());
+        return reads.searchPullRequests(access.token(), search(query), after, pageSize);
     }
 
     static String search(DiscoveryQuery query)
