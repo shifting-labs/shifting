@@ -158,6 +158,14 @@ final class Shell {
     }
   }
 
+  /// A task host's pairing link: Settings, at the page that pairs with it.
+  func pair(_ host: HostTarget) {
+    drawerOpen = false
+    areasOpen = false
+    area = .settings
+    settingsPath = NavigationPath([SettingsRoute.pairHost(host)])
+  }
+
   /// A tapped alert: the Assistant home at its card, a decision's or a delivered result's; a stopped task's opens Home itself.
   func open(alert: String) {
     area = .assistant

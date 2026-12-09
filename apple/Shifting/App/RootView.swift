@@ -412,6 +412,8 @@ private struct FollowsTasks: ViewModifier {
       .onOpenURL { url in
         if let task = TaskLink.task(in: url) {
           shell.show(TaskRoute(macID: task.macID, taskID: task.taskID))
+        } else if let host = HostTarget(link: url) {
+          shell.pair(host)
         }
       }
       .onChange(of: inputs, initial: true) { _, inputs in

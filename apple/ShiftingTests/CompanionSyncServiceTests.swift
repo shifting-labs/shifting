@@ -1413,6 +1413,60 @@ struct CompanionSyncServiceTests {
     #expect(service.snapshots[fixture.mac.id] != nil)
   }
 
+  /// A task host's pairing link opens a pairing through its server: the code, the claim, then the grant once the owner approves at
+  /// the host; the host then joins this phone's computers, reached through that server, under its own scope.
+  @Test func aTaskHostPairsThroughItsServerFromItsLink() async throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    let servers = Servers()
+    let service = fixture.service(servers: servers)
+    let store = fixture.store()
+    let host = DeviceIdentity()
+    let hostScope = PairingAccount.scope(hostID: host.id)
+    let invitation = try PairingInvitation.create(mac: host.publicIdentity, name: "Cloud host", accountScope: hostScope, now: fixture.now)
+    let session = try HelperPairingSession(invitation: invitation, mac: host, now: fixture.now)
+    let link = try #require(URL(string: "shifting://pair?server=localhost:8080&host=\(host.id)"))
+    let target = try #require(HostTarget(link: link))
+
+    let paired = Task { await service.pairHost(target, code: session.code, phoneName: "Test iPhone", store: store) }
+    try await eventually { !servers.all.isEmpty }
+    let socket = servers.all[0]
+    try socket.deliver(.challenge(nonce: Data(repeating: 7, count: 32)))
+    try await eventually { socket.sent.contains {
+      if case .pair = $0 {
+        true
+      } else {
+        false
+      }
+    } }
+    try socket.deliver(.offered(hostID: host.id, document: #require(session.offer).pairingFrame()))
+    func last(_ kind: CloudDocument.Kind) -> CloudDocument? {
+      guard case let .pairing(_, document) = socket.sent.last, let record = try? CloudDocument.pairing(document), record.kind == kind else { return nil }
+      return record
+    }
+    try await eventually { last(.pairingExchange) != nil }
+    let exchange = try #require(last(.pairingExchange))
+    try session.receive(exchange, now: fixture.now)
+    try socket.deliver(.pairing(deviceID: host.id, document: #require(session.pendingResponse).pairingFrame()))
+    try session.responsePublished(now: fixture.now)
+    try await eventually { last(.pairingClaim) != nil }
+    let claimRecord = try #require(last(.pairingClaim))
+    let claim = try session.verify(PairingClaim.decode(claimRecord.payload), now: fixture.now)
+
+    // The owner approves at the host, which signs the grant.
+    let grant = try PairingGrant(grantID: claim.invitationID, claimID: claim.claimID, macID: host.id, accountScope: hostScope, macName: "Cloud host",
+                                 macPublicKey: host.publicIdentity.publicKey, phoneID: fixture.phone.id, phoneName: "Test iPhone",
+                                 phonePublicKey: fixture.phone.publicIdentity.publicKey, issuedAt: fixture.now, expiresAt: fixture.now + 86_400_000,
+                                 revision: 1, status: .active)
+    let record = try CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: host.id,
+                                   expiresAt: Date(milliseconds: grant.expiresAt), payload: host.sign(payload: grant.encoded(), purpose: .pairingGrant).encoded())
+    try socket.deliver(.pairing(deviceID: host.id, document: record.pairingFrame()))
+    #expect(await paired.value)
+    #expect(service.activeGrant(host.id) == grant && service.serverAddresses[host.id]?.host == "localhost:8080")
+    // Its server lets the phone in now, as the host's note says.
+    try await eventually { servers.all.count == 2 }
+  }
+
   @Test func restoredPairingsForAnotherDeviceKeyAreDropped() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
