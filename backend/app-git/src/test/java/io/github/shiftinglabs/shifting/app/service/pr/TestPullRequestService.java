@@ -1306,6 +1306,22 @@ class TestPullRequestService
     }
 
     @Test
+    void dashboardSearchesRestAsLongAsEachPageTook()
+    {
+        when(gitHub.searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100))).thenAnswer(invocation -> {
+            Thread.sleep(50);
+            return new PullRequestHistoryPage(ImmutableList.of(), false);
+        });
+        long started = System.nanoTime();
+
+        service.discoverAccountPullRequests();
+
+        // Five searches of 50 ms, each followed by a rest as long.
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(500));
+        verify(gitHub, times(5)).searchPullRequestsPaged(eq("pat"), anyString(), anyInt(), eq(100));
+    }
+
+    @Test
     void discoveryLimitFailureRetainsObservedRowsWithoutClaimingACompleteSweep()
     {
         when(gitHub.searchPullRequestsPaged(eq("pat"), eq("is:pr is:open author:@me"), anyInt(), eq(100)))

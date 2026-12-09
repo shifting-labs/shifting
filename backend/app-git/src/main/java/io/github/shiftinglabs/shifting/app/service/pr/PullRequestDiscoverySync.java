@@ -302,7 +302,7 @@ final class PullRequestDiscoverySync
             return false;
         }
         Instant since = completed.orElse(started.minus(Duration.ofHours(1))).minusSeconds(300);
-        boolean complete = discoverQuery(session, query.updatedSince(since), page -> {
+        boolean complete = discoverQuery(session, query.updatedSince(since), false, page -> {
             List<FetchedPullRequest> rows = page.stream().map(row -> row.withViewerOrigin(login))
                     .map(row -> origin == REVIEW_REQUESTED && row.origin() != AUTHORED ? row.withOrigin(REVIEW_REQUESTED) : row)
                     .collect(toImmutableList());
@@ -366,7 +366,7 @@ final class PullRequestDiscoverySync
 
     private void syncAttentionQuery(HostingReadSession session, Map<String, FetchedPullRequest> seen, DiscoveryQuery query, PullRequest.Origin origin)
     {
-        boolean complete = discoverQuery(session, query, page -> page.forEach(fetched -> {
+        boolean complete = discoverQuery(session, query, true, page -> page.forEach(fetched -> {
             FetchedPullRequest pullRequest = fetched.withOrigin(origin);
             if (seen.putIfAbsent(pullRequest.repo() + "#" + pullRequest.number(), pullRequest) == null) {
                 saveDiscovered(session, pullRequest);
@@ -378,13 +378,20 @@ final class PullRequestDiscoverySync
         }
     }
 
-    /** Reads a query's pages, newest first, up to the provider's search result limit; returns whether it reached the last page. */
-    private boolean discoverQuery(HostingReadSession session, DiscoveryQuery query, Consumer<List<FetchedPullRequest>> save)
+    /**
+     * Reads a query's pages, newest first, up to the provider's search result limit; returns whether it reached the last page.
+     * A paced read rests as long as each page took: GitHub refuses a burst of back-to-back search pages.
+     */
+    private boolean discoverQuery(HostingReadSession session, DiscoveryQuery query, boolean paced, Consumer<List<FetchedPullRequest>> save)
     {
         PullRequestDiscovery discovery = discovery(session);
         for (int page = 1; page <= 10; page++) {
+            long started = System.nanoTime();
             PullRequestListPage result = discovery.find(session.access(), query, page, SEARCH_PAGE_SIZE);
             save.accept(result.items());
+            if (paced) {
+                rest(Duration.ofNanos(System.nanoTime() - started));
+            }
             if (!result.hasNext()) {
                 return true;
             }
