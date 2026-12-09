@@ -101,7 +101,7 @@ public class TextOnlyHelper
                     options.instructions(managedInstructions);
                 }
                 return options.build();
-            }, prompt, maximumRuntime).result();
+            }, prompt, maximumRuntime, _ -> {}).result();
         }
         catch (AgentUnavailableException unavailable) {
             throw new AgentUnavailableException(failure + ": " + unavailable.getMessage(), unavailable);

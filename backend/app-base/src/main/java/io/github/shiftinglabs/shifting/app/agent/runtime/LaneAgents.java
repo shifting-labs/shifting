@@ -508,14 +508,8 @@ public class LaneAgents
 
     /**
      * As {@link #answer}, for a session that reads no repository: it works in an empty {@code folder} of its own scratch, which goes once
-     * the session is shown stopped and stays while its process may still run.
+     * the session is shown stopped and stays while its process may still run. The turn's events go to {@code listener}.
      */
-    public Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, String prompt, Duration limit)
-    {
-        return answerInScratch(lane, folder, options, prompt, limit, _ -> {});
-    }
-
-    /** As {@link #answerInScratch(AgentLaneId, String, Function, String, Duration)}, with the turn's events going to {@code listener}. */
     public Answer answerInScratch(AgentLaneId lane, String folder, Function<Path, SessionOptions> options, String prompt, Duration limit,
             Consumer<AgentEvent> listener)
     {
