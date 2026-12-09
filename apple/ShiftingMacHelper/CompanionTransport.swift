@@ -41,10 +41,8 @@ actor CompanionTransport {
   private var snapshotSource: SourceRevision?
   private var lastSnapshotAt = Date.distantPast
   private var lastPresenceAt = Date.distantPast
-  /// Pending decisions whose alert record is saved; a decision drops out once it is answered or expires.
-  private var alertedDecisions: Set<String> = []
-  /// The snapshot new results and stops are compared with; nil after a start, so old news never alerts again.
-  private var alertBaseline: SnapshotProjection?
+  /// Which alerts each saved status raises.
+  private var alerts = PhoneAlerts.Raiser()
   private var snapshotAbsent = false
   private var lastCleanupAt = Date.distantPast
   /// What the last status was made of, so it can go out again marked asleep as the Mac goes to sleep.
@@ -820,9 +818,7 @@ actor CompanionTransport {
                                        ["RUNNING", "WAITING", "BLOCKED"].contains($0.status.rawValue)
                                      } || projection.attention.contains { $0.status == .pending && ($0.deadline ?? 0) > now }, payload: signed.encoded())
     // A pending decision or a ringing reminder alerts once while it stays; new results and stops alert once against the last saved status.
-    let alerts = PhoneAlerts.alerts(in: projection, previous: alertBaseline, now: now)
-    let pending = Set(alerts.filter { $0.kind == .decision || $0.kind == .reminder }.map(\.id))
-    let raising = alerts.filter { !alertedDecisions.intersection(pending).contains($0.id) }
+    let (raising, raised) = alerts.raising(projection, now: now)
     // A phone on the server that wants an alert's kind gets it pushed; iCloud carries the rest, so each phone gets one banner.
     let forCloud = await ServerPath.push(raising, via: server.link, projection: projection, name: name, identity: identity, now: now)
     // One request, so a tapped alert always finds the status it names; a failed save leaves both for the next publish.
@@ -830,8 +826,7 @@ actor CompanionTransport {
     try await CloudBudget.$priority.withValue(raising.isEmpty ? .status : .urgent) {
       try await cloud.publishStatus(document, alerts: forCloud, macID: identity.id, macName: name, accountScope: scope)
     }
-    alertedDecisions = alertedDecisions.intersection(pending).union(raising.filter { $0.kind == .decision || $0.kind == .reminder }.map(\.id))
-    alertBaseline = projection
+    alerts = raised
     snapshotAbsent = false
     lastProjection = data
     snapshotSource = source
@@ -858,8 +853,7 @@ actor CompanionTransport {
     lastPublished = nil
     lastSnapshotAt = .distantPast
     lastPresenceAt = .distantPast
-    alertedDecisions.removeAll()
-    alertBaseline = nil
+    alerts = PhoneAlerts.Raiser()
     snapshotAbsent = false
     lastCleanupAt = .distantPast
   }

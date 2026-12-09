@@ -50,6 +50,31 @@ public extension PhoneAlerts {
     return alerts
   }
 
+  /// Which alerts a computer's statuses raise, one after another: a pending decision or a ringing reminder alerts once while it
+  /// stays, and a new result or stop alerts once against the last status that went out. It starts with no status, so a restart
+  /// never repeats old news.
+  struct Raiser: Equatable, Sendable {
+    /// Decisions and reminders that alerted and still stand.
+    private var standing: Set<String> = []
+    /// The status new results and stops are compared with.
+    private var baseline: SnapshotProjection?
+
+    public init() {}
+
+    private init(standing: Set<String>, baseline: SnapshotProjection?) {
+      self.standing = standing
+      self.baseline = baseline
+    }
+
+    /// The alerts `projection` raises now, and the raiser to keep once they and the status went out.
+    public func raising(_ projection: SnapshotProjection, now: Int64) -> (alerts: [Alert], next: Raiser) {
+      let alerts = PhoneAlerts.alerts(in: projection, previous: baseline, now: now)
+      let stands = Set(alerts.filter { $0.kind == .decision || $0.kind == .reminder }.map(\.id))
+      let raising = alerts.filter { !standing.intersection(stands).contains($0.id) }
+      return (raising, Raiser(standing: standing.intersection(stands).union(raising.map(\.id).filter(stands.contains)), baseline: projection))
+    }
+  }
+
   /// The task an alert's card reads, named as `alerts(in:previous:now:)` names its alert; nil until the snapshot holds it.
   static func task(alertID: String, in projection: SnapshotProjection) -> (workspaceID: String, taskID: String)? {
     let id = alertID.lowercased()

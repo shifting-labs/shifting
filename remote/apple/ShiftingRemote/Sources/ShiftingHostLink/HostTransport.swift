@@ -30,10 +30,8 @@ actor HostTransport {
   private var publishedSource: SourceRevision?
   /// Receipts the server path took, by request, so each is acknowledged once it went.
   private var delivered: [UUID: Data] = [:]
-  /// Pending decisions already pushed; a decision drops out once it is answered or expires.
-  private var alertedDecisions: Set<String> = []
-  /// The status new results and stops are compared with; nil after a start, so old news never alerts again.
-  private var alertBaseline: SnapshotProjection?
+  /// Which alerts each status raises.
+  private var alerts = PhoneAlerts.Raiser()
   private let endpoint: URL?
   private lazy var server = ServerPath(endpoint: endpoint, load: { [settingsFile] in
     (try? Data(contentsOf: settingsFile)).flatMap { try? JSONDecoder().decode(ServerPath.Settings.self, from: $0) }
@@ -81,7 +79,7 @@ actor HostTransport {
         }
         if !authorized {
           core.linkedProjection = nil
-          alertBaseline = nil
+          alerts = PhoneAlerts.Raiser()
         }
         presence(&response, authorized: authorized)
       case let .cloudCheck(state):
@@ -227,12 +225,9 @@ actor HostTransport {
     }
     core.linkedProjection = data
     guard alerts else { return }
-    let raised = PhoneAlerts.alerts(in: projection, previous: alertBaseline, now: now)
-    let pending = Set(raised.filter { $0.kind == .decision }.map(\.id))
-    let raising = raised.filter { !alertedDecisions.intersection(pending).contains($0.id) }
+    let (raising, raised) = self.alerts.raising(projection, now: now)
     _ = await ServerPath.push(raising, via: server.link, projection: projection, name: name, identity: identity, now: now)
-    alertedDecisions = alertedDecisions.intersection(pending).union(raising.filter { $0.kind == .decision }.map(\.id))
-    alertBaseline = projection
+    self.alerts = raised
   }
 
   /// Which phones are on the server now, and which were heard from. A host has no Wi-Fi link.
