@@ -2903,6 +2903,25 @@ class TestPullRequestService
     }
 
     @ParameterizedTest
+    @CsvSource({"AUTHORED, 1", "OTHER, 0"})
+    void warmingDownloadsDiffsOnlyForTheViewersOwnWork(PullRequest.Origin origin, int diffReads)
+    {
+        cacheDetail(storedPullRequest(pullRequest().withOrigin(origin)), stored(), freshTimes());
+        PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
+        lenient().when(diffStore.defaultDiffValidated(12L, "base", "head")).thenReturn(false);
+        lenient().when(gitHub.fetchPrDiffFiles(eq("pat"), eq(ref), anyList(), any()))
+                .thenReturn(new ConditionalList<>(Optional.of(ImmutableList.of()), Optional.empty()));
+        lenient().when(gitHub.fetchPrDiffCommits(eq("pat"), eq(ref), anyList(), any()))
+                .thenReturn(new ConditionalList<>(Optional.of(ImmutableList.of()), Optional.empty()));
+        lenient().when(requests.refresh(eq(session), eq(20L), eq(7), anyBoolean())).thenReturn(snapshot(pullRequest()));
+
+        service.warmDetail("owner/repo", 7, Duration.ofMinutes(10));
+
+        // Someone else's diff waits until the pull request is opened.
+        verify(gitHub, times(diffReads)).fetchPrDiffFiles(eq("pat"), eq(ref), anyList(), any());
+    }
+
+    @ParameterizedTest
     @CsvSource({"true, true", "true, false", "false, true", "false, false"})
     void refreshesChangedPermissionsEvenForUnchangedMetadata(boolean force, boolean canWrite)
     {

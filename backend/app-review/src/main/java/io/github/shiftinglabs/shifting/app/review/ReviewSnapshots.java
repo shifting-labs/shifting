@@ -29,6 +29,8 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.review.ReviewCommit;
 import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -117,8 +119,22 @@ final class ReviewSnapshots
                 .map(line -> line.split("\\u001f", 3))
                 .map(parts -> new ReviewCommit(parts[0], parts.length > 2 ? parts[2] : "", parts.length > 1 ? parts[1] : ""))
                 .collect(toImmutableList());
-        List<DiffFile> diff = pullRequests.getValidatedPullRequestDiffFiles(route, headSha);
-        return new Snapshot(OptionalLong.of(detail.id()), headSha, Optional.empty(), baseRef, baseSha, mergeBase, commits, diff);
+        return new Snapshot(OptionalLong.of(detail.id()), headSha, Optional.empty(), baseRef, baseSha, mergeBase, commits, validatedDiff(route, headSha));
+    }
+
+    /** A warm pass keeps diffs only for the viewer's own work, so another pull request's diff is read when its review starts. */
+    private List<DiffFile> validatedDiff(PullRequestRead route, String headSha)
+    {
+        try {
+            return pullRequests.getValidatedPullRequestDiffFiles(route, headSha);
+        }
+        catch (ResponseStatusException unvalidated) {
+            if (unvalidated.getStatusCode() != HttpStatus.CONFLICT) {
+                throw unvalidated;
+            }
+            refresh.refreshAllDetail(route);
+            return pullRequests.getValidatedPullRequestDiffFiles(route, headSha);
+        }
     }
 
     Path sourceCheckout(AgentTask source)

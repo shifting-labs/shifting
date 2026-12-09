@@ -210,14 +210,28 @@ class TestAgentReviewService
     private final Fixture fixture = new Fixture();
 
     @Test
-    void mismatchedPullRequestDiffCannotStartAReview()
+    void anUnreadDiffIsRefreshedOnceBeforeTheReviewStarts()
+    {
+        ResponseStatusException conflict = new ResponseStatusException(HttpStatus.CONFLICT, "Pull request diff is not validated for the requested commits");
+        when(fixture.pullRequests.getValidatedPullRequestDiffFiles(fixture.route, HEAD)).thenThrow(conflict).thenReturn(ImmutableList.of());
+
+        fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty());
+
+        verify(fixture.refresh).refreshAllDetail(fixture.route);
+        assertThat(fixture.store.listOpenReviews()).hasSize(1);
+    }
+
+    @Test
+    void aDiffStillMismatchedAfterARefreshCannotStartAReview()
     {
         ResponseStatusException conflict = new ResponseStatusException(HttpStatus.CONFLICT, "Refresh the pull request before reviewing its changed files");
         when(fixture.pullRequests.getValidatedPullRequestDiffFiles(fixture.route, HEAD)).thenThrow(conflict);
 
         assertThatThrownBy(() -> fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty())).isSameAs(conflict);
 
-        verify(fixture.pullRequests).getValidatedPullRequestDiffFiles(fixture.route, HEAD);
+        // An unread diff is refreshed once; a diff still behind the head stops the review.
+        verify(fixture.refresh).refreshAllDetail(fixture.route);
+        verify(fixture.pullRequests, times(2)).getValidatedPullRequestDiffFiles(fixture.route, HEAD);
         assertThat(fixture.store.listOpenReviews()).isEmpty();
         verify(fixture.tasks, never()).create(any(CreateAgentTaskCommand.class));
         verify(fixture.turns, never()).start(any());
