@@ -33,7 +33,7 @@ const HANDOFF: SlackHandoffDto = {
   taskId: 't1', workspaceId: 'ws1', title: 'Confirm the Hive S3 403 retry setting', agent: 'Claude Code', turnId: 'turn-1', model: 'opus', repository: 'owner/lakehouse',
   branch: 'release-4.12', status: 'RUNNING', approvalId: null, answer: null, reason: null, questions: ['Is it the right setting?', 'Why is it slower?', 'Is it a bug?'],
   plan: 'A dev agent will read the retry code, reproduce the hang on 4.12 with and without the setting, and time a 200 GB scan both ways.',
-  letThemKnow: 'Looking into it. I’ll reply here before Thursday’s change window.', at: '2026-12-09T10:00:00Z', endedAt: null,
+  letThemKnow: 'Looking into it. I’ll reply here before Thursday’s change window.', at: '2026-12-09T10:00:00Z', endedAt: null, replied: false,
   steps: [
     { text: 'Read the retry code and the docs — S3RetryPolicy, 3 doc pages', state: 'COMPLETED' },
     { text: 'Reproduce the hang on 4.12 — hangs 15 min, then Access Denied', state: 'COMPLETED' },
@@ -54,7 +54,7 @@ const ANSWER = `All three confirmed on 4.12.
 - S3RetryPolicy.java:88 and S3FileSystem.java:412
 - 10 timed scans, 5 with the setting and 5 without`;
 
-type Calls = { asked: unknown[][]; sent: SlackReplyInput[] };
+type Calls = { asked: unknown[][]; sent: SlackReplyInput[]; opened?: string[] };
 
 function stub(calls: Calls): void {
   const view = (): AssistantViewDto => ({ assessing: 0, id: 'conv-1', model: null, running: false, waiting: [], rows: {}, items: [] });
@@ -70,6 +70,8 @@ function stub(calls: Calls): void {
     sendAssistantMessage: async (...args: unknown[]) => { calls.asked.push(args); return 'item-1'; },
     sendSlackReply: async (reply: SlackReplyInput) => { calls.sent.push(reply); return { permalink: 'https://example.slack.com/p', ts: '1796720200.000100' }; },
     readAgentPendingApprovals: async () => [],
+    draftSlackReplyFromAnswer: async () => '1. It ends the hang but lowers every retry.\n2. 503s rerun splits: 41 min instead of 29.\n3. A bug; filing a ticket.',
+    openInAppBrowser: async (url: string) => { calls.opened?.push(url); },
     cancelAgentTurn: async () => ({}),
   } as unknown as Bridge;
 }
@@ -177,9 +179,46 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         key(box, 'Backspace'); await settle();
         fixture.dispose();
 
+        fixture = show({ ...CARD, handoff: { ...HANDOFF, status: 'ANSWERED', answer: ANSWER, endedAt: '2026-12-09T10:24:00Z' } });
+        await settle();
+        button('Use as reply', fixture.host).click();
+        await until(() => element<HTMLTextAreaElement>('textarea', fixture.host).value.startsWith('1. It ends the hang'), 'Use as reply drafts the reply in the box');
+        assert(text(fixture.host).includes('Reply drafted from the dev agent’s answer') && button('Send', fixture.host) !== null, 'The draft is a Slack reply');
+        fixture.dispose();
+
         fixture = show({ ...CARD, handoff: { ...HANDOFF, status: 'FAILED', reason: 'Claude is not signed in', steps: [] } });
         await settle();
         assert(text(fixture.host).includes('Couldn’t start') && text(fixture.host).includes('Claude is not signed in'), `Why it could not start: ${text(fixture.host)}`);
+      }
+      finally { fixture.dispose(); }
+    }],
+    ['suggests a short reply while the agent works, sends it, and keeps the card on the hand-off', async () => {
+      const calls: Calls = { asked: [], sent: [], opened: [] };
+      stub(calls);
+      let fixture = show({ ...CARD, handoff: HANDOFF });
+      try {
+        await settle();
+        assert(text(fixture.host).includes('Let Morgan know'), `The suggestion shows while the agent works: ${text(fixture.host)}`);
+        button('Looking into it. I’ll reply here before Thursday’s change window.', fixture.host).click(); await settle();
+        const box = element<HTMLTextAreaElement>('textarea', fixture.host);
+        assert(box.value === 'Looking into it. I’ll reply here before Thursday’s change window.', `One click fills the box: ${box.value}`);
+        button('Send', fixture.host).click();
+        await until(() => text(fixture.host).includes('Sent in thread'), 'The receipt shows under the box');
+        assert(calls.sent[0]?.text === 'Looking into it. I’ll reply here before Thursday’s change window.' && !text(fixture.host).includes('Let Morgan know'),
+          'Send posts it and the suggestion goes');
+        button('Open in Slack', fixture.host).click();
+        assert(calls.opened?.[0] === 'https://example.slack.com/p', 'Open in Slack opens the post');
+        fixture.dispose();
+
+        fixture = show({ ...CARD, key: 'slack:C0ESC:1796720009.000100', handoff: { ...HANDOFF, replied: true } });
+        await settle();
+        assert(!text(fixture.host).includes('Let Morgan know'), 'No suggestion once the user replied');
+        fixture.dispose();
+
+        fixture = show({ ...CARD, key: 'slack:C0ESC:1796720008.000100', handoff: HANDOFF });
+        await settle();
+        button('Hide this suggestion', fixture.host).click(); await settle();
+        assert(!text(fixture.host).includes('Let Morgan know'), '✕ hides the suggestion');
       }
       finally { fixture.dispose(); }
     }],

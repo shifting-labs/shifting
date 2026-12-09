@@ -42,7 +42,7 @@ describe('the reply box\'s @ list', () => {
 describe('a hand-off\'s answer and status', () => {
   const handoff: SlackHandoffDto = { taskId: 't1', workspaceId: 'ws1', title: 'Hive 403 setting', agent: 'Codex CLI', turnId: 'turn-1', model: null,
     repository: 'acme/engine', branch: null, status: 'RUNNING', approvalId: null, answer: null, reason: null, questions: ['Is it a bug?'], plan: 'Reproduce it',
-    letThemKnow: null, at: '2026-12-09T10:00:00Z', endedAt: null,
+    letThemKnow: null, at: '2026-12-09T10:00:00Z', endedAt: null, replied: false,
     steps: [{ text: 'Reproduce the hang — hangs 15 min', state: 'COMPLETED' }, { text: 'Time a scan', state: 'IN_PROGRESS' }, { text: 'Write the answer', state: 'PENDING' }] };
   const now = Date.parse('2026-12-09T10:06:00Z');
 

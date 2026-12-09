@@ -443,6 +443,7 @@ const bridge: Bridge = {
   getSlackCards: invoke('slack:cards'),
   getSlackThread: invoke('slack:thread'),
   polishSlackReply: invoke('slack:polish'),
+  draftSlackReplyFromAnswer: invoke('slack:answer-reply'),
   sendSlackReply: invoke('slack:send'),
   saveSlackDraft: invoke('slack:draft'),
   getAgentSkills: invoke('settings:agent-skills'),

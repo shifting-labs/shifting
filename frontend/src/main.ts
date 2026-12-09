@@ -33,7 +33,7 @@ import { repositoryAvatar, siteLogo } from './repositoryAvatars';
 import { ARTIFACT_NOTICE, REMINDER_NOTICE, reminderNotice } from './notices/contracts';
 import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
-import { parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackGroups, slackId, slackReply, slackTs } from './settings/slackContracts';
+import { parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackCard, slackGroups, slackId, slackReply, slackTs } from './settings/slackContracts';
 import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
@@ -1695,6 +1695,8 @@ function registerIpc(): void {
     backendJson(slackUrl(event, `/thread?${new URLSearchParams({ channel: slackId(channelId), ts: slackTs(threadTs) })}`)).then(parseSlackThread));
   ipcMain.handle('slack:polish', (event, reply: unknown) =>
     backendJson(slackUrl(event, '/polish'), jsonInit('POST', slackReply(reply))).then(parseSlackPolished));
+  ipcMain.handle('slack:answer-reply', (event, card: unknown) =>
+    backendJson(slackUrl(event, '/answer-reply'), jsonInit('POST', { card: slackCard(card) })).then(parseSlackPolished));
   ipcMain.handle('slack:send', (event, reply: unknown) => backendJson(slackUrl(event, '/send'), jsonInit('POST', slackReply(reply))).then(parseSlackSent));
   ipcMain.handle('slack:draft', async (event, reply: unknown) => { await backendJson(slackUrl(event, '/draft'), jsonInit('POST', slackReply(reply))); });
   ipcMain.handle('slack:groups', (event, groups: unknown) =>

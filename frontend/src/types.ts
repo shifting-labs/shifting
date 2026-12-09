@@ -980,6 +980,8 @@ export type SlackHandoffDto = {
   letThemKnow: string | null;
   at: string;
   endedAt: string | null;
+  /** Whether the user wrote in the conversation since handing it off, so the card no longer offers the short reply. */
+  replied: boolean;
 };
 
 /** A reply to a card's conversation: the thread it answers, or none for a DM outside any thread, and the card's first message. */
@@ -2958,6 +2960,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getSlackThread: (channelId: string, threadTs: string) => Promise<SlackThreadDto>;
   /** Better words for a draft from the Messages model; nothing is posted. */
   polishSlackReply: (reply: SlackReplyInput) => Promise<string>;
+  /** A reply drafted from the agent's answer to the card's handed-off question; nothing is posted. */
+  draftSlackReplyFromAnswer: (card: string) => Promise<string>;
   /** Posts the user's approved words to Slack as them. */
   sendSlackReply: (reply: SlackReplyInput) => Promise<SlackSentDto>;
   saveSlackDraft: (reply: SlackReplyInput) => Promise<void>;

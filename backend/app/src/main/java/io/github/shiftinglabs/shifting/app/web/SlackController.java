@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Optional;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /** Settings → Slack and Home's Slack cards. Signing in and checking the sign-in go through the Slack MCP server's own routes. */
@@ -55,6 +56,13 @@ public class SlackController
     public Polished polish(@RequestBody ReplyRequest request)
     {
         return new Polished(replies.polish(request.place(), request.conversationTs(), request.text()));
+    }
+
+    /** A reply drafted from the agent's answer to the card's handed-off question; nothing is posted. */
+    @PostMapping("/answer-reply")
+    public Polished answerReply(@RequestBody CardRequest request)
+    {
+        return new Polished(replies.fromAnswer(request.card()));
     }
 
     /** Posts the user's approved words to Slack as them, on their click. */
@@ -130,6 +138,14 @@ public class SlackController
     }
 
     public record Polished(String text) {}
+
+    public record CardRequest(String card)
+    {
+        public CardRequest
+        {
+            checkArgument(card != null && card.matches("slack:[A-Z0-9]{1,32}:\\d{1,16}\\.\\d{1,8}"), "card is a Slack card's key");
+        }
+    }
 
     public record GroupsRequest(List<String> groups)
     {

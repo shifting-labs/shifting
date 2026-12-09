@@ -98,7 +98,7 @@ public class SlackHandoffs
         Optional<String> reason = status != Status.FAILED ? Optional.empty() : task.terminalReason().or(() -> turn.flatMap(AgentTurn::terminalReason));
         return new SlackHandoffView(task.id().toString(), task.workspaceId(), task.title(), agent(task), turn.map(value -> value.id().toString()),
                 turn.flatMap(AgentTurn::model), task.repository().toString(), handoff.branch(), status, turn.flatMap(AgentTurn::plan).orElse(ImmutableList.of()),
-                approval, answer, reason, handoff.questions(), handoff.plan(), handoff.letThemKnow(), handoff.at(), turn.flatMap(AgentTurn::endedAt));
+                approval, answer, reason, handoff.questions(), handoff.plan(), handoff.letThemKnow(), handoff.at(), turn.flatMap(AgentTurn::endedAt), false);
     }
 
     static Status status(AgentTask task, Optional<AgentTurn> turn, boolean waiting)

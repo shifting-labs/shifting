@@ -110,7 +110,7 @@ describe('The whole queue', () => {
         permalink: 'https://example.slack.com/p', sentAt: '2026-11-24T08:00:00Z' }],
       handoff: status === null ? null : { taskId: 't1', workspaceId: 'ws1', title: 'Hive 403 setting', agent: 'Claude Code', turnId: null, model: null, repository: 'acme/engine',
         branch: null, status, steps: [{ text: 'Reproduce it — fails', state: 'COMPLETED' }, { text: 'Time it', state: 'IN_PROGRESS' }], approvalId: null, answer: null,
-        reason: null, questions: ['Is it a bug?'], plan: 'Reproduce it', letThemKnow: null, at: '2026-11-24T09:00:00Z', endedAt: null } });
+        reason: null, questions: ['Is it a bug?'], plan: 'Reproduce it', letThemKnow: null, at: '2026-11-24T09:00:00Z', endedAt: null, replied: false } });
     const queue = upFrontQueue([decision('question', 2)], [], () => false, null, [slack('slack:C0REL:1', null), slack('slack:C0REL:2', 'ANSWERED')]);
     expect(keys(queue)).toEqual(['slack:C0REL:2', 'slack:C0REL:1', 'question']);
     const running = slack('slack:C0REL:3', 'RUNNING').handoff;

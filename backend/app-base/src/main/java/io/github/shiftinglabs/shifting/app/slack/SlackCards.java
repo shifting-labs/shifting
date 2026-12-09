@@ -131,9 +131,11 @@ public class SlackCards
         Optional<Instant> working = handoff.map(SlackHandoff::at);
         Optional<Instant> ended = view.flatMap(SlackHandoffView::endedAt);
         int lastOwn = -1;
+        boolean replied = false;
         for (int index = 0; index < sorted.size(); index++) {
             SlackMessage message = sorted.get(index);
             Instant sent = sentAt(message.ts());
+            replied |= message.kind() == SlackMessage.Kind.OWN && working.filter(sent::isAfter).isPresent();
             if (message.kind() == SlackMessage.Kind.OWN && (working.isEmpty() || sent.isBefore(working.orElseThrow()) || ended.filter(sent::isAfter).isPresent())) {
                 lastOwn = index;
             }
@@ -147,12 +149,13 @@ public class SlackCards
         SlackMessage strongest = open.stream().min(Comparator.comparing(SlackMessage::kind)).orElseThrow();
         String threadTs = first.threadRoot();
         String key = key(first);
+        boolean answered = replied;
         List<Post> posts = open.stream()
                 .map(message -> new Post(message.ts(), message.authorId(), message.authorName(), message.text(), message.permalink(), sentAt(message.ts())))
                 .collect(toImmutableList());
         Instant newest = open.stream().map(SlackMessage::firstSeen).max(Comparator.naturalOrder()).orElseThrow();
         return Optional.of(new Open(new Card(key, first.channelId(), first.channelName(), threadTs, strongest.kind(), strongest.group(), posts,
-                view.filter(_ -> handoff.orElseThrow().card().equals(key))), newest));
+                view.filter(_ -> handoff.orElseThrow().card().equals(key)).map(found -> found.withReplied(answered))), newest));
     }
 
     /** The key of the card a message would head. */

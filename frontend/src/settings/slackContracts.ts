@@ -87,7 +87,15 @@ function slackHandoff(value: unknown): SlackHandoffDto {
     approvalId: optionalText(handoff.approvalId, 'approval'), answer: optionalText(handoff.answer, 'answer'), reason: optionalText(handoff.reason, 'reason'),
     questions: list(handoff.questions, 'questions').map(question => text(question, 'question')), plan: text(handoff.plan, 'plan'),
     letThemKnow: optionalText(handoff.letThemKnow, 'suggested reply'), at: text(handoff.at, 'handed off'), endedAt: optionalText(handoff.endedAt, 'ended'),
+    replied: flag(handoff.replied, 'replied'),
   };
+}
+
+/** A Slack card's key, as the renderer names a card to draft a reply for. */
+export function slackCard(value: unknown): string {
+  const card = text(value, 'card');
+  if (!/^slack:[A-Z0-9]{1,32}:\d{1,16}\.\d{1,8}$/.test(card)) throw new Error('That is not a Slack card');
+  return card;
 }
 
 export function parseSlackThread(value: unknown): SlackThreadDto {

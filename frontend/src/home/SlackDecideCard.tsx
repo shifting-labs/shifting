@@ -13,7 +13,7 @@
  */
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
-import { AtSign, Check, ChevronDown, Clock, FilePen, LoaderCircle, Lock, MessageSquare, Send, Sparkles, Users } from 'lucide-react';
+import { ArrowUpRight, AtSign, Check, ChevronDown, Clock, FilePen, LoaderCircle, Lock, MessageSquare, Reply, Send, Sparkles, Users, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SlackCardDto, SlackReplyInput, SlackThreadDto } from '../types';
 import { errorMessage } from '../errorMessage';
@@ -24,7 +24,7 @@ import { Fold, FoldEnd, Folds } from './Folds';
 import { SnoozeMenu } from './AttentionList';
 import { loadHandled, saveHandled, snoozeUntil, type HandledEntry } from './attention';
 import type { HoldSubject, HoldWords } from './hold';
-import { SlackHandoffTalk } from './SlackHandoffTalk';
+import { handoffLive, SlackHandoffTalk } from './SlackHandoffTalk';
 import { mentionAt, mentionPeople, offersAssistant, peopleIn, withMentions, type SlackPerson } from './slackMention';
 import { SLACK_CARDS_CHANGED } from './useSlackCards';
 import type { MoreChoice } from './UpFront';
@@ -74,6 +74,8 @@ function SlackPost({ name, text, time, names }: { name: string; text: string; ti
 // What the user typed for each conversation, and whether it was to the Assistant, stays while they step to other cards and back.
 const replies = new Map<string, string>();
 const toAssistant = new Set<string>();
+// Cards whose short reply suggestion the user hid.
+const hiddenSuggestions = new Set<string>();
 
 /** The draft's last line, when it reads as a word about the polish, such as "more formal", named back while it runs. */
 export function polishAsk(draft: string): string | null {
@@ -105,6 +107,10 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
   const [caret, setCaret] = useState<number | null>(null);
   const [chosen, setChosen] = useState(0);
   const [picked, setPicked] = useState<SlackPerson[]>([]);
+  const [drafted, setDrafted] = useState(false);
+  const [drafting, setDrafting] = useState(false);
+  const [hidden, setHidden] = useState(() => hiddenSuggestions.has(card.key));
+  const [sentReply, setSentReply] = useState<{ words: string; permalink: string } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const token = useRef<HTMLSpanElement>(null);
   const talk = useCardThread(card.key, false);
@@ -144,6 +150,8 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
     setText(next);
     replies.set(card.key, next);
     setNote(null);
+    setSentReply(null);
+    if (next.trim() === '') setDrafted(false);
   };
   const addressAssistant = (on: boolean) => {
     setAssistant(on);
@@ -199,6 +207,25 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
       addressAssistant(false);
     }
   };
+  const replyFromAnswer = async () => {
+    setDrafting(true);
+    setNote(null);
+    try {
+      const words = await window.bridge.draftSlackReplyFromAnswer(card.key);
+      addressAssistant(false);
+      type(words);
+      setDrafted(true);
+      requestAnimationFrame(() => box.current?.focus());
+    }
+    catch (failure) {
+      setNote({ error: true, words: errorMessage(failure) });
+    }
+    finally { setDrafting(false); }
+  };
+  const hideSuggestion = () => {
+    hiddenSuggestions.add(card.key);
+    setHidden(true);
+  };
   const followUp = () => {
     addressAssistant(true);
     requestAnimationFrame(() => box.current?.focus());
@@ -207,9 +234,11 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
     if (words === '') return;
     const body = withMentions(text, picked);
     hold(card.key, { pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, subject, async () => {
-      await window.bridge.sendSlackReply(reply(body));
+      const sent = await window.bridge.sendSlackReply(reply(body));
       replies.delete(card.key);
       setPicked([]);
+      setDrafted(false);
+      setSentReply({ words: body, permalink: sent.permalink });
     });
   };
   const polishNow = async () => {
@@ -288,13 +317,34 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
           <SlackHandoffTalk card={card.key} asker={card.posts[0]?.authorName.split(' ')[0] ?? where} handoff={talk.running ? null : handoff} messages={talk.messages}
             handingOff={talk.running} now={now} onChanged={() => window.dispatchEvent(new Event(SLACK_CARDS_CHANGED))}
             onRetry={lastAsk === undefined ? null : () => void ask(lastAsk.text)} onContinue={() => void ask('Continue')}
-            answerActions={<Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={followUp}>Ask a follow-up</Button>} />
+            answerActions={<>
+              <Button variant="outline" size="sm" type="button" className="upfront-button" disabled={drafting} title="Drafts your reply from the answer; Send posts it"
+                onClick={() => void replyFromAnswer()}>
+                {drafting ? <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span> : <Reply size={14} aria-hidden="true" />}
+                {drafting ? 'Drafting' : 'Use as reply'}
+              </Button>
+              <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={followUp}>Ask a follow-up</Button>
+            </>} />
         )}
       </div>
+      {handoff !== null && handoffLive(handoff) && handoff.letThemKnow !== null && !handoff.replied && !hidden && !assistant && sentReply === null && (
+        <div className="slack-suggest">
+          <span className="slack-suggest__label"><Sparkles size={14} aria-hidden="true" />Let {card.posts[0]?.authorName.split(' ')[0] ?? 'them'} know</span>
+          <Button variant="outline" size="sm" type="button" className="upfront-button slack-suggest__words" title="Puts this in the reply box; Send posts it"
+            onClick={() => { type(handoff.letThemKnow ?? ''); requestAnimationFrame(() => box.current?.focus()); }}>
+            <Reply size={14} aria-hidden="true" /><span>{handoff.letThemKnow}</span>
+          </Button>
+          <Button variant="ghost" size="icon-sm" type="button" className="upfront-button" aria-label="Hide this suggestion" title="Hide this suggestion" onClick={hideSuggestion}>
+            <X size={14} aria-hidden="true" />
+          </Button>
+        </div>
+      )}
       <div className={`home-reply slack-box${assistant ? ' is-assistant' : ''}`}>
         {assistant
           ? <label htmlFor={`slack-reply:${card.key}`} className="is-ai"><Sparkles size={14} aria-hidden="true" />To the Assistant · stays in Shifting, not posted to Slack</label>
-          : <label htmlFor={`slack-reply:${card.key}`} className="sr-only">{place}</label>}
+          : drafted
+            ? <label htmlFor={`slack-reply:${card.key}`} className="is-ai"><Sparkles size={14} aria-hidden="true" />Reply drafted from the dev agent’s answer</label>
+            : <label htmlFor={`slack-reply:${card.key}`} className="sr-only">{place}</label>}
         <div className="slack-box__field">
           {assistant && <span ref={token} className="slack-token"><Sparkles size={14} aria-hidden="true" />Assistant</span>}
           <textarea id={`slack-reply:${card.key}`} ref={box} value={text} rows={2} aria-label={assistant ? 'Ask the Assistant' : undefined}
@@ -331,6 +381,14 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
       </div>
       {note !== null && <p className={`slack-reply-note${note.error ? ' is-error' : ''}`} role={note.error ? 'alert' : 'status'}>{note.words}</p>}
       {talk.error !== null && <p className="slack-reply-note is-error" role="alert">{talk.error}</p>}
+      {sentReply !== null && (
+        <div className="slack-sent" role="status">
+          <Check size={14} className="is-good" aria-hidden="true" /><span>Sent in thread</span><span className="slack-cap slack-sent__words">{sentReply.words}</span>
+          <Button variant="ghost" size="sm" type="button" className="upfront-button" onClick={() => { void window.bridge.openInAppBrowser(sentReply.permalink); }}>
+            Open in Slack<ArrowUpRight size={14} aria-hidden="true" />
+          </Button>
+        </div>
+      )}
       <div className="upfront-pick__foot">
         {assistant ? (
           <Button size="sm" type="button" className="upfront-button is-primary" disabled={words === '' || talk.running}

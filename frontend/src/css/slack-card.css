@@ -116,3 +116,13 @@
 .slack-private .is-warning, .slack-talk-line.is-warning { color: var(--warning-text); }
 .slack-private .is-good, .slack-talk-line.is-good { color: var(--success-text); }
 .slack-talk-line.is-error { color: var(--destructive); }
+
+/* A short reply the Assistant suggests while the agent works, and the receipt of a reply sent from the card. */
+.slack-suggest { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: -6px; }
+.slack-suggest__label { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--brand-text); font-size: 12px; }
+.slack-suggest__words { min-width: 0; max-width: 100%; }
+.slack-suggest__words > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slack-sent { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 14px; }
+.slack-sent > .is-good { color: var(--success-text); }
+.slack-sent > span:not(.slack-cap) { flex: none; }
+.slack-sent__words { min-width: 160px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

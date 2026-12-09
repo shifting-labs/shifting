@@ -102,17 +102,18 @@ class TestSlackCards
                 Optional.of("Looking into it."), Instant.ofEpochSecond(1796720300));
         SlackHandoffView view = new SlackHandoffView("task-1", Optional.of("ws1"), "Is it a bug?", "Codex CLI", Optional.empty(), Optional.empty(), "acme/engine", Optional.empty(),
                 SlackHandoffView.Status.RUNNING, ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty(), handoff.questions(), handoff.plan(),
-                handoff.letThemKnow(), handoff.at(), Optional.empty());
+                handoff.letThemKnow(), handoff.at(), Optional.empty(), false);
         when(handoffs.all()).thenReturn(ImmutableList.of(handoff));
         when(handoffs.view(handoff)).thenReturn(Optional.of(view));
         assertThat(cards.cards()).singleElement().satisfies(card -> {
             assertThat(card.posts()).extracting(SlackCards.Post::ts).containsExactly("1796720200.000100");
-            assertThat(card.handoff()).contains(view);
+            // Sam told Priya someone is on it, so the card offers no short reply again.
+            assertThat(card.handoff()).contains(view.withReplied(true));
         });
         // Once the agent answered, a reply answers the card as any reply does.
         SlackHandoffView answered = new SlackHandoffView("task-1", Optional.of("ws1"), "Is it a bug?", "Codex CLI", Optional.empty(), Optional.empty(), "acme/engine",
                 Optional.empty(), SlackHandoffView.Status.ANSWERED, ImmutableList.of(), Optional.empty(), Optional.of("A bug."), Optional.empty(), handoff.questions(),
-                handoff.plan(), handoff.letThemKnow(), handoff.at(), Optional.of(Instant.ofEpochSecond(1796720350)));
+                handoff.plan(), handoff.letThemKnow(), handoff.at(), Optional.of(Instant.ofEpochSecond(1796720350)), false);
         when(handoffs.view(handoff)).thenReturn(Optional.of(answered));
         assertThat(cards.cards()).isEmpty();
     }
