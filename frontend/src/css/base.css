@@ -790,8 +790,9 @@ samp {
   color: var(--foreground);
 }
 
+/* The same icon size and weight as the column beside it. */
 .app-sidebar__toggle > svg,
-.app-sidebar__history svg { width: 18px; height: 18px; stroke-width: 2; }
+.app-sidebar__history svg { width: 16px; height: 16px; stroke-width: 1.7; }
 .app-sidebar__toggle:hover,
 .app-sidebar__history button:hover:not(:disabled) { background: var(--sidebar-accent); }
 .app-sidebar__toggle:focus-visible,
