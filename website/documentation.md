@@ -1845,22 +1845,27 @@ site logo; mail from a personal address shows a plain person mark.
 ## Answer Slack messages
 
 1. In **Settings → Integrations → Slack**, choose **Sign in** and finish signing
-   in to Slack in Shifting's browser. Slack works with Claude only: Messages in
+   in to Slack in Shifting's browser; Slack's page asks for your workspace's
+   address, such as `acme.slack.com`. Slack works with Claude only: Messages in
    **Settings → Agents → Models** must use a Claude model.
-2. Under **Groups that mean me**, add the group handles you belong to, such as
-   `@platform-team`. Slack doesn't say which groups you're in.
-3. Messages that mention you or one of those groups, and DMs, come to
-   **Decide** as one card per thread, beside people's asks.
-4. Write a reply under the card. **Polish** suggests better words, following a
+2. To get messages from another Slack workspace too, choose **Add Slack
+   workspace** and sign in to it. Shifting holds up to five.
+3. Under **Groups that mean me**, add the group handles you belong to in each
+   workspace, such as `@platform-team`. Slack doesn't say which groups you're in.
+4. Messages that mention you or one of those groups, and DMs, come to
+   **Decide** as one card per thread, beside people's asks. With two or more
+   workspaces, each card names its workspace, and your reply goes through it.
+5. Write a reply under the card. **Polish** suggests better words, following a
    short last line such as `more formal`. **Send** posts it as you after five
    seconds with Undo; **More** can save it as a Slack draft instead.
-5. **Done** clears a card until someone writes again; **Later** brings it back
+6. **Done** clears a card until someone writes again; **Later** brings it back
    when you say.
-6. To ask about Slack, start an Assistant message with `@slack`, such as
-   `@slack what did the release channel decide?`. That conversation reads Slack
-   from then on, and it can't act on your work. To send something, it shows the
-   message and who it goes to as a card; nothing posts until you click **Send**.
-7. When a question needs the code to answer, type `@` at the start of the
+7. To ask about Slack, start an Assistant message with `@slack`, such as
+   `@slack what did the release channel decide?`. That conversation reads every
+   workspace from then on, and it can't act on your work. To send something, it
+   shows the message and who it goes to as a card, naming the workspace when you
+   have two or more; nothing posts until you click **Send**.
+8. When a question needs the code to answer, type `@` at the start of the
    card's reply box and pick **Assistant**, then say what you want found out.
    The Assistant starts one task for it and the card shows the task's steps;
    the card leaves **Decide** while it runs, and a chip beside the tabs shows
@@ -1870,8 +1875,9 @@ site logo; mail from a personal address shows a plain person mark.
 
 Shifting checks Slack every five minutes while it's open, so a card shows up a
 few minutes after the message. Each check is a short Claude turn on your
-subscription. Slack adds “Sent using Claude” under every message sent from
-Shifting, and your workspace admin must allow Claude's Slack app. Done and
+subscription, a little longer for each workspace. Slack adds “Sent using
+Claude” under every message sent from Shifting, and each workspace's admin must
+allow Claude's Slack app. Done and
 Later stay in Shifting; Slack's own unread marks are left alone. A hand-off is a
 full development task on your subscription. Its brief tells it to read and
 reproduce on this Mac only, to ask before starting containers or touching

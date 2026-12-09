@@ -1080,23 +1080,32 @@ server picked.
 
 Slack is read and written through Slack's own MCP server, signed in by the
 Messages model's Claude account with Claude Code's approved Slack client, so
-Shifting registers no Slack app and holds no Slack token. The server sits in
-the MCP server list for no repository. Every Slack turn is tools-only on the
-Messages model with Slack as its only server, and denies every Slack tool except
-the ones that turn needs, as rules in Claude's own settings that no permission
-mode overrides. Shifting takes Slack's results from the turn's tool events, not
-from the model's answer, and parses Slack's fixed fields, so a card holds the
-sender's exact words.
+Shifting registers no Slack app and holds no Slack token. Each Slack workspace
+the user signs in to is its own server in the MCP server list, for no
+repository: Slack, Slack 2 and on, at most five. A server keeps the name it was
+made with, because Claude keeps each sign-in under the server's name. The user's
+profile, group handles and the reader's cursors are kept per server. Every Slack
+turn is tools-only on the Messages model with only the Slack servers it needs,
+and denies every Slack tool except the ones that turn needs, as rules in
+Claude's own settings that no permission mode overrides; a server whose sign-in
+ended is left out of the turn. Shifting takes Slack's results from the turn's
+tool events, not from the model's answer, and parses Slack's fixed fields, so a
+card holds the sender's exact words.
 
 A reader turn every five minutes while the app runs, outside quiet hours,
-searches for mentions of the user and of the group handles they typed, for DMs,
-and for the user's own messages. Each search reads oldest first from its own
-cursor, two minutes back for Slack's search delay. Messages are kept for thirty
-days without authors' emails. Home groups them into one card per thread, or per
-DM conversation, holding the messages since the user's own last word there; a
-reply from Shifting or in Slack takes the card away, and Done and Later are
-attention marks. A card's thread is read when the card comes up, and a read is
-reused for two minutes.
+searches each signed-in Slack workspace for mentions of the user and of the
+group handles they typed there, for DMs, and for the user's own messages. The
+turn's request names each workspace's search tool by the agent's name for it,
+and each result is matched to its workspace by the tool that returned it. Each
+search reads oldest first from its own cursor, two minutes back for Slack's
+search delay. Each message keeps the workspace that found it, and its card's
+thread, replies and drafts go through that workspace; a message in a channel two
+of the user's workspaces share is kept once, with the first workspace that found
+it. Messages are kept for thirty days without authors' emails. Home groups them
+into one card per thread, or per DM conversation, holding the messages since the
+user's own last word there; a reply from Shifting or in Slack takes the card
+away, and Done and Later are attention marks. A card's thread is read when the
+card comes up, and a read is reused for two minutes.
 
 Polish is a text-only turn with the thread fenced as data and no tool, so it can
 only suggest words. Send and Save as Slack draft each run a turn that holds one
@@ -1105,11 +1114,12 @@ words; a send counts only when Slack's answer links to the post in the same
 conversation, and the post is then kept as the user's own message. A new DM sent
 to a person's user ID counts when the link is to the DM it opened.
 
-`@Slack` in an Assistant message gives that conversation Slack's search and read
-tools, every Slack write tool denied, on the Messages model from then on. Its
-turns hold no tool that acts on the user's work, because Slack text is other
-people's words. To send, the Assistant offers the recipient and exact words as a
-card; the user's Send runs the same send turn, once per offer.
+`@Slack` in an Assistant message gives that conversation every signed-in Slack
+workspace's search and read tools, every Slack write tool denied, on the
+Messages model from then on. Its turns hold no tool that acts on the user's
+work, because Slack text is other people's words. To send, the Assistant offers
+the workspace, the recipient and the exact words as a card; the user's Send runs
+the same send turn through that workspace, once per offer.
 
 A Slack card's question can be handed to an agent. Words sent to the Assistant
 from the card's box start a turn whose only acting tool, `assistant_handoff`,
