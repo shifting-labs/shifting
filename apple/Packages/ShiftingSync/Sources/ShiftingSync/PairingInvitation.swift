@@ -204,4 +204,10 @@ public enum PairingAccount {
     let bytes = Data("Shifting.account.v1\n\(containerIdentifier)\n\(environment)\n\(userRecordName)".utf8)
     return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
   }
+
+  /// A computer with no iCloud account, such as a task host: its own scope, from its device ID, which its grants carry.
+  public static func scope(hostID: UUID) -> String {
+    let bytes = Data("Shifting.account.v1\nhost\n\(hostID.uuidString.lowercased())".utf8)
+    return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+  }
 }

@@ -17,7 +17,11 @@ import PackageDescription
 let package = Package(
   name: "ShiftingRemote",
   platforms: [.iOS(.v17), .macOS(.v14)],
-  products: [.library(name: "ShiftingRemote", targets: ["ShiftingRemote"])],
+  products: [
+    .library(name: "ShiftingRemote", targets: ["ShiftingRemote"]),
+    // A task host's link helper, for Linux.
+    .executable(name: "shifting-host-link", targets: ["ShiftingHostLink"]),
+  ],
   dependencies: [
     .package(path: "../../../apple/Packages/ShiftingSync"),
     .package(url: "https://github.com/apple/swift-crypto.git", exact: "4.5.2"),
@@ -28,6 +32,7 @@ let package = Package(
       // CryptoKit on Apple platforms; the same API from swift-crypto on Linux.
       .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
     ]),
+    .executableTarget(name: "ShiftingHostLink", dependencies: ["ShiftingRemote", .product(name: "ShiftingSync", package: "ShiftingSync")]),
     .testTarget(name: "ShiftingRemoteTests", dependencies: [
       "ShiftingRemote", .product(name: "ShiftingSync", package: "ShiftingSync"),
       .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),

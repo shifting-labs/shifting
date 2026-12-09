@@ -115,26 +115,3 @@ private final class HelperApplication: NSObject, NSApplicationDelegate {
       .notice("Push registration is unavailable; periodic synchronization continues.")
   }
 }
-
-/// Responses and push hints share one serialized writer; no concurrent frame can corrupt stdout.
-private actor HelperOutput {
-  /// One for each push: Electron combines them, and only it knows which check covers which.
-  func changeHint() throws {
-    try FileHandle.standardOutput.write(contentsOf: Data("{\"version\":1,\"event\":\"cloudChanged\"}\n".utf8))
-  }
-
-  /// The link brought a request or read; the Mac takes it without waiting for iCloud.
-  func linkHint() throws {
-    try FileHandle.standardOutput.write(contentsOf: Data("{\"version\":1,\"event\":\"linkChanged\"}\n".utf8))
-  }
-
-  func reply(_ response: HelperResponse) throws {
-    let encoder = JSONEncoder()
-    encoder.dateEncodingStrategy = .millisecondsSince1970
-    encoder.outputFormatting = .sortedKeys
-    var data = try encoder.encode(response)
-    guard data.count <= HelperInput.maximumFrameBytes else { throw HelperError.invalidRequest }
-    data.append(10)
-    try FileHandle.standardOutput.write(contentsOf: data)
-  }
-}
