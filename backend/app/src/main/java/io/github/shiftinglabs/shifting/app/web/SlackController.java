@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.web;
 
 import io.github.shiftinglabs.shifting.app.slack.SlackAccount;
 import io.github.shiftinglabs.shifting.app.slack.SlackCards;
+import io.github.shiftinglabs.shifting.app.slack.SlackReplies;
 import io.github.shiftinglabs.shifting.app.slack.SlackThread;
 import io.github.shiftinglabs.shifting.app.slack.SlackThreads;
 import io.github.shiftinglabs.shifting.app.slack.SlackView;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
 
@@ -38,12 +40,34 @@ public class SlackController
     private final SlackAccount account;
     private final SlackCards cards;
     private final SlackThreads threads;
+    private final SlackReplies replies;
 
-    public SlackController(SlackAccount account, SlackCards cards, SlackThreads threads)
+    public SlackController(SlackAccount account, SlackCards cards, SlackThreads threads, SlackReplies replies)
     {
         this.account = requireNonNull(account, "account is null");
         this.cards = requireNonNull(cards, "cards is null");
         this.threads = requireNonNull(threads, "threads is null");
+        this.replies = requireNonNull(replies, "replies is null");
+    }
+
+    /** Better words for the user's draft; nothing is posted. */
+    @PostMapping("/polish")
+    public Polished polish(@RequestBody ReplyRequest request)
+    {
+        return new Polished(replies.polish(request.place(), request.conversationTs(), request.text()));
+    }
+
+    /** Posts the user's approved words to Slack as them, on their click. */
+    @PostMapping("/send")
+    public SlackReplies.Sent send(@RequestBody ReplyRequest request)
+    {
+        return replies.send(request.place(), request.text());
+    }
+
+    @PostMapping("/draft")
+    public void saveDraft(@RequestBody ReplyRequest request)
+    {
+        replies.saveDraft(request.place(), request.text());
     }
 
     @GetMapping("/cards")
@@ -82,6 +106,30 @@ public class SlackController
     {
         return account.saveGroups(request.groups());
     }
+
+    /**
+     * A reply to a card's conversation.
+     *
+     * @param threadTs the thread to reply in; none for a DM outside any thread
+     * @param conversationTs the card's first message, whose thread Polish reads
+     */
+    public record ReplyRequest(String channelId, Optional<String> threadTs, String conversationTs, String text)
+    {
+        public ReplyRequest
+        {
+            requireNonNull(channelId, "channelId is null");
+            requireNonNull(threadTs, "threadTs is null");
+            requireNonNull(conversationTs, "conversationTs is null");
+            requireNonNull(text, "text is null");
+        }
+
+        SlackReplies.Place place()
+        {
+            return new SlackReplies.Place(channelId, threadTs);
+        }
+    }
+
+    public record Polished(String text) {}
 
     public record GroupsRequest(List<String> groups)
     {
