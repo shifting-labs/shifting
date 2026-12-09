@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { AppUpdateState } from './contracts';
 
@@ -105,11 +106,7 @@ function UpdateGlyph({ mark, percent }: { mark: Mark; percent: number }) {
       </g>
       <g style={{ opacity: mark === 'failed' ? 1 : 0 }}><path d="M12 8v4.5" /><path d="M12 16h.01" /></g>
     </svg>
-    <span className="update-glyph__turn" style={{ opacity: turned ? 1 : 0 }}>
-      <svg className="lucide" width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" />
-      </svg>
-    </span>
+    <span className="update-glyph__turn" style={{ opacity: turned ? 1 : 0 }}><RotateCw size={16} /></span>
     <span className="update-glyph__dots" style={{ opacity: mark === 'verify' ? 1 : 0 }}><i /><i /><i /></span>
   </span>;
 }

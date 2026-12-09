@@ -142,12 +142,10 @@ export default function AppSidebar({
   const [filter, setFilter] = useState('');
   const shownPins = pinnedItems.filter(item => matchesFilter(filter, item.title, item.reference, 'repo' in item.target ? item.target.repo : null));
   const shownTasks = runningTasks.filter(task => matchesFilter(filter, task.title, task.repository, task.pullRequestNumber));
-  const runningIds = useMemo(() => new Set(runningTasks.map(task => task.id)), [runningTasks]);
-  const { focus, retiring, now } = useFocusRows(workspace?.id ?? null, row => shownAbove(row, pinnedItems, runningIds));
-  const matches = <T extends { row: RecentRowDto }>(items: T[]) => items.filter(({ row }) => matchesFilter(filter, row.title, row.number, row.repo));
-  const shownFocus = matches(focus);
-  const shownRetiring = matches(retiring);
-  const found = shownPins.length + shownTasks.filter(task => !pinnedTaskIds.has(task.id)).length + shownFocus.length + shownRetiring.length;
+  const runningIds = new Set(runningTasks.map(task => task.id));
+  const { focus, retiring, now } = useFocusRows(workspace?.id ?? null,
+    row => shownAbove(row, pinnedItems, runningIds) || !matchesFilter(filter, row.title, row.number, row.repo));
+  const found = shownPins.length + shownTasks.filter(task => !pinnedTaskIds.has(task.id)).length + focus.length + retiring.length;
   const pickerMenu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (pickerOpen) pickerMenu.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -288,8 +286,8 @@ export default function AppSidebar({
         </nav>}
       </section>}
       <RunningTaskList tasks={shownTasks} pinnedTaskIds={pinnedTaskIds} />
-      <FocusSection label="Focus" items={shownFocus} now={now} onOpenRow={onOpenRecent} />
-      <FocusSection label="Retiring" items={shownRetiring} now={now} retiring onOpenRow={onOpenRecent} />
+      <FocusSection label="Focus" items={focus} now={now} onOpenRow={onOpenRecent} />
+      <FocusSection label="Retiring" items={retiring} now={now} onOpenRow={onOpenRecent} />
       {filter !== '' && found === 0 && <div className="app-sidebar__empty">Nothing matches “{filter}”.</div>}
       </div>
       </>}

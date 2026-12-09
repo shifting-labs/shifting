@@ -765,8 +765,7 @@ class TestAssistantConversation
                 .andExpect(status().isNoContent());
 
         verify(slackReplies, times(1)).send(new SlackReplies.Place("C0REL", Optional.of("1796720000.000100")), "On it, Priya!");
-        assertThat(store.items(C1)).extracting(AssistantItem::kind)
-                .containsExactly(USER, AssistantItem.Kind.SLACK, AssistantItem.Kind.SLACK, RECEIPT, RECEIPT);
+        assertThat(store.items(C1)).extracting(AssistantItem::kind).containsExactly(USER, AssistantItem.Kind.SLACK, AssistantItem.Kind.SLACK, RECEIPT, RECEIPT);
         assertThat(store.items(C1).get(3).text()).isEqualTo("Sent to #release in Slack");
         assertThat(store.items(C1).get(3).key()).contains("slack-offer:" + offered.id());
         assertThat(store.items(C1).getLast().text()).isEqualTo("Not sent · to Priya");

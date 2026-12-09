@@ -31,6 +31,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -79,7 +80,6 @@ class TestSlackAccount
 
     @Test
     void readsTheProfileWhenSlacksSignInFinishesAnywhereInTheApp()
-            throws Exception
     {
         when(turns.run(eq(ImmutableSet.of("slack_read_user_profile")), any(), any(Duration.class)))
                 .thenReturn(ImmutableList.of("{\"result\":\"User ID: U0DEMO7\\nReal Name: Sam Rivera\\nOrganization Name: Platform Co\\n\"}"));
@@ -88,10 +88,7 @@ class TestSlackAccount
         account.signedIn(new McpSignedIn("slack-1", CLAUDE));
 
         verify(turns, timeout(5_000).times(1)).run(any(), any(), any(Duration.class));
-        for (int wait = 0; wait < 100 && account.profile().isEmpty(); wait++) {
-            Thread.sleep(50);
-        }
-        assertThat(account.profile()).contains(new SlackProfile("U0DEMO7", "Sam Rivera", "Platform Co"));
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(account.profile()).contains(new SlackProfile("U0DEMO7", "Sam Rivera", "Platform Co")));
     }
 
     @Test

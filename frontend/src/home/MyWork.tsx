@@ -107,8 +107,12 @@ export function MyWorkBoard({ items, lane, onLane, onOpen, onDecision, onAllWork
 }
 
 /** Every piece of the viewer's work, open or ended, newest first, narrowed by source, repository, agent and when it last moved. */
-/** `tabsHost`: Home's top row, which stays put while the page scrolls; the filters go there. Without it they lead the section. */
-export function AllMyWork({ items, onDecision, tabsHost = null }: { items: WorkItem[]; onDecision: () => void; tabsHost?: HTMLElement | null }) {
+export function AllMyWork({ items, onDecision, tabsHost = null }: {
+  items: WorkItem[];
+  onDecision: () => void;
+  /** Home's top row, which stays put while the page scrolls: the filters go there. Without it they lead the section. */
+  tabsHost?: HTMLElement | null;
+}) {
   const [source, setSource] = useState<'all' | WorkSource>('all');
   const [repo, setRepo] = useState('');
   const [agent, setAgent] = useState('');

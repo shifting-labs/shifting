@@ -17,9 +17,9 @@ import type { RecentRowDto } from '../types';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
+export const DAY = 24 * HOUR;
 /** Work spends its last three hours in the list under Retiring before it leaves. */
-export const RETIRING_MS = 3 * HOUR;
+const RETIRING_MS = 3 * HOUR;
 export const DEFAULT_FOCUS_DAYS = 2;
 
 export type FocusRow = {
@@ -35,8 +35,8 @@ export type FocusRow = {
 const opened = new Map<string, { row: RecentRowDto; at: number }>();
 const openedListeners = new Set<() => void>();
 
-export function noteOpened(row: RecentRowDto, at = Date.now()): void {
-  opened.set(row.itemKey, { row, at });
+export function noteOpened(row: RecentRowDto): void {
+  opened.set(row.itemKey, { row, at: Date.now() });
   for (const listener of openedListeners) listener();
 }
 
@@ -49,7 +49,7 @@ export function openedRows(): { row: RecentRowDto; at: number }[] {
   return [...opened.values()];
 }
 
-export const taskIdOf = (row: RecentRowDto): string | undefined => row.type === 'TASK' ? /^task:(.+)$/.exec(row.itemKey)?.[1] : undefined;
+const taskIdOf = (row: RecentRowDto): string | undefined => row.type === 'TASK' ? /^task:(.+)$/.exec(row.itemKey)?.[1] : undefined;
 
 /** Pinned rows and running tasks already show above Focus. */
 export function shownAbove(row: RecentRowDto, pinned: PinnedItem[], runningTaskIds: ReadonlySet<string>): boolean {

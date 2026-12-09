@@ -60,7 +60,6 @@ button.tb-split:hover { background: var(--accent); }
 
 .tb-panel { display: flex; flex: none; min-width: 0; align-items: center; gap: 4px; padding: 0 6px; }
 .tb-view { position: relative; display: inline-flex; flex: none; min-width: 34px; height: 34px; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border: 0; border-radius: var(--radius-md); background: none; color: var(--foreground); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
-/* Full-strength color and a 1.5px line at 18px, so the icons read dark and crisp rather than gray and hairline. */
 .tb-view > svg { width: 16px; height: 16px; }
 .tb-view:hover:not([aria-disabled="true"]) { background: var(--fill); }
 .tb-view[aria-selected="true"] { background: var(--fill); }

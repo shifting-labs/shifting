@@ -21,6 +21,7 @@ import { errorMessage } from '../errorMessage';
 import { plural } from '@shifting/ui/displayText';
 import type { AgendaDay, AgendaScheduleDto, AppPreferencesDto, AssistantPermissionsDto, SetupPreferencesDto } from '../types';
 import { SelectPill, SettingsCard, SettingsRow, Toggle } from './primitives';
+import { daysPill } from './PersonalPages';
 import { settingsRoute } from './routes';
 
 const DAYS: { day: AgendaDay; letter: string; name: string }[] = [
@@ -366,20 +367,17 @@ const FOCUS_DAYS = [1, 2, 3, 4, 5, 6, 7];
 
 /** How long untouched work stays in the work list's Focus; it does not depend on the Assistant being on. */
 function FocusWindowCard({ preferences, onChange }: { preferences: AppPreferencesDto | null; onChange: (next: AppPreferencesDto) => void }) {
-  const label = (days: number) => days === 1 ? '1 day' : `${days} days`;
   return <SettingsCard>
     <SettingsRow title="Focus window" subtitle="Work you haven't opened or heard from for this long leaves Focus. Its last 3 hours show under Retiring.">
-      {preferences === null ? null : <SelectPill quiet ariaLabel="Focus window" value={String(preferences.focusWindowDays)} label={label(preferences.focusWindowDays)}
-        options={FOCUS_DAYS.map(days => ({ value: String(days), label: label(days) }))}
-        onSelect={next => onChange({ ...preferences, focusWindowDays: Number(next) })} />}
+      {preferences === null ? null : daysPill(preferences.focusWindowDays, FOCUS_DAYS, 'Focus window', days => onChange({ ...preferences, focusWindowDays: days }))}
     </SettingsRow>
   </SettingsCard>;
 }
 
 /** Today and Assistant need the user's opt-in and a usable Development agent; Voice needs the opt-in and a Mac that supports it. */
-export default function FeaturesPage({ preferences = null, onPreferences = () => {} }: {
-  preferences?: AppPreferencesDto | null;
-  onPreferences?: (next: AppPreferencesDto) => void;
+export default function FeaturesPage({ preferences, onPreferences }: {
+  preferences: AppPreferencesDto | null;
+  onPreferences: (next: AppPreferencesDto) => void;
 }) {
   return <div className="setw-page">
     <h1>Features</h1>

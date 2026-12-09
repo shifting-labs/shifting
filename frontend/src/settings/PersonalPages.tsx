@@ -39,7 +39,7 @@ function dayLabel(days: number): string {
   return days === 1 ? '1 day' : `${days} days`;
 }
 
-function daysPill(value: number, choices: number[], ariaLabel: string, onSelect: (days: number) => void) {
+export function daysPill(value: number, choices: number[], ariaLabel: string, onSelect: (days: number) => void) {
   return (
     <SelectPill
       quiet

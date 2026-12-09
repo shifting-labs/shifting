@@ -44,7 +44,7 @@ function Host({ workspaceId, opened }: { workspaceId: string | null; opened: str
   const { focus, retiring, now } = useFocusRows(workspaceId, () => false);
   return <>
     <FocusSection label="Focus" items={focus} now={now} onOpenRow={each => opened.push(each.id)} />
-    <FocusSection label="Retiring" items={retiring} now={now} retiring onOpenRow={each => opened.push(each.id)} />
+    <FocusSection label="Retiring" items={retiring} now={now} onOpenRow={each => opened.push(each.id)} />
   </>;
 }
 

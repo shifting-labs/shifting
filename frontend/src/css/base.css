@@ -860,7 +860,7 @@ samp {
 .app-sidebar__update.is-ready .app-sidebar__item > span:first-child { color: var(--success-text); }
 .app-sidebar__update:is(.is-stalled, .is-failed) .app-sidebar__item > span:first-child { color: var(--warning-text); }
 .app-sidebar__update-meta { margin-left: auto; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
-.update-glyph svg { flex: none; stroke-width: 1.7; }
+.update-glyph svg { flex: none; }
 .update-glyph__arrow { transform-box: view-box; transform-origin: 12px 12px; }
 .update-glyph.is-down .update-glyph__arrow { transform: rotate(180deg); }
 .update-glyph > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 1px; }

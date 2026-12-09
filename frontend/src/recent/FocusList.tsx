@@ -17,12 +17,12 @@ import { useAllRunningTasks } from '../agents/RunningTasks';
 import { NavRow } from '../NavRow';
 import { PullRequestStateIcon } from '../pulls/PullRequestStateIcon';
 import type { RecentRowDto } from '../types';
-import { DEFAULT_FOCUS_DAYS, dayLabel, focusRows, leftLabel, onOpened, openedRows, type FocusRow } from './focus';
+import { clock } from '@shifting/ui/displayText';
+import { DAY, DEFAULT_FOCUS_DAYS, dayLabel, focusRows, leftLabel, onOpened, openedRows, type FocusRow } from './focus';
 import { isoDay, TYPE_ICON } from './model';
 
 // ponytail: a light poll of local reads; a pushed "recent changed" event would replace it if one appears.
 const REFRESH_MS = 60_000;
-const DAY = 24 * 60 * 60_000;
 
 type Read = { workspaceId: string | null; rows: RecentRowDto[]; moved: Map<string, number>; days: number };
 
@@ -78,17 +78,15 @@ export function useFocusRows(workspaceId: string | null, hide: (row: RecentRowDt
   return { ...focusRows({ rows: read.rows, opens, tasks, moved: read.moved, days: read.days, now, hide }), now };
 }
 
-const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
 /** Focus, grouped by day, or Retiring, each row saying how long it has left. */
-export function FocusSection({ label, items, now, retiring = false, onOpenRow }: {
+export function FocusSection({ label, items, now, onOpenRow }: {
   label: 'Focus' | 'Retiring';
   items: FocusRow[];
   now: number;
-  retiring?: boolean;
   onOpenRow: (row: RecentRowDto) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
+  const retiring = label === 'Retiring';
   if (items.length === 0) return null;
   const id = `work-${label.toLowerCase()}`;
   return (
@@ -106,7 +104,7 @@ export function FocusSection({ label, items, now, retiring = false, onOpenRow }:
           return <Fragment key={row.itemKey}>
             {!retiring && (index === 0 || dayLabel(items[index - 1].activeAt, now) !== day) && <div className="app-sidebar__day">{day}</div>}
             <NavRow label={row.title} active={false} title={item.moved ? `${row.title}: moved since you looked` : `${row.reasonLabel}: ${row.title}`}
-              meta={retiring ? leftLabel(item.leavesAt - now) : time(item.activeAt)}
+              meta={retiring ? leftLabel(item.leavesAt - now) : clock(item.activeAt)}
               icon={row.type === 'PULL_REQUEST' ? <PullRequestStateIcon pullRequest={row.pullRequest} size={16} /> : <Icon size={16} aria-hidden="true" />}
               onClick={() => onOpenRow(row)} />
           </Fragment>;

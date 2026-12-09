@@ -80,8 +80,7 @@ class TestDevelopmentBranchService
     private final DevelopmentFollowupCoordinator followups = mock(DevelopmentFollowupCoordinator.class);
     private final DevelopmentBranchRenameJournal journal = mock(DevelopmentBranchRenameJournal.class);
     private final TaskId id = TaskId.random();
-    /** The agent's name for the branch, in the task's folder. */
-    private final String agentBranch = "contributor/shifting/" + id.toString().substring(0, 8) + "/" + SUFFIX;
+    private final String agentBranch = TaskBranches.named(id, "contributor", SUFFIX);
     private final TurnId turnId = TurnId.random();
     private final TaskWorktree worktree = new TaskWorktree(id, "workspace", new RepositoryIdentity("owner", "repo"),
             Path.of("/tmp", id.toString()), TaskBranches.generate(id, "contributor", "Find and fix issue"), "a".repeat(40));

@@ -27,8 +27,6 @@
   z-index: 1103;
 }
 
-/* The Assistant draws its icons a little finer than the app does. */
-
 .assistant-backdrop {
   position: absolute;
   inset: 0;

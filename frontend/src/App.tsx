@@ -797,7 +797,7 @@ function AppContent() {
   }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, status, taskSwitcher, toggleList, workspace]);
 
   const inWorkspace = page === 'workspaces' && workspace !== null;
-  const currentPlace: AppPage | null = browserOpen ? null : settingsPage !== null ? 'settings' : page === 'work' ? 'home' : page;
+  const currentPlace: AppPage | null = browserOpen ? null : page === 'work' ? 'home' : page;
   const openPlace = (next: AppPage) => {
     if (browserOpen) backToApp();
     navigatePage(next);
@@ -1019,7 +1019,7 @@ function AppContent() {
         }}
         onNewTask={() => openTaskComposer(taskSwitcher.workspaceId)} onDismiss={() => setTaskSwitcher(null)} />}
       </div>
-      <WindowBar fullScreen={windowState.fullScreen} settings={inSettings} folded={inSettings ? settingsNavHidden : workListHidden} onToggleWorkList={toggleList} canGoBack={navigation.canGoBack} canGoForward={navigation.canGoForward}
+      <WindowBar fullScreen={windowState.fullScreen} settings={inSettings} folded={listHidden} onToggleWorkList={toggleList} canGoBack={navigation.canGoBack} canGoForward={navigation.canGoForward}
         onBack={() => window.history.back()} onForward={() => window.history.forward()} />
       {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} railPeek={railPeek && !inSettings}
         error={browserError} onError={setBrowserError} onBack={backToApp}

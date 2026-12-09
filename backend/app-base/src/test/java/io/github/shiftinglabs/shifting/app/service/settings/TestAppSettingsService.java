@@ -131,8 +131,7 @@ class TestAppSettingsService
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("prWarmCount");
         assertThatThrownBy(() -> new AppPreferences(7, 14, AppTheme.SYSTEM, 10, 45, 2))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("autoMergeDelayMinutes");
-        assertThatThrownBy(() -> new AppPreferences(7, 14, AppTheme.SYSTEM, 10, 60, 8))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("focusWindowDays");
+        assertThatThrownBy(() -> new AppPreferences(7, 14, AppTheme.SYSTEM, 10, 60, 8)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("focusWindowDays");
     }
 
     @Test

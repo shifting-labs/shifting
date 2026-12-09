@@ -130,7 +130,6 @@ describe('app sidebar', () => {
       expect(markup).not.toContain('aria-label="New task"');
     }
     expect(app).not.toContain('role="tablist"');
-    expect(app).not.toContain('aria-label="Search or jump to"');
     expect(app).toContain('placeholder="Filter" aria-label="Filter your work"');
     expect(settings).not.toContain('aria-label="Filter your work"');
   });

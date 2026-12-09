@@ -101,7 +101,7 @@ public class SlackTurns
                     .instructions(INSTRUCTIONS)
                     .mcpServer(slack)
                     .noSubagents()
-                    .approvals(approvals(tool -> tools.contains(tool)));
+                    .approvals(approvals(tools::contains));
             model.effort().ifPresent(builder::effort);
             return builder.build();
         };
