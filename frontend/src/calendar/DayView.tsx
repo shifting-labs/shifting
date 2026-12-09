@@ -50,6 +50,12 @@ export type DayViewProps = {
   popover?: ReactNode;
   onMark: (ref: string, mark: PickMark | null) => void;
   onStart: TodayAgenda['start'];
+  /** The report, open over the grid. */
+  sheet?: ReactNode;
+  /** The right column in place of the view's own, as the Summary is. */
+  side?: ReactNode;
+  /** Pinned under the right column. */
+  foot?: ReactNode;
 };
 
 export const tint = (color: string): CSSProperties => ({ '--c': `var(--label-${color})` }) as CSSProperties;
@@ -57,8 +63,8 @@ export const tint = (color: string): CSSProperties => ({ '--c': `var(--label-${c
 /** One day on a time grid, with the day's work, counts and folds beside it. */
 export function DayView(props: DayViewProps) {
   return <>
-    <main className="cal-main"><DayGrid {...props} /></main>
-    <DayPanel day={props.day} data={props.data} now={props.now} meetings={props.meetings} />
+    <main className="cal-main"><DayGrid {...props} />{props.sheet}</main>
+    <div className="cal-col">{props.side ?? <DayPanel day={props.day} data={props.data} now={props.now} meetings={props.meetings} />}{props.foot}</div>
   </>;
 }
 
@@ -70,7 +76,7 @@ function todayPicks(data: CalendarData, meetings: CalendarMeetingDto[]): Placed[
 }
 
 /** Where a finished row opens: its pull request, issue, task or work item; a lesson opens nothing. */
-function finishedTarget(row: CalendarFinishedDto): AgendaTargetDto | null {
+export function finishedTarget(row: CalendarFinishedDto): AgendaTargetDto | null {
   if (row.subject === null) return null;
   if (row.kind === 'task' || row.kind === 'work') {
     const id = row.subject.slice(row.subject.indexOf(':') + 1);

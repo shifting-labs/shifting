@@ -17,8 +17,9 @@ import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { isoDay } from '../../recent/model';
-import type { AgendaDto, AgendaItemDto, AgendaTargetDto, Bridge, ReminderDraft, ReminderDto } from '../../types';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, Bridge, ReminderDraft, ReminderDto, ReportSpan, WeeklyReportDto } from '../../types';
 import CalendarPage from '../CalendarPage';
+import { reportSpan, weekStart } from '../model';
 import { openCalendarDay, openWeekReport } from '../report';
 
 const WORKSPACE = 'workspace-1';
@@ -132,30 +133,61 @@ async function startsFromDay(): Promise<void> {
   }
 }
 
-async function opensWeekForReport(): Promise<void> {
+async function summarizesASpan(): Promise<void> {
   const now = new Date();
+  const today = isoDay(now);
+  const monday = weekStart(today);
+  const first = reportSpan('month', today).from;
+  const stored = new Map<string, WeeklyReportDto>();
+  const writes: string[] = [];
+  const report = (span: ReportSpan, start: string, drafting: boolean): WeeklyReportDto => {
+    const summary = `- Shipped retries this ${span}.\n- Reviewed two changes.`;
+    const text = drafting ? `# Report on ${span} ${start}\n` : `# Report on ${span} ${start}\n\n${summary}\n`;
+    return { span, start, text, drafted: text, summary: drafting ? null : summary, issue: null, drafting, people: [], draftedAt: now.toISOString(),
+      savedAt: now.toISOString(), past: false };
+  };
   const previous = window.bridge;
   const hash = window.location.hash;
   const bridge: Partial<Bridge> = {
     ...CALENDAR,
-    getCalendarDays: async () => ({ today: isoDay(now), days: [] }),
-    getWeeklyReport: async week => {
-      const text = `# Report for ${week}`;
-      return { week, text, drafted: text, summary: null, issue: null, drafting: false, people: [], draftedAt: now.toISOString(), savedAt: now.toISOString(), past: false };
+    getCalendarDays: async () => ({ today, days: [] }),
+    getReport: async (span, start) => stored.get(`${span}:${start}`) ?? null,
+    // The Assistant is done by the next read.
+    writeReport: async (span, start) => {
+      writes.push(`${span}:${start}`);
+      stored.set(`${span}:${start}`, report(span, start, false));
+      return report(span, start, true);
     },
   };
   window.bridge = { ...previous, ...bridge };
   const { host, root, dispose } = createFixtureRoot();
-  const showsWeek = (week: string) => button('Week', host).getAttribute('aria-selected') === 'true' &&
-    host.querySelector('aside[aria-label="Weekly report"]')?.textContent?.includes(`Report for ${week}`) === true;
+  const panel = () => host.querySelector('section[aria-label="Summary"]');
+  const shows = (text: string) => panel()?.textContent?.includes(text) === true;
   try {
-    openWeekReport('2026-11-16');
     flushSync(() => root.render(<CalendarPage />));
-    await until(() => showsWeek('2026-11-16'), 'Opening Calendar for a report shows its week and sheet');
+    await until(() => host.querySelector('.cal-foot') !== null, 'Summarize sits under the day');
+    button('This week', host).click();
+    await until(() => shows('Shipped retries this week.'), 'This week drafts the week and shows its bullet points');
+    assert(button('Week', host).getAttribute('aria-selected') === 'true' && writes.join() === `week:${monday}`, 'The grid moves to this week, and only it is written');
+    assert(host.querySelector('.cal-foot') === null, 'Summarize leaves while the Summary is open');
 
-    flushSync(() => button('Month', host).click());
-    openWeekReport('2026-11-23');
-    await until(() => showsWeek('2026-11-23'), 'Opening a report from an already mounted Calendar also shows its week and sheet');
+    button('Open report', host).click();
+    await until(() => host.querySelector('aside[aria-label="Report"]')?.textContent?.includes(`Report on week ${monday}`) === true, 'Open report shows the report over the grid');
+
+    button('Month', panel() ?? host).click();
+    await until(() => shows('No summary of this month yet.') && host.querySelector('aside[aria-label="Report"]') === null,
+      'Another span shows what it has, without writing, and closes the report');
+    button('Summarize', panel() ?? host).click();
+    await until(() => shows('Shipped retries this month.'), 'Summarize writes the month');
+    assert(writes.join() === `week:${monday},month:${first}`, 'The month is written from its first day');
+
+    button('Back', host).click();
+    await until(() => panel() === null && host.querySelector('.cal-foot') !== null, 'Back shows the column and Summarize again');
+
+    openWeekReport(monday);
+    await until(() => button('Week', host).getAttribute('aria-selected') === 'true' && shows('Shipped retries this week.'),
+      'Home’s report opens the week with its Summary');
+    assert(writes.length === 2, 'Opening a saved report writes nothing');
   }
   finally {
     dispose();
@@ -253,6 +285,6 @@ async function writesAndAnswersAReminder(): Promise<void> {
 }
 
 export function run(): Promise<{ name: string; error?: string }[]> {
-  return runScenarios([['opens on today and starts and marks its picks', startsFromDay], ['opens Week for a report', opensWeekForReport],
+  return runScenarios([['opens on today and starts and marks its picks', startsFromDay], ['summarizes a week and a month, and opens a week from Home', summarizesASpan],
     ['writes a reminder, opens it, and marks it done', writesAndAnswersAReminder]]);
 }

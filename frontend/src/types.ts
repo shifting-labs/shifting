@@ -544,15 +544,16 @@ export type CalendarDayDto = {
 
 export type CalendarRangeDto = { today: string; days: CalendarDayDto[] };
 
-/** A week's status update for the user's team, as last saved. The app only keeps it; the user copies it to share it. */
+/** A day's, a week's or a month's status update for the user's team, as last saved. The app only keeps it; the user copies it to share it. */
 export type WeeklyReportDto = {
-  /** The week's Monday, yyyy-MM-dd. */
-  week: string;
+  span: ReportSpan;
+  /** The span's first day, yyyy-MM-dd: the day, the week's Monday or the month's first. */
+  start: string;
   /** The report as Markdown, as last saved. */
   text: string;
   /** The report as the app drafted it, so the user's changes show. */
   drafted: string;
-  /** The sentences the Assistant drafted; null while it writes, or when it drafted none. */
+  /** The bullet points the Assistant drafted, or a paragraph in a week's report from before; null while it writes, or when it drafted none. */
   summary: string | null;
   /** Why the Assistant drafted no summary. */
   issue: 'NO_MODEL' | 'FAILED' | null;
@@ -561,9 +562,11 @@ export type WeeklyReportDto = {
   people: string[];
   draftedAt: string;
   savedAt: string;
-  /** Whether the week is over, so In progress and Next are as they stood when it was drafted. */
+  /** Whether the span is over, so In progress and Next are as they stood when it was drafted. */
   past: boolean;
 };
+
+export type ReportSpan = 'day' | 'week' | 'month';
 
 /** A week that has a report; drafting while the Assistant writes its summary. */
 export type WeeklyReportMarkDto = { week: string; drafting: boolean };
@@ -2474,12 +2477,12 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   makeStory: (subjects: string[]) => Promise<{ workspaceId: string; artifactId: string }>;
   /** The weeks starting between two local days, as yyyy-MM-dd, that have a report. */
   getWeeklyReportMarks: (from: string, to: string) => Promise<WeeklyReportMarkDto[]>;
-  /** The report of the week starting that Monday, or null when it has none. */
-  getWeeklyReport: (week: string) => Promise<WeeklyReportDto | null>;
-  /** Drafts the week's report afresh, replacing the one saved before; the summary keeps being written after the page closes. */
-  writeWeeklyReport: (week: string) => Promise<WeeklyReportDto>;
-  /** Keeps the user's own text for the week's report. */
-  saveWeeklyReport: (week: string, text: string) => Promise<WeeklyReportDto>;
+  /** The report on the day, week or month starting that day, or null when it has none. */
+  getReport: (span: ReportSpan, start: string) => Promise<WeeklyReportDto | null>;
+  /** Drafts the span's report afresh, replacing the one saved before; the summary keeps being written after the page closes. */
+  writeReport: (span: ReportSpan, start: string) => Promise<WeeklyReportDto>;
+  /** Keeps the user's own text for the span's report. */
+  saveReport: (span: ReportSpan, start: string, text: string) => Promise<WeeklyReportDto>;
   lookupPullRequest: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDto>;
   /** The description a detail read cached, without reaching the provider or marking the PR viewed; null until one did. */
   /** A stored pull request's description and how many files and commits it has, without reaching the host; null until a detail read stored it. */

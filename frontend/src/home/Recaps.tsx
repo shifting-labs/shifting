@@ -241,7 +241,7 @@ function WeekReportButton({ week }: { week: string }) {
       return;
     }
     setWriting(true);
-    window.bridge.writeWeeklyReport(week).then(() => openWeekReport(week), () => setWriting(false));
+    window.bridge.writeReport('week', week).then(() => openWeekReport(week), () => setWriting(false));
   };
   return (
     <button type="button" className="recap-report" title={button.title} disabled={writing} onClick={open}>

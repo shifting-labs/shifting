@@ -16,21 +16,22 @@ import { GoogleHostProvider, useEventLayer, useGoogle } from '@shifting/google/r
 import type { GoogleCalendar } from '@shifting/google/contracts';
 import { Button } from '@shifting/ui/slate';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { AlarmClock, Calendar1, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Clapperboard, FileText, Plus, RefreshCw, Sparkles, type LucideIcon } from 'lucide-react';
+import { AlarmClock, Calendar1, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Plus, RefreshCw, type LucideIcon } from 'lucide-react';
 import { openArtifact } from '../artifacts/ArtifactsPage';
 import { errorMessage } from '../errorMessage';
 import { googleHost, type AskAboutGoogle } from '../integrations/google';
 import { useHandled } from '../home/useHandled';
 import { useTodayAgenda, type PickMark } from '../home/useTodayAgenda';
 import { isoDay } from '../recent/model';
-import type { CalendarMeetingDto, CalendarMeetingsDto, CalendarRangeDto, CalendarSourcesDto, ReminderDto, WeeklyReportDto, WeeklyReportMarkDto } from '../types';
+import type { CalendarMeetingDto, CalendarMeetingsDto, CalendarRangeDto, CalendarSourcesDto, ReminderDto, ReportSpan, WeeklyReportDto } from '../types';
 import { DayView, usePickPopover, type DayViewProps } from './DayView';
-import { datedDays, daysAfter, stepCursor, storySubjects, viewSpan, viewTitle, type CalendarData, type CalendarView } from './model';
+import { datedDays, reportSpan, spanLabel, stepCursor, storySubjects, viewSpan, viewTitle, type CalendarData, type CalendarView } from './model';
 import { ReminderForm, ReminderPopover, reminderKey } from './Reminders';
-import { calendarAsk, onCalendarAsk, reportButton, takeCalendarAsk, type ReportButton } from './report';
-import ReportSheet, { Spinner } from './ReportSheet';
+import { calendarAsk, onCalendarAsk, takeCalendarAsk } from './report';
+import ReportSheet from './ReportSheet';
 import { MonthView } from './MonthView';
 import Sources from './Sources';
+import { SummarizeChips, SummaryPanel } from './Summary';
 import { WeekView } from './WeekView';
 import '../css/calendar.css';
 
@@ -125,45 +126,26 @@ function useReminders(from: string, to: string) {
   return { reminders: read?.key === key ? read.value : [], changed: useCallback(() => setVersion(count => count + 1), []) };
 }
 
-/** The report marks of a span's weeks, and the open week's report, read again while the Assistant writes one. */
-function useWeekReports(from: string, to: string, open: string | null) {
-  const key = `${from}:${to}`;
-  const [marks, setMarks] = useState<{ key: string; value: WeeklyReportMarkDto[] } | null>(null);
-  const [reread, setReread] = useState(0);
-  useEffect(() => {
-    let live = true;
-    void Promise.resolve().then(() => window.bridge.getWeeklyReportMarks(from, to)).then(value => { if (live) setMarks({ key, value }); }, () => undefined);
-    return () => { live = false; };
-  }, [from, to, key, reread]);
-  const shown = marks?.key === key ? marks.value : [];
-  // A summary that is done turns Writing… into Report, whether or not its report is open.
-  const waiting = shown.some(mark => mark.drafting);
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = window.setTimeout(() => setReread(count => count + 1), 2000);
-    return () => window.clearTimeout(timer);
-  }, [waiting, marks]);
-  const [report, setReport] = useState<{ week: string; value: WeeklyReportDto | null } | null>(null);
-  const current = open !== null && report?.week === open ? report.value : null;
+/** The span's report while the Summary is open: undefined until read, null when it has none; read again every 2 s while the Assistant writes it. */
+function useReport(span: ReportSpan, start: string, open: boolean) {
+  const key = `${span}:${start}`;
+  const [read, setRead] = useState<{ key: string; value: WeeklyReportDto | null } | null>(null);
+  const current = open && read?.key === key ? read.value : undefined;
   const drafting = current?.drafting ?? false;
   useEffect(() => {
-    if (open === null) return;
+    if (!open) return;
     let live = true;
-    const read = () => void Promise.resolve().then(() => window.bridge.getWeeklyReport(open)).then(value => { if (live) setReport({ week: open, value }); }, () => undefined);
-    read();
-    const timer = drafting ? window.setInterval(read, 2000) : undefined;
+    const load = () => void Promise.resolve().then(() => window.bridge.getReport(span, start)).then(value => { if (live) setRead({ key, value }); }, () => undefined);
+    load();
+    const timer = drafting ? window.setInterval(load, 2000) : undefined;
     return () => {
       live = false;
       window.clearInterval(timer);
     };
-  }, [open, drafting]);
-  const keep = (value: WeeklyReportDto) => {
-    setReport({ week: value.week, value });
-    setMarks(known => known === null ? known : { ...known, value: [...known.value.filter(mark => mark.week !== value.week), { week: value.week, drafting: value.drafting }] });
-  };
-  const markOf = (week: string): WeeklyReportMarkDto | undefined => current?.week === week ? { week, drafting: current.drafting } : shown.find(mark => mark.week === week);
-  const write = (week: string) => window.bridge.writeWeeklyReport(week).then(written => { keep(written); return written; });
-  return { marks: shown, report: current, markOf, write, keep };
+  }, [open, span, start, key, drafting]);
+  const keep = useCallback((value: WeeklyReportDto) => setRead({ key: `${value.span}:${value.start}`, value }), []);
+  const write = (which: ReportSpan, first: string) => window.bridge.writeReport(which, first).then(written => { keep(written); return written; });
+  return { report: current, keep, write };
 }
 
 function useViewer(): string | null {
@@ -191,10 +173,12 @@ export default function CalendarPage({ askAbout, askBlocked }: { askAbout?: AskA
 }
 
 function CalendarScreen() {
-  // Home's Report opens the page at its week with the report beside it, and a reminder's alert at its day; otherwise the page opens on today.
+  // Home's Report opens the page at its week with its Summary, and a reminder's alert at its day; otherwise the page opens on today.
   const [view, setView] = useState<CalendarView>(() => calendarAsk()?.report === true ? 'week' : 'day');
   const [cursor, setCursor] = useState(() => calendarAsk()?.day ?? isoDay(new Date()));
-  const [sheet, setSheet] = useState(() => calendarAsk()?.report === true);
+  const [summary, setSummary] = useState(() => calendarAsk()?.report === true);
+  // The span's report, open over the grid.
+  const [sheet, setSheet] = useState(false);
   // The reminder being written: a new one, or one opened for Edit.
   const [form, setForm] = useState<{ reminder: ReminderDto | null } | null>(null);
   const [making, setMaking] = useState(false);
@@ -223,10 +207,12 @@ function CalendarScreen() {
       if (asked === null) return;
       setView(asked.report ? 'week' : 'day');
       setCursor(asked.day);
-      setSheet(asked.report);
+      setSummary(asked.report);
+      setSheet(false);
     });
   }, []);
-  const reports = useWeekReports(from, to, view === 'week' && sheet ? from : null);
+  const span = reportSpan(view, cursor);
+  const reports = useReport(view, span.from, summary);
   const data = useMemo<CalendarData | null>(() => range === null ? null : {
     today: range.today,
     days: new Map(range.days.map(day => [day.day, day])),
@@ -258,28 +244,29 @@ function CalendarScreen() {
   const move = (next: { view?: CalendarView; cursor?: string }) => {
     if (next.view !== undefined) setView(next.view);
     if (next.cursor !== undefined) setCursor(next.cursor);
-    if (next.view !== undefined && next.view !== 'week') setSheet(false);
+    setSheet(false);
     setStoryError(null);
     setReportError(null);
   };
   const openDay = (day: string) => move({ view: 'day', cursor: day });
   const closeForm = useCallback(() => setForm(null), []);
-  const weekDays = data === null ? [] : [...data.days.values()].filter(day => day.day >= from && day.day <= to);
-  const button = reportButton(reports.markOf(from));
-  const openReport = (week: string) => {
+  const spanDays = data === null ? [] : [...data.days.values()].filter(day => day.day >= span.from && day.day <= span.to);
+  const write = (which: ReportSpan, first: string) => {
     setReportError(null);
-    if (reports.markOf(week) !== undefined) {
-      move({ view: 'week', cursor: week });
-      setSheet(true);
-      return;
-    }
-    reports.write(week).then(() => {
-      move({ view: 'week', cursor: week });
-      setSheet(true);
+    reports.write(which, first).catch((failure: unknown) => setReportError(errorMessage(failure)));
+  };
+  // A click on Summarize drafts the span afresh, as it asks; a report the user changed, or one still being written, opens as it is.
+  const summarize = (which: ReportSpan) => {
+    const first = reportSpan(which, today).from;
+    move({ view: which, cursor: today });
+    setSummary(true);
+    void Promise.resolve().then(() => window.bridge.getReport(which, first)).then(found => {
+      if (found !== null && (found.drafting || found.text !== found.drafted)) reports.keep(found);
+      else write(which, first);
     }, (failure: unknown) => setReportError(errorMessage(failure)));
   };
-  const shownReport = view === 'week' && sheet ? reports.report : null;
-  const subjects = storySubjects(weekDays, today);
+  const shownReport = summary && sheet ? reports.report ?? null : null;
+  const subjects = storySubjects(spanDays, today);
   const makeStory = () => {
     if (subjects.length === 0) return;
     setMaking(true);
@@ -292,6 +279,15 @@ function CalendarScreen() {
     meetings.refresh();
   };
   const step = view === 'day' ? 'day' : view;
+  const sheetView = shownReport !== null && (
+    <ReportSheet key={`${shownReport.span}:${shownReport.start}:${shownReport.draftedAt}:${shownReport.drafting}`} report={shownReport} onClose={() => setSheet(false)}
+      onWriteAgain={() => reports.write(shownReport.span, shownReport.start).then(() => undefined)} onSaved={reports.keep} />
+  );
+  const side = summary && data !== null ? (
+    <SummaryPanel span={view} from={span.from} to={span.to} label={spanLabel(view, cursor)} today={today} now={now} report={reports.report} days={spanDays}
+      meetings={meetings.meetings ?? []} reminders={shownReminders} subjects={subjects} making={making} onBack={() => { setSummary(false); setSheet(false); }}
+      onSpan={which => move({ view: which })} onWrite={() => write(view, span.from)} onOpenReport={() => setSheet(true)} onMakeStory={makeStory} />
+  ) : undefined;
   const gridProps: DayViewProps | null = data === null ? null : {
     day: cursor, data, now, meetings: meetings.meetings, problems: meetings.problems, showWork: sources.sources?.work ?? true, openMeeting: layer.open?.event.id ?? null,
     onPickMeeting: pickMeeting, gridRef: grid, onMark: markPick, onStart: start, reminders: shownReminders, openReminder: openReminder === null ? null : reminderKey(openReminder),
@@ -303,6 +299,7 @@ function CalendarScreen() {
           onEdit={() => { setForm({ reminder: openReminder }); reminderPop.close(); }} onChanged={remindersChanged} />
       )}
     </>,
+    sheet: sheetView, side, foot: summary ? undefined : <SummarizeChips onSummarize={summarize} />,
   };
   return (
     <div className="cal-page">
@@ -323,21 +320,9 @@ function CalendarScreen() {
             <ChevronRight size={15} aria-hidden="true" />
           </button>
         </div>
-        <Button variant="outline" size="sm" type="button" onClick={() => { move({ cursor: today }); setSheet(false); }}>Today</Button>
+        <Button variant="outline" size="sm" type="button" onClick={() => move({ cursor: today })}>Today</Button>
         <h2 className="cal-title">{viewTitle(view, cursor)}</h2>
         <span className="cal-top__grow" />
-        {view === 'week' && (
-          <div className="cal-head__actions" style={data === null ? { opacity: 0.5 } : undefined}>
-            {daysAfter(from, today) <= 0 && <Button size="sm" variant="outline" type="button" title={button.title} onClick={() => { if (data !== null) openReport(from); }}>
-              <ReportIcon button={button} size={14} />{button.label}
-            </Button>}
-            <Button size="sm" variant="outline" type="button" disabled={making || subjects.length === 0}
-              title={subjects.length === 0 ? 'Nothing finished this week to tell yet'
-                : 'Draft a story page in Artifacts from the week\'s work: its timeline, what you asked and decided, and what you learned'} onClick={makeStory}>
-              <Clapperboard size={14} aria-hidden="true" />{making ? 'Writing the story…' : 'Make a story'}
-            </Button>
-          </div>
-        )}
         <Button variant="ghost" size="icon-sm" type="button" className="cal-quiet" aria-label="Refresh" title="Refresh" onClick={refresh}>
           <RefreshCw aria-hidden="true" />
         </Button>
@@ -354,10 +339,7 @@ onPick={setCursor}
         {gridProps === null ? <main className="cal-main" /> : view === 'day' ? (
           <DayView {...gridProps} />
         ) : view === 'week' ? (
-          <WeekView {...gridProps} from={from} onSelect={setCursor} onOpenDay={openDay} sheet={shownReport !== null && (
-            <ReportSheet key={`${shownReport.week}:${shownReport.draftedAt}:${shownReport.drafting}`} report={shownReport} onClose={() => setSheet(false)}
-              onWriteAgain={() => reports.write(shownReport.week).then(() => undefined)} onSaved={reports.keep} />
-          )} />
+          <WeekView {...gridProps} from={from} onSelect={setCursor} onOpenDay={openDay} />
         ) : (
           // The picked day becomes the one Day and Week open on.
           <MonthView {...gridProps} onSelect={setCursor} onOpenDay={openDay} />
@@ -367,10 +349,4 @@ onPick={setCursor}
       {form !== null && <ReminderForm reminder={form.reminder} day={cursor} now={now} onClose={closeForm} onSaved={remindersChanged} />}
     </div>
   );
-}
-
-/** The report button's mark: the Assistant's sparkle before a report exists, the spinner while it writes, then the saved page. */
-export function ReportIcon({ button, size }: { button: ReportButton; size: number }): React.JSX.Element {
-  if (button.busy) return <Spinner />;
-  return button.icon === 'sparkles' ? <Sparkles size={size} aria-hidden="true" /> : <FileText size={size} aria-hidden="true" />;
 }

@@ -19,7 +19,7 @@ import type { Bridge, WeeklyReportDto } from '../../types';
 import ReportSheet from '../ReportSheet';
 import '../../index.css';
 
-const SUMMARY = 'Shipped the storage layout, and reviewed two changes for sam and riley.';
+const SUMMARY = '- Shipped the storage layout.\n- Reviewed two changes for sam and riley.';
 const LISTS = [
   '# Week of 16–20 Nov, so far',
   '',
@@ -33,7 +33,7 @@ const LISTS = [
 const DRAFTED = LISTS.replace('so far\n', `so far\n\n${SUMMARY}\n`);
 
 const report = (extra: Partial<WeeklyReportDto> = {}): WeeklyReportDto => ({
-  week: '2026-11-16', text: DRAFTED, drafted: DRAFTED, summary: SUMMARY, issue: null, drafting: false, people: ['sam', 'riley'],
+  span: 'week', start: '2026-11-16', text: DRAFTED, drafted: DRAFTED, summary: SUMMARY, issue: null, drafting: false, people: ['sam', 'riley'],
   draftedAt: new Date().toISOString(), savedAt: new Date().toISOString(), past: false, ...extra,
 });
 
@@ -46,8 +46,8 @@ function sheet(initial: WeeklyReportDto) {
   let shown = initial;
   const previous = window.bridge;
   window.bridge = { ...previous,
-    saveWeeklyReport: async (week: string, text: string) => {
-      saves.push([week, text]);
+    saveReport: async (span: string, start: string, text: string) => {
+      saves.push([`${span}:${start}`, text]);
       return { ...shown, text, savedAt: new Date().toISOString() };
     },
     openInAppBrowser: async () => {},
@@ -56,7 +56,7 @@ function sheet(initial: WeeklyReportDto) {
     shown = value;
     flushSync(() => fixture.root.render(
       <div className="cal-page" style={{ height: 640 }}>
-        <ReportSheet key={`${value.week}:${value.draftedAt}:${value.drafting}`} report={value} onClose={() => { closed++; }}
+        <ReportSheet key={`${value.span}:${value.start}:${value.draftedAt}:${value.drafting}`} report={value} onClose={() => { closed++; }}
           onWriteAgain={async () => { again++; }} onSaved={saved => draw(saved)} />
       </div>));
   };

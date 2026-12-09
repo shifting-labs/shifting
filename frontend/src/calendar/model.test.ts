@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import type { AttentionItem, Handled } from '../home/attention';
 import type { AgendaDto, AgendaItemDto, CalendarDayDto, CalendarFinishedDto } from '../types';
 import {
-  datedDays, datedVerb, duration, placePicks, shade, showsToday, stepCursor, storySubjects, viewSpan, viewTitle, weekAreas,
+  datedDays, datedVerb, duration, placePicks, shade, showsToday, stepCursor, storySubjects, topAreas, viewSpan, viewTitle,
 } from './model';
 
 const finished = (kind: CalendarFinishedDto['kind'], title: string, extra: Partial<CalendarFinishedDto> = {}): CalendarFinishedDto => ({
@@ -86,7 +86,7 @@ describe('calendar counts and the week report', () => {
   });
 
   it('names the top areas of the week by folder', () => {
-    expect(weekAreas(days, '2026-11-19').map(area => area.name)).toEqual(['ci', 'plugin/storage']);
+    expect(topAreas(days, '2026-11-19').map(area => area.name)).toEqual(['ci', 'plugin/storage']);
   });
 });
 

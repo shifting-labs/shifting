@@ -23,21 +23,48 @@ import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
+import static java.util.Objects.requireNonNullElse;
 
 /**
- * One week's status update for the user's team, as the user last saved it. The app only keeps it; the user copies it to share it.
+ * A day's, a week's or a month's status update for the user's team, as the user last saved it. The app only keeps it; the user copies it to share it.
  *
- * @param week the week's Monday
+ * @param span whether it reports a day, a week or a month
+ * @param week the span's first day: the day, the week's Monday or the month's first; named for the week, the only span reports first had
  * @param text the report as Markdown, as last saved
  * @param drafted the report as the app drafted it, so the user's changes show
- * @param summary the sentences the Assistant drafted; empty while it writes, or when it drafted none
+ * @param summary the bullet points the Assistant drafted; empty while it writes, or when it drafted none
  * @param issue why the Assistant drafted no summary
  * @param drafting whether the Assistant is still writing the summary
  * @param people the logins the report names, which the Calendar shows with their avatars
  */
-public record WeeklyReport(LocalDate week, String text, String drafted, Optional<String> summary, Optional<Issue> issue, boolean drafting, List<String> people,
+public record WeeklyReport(Span span, LocalDate week, String text, String drafted, Optional<String> summary, Optional<Issue> issue, boolean drafting, List<String> people,
         Instant draftedAt, Instant savedAt)
 {
+    public enum Span
+    {
+        DAY, WEEK, MONTH;
+
+        /** The first day of the span that holds {@code day}. */
+        public LocalDate start(LocalDate day)
+        {
+            return switch (this) {
+                case DAY -> day;
+                case WEEK -> day.with(DayOfWeek.MONDAY);
+                case MONTH -> day.withDayOfMonth(1);
+            };
+        }
+
+        /** The span's last day, from its first. */
+        public LocalDate end(LocalDate start)
+        {
+            return switch (this) {
+                case DAY -> start;
+                case WEEK -> start.plusDays(6);
+                case MONTH -> start.withDayOfMonth(start.lengthOfMonth());
+            };
+        }
+    }
+
     public enum Issue
     {
         /** No model is signed in to draft with. */
@@ -47,8 +74,10 @@ public record WeeklyReport(LocalDate week, String text, String drafted, Optional
 
     public WeeklyReport
     {
+        // Reports saved before day and month reports existed name no span.
+        span = requireNonNullElse(span, Span.WEEK);
         requireNonNull(week, "week is null");
-        checkArgument(week.getDayOfWeek() == DayOfWeek.MONDAY, "A report's week starts on a Monday");
+        checkArgument(span.start(week).equals(week), "A report starts on its span's first day");
         requireNonNull(text, "text is null");
         requireNonNull(drafted, "drafted is null");
         requireNonNull(summary, "summary is null");

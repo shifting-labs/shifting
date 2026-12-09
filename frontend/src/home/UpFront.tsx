@@ -674,7 +674,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           }} />}
         {tab === 'week' && <WeekCard today={today} recap={recap} onGrowth={onGrowth} onOpen={openTarget} onReport={week => hold(`${WEEK_HOLD}${week}`,
           { pending: 'Starting the report', done: 'Report started', icon: FileText, tone: 'link' }, { verdict: 'Weekly report', itemKey: week, by: 'Week' },
-          async () => { await window.bridge.writeWeeklyReport(week); })} />}
+          async () => { await window.bridge.writeReport('week', week); })} />}
         </>}
       </div>
       </div>

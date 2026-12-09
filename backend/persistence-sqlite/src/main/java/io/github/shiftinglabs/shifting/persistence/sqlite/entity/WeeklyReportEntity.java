@@ -21,11 +21,15 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDate;
+import java.time.YearMonth;
+
 @Entity
 @Table(name = "weekly_report")
 public class WeeklyReportEntity
 {
-    // The week's Monday as yyyy-MM-dd, which sorts as the dates do.
+    // A week's Monday as yyyy-MM-dd, which sorts as the dates do; a day is day:yyyy-MM-dd and a month month:yyyy-MM, which sort after
+    // every week, so a range of weeks never takes them.
     @Id
     @Column(name = "week")
     private String week;
@@ -40,9 +44,18 @@ public class WeeklyReportEntity
     public static WeeklyReportEntity of(WeeklyReport report)
     {
         WeeklyReportEntity entity = new WeeklyReportEntity();
-        entity.week = report.week().toString();
+        entity.week = key(report.span(), report.week());
         entity.report = report;
         return entity;
+    }
+
+    public static String key(WeeklyReport.Span span, LocalDate start)
+    {
+        return switch (span) {
+            case DAY -> "day:" + start;
+            case WEEK -> start.toString();
+            case MONTH -> "month:" + YearMonth.from(start);
+        };
     }
 
     public WeeklyReport toDomain()

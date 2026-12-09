@@ -46,9 +46,9 @@ public class SqliteWeeklyReportStore
     }
 
     @Override
-    public Optional<WeeklyReport> find(LocalDate week)
+    public Optional<WeeklyReport> find(WeeklyReport.Span span, LocalDate start)
     {
-        return reports.findById(week.toString()).map(WeeklyReportEntity::toDomain);
+        return reports.findById(WeeklyReportEntity.key(span, start)).map(WeeklyReportEntity::toDomain);
     }
 
     @Override

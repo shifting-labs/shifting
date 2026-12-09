@@ -32,8 +32,8 @@ const SHOWN_IN_CELL = 3;
 /** The month, each day shaded by what it finished and showing its first things, with the month's counts and the picked day beside it. */
 export function MonthView(props: MonthViewProps) {
   return <>
-    <main className="cal-main"><MonthGrid {...props} /></main>
-    <MonthPanel {...props} />
+    <main className="cal-main"><MonthGrid {...props} />{props.sheet}</main>
+    <div className="cal-col">{props.side ?? <MonthPanel {...props} />}{props.foot}</div>
   </>;
 }
 

@@ -31,7 +31,8 @@ export type Block =
   | { kind: 'drafting' }
   | { kind: 'no-model' }
   | { kind: 'failed' }
-  | { kind: 'p'; segments: Segment[]; drafted: boolean; changed: boolean }
+  | { kind: 'summary'; lines: Segment[][]; bullets: boolean; drafted: boolean; changed: boolean }
+  | { kind: 'p'; segments: Segment[] }
   | { kind: 'h2'; text: string; count: number }
   | { kind: 'li'; segments: Segment[] };
 
@@ -60,15 +61,22 @@ export function segments(line: string, people: readonly string[], item: boolean)
   return out;
 }
 
+/** The lines between a report's title and its first list heading, without their bullet marks: the summary as it reads now. */
+export function summaryLines(text: string): string[] {
+  const lines = text.split('\n');
+  const end = lines.findIndex(line => line.startsWith('## '));
+  return lines.slice(1, end < 0 ? lines.length : end).map(line => line.replace(/^- /, '').trim()).filter(line => line !== '');
+}
+
 /** The report's Markdown as the preview draws it, with where the summary stands under its title. */
 export function reportBlocks(report: WeeklyReportDto, text: string): Block[] {
   const blocks: Block[] = [];
   let section: { kind: 'h2'; text: string; count: number } | null = null;
-  let first = true;
+  let summary: { kind: 'summary'; lines: Segment[][]; bullets: boolean; drafted: boolean; changed: boolean } | null = null;
   for (const line of text.split('\n')) {
     if (line.startsWith('# ')) {
       blocks.push({ kind: 'h1', text: line.slice(2) });
-      if (report.past) blocks.push({ kind: 'note', text: `Written ${writtenAt(report.draftedAt)}. In progress and Next are as they stood then.` });
+      if (report.past && report.span !== 'day') blocks.push({ kind: 'note', text: `Written ${writtenAt(report.draftedAt)}. In progress and Next are as they stood then.` });
       if (report.drafting) blocks.push({ kind: 'drafting' });
       if (report.issue === 'NO_MODEL') blocks.push({ kind: 'no-model' });
       if (report.issue === 'FAILED') blocks.push({ kind: 'failed' });
@@ -77,15 +85,20 @@ export function reportBlocks(report: WeeklyReportDto, text: string): Block[] {
       section = { kind: 'h2', text: line.slice(3), count: 0 };
       blocks.push(section);
     }
+    else if (line.trim() === '') continue;
+    // Under the title and before the lists: the summary, as bullet points or, in a week's report from before, a paragraph.
+    else if (section === null) {
+      if (summary === null) {
+        summary = { kind: 'summary', lines: [], bullets: line.startsWith('- '), drafted: report.summary !== null, changed: summaryChanged(report, text) === true };
+        blocks.push(summary);
+      }
+      summary.lines.push(segments(line.replace(/^- /, ''), report.people, false));
+    }
     else if (line.startsWith('- ')) {
-      if (section !== null) section.count++;
+      section.count++;
       blocks.push({ kind: 'li', segments: segments(line.slice(2), report.people, true) });
     }
-    else if (line.trim() !== '') {
-      const drafted = first && report.summary !== null;
-      first = false;
-      blocks.push({ kind: 'p', segments: segments(line, report.people, false), drafted, changed: drafted && line !== report.summary });
-    }
+    else blocks.push({ kind: 'p', segments: segments(line, report.people, false) });
   }
   return blocks;
 }
@@ -93,8 +106,7 @@ export function reportBlocks(report: WeeklyReportDto, text: string): Block[] {
 /** Whether the summary under the title is still the Assistant's own sentences; null when it drafted none. */
 export function summaryChanged(report: WeeklyReportDto, text: string): boolean | null {
   if (report.summary === null) return null;
-  const now = text.split('\n').find((line, index) => index > 0 && line.trim() !== '' && !line.startsWith('#') && !line.startsWith('- '));
-  return now !== report.summary;
+  return summaryLines(text).join('\n') !== summaryLines(`#\n${report.summary}`).join('\n');
 }
 
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -115,7 +127,7 @@ export function savedAt(at: string, now: Date): string {
 }
 
 const OPEN_CALENDAR = 'shifting:open-calendar';
-/** A week with its report, or a day, the Calendar is asked to open on. */
+/** A week with its Summary, or a day, the Calendar is asked to open on. */
 export type CalendarAsk = { day: string; report: boolean };
 let asked: CalendarAsk | null = null;
 
@@ -125,7 +137,7 @@ function ask(value: CalendarAsk): void {
   window.location.hash = '#/calendar';
 }
 
-/** Opens the Calendar at a week, with its report beside it. */
+/** Opens the Calendar at a week, with its Summary beside it. */
 export function openWeekReport(week: string): void {
   ask({ day: week, report: true });
 }

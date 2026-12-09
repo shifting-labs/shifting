@@ -18,6 +18,7 @@ import io.github.shiftinglabs.shifting.app.calendar.CalendarService;
 import io.github.shiftinglabs.shifting.app.calendar.ReminderService;
 import io.github.shiftinglabs.shifting.app.calendar.WeeklyReports;
 import io.github.shiftinglabs.shifting.core.domain.Reminder;
+import io.github.shiftinglabs.shifting.core.domain.WeeklyReport;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -105,27 +107,27 @@ public class CalendarController
         return reports.marks(day(from), day(to));
     }
 
-    /** The week's report, or nothing when the week has none. */
-    @GetMapping("/reports/{week}")
-    public WeeklyReports.Report report(@PathVariable String week)
+    /** The report on the day, week or month that starts at {@code start}, or nothing when it has none. */
+    @GetMapping("/reports/{span}/{start}")
+    public WeeklyReports.Report report(@PathVariable String span, @PathVariable String start)
     {
-        return reports.find(day(week)).orElse(null);
+        return reports.find(span(span), day(start)).orElse(null);
     }
 
-    /** Drafts the week's report afresh, on the user's click. */
-    @PostMapping("/reports/{week}")
-    public WeeklyReports.Report write(@PathVariable String week)
+    /** Drafts the span's report afresh, on the user's click. */
+    @PostMapping("/reports/{span}/{start}")
+    public WeeklyReports.Report write(@PathVariable String span, @PathVariable String start)
     {
-        return reports.write(day(week));
+        return reports.write(span(span), day(start));
     }
 
-    @PutMapping("/reports/{week}")
-    public WeeklyReports.Report save(@PathVariable String week, @RequestBody ReportText request)
+    @PutMapping("/reports/{span}/{start}")
+    public WeeklyReports.Report save(@PathVariable String span, @PathVariable String start, @RequestBody ReportText request)
     {
         if (request == null || request.text() == null) {
             throw new ResponseStatusException(HttpStatusCode.valueOf(400), "The report's text is missing");
         }
-        return reports.save(day(week), request.text());
+        return reports.save(span(span), day(start), request.text());
     }
 
     /** The reminders on the days from {@code from} to {@code to}; a repeating one at each time it comes. */
@@ -175,6 +177,12 @@ public class CalendarController
     public Reminder snooze(@PathVariable String id, @RequestBody(required = false) Snooze request)
     {
         return reminders.snooze(id, request == null || request.until() == null ? Optional.empty() : request.until()).orElseThrow(CalendarController::noReminder);
+    }
+
+    private static WeeklyReport.Span span(String span)
+    {
+        return Arrays.stream(WeeklyReport.Span.values()).filter(each -> each.name().equalsIgnoreCase(span)).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatusCode.valueOf(400), "A report is on a day, a week or a month"));
     }
 
     private static ResponseStatusException noReminder()

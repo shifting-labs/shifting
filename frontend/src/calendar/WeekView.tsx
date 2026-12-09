@@ -13,7 +13,7 @@
  */
 
 import { GitCommitHorizontal, GitMerge } from 'lucide-react';
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { shiftDay } from '../recent/model';
 import type { CalendarMeetingDto } from '../types';
 import { HOUR, coversDay } from './day';
@@ -25,15 +25,15 @@ export type WeekViewProps = DayViewProps & {
   from: string;
   onSelect: (day: string) => void;
   onOpenDay: (day: string) => void;
-  /** The week's report, open over the grid. */
-  sheet?: ReactNode;
 };
 
 /** Seven days on one time grid, each headed by what it merged and committed, with the picked day beside them. */
 export function WeekView(props: WeekViewProps) {
   return <>
     <main className="cal-main"><WeekGrid {...props} />{props.sheet}</main>
-    <DayPanel day={props.day} data={props.data} now={props.now} meetings={props.meetings} onOpenDay={() => props.onOpenDay(props.day)} />
+    <div className="cal-col">
+      {props.side ?? <DayPanel day={props.day} data={props.data} now={props.now} meetings={props.meetings} onOpenDay={() => props.onOpenDay(props.day)} />}{props.foot}
+    </div>
   </>;
 }
 

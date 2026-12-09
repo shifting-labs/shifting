@@ -2059,15 +2059,16 @@ function registerIpc(): void {
   ipcMain.handle('reminders:snooze', (_event, id: unknown) => backendJson(reminderUrl(id, 'snooze'), jsonInit('POST', {})).finally(() => void appNotices.refresh()));
   ipcMain.handle('calendar:reports', (_event, from: unknown, to: unknown) =>
     backendJson(`${backendBase()}/api/calendar/reports?${new URLSearchParams({ from: String(from), to: String(to) })}`));
-  const reportWeek = (week: unknown) => {
-    if (typeof week !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(week)) throw new Error('Invalid report week');
-    return `${backendBase()}/api/calendar/reports/${week}`;
+  const reportUrl = (span: unknown, start: unknown) => {
+    if (span !== 'day' && span !== 'week' && span !== 'month') throw new Error('Invalid report span');
+    if (typeof start !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(start)) throw new Error('Invalid report day');
+    return `${backendBase()}/api/calendar/reports/${span}/${start}`;
   };
-  ipcMain.handle('calendar:report', (_event, week: unknown) => backendJson(reportWeek(week)));
-  ipcMain.handle('calendar:report:write', (_event, week: unknown) => backendJson(reportWeek(week), jsonInit('POST', {})));
-  ipcMain.handle('calendar:report:save', (_event, week: unknown, text: unknown) => {
+  ipcMain.handle('calendar:report', (_event, span: unknown, start: unknown) => backendJson(reportUrl(span, start)));
+  ipcMain.handle('calendar:report:write', (_event, span: unknown, start: unknown) => backendJson(reportUrl(span, start), jsonInit('POST', {})));
+  ipcMain.handle('calendar:report:save', (_event, span: unknown, start: unknown, text: unknown) => {
     if (typeof text !== 'string') throw new Error('Invalid report text');
-    return backendJson(reportWeek(week), jsonInit('PUT', { text }));
+    return backendJson(reportUrl(span, start), jsonInit('PUT', { text }));
   });
   // One model call writes the page, which can take minutes; the button says so while it waits.
   ipcMain.handle('stories:make', (_event, subjects: unknown) => backendJson(`${backendBase()}/api/stories`,

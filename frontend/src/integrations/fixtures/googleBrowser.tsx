@@ -232,7 +232,8 @@ async function mountCalendar(ask: { askAbout?: AskAboutGoogle; askBlocked?: stri
   root.render(<CalendarPage {...ask} />);
   await settle(); await settle();
   button('Week').click();
-  await until(() => document.querySelectorAll('.cal-ev').length > 0, 'The week shows its meetings');
+  // Today's Day may already show meetings, so wait for the week's own columns to hold them.
+  await until(() => document.querySelectorAll('.cal-week__day').length === 7 && document.querySelectorAll('.cal-week .cal-ev').length > 0, 'The week shows its meetings');
 }
 
 const eventButton = (title: string) => {

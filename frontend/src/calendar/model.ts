@@ -58,6 +58,20 @@ export function viewSpan(view: CalendarView, cursor: string): { from: string; to
   return { from: weekStart(isoDay(new Date(year, month, 1))), to: shiftDay(weekStart(isoDay(new Date(year, month + 1, 0))), 6) };
 }
 
+/** The days a report covers: the day, Monday to Sunday, or the month's first to last day. */
+export function reportSpan(view: CalendarView, cursor: string): { from: string; to: string } {
+  if (view !== 'month') return viewSpan(view, cursor);
+  const { year, month } = monthOf(cursor);
+  return { from: isoDay(new Date(year, month, 1)), to: isoDay(new Date(year, month + 1, 0)) };
+}
+
+/** A report's span as the Summary card names it: "Nov 19", "Nov 16 – 22" or "November". */
+export function spanLabel(view: CalendarView, cursor: string): string {
+  if (view === 'day') return shortDate(cursor);
+  if (view === 'month') return MONTHS[parseDay(cursor).getMonth()];
+  return viewTitle('week', cursor).replace(/, \d{4}$/, '');
+}
+
 /** The cursor a step back or on: a day, a week, or the first of a month. */
 export function stepCursor(view: CalendarView, cursor: string, steps: number): string {
   if (view === 'day') return shiftDay(cursor, steps);
@@ -142,8 +156,8 @@ export function storySubjects(days: CalendarDayDto[], today: string): string[] {
   return [...new Set(rows.flatMap(row => row.subject !== null && row.kind !== 'lesson' ? [row.subject] : []))].slice(0, STORY_ITEMS);
 }
 
-/** The week's top three areas by the effort its days added, named by folder. */
-export function weekAreas(days: CalendarDayDto[], today: string): { area: string; name: string; added: number }[] {
+/** The span's top three areas by the effort its days added, named by folder. */
+export function topAreas(days: CalendarDayDto[], today: string): { area: string; name: string; added: number }[] {
   const totals = new Map<string, number>();
   days.filter(day => daysAfter(day.day, today) <= 0).forEach(day => day.recap?.grew.forEach(grew => totals.set(grew.area, (totals.get(grew.area) ?? 0) + grew.added)));
   return [...totals].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([area, added]) => ({ area, name: areaFolder(area), added }));

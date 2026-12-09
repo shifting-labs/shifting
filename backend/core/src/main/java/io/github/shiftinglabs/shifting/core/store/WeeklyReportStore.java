@@ -21,11 +21,11 @@ import java.util.Optional;
 
 public interface WeeklyReportStore
 {
-    /** Saves a week's report, replacing the one saved for that week before. */
+    /** Saves a span's report, replacing the one saved for that span before. */
     void save(WeeklyReport report);
 
-    Optional<WeeklyReport> find(LocalDate week);
+    Optional<WeeklyReport> find(WeeklyReport.Span span, LocalDate start);
 
-    /** The reports of the weeks that start from {@code first} to {@code last}, oldest first. */
+    /** The reports of the weeks that start from {@code first} to {@code last}, oldest first; no day's or month's. */
     List<WeeklyReport> between(LocalDate first, LocalDate last);
 }

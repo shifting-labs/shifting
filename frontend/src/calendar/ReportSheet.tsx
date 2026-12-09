@@ -28,7 +28,7 @@ export function Spinner(): React.JSX.Element {
 }
 
 /**
- * A week's report beside the Calendar: the Assistant's summary over lists read from the record, as it will read or as Markdown to change.
+ * A span's report over the Calendar's grid: the Assistant's summary over lists read from the record, as it will read or as Markdown to change.
  * Copy as Markdown copies what is shown; nothing is sent anywhere. A change saves as it is typed.
  */
 export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: {
@@ -47,16 +47,16 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
   const timer = useRef<number | undefined>(undefined);
   // The text typed but not yet sent; leaving the sheet sends it at once rather than dropping it.
   const pending = useRef<string | null>(null);
-  const { week, drafting } = report;
+  const { span, start, drafting } = report;
   const save = (value: string) => {
     pending.current = null;
-    window.bridge.saveWeeklyReport(week, value).then(saved => { onSaved(saved); setSaving(false); },
+    window.bridge.saveReport(span, start, value).then(saved => { onSaved(saved); setSaving(false); },
       (failure: unknown) => { setError(errorMessage(failure)); setSaving(false); });
   };
   useEffect(() => () => {
     window.clearTimeout(timer.current);
-    if (pending.current !== null) void window.bridge.saveWeeklyReport(week, pending.current).catch(() => undefined);
-  }, [week]);
+    if (pending.current !== null) void window.bridge.saveReport(span, start, pending.current).catch(() => undefined);
+  }, [span, start]);
   const change = (value: string) => {
     setText(value);
     setCopied(false);
@@ -83,7 +83,7 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
   const editing = mode === 'edit' && !drafting;
   const saveText = error !== null ? `Not saved: ${error}` : drafting ? 'Writing…' : saving ? 'Saving…' : `${edited ? 'Edited · saved ' : 'Saved '}${savedAt(report.savedAt, new Date())}`;
   return (
-    <aside className="cal-sheet" aria-label="Weekly report">
+    <aside className="cal-sheet" aria-label="Report">
       <div className="cal-sheet__head">
         <button type="button" className="cal-sheet__close" title="Close" aria-label="Close" onClick={onClose}><X size={16} aria-hidden="true" /></button>
         <div className={`cal-seg${drafting ? ' is-waiting' : ''}`} role="tablist" aria-label="Report view">
@@ -94,7 +94,7 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
           ))}
         </div>
         <span className="cal-sheet__space" />
-        <button type="button" className={`cal-again${drafting ? ' is-waiting' : ''}`} title="Draft it fresh from the week's record" onClick={writeAgain}>
+        <button type="button" className={`cal-again${drafting ? ' is-waiting' : ''}`} title="Draft it fresh from the record" onClick={writeAgain}>
           <RotateCcw size={14} aria-hidden="true" />Write again
         </button>
         <Button size="sm" type="button" onClick={copy}>
@@ -117,7 +117,7 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
       </div>
       <div className="cal-sheet__foot">
         {changed !== null && !drafting && (
-          <span className="cal-sheet__note" title="Drafted from this week’s record on your model. The lists come straight from the record.">
+          <span className="cal-sheet__note" title="Drafted from the record on your model. The lists come straight from the record.">
             <Sparkles size={12} aria-hidden="true" />{changed ? 'Summary drafted by the Assistant, changed by you' : 'Summary drafted by the Assistant'}
           </span>
         )}
@@ -129,7 +129,7 @@ export default function ReportSheet({ report, onClose, onWriteAgain, onSaved }: 
   );
 }
 
-function BlockView({ block, onTryAgain }: { block: Block; onTryAgain: () => void }): React.JSX.Element {
+export function BlockView({ block, onTryAgain }: { block: Block; onTryAgain: () => void }): React.JSX.Element {
   const settings = settingsRoute('models');
   switch (block.kind) {
     case 'h1': return <h2 className="cal-report__title">{block.text}</h2>;
@@ -148,14 +148,17 @@ function BlockView({ block, onTryAgain }: { block: Block; onTryAgain: () => void
     case 'failed': return (
       <div className="cal-report__quiet is-row"><span>The summary couldn’t be drafted.</span><button type="button" className="cal-report__retry" onClick={onTryAgain}>Try again</button></div>
     );
-    case 'p': return (
+    case 'summary': return (
       <div className="cal-report__p">
         {block.drafted && <span className="cal-report__drafted" title={block.changed ? 'Drafted by the Assistant, changed by you' : 'Drafted by the Assistant'}>
           <Sparkles size={12} aria-hidden="true" />
         </span>}
-        <Segments segments={block.segments} />
+        {block.bullets
+          ? <ul className="cal-report__bullets">{block.lines.map((line, index) => <li key={index}><Segments segments={line} /></li>)}</ul>
+          : block.lines.map((line, index) => <p key={index}><Segments segments={line} /></p>)}
       </div>
     );
+    case 'p': return <div className="cal-report__p"><Segments segments={block.segments} /></div>;
     case 'h2': return <div className="cal-report__h2"><span>{block.text}</span><span className="cal-report__count">{block.count > 1 ? block.count : ''}</span></div>;
     case 'li': return <div className="cal-report__li"><span className="cal-report__dot" /><span className="cal-report__line"><Segments segments={block.segments} /></span></div>;
   }
