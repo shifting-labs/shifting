@@ -127,6 +127,10 @@ public final class ServerLink: @unchecked Sendable {
   private var endedActivities: Set<UUID> = []
   /// On a Mac: the Live Activities its phones started for its tasks, by activity, and as each phone signed it.
   private var follows: [UUID: (follow: ActivityFollow, signed: SignedPayload)] = [:]
+  /// On a host: its pairing offer while it's open, given to the server again at each welcome.
+  private var offer: (document: Data, expiresAt: Int64)?
+  /// On a host: pairing documents phones not let in yet sent, oldest first, with the phone each came from.
+  private var pairing: [(phone: UUID, document: Data)] = []
 
   public init(host: String, endpoint: URL? = nil, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil,
               pin: String? = nil, socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
@@ -228,6 +232,34 @@ public final class ServerLink: @unchecked Sendable {
   /// Where each trusted peer is, as the server says; empty while this device isn't connected.
   public var currentPresence: [UUID: ServerFrame.Presence] {
     queue.sync { published }
+  }
+
+  /// On a host: opens its pairing offer, or replaces it, for phones not let in yet; the server hands it to each phone that pairs.
+  public func offer(_ document: Data, expiresAt: Int64) {
+    queue.async { [self] in
+      offer = (document, expiresAt)
+      if isConnected {
+        write(.offer(document: document, expiresAt: expiresAt))
+      }
+    }
+  }
+
+  /// On a host: a pairing document for one phone that is pairing with it; false when not connected.
+  @discardableResult
+  public func sendPairing(_ document: Data, to phone: UUID) -> Bool {
+    queue.sync {
+      guard isConnected else { return false }
+      write(.pairing(deviceID: phone, document: document))
+      return true
+    }
+  }
+
+  /// On a host: the pairing documents that arrived, oldest first, with the phone each came from.
+  public func drainPairing() -> [(phone: UUID, document: Data)] {
+    queue.sync {
+      defer { pairing.removeAll() }
+      return pairing
+    }
   }
 
   /// The requests and Macs, on the admin's Mac while it's connected.
@@ -494,6 +526,9 @@ public final class ServerLink: @unchecked Sendable {
       sendKey()
       sendMembers()
       pushToken.map { write(.pushToken($0)) }
+      if let offer, offer.expiresAt > Self.milliseconds() {
+        write(.offer(document: offer.document, expiresAt: offer.expiresAt))
+      }
       activityTokens.values.forEach { write(.activityToken($0)) }
       endedActivities.forEach { write(.activityEnded(activityID: $0)) }
       endedActivities.removeAll()
@@ -526,6 +561,10 @@ public final class ServerLink: @unchecked Sendable {
       outcomes.removeValue(forKey: id)?(true)
     case let .pushFailed(id):
       outcomes.removeValue(forKey: id)?(false)
+    // ponytail: at most 32 waiting, as a host's turn takes them every few seconds while its code is open.
+    case let .pairing(phone, document) where isMac && pairing.count < 32:
+      pairing.append((phone, document))
+      onInput()
     default:
       break
     }

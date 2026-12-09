@@ -32,6 +32,12 @@ actor HostTransport {
   private var delivered: [UUID: Data] = [:]
   /// Which alerts each status raises.
   private var alerts = PhoneAlerts.Raiser()
+  /// The six-digit code open now, its offer as the server has it, and the phone whose code matched.
+  private var pairing: HelperPairingSession?
+  private var offered: CloudDocument?
+  private var pairingPhone: UUID?
+  /// Grants given to their phones over the server, as they were signed.
+  private var sentGrants: [UUID: Data] = [:]
   private let endpoint: URL?
   private lazy var server = ServerPath(endpoint: endpoint, load: { [settingsFile] in
     (try? Data(contentsOf: settingsFile)).flatMap { try? JSONDecoder().decode(ServerPath.Settings.self, from: $0) }
@@ -71,6 +77,9 @@ actor HostTransport {
         } else {
           server.pause()
         }
+        // As on a Mac, a pairing step that fails, as on a stranger's bad claim, waits for the next sync and fails nothing else.
+        response.claim = (try? pair(state, identity: identity, scope: scope)) ?? nil
+        sendGrants(state, identity: identity, scope: scope)
         if authorized, let snapshot, let source {
           guard source == publishedSource, let name = state.macName else { throw HelperError.invalidRequest }
           try await publish(snapshot, source: source, name: name, identity: identity, scope: scope, alerts: true)
@@ -148,9 +157,15 @@ actor HostTransport {
       case let .serverDecide(macID, choice):
         guard let choice = ServerFrame.Choice(rawValue: choice), server.link?.decide(macID, choice) == true else { throw HelperError.invalidRequest }
         response.server = server.status()
-      // A phone pairs with a host through the server, not by an invitation an iCloud record carries.
-      case .createInvitation:
-        throw HelperError.invalidRequest
+      case let .createInvitation(state):
+        let (identity, scope) = try await validate(state)
+        guard state.enabled, let name = state.macName else { throw HelperError.invalidRequest }
+        let created = try PairingInvitation.create(mac: identity.publicIdentity, name: name, accountScope: scope, now: milliseconds())
+        let session = try HelperPairingSession(invitation: created, mac: identity, now: milliseconds())
+        pairing = session
+        offered = nil
+        pairingPhone = nil
+        response.invitation = HelperInvitation(invitationID: created.invitationID, issuedAt: created.issuedAt, expiresAt: created.expiresAt, code: session.code)
       }
     } catch HelperError.identityChanged {
       response = HelperResponse(id: request.id, status: .error, message: "This host's phone connection changed.", code: "identityChanged")
@@ -158,6 +173,65 @@ actor HostTransport {
       response = HelperResponse(id: request.id, status: .invalidRequest, message: "The companion request is invalid.")
     }
     return response
+  }
+
+  /// The code's turn, as each sync runs it while the code is open: the offer goes to the server, each phone's exchange gets its
+  /// answer, and the claim of the phone whose code matched comes back for the backend, which waits for the owner's approval.
+  private func pair(_ state: HelperState, identity: DeviceIdentity, scope _: String) throws -> PairingClaim? {
+    let arrived = server.link?.drainPairing() ?? []
+    guard let pairing, state.enabled, state.invitation?.invitationID == pairing.invitation.invitationID, pairing.invitation.expiresAt > milliseconds(),
+          state.pendingClaim == nil, !state.grants.contains(where: { $0.grantID == pairing.invitation.invitationID })
+    else {
+      pairing = nil
+      return nil
+    }
+    publishOffer()
+    for (phone, frame) in arrived {
+      guard let record = try? CloudDocument.pairing(frame) else { continue }
+      switch record.kind {
+      case .pairingExchange where pairing.acceptedPhone == nil:
+        try pairing.receive(record, now: milliseconds())
+        // A new offer, after a wrong code, is out before the phone hears no.
+        publishOffer()
+        if let response = pairing.pendingResponse, try server.link?.sendPairing(response.pairingFrame(), to: phone) == true {
+          try pairing.responsePublished(now: milliseconds())
+          if pairing.acceptedPhone != nil {
+            pairingPhone = phone
+          }
+        }
+      case .pairingClaim where phone == pairingPhone:
+        guard record.key == CloudDocument.key(.pairingClaim, id: pairing.invitation.invitationID), record.macID == identity.id else { continue }
+        let claim = try PairingClaim.decode(record.payload)
+        let value = try pairing.verify(claim, now: milliseconds())
+        guard record.expiresAt == Date(timeIntervalSince1970: Double(value.expiresAt) / 1000) else { continue }
+        return claim
+      default:
+        continue
+      }
+    }
+    if pairing.exhausted {
+      self.pairing = nil
+    }
+    return nil
+  }
+
+  private func publishOffer() {
+    guard let offer = pairing?.offer, offer != offered, let frame = try? offer.pairingFrame() else { return }
+    server.link?.offer(frame, expiresAt: Int64((offer.expiresAt.timeIntervalSince1970 * 1000).rounded()))
+    offered = offer
+  }
+
+  /// A grant the owner just approved goes to its phone, which is still pairing over the server and lets itself in with it.
+  private func sendGrants(_ state: HelperState, identity: DeviceIdentity, scope _: String) {
+    let now = milliseconds()
+    for grant in state.grants where grant.status == .active && grant.expiresAt > now && grant.phoneID == pairingPhone {
+      guard let payload = try? grant.encoded(), sentGrants[grant.grantID] != payload,
+            let signed = try? identity.sign(payload: payload, purpose: .pairingGrant),
+            let record = try? CloudDocument(key: CloudDocument.key(.pairingGrant, id: grant.grantID), kind: .pairingGrant, macID: identity.id,
+                                            expiresAt: Date(timeIntervalSince1970: Double(grant.expiresAt) / 1000), payload: signed.encoded()),
+            let frame = try? record.pairingFrame(), server.link?.sendPairing(frame, to: grant.phoneID) == true else { continue }
+      sentGrants[grant.grantID] = payload
+    }
   }
 
   /// Checked against the host's own scope, which its grants carry.

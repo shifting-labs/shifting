@@ -96,6 +96,12 @@ A task host has no iCloud account. Its scope is lowercase SHA-256 hex of UTF-8
 it. A phone tells a host's grant by that scope and checks the host's messages
 against it, never against its own iCloud account's.
 
+A phone pairs with a task host through the host's Remote server instead of
+iCloud: the same offer, exchange, response, claim and grant records, each
+carried whole in a pairing frame (`ShiftingRemote`'s `ServerPairing`) and
+checked exactly as iCloud's. The server sees them as iCloud would; the code and
+every check stay the pairing's own.
+
 `PairingClaim` is `{payload, signature, authenticationCode}`, with each value
 base64-encoded bytes. `SignedPayload` is `{payload, signature}`. Payloads use
 sorted-key JSON without escaped slashes. The Swift wire `decode` methods
