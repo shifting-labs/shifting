@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.slack;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
@@ -32,7 +33,6 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -79,8 +79,9 @@ class TestSlackPeople
     {
         when(turns.run(any(), any(), any(), any(Duration.class))).thenThrow(new AgentUnavailableException("Slack could not be read"));
 
-        people.read(new SlackTurns.Read(ImmutableList.of(new SlackTurns.Result("slack-1", CHANNEL))));
-        verify(turns, timeout(5_000).times(1)).run(any(), any(), any(), any(Duration.class));
+        // Run here, not on read's own thread, so the failure is recorded before the next read.
+        people.lookUp("slack-1", ImmutableMap.of("priya@example.com", "U0PRIYA"));
+        verify(turns).run(any(), any(), any(), any(Duration.class));
 
         // Someone the failed look-up never asked about, so only the pause holds the next one back.
         String later = "{\"result\":\"=== Message from Morgan Kim <morgan@example.com> (U0MORGAN) at 2026-12-10 08:01 ===\\nMessage TS: 1.2\\n> hi\\n\"}";
