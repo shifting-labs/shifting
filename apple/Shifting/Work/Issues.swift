@@ -487,7 +487,7 @@ struct IssueScreen: View {
   @ViewBuilder private func content(_ detail: ReadWorkItemDetail, summary: WorkItemSummary?, mac: MacBadge) -> some View {
     let closed = ["DONE", "DROPPED"].contains(detail.state)
     let repository = summary?.repository ?? ""
-    Text(MarkdownView.slate(MarkdownView.title(detail.title), .title)).slateText(.title).foregroundStyle(Slate.foreground)
+    Text(MarkdownView.slate(MarkdownView.title(detail.title), .h3)).slateText(.h3).foregroundStyle(Slate.foreground)
     FlowRow(spacing: 8, lineSpacing: 8) {
       StateBadge(issue: summary?.sourceIcon.name ?? "circle-dot", closed: closed)
       Text([summary?.sourceIcon.host, [summary?.repository, summary?.ref].compactMap(\.self).joined(separator: " ")].compactMap(\.self).joined(separator: " · "))
@@ -609,7 +609,7 @@ struct HostIssueScreen: View {
 
   @ViewBuilder private func content(_ detail: HostingIssueDetail, mac: MacBadge, tracked: WorkItemSummary?) -> some View {
     let issue = detail.issue
-    Text(MarkdownView.slate(MarkdownView.title(issue.title), .title)).slateText(.title).foregroundStyle(Slate.foreground)
+    Text(MarkdownView.slate(MarkdownView.title(issue.title), .h3)).slateText(.h3).foregroundStyle(Slate.foreground)
     StateBadge(issue: "circle-dot", closed: issue.closed)
     IssueAuthor(repository: route.repository, author: issue.author, time: Feed.shortAge(issue.updatedAt), mac: mac)
     if let tracked {

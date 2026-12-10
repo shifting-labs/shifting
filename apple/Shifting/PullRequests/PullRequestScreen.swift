@@ -333,9 +333,9 @@ struct PullRequestScreen: View {
         Avatar(repository: request.repository, size: 24)
         Text(request.repository).slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
       }
-      (Text(MarkdownView.slate(MarkdownView.title(detail.title), .title))
-        + Text(verbatim: " #\(request.number)").font(SlateText.title.weight(.light).font).foregroundColor(Slate.mutedForeground))
-        .slateText(.title).foregroundStyle(Slate.foreground)
+      (Text(MarkdownView.slate(MarkdownView.title(detail.title), .h3))
+        + Text(verbatim: " #\(request.number)").font(SlateText.h3.weight(.light).font).foregroundColor(Slate.mutedForeground))
+        .slateText(.h3).foregroundStyle(Slate.foreground)
       FlowRow(spacing: 8, lineSpacing: 8) {
         StateBadge(pull: pull)
         if detail.baseRef != nil || detail.headRef != nil {

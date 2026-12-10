@@ -1277,7 +1277,7 @@
 
 :root .pr-overview__title { align-items: flex-start; gap: 16px; }
 :root .pr-overview__title h1,
-:root .pr-overview__number { font-size: 28px; line-height: 36px; letter-spacing: -0.025em; }
+:root .pr-overview__number { font-size: 24px; line-height: 32px; letter-spacing: -0.025em; }
 :root .pr-overview__title h1 { font-weight: 600; overflow-wrap: anywhere; }
 :root .pr-overview__number { gap: 8px; font-weight: 300; letter-spacing: normal; }
 :root :is(.pr-overview__title, .pr-overview__number, .pr-overview__branches) > button:not([data-slot]),
@@ -1289,7 +1289,7 @@
 }
 /* The pencil hangs in space kept beside the title, so it never starts a line by itself. */
 :root .pr-title h1:has(.pr-title__edit) { padding-right: 40px; }
-:root .pr-overview__title .pr-title__edit { margin: 2px -40px 0 8px; vertical-align: top; }
+:root .pr-overview__title .pr-title__edit { margin: 0 -40px 0 8px; vertical-align: top; }
 :root .pr-overview__title .pr-title-editor button { width: auto; }
 :root :is(.pr-overview__title, .pr-overview__number, .pr-overview__branches) button:not([data-slot], .is-primary):hover:not(:disabled) { background: var(--accent); }
 :root .pr-overview__branches { gap: 8px; margin-top: 16px; color: var(--muted-foreground); }
