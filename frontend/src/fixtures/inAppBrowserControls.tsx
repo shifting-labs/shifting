@@ -566,6 +566,7 @@ async function bookmarksPage() {
     await until(() => rows().join() === 'Runbooks, folder,Release checklist, wiki.example.com', 'Bookmarks lists folders first, then pages');
     element('.web-bookmarks .item-row').click();
     await until(() => rows().join() === 'Release, folder' && element('.web-bookmarks__path').textContent === 'BookmarksRunbooks', 'A folder opens with its path');
+    assert(getComputedStyle(element('.web-bookmarks__path button')).backgroundColor === 'rgba(0, 0, 0, 0)', 'The path is text, not native buttons');
     button('Bookmarks', element('.web-bookmarks__path')).click();
     changeInput(element<HTMLInputElement>('[aria-label="Search bookmarks"]'), 'checklist');
     await until(() => rows().join() === 'Release checklist, wiki.example.com', 'Search finds pages in every folder');
