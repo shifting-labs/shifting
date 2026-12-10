@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronRight, CircleUser, ExternalLink, Laptop, Smartphone } from 'lucide-react';
+import { Bot, ChevronRight, CircleUser, ExternalLink, Laptop, Smartphone } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import { GoogleMark } from '@shifting/google/renderer';
 import type { GoogleStatus } from '@shifting/google/contracts';
@@ -21,9 +21,9 @@ import type { JiraConnection } from '@shifting/jira/contracts';
 import Avatar from '../Avatar';
 import { HostMark } from '../RepoAvatar';
 import { SlackMark } from '../slack/SlackMark';
-import { ProviderIcon } from '../agents/ProviderIcon';
+import { ProviderIcon, providerBrand } from '../agents/ProviderIcon';
 import type { CompanionView } from '../companion/contracts';
-import type { HostingConnectionDto, ModelProviderDto, SlackViewDto, UserProfileDto } from '../types';
+import type { AgentModelSettingDto, HostingConnectionDto, ModelProviderDto, SlackViewDto, UserProfileDto } from '../types';
 import { settingsRoute, type SettingsSection } from './routes';
 
 /** The person GitHub says is signed in; null while unknown, or with no GitHub sign-in. */
@@ -46,6 +46,8 @@ export type ProfileReads = {
   slack: SlackViewDto | null;
   jira: JiraConnection[];
   providers: ModelProviderDto[];
+  /** What each kind of work is set to use; a signed-out account matters only when it is one of these. */
+  agents: AgentModelSettingDto[];
   companion: CompanionView | null;
 };
 
@@ -80,17 +82,24 @@ export function signIns(reads: ProfileReads): SignIn[] {
       accounts: sites.length > 0 ? sites.join(', ') : reads.jira.map(connection => connection.account?.displayName ?? connection.tokenEmail ?? 'Jira account').join(', '),
       section: 'jira', problem: lost === undefined ? null : `Needs reconnecting · ${lost.account?.displayName ?? lost.sites[0]?.name ?? 'Jira'}` });
   }
-  // Agent accounts every repository can use, by family: "Claude", "Claude · Work". API keys are keys, not sign-ins.
+  // Agent accounts every repository can use, one row per agent: the default lane ("Claude Code", "Codex") and named
+  // accounts ("Claude · Work") together. API keys are keys, not sign-ins. A CLI that is installed but signed out counts
+  // only while some kind of work is set to use it; otherwise it is neither yours nor a problem.
+  const used = new Set(reads.agents.map(agent => agent.configId));
   const families = new Map<string, ModelProviderDto[]>();
   for (const provider of reads.providers) {
-    if (provider.workspaceId != null || provider.id.startsWith('api-key-') || provider.readiness === 'CLI_MISSING' || provider.readiness === 'UNSUPPORTED') continue;
-    const family = provider.label.split(' · ')[0];
+    const brand = providerBrand(provider.id);
+    if (provider.workspaceId != null || provider.id.startsWith('api-key-') || brand === 'deepseek'
+      || provider.readiness === 'CLI_MISSING' || provider.readiness === 'UNSUPPORTED'
+      || (provider.readiness === 'AUTHENTICATION_REQUIRED' && !used.has(provider.id))) continue;
+    const family = brand === 'claude' ? 'Claude' : brand === 'openai' ? 'Codex' : provider.label.split(' · ')[0];
     families.set(family, [...(families.get(family) ?? []), provider]);
   }
   const accountName = (provider: ModelProviderDto) => provider.label.includes(' · ') ? provider.label.slice(provider.label.indexOf(' · ') + 3) : 'Default';
   for (const [family, providers] of families) {
     const lost = providers.find(provider => provider.readiness === 'AUTHENTICATION_REQUIRED');
-    rows.push({ key: `agent-${family}`, name: family, icon: <ProviderIcon id={providers[0].id} size={16} />, accounts: providers.map(accountName).join(', '),
+    const icon = providerBrand(providers[0].id) === null ? <Bot size={16} /> : <ProviderIcon id={providers[0].id} size={16} />;
+    rows.push({ key: `agent-${family}`, name: family, icon, accounts: providers.map(accountName).join(', '),
       section: 'models', problem: lost === undefined ? null : `Sign in needed · ${accountName(lost)}` });
   }
   return rows;
@@ -118,7 +127,7 @@ export default function ProfilePage() {
       if (!current) return;
       const value = <T,>(result: PromiseSettledResult<T>): T | null => result.status === 'fulfilled' ? result.value : null;
       setReads({ hosting: value(hosting) ?? [], google: value(google), slack: value(slack), jira: value(jira) ?? [],
-        providers: value(models)?.providers ?? [], companion: value(companion) });
+        providers: value(models)?.providers ?? [], agents: value(models)?.agents ?? [], companion: value(companion) });
     });
     return () => { current = false; };
   }, []);

@@ -27,13 +27,15 @@ const READS = {
   slack: { workspaces: [{ serverId: 's1', profile: { userId: 'U1', name: 'Alex', workspace: 'Example Team' } }, { serverId: 's2', profile: null }] },
   jira: [{ state: 'connected', sites: [{ id: '1', name: 'example', url: 'https://example.atlassian.net' }], account: { displayName: 'Alex' } }],
   providers: [
-    provider('claude', 'Claude', 'READY'),
+    provider('claude', 'Claude Code', 'READY'),
     provider('claude-account-1', 'Claude · Work', 'AUTHENTICATION_REQUIRED'),
     provider('codex', 'Codex', 'READY'),
     provider('antigravity', 'Antigravity', 'CLI_MISSING'),
+    provider('antigravity-account-1', 'Antigravity · Spare', 'AUTHENTICATION_REQUIRED'),
     provider('api-key-1', 'DeepSeek · ds-001', 'READY'),
     provider('claude-account-2', 'Claude · Repo', 'READY', 'ws-1'),
   ],
+  agents: [{ type: 'REVIEW', configId: 'claude-account-1' }],
   companion: { macName: 'Studio', phones: [{ grantID: 'g1', name: 'Alex’s iPhone', pairedAt: null, reachedAt: NOW - 2 * 60_000, linked: true, onServer: false }] },
 } as unknown as ProfileReads;
 
@@ -49,8 +51,18 @@ describe('profile', () => {
   });
 
   it('leaves out what is not set up: no GitHub, no Google, a CLI that is missing, keys and repository accounts', () => {
-    const rows = signIns({ hosting: [], google: { accounts: [] }, slack: null, jira: [], providers: READS.providers, companion: null } as unknown as ProfileReads);
+    const rows = signIns({ hosting: [], google: { accounts: [] }, slack: null, jira: [], providers: READS.providers, agents: [], companion: null } as unknown as ProfileReads);
     expect(rows.map(row => row.name)).toEqual(['Claude', 'Codex']);
+    expect(rows[0].accounts).toBe('Default');
+  });
+
+  it('counts a signed-out agent only while some work is set to use it, and draws one without a mark as a bot', () => {
+    const spare = [provider('antigravity-account-1', 'Antigravity · Spare', 'AUTHENTICATION_REQUIRED')];
+    const reads = (agents: { type: string; configId: string }[]) => ({ hosting: [], google: null, slack: null, jira: [], providers: spare, agents, companion: null }) as unknown as ProfileReads;
+    expect(signIns(reads([]))).toEqual([]);
+    const [row] = signIns(reads([{ type: 'DEVELOPMENT', configId: 'antigravity-account-1' }]));
+    expect([row.name, row.accounts, row.problem]).toEqual(['Antigravity', 'Spare', 'Sign in needed · Spare']);
+    expect(renderToStaticMarkup(<>{row.icon}</>)).toContain('lucide-bot');
   });
 
   it('shows who you are, links each row to its settings page and lists this Mac and its iPhones', () => {
@@ -71,7 +83,7 @@ describe('profile', () => {
     expect(page).toContain('Your account lives on this Mac');
     expect(page).toContain('Reading your sign-ins…');
     expect(page).not.toContain('Edit on GitHub');
-    const empty = renderToStaticMarkup(<ProfileView profile={null} reads={{ hosting: [], google: null, slack: null, jira: [], providers: [], companion: null }} now={NOW} />);
+    const empty = renderToStaticMarkup(<ProfileView profile={null} reads={{ hosting: [], google: null, slack: null, jira: [], providers: [], agents: [], companion: null }} now={NOW} />);
     expect(empty).toContain('Nothing is signed in yet.');
   });
 });

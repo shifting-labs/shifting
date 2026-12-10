@@ -42,7 +42,7 @@ function useSignInProblems(): SignIn[] {
         read(() => window.bridge.listJiraConnections()), read(() => window.bridge.getModelSettings())]).then(([hosting, google, jira, models]) => {
         if (!current) return;
         const rows = signIns({ hosting: settled(hosting) ?? [], google: settled(google), slack: null, jira: settled(jira) ?? [],
-          providers: settled(models)?.providers ?? [], companion: null });
+          providers: settled(models)?.providers ?? [], agents: settled(models)?.agents ?? [], companion: null });
         setProblems(rows.filter(row => row.problem !== null));
       });
     };
