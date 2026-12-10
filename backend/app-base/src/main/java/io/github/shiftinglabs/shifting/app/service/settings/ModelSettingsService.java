@@ -511,6 +511,18 @@ public class ModelSettingsService
         return option;
     }
 
+    /** One model as an agent type would run it, named as Settings names it; nothing is saved. */
+    public AgentModelSetting described(AgentModelType type, String configId, String model)
+    {
+        return resolve(requireNonNull(type, "type is null"), true, new StoredOverride(configId, model, Optional.empty()));
+    }
+
+    /** The efforts a model takes, lowest first; none when it takes none or its catalog does not list it. */
+    public List<String> efforts(String configId, String model)
+    {
+        return catalog(configId).flatMap(value -> value.model(model)).map(ModelOption::efforts).orElse(ImmutableList.of());
+    }
+
     /** A model's name in its lane's catalog, or its id when the catalog does not list it. */
     public String modelLabel(AgentLaneId laneId, String model)
     {

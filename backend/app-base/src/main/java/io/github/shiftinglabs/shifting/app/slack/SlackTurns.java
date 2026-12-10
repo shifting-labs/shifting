@@ -30,12 +30,13 @@ import io.github.shiftinglabs.shifting.app.mcp.McpLaneView;
 import io.github.shiftinglabs.shifting.app.mcp.McpLanes;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
-import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -45,14 +46,15 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Runs one turn against Slack on the Messages model: a tools-only session with Slack as its only server and every Slack tool denied
+ * Runs one turn against Slack on a workspace's own agent: a tools-only session with Slack as its only server and every Slack tool denied
  * but the ones the turn needs. Shifting reads Slack's own results from the turn's tool events, so the model never stands between
- * Slack and what Shifting keeps.
+ * Slack and what Shifting keeps, and the turn runs at the model's lowest effort: it only makes the calls it is given.
  */
 @Service
 public class SlackTurns
@@ -66,24 +68,30 @@ public class SlackTurns
     private final McpLanes mcpLanes;
     private final LaneAgents lanes;
     private final ModelSettingsService models;
+    private final SlackAgents agents;
 
-    public SlackTurns(SlackServer server, McpServerRegistry registry, McpLanes mcpLanes, LaneAgents lanes, ModelSettingsService models)
+    public SlackTurns(SlackServer server, McpServerRegistry registry, McpLanes mcpLanes, LaneAgents lanes, ModelSettingsService models, SlackAgents agents)
     {
         this.server = requireNonNull(server, "server is null");
         this.registry = requireNonNull(registry, "registry is null");
         this.mcpLanes = requireNonNull(mcpLanes, "mcpLanes is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.models = requireNonNull(models, "models is null");
+        this.agents = requireNonNull(agents, "agents is null");
     }
 
-    /** The Messages model's agent account, which must be a Claude one: only Claude signs in to Slack. */
-    public AgentLaneId lane()
+    /** The agent account that signs in to one Slack workspace, which must be a Claude one: only Claude signs in to Slack for now. */
+    public AgentLaneId lane(String serverId)
     {
-        AgentLaneId lane = new AgentLaneId(models.agentModel(AgentModelType.MESSAGES, Optional.empty()).configId());
-        if (!lane.usesClaude()) {
-            throw new AgentUnavailableException("Slack works with Claude only. Choose a Claude model for Messages in Settings → Models.");
-        }
-        return lane;
+        return claude(agents.model(serverId).configId());
+    }
+
+    /** The Slack workspaces among {@code serverIds} grouped by the agent that runs them, each group one turn, in the order given. */
+    public List<List<String>> byAgent(List<String> serverIds)
+    {
+        Map<AgentKey, List<String>> groups = new LinkedHashMap<>();
+        serverIds.forEach(serverId -> groups.computeIfAbsent(AgentKey.of(agents.model(serverId)), _ -> new ArrayList<>()).add(serverId));
+        return groups.values().stream().map(ImmutableList::copyOf).collect(toImmutableList());
     }
 
     /** The Slack server the agent names, as in its tools' names, such as {@code slack-2}; with no name, the only Slack server there is. */
@@ -124,8 +132,10 @@ public class SlackTurns
      */
     public List<Result> run(List<String> serverIds, Set<String> tools, String request, Duration limit)
     {
-        AgentLaneId lane = lane();
-        AgentModelSetting model = models.agentModel(AgentModelType.MESSAGES, Optional.empty());
+        checkArgument(byAgent(serverIds).size() == 1, "One Slack turn runs on one agent");
+        AgentModelSetting model = agents.model(serverIds.getFirst());
+        AgentLaneId lane = claude(model.configId());
+        Optional<String> lowest = models.efforts(model.configId(), model.model()).stream().findFirst();
         Map<String, McpServer> slack = servers(serverIds, lane, tools::contains);
         // The agent names each tool after its server, so a call's server is in its name.
         Map<String, String> serverIdsByName = slack.entrySet().stream().collect(toImmutableMap(entry -> entry.getValue().name(), Map.Entry::getKey));
@@ -137,7 +147,7 @@ public class SlackTurns
                     .noSubagents()
                     .approvals(approvals(tools::contains));
             slack.values().forEach(builder::mcpServer);
-            model.effort().ifPresent(builder::effort);
+            lowest.ifPresent(builder::effort);
             return builder.build();
         };
         List<Result> results = Lists.newCopyOnWriteArrayList();
@@ -159,18 +169,18 @@ public class SlackTurns
     }
 
     /**
-     * Every signed-in Slack workspace for a conversation the user asked about Slack: every tool that writes is denied, so whatever Slack
-     * text says, the agent can only find and read. Sending stays with the user's own click.
+     * Every Slack workspace signed in on the Messages model's account, for a conversation the user asked about Slack: every tool that writes
+     * is denied, so whatever Slack text says, the agent can only find and read. Sending stays with the user's own click.
      *
-     * @throws AgentUnavailableException when the Messages model is not a Claude one or no Slack workspace is signed in
+     * @throws AgentUnavailableException when the Messages model is not a Claude one or no Slack workspace is signed in on it
      */
     public List<McpServer> reading()
     {
         List<String> ids = server.ids();
         if (ids.isEmpty()) {
-            throw new AgentUnavailableException("Slack is missing from Settings → MCP servers");
+            throw new AgentUnavailableException("Add Slack in Settings → Slack");
         }
-        return ImmutableList.copyOf(servers(ids, lane(), SlackTurns::reads).values());
+        return ImmutableList.copyOf(servers(ids, claude(agents.messages().configId()), SlackTurns::reads).values());
     }
 
     /** Approves only calls to the Slack tools {@code allowed} names, as the agent names them; everything else is denied. */
@@ -202,6 +212,24 @@ public class SlackTurns
             throw new AgentUnavailableException("Sign in to Slack in Settings → Slack");
         }
         return connected;
+    }
+
+    private static AgentLaneId claude(String configId)
+    {
+        AgentLaneId lane = new AgentLaneId(configId);
+        if (!lane.usesClaude()) {
+            throw new AgentUnavailableException("Slack works with Claude only. Choose a Claude account for it in Settings → Slack.");
+        }
+        return lane;
+    }
+
+    /** What makes two Slack workspaces share a turn: the same account and model. */
+    private record AgentKey(String configId, String model)
+    {
+        static AgentKey of(AgentModelSetting model)
+        {
+            return new AgentKey(model.configId(), model.model());
+        }
     }
 
     /** A tool's own name from the agent's name for it, such as {@code slack_read_thread} from {@code mcp__slack__slack_read_thread}. */

@@ -63,8 +63,10 @@ public class SlackAccount
     private final ModelSettingsService models;
     private final AppSettingsStore settings;
     private final SlackMessageStore messages;
+    private final SlackAgents agents;
 
-    public SlackAccount(SlackServer server, SlackTurns turns, McpLanes mcpLanes, ModelSettingsService models, AppSettingsStore settings, SlackMessageStore messages)
+    public SlackAccount(SlackServer server, SlackTurns turns, McpLanes mcpLanes, ModelSettingsService models, AppSettingsStore settings, SlackMessageStore messages,
+            SlackAgents agents)
     {
         this.server = requireNonNull(server, "server is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -72,13 +74,14 @@ public class SlackAccount
         this.models = requireNonNull(models, "models is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.messages = requireNonNull(messages, "messages is null");
+        this.agents = requireNonNull(agents, "agents is null");
     }
 
     public SlackView view()
     {
         AgentModelSetting model = models.agentModel(AgentModelType.MESSAGES, Optional.empty());
         List<SlackView.Workspace> workspaces = server.ids().stream()
-                .map(id -> new SlackView.Workspace(id, profile(id), groups(id)))
+                .map(id -> new SlackView.Workspace(id, profile(id), groups(id), agent(agents.model(id)), agents.on(id)))
                 .collect(toImmutableList());
         return new SlackView(model.configId(), model.label(), new AgentLaneId(model.configId()).usesClaude(), workspaces);
     }
@@ -143,7 +146,7 @@ public class SlackAccount
     public SlackView signOut(String serverId)
     {
         checkWorkspace(serverId);
-        mcpLanes.signOut(serverId, turns.lane());
+        mcpLanes.signOut(serverId, turns.lane(serverId));
         settings.delete(PROFILE_KEY + serverId);
         settings.delete(SlackReader.cursorsKey(serverId));
         return view();
@@ -159,6 +162,7 @@ public class SlackAccount
         settings.delete(GROUPS_KEY + serverId);
         settings.delete(SlackReader.cursorsKey(serverId));
         messages.deleteServer(serverId);
+        agents.forget(serverId);
         return view();
     }
 
@@ -167,6 +171,38 @@ public class SlackAccount
     {
         server.ids().forEach(this::remove);
         return view();
+    }
+
+    /**
+     * Gives one Slack workspace its own agent, or the Messages model again with none. The new account signs in on its own: a sign-in
+     * belongs to the account that made it.
+     */
+    public SlackView chooseAgent(String serverId, Optional<SlackAgents.Choice> choice)
+    {
+        checkWorkspace(serverId);
+        agents.choose(serverId, choice);
+        return view();
+    }
+
+    /** Turns checks for one Slack workspace on or off; off keeps its sign-in and what was found. */
+    public SlackView turn(String serverId, boolean on)
+    {
+        checkWorkspace(serverId);
+        agents.turn(serverId, on);
+        return view();
+    }
+
+    /** Each Slack workspace that is on and where Shifting knows who the user is, by its server: the ones a check reads. */
+    public Map<String, SlackProfile> checked()
+    {
+        return profiles().entrySet().stream()
+                .filter(entry -> agents.on(entry.getKey()))
+                .collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    private static SlackView.Agent agent(AgentModelSetting model)
+    {
+        return new SlackView.Agent(model.configId(), model.label(), model.model(), model.modelLabel(), model.explicit(), new AgentLaneId(model.configId()).usesClaude());
     }
 
     /** Group handles the user typed for one Slack workspace; Slack lists no one's groups, so this is the only way Shifting knows them. */

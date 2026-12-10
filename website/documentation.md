@@ -1850,7 +1850,11 @@ site logo; mail from a personal address shows a plain person mark.
    address, such as `acme.slack.com`. Slack works with Claude only: Messages in
    **Settings → Agents → Models** must use a Claude model.
 2. To get messages from another Slack workspace too, choose **Add Slack
-   workspace** and sign in to it. Shifting holds up to five.
+   workspace** and sign in to it. Shifting holds up to five. Each workspace
+   has its own **Agent**, Messages in **Settings → Agents → Models** unless you
+   pick another Claude account for it, and a switch that stops checking it
+   while keeping its sign-in. Checks only fetch messages, so they run at the
+   agent's lowest effort.
 3. Under **Groups that mean me**, add the group handles you belong to in each
    workspace, such as `@platform-team`. Slack doesn't say which groups you're in.
 4. Messages that mention you or one of those groups, and DMs, come to

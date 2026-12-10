@@ -1015,8 +1015,11 @@ export type SlackViewDto = {
   workspaces: SlackWorkspaceDto[];
 };
 
-/** One Slack workspace: its Slack MCP server, who the user is there once read, and the group handles that mean them there. */
-export type SlackWorkspaceDto = { serverId: string; profile: SlackProfileDto | null; groups: string[] };
+/** One Slack workspace: its Slack MCP server, who the user is there once read, the group handles that mean them there, its agent, and whether it is checked. */
+export type SlackWorkspaceDto = { serverId: string; profile: SlackProfileDto | null; groups: string[]; agent: SlackAgentDto; on: boolean };
+
+/** The agent a Slack workspace uses: the Messages model (`explicit` false) until the user chooses another account and model for it. */
+export type SlackAgentDto = { laneId: string; label: string; model: string; modelLabel: string; explicit: boolean; claude: boolean };
 
 export type AgentTaskDefaultsDto = {
   mcpServerIds?: string[];
@@ -2973,6 +2976,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   removeSlackWorkspace: (serverId: string) => Promise<SlackViewDto>;
   /** Removes every Slack workspace, taking Slack out of Shifting. */
   turnOffSlack: () => Promise<SlackViewDto>;
+  /** Gives one Slack workspace its own agent, or the Messages model again with null. */
+  chooseSlackAgent: (serverId: string, agent: { configId: string; model: string } | null) => Promise<SlackViewDto>;
+  /** Turns checks for one Slack workspace on or off; off keeps its sign-in. */
+  turnSlackWorkspace: (serverId: string, on: boolean) => Promise<SlackViewDto>;
   saveSlackGroups: (serverId: string, groups: string[]) => Promise<SlackViewDto>;
   /** Adds a Slack workspace to sign in to. */
   addSlackWorkspace: () => Promise<SlackViewDto>;

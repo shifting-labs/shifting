@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.slack;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
 import io.github.shiftinglabs.shifting.core.domain.SlackMessage;
@@ -69,8 +70,9 @@ class TestSlackReader
     @BeforeEach
     void setUp()
     {
-        when(account.profiles()).thenReturn(ImmutableMap.of("slack-1", SAM));
+        when(account.checked()).thenReturn(ImmutableMap.of("slack-1", SAM));
         when(account.groups("slack-1")).thenReturn(ImmutableList.of("@platform-team"));
+        when(turns.byAgent(any())).thenAnswer(invocation -> ImmutableList.of(invocation.getArgument(0)));
         when(turns.tool("slack-1", "slack_search_public_and_private")).thenReturn("mcp__slack__slack_search_public_and_private");
     }
 
@@ -117,7 +119,7 @@ class TestSlackReader
     void readsEveryWorkspaceInOneTurnAndKeepsWhichOneFoundEachMessage()
     {
         SlackProfile other = new SlackProfile("U0OTHER", "Sam Rivera", "Partner Co");
-        when(account.profiles()).thenReturn(ImmutableMap.of("slack-1", SAM, "slack-2", other));
+        when(account.checked()).thenReturn(ImmutableMap.of("slack-1", SAM, "slack-2", other));
         when(turns.tool("slack-2", "slack_search_public_and_private")).thenReturn("mcp__slack-2__slack_search_public_and_private");
         String partnerPage = """
                 # Search Results for: <@U0OTHER>
@@ -149,11 +151,28 @@ class TestSlackReader
     }
 
     @Test
+    void readsEachAgentsWorkspacesInTheirOwnTurnAndKeepsGoingWhenOneFails()
+    {
+        SlackProfile other = new SlackProfile("U0OTHER", "Sam Rivera", "Partner Co");
+        when(account.checked()).thenReturn(ImmutableMap.of("slack-1", SAM, "slack-2", other));
+        when(turns.tool("slack-2", "slack_search_public_and_private")).thenReturn("mcp__slack-2__slack_search_public_and_private");
+        when(turns.byAgent(ImmutableList.of("slack-1", "slack-2"))).thenReturn(ImmutableList.of(ImmutableList.of("slack-1"), ImmutableList.of("slack-2")));
+        ArgumentCaptor<String> request = ArgumentCaptor.forClass(String.class);
+        when(turns.run(eq(ImmutableList.of("slack-1")), any(), any(), any(Duration.class))).thenThrow(new AgentUnavailableException("Sign in to Slack in Settings → Slack"));
+        when(turns.run(eq(ImmutableList.of("slack-2")), any(), request.capture(), any(Duration.class))).thenReturn(ImmutableList.of());
+
+        assertThat(reader.read()).isZero();
+
+        assertThat(request.getValue()).contains("mcp__slack-2__slack_search_public_and_private").doesNotContain("mcp__slack__slack_search_public_and_private");
+        verify(messages).saveNew(ImmutableList.of());
+    }
+
+    @Test
     void checksNothingBeforeASignInOrInQuietHours()
     {
-        when(account.profiles()).thenReturn(ImmutableMap.of());
+        when(account.checked()).thenReturn(ImmutableMap.of());
         reader.tick();
-        when(account.profiles()).thenReturn(ImmutableMap.of("slack-1", SAM));
+        when(account.checked()).thenReturn(ImmutableMap.of("slack-1", SAM));
         when(appSettings.inQuietHours()).thenReturn(true);
         reader.tick();
 

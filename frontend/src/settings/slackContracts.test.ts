@@ -12,19 +12,27 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackGroups, slackId, slackReply, slackTs } from './slackContracts';
+import { parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackAgentChoice, slackGroups, slackId, slackReply, slackTs } from './slackContracts';
 
 describe('parseSlackView', () => {
   it('reads each Slack workspace, signed out or with a known profile', () => {
     expect(parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [] }))
       .toEqual({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [] });
+    const messages = { laneId: 'claude-account-work', label: 'Claude · Work', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true };
+    const own = { laneId: 'claude', label: 'Claude', model: 'sonnet', modelLabel: 'Sonnet', explicit: true, claude: true };
     expect(parseSlackView({ laneId: 'claude-account-work', laneLabel: 'Claude · Work', claude: true, workspaces: [
-      { serverId: 'slack-1', profile: { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: ['@platform-team'] },
-      { serverId: 'slack-2', profile: null, groups: [] },
+      { serverId: 'slack-1', profile: { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: ['@platform-team'], agent: messages, on: true },
+      { serverId: 'slack-2', profile: null, groups: [], agent: own, on: false },
     ] }).workspaces).toEqual([
-      { serverId: 'slack-1', profile: { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: ['@platform-team'] },
-      { serverId: 'slack-2', profile: null, groups: [] },
+      { serverId: 'slack-1', profile: { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: ['@platform-team'], agent: messages, on: true },
+      { serverId: 'slack-2', profile: null, groups: [], agent: own, on: false },
     ]);
+  });
+
+  it('passes a workspace agent choice through, or none for the Messages model', () => {
+    expect(slackAgentChoice({ configId: 'claude-account-work', model: 'sonnet' })).toEqual({ configId: 'claude-account-work', model: 'sonnet' });
+    expect(slackAgentChoice(null)).toBeNull();
+    expect(() => slackAgentChoice({ configId: '../x', model: 'sonnet' })).toThrow();
   });
 
   it('refuses what the backend would never send', () => {

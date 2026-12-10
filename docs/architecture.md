@@ -1078,23 +1078,27 @@ server; the task's agent starts the connector itself, so every agent can use it.
 composer of the workspace used last with the email or event named and that
 server picked.
 
-Slack is read and written through Slack's own MCP server, signed in by the
-Messages model's Claude account with Claude Code's approved Slack client, so
+Slack is read and written through Slack's own MCP server, signed in by a Claude
+account with Claude Code's approved Slack client, so
 Shifting registers no Slack app and holds no Slack token. There is no Slack
 server until the user adds Slack; then each Slack workspace the user adds is its
 own server in the MCP server list, for no repository: Slack, Slack 2 and on, at
 most five. Removing one drops what Shifting kept for it. A server keeps the name it was
 made with, because Claude keeps each sign-in under the server's name. The user's
-profile, group handles and the reader's cursors are kept per server. Every Slack
-turn is tools-only on the Messages model with only the Slack servers it needs,
+profile, group handles and the reader's cursors are kept per server, and so is
+its agent: the Messages model unless the user chose another Claude account and
+model for that workspace; the account signs in to it. Every Slack turn runs on
+one agent at that model's lowest effort, because it only makes the calls it is
+given; it is tools-only with only the Slack servers it needs,
 and denies every Slack tool except the ones that turn needs, as rules in
 Claude's own settings that no permission mode overrides; a server whose sign-in
 ended is left out of the turn. Shifting takes Slack's results from the turn's
 tool events, not from the model's answer, and parses Slack's fixed fields, so a
 card holds the sender's exact words.
 
-A reader turn every five minutes while the app runs, outside quiet hours,
-searches each signed-in Slack workspace for mentions of the user and of the
+A reader check every five minutes while the app runs, outside quiet hours, is
+one turn per agent and skips workspaces the user switched off. It searches each
+signed-in Slack workspace for mentions of the user and of the
 group handles they typed there, for DMs, and for the user's own messages. The
 turn's request names each workspace's search tool by the agent's name for it,
 and each result is matched to its workspace by the tool that returned it. Each

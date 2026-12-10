@@ -66,7 +66,8 @@ class TestSlackTurns
     private final McpLanes mcpLanes = mock(McpLanes.class);
     private final LaneAgents lanes = mock(LaneAgents.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
-    private final SlackTurns turns = new SlackTurns(server, registry, mcpLanes, lanes, models);
+    private final SlackAgents agents = mock(SlackAgents.class);
+    private final SlackTurns turns = new SlackTurns(server, registry, mcpLanes, lanes, models, agents);
 
     @TempDir
     private Path folder;
@@ -77,6 +78,7 @@ class TestSlackTurns
         when(server.ids()).thenReturn(ImmutableList.of("slack-1"));
         when(registry.definition("slack-1")).thenReturn(new McpServer.Remote("slack", URI.create("https://mcp.slack.com/mcp")));
         messagesModel("claude");
+        when(models.efforts("claude", "haiku")).thenReturn(ImmutableList.of("low", "medium", "high"));
     }
 
     @Test
@@ -98,6 +100,8 @@ class TestSlackTurns
                 .containsExactly(new SlackTurns.Result("slack-1", "User ID: U0DEMO7"));
 
         assertThat(options.get().mcpServers()).singleElement().extracting(McpServer::deniedTools).isEqualTo(ImmutableList.of("slack_send_message", "slack_search_public"));
+        // The turn only makes the calls it is given, so the model's lowest effort does.
+        assertThat(options.get().effort()).contains("low");
         assertThat(options.get().approvals().decide(toolUse("mcp__slack__slack_read_user_profile")).toCompletableFuture().join()).isEqualTo(Decision.ALLOW_ONCE);
         assertThat(options.get().approvals().decide(toolUse("mcp__slack__slack_send_message")).toCompletableFuture().join()).isEqualTo(Decision.DENY);
     }
@@ -140,6 +144,20 @@ class TestSlackTurns
         assertThat(approvals.decide(toolUse("mcp__slack__slack_read_thread")).toCompletableFuture().join()).isEqualTo(Decision.ALLOW_ONCE);
         assertThat(approvals.decide(toolUse("mcp__slack__slack_send_message")).toCompletableFuture().join()).isEqualTo(Decision.DENY);
         assertThat(approvals.decide(toolUse("Bash")).toCompletableFuture().join()).isEqualTo(Decision.DENY);
+    }
+
+    @Test
+    void runsEachWorkspaceOnItsOwnAgentOneAgentATurn()
+    {
+        AgentModelSetting work = new AgentModelSetting(AgentModelType.MESSAGES, true, "claude-account-work", "Claude (work)", "sonnet", "Sonnet", Optional.empty());
+        when(agents.model("slack-2")).thenReturn(work);
+        when(agents.model("slack-3")).thenReturn(work);
+
+        assertThat(turns.byAgent(ImmutableList.of("slack-1", "slack-2", "slack-3")))
+                .containsExactly(ImmutableList.of("slack-1"), ImmutableList.of("slack-2", "slack-3"));
+        assertThat(turns.lane("slack-2")).isEqualTo(new AgentLaneId("claude-account-work"));
+        assertThatThrownBy(() -> turns.run(ImmutableList.of("slack-1", "slack-2"), READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
+                .hasMessageContaining("one agent");
     }
 
     @Test
@@ -192,8 +210,9 @@ class TestSlackTurns
 
     private void messagesModel(String lane)
     {
-        when(models.agentModel(AgentModelType.MESSAGES, Optional.empty()))
-                .thenReturn(new AgentModelSetting(AgentModelType.MESSAGES, false, lane, "Agent", "haiku", "Haiku", Optional.empty()));
+        AgentModelSetting messages = new AgentModelSetting(AgentModelType.MESSAGES, false, lane, "Agent", "haiku", "Haiku", Optional.empty());
+        when(agents.messages()).thenReturn(messages);
+        when(agents.model(any())).thenReturn(messages);
     }
 
     private void connected(List<String> tools)

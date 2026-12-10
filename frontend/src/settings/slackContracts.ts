@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
-import type { SlackCardDto, SlackHandoffDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDestination, SlackTicketDraftDto, SlackTicketDto,
+import type { SlackAgentDto, SlackCardDto, SlackHandoffDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDestination, SlackTicketDraftDto, SlackTicketDto,
   SlackViewDto } from '../types';
 import { mcpLaneId, mcpServerId } from './mcpContracts';
 
@@ -33,9 +33,30 @@ export function parseSlackView(value: unknown): SlackViewDto {
           workspace: optionalText(profile.workspace, 'Slack workspace') ?? '',
         },
         groups: list(workspace.groups, 'groups').map(group => text(group, 'group')),
+        agent: slackAgent(workspace.agent),
+        on: flag(workspace.on, 'Slack workspace on'),
       };
     }),
   };
+}
+
+function slackAgent(value: unknown): SlackAgentDto {
+  const agent = object(value, 'Slack agent');
+  return {
+    laneId: mcpLaneId(agent.laneId),
+    label: text(agent.label, 'account'),
+    model: text(agent.model, 'model'),
+    modelLabel: text(agent.modelLabel, 'model'),
+    explicit: flag(agent.explicit, 'chosen agent'),
+    claude: flag(agent.claude, 'Claude account'),
+  };
+}
+
+/** The agent the renderer chooses for a Slack workspace, or null for the Messages model. */
+export function slackAgentChoice(value: unknown): { configId: string; model: string } | null {
+  if (value === null) return null;
+  const choice = object(value, 'Slack agent');
+  return { configId: mcpLaneId(choice.configId), model: text(choice.model, 'model') };
 }
 
 /** The group handles the renderer sends, checked before they reach the backend, which normalizes them. */

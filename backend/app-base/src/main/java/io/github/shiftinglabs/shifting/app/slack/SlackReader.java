@@ -34,6 +34,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,7 +89,7 @@ public class SlackReader
             return;
         }
         try {
-            if (!account.profiles().isEmpty()) {
+            if (!account.checked().isEmpty()) {
                 read();
             }
         }
@@ -99,14 +100,14 @@ public class SlackReader
     }
 
     /**
-     * Reads every Slack workspace where Shifting knows who the user is, in one turn, and keeps what is new. A workspace whose sign-in
-     * ended is left out of the turn and keeps its cursors for the next check.
+     * Reads every Slack workspace that is on and where Shifting knows who the user is, one turn per agent, and keeps what is new. A
+     * workspace whose sign-in ended is left out of its turn and keeps its cursors for the next check; one agent failing leaves the others.
      *
      * @return how many messages the searches found, new or kept before
      */
     public synchronized int read()
     {
-        Map<String, SlackProfile> profiles = account.profiles();
+        Map<String, SlackProfile> profiles = account.checked();
         if (profiles.isEmpty()) {
             throw new AgentUnavailableException("Sign in to Slack in Settings → Slack");
         }
@@ -118,7 +119,21 @@ public class SlackReader
         serverIds.forEach(serverId -> next.put(serverId, Maps.newHashMap(cursors(serverId))));
         Map<String, String> tools = serverIds.stream().collect(toImmutableMap(serverId -> serverId, serverId -> turns.tool(serverId, SEARCH)));
         Instant now = clock.instant();
-        List<SlackTurns.Result> results = turns.run(serverIds, ImmutableSet.of(SEARCH), request(searches, tools, ImmutableMap.copyOf(next), now), LIMIT);
+        List<SlackTurns.Result> results = new ArrayList<>();
+        List<AgentUnavailableException> failures = new ArrayList<>();
+        List<List<String>> groups = turns.byAgent(serverIds);
+        for (List<String> group : groups) {
+            List<Search> asked = searches.stream().filter(search -> group.contains(search.serverId())).collect(toImmutableList());
+            try {
+                results.addAll(turns.run(group, ImmutableSet.of(SEARCH), request(asked, tools, ImmutableMap.copyOf(next), now), LIMIT));
+            }
+            catch (AgentUnavailableException failure) {
+                failures.add(failure);
+            }
+        }
+        if (failures.size() == groups.size()) {
+            throw failures.getFirst();
+        }
         ImmutableList.Builder<SlackMessage> found = ImmutableList.builder();
         for (SlackTurns.Result result : results) {
             Optional<SlackSearchPage> page = SlackSearchPage.parse(result.text());

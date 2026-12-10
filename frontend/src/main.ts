@@ -34,7 +34,8 @@ import { ARTIFACT_NOTICE, REMINDER_NOTICE, reminderNotice } from './notices/cont
 import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
 import {
-  parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackTicketCreated, parseSlackTicketDraft, parseSlackView, slackCard, slackGroups, slackId, slackReply,
+  parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackTicketCreated, parseSlackTicketDraft, parseSlackView, slackAgentChoice, slackCard, slackGroups,
+  slackId, slackReply,
   slackTicketRequest, slackTs,
 } from './settings/slackContracts';
 import { AGY_INSTALL_COMMAND } from './settings/model';
@@ -1699,6 +1700,10 @@ function registerIpc(): void {
   ipcMain.handle('slack:remove', (event, serverId: unknown) =>
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/remove`), { method: 'POST' }).then(parseSlackView));
   ipcMain.handle('slack:turn-off', event => backendJson(slackUrl(event, '/turn-off'), { method: 'POST' }).then(parseSlackView));
+  ipcMain.handle('slack:agent', (event, serverId: unknown, agent: unknown) =>
+    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/agent`), jsonInit('PUT', { agent: slackAgentChoice(agent) })).then(parseSlackView));
+  ipcMain.handle('slack:on', (event, serverId: unknown, on: unknown) =>
+    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/on`), jsonInit('PUT', { on: on === true })).then(parseSlackView));
   ipcMain.handle('slack:cards', event => backendJson(slackUrl(event, '/cards')).then(parseSlackCards));
   ipcMain.handle('slack:thread', (event, channelId: unknown, threadTs: unknown) =>
     backendJson(slackUrl(event, `/thread?${new URLSearchParams({ channel: slackId(channelId), ts: slackTs(threadTs) })}`)).then(parseSlackThread));

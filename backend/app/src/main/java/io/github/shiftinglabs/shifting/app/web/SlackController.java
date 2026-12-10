@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.web;
 
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.slack.SlackAccount;
+import io.github.shiftinglabs.shifting.app.slack.SlackAgents;
 import io.github.shiftinglabs.shifting.app.slack.SlackCards;
 import io.github.shiftinglabs.shifting.app.slack.SlackReplies;
 import io.github.shiftinglabs.shifting.app.slack.SlackThread;
@@ -158,6 +159,18 @@ public class SlackController
         return account.turnOff();
     }
 
+    @PutMapping("/workspaces/{serverId}/agent")
+    public SlackView chooseAgent(@PathVariable String serverId, @RequestBody AgentRequest request)
+    {
+        return account.chooseAgent(serverId, request.agent());
+    }
+
+    @PutMapping("/workspaces/{serverId}/on")
+    public SlackView turn(@PathVariable String serverId, @RequestBody OnRequest request)
+    {
+        return account.turn(serverId, request.on());
+    }
+
     @PutMapping("/workspaces/{serverId}/groups")
     public SlackView saveGroups(@PathVariable String serverId, @RequestBody GroupsRequest request)
     {
@@ -209,6 +222,21 @@ public class SlackController
     {
         checkArgument(card != null && card.matches("slack:[A-Z0-9]{1,32}:\\d{1,16}\\.\\d{1,8}"), "card is a Slack card's key");
     }
+
+    /**
+     * The agent one Slack workspace uses.
+     *
+     * @param agent the workspace's own agent, or none for the Messages model
+     */
+    public record AgentRequest(Optional<SlackAgents.Choice> agent)
+    {
+        public AgentRequest
+        {
+            requireNonNull(agent, "agent is null");
+        }
+    }
+
+    public record OnRequest(boolean on) {}
 
     public record GroupsRequest(List<String> groups)
     {

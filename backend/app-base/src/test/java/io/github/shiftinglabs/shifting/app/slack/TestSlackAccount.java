@@ -28,6 +28,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,13 +53,14 @@ class TestSlackAccount
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
     private final SlackMessageStore messages = mock(SlackMessageStore.class);
-    private final SlackAccount account = new SlackAccount(server, turns, mcpLanes, models, settings, messages);
+    private final SlackAgents agents = new SlackAgents(models, settings);
+    private final SlackAccount account = new SlackAccount(server, turns, mcpLanes, models, settings, messages, agents);
 
     @BeforeEach
     void setUp()
     {
         when(server.ids()).thenReturn(ImmutableList.of("slack-1"));
-        when(turns.lane()).thenReturn(CLAUDE);
+        when(turns.lane(any())).thenReturn(CLAUDE);
         when(models.agentModel(AgentModelType.MESSAGES, Optional.empty()))
                 .thenReturn(new AgentModelSetting(AgentModelType.MESSAGES, false, "claude", "Claude", "haiku", "Haiku", Optional.empty()));
     }
@@ -66,7 +68,7 @@ class TestSlackAccount
     @Test
     void showsTheMessagesAccountBeforeAnySignIn()
     {
-        assertThat(account.view()).isEqualTo(new SlackView("claude", "Claude", true, ImmutableList.of(new SlackView.Workspace("slack-1", Optional.empty(), ImmutableList.of()))));
+        assertThat(account.view()).isEqualTo(new SlackView("claude", "Claude", true, ImmutableList.of(workspace("slack-1", Optional.empty(), ImmutableList.of()))));
     }
 
     @Test
@@ -79,7 +81,7 @@ class TestSlackAccount
         assertThat(account.readProfile("slack-1").workspaces().getFirst().profile()).contains(SAM);
         assertThat(account.view().workspaces().getFirst().profile()).contains(SAM);
 
-        assertThat(account.signOut("slack-1").workspaces()).containsExactly(new SlackView.Workspace("slack-1", Optional.empty(), ImmutableList.of("@platform-team")));
+        assertThat(account.signOut("slack-1").workspaces()).containsExactly(workspace("slack-1", Optional.empty(), ImmutableList.of("@platform-team")));
         verify(mcpLanes).signOut("slack-1", CLAUDE);
         verify(server, never()).remove(any());
         verify(messages, never()).deleteServer(any());
@@ -99,8 +101,8 @@ class TestSlackAccount
 
         assertThat(account.profiles().keySet()).containsExactly("slack-1", "slack-2");
         assertThat(account.view().workspaces()).containsExactly(
-                new SlackView.Workspace("slack-1", Optional.of(SAM), ImmutableList.of()),
-                new SlackView.Workspace("slack-2", Optional.of(new SlackProfile("U0OTHER", "Sam Rivera", "Partner Co")), ImmutableList.of("@partner-team")));
+                workspace("slack-1", Optional.of(SAM), ImmutableList.of()),
+                workspace("slack-2", Optional.of(new SlackProfile("U0OTHER", "Sam Rivera", "Partner Co")), ImmutableList.of("@partner-team")));
     }
 
     @Test
@@ -133,6 +135,26 @@ class TestSlackAccount
         verify(server).remove("slack-2");
         verify(messages).deleteServer("slack-1");
         verify(messages).deleteServer("slack-2");
+    }
+
+    @Test
+    void givesAWorkspaceItsOwnClaudeAgentOrTheMessagesModelAgainAndTurnsItOff()
+    {
+        when(models.described(AgentModelType.MESSAGES, "claude-account-work", "sonnet"))
+                .thenReturn(new AgentModelSetting(AgentModelType.MESSAGES, true, "claude-account-work", "Claude (work)", "sonnet", "Sonnet", Optional.empty()));
+        profileReads("slack-1", "U0DEMO7", "Platform Co");
+        account.readProfile("slack-1");
+
+        assertThat(account.chooseAgent("slack-1", Optional.of(new SlackAgents.Choice("claude-account-work", "sonnet"))).workspaces().getFirst().agent())
+                .isEqualTo(new SlackView.Agent("claude-account-work", "Claude (work)", "sonnet", "Sonnet", true, true));
+        verify(models).validateSelection("claude-account-work", "sonnet", Optional.empty(), Optional.empty());
+        assertThatThrownBy(() -> account.chooseAgent("slack-1", Optional.of(new SlackAgents.Choice("codex", "gpt")))).hasMessageContaining("Claude accounts");
+        assertThat(account.chooseAgent("slack-1", Optional.empty()).workspaces().getFirst().agent().explicit()).isFalse();
+
+        assertThat(account.turn("slack-1", false).workspaces().getFirst().on()).isFalse();
+        assertThat(account.checked()).isEmpty();
+        assertThat(account.turn("slack-1", true).workspaces().getFirst().on()).isTrue();
+        assertThat(account.checked()).containsOnlyKeys("slack-1");
     }
 
     @Test
@@ -187,5 +209,10 @@ class TestSlackAccount
     {
         when(turns.run(eq(ImmutableList.of(serverId)), eq(ImmutableSet.of("slack_read_user_profile")), any(), any(Duration.class))).thenReturn(ImmutableList.of(
                 new SlackTurns.Result(serverId, "{\"result\":\"User ID: " + userId + "\\nReal Name: Sam Rivera\\nOrganization Name: " + workspace + "\\n\"}")));
+    }
+
+    private static SlackView.Workspace workspace(String serverId, Optional<SlackProfile> profile, List<String> groups)
+    {
+        return new SlackView.Workspace(serverId, profile, groups, new SlackView.Agent("claude", "Claude", "haiku", "Haiku", false, true), true);
     }
 }

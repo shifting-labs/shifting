@@ -443,6 +443,8 @@ const bridge: Bridge = {
   addSlackWorkspace: invoke('slack:add'),
   removeSlackWorkspace: invoke('slack:remove'),
   turnOffSlack: invoke('slack:turn-off'),
+  chooseSlackAgent: invoke('slack:agent'),
+  turnSlackWorkspace: invoke('slack:on'),
   getSlackCards: invoke('slack:cards'),
   getSlackThread: invoke('slack:thread'),
   polishSlackReply: invoke('slack:polish'),
