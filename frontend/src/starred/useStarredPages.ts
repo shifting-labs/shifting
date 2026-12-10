@@ -42,5 +42,6 @@ function subscribe(listener: () => void): () => void {
 
 /** The starred pages, the same list in every view that shows or changes them; null until the first read. */
 export function useStarredPages(): StarredList | null {
-  return useSyncExternalStore(subscribe, () => current);
+  // Static renders (renderToString in tests) need a server snapshot too; they show the same list, null before the first read.
+  return useSyncExternalStore(subscribe, () => current, () => current);
 }
