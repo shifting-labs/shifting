@@ -88,7 +88,6 @@ export const REVIEW_DRAFT_CODE_MAX_CHARACTERS = 50_000;
 
 export type ReviewDraftItemDto = WithOptional<ReturnType<typeof parseDraftItem>, 'replyToCommentId' | 'codeLines'>;
 export type ReviewDraftDto = ReturnType<typeof parseReviewDraft>;
-export type ReviewWorktreeSyncDto = NonNullable<AgentReviewDto['worktreeSync']>;
 export type AgentReviewDto = WithOptional<ReturnType<typeof parseAgentReview>, 'sourceTaskId'>;
 
 function flag(value: unknown): boolean {

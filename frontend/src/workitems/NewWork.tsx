@@ -23,11 +23,11 @@ import type { WorkspaceDto } from '../types';
 import CreateEpicDialog from '../workspaces/CreateEpicDialog';
 import { GOALS_CHANGED } from './changes';
 import type { UnifiedWorkItem, WorkDraftMessage, WorkItemDto } from './contracts';
+import { KIND_LABELS } from './model';
 
 /** Where new work goes: kept local, an issue on GitHub or GitLab, a Jira ticket, or a local Epic. */
 export type Destination = 'LOCAL' | 'GITHUB' | 'GITLAB' | 'JIRA' | 'EPIC';
 const NAMES: Record<Exclude<Destination, 'EPIC'>, string> = { LOCAL: 'Local work item', GITHUB: 'GitHub issue', GITLAB: 'GitLab issue', JIRA: 'Jira ticket' };
-const KINDS: [WorkItemDto['kind'], string][] = [['DEVELOP', 'Develop'], ['INVESTIGATE', 'Investigate'], ['LEARN', 'Learn']];
 
 /**
  * A new work item, issue or ticket, filled in by hand or drafted by the agent from `words`. Nothing leaves Shifting until Create; an issue or ticket
@@ -63,7 +63,7 @@ export default function NewWork({ destination: initial, words, workspace, worksp
   }, [destination, setError]);
   const ask_ = (messages: WorkDraftMessage[]) => drafting.run(async () => {
     setConversation(messages);
-    const answer = await window.bridge.draftWork(workspace?.id ?? null, destination === 'GITHUB' || destination === 'GITLAB' ? 'ISSUE' : destination, messages);
+    const answer = await window.bridge.draftWork(workspace?.id ?? null, issue ? 'ISSUE' : destination, messages);
     setConversation([...messages, { role: 'AGENT', text: answer.message, ...(answer.draft ? { draft: answer.draft } : {}) }]);
     if (answer.draft) {
       setTitle(answer.draft.title);
@@ -139,7 +139,7 @@ export default function NewWork({ destination: initial, words, workspace, worksp
         </>}
         {destination === 'LOCAL' && <>
           <label className="wi-field"><span className="wi-label">Kind</span><select className="wi-select" value={kind} onChange={event => setKind(event.target.value as WorkItemDto['kind'])}>
-            {KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+            {Object.entries(KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label className="wi-field"><span className="wi-label">Epic</span><select className="wi-select" value={epic} onChange={event => setEpic(event.target.value)}>
             <option value="">No epic</option>
             {epics.filter(row => (row.workspaceId ?? row.work?.workspaceId) === owner).map(row => <option key={row.id} value={row.work?.isEpic ? `LOCAL:${row.id}` : row.id}>{row.title}</option>)}

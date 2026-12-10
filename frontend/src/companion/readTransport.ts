@@ -219,7 +219,7 @@ function query(value: unknown): ReadQuery {
       return { kind: row.kind, zone };
     }
     case 'repositorySearch': return { kind: row.kind, search: repositorySearch(row.search) };
-    case 'repositoryPreview': return { kind: row.kind, repositoryID: integer(1)(row.repositoryID) };
+    case 'repositoryPreview': return { kind: row.kind, repositoryID: positive(row.repositoryID) };
     default: throw new Error('Unsupported companion read query.');
   }
 }

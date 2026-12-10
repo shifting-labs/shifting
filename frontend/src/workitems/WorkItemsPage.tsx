@@ -22,6 +22,7 @@ import MarkdownBody from '../pulls/MarkdownBody';
 import type { WorkspaceDto } from '../types';
 import { GOALS_CHANGED } from './changes';
 import { workItemRoute, type UnifiedWorkItem, type WorkItemDto } from './contracts';
+import { KIND_LABELS } from './model';
 import { workspaceRoute } from '../workspaces/model';
 import { CloseRuleCard, LinkedWork } from './LinkedWork';
 import { LocalWorkItems } from './WorkItemsScreen';
@@ -34,7 +35,6 @@ type Group = 'open' | 'done' | 'closed';
 type Pane = { kind: 'row'; id: string; ref?: string } | { kind: 'new'; destination: Destination; words?: string } | null;
 
 const PROVIDER: Record<'GITHUB' | 'GITLAB', string> = { GITHUB: 'GitHub', GITLAB: 'GitLab' };
-const KINDS: Record<WorkItemDto['kind'], string> = { DEVELOP: 'Develop', INVESTIGATE: 'Investigate', LEARN: 'Learn' };
 const GROUPS: [Group, string][] = [['open', 'Open'], ['done', 'Done'], ['closed', 'Closed']];
 
 /** A workspace's tab from the address: its Jira page, its issues, its local work, else everything. */
@@ -172,7 +172,7 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
       <label>Epic<select className="wi-select" value={epic} onChange={event => setEpic(event.target.value)}>
         <option value="">Any</option>{epics.map(row => <option key={row.id} value={row.work?.isEpic ? `LOCAL:${row.id}` : row.id}>{row.title}</option>)}</select></label>
       <label>Kind<select className="wi-select" value={kind} onChange={event => setKind(event.target.value)}>
-        <option value="">Any</option>{Object.entries(KINDS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <option value="">Any</option>{Object.entries(KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       {workspace === null && <label>Repository<select className="wi-select" value={repository} onChange={event => setRepository(event.target.value)}>
         <option value="">Any</option>{repositories.map(value => <option key={value} value={value}>{value}</option>)}</select></label>}
     </div>}

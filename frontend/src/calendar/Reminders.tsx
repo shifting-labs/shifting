@@ -23,7 +23,7 @@ import { HOUR, clock24, hoursOf } from './day';
 import { DayField, TimeField } from './DayTimeFields';
 import { weekdayDate } from './model';
 
-export const ALARMS: { minutes: number; label: string }[] = [
+const ALARMS: { minutes: number; label: string }[] = [
   { minutes: 0, label: 'At the time' }, { minutes: 5, label: '5 min before' }, { minutes: 10, label: '10 min before' },
   { minutes: 30, label: '30 min before' }, { minutes: 60, label: '1 hour before' },
 ];
@@ -99,7 +99,7 @@ export function ReminderPopover({ reminder, place, now, onClose, onEdit, onChang
 }
 
 /** The next whole half hour on a day: now's on today, the morning's start on any other day. */
-export function nextSlot(day: string, now: Date): string {
+function nextSlot(day: string, now: Date): string {
   if (day !== isoDay(now)) return '09:00';
   const minutes = Math.min(23 * 60 + 30, Math.ceil((now.getHours() * 60 + now.getMinutes() + 1) / 30) * 30);
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;

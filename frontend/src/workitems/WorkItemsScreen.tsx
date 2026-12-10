@@ -21,7 +21,7 @@ import { ChevronRight, CircleCheck, CircleDot, CircleDotDashed, CircleX, Externa
 import { LocalBadge, Pill, SourceIcon } from '../cards/Card';
 import type { WorkspaceDto } from '../types';
 import { type CompletionRule, type WorkItemDto, type WorkItemKind, type WorkItemPriority, type GoalItemDto, type Publication, type UnifiedWorkItem } from './contracts';
-import { GOAL_SOURCES, isOpen, progressWidths, summarize, waitingOn } from './model';
+import { GOAL_SOURCES, KIND_LABELS, isOpen, progressWidths, summarize, waitingOn } from './model';
 import { GOALS_CHANGED } from './changes';
 import { zoomReference } from '../githubReference';
 import type { AttentionTone } from '../home/attention';
@@ -45,19 +45,17 @@ import './workitems.css';
 
 /** A work item kept on this Mac; one pushed as an issue or to Jira stays here, linked to its remote copy. */
 type LocalItem = UnifiedWorkItem & { work: WorkItemDto };
-type Group = 'open' | 'done' | 'closed';
 /** An Epic as a work item names it: its key, and its key and title together. */
 type EpicName = { id: string; label: string; title: string };
 
-const KIND: Record<WorkItemKind, string> = { DEVELOP: 'Develop', INVESTIGATE: 'Investigate', LEARN: 'Learn' };
 const RULE: Record<CompletionRule, string> = { MERGED_DELIVERY: 'Merged delivery', ACCEPTED_RESULT: 'Accepted result' };
 const PRIORITY: Record<WorkItemPriority, string> = { HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
-/** How each state reads here, the tab it lists under, and the state pill it borrows from pull requests. */
-const STATE: Record<WorkItemDto['state'], { label: string; group: Group; pill: string; order: number }> = {
-  WORKING: { label: 'Working', group: 'open', pill: ' is-queued', order: 0 },
-  PLANNED: { label: 'Planned', group: 'open', pill: '', order: 1 },
-  DONE: { label: 'Finished', group: 'done', pill: ' is-merged', order: 2 },
-  DROPPED: { label: 'Closed', group: 'closed', pill: ' is-draft', order: 3 },
+/** How each state reads here, and the state pill it borrows from pull requests. */
+const STATE: Record<WorkItemDto['state'], { label: string; pill: string }> = {
+  WORKING: { label: 'Working', pill: ' is-queued' },
+  PLANNED: { label: 'Planned', pill: '' },
+  DONE: { label: 'Finished', pill: ' is-merged' },
+  DROPPED: { label: 'Closed', pill: ' is-draft' },
 };
 const LINK_KIND: Record<GoalItemDto['kind'], string> = { ISSUE: 'Issue', JIRA: 'Jira ticket', TASK: 'Agent task', PULL_REQUEST: 'Pull request' };
 const LINK_TONE: Record<GoalItemDto['state'], AttentionTone> = { WORKING: 'blue', MERGED: 'purple', IDLE: 'neutral', ENDED: 'neutral', UNKNOWN: 'neutral' };
@@ -203,7 +201,7 @@ function WorkItemForm({ workspaceId, item, epics = [], onClose, onSaved, headerA
         {/* Kind and Epic are chosen when the work is created; an Epic's Work tab moves work between Epics. */}
         {!item && <div className="work-items__fields">
           <label>Kind<select value={kind} onChange={event => setKind(event.target.value as WorkItemKind)}>
-            {Object.entries(KIND).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></label>
           <label className="is-wide">Epic<select value={epic} onChange={event => setEpic(event.target.value)}>
             <option value="">No epic</option>
@@ -300,7 +298,7 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
           <span><small>Visibility</small>{remote
             ? <>Local + <SourceIcon source={GOAL_SOURCES[remote.kind]} size={14} />{remote.kind === 'JIRA' ? 'Jira' : provider} {remote.label}</>
             : <><LockKeyhole size={14} aria-hidden="true" />Local only</>}</span>
-          <span><small>Kind</small>{KIND[work.kind]}</span>
+          <span><small>Kind</small>{KIND_LABELS[work.kind]}</span>
           <label className={`pr-meta__chip issue-type-chip${work.priority === 'HIGH' ? ' is-high' : ''}`}><small>Priority</small>
             <select aria-label="Priority" value={work.priority} disabled={busy} onChange={event => void decide({ action: 'PRIORITIZE', detail: '', priority: event.target.value as WorkItemPriority })}>
               {Object.entries(PRIORITY).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

@@ -32,11 +32,9 @@ function editingElsewhere(target: EventTarget | null, own: HTMLElement | null): 
  * Chromium's own find-in-page drives the search, so a match inside a nested
  * scroller is highlighted and scrolled into view. It only sees rendered text:
  * a collapsed diff file has no rows in the DOM and cannot match.
- */
-/** `openRequest` opens the bar each time it changes, for a Find chosen from a menu. */
-/**
- * `shortcutHere`: whether ⌘F belongs to this bar now; a page beside the app takes it only while focus is on its side, and the
- * app's own bar takes it otherwise.
+ *
+ * `openRequest` opens the bar each time it changes, for a Find chosen from a menu. `shortcutHere`: whether ⌘F belongs to this
+ * bar now; a page beside the app takes it only while focus is on its side, and the app's own bar takes it otherwise.
  */
 export default function FindBar({ browserTabId, openRequest = 0, shortcutHere }: { browserTabId?: string; openRequest?: number; shortcutHere?: () => boolean }) {
   const [open, setOpen] = useState(false);

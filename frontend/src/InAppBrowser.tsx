@@ -23,6 +23,8 @@ import FindBar from './FindBar';
 import PageMenu from './PageMenu';
 import { PermissionBar, SiteButton, SitePanel } from './SitePanel';
 import { FillList, PasswordBar, PasswordWarningBar } from './WebPasswords';
+import { PASSWORDS_ROUTE } from './settings/PasswordsPages';
+import { settingsRoute } from './settings/routes';
 import WebBookmarksPage, { BookmarkBox } from './WebBookmarks';
 import { useAppOverPage } from './PageBeside';
 import { CertificateWarning, PasskeyPicker, SiteSignIn } from './PageDialogs';
@@ -137,7 +139,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
   const closeMark = useCallback(() => setMarkOpen(false), []);
   const closeSite = useCallback(() => setSiteOpen(false), []);
   const closeDownloads = useCallback(() => setDownloadsOpen(false), []);
-  const browserSettings = () => { onBack(); window.location.hash = '#/settings/app/browser'; };
+  const browserSettings = () => { onBack(); window.location.hash = settingsRoute('browser'); };
   const closeMenu = useCallback(() => setMenu(false), []);
   useEffect(() => { closeMenu(); closeSite(); closeFill(); closeMark(); }, [tabId, closeMenu, closeSite, closeFill, closeMark]);
   useEffect(() => window.bridge.onInAppBrowserAsk(ask => {
@@ -288,7 +290,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
           {(tab.logins ?? 0) > 0 && <span className="web-address__fill">
             <button type="button" className={`web-address__tool${fillOpen ? ' is-open' : ''}`} aria-label="Fill a saved password" aria-expanded={fillOpen}
               title="Fill a saved password (⌥⌘\\)" onClick={() => setFillOpen(open => !open)}><KeyRound size={14} /></button>
-            {fillOpen && <FillList tab={tab} run={run} onClose={closeFill} onManage={() => { onBack(); window.location.hash = '#/settings/app/browser/passwords'; }} />}
+            {fillOpen && <FillList tab={tab} run={run} onClose={closeFill} onManage={() => { onBack(); window.location.hash = PASSWORDS_ROUTE; }} />}
           </span>}
           {tab.url && <span className="web-address__fill">
             <button type="button" className={`web-address__tool${markOpen ? ' is-open' : ''}${tab.bookmarked ? ' is-marked' : ''}`} aria-expanded={markOpen}

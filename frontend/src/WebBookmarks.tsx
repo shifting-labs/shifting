@@ -26,13 +26,13 @@ const TOP = '';
 const NEW_FOLDER = '+new';
 
 /** Every folder, each followed by the folders inside it, with how deep it sits. */
-export function folderTree(items: Bookmark[], parentId: string | null = null, depth = 0): { folder: Bookmark; depth: number }[] {
+function folderTree(items: Bookmark[], parentId: string | null = null, depth = 0): { folder: Bookmark; depth: number }[] {
   return items.filter(item => item.kind === 'folder' && item.parentId === parentId)
     .flatMap(folder => [{ folder, depth }, ...folderTree(items, folder.id, depth + 1)]);
 }
 
 /** A folder picker: the top level, every folder indented by depth, and optionally a new one. */
-export function FolderSelect({ items, value, onChange, label, withNew = false, skip }: {
+function FolderSelect({ items, value, onChange, label, withNew = false, skip }: {
   items: Bookmark[];
   value: string;
   onChange: (value: string) => void;

@@ -13,11 +13,13 @@
  */
 
 import type { AttentionItem, AttentionSource } from '../home/attention';
-import type { GoalItemDto, GoalItemKind, WorkItemDto, WorkItemState } from './contracts';
+import type { GoalItemDto, GoalItemKind, WorkItemDto, WorkItemKind, WorkItemState } from './contracts';
 
 export type GoalRef = { kind: GoalItemKind; key: string };
 
 export const GOAL_SOURCES: Record<GoalItemKind, AttentionSource> = { PULL_REQUEST: 'pr', ISSUE: 'issue', JIRA: 'jira', TASK: 'task' };
+
+export const KIND_LABELS: Record<WorkItemKind, string> = { DEVELOP: 'Develop', INVESTIGATE: 'Investigate', LEARN: 'Learn' };
 
 export function refKey(ref: GoalRef): string {
   return `${ref.kind} ${ref.key}`;

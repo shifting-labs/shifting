@@ -33,6 +33,10 @@ export type EventFill = { profile: string; calendarId: string; title: string; st
 type Review = { kind: 'reply'; reply: Exclude<GoogleReply, 'NEEDS_ACTION'> } | { kind: 'delete' } | null;
 
 export const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
+const draftOf = (form: Form): GoogleEventDraft => ({
+  calendarId: form.calendarId, title: form.title.trim(), description: form.description, allDay: form.allDay, attendees: form.guests,
+  start: form.allDay ? form.day : instant(form.day, form.startTime), end: form.allDay ? shiftDay(form.day, 1) : instant(form.day, form.endTime),
+});
 const REPLY_WORD: Record<Exclude<GoogleReply, 'NEEDS_ACTION'>, string> = { ACCEPTED: 'Yes', DECLINED: 'No', TENTATIVE: 'Maybe' };
 
 /**
@@ -86,10 +90,6 @@ export function useEventLayer({ accounts, calendars, body, day, onChanged }: {
     startTime: item.event.allDay ? '09:00' : clockOf(item.event.start), endTime: item.event.allDay ? '10:00' : clockOf(item.event.end),
     guests: item.attendees.filter(person => !person.self).map(person => person.email),
   });
-  const draftOf = (form: Form): GoogleEventDraft => ({
-    calendarId: form.calendarId, title: form.title.trim(), description: form.description, allDay: form.allDay, attendees: form.guests,
-    start: form.allDay ? form.day : instant(form.day, form.startTime), end: form.allDay ? shiftDay(form.day, 1) : instant(form.day, form.endTime),
-  });
   const save = async () => {
     if (!dialog) return;
     const { form, editing } = dialog;
@@ -115,7 +115,7 @@ export function useEventLayer({ accounts, calendars, body, day, onChanged }: {
     create,
     createFrom,
     popover: open && <EventPopover open={open} detail={detail} error={detailError} review={review} writing={writing} writeError={writeError}
-      color={open.color} calendar={open.calendar} onClose={close} onReview={setReview}
+      onClose={close} onReview={setReview}
       onReply={reply => { void write(() => bridge.answerGoogleInvite(open.profile, open.event.calendarId, open.event.id, reply)); }}
       onDelete={() => { void write(() => bridge.deleteGoogleEvent(open.profile, open.event.calendarId, open.event.id)); }}
       onEdit={() => { if (detail) setDialog({ form: editForm(detail, open.profile), editing: detail.event, review: false, saving: false, error: null }); }} />,
@@ -123,10 +123,10 @@ export function useEventLayer({ accounts, calendars, body, day, onChanged }: {
   };
 }
 
-function EventPopover({ open, detail, error, review, writing, writeError, color, calendar, onClose, onReview, onReply, onDelete, onEdit }: {
+function EventPopover({ open, detail, error, review, writing, writeError, onClose, onReview, onReply, onDelete, onEdit }: {
   open: Open; detail: GoogleEventDetail | null; error: string | null;
   review: Review; writing: boolean; writeError: string | null;
-  color: string; calendar: string; onClose: () => void; onReview: (review: Review) => void;
+  onClose: () => void; onReview: (review: Review) => void;
   onReply: (reply: Exclude<GoogleReply, 'NEEDS_ACTION'>) => void; onDelete: () => void; onEdit: () => void;
 }) {
   const host = useGoogleHost();
@@ -143,8 +143,8 @@ function EventPopover({ open, detail, error, review, writing, writeError, color,
     onClick={() => !host.askBlocked && host.askAbout?.({ kind: 'event', profile: open.profile, id: event.id, title: event.title, detail: when(event) })}><Sparkles aria-hidden="true" className="gw-ai" />Ask about this</Button>;
   return <div className="gw-pop" role="dialog" aria-label={event.title || 'Event'} style={{ left: open.left, top: open.top, maxHeight: open.maxHeight }}>
     <div className="gw-pop-head">
-      <span className="gw-sw" style={{ '--c': color } as CSSProperties} aria-hidden="true" />
-      <span className="gw-cap gw-cut gw-grow">{calendar}</span>
+      <span className="gw-sw" style={{ '--c': open.color } as CSSProperties} aria-hidden="true" />
+      <span className="gw-cap gw-cut gw-grow">{open.calendar}</span>
       {detail?.editable && <>
         <Button variant="ghost" size="icon-sm" type="button" className="gw-quiet" aria-label="Edit event" title="Edit event" onClick={onEdit}><Pencil aria-hidden="true" /></Button>
         <Button variant="ghost" size="icon-sm" type="button" className="gw-quiet" aria-label="Delete event" title="Delete event" onClick={() => onReview({ kind: 'delete' })}>
@@ -224,8 +224,8 @@ function EventDialog({ dialog, accounts, calendars, onChange, onSave, onClose }:
   const owner = accounts.find(account => account.profile === form.profile);
   const calendarName = (calendars[form.profile] ?? []).find(calendar => calendar.id === form.calendarId)?.name ?? form.calendarId;
   const title = dialog.review ? (editing ? 'Review the change' : 'Review the new event') : editing ? 'Edit event' : 'New event';
-  const preview: GoogleEvent = { id: '', calendarId: form.calendarId, title: form.title, allDay: form.allDay, myReply: null, mine: true,
-    start: form.allDay ? form.day : instant(form.day, form.startTime), end: form.allDay ? shiftDay(form.day, 1) : instant(form.day, form.endTime) };
+  const { start, end } = draftOf(form);
+  const preview: GoogleEvent = { id: '', calendarId: form.calendarId, title: form.title, allDay: form.allDay, myReply: null, mine: true, start, end };
   return <div className="gw-scrim">
     <form className="gw-dialog" aria-label={title} onSubmit={submit => { submit.preventDefault(); if (dialog.review) onSave(); else if (valid) onChange({ ...dialog, review: true }); }}>
       <div className="gw-dialog-head"><h3>{title}</h3>

@@ -13,7 +13,7 @@
  */
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from './reactFixture';
-import { assert, element, settle, until } from './harness';
+import { assert, element, runScenarios, settle, until } from './harness';
 import type { ScenarioResult } from './browserFixture';
 import type { Bridge } from '../types';
 import { RailTools } from '../RailPlaces';
@@ -47,15 +47,6 @@ export function install(): void {
   } as unknown as Bridge;
 }
 
-async function scenario(name: string, body: () => Promise<void>): Promise<ScenarioResult> {
-  try {
-    await body();
-    return { name };
-  } catch (error) {
-    return { name, error: error instanceof Error ? error.message : String(error) };
-  }
-}
-
 /** The column's foot, as the left column draws it, at the bottom of the window. */
 export async function mount(): Promise<HTMLElement> {
   install();
@@ -75,8 +66,8 @@ export async function openMenu(): Promise<HTMLElement> {
 
 export async function run(): Promise<ScenarioResult[]> {
   await mount();
-  return [
-    await scenario('marks your photo when a sign-in needs you, and names it at the top of the menu', async () => {
+  return runScenarios([
+    ['marks your photo when a sign-in needs you, and names it at the top of the menu', async () => {
       assert(document.querySelector('.account-dot') !== null, 'The photo needs a dot');
       const menu = await openMenu();
       const alert = element('.account-menu__alert', menu);
@@ -85,8 +76,8 @@ export async function run(): Promise<ScenarioResult[]> {
       await settle();
       assert(hash() === '#/settings/integrations/google', 'Reconnect opens its settings page');
       assert(document.querySelector('.account-menu:popover-open') === null, 'Following a row closes the menu');
-    }),
-    await scenario('shows each plan account’s tightest limit and opens Usage', async () => {
+    }],
+    ['shows each plan account’s tightest limit and opens Usage', async () => {
       const before = usageReads;
       const menu = await openMenu();
       const limits = [...menu.querySelectorAll('.account-menu__limit')].map(limit => limit.textContent ?? '');
@@ -100,8 +91,8 @@ export async function run(): Promise<ScenarioResult[]> {
       element<HTMLButtonElement>('.account-menu__usage', menu).click();
       await settle();
       assert(hash() === '#/settings/account/usage', 'The limits open Usage');
-    }),
-    await scenario('opens Profile, Resources, Settings and the guide', async () => {
+    }],
+    ['opens Profile, Resources, Settings and the guide', async () => {
       const follow = async (selector: (menu: HTMLElement) => HTMLButtonElement) => { selector(await openMenu()).click(); await settle(); };
       const item = (label: string) => (menu: HTMLElement) => [...menu.querySelectorAll<HTMLButtonElement>('.account-menu__item')]
         .find(button => button.textContent?.startsWith(label)) ?? (() => { throw new Error(`Missing ${label}`); })();
@@ -114,6 +105,6 @@ export async function run(): Promise<ScenarioResult[]> {
       await follow(item('Guide'));
       await until(() => opened.length === 1, 'The guide never opened');
       assert(opened[0].endsWith('/documentation.html'), 'Guide opens the website guide');
-    }),
-  ];
+    }],
+  ]);
 }

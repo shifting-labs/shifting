@@ -21,7 +21,7 @@ let base: string;
 beforeEach(() => { base = fs.mkdtempSync(path.join(os.tmpdir(), 'shifting-chrome-')); });
 afterEach(() => { fs.rmSync(base, { recursive: true, force: true }); });
 
-// Shaped like Chrome's own files, as read on a Mac on 12-10: Local State names the profiles, each profile folder holds Bookmarks.
+// Shaped like Chrome's own files on a Mac: Local State names the profiles, each profile folder holds Bookmarks.
 const write = (file: string, value: unknown) => { fs.mkdirSync(path.dirname(path.join(base, file)), { recursive: true }); fs.writeFileSync(path.join(base, file), JSON.stringify(value)); };
 const folder = (name: string, children: unknown[]) => ({ type: 'folder', name, id: '1', guid: 'g', date_added: '1', date_modified: '1', date_last_used: '0', children });
 const page = (name: string, url: string) => ({ type: 'url', name, url, id: '2', guid: 'g', date_added: '1', date_last_used: '0' });

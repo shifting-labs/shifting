@@ -20,7 +20,7 @@ import type { AgendaTargetDto, CalendarFinishedDto, CalendarMeetingDto, Reminder
 import { clock24, coversDay, meetingOnDay, monthItems, spanCounts, type MonthItem } from './day';
 import { Problems, tint, type DayViewProps } from './DayView';
 import { reminderKey, remindersOn } from './Reminders';
-import { KINDS, WEEKDAY_SHORT, daysAfter, sameMonth, shade, shortDate, viewSpan, viewTitle, weekday, weekdayDate, type CalendarData, type Dated } from './model';
+import { KINDS, WEEKDAY_SHORT, daysAfter, monthCells, sameMonth, shade, shortDate, viewTitle, weekdayDate, type CalendarData, type Dated } from './model';
 
 export type MonthViewProps = DayViewProps & {
   onSelect: (day: string) => void;
@@ -35,14 +35,6 @@ export function MonthView(props: MonthViewProps) {
     <main className="cal-main"><MonthGrid {...props} />{props.sheet}</main>
     {!props.folded && <div className="cal-col">{props.side ?? <MonthPanel {...props} />}{props.foot}</div>}
   </>;
-}
-
-/** The days a month's grid draws: every week the month touches, Monday first. */
-function monthCells(cursor: string): string[] {
-  const { from } = viewSpan('month', cursor);
-  const cells: string[] = [];
-  for (let day = from; cells.length < 42 && (sameMonth(day, cursor) || daysAfter(day, cursor) < 0 || weekday(day) !== 0); day = shiftDay(day, 1)) cells.push(day);
-  return cells;
 }
 
 function MonthGrid({ day: cursor, data, now, meetings, problems, showWork, openMeeting, onPickMeeting, reminders, openReminder, onPickReminder, gridRef, popover, onSelect,

@@ -14,15 +14,16 @@
 
 import { Button } from '@shifting/ui/slate';
 import { LoaderCircle, Play } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SourceIcon } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import { zoomReference } from '../githubReference';
 import type { JiraConnection } from '../jira/contracts';
 import type { SlackTicketCreatedDto, SlackTicketDraftDto, SlackTicketDto } from '../types';
+import { useAsyncAction } from '../useAsyncAction';
 
 /** The labels as typed: words split at commas or spaces, each once. */
-export const ticketLabels = (typed: string): string[] => [...new Set(typed.split(/[\s,]+/).map(label => label.trim()).filter(label => label !== ''))];
+const ticketLabels = (typed: string): string[] => [...new Set(typed.split(/[\s,]+/).map(label => label.trim()).filter(label => label !== ''))];
 
 /**
  * A Jira ticket drafted from the agent's answer, word for word and editable: the site, project and work type start where the user's last
@@ -34,7 +35,6 @@ export function SlackTicketForm({ card, draft, onCreated, onDiscard }: {
   onCreated: (created: SlackTicketCreatedDto) => void;
   onDiscard: () => void;
 }) {
-  const id = useId();
   const [connections, setConnections] = useState<JiraConnection[] | null>(null);
   const [site, setSite] = useState(draft.last === null ? '' : `${draft.last.connectionId}/${draft.last.cloudId}`);
   const [project, setProject] = useState(draft.last?.project ?? '');
@@ -43,8 +43,7 @@ export function SlackTicketForm({ card, draft, onCreated, onDiscard }: {
   const [labels, setLabels] = useState(draft.labels.join(', '));
   const [title, setTitle] = useState(draft.title);
   const [description, setDescription] = useState(draft.description);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, setError, run } = useAsyncAction();
   useEffect(() => {
     let live = true;
     window.bridge.listJiraConnections().then(found => {
@@ -54,7 +53,7 @@ export function SlackTicketForm({ card, draft, onCreated, onDiscard }: {
       setSite(current => current !== '' ? current : connected[0]?.sites[0] === undefined ? '' : `${connected[0].id}/${connected[0].sites[0].id}`);
     }, cause => { if (live) setError(errorMessage(cause)); });
     return () => { live = false; };
-  }, []);
+  }, [setError]);
   const [connectionId, cloudId] = site.split('/');
   // A project's work types are read once the project key is whole, as the user leaves its field.
   const [typesFor, setTypesFor] = useState(draft.last === null ? '' : `${site} ${draft.last.project}`);
@@ -69,19 +68,13 @@ export function SlackTicketForm({ card, draft, onCreated, onDiscard }: {
       setType(current => found.some(each => each.id === current) ? current : found[0]?.id ?? '');
     }, cause => { if (live) setError(errorMessage(cause)); });
     return () => { live = false; };
-  }, [typesFor]);
+  }, [typesFor, setError]);
   const me = connections?.find(connection => connection.id === connectionId)?.account?.displayName ?? null;
   const ready = connectionId !== undefined && cloudId !== undefined && project !== '' && type !== '' && title.trim() !== '' && !busy;
   const create = async () => {
     if (!ready) return;
-    setBusy(true);
-    setError(null);
-    try {
-      onCreated(await window.bridge.createSlackTicket(card, { destination: { connectionId, cloudId, project, typeId: type }, title: title.trim(), description,
-        labels: ticketLabels(labels) }));
-    }
-    catch (cause) { setError(errorMessage(cause)); }
-    finally { setBusy(false); }
+    await run(async () => onCreated(await window.bridge.createSlackTicket(card, { destination: { connectionId, cloudId, project, typeId: type }, title: title.trim(),
+      description, labels: ticketLabels(labels) })));
   };
   return (
     <form className="slack-task slack-ticket" aria-label="New Jira ticket, not created yet" onSubmit={event => { event.preventDefault(); void create(); }}>
@@ -114,10 +107,10 @@ export function SlackTicketForm({ card, draft, onCreated, onDiscard }: {
         {me !== null && <span className="slack-cap slack-ticket__me" title="The ticket is assigned to you">Assigned to {me}</span>}
       </div>
       <label className="slack-ticket__text"><span className="slack-cap">Title</span>
-        <textarea id={`${id}-title`} rows={1} value={title} disabled={busy} maxLength={255} onChange={event => setTitle(event.target.value.replace(/\n/g, ' '))} />
+        <textarea rows={1} value={title} disabled={busy} maxLength={255} onChange={event => setTitle(event.target.value.replace(/\n/g, ' '))} />
       </label>
       <label className="slack-ticket__text"><span className="slack-cap">Description</span>
-        <textarea id={`${id}-description`} rows={10} value={description} disabled={busy} onChange={event => setDescription(event.target.value)} />
+        <textarea rows={10} value={description} disabled={busy} onChange={event => setDescription(event.target.value)} />
       </label>
       <span className="slack-cap">Links the Slack thread and the investigation task at the end</span>
       {error !== null && <p className="slack-reply-note is-error" role="alert">{error}</p>}

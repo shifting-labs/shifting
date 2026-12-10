@@ -14,10 +14,9 @@
 
 import { Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
-import { shiftDay } from '../recent/model';
 import { settingsRoute } from '../settings/routes';
 import type { CalendarDayDto, CalendarSourcesDto } from '../types';
-import { daysAfter, sameMonth, shade, viewSpan, viewTitle, weekday, weekdayDate } from './model';
+import { daysAfter, monthCells, sameMonth, shade, viewTitle, weekdayDate } from './model';
 
 const WEEKDAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -28,9 +27,7 @@ const toSettings = (event: MouseEvent<HTMLAnchorElement>) => {
 
 /** A month's weeks from Monday, with steps to the months around it; `day` draws each day. */
 export function MonthGrid({ month, onMonth, day }: { month: string; onMonth: (steps: number) => void; day: (day: string) => ReactNode }) {
-  const { from } = viewSpan('month', month);
-  const cells: string[] = [];
-  for (let each = from; cells.length < 42 && (sameMonth(each, month) || daysAfter(each, month) < 0 || weekday(each) !== 0); each = shiftDay(each, 1)) cells.push(each);
+  const cells = monthCells(month);
   return (
     <>
       <div className="cal-mini__head">

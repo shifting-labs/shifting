@@ -35,7 +35,6 @@ export function parseCodeHost(value: unknown): CodeHostRef {
   throw new Error('Malformed Tears of time host');
 }
 
-export type ReviewCodeSource = ReviewCodeFilesDto['source'];
 
 export type ReviewCodeFilesDto = ReturnType<typeof parseReviewCodeFiles>;
 export type ReviewCodeFileEntryDto = ReviewCodeFilesDto['files'][number];

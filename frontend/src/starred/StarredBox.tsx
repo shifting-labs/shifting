@@ -29,7 +29,7 @@ import { pullCard } from './StarButton';
 import '../css/starred.css';
 
 /** Where a star leads: a pull request opens over the page, everything else is a page of its own. */
-export function starLink(target: StarTarget): ZoomedReference | string {
+function starLink(target: StarTarget): ZoomedReference | string {
   switch (target.kind) {
     case 'pull': return { kind: 'pull', repo: target.repo, number: target.number, ...(target.workspaceId ? { workspaceId: target.workspaceId } : {}) };
     case 'task': return workspaceAgentTaskRoute(target.workspaceId, target.taskId);

@@ -40,7 +40,7 @@ export class BrowserBookmarks {
     return this.read();
   }
 
-  find(url: string): Bookmark | undefined {
+  private find(url: string): Bookmark | undefined {
     return this.read().items.find(item => item.kind === 'page' && item.url === url);
   }
 

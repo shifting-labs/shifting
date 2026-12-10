@@ -15,6 +15,7 @@
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import { AlarmClock, ArrowRight, Calendar, Check, Clock, GitPullRequest, Mail, Users, Video } from 'lucide-react';
+import { clock24 } from '../calendar/day';
 import { showGhost, useEventEditor } from '../calendar/offers';
 import { openTarget } from '../home/TodayList';
 import type { AssistantCalendarAnswer, AssistantCalendarOfferDto, AssistantItemDto } from '../types';
@@ -23,8 +24,7 @@ import { useAsyncAction } from '../useAsyncAction';
 type Time = AssistantCalendarOfferDto['times'][number];
 type Guest = AssistantCalendarOfferDto['guests'][number];
 
-const clock = (at: string): string => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-const span = (time: Time): string => `${clock(time.start)}–${clock(time.end)}`;
+const span = (time: Time): string => `${clock24(time.start)}–${clock24(time.end)}`;
 const sameDay = (a: Date, b: Date): boolean => a.toDateString() === b.toDateString();
 
 /** "today", "tomorrow" or "Thu, Dec 10". */
@@ -38,7 +38,7 @@ function dayName(at: string, now = new Date()): string {
 }
 
 /** A time chip's words: "Thu 10:30", or "10:30" today. */
-const chip = (time: Time): string => dayName(time.start) === 'today' ? clock(time.start) : `${new Date(time.start).toLocaleDateString('en-US', { weekday: 'short' })} ${clock(time.start)}`;
+const chip = (time: Time): string => dayName(time.start) === 'today' ? clock24(time.start) : `${new Date(time.start).toLocaleDateString('en-US', { weekday: 'short' })} ${clock24(time.start)}`;
 
 const initials = (guest: Guest): string => (guest.name || guest.email).split(/[\s@.]+/).filter(part => part !== '').slice(0, 2).map(part => part[0].toUpperCase()).join('');
 

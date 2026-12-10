@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { OPENABLE_ATTACHMENT, type GoogleAccount, type GoogleAttachment, type GoogleMailPage, type GoogleMailSummary, type GoogleMessage } from '../contracts';
+import { errorText } from './EventLayer';
 import { useGoogleHost } from './host';
 import MailComposer, { type SendState } from './MailComposer';
 import MailHtml, { cleanMail } from './MailHtml';
@@ -33,8 +34,6 @@ const pages = new Map<string, GoogleMailPage>();
 const opened = new Map<string, GoogleMessage>();
 const KEPT = 50;
 let rememberedProfile: string | null = null;
-
-const errorText = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
 
 type Sent = { threadId: string; text: string; to: string };
 

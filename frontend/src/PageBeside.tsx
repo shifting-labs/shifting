@@ -16,7 +16,7 @@ import { PAGE_MIN_WIDTH } from './AskColumn';
 import { DragEdge } from './DragEdge';
 
 /** The app side keeps this much beside a page; a narrower window shows the page over the app. */
-export const APP_MIN_WIDTH = 560;
+const APP_MIN_WIDTH = 560;
 const BESIDE_KEY = 'shifting.browser.beside';
 const WIDTH_KEY = 'shifting.browser.besideWidth';
 

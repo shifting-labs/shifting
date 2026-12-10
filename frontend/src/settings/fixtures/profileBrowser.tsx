@@ -13,7 +13,7 @@
  */
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
-import { assert, element, until } from '../../fixtures/harness';
+import { assert, element, runScenarios, until } from '../../fixtures/harness';
 import type { ScenarioResult } from '../../fixtures/browserFixture';
 import type { Bridge } from '../../types';
 import ProfilePage from '../ProfilePage';
@@ -43,15 +43,6 @@ function bridge(signedIn: boolean): Bridge {
   } as unknown as Bridge;
 }
 
-async function scenario(name: string, body: () => Promise<void>): Promise<ScenarioResult> {
-  try {
-    await body();
-    return { name };
-  } catch (error) {
-    return { name, error: error instanceof Error ? error.message : String(error) };
-  }
-}
-
 /** Renders the page at a width, waits for its reads, and checks nothing runs past the page sideways. */
 async function show(signedIn: boolean, width: number, rows: number) {
   window.bridge = bridge(signedIn);
@@ -69,8 +60,8 @@ async function show(signedIn: boolean, width: number, rows: number) {
 }
 
 export async function run(): Promise<ScenarioResult[]> {
-  return [
-    await scenario('lists every sign-in, marks the one that needs you, and opens GitHub to edit the profile', async () => {
+  return runScenarios([
+    ['lists every sign-in, marks the one that needs you, and opens GitHub to edit the profile', async () => {
       const fixture = await show(true, 900, 8);
       const page = fixture.host;
       // The profile is read once the sign-ins show a GitHub account, so it lands after the rows.
@@ -83,16 +74,16 @@ export async function run(): Promise<ScenarioResult[]> {
       await until(() => opened.length === 1, 'Edit on GitHub opened nothing');
       assert(opened[0] === 'https://github.com/settings/profile', 'Edit on GitHub opens the profile settings');
       fixture.dispose();
-    }),
-    await scenario('keeps a narrow window tidy', async () => {
+    }],
+    ['keeps a narrow window tidy', async () => {
       (await show(true, 380, 8)).dispose();
-    }),
-    await scenario('reads well with nothing signed in and no GitHub profile', async () => {
+    }],
+    ['reads well with nothing signed in and no GitHub profile', async () => {
       const fixture = await show(false, 900, 1);
       assert(element('.profile-me__name', fixture.host).textContent === 'You', 'Without GitHub the page says You');
       assert(fixture.host.textContent?.includes('Nothing is signed in yet.') === true, 'An empty list says how to start');
       assert(fixture.host.querySelector('.profile-me button') === null, 'No GitHub, no Edit on GitHub');
       fixture.dispose();
-    }),
-  ];
+    }],
+  ]);
 }

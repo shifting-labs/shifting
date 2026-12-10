@@ -136,8 +136,6 @@ export const GOAL_ITEM_KINDS = ['PULL_REQUEST', 'ISSUE', 'JIRA', 'TASK'] as cons
 
 export type GoalItemKind = typeof GOAL_ITEM_KINDS[number];
 
-export type GoalItemState = GoalItemDto['state'];
-
 /** A goal item, or a candidate for one, as the backend read it from local stores. */
 export type GoalItemDto = Omit<ReturnType<typeof parseGoalItem>, 'priority'> & { priority?: string | null };
 

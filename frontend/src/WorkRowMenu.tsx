@@ -62,7 +62,7 @@ export function RowMenu({ label, items, open, onOpenChange, className = '' }: {
 }
 
 /** Lifts an open menu into the top layer, where the sidebar's scrolling list cannot cut it off. */
-export function useTopLayer(menu: RefObject<HTMLElement | null>, open: boolean) {
+function useTopLayer(menu: RefObject<HTMLElement | null>, open: boolean) {
   useEffect(() => { menu.current?.togglePopover(open); }, [menu, open]);
 }
 

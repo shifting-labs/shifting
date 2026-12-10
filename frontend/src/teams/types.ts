@@ -38,6 +38,4 @@ export type TeamActivitySnapshot = ReturnType<typeof parseTeamActivity>;
 export type TeamActivityEvent = TeamActivitySnapshot['events'][number];
 export type TeamStatistics = TeamActivitySnapshot['totals'];
 export type TeamPersonStatistics = TeamActivitySnapshot['people'][number];
-/** Matching updates on one local day. Outside the collected window a zero means unknown. */
-export type TeamDay = TeamActivitySnapshot['days'][number];
 export type TeamCoverage = TeamActivitySnapshot['coverage'];

@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Archive, ChevronDown, ChevronRight, Pin, SquareCheck, Trash2, X } from 'lucide-react';
 import { useAllRunningTasks } from '../agents/RunningTasks';
 import { useDeleteTask } from '../agents/DeleteTasksDialog';
@@ -27,7 +27,7 @@ import { clock } from '@shifting/ui/displayText';
 import { DAY, DEFAULT_FOCUS_DAYS, focusDays, focusRows, leftLabel, onOpened, openedRows, taskIdOf, type FocusRow } from './focus';
 import { isoDay, TYPE_ICON } from './model';
 import { recentItemTarget } from './routes';
-import { removeFromList, useRemovedRows } from './removedRows';
+import { removeFromList, timedKeys, useRemovedRows } from './removedRows';
 import { archiveTask, markTaskGone, useTaskFacts } from './taskFacts';
 
 // ponytail: a light poll of local reads; a pushed "recent changed" event would replace it if one appears.
@@ -134,34 +134,12 @@ function focusMenu({ row, taskId: madeBy }: FocusRow, onArchive: (taskId: string
   return [...row.type === 'COMMIT' ? [] : [pin], ...links, ...task, 'separator', remove];
 }
 
-const FOLDED_DAYS_KEY = 'shifting:focus-folded-days';
 // The longest Focus window: a fold older than that has no rows left to hide.
-const KEEP_FOLDS_MS = 7 * DAY;
-const foldListeners = new Set<() => void>();
-let foldedDays: ReadonlyMap<string, number> = readFoldedDays();
-
-function readFoldedDays(): ReadonlyMap<string, number> {
-  try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(FOLDED_DAYS_KEY) ?? '{}');
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) return new Map();
-    return new Map(Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === 'number'));
-  }
-  catch { return new Map(); }
-}
+const folds = timedKeys('shifting:focus-folded-days', 7 * DAY);
 
 /** Which days of Focus are folded, kept across restarts until the day is older than any window. */
 function useFoldedDays(): [ReadonlyMap<string, number>, (day: string, at: number, fold: boolean) => void] {
-  const value = useSyncExternalStore(listener => { foldListeners.add(listener); return () => { foldListeners.delete(listener); }; },
-    () => foldedDays, () => foldedDays);
-  return [value, (day, at, fold) => {
-    const next = new Map([...foldedDays].filter(([, dayAt]) => Date.now() - dayAt < KEEP_FOLDS_MS));
-    if (fold) next.set(day, at);
-    else next.delete(day);
-    foldedDays = next;
-    try { window.localStorage.setItem(FOLDED_DAYS_KEY, JSON.stringify(Object.fromEntries(next))); }
-    catch { /* A full store keeps folds for this session. */ }
-    for (const listener of foldListeners) listener();
-  }];
+  return [folds.useValue(), (day, at, fold) => folds.set(day, fold ? at : null)];
 }
 
 /** An earlier day's start in Focus: a short line, with the day's name under the pointer, with keyboard focus, or while folded. */

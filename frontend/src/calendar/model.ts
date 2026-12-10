@@ -48,6 +48,14 @@ const monthOf = (day: string): { year: number; month: number } => ({ year: parse
 export const sameMonth = (day: string, other: string): boolean => monthOf(day).year === monthOf(other).year && monthOf(day).month === monthOf(other).month;
 
 /** The days a view reads around its cursor: the day, Monday to Sunday, or every week the month touches (at most six). */
+/** The days a month's grid draws: every week the month touches, Monday first. */
+export function monthCells(cursor: string): string[] {
+  const { from } = viewSpan('month', cursor);
+  const cells: string[] = [];
+  for (let day = from; cells.length < 42 && (sameMonth(day, cursor) || daysAfter(day, cursor) < 0 || weekday(day) !== 0); day = shiftDay(day, 1)) cells.push(day);
+  return cells;
+}
+
 export function viewSpan(view: CalendarView, cursor: string): { from: string; to: string } {
   if (view === 'day') return { from: cursor, to: cursor };
   if (view === 'week') {
