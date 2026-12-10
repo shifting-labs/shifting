@@ -46,7 +46,7 @@ class TestDataDirectoryLock
         assertThat(DataDirectoryLock.acquire(directory, Duration.ZERO)).isTrue();
         assertThat(Files.readString(directory.resolve("backend.lock"))).isEqualTo(Long.toString(pid));
 
-        assertThat(DataDirectoryLock.acquire(directory, Duration.ofMillis(300))).isFalse();
+        assertThat(DataDirectoryLock.acquire(directory, Duration.ofMillis(100))).isFalse();
         assertThat(output.getErr()).contains("pid " + pid).contains(directory.toString());
     }
 

@@ -13,22 +13,18 @@
  */
 package io.github.shiftinglabs.shifting.app.web.ci;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.AgentMetricsService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskService;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
-import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
-import io.github.shiftinglabs.shifting.app.agent.runtime.AgentServingGate;
 import io.github.shiftinglabs.shifting.app.ci.CiAutofixService;
 import io.github.shiftinglabs.shifting.app.ci.SendCiAutofixMessageCommand;
 import io.github.shiftinglabs.shifting.app.web.GlobalExceptionHandler;
-import io.github.shiftinglabs.shifting.app.web.agent.AgentController;
-import io.github.shiftinglabs.shifting.app.web.agent.AgentRequestFilter;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixAttempt;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixAttempt.FailureEvidence;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixAttempt.GitResult;
+import io.github.shiftinglabs.shifting.core.ci.CiAutofixAttempt.LogReference;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixAttemptId;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixConflictException;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixNotFoundException;
@@ -41,20 +37,18 @@ import io.github.shiftinglabs.shifting.core.ci.CiRerunAssessment;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.nio.file.Path;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
-import static io.github.shiftinglabs.shifting.app.agent.runtime.AgentServingGates.readyAgentServingGate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -73,160 +67,139 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 
 class TestCiAutofixHttpApi
 {
-    private static final String SESSION = "desktop-session";
     private static final Instant NOW = Instant.parse("2026-08-18T00:00:00Z");
 
-    private CiAutofixService service;
-    private AgentMetricsService metrics;
-    private AgentTaskService tasks;
-    private MockMvc mvc;
-    private CiAutofixRun run;
-
-    @BeforeEach
-    void setUp()
+    @Nested
+    class Endpoints
     {
-        service = mock(CiAutofixService.class);
-        metrics = mock(AgentMetricsService.class);
-        tasks = mock(AgentTaskService.class);
-        run = run();
-        ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
-        AgentProperties properties = new AgentProperties(
-                Path.of("/tmp/agent-runtime"),
-                Duration.ofMinutes(30),
-                SESSION,
-                "codex",
-                Path.of("/tmp/agent-codex-home"),
-                "claude",
-                Path.of("/tmp/agent-claude-home"));
-        AgentServingGate servingGate = readyAgentServingGate();
-        mvc = standaloneSetup(new CiAutofixController(service, metrics, tasks))
-                .addFilters(new AgentRequestFilter(properties, objectMapper, servingGate))
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
-    }
+        private CiAutofixService service;
+        private AgentMetricsService metrics;
+        private AgentTaskService tasks;
+        private MockMvc mvc;
+        private CiAutofixRun run;
 
-    @Test
-    void protectsEveryEndpointWithTheDesktopSessionAndRejectsBrowserOrigins()
-            throws Exception
-    {
-        mvc.perform(get("/api/ci-autofix/runs"))
-                .andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/ci-autofix/runs")
-                        .header(AgentController.SESSION_HEADER, SESSION)
-                        .header("Origin", "https://example.com"))
-                .andExpect(status().isForbidden());
-        verify(service, never()).list(any(Integer.class));
-    }
+        @BeforeEach
+        void setUp()
+        {
+            service = mock(CiAutofixService.class);
+            metrics = mock(AgentMetricsService.class);
+            tasks = mock(AgentTaskService.class);
+            run = run();
+            mvc = standaloneSetup(new CiAutofixController(service, metrics, tasks))
+                    .setControllerAdvice(new GlobalExceptionHandler())
+                    .build();
+        }
 
-    @Test
-    void listsGetsAndMessagesWithoutExposingInternalPathsOrLogs()
-            throws Exception
-    {
-        when(service.list(10)).thenReturn(ImmutableList.of(run));
-        when(service.get(run.id())).thenReturn(run);
-        when(service.sendMessage(any())).thenReturn(run);
+        @Test
+        void listsAndGetsRunsWithoutExposingTheStartKeyOrLogPath()
+                throws Exception
+        {
+            LogReference log = new LogReference("logs/build-failure.txt", "text/plain", 100, false);
+            FailureEvidence failure = new FailureEvidence("compile", "Compile failed", 100, 1, 200, 1, Optional.of(log));
+            CiAutofixAttempt attempt = CiAutofixAttempt.create(CiAutofixAttemptId.random(), run.id(), 1, run.expectedRemoteHead(), ImmutableList.of(failure), NOW);
+            CiAutofixRun withFailure = run.addAttempt(attempt, NOW);
+            when(service.list(10)).thenReturn(ImmutableList.of(withFailure));
+            when(service.get(run.id())).thenReturn(withFailure);
 
-        mvc.perform(get("/api/ci-autofix/runs/{runId}", run.id())
-                        .header(AgentController.SESSION_HEADER, SESSION))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.workspaceId").value("workspace-1"))
-                .andExpect(jsonPath("$.repository").value("shifting/sample"))
-                .andExpect(jsonPath("$.activity").value("PREPARING_AGENT"))
-                .andExpect(jsonPath("$.authorization.maxAttempts").value(3))
-                .andExpect(jsonPath("$.authorization.authorizedAt").exists())
-                .andExpect(jsonPath("$.authorization.expiresAt").doesNotExist())
-                .andExpect(content().string(not(containsString("secret-worktree"))))
-                .andExpect(content().string(not(containsString("start-key"))))
-                .andExpect(content().string(not(containsString("log.path"))));
+            mvc.perform(get("/api/ci-autofix/runs/{runId}", run.id()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.workspaceId").value("workspace-1"))
+                    .andExpect(jsonPath("$.repository").value("shifting/sample"))
+                    .andExpect(jsonPath("$.activity").value("PREPARING_AGENT"))
+                    .andExpect(jsonPath("$.authorization.maxAttempts").value(3))
+                    .andExpect(jsonPath("$.authorization.authorizedAt").exists())
+                    .andExpect(jsonPath("$.authorization.expiresAt").doesNotExist())
+                    .andExpect(jsonPath("$.attempts[0].failures[0].summary").value(failure.summary()))
+                    .andExpect(content().string(not(containsString(run.startIdempotencyKey()))))
+                    .andExpect(content().string(not(containsString(log.path()))));
 
-        mvc.perform(get("/api/ci-autofix/runs?limit=10")
-                        .header(AgentController.SESSION_HEADER, SESSION))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(run.id().toString()));
-        mvc.perform(get("/api/ci-autofix/runs/{runId}", run.id())
-                        .header(AgentController.SESSION_HEADER, SESSION))
-                .andExpect(status().isOk());
-        mvc.perform(post("/api/ci-autofix/runs/{runId}/messages", run.id())
-                        .header(AgentController.SESSION_HEADER, SESSION)
-                        .header("Idempotency-Key", "message-key")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"message\":\"try the compiler again\"}"))
-                .andExpect(status().isAccepted());
-        TurnId target = TurnId.random();
-        mvc.perform(post("/api/ci-autofix/runs/{runId}/messages", run.id())
-                        .header(AgentController.SESSION_HEADER, SESSION)
-                        .header("Idempotency-Key", "steer-key")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"message\":\"Docker is ready\",\"expectedTurnId\":\"" + target + "\"}"))
-                .andExpect(status().isAccepted());
-        ArgumentCaptor<SendCiAutofixMessageCommand> message = ArgumentCaptor.forClass(SendCiAutofixMessageCommand.class);
-        verify(service, times(2)).sendMessage(message.capture());
-        assertThat(message.getAllValues().getFirst().idempotencyKey()).isEqualTo("message-key");
-        assertThat(message.getAllValues().getFirst().expectedTurnId()).isEmpty();
-        assertThat(message.getValue().idempotencyKey()).isEqualTo("steer-key");
-        assertThat(message.getValue().expectedTurnId()).contains(target);
-    }
+            mvc.perform(get("/api/ci-autofix/runs?limit=10"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].id").value(run.id().toString()));
+        }
 
-    @Test
-    void cancelsARun()
-            throws Exception
-    {
-        CiAutofixRun cancelled = run.finish(CiAutofixRun.FinishReason.CANCELLED, "CI Autofix stopped by user", NOW);
-        when(service.cancel(run.id())).thenReturn(cancelled);
+        @Test
+        void forwardsTheMessageKeyAndOptionalTurn()
+                throws Exception
+        {
+            when(service.sendMessage(any())).thenReturn(run);
 
-        mvc.perform(post("/api/ci-autofix/runs/{runId}/cancel", run.id())
-                        .header(AgentController.SESSION_HEADER, SESSION))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("FINISHED"))
-                .andExpect(jsonPath("$.finishReason").value("CANCELLED"));
-        verify(service).cancel(run.id());
-    }
+            mvc.perform(post("/api/ci-autofix/runs/{runId}/messages", run.id())
+                            .header("Idempotency-Key", "message-key")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"message\":\"try the compiler again\"}"))
+                    .andExpect(status().isAccepted());
+            TurnId target = TurnId.random();
+            mvc.perform(post("/api/ci-autofix/runs/{runId}/messages", run.id())
+                            .header("Idempotency-Key", "steer-key")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"message\":\"Docker is ready\",\"expectedTurnId\":\"" + target + "\"}"))
+                    .andExpect(status().isAccepted());
+            ArgumentCaptor<SendCiAutofixMessageCommand> message = ArgumentCaptor.forClass(SendCiAutofixMessageCommand.class);
+            verify(service, times(2)).sendMessage(message.capture());
+            assertThat(message.getAllValues().getFirst().idempotencyKey()).isEqualTo("message-key");
+            assertThat(message.getAllValues().getFirst().expectedTurnId()).isEmpty();
+            assertThat(message.getValue().idempotencyKey()).isEqualTo("steer-key");
+            assertThat(message.getValue().expectedTurnId()).contains(target);
+        }
 
-    @Test
-    void validatesHeadersAndMapsCiDomainFailures()
-            throws Exception
-    {
-        mvc.perform(post("/api/ci-autofix/runs/{runId}/messages", run.id())
-                        .header(AgentController.SESSION_HEADER, SESSION)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isBadRequest());
+        @Test
+        void cancelsARun()
+                throws Exception
+        {
+            CiAutofixRun cancelled = run.finish(CiAutofixRun.FinishReason.CANCELLED, "CI Autofix stopped by user", NOW);
+            when(service.cancel(run.id())).thenReturn(cancelled);
 
-        when(service.list(201)).thenThrow(new IllegalArgumentException("limit must be between 1 and 200"));
-        mvc.perform(get("/api/ci-autofix/runs?limit=201")
-                        .header(AgentController.SESSION_HEADER, SESSION))
-                .andExpect(status().isBadRequest());
+            mvc.perform(post("/api/ci-autofix/runs/{runId}/cancel", run.id()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("FINISHED"))
+                    .andExpect(jsonPath("$.finishReason").value("CANCELLED"));
+            verify(service).cancel(run.id());
+        }
 
-        when(service.get(run.id())).thenThrow(new CiAutofixNotFoundException(run.id()));
-        mvc.perform(get("/api/ci-autofix/runs/{runId}", run.id())
-                        .header(AgentController.SESSION_HEADER, SESSION))
-                .andExpect(status().isNotFound());
+        @Test
+        void validatesHeadersAndMapsCiDomainFailures()
+                throws Exception
+        {
+            mvc.perform(post("/api/ci-autofix/runs/{runId}/messages", run.id())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isBadRequest());
 
-        when(service.sendMessage(any())).thenThrow(new CiAutofixConflictException("version changed"));
-        mvc.perform(post("/api/ci-autofix/runs/{runId}/messages", run.id())
-                        .header(AgentController.SESSION_HEADER, SESSION)
-                        .header("Idempotency-Key", "message-key")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"message\":\"try again\"}"))
-                .andExpect(status().isConflict());
-    }
+            when(service.list(201)).thenThrow(new IllegalArgumentException("limit must be between 1 and 200"));
+            mvc.perform(get("/api/ci-autofix/runs?limit=201"))
+                    .andExpect(status().isBadRequest());
 
-    @Test
-    void readsAPreassignedRunBeforeItsTaskIsProvisioned()
-            throws Exception
-    {
-        TaskId taskId = TaskId.random();
-        CiAutofixRun preparing = run().assignAgentTask(taskId.toString(), NOW.plusSeconds(1));
-        when(service.get(preparing.id())).thenReturn(preparing);
-        when(tasks.find(taskId)).thenReturn(Optional.empty());
+            when(service.get(run.id())).thenThrow(new CiAutofixNotFoundException(run.id()));
+            mvc.perform(get("/api/ci-autofix/runs/{runId}", run.id()))
+                    .andExpect(status().isNotFound());
 
-        mvc.perform(get("/api/ci-autofix/runs/{runId}", preparing.id())
-                        .header(AgentController.SESSION_HEADER, SESSION))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.activity").value("PREPARING_AGENT"))
-                .andExpect(jsonPath("$.metrics").doesNotExist())
-                .andExpect(jsonPath("$.generatedLocalBranch").doesNotExist());
-        verify(metrics, never()).taskTotals(taskId);
+            when(service.sendMessage(any())).thenThrow(new CiAutofixConflictException("version changed"));
+            mvc.perform(post("/api/ci-autofix/runs/{runId}/messages", run.id())
+                            .header("Idempotency-Key", "message-key")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"message\":\"try again\"}"))
+                    .andExpect(status().isConflict());
+        }
+
+        @Test
+        void readsAPreassignedRunBeforeItsTaskIsProvisioned()
+                throws Exception
+        {
+            TaskId taskId = TaskId.random();
+            CiAutofixRun preparing = run().assignAgentTask(taskId.toString(), NOW.plusSeconds(1));
+            when(service.get(preparing.id())).thenReturn(preparing);
+            when(tasks.find(taskId)).thenReturn(Optional.empty());
+
+            mvc.perform(get("/api/ci-autofix/runs/{runId}", preparing.id()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.activity").value("PREPARING_AGENT"))
+                    .andExpect(jsonPath("$.attempts").isArray())
+                    .andExpect(jsonPath("$.attempts").isEmpty())
+                    .andExpect(jsonPath("$.metrics").doesNotExist())
+                    .andExpect(jsonPath("$.generatedLocalBranch").doesNotExist());
+            verify(metrics, never()).taskTotals(taskId);
+        }
     }
 
     @Test
@@ -281,17 +254,6 @@ class TestCiAutofixHttpApi
         assertThat(response.activity()).isEqualTo("REBASING");
         assertThat(response.currentRebaseId()).contains("rebase-1");
         assertThat(response.currentTurnId()).isEmpty();
-    }
-
-    @Test
-    void exposesAnAssignedButUnprovisionedRunAsPreparingAgent()
-    {
-        CiAutofixRun preparing = run().assignAgentTask("task-1", NOW.plusSeconds(1));
-
-        CiAutofixHttpModels.RunResponse response = CiAutofixHttpModels.run(preparing, Optional.empty(), Optional.empty(), false);
-
-        assertThat(response.activity()).isEqualTo("PREPARING_AGENT");
-        assertThat(response.attempts()).isEmpty();
     }
 
     @Test

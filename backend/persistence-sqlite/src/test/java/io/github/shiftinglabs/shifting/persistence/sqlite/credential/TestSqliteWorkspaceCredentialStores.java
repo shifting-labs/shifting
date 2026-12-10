@@ -18,31 +18,20 @@ import io.github.shiftinglabs.shifting.core.domain.McpServerConfig;
 import io.github.shiftinglabs.shifting.core.domain.ModelApiKey;
 import io.github.shiftinglabs.shifting.core.store.JiraConnectionStore;
 import io.github.shiftinglabs.shifting.core.store.McpServerStore;
-import io.github.shiftinglabs.shifting.persistence.sqlite.config.SqlitePersistenceConfiguration;
+import io.github.shiftinglabs.shifting.persistence.sqlite.store.AbstractTestTransactionalSqliteStore;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
-import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
-import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@ContextConfiguration(classes = SqlitePersistenceConfiguration.class)
 class TestSqliteWorkspaceCredentialStores
+        extends AbstractTestTransactionalSqliteStore
 {
-    private static final String DATABASE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "shifting-credential-store-" + UUID.randomUUID() + ".db").toString();
-
     @Autowired
     private SqliteModelApiKeyStore apiKeys;
 
@@ -53,28 +42,13 @@ class TestSqliteWorkspaceCredentialStores
     private JiraConnectionJpaRepository jiraConnectionRows;
 
     @Autowired
-    private ModelApiKeyJpaRepository apiKeyRows;
-
-    @Autowired
     private McpServerStore mcpServers;
 
     @Autowired
     private McpServerJpaRepository mcpServerRows;
 
     @Autowired
-    private CredentialCipher cipher;
-
-    @Autowired
     private EntityManager entityManager;
-
-    @DynamicPropertySource
-    static void configureDatabase(DynamicPropertyRegistry registry)
-    {
-        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + DATABASE_PATH + "?foreign_keys=ON");
-        registry.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
-        registry.add("spring.jpa.database-platform", () -> "io.github.shiftinglabs.shifting.support.SqliteDialect");
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "update");
-    }
 
     @Test
     void mcpCredentialsAreEncryptedAndRemovedWithTheServer()

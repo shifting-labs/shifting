@@ -60,7 +60,6 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Flow;
 import java.util.concurrent.RejectedExecutionException;
@@ -323,7 +322,7 @@ class TestDefaultAgentApprovalService
 
         ApprovalDecision decision = service.request(request, Duration.ofMillis(10))
                 .toCompletableFuture()
-                .get(1, TimeUnit.SECONDS);
+                .get(5, TimeUnit.SECONDS);
 
         assertThat(decision.decision()).isEqualTo(ApprovalDecision.Decision.DENY);
         assertThat(decision.timedOut()).isTrue();
@@ -339,11 +338,10 @@ class TestDefaultAgentApprovalService
     void failsProviderCallbackWhenTimeoutCannotReadDurableApproval()
     {
         ApprovalRequest request = request(TurnId.random());
-        CompletableFuture<ApprovalDecision> provider = service.request(request, Duration.ofMillis(100))
-                .toCompletableFuture();
-        stores.failApprovalFind(new AgentStorageException("blocked approval lookup"));
+        eventService.onApprovalRequest(() -> stores.failApprovalFind(new AgentStorageException("blocked approval lookup")));
+        CompletableFuture<ApprovalDecision> provider = service.request(request, Duration.ofMillis(1)).toCompletableFuture();
 
-        assertThatThrownBy(() -> provider.get(1, TimeUnit.SECONDS))
+        assertThatThrownBy(() -> provider.get(5, TimeUnit.SECONDS))
                 .hasCauseInstanceOf(AgentStorageException.class)
                 .hasRootCauseMessage("blocked approval lookup");
         assertThat(stores.find(request.id()).orElseThrow().pending()).isTrue();
@@ -515,25 +513,20 @@ class TestDefaultAgentApprovalService
 
     @Test
     void persistsResolutionBeforeContinuingProvider()
-            throws Exception
     {
         ApprovalRequest request = request(TurnId.random());
-        CompletableFuture<ApprovalDecision> provider = service.request(request, Duration.ofMinutes(1))
-                .toCompletableFuture();
-        eventService.blockResolutionAppend();
+        CompletableFuture<ApprovalDecision> provider = service.request(request, Duration.ofMinutes(1)).toCompletableFuture();
+        CompletableFuture<Void> continuation = provider.thenAccept(decision -> {
+            assertThat(stores.find(request.id()).orElseThrow().decision()).contains(decision);
+            assertThat(stores.outboxEntries().getLast().sequence()).isPresent();
+            assertThat(eventService.events.getLast().payload()).isInstanceOf(AgentEventPayload.ApprovalResolved.class);
+        });
 
-        CompletableFuture<ApprovalDecision> resolving = CompletableFuture.supplyAsync(() -> service.resolve(
-                new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of())));
+        ApprovalDecision resolved = service.resolve(new ResolveApprovalCommand(request.id(), ApprovalDecision.Decision.ALLOW, false, ImmutableMap.of()));
 
-        eventService.awaitResolutionAppend();
-        assertThat(stores.find(request.id()).orElseThrow().decision())
-                .get()
-                .extracting(ApprovalDecision::decision)
-                .isEqualTo(ApprovalDecision.Decision.ALLOW);
-        assertThat(stores.outboxEntries().getLast().sequence()).isPresent();
-        assertThat(provider).isNotDone();
-        eventService.releaseResolutionAppend();
-        assertThat(resolving.get(1, TimeUnit.SECONDS)).isEqualTo(provider.get(1, TimeUnit.SECONDS));
+        assertThat(resolved.decision()).isEqualTo(ApprovalDecision.Decision.ALLOW);
+        assertThat(provider).isCompletedWithValue(resolved);
+        assertThat(continuation).isCompletedWithValue(null);
     }
 
     @ParameterizedTest
@@ -709,9 +702,6 @@ class TestDefaultAgentApprovalService
     {
         private final InMemoryAgentStores stores;
         private final List<UnsequencedAgentEvent> events = new CopyOnWriteArrayList<>();
-        private final CountDownLatch resolutionAppendEntered = new CountDownLatch(1);
-        private final CountDownLatch releaseResolutionAppend = new CountDownLatch(1);
-        private volatile boolean blockResolutionAppend;
         private volatile boolean failNextResolutionDrain;
         private volatile RuntimeException resolutionDrainFailure;
         private volatile Runnable approvalRequestCallback = () -> {};
@@ -772,18 +762,6 @@ class TestDefaultAgentApprovalService
             if (event.payload() instanceof AgentEventPayload.ApprovalRequested) {
                 approvalRequestCallback.run();
             }
-            if (blockResolutionAppend && event.payload() instanceof AgentEventPayload.ApprovalResolved) {
-                resolutionAppendEntered.countDown();
-                try {
-                    if (!releaseResolutionAppend.await(1, TimeUnit.SECONDS)) {
-                        throw new AssertionError("resolution append was not released");
-                    }
-                }
-                catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new AssertionError(e);
-                }
-            }
             return new AgentEventEnvelope(
                     AgentEventEnvelope.CURRENT_SCHEMA_VERSION,
                     event.eventId(),
@@ -819,11 +797,6 @@ class TestDefaultAgentApprovalService
             throw new UnsupportedOperationException();
         }
 
-        private void blockResolutionAppend()
-        {
-            blockResolutionAppend = true;
-        }
-
         private void failNextResolutionDrain()
         {
             failNextResolutionDrain = true;
@@ -832,17 +805,6 @@ class TestDefaultAgentApprovalService
         private void failResolutionDrains(RuntimeException failure)
         {
             resolutionDrainFailure = failure;
-        }
-
-        private void awaitResolutionAppend()
-                throws InterruptedException
-        {
-            assertThat(resolutionAppendEntered.await(1, TimeUnit.SECONDS)).isTrue();
-        }
-
-        private void releaseResolutionAppend()
-        {
-            releaseResolutionAppend.countDown();
         }
 
         private void onApprovalRequest(Runnable callback)

@@ -262,10 +262,23 @@ class TestReviewCodeService
 
     @Test
     void historyPagesStayBoundToTheSelectedRevision()
+            throws IOException, InterruptedException
     {
-        for (int index = 0; index < 101; index++) {
-            git(checkout, "commit", "--allow-empty", "-m", "History " + index);
-        }
+        // Build the full page in one Git invocation. Each empty commit inherits its predecessor's tree.
+        String commit = """
+                commit refs/heads/history-page
+                committer Test <test@example.invalid> 1 +0000
+                data 7
+                History
+                """;
+        Path history = Files.writeString(directory.resolve("history.fi"), commit + "from " + head + "\n" + commit.repeat(100));
+        Process importer = new ProcessBuilder("git", "-C", checkout.toString(), "fast-import", "--quiet")
+                .redirectInput(history.toFile())
+                .redirectError(ProcessBuilder.Redirect.INHERIT)
+                .start();
+        assertThat(importer.waitFor()).isZero();
+        git(checkout, "merge", "--ff-only", "history-page");
+
         CodeHistory first = service.history(taskHost(), Optional.empty(), Optional.empty(), 0);
         assertThat(first.commits()).hasSize(100);
         assertThat(first.nextOffset()).hasValue(100);

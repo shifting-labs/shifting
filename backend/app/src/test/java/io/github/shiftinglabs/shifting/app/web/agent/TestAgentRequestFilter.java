@@ -68,6 +68,7 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 
 class TestAgentRequestFilter
 {
+    private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
     private static final String SESSION = "desktop-session";
 
     @ParameterizedTest
@@ -107,7 +108,7 @@ class TestAgentRequestFilter
 
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest allowed = request(path, SESSION, null);
-        new AgentRequestFilter(properties(SESSION), new ObjectMapper().findAndRegisterModules(), readyAgentServingGate())
+        new AgentRequestFilter(properties(SESSION), MAPPER, readyAgentServingGate())
                 .doFilter(allowed, new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isSameAs(allowed);
     }
@@ -138,7 +139,7 @@ class TestAgentRequestFilter
     {
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
-        new AgentRequestFilter(properties(SESSION), new ObjectMapper().findAndRegisterModules(), new AgentServingGate())
+        new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate())
                 .doFilter(request(method, path, SESSION, null), response, chain);
 
         assertThat(response.getStatus()).isEqualTo(503);
@@ -157,7 +158,7 @@ class TestAgentRequestFilter
 
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest request = request(path, SESSION, null);
-        new AgentRequestFilter(properties(SESSION), new ObjectMapper().findAndRegisterModules(), new AgentServingGate())
+        new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate())
                 .doFilter(request, new MockHttpServletResponse(), chain);
 
         assertThat(chain.getRequest()).isSameAs(request);
@@ -172,7 +173,7 @@ class TestAgentRequestFilter
         JiraHttpClient http = mock(JiraHttpClient.class);
         JiraConnections connections = new DefaultJiraConnections(store, mock(JiraCache.class), http, "");
         MockMvc mvc = standaloneSetup(new JiraController(connections, mock(JiraService.class), mock(JiraActivityReader.class)))
-                .addFilters(new AgentRequestFilter(properties(SESSION), new ObjectMapper().findAndRegisterModules(), new AgentServingGate()))
+                .addFilters(new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate()))
                 .build();
 
         mvc.perform(get("/api/jira/config").header(AgentController.SESSION_HEADER, SESSION))
@@ -232,7 +233,7 @@ class TestAgentRequestFilter
 
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest allowed = request(method, path, SESSION, null);
-        new AgentRequestFilter(properties(SESSION), new ObjectMapper().findAndRegisterModules(), new AgentServingGate())
+        new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate())
                 .doFilter(allowed, new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isSameAs(allowed);
     }
@@ -247,7 +248,7 @@ class TestAgentRequestFilter
                 new CredentialController(credentials, new GitHubRateLimitInterceptor(Clock.systemUTC())),
                 new PullRequestController(pullRequests, mock(PullRequestRefreshService.class)))
                 .setCustomArgumentResolvers(new PullRequestRouteResolver())
-                .addFilters(new AgentRequestFilter(properties(SESSION), new ObjectMapper().findAndRegisterModules(), new AgentServingGate()))
+                .addFilters(new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate()))
                 .build();
 
         mvc.perform(get("/api/auth/github/token/value")).andExpect(status().isUnauthorized());
@@ -293,7 +294,7 @@ class TestAgentRequestFilter
 
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest allowed = request(method, path, SESSION, null);
-        new AgentRequestFilter(properties(SESSION), new ObjectMapper().findAndRegisterModules(), new AgentServingGate())
+        new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate())
                 .doFilter(allowed, new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isSameAs(allowed);
     }
@@ -308,7 +309,7 @@ class TestAgentRequestFilter
     {
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest request = request(method, path, null, null);
-        new AgentRequestFilter(properties(""), new ObjectMapper().findAndRegisterModules(), new AgentServingGate())
+        new AgentRequestFilter(properties(""), MAPPER, new AgentServingGate())
                 .doFilter(request, new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isSameAs(request);
     }
@@ -325,7 +326,7 @@ class TestAgentRequestFilter
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest loopback = request(path, SESSION, null);
         loopback.setServerName("127.0.0.1");
-        new AgentRequestFilter(properties(SESSION), new ObjectMapper().findAndRegisterModules(), readyAgentServingGate())
+        new AgentRequestFilter(properties(SESSION), MAPPER, readyAgentServingGate())
                 .doFilter(loopback, new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isSameAs(loopback);
     }
@@ -335,7 +336,7 @@ class TestAgentRequestFilter
     {
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
-        new AgentRequestFilter(properties(configuredToken), new ObjectMapper().findAndRegisterModules(), readyAgentServingGate())
+        new AgentRequestFilter(properties(configuredToken), MAPPER, readyAgentServingGate())
                 .doFilter(request, response, chain);
         assertThat(chain.getRequest()).isNull();
         return response;

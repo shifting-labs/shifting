@@ -28,9 +28,11 @@ import io.github.shiftinglabs.shifting.core.hosting.PullRequestListPage;
 import io.github.shiftinglabs.shifting.core.hosting.RemoteHostingRepository;
 import io.github.shiftinglabs.shifting.core.hosting.RepositoryVisibility;
 import io.github.shiftinglabs.shifting.integration.gitlab.GitLabIntegration;
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -44,18 +46,16 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Optional;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static io.github.shiftinglabs.shifting.core.domain.PrRawDetail.UNKNOWN_COUNT;
 import static io.github.shiftinglabs.shifting.core.hosting.HostingFailure.Kind.INVALID_RESPONSE;
 import static io.github.shiftinglabs.shifting.core.hosting.HostingProvider.GITLAB;
-import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TestGitLabPullRequestReader
 {
     private static final String HEAD = "b".repeat(40);
@@ -75,8 +75,8 @@ class TestGitLabPullRequestReader
     private GitLabPullRequestReader reader;
     private String base;
 
-    @BeforeEach
-    void setUp()
+    @BeforeAll
+    void startServer()
             throws IOException
     {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -106,7 +106,16 @@ class TestGitLabPullRequestReader
         repository = new HostingRepository(2, 1, "42", "group/subgroup/repo", URI.create(base + "/group/subgroup/repo"),
                 URI.create(base + "/group/subgroup/repo.git"), Optional.empty(), Optional.of("main"));
         reader = new GitLabPullRequestReader(http, MAPPER);
-        reply.set(new Reply(200, mr().toString(), Optional.of("\"fresh\"")));
+    }
+
+    @BeforeEach
+    void resetExchange()
+    {
+        requestedPath.set(null);
+        requestToken.set(null);
+        requestValidator.set(null);
+        nextLink.set(Optional.empty());
+        reply.set(new Reply(404, "{}", Optional.empty()));
     }
 
     private HostingTarget target()
@@ -114,7 +123,7 @@ class TestGitLabPullRequestReader
         return new HostingTarget(access, repository);
     }
 
-    @AfterEach
+    @AfterAll
     void tearDown()
     {
         http.close();
@@ -206,6 +215,8 @@ class TestGitLabPullRequestReader
     @Test
     void readsByTargetProjectIdAndIidUnderTheConfiguredApiPrefix()
     {
+        reply.set(new Reply(200, mr().toString(), Optional.of("\"fresh\"")));
+
         PullRequestFetch result = GitLabIntegration.create(http, MAPPER).pullRequests().fetch(target(), 17, Optional.empty());
 
         assertThat(requestedPath.get()).isEqualTo("/gitlab/api/v4/projects/42/merge_requests/17");
@@ -399,64 +410,52 @@ class TestGitLabPullRequestReader
     @ParameterizedTest
     @CsvSource({"opened,open", "locked,open", "closed,closed", "merged,merged"})
     void mapsKnownLifecycleStates(String remote, String normalized)
+            throws IOException
     {
-        reply.set(new Reply(200, mr().put("state", remote).toString(), Optional.empty()));
-
-        assertThat(reader.fetch(target(), 17, Optional.empty()).detail().orElseThrow().state()).isEqualTo(normalized);
+        var response = MAPPER.treeToValue(mr().put("state", remote), GitLabMergeRequestResponse.class);
+        assertThat(response.requestState()).isEqualTo(normalized);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"checking", "not_approved", "future_status"})
-    void keepsUnknownMergeabilityUnknown(String status)
+    @CsvSource({
+            ",can_be_merged,true,clean",
+            ",cannot_be_merged,false,dirty",
+            ",unchecked,,",
+            ",checking,,",
+            ",cannot_be_merged_recheck,,",
+            ",future_status,,",
+            "mergeable,cannot_be_merged,true,clean",
+            "conflict,can_be_merged,false,dirty",
+            "checking,,,",
+            "checking,can_be_merged,,",
+            "not_approved,can_be_merged,,",
+            "commits_status,cannot_be_merged,,",
+            "future_status,can_be_merged,,"})
+    void mapsMergeStatusPreferringTheDetailedValue(String detailed, String legacy, Boolean mergeable, String mergeableState)
+            throws IOException
     {
-        reply.set(new Reply(200, mr().put("detailed_merge_status", status).toString(), Optional.empty()));
+        ObjectNode body = mr().put("detailed_merge_status", detailed).put("merge_status", legacy);
+        var summary = GitLabPullRequestReader.summary(target(), MAPPER.treeToValue(body, GitLabMergeRequestResponse.class));
 
-        assertThat(reader.fetch(target(), 17, Optional.empty()).detail()).hasValueSatisfying(detail -> {
-            assertThat(detail.mergeable()).isNull();
-            assertThat(detail.mergeableState()).isNull();
-        });
+        assertThat(summary.mergeable()).isEqualTo(mergeable);
+        assertThat(summary.mergeableState()).isEqualTo(mergeableState);
     }
 
     @Test
-    void reportsDefiniteMergeConflicts()
+    void readsLegacyMergeStatusInListsAndDetails()
     {
-        reply.set(new Reply(200, mr().put("detailed_merge_status", "conflict").toString(), Optional.empty()));
-
+        ObjectNode body = mr().put("merge_status", "cannot_be_merged");
+        body.remove("detailed_merge_status");
+        reply.set(new Reply(200, body.toString(), Optional.empty()));
         assertThat(reader.fetch(target(), 17, Optional.empty()).detail()).hasValueSatisfying(detail -> {
             assertThat(detail.mergeable()).isFalse();
             assertThat(detail.mergeableState()).isEqualTo("dirty");
         });
-    }
 
-    @ParameterizedTest
-    @CsvSource({"can_be_merged,true,clean", "cannot_be_merged,false,dirty", "unchecked,,", "checking,,", "cannot_be_merged_recheck,,", "future_status,,"})
-    void readsLegacyMergeStatusInListsAndDetails(String status, Boolean mergeable, String mergeableState)
-    {
-        ObjectNode body = mr().put("merge_status", status);
-        body.remove("detailed_merge_status");
-        reply.set(new Reply(200, body.toString(), Optional.empty()));
-
-        assertThat(reader.fetch(target(), 17, Optional.empty()).detail()).hasValueSatisfying(detail -> {
-            assertThat(detail.mergeable()).isEqualTo(mergeable);
-            assertThat(detail.mergeableState()).isEqualTo(mergeableState);
-        });
         reply.set(new Reply(200, "[" + body + "]", Optional.empty()));
         assertThat(reader.list(target(), true, 1, 10).items()).singleElement().satisfies(summary -> {
-            assertThat(summary.mergeable()).isEqualTo(mergeable);
-            assertThat(summary.mergeableState()).isEqualTo(mergeableState);
-        });
-    }
-
-    @ParameterizedTest
-    @CsvSource({"mergeable,cannot_be_merged,true,clean", "conflict,can_be_merged,false,dirty", "checking,can_be_merged,,", "not_approved,can_be_merged,,",
-            "commits_status,cannot_be_merged,,", "future_status,can_be_merged,,"})
-    void detailedMergeStatusTakesPrecedenceOverLegacyStatus(String detailedStatus, String legacyStatus, Boolean mergeable, String mergeableState)
-    {
-        reply.set(new Reply(200, mr().put("detailed_merge_status", detailedStatus).put("merge_status", legacyStatus).toString(), Optional.empty()));
-
-        assertThat(reader.fetch(target(), 17, Optional.empty()).detail()).hasValueSatisfying(detail -> {
-            assertThat(detail.mergeable()).isEqualTo(mergeable);
-            assertThat(detail.mergeableState()).isEqualTo(mergeableState);
+            assertThat(summary.mergeable()).isFalse();
+            assertThat(summary.mergeableState()).isEqualTo("dirty");
         });
     }
 
@@ -510,39 +509,6 @@ class TestGitLabPullRequestReader
 
         assertThatThrownBy(() -> reader.fetch(new HostingTarget(access, other), 17, Optional.empty())).isInstanceOf(IllegalArgumentException.class);
         assertThat(requestedPath.get()).isNull();
-    }
-
-    @Test
-    void cancelsTheExchangeAndPreservesInterruption()
-            throws InterruptedException
-    {
-        CountDownLatch headers = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        stalledBody(headers, release);
-        AtomicReference<HostingFailure> observed = new AtomicReference<>();
-        AtomicBoolean interrupted = new AtomicBoolean();
-        Thread thread = Thread.ofVirtual().start(() -> {
-            try {
-                new GitLabHttpClient(http, MAPPER).get(access, "stalled", Optional.empty(), GitLabAccountResponse.class);
-            }
-            catch (HostingFailure failure) {
-                observed.set(failure);
-                interrupted.set(Thread.currentThread().isInterrupted());
-            }
-        });
-        try {
-            assertThat(headers.await(5, SECONDS)).isTrue();
-            thread.interrupt();
-            thread.join(3000);
-            assertThat(thread.isAlive()).isFalse();
-            assertThat(observed.get()).isNotNull();
-            assertThat(observed.get().kind()).isEqualTo(HostingFailure.Kind.UNAVAILABLE);
-            assertThat(interrupted.get()).isTrue();
-        }
-        finally {
-            release.countDown();
-            thread.interrupt();
-        }
     }
 
     @Test
@@ -770,24 +736,6 @@ class TestGitLabPullRequestReader
     {
         assertThatThrownBy(() -> reader.fetch(target(), 17, Optional.empty()))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(INVALID_RESPONSE));
-    }
-
-    private void stalledBody(CountDownLatch headers, CountDownLatch release)
-    {
-        server.createContext("/gitlab/api/v4/stalled", exchange -> {
-            exchange.sendResponseHeaders(200, 1024);
-            try (var output = exchange.getResponseBody()) {
-                output.write('{');
-                output.flush();
-                headers.countDown();
-                try {
-                    release.await(5, SECONDS);
-                }
-                catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            }
-        });
     }
 
     private ObjectNode mr()

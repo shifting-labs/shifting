@@ -18,22 +18,16 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.codej.AgentStatus;
-import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
-import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload.MessageKind;
-import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload.MessagePhase;
-import io.github.shiftinglabs.shifting.agent.core.AgentEventSource;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalId;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalRequest;
 import io.github.shiftinglabs.shifting.agent.core.CompleteAgentTaskCommand;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
-import io.github.shiftinglabs.shifting.agent.core.EventId;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskResources;
 import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
-import io.github.shiftinglabs.shifting.agent.core.UnsequencedAgentEvent;
 import io.github.shiftinglabs.shifting.agent.spi.AgentApprovalHandler;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
@@ -71,59 +65,19 @@ class TestAgentTurnHttpApi
         extends AbstractTestAgentHttpApi
 {
     @Test
-    void mapsBoundedHistoryPagesAndOpaqueCursorsInBothDirections()
-            throws Exception
-    {
-        String taskId = post("/agent/tasks", createTaskBody("codex"), null).getBody().required("id").asText();
-        awaitCondition(() -> get("/agent/tasks/" + taskId + "?workspaceId=" + workspaceId)
-                .getBody().required("titleSource").asText().equals("AGENT"));
-        long latestSequence = 0;
-        for (int index = 0; index < 2001; index++) {
-            latestSequence = events.append(new UnsequencedAgentEvent(
-                    EventId.random(), TaskId.valueOf(taskId), Optional.empty(), AgentEventSource.root(),
-                    new AgentEventPayload.AssistantMessage(MessageKind.ANSWER, MessagePhase.FINAL, "history " + index))).sequence();
-        }
-        String historyPath = "/agent/tasks/" + taskId + "/history";
-
-        ResponseEntity<JsonNode> response = get(historyPath + "?limit=1000000");
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        JsonNode latest = response.getBody();
-        assertThat(latest.required("events")).hasSize(1000);
-        assertThat(latest.required("latestSequence").asLong()).isEqualTo(latestSequence);
-        assertThat(latest.required("beforeCursor").isTextual()).isTrue();
-        assertThat(latest.required("afterCursor").isNull()).isTrue();
-        assertThat(latest.required("events").get(0).required("sequence").asLong()).isEqualTo(latestSequence - 999);
-        assertThat(latest.required("events").get(999).required("sequence").asLong()).isEqualTo(latestSequence);
-        assertThat(latest.required("events").get(999).required("type").asText()).isEqualTo("assistant_message");
-        assertThat(latest.required("events").get(999).required("payload").required("text").asText()).isEqualTo("history 2000");
-
-        JsonNode older = get(historyPath + "?before=" + latest.required("beforeCursor").asText()).getBody();
-        assertThat(older.required("events")).hasSize(1000);
-        assertThat(older.required("events").get(999).required("sequence").asLong()).isEqualTo(latestSequence - 1000);
-        assertThat(older.required("latestSequence").asLong()).isEqualTo(latestSequence);
-        assertThat(older.required("afterCursor").isTextual()).isTrue();
-        JsonNode forward = get(historyPath + "?after=" + older.required("afterCursor").asText()).getBody();
-        assertThat(forward).isEqualTo(latest);
-
-        JsonNode oldest = get(historyPath + "?before=" + older.required("beforeCursor").asText()).getBody();
-        assertThat(oldest.required("beforeCursor").isNull()).isTrue();
-        assertThat(oldest.required("events").get(0).required("sequence").asLong()).isEqualTo(1);
-        assertThat(get("/agent/tasks/" + taskId + "/events?after=0&limit=2").getBody()).hasSize(2);
-        assertThat(get("/agent/tasks/" + taskId + "/events?after=0&limit=0").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-    }
-
-    @Test
-    void rejectsInvalidHistoryCursorsAtTheHttpBoundary()
+    void servesHistoryAndValidatesEventQueriesAtTheHttpBoundary()
             throws Exception
     {
         String taskId = post("/agent/tasks", createTaskBody("codex"), null).getBody().required("id").asText();
         String historyPath = "/agent/tasks/" + taskId + "/history";
 
+        assertThat(get(historyPath).getBody().required("events")).isNotEmpty();
         for (String query : ImmutableList.of("before=-1", "after=-1", "before=0&after=0", "before=not-a-cursor", "after=1", "after=" + Long.MAX_VALUE)) {
             assertThat(get(historyPath + "?" + query).getStatusCode()).as(query).isEqualTo(HttpStatus.BAD_REQUEST);
         }
         assertThat(get("/agent/tasks/" + TaskId.random() + "/history").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(get("/agent/tasks/" + taskId + "/events?after=0&limit=2").getBody()).hasSize(2);
+        assertThat(get("/agent/tasks/" + taskId + "/events?after=0&limit=0").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test

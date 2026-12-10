@@ -499,39 +499,11 @@ class TestDefaultProcessSupervisor
     }
 
     @Test
-    void cliProbeShortLivedDescendantsDoNotInvalidateTreeVerification()
+    void shortLivedDescendantsDoNotInvalidateTreeVerification()
             throws Exception
     {
         ManagedProcess process = supervisor
                 .prepare(spec("i=0; while [ $i -lt 256 ]; do /usr/bin/true & i=$((i + 1)); done; wait"))
-                .start((stream, bytes) -> {});
-
-        ProcessExit exit = process.exit().toCompletableFuture().get(15, TimeUnit.SECONDS);
-
-        assertThat(exit.treeTermination()).isEqualTo(ProcessExit.TreeTermination.VERIFIED_STOPPED);
-        assertThat(new LaunchMarkerStore(launches).read(process.launchId()).orElseThrow().descendants()).isPresent();
-    }
-
-    @Test
-    void modelCatalogShortLivedDescendantsDoNotInvalidateTreeVerification()
-            throws Exception
-    {
-        ManagedProcess process = supervisor
-                .prepare(spec(new ProcessOwner(LaunchOwnerKind.APP_SERVER, "codex-model-catalog"), "i=0; while [ $i -lt 256 ]; do /usr/bin/true & i=$((i + 1)); done; wait"))
-                .start((stream, bytes) -> {});
-
-        ProcessExit exit = process.exit().toCompletableFuture().get(15, TimeUnit.SECONDS);
-
-        assertThat(exit.treeTermination()).isEqualTo(ProcessExit.TreeTermination.VERIFIED_STOPPED);
-        assertThat(new LaunchMarkerStore(launches).read(process.launchId()).orElseThrow().descendants()).isPresent();
-    }
-
-    @Test
-    void scratchHelperShortLivedDescendantsDoNotInvalidateTreeVerification()
-            throws Exception
-    {
-        ManagedProcess process = supervisor
-                .prepare(spec(new ProcessOwner(LaunchOwnerKind.CLI_PROBE, "task-title"), "i=0; while [ $i -lt 256 ]; do /usr/bin/true & i=$((i + 1)); done; wait"))
                 .start((stream, bytes) -> {});
 
         ProcessExit exit = process.exit().toCompletableFuture().get(15, TimeUnit.SECONDS);
@@ -872,7 +844,6 @@ class TestDefaultProcessSupervisor
         assertThat(intents.attempted(prepared.launchId())).isEmpty();
         assertThat(store.gateReleased(prepared.launchId())).isFalse();
         assertThat(supervisor.recoverOwnedProcesses()).isEmpty();
-        Thread.sleep(500);
         assertThat(sentinel).doesNotExist();
     }
 

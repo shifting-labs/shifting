@@ -22,6 +22,7 @@ import io.github.shiftinglabs.shifting.app.scheduler.TeamActivitySyncJob;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
+import io.github.shiftinglabs.shifting.app.team.TeamActivitySnapshot.Day;
 import io.github.shiftinglabs.shifting.app.team.TeamActivitySnapshot.Statistics;
 import io.github.shiftinglabs.shifting.app.team.TeamCircle.Avatar;
 import io.github.shiftinglabs.shifting.core.domain.PrDetailFreshness;
@@ -49,8 +50,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -207,22 +210,22 @@ class TestTeamActivityService
         Fixture fixture = fixture();
         when(fixture.teams().directory(ACCOUNT)).thenReturn(new TeamDirectory(1, "viewer", GITHUB_COM, ImmutableList.of(
                 new TeamCircle("all", "All", "", Avatar.DEFAULT, ImmutableList.of(), ImmutableList.of(ALICE)))));
-        when(fixture.store().findSince(anyLong(), any())).thenReturn(ImmutableList.of(event("today", TeamActivityEvent.Kind.PR_OPENED, 2, 2, 7, "owner/repo", ImmutableList.of())));
+        TeamActivityEvent opened = event("opened", TeamActivityEvent.Kind.PR_OPENED, 2, 2, 7, "owner/repo", ImmutableList.of());
+        when(fixture.store().findSince(anyLong(), any())).thenReturn(ImmutableList.of(opened));
         assertThat(fixture.service().snapshot(1, Optional.empty(), Optional.empty(), 7, 100, "all").days())
                 .hasSize(7).allSatisfy(day -> assertThat(day.collected()).isFalse());
 
         when(fixture.reader().personActivity(any(), anyString(), any())).thenReturn(new TeamObservation(ImmutableList.of(), ImmutableList.of(), false));
         fixture.service().collect();
         TeamActivitySnapshot collected = fixture.service().snapshot(1, Optional.empty(), Optional.empty(), 90, 100, "all");
-        assertThat(collected.days()).hasSize(90);
-        assertThat(collected.days().getLast()).satisfies(day -> {
-            assertThat(day.date()).isEqualTo(LocalDate.now());
-            assertThat(day.updates()).isEqualTo(1);
-            assertThat(day.collected()).isTrue();
-        });
-        // The first pass looks back 30 days; anything older was never observed.
-        assertThat(collected.days().get(90 - 31).collected()).isTrue();
-        assertThat(collected.days().get(90 - 32).collected()).isFalse();
+        ZoneId zone = ZoneId.systemDefault();
+        Instant scan = collected.coverage().lastRefreshedAt().orElseThrow();
+        LocalDate firstDay = LocalDate.ofInstant(scan.minus(Duration.ofDays(30)), zone);
+        assertThat(collected.days()).hasSize(90).contains(
+                new Day(LocalDate.ofInstant(opened.occurredAt(), zone), 1, true),
+                new Day(firstDay, 0, true),
+                new Day(firstDay.minusDays(1), 0, false));
+        assertThat(collected.days()).filteredOn(Day::collected).last().extracting(Day::date).isEqualTo(LocalDate.ofInstant(scan, zone));
         assertThat(collected.coverage()).satisfies(coverage -> {
             assertThat(coverage.partial()).isFalse();
             assertThat(coverage.membersScanned()).isEqualTo(1);

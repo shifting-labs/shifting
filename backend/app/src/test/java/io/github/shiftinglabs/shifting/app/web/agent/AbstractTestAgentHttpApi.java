@@ -20,7 +20,6 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.core.AgentApprovalService;
 import io.github.shiftinglabs.shifting.agent.core.AgentCompletionService;
-import io.github.shiftinglabs.shifting.agent.core.AgentEventService;
 import io.github.shiftinglabs.shifting.agent.core.AgentResourceService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
@@ -56,7 +55,9 @@ import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -75,6 +76,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.util.FileSystemUtils;
 
 import java.io.IOException;
 import java.net.URI;
@@ -156,6 +158,9 @@ abstract class AbstractTestAgentHttpApi
     private static final String ORIGIN = "https://github.com/" + REPOSITORY + ".git";
     protected static final AtomicLong NEXT_REPOSITORY_ID = new AtomicLong(10_000);
 
+    @TempDir
+    private static Path repositoryTemplate;
+
     @LocalServerPort
     private int port;
 
@@ -182,9 +187,6 @@ abstract class AbstractTestAgentHttpApi
 
     @Autowired
     protected AgentTurnService turns;
-
-    @Autowired
-    protected AgentEventService events;
 
     @Autowired
     protected AgentApprovalService approvals;
@@ -242,9 +244,22 @@ abstract class AbstractTestAgentHttpApi
     protected String workspaceId;
     protected Path repository;
 
+    @BeforeAll
+    static void prepareRepositoryTemplate()
+            throws IOException, InterruptedException
+    {
+        run("git", "init", "-b", "main", repositoryTemplate.toString());
+        configureUser(repositoryTemplate, "Shifting Test", "test@shifting.local");
+        Files.writeString(repositoryTemplate.resolve("README.md"), "agent e2e\n");
+        run("git", "-C", repositoryTemplate.toString(), "add", "README.md");
+        run("git", "-C", repositoryTemplate.toString(), "commit", "-m", "Initial commit");
+        run("git", "-C", repositoryTemplate.toString(), "remote", "add", "origin", ORIGIN);
+        run("git", "-C", repositoryTemplate.toString(), "update-ref", "refs/remotes/origin/main", "HEAD");
+    }
+
     @BeforeEach
     void setUp()
-            throws IOException, InterruptedException
+            throws IOException
     {
         // The documentation dependency must not make this client retry a rejected HTTP action.
         rest.getRestTemplate().setRequestFactory(new JdkClientHttpRequestFactory());
@@ -257,15 +272,8 @@ abstract class AbstractTestAgentHttpApi
         workspaceId = "agent-http-" + UUID.randomUUID();
         long repositoryId = NEXT_REPOSITORY_ID.incrementAndGet();
         repository = workspacePaths.repository(workspaceId);
-        Files.createDirectories(repository);
+        FileSystemUtils.copyRecursively(repositoryTemplate, repository);
         Files.writeString(workspacePaths.workspace(workspaceId).resolve(".shifting-workspace"), workspaceId + "\n" + repositoryId + "\n");
-        run("git", "init", "-b", "main", repository.toString());
-        configureUser(repository, "Shifting Test", "test@shifting.local");
-        Files.writeString(repository.resolve("README.md"), "agent e2e\n");
-        run("git", "-C", repository.toString(), "add", "README.md");
-        run("git", "-C", repository.toString(), "commit", "-m", "Initial commit");
-        run("git", "-C", repository.toString(), "remote", "add", "origin", ORIGIN);
-        run("git", "-C", repository.toString(), "update-ref", "refs/remotes/origin/main", "HEAD");
 
         Instant now = Instant.now();
         RepoRef selected = RepoRef.of("shifting", "agent-e2e");

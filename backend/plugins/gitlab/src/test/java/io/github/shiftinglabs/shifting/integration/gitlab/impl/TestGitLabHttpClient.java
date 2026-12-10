@@ -27,9 +27,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
-import java.net.InetAddress;
+import java.net.ConnectException;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
@@ -37,6 +36,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -47,8 +48,12 @@ import static io.github.shiftinglabs.shifting.core.hosting.HostingFailure.Kind.M
 import static io.github.shiftinglabs.shifting.core.hosting.HostingFailure.Kind.RATE_LIMITED;
 import static io.github.shiftinglabs.shifting.core.hosting.HostingFailure.Kind.UNAVAILABLE;
 import static io.github.shiftinglabs.shifting.core.hosting.HostingProvider.GITLAB;
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class TestGitLabHttpClient
 {
@@ -124,21 +129,53 @@ class TestGitLabHttpClient
 
     @Test
     void namesTheConnectionFailureTypeWithoutItsMessage()
-            throws IOException
+            throws Exception
     {
-        int closedPort;
-        try (ServerSocket socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
-            closedPort = socket.getLocalPort();
-        }
-        String base = "http://127.0.0.1:" + closedPort + "/gitlab";
-        HostingAccess unreachable = new HostingAccess(new HostingInstance(1, GITLAB, URI.create(base), URI.create(base + "/api/v4")), TOKEN);
+        HttpClient offline = mock(HttpClient.class);
+        when(offline.followRedirects()).thenReturn(HttpClient.Redirect.NEVER);
+        when(offline.send(any(), any())).thenThrow(new ConnectException(REMOTE_DETAIL));
+        GitLabHttpClient disconnected = new GitLabHttpClient(offline, MAPPER);
 
-        assertThatThrownBy(() -> client.getOAuthTokenInfo(unreachable, TokenInfo.class))
+        assertThatThrownBy(() -> disconnected.getOAuthTokenInfo(access, TokenInfo.class))
                 .isInstanceOfSatisfying(HostingFailure.class, failure -> {
                     assertThat(failure.kind()).isEqualTo(UNAVAILABLE);
-                    assertThat(failure.getMessage()).contains("token permission inspection (ConnectException)").doesNotContain(TOKEN, "Bearer", "Authorization");
+                    assertThat(failure.getMessage()).contains("token permission inspection (ConnectException)").doesNotContain(REMOTE_DETAIL, TOKEN, "Bearer", "Authorization");
                     assertThat(failure.getCause()).isNull();
                 });
+    }
+
+    @Test
+    void cancelsTheExchangeAndPreservesInterruption()
+            throws InterruptedException
+    {
+        CountDownLatch headers = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        stalledBody(headers, release);
+        AtomicReference<HostingFailure> observed = new AtomicReference<>();
+        AtomicBoolean interrupted = new AtomicBoolean();
+        Thread thread = Thread.ofVirtual().start(() -> {
+            try {
+                client.get(access, "stalled", Optional.empty(), GitLabAccountResponse.class);
+            }
+            catch (HostingFailure failure) {
+                observed.set(failure);
+                interrupted.set(Thread.currentThread().isInterrupted());
+            }
+        });
+        try {
+            assertThat(headers.await(5, SECONDS)).isTrue();
+            thread.interrupt();
+            thread.join(SECONDS.toMillis(5));
+            assertThat(thread.isAlive()).isFalse();
+            assertThat(observed.get()).isNotNull();
+            assertThat(observed.get().kind()).isEqualTo(HostingFailure.Kind.UNAVAILABLE);
+            assertThat(interrupted.get()).isTrue();
+        }
+        finally {
+            release.countDown();
+            thread.interrupt();
+            thread.join(SECONDS.toMillis(5));
+        }
     }
 
     @Test
@@ -322,6 +359,24 @@ class TestGitLabHttpClient
                     assertSafeFailure(failure, "merge request list", 429);
                     assertThat(failure.retryAfter()).contains(Duration.ofSeconds(17));
                 });
+    }
+
+    private void stalledBody(CountDownLatch headers, CountDownLatch release)
+    {
+        server.createContext("/gitlab/api/v4/stalled", exchange -> {
+            exchange.sendResponseHeaders(200, 1024);
+            try (var output = exchange.getResponseBody()) {
+                output.write('{');
+                output.flush();
+                headers.countDown();
+                try {
+                    release.await();
+                }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
     }
 
     private static void assertSafeFailure(HostingFailure failure, String operation, int status)

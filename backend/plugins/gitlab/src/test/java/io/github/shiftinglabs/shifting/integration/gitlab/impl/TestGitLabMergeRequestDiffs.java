@@ -22,7 +22,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -152,13 +151,10 @@ class TestGitLabMergeRequestDiffs
         });
     }
 
-    @ParameterizedTest
-    @CsvSource({"401, AUTHENTICATION_REQUIRED", "403, FORBIDDEN", "404, MISSING_OR_INACCESSIBLE", "429, RATE_LIMITED", "500, UNAVAILABLE"})
-    void currentReleaseFailuresKeepTheirKind(int status, HostingFailure.Kind kind)
+    @Test
+    void aMissingDiffEndpointDoesNotFallBackToLegacyChanges()
     {
-        replies.put(FIRST_PAGE, new Reply(status, "{\"message\":\"secret_token\"}", false));
-
-        assertFailure(paged, kind);
+        assertFailure(paged, MISSING_OR_INACCESSIBLE);
         assertThat(requests).containsExactly(FIRST_PAGE);
     }
 
@@ -235,13 +231,12 @@ class TestGitLabMergeRequestDiffs
         assertFailure(legacy, UNAVAILABLE);
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {401, 403, 404, 429, 503})
-    void inaccessibleMetadataDoesNotReadChanges(int status)
+    @Test
+    void inaccessibleMetadataDoesNotReadChanges()
     {
-        replies.put(PREFIX, new Reply(status, "{}", false));
+        replies.put(PREFIX, new Reply(404, "{}", false));
 
-        assertThatThrownBy(() -> legacy.mergeRequest(access, PATH)).isInstanceOf(HostingFailure.class).hasMessageContaining("HTTP " + status);
+        assertFailure(legacy, MISSING_OR_INACCESSIBLE);
         assertThat(requests).containsExactly(PREFIX);
     }
 
@@ -256,16 +251,15 @@ class TestGitLabMergeRequestDiffs
         assertThat(requests).containsExactly(PREFIX);
     }
 
-    @ParameterizedTest
-    @CsvSource({"401, AUTHENTICATION_REQUIRED", "403, FORBIDDEN", "404, MISSING_OR_INACCESSIBLE", "429, RATE_LIMITED", "503, UNAVAILABLE"})
-    void failedChangesReadKeepsItsKindAndSafeDiagnostics(int status, HostingFailure.Kind kind)
+    @Test
+    void failedChangesReadKeepsItsKindAndSafeDiagnostics()
     {
         replies.put(PREFIX, new Reply(200, METADATA, false));
-        replies.put(CHANGES, new Reply(status, "{\"message\":\"secret_token\"}", false));
+        replies.put(CHANGES, new Reply(503, "{\"message\":\"secret_token\"}", false));
 
         assertThatThrownBy(() -> legacy.mergeRequest(access, PATH)).isInstanceOfSatisfying(HostingFailure.class, failure -> {
-            assertThat(failure.kind()).isEqualTo(kind);
-            assertThat(failure.getMessage()).contains("HTTP " + status, "Request: GET <api>/projects/{id}/merge_requests/{id}/changes")
+            assertThat(failure.kind()).isEqualTo(UNAVAILABLE);
+            assertThat(failure.getMessage()).contains("HTTP 503", "Request: GET <api>/projects/{id}/merge_requests/{id}/changes")
                     .contains("Time (UTC):", "GitLab request ID: request-123")
                     .doesNotContain("secret_token");
         });

@@ -14,11 +14,12 @@
 package io.github.shiftinglabs.shifting.app.service.settings;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
-import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
 
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 class TestModelCatalogStartupJob
@@ -28,11 +29,14 @@ class TestModelCatalogStartupJob
     {
         ModelCatalogs catalogs = mock(ModelCatalogs.class);
 
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            new ModelCatalogStartupJob(catalogs, executor).onApplicationReady();
+        ExecutorService executor = mock(ExecutorService.class);
+        new ModelCatalogStartupJob(catalogs, executor).onApplicationReady();
 
-            verify(catalogs).seedCatalogs();
-            verify(catalogs, timeout(5_000)).refreshCatalogs();
-        }
+        verify(catalogs).seedCatalogs();
+        verify(catalogs, never()).refreshCatalogs();
+        ArgumentCaptor<Runnable> refresh = ArgumentCaptor.forClass(Runnable.class);
+        verify(executor).execute(refresh.capture());
+        refresh.getValue().run();
+        verify(catalogs).refreshCatalogs();
     }
 }

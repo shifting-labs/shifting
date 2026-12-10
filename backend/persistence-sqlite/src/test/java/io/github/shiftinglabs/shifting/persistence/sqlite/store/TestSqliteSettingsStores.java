@@ -18,20 +18,14 @@ import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
-import java.nio.file.Path;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TestSqliteSettingsStores
-        extends AbstractTestSqliteStore
+        extends AbstractTestTransactionalSqliteStore
 {
-    private static final String DATABASE_PATH = Path.of(System.getProperty("java.io.tmpdir"), "shifting-settings-store-" + UUID.randomUUID() + ".db").toString();
-
     @Autowired
     private SqliteRemoteSourceStore remoteSources;
 
@@ -40,15 +34,6 @@ class TestSqliteSettingsStores
 
     @Autowired
     private EntityManager entities;
-
-    @DynamicPropertySource
-    static void configureDatabase(DynamicPropertyRegistry registry)
-    {
-        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + DATABASE_PATH + "?foreign_keys=ON");
-        registry.add("spring.datasource.driver-class-name", () -> "org.sqlite.JDBC");
-        registry.add("spring.jpa.database-platform", () -> "io.github.shiftinglabs.shifting.support.SqliteDialect");
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "update");
-    }
 
     @Test
     void remoteSourcesRoundTripPerWorkspace()

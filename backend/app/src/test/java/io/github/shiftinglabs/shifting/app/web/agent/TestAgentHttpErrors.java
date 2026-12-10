@@ -17,7 +17,11 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.AgentApprovalService;
 import io.github.shiftinglabs.shifting.agent.core.AgentCompletionService;
 import io.github.shiftinglabs.shifting.agent.core.AgentConflictException;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventEnvelope;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventService;
+import io.github.shiftinglabs.shifting.agent.core.AgentEventSource;
+import io.github.shiftinglabs.shifting.agent.core.AgentHistoryPage;
 import io.github.shiftinglabs.shifting.agent.core.AgentMetricsService;
 import io.github.shiftinglabs.shifting.agent.core.AgentResourceService;
 import io.github.shiftinglabs.shifting.agent.core.AgentRuntimeStopImpact;
@@ -27,6 +31,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTaskNotFoundException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.DevelopmentAutomation;
+import io.github.shiftinglabs.shifting.agent.core.EventId;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
@@ -91,6 +96,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static org.mockito.ArgumentMatchers.any;
@@ -120,6 +126,7 @@ class TestAgentHttpErrors
     private final ContextBuildService contextBuilds = mock(ContextBuildService.class);
     private AgentTaskService taskService;
     private AgentTurnService turnService;
+    private final AgentEventService events = mock(AgentEventService.class);
     private AgentStartupRecovery startupRecovery;
     private LaneAgents lanes;
     private WorkspaceRepositoryService workspaces;
@@ -173,7 +180,7 @@ class TestAgentHttpErrors
                         mock(InteractiveTaskNaming.class)),
                 startupRecovery,
                 turnService,
-                mock(AgentEventService.class),
+                events,
                 mock(AgentApprovalService.class),
                 completionService,
                 mock(AgentMetricsService.class),
@@ -200,6 +207,38 @@ class TestAgentHttpErrors
         mvc = standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
+    }
+
+    @Test
+    void mapsHistoryPagesAndForwardsTheirCursors()
+            throws Exception
+    {
+        TaskId id = TaskId.random();
+        var message = new AgentEventPayload.AssistantMessage(AgentEventPayload.MessageKind.ANSWER, AgentEventPayload.MessagePhase.FINAL, "hello");
+        var event = new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 2, id, Optional.empty(), AgentEventSource.root(), Instant.EPOCH, message);
+        AgentHistoryPage latest = new AgentHistoryPage(ImmutableList.of(event), OptionalLong.of(120), OptionalLong.empty(), 2);
+        AgentHistoryPage older = new AgentHistoryPage(ImmutableList.of(), OptionalLong.empty(), OptionalLong.of(120), 2);
+        when(events.readHistory(id, OptionalLong.empty(), OptionalLong.empty())).thenReturn(latest);
+        when(events.readHistory(id, OptionalLong.of(120), OptionalLong.empty())).thenReturn(older);
+        when(events.readHistory(id, OptionalLong.empty(), OptionalLong.of(120))).thenReturn(latest);
+
+        String history = "/agent/tasks/{id}/history";
+        mvc.perform(get(history, id).queryParam("limit", "1000000"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latestSequence").value(2))
+                .andExpect(jsonPath("$.events[0].sequence").value(2))
+                .andExpect(jsonPath("$.events[0].type").value("assistant_message"))
+                .andExpect(jsonPath("$.events[0].payload.text").value("hello"))
+                .andExpect(jsonPath("$.beforeCursor").value("120"))
+                .andExpect(jsonPath("$.afterCursor").isEmpty());
+        mvc.perform(get(history, id).queryParam("before", "120"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.beforeCursor").isEmpty())
+                .andExpect(jsonPath("$.afterCursor").value("120"));
+        mvc.perform(get(history, id).queryParam("after", "120"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.events[0].sequence").value(2));
+        verify(events).readHistory(id, OptionalLong.empty(), OptionalLong.of(120));
     }
 
     @Test

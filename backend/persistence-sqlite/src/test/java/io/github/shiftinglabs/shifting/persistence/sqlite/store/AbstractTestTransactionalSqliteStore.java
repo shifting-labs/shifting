@@ -17,7 +17,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** Reuses one schema per fork for tests whose writes are rolled back by {@code @DataJpaTest}. */
-abstract class AbstractTestTransactionalSqliteStore
+public abstract class AbstractTestTransactionalSqliteStore
         extends AbstractTestSqliteStore
 {
     @DynamicPropertySource

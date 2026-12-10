@@ -159,7 +159,7 @@ class TestCherryPickExecutionService
         when(remoteSources.list(WORKSPACE_ID)).thenReturn(ImmutableList.of(
                 new WorkspaceRemote("origin", "https://github.com/owner/repository.git"),
                 new WorkspaceRemote("downstream", "https://github.com/downstream/repository.git")));
-        previews = new CherryPickPreviewService(GIT, new CherryPickConflictScout(GIT), mock(CommitHistoryStore.class), credentials, remoteSources,
+        previews = new CherryPickPreviewService(GIT, mock(CherryPickConflictScout.class), mock(CommitHistoryStore.class), credentials, remoteSources,
                 mock(WorkspaceHostingService.class), CLOCK, relationships, mock(WorkspaceRepositoryService.class), mock(MergedPullRequestResolver.class));
         agent = new ScriptedCherryPickAgent(new TestWorktreeService(clone, worktreeParent));
         AgentCapabilities capabilities = new AgentCapabilities(false, false, false, ImmutableSet.of(AgentPermissionPolicy.CHERRY_PICK), ImmutableSet.of());
@@ -678,14 +678,15 @@ class TestCherryPickExecutionService
 
         CherryPickExecution started = start(base, ImmutableList.of());
         Path worktree = started.workspace().worktree();
-        agent.then(() -> resolveAndFixup(worktree, "seed.txt", "resolved\n"), TurnState.COMPLETED);
+        agent.then(() -> resolveAndFixup(worktree, "seed.txt", "BROKEN resolution\n"), TurnState.COMPLETED);
 
         CherryPickExecution finished = runToCompletion(started);
 
         assertThat(finished.status()).isEqualTo(Status.FINISHED);
         assertThat(item(finished, conflicting).result()).isEqualTo(Result.APPLIED);
         assertThat(item(finished, conflicting).agentTurnCount()).isEqualTo(1);
-        assertThat(agent.turnsStarted()).isEqualTo(1);
+        assertThat(agent.prompts()).singleElement().asString()
+                .contains("git commit --fixup=" + item(finished, conflicting).targetSha().orElseThrow(), "Conflict files:\n- seed.txt");
         assertThat(item(finished, conflicting).conflictPaths().getFirst().stages())
                 .extracting(CherryPickItem.IndexStage::stage)
                 .containsExactly(1, 2, 3);
@@ -762,49 +763,6 @@ class TestCherryPickExecutionService
         assertThat(agent.turnsStarted()).as("a tree-neutral resolution needs no second turn").isEqualTo(1);
         assertThat(git(clone, "rev-list", "--count", started.currentTargetSha() + ".." + finished.workspace().workBranch()))
                 .isEqualTo("3");
-    }
-
-    @Test
-    void promptTellsTheAgentToStageAndStopAndNeverReadsItsReply()
-    {
-        String base = conflictingChange();
-
-        CherryPickExecution started = start(base, ImmutableList.of());
-        Path worktree = started.workspace().worktree();
-        agent.then(() -> resolveAndFixup(worktree, "seed.txt", "resolved\n"), TurnState.COMPLETED);
-        runToCompletion(started);
-
-        assertThat(agent.prompts()).hasSize(1);
-        assertThat(agent.prompts().getFirst())
-                .contains("Shifting has already committed")
-                .contains("git commit --fixup=")
-                .contains("Do not run git cherry-pick --continue, --skip, or --abort")
-                .contains("push, use gh or glab, or")
-                .contains("Your final message is for the user")
-                .contains("Conflict files:")
-                .contains("seed.txt")
-                .contains("Build or type-check the modules you touched");
-    }
-
-    @Test
-    void acceptsAResolutionWithoutBuildingIt()
-    {
-        String base = conflictingChange();
-        String conflicting = head(upstream);
-
-        CherryPickExecution started = start(base, ImmutableList.of());
-        Path worktree = started.workspace().worktree();
-        agent.then(() -> resolveAndFixup(worktree, "seed.txt", "BROKEN resolution\n"), TurnState.COMPLETED);
-
-        CherryPickExecution finished = runToCompletion(started);
-
-        // Shifting cannot tell whether a resolution compiles, so it does not try.
-        // The agent owns that judgement, and one turn is all this conflict costs.
-        assertThat(finished.status()).isEqualTo(Status.FINISHED);
-        assertThat(item(finished, conflicting).result()).isEqualTo(Result.APPLIED);
-        assertThat(agent.turnsStarted()).isEqualTo(1);
-        assertThat(git(clone, "rev-list", "--count", finished.range().initialTargetSha() + ".." + finished.workspace().workBranch()))
-                .isEqualTo("2");
     }
 
     @Test
