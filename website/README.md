@@ -6,8 +6,8 @@ step. The logo comes from the repository's `assets/logo.svg`; typography uses
 Geist and Geist Mono from Google Fonts with system fallbacks. Icons are inline
 [Phosphor](https://phosphoricons.com) paths (MIT), except the GitLab card's
 tanuki from [Simple Icons](https://simpleicons.org) (CC0), which the app also
-uses. No analytics, account
-system, or application data is embedded.
+uses, and the Cloud page's from [Lucide](https://lucide.dev) (ISC). No
+analytics, account system, or application data is embedded.
 
 The landing page's download buttons resolve the latest stable GitHub release's
 Apple silicon DMG through the public GitHub API. They fall back to the latest
@@ -33,6 +33,12 @@ type scale with its paired line heights, and spacing uses 0, 2, 4, 8, 12, 16,
 which keeps the fade and drops the movement under reduced motion. Labels use
 sentence case.
 
+The Cloud page, `cloud.html`, says the service is coming: what it carries,
+how setup will go, what it can read, and the self-hosted server for now. It
+has its own layout in `cloud.css`, with `style.css`'s colors, type and accent,
+labels in capitals, and the iPhone screenshot in a phone frame. Until the
+service opens, its sign-up buttons are off and it shows no price.
+
 ## Publish with GitHub Pages
 
 The public address is [shifting-labs.github.io/shifting](https://shifting-labs.github.io/shifting/).
@@ -53,7 +59,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory website/dist
 ```
 
 Open `http://127.0.0.1:4173/`. Check the landing page, Docs index, eight topic
-guides, design page, the design paper and its Save as PDF print layout, and `404.html`; also check navigation,
+guides, design page, the design paper and its Save as PDF print layout, the Cloud page, and `404.html`; also check navigation,
 topic links, section reveals, the still cursor under reduced motion, and
 narrow layouts after edits. GitHub Pages serves `404.html` for missing pages;
 its relative links resolve for missing top-level pages only. The user guide lives in [`documentation.md`](documentation.md) and
