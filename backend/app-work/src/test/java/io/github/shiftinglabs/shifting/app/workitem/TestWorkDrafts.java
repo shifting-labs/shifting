@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.github.shiftinglabs.shifting.app.service.epic;
+package io.github.shiftinglabs.shifting.app.workitem;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.spi.AgentCapabilities;
@@ -20,14 +20,14 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentProviderStatus;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
-import io.github.shiftinglabs.shifting.app.service.epic.EpicDrafts.Answer;
-import io.github.shiftinglabs.shifting.app.service.epic.EpicDrafts.Draft;
-import io.github.shiftinglabs.shifting.app.service.epic.EpicDrafts.Message;
-import io.github.shiftinglabs.shifting.app.service.epic.EpicDrafts.Reply;
-import io.github.shiftinglabs.shifting.app.service.epic.EpicDrafts.Role;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
+import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Answer;
+import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Draft;
+import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Message;
+import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Reply;
+import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Role;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
@@ -60,7 +60,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-class TestEpicDrafts
+class TestWorkDrafts
 {
     private static final AgentLaneId LANE = new AgentLaneId("codex");
     private static final Message ASK = new Message(Role.USER, "Cache Warehouse catalog metadata", Optional.empty());
@@ -75,7 +75,7 @@ class TestEpicDrafts
     private final TextOnlyHelper helper = mock(TextOnlyHelper.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
-    private final EpicDrafts drafts = new EpicDrafts(models, lanes, helper, workspaces, issues);
+    private final WorkDrafts drafts = new WorkDrafts(models, lanes, helper, workspaces, issues);
 
     @BeforeEach
     void setUp()
@@ -141,7 +141,7 @@ class TestEpicDrafts
         when(helper.answer(any(), anyString(), eq(""), anyString(), any(Duration.class), startsWith("epic-draft:"))).thenReturn("{\"search\": \"cache\"}");
 
         assertThatThrownBy(() -> drafts.answer("workspace", ImmutableList.of(ASK))).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("kept searching");
-        assertThat(prompts(EpicDrafts.MAX_SEARCHES + 1).getLast()).contains("reply to the developer now");
+        assertThat(prompts(WorkDrafts.MAX_SEARCHES + 1).getLast()).contains("reply to the developer now");
     }
 
     @Test
@@ -156,15 +156,15 @@ class TestEpicDrafts
     @Test
     void proseIsAReplyWithoutADraftAndAnythingElseIsUnreadable()
     {
-        assertThat(EpicDrafts.parse(" What should stay out of scope? "))
+        assertThat(WorkDrafts.parse(" What should stay out of scope? "))
                 .isEqualTo(new Answer(Optional.empty(), Optional.of("What should stay out of scope?"), Optional.empty(), Optional.empty()));
-        assertThat(EpicDrafts.parse("{\"message\": \"Which catalogs?\", \"draft\": null, \"create\": false}"))
+        assertThat(WorkDrafts.parse("{\"message\": \"Which catalogs?\", \"draft\": null, \"create\": false}"))
                 .isEqualTo(new Answer(Optional.empty(), Optional.of("Which catalogs?"), Optional.empty(), Optional.of(false)));
-        assertThat(EpicDrafts.parse("{\"search\": \"catalog cache\"}")).isEqualTo(new Answer(Optional.of("catalog cache"), Optional.empty(), Optional.empty(), Optional.empty()));
-        assertThatThrownBy(() -> EpicDrafts.parse("{\"draft\": null}")).isInstanceOf(AgentUnavailableException.class);
-        assertThatThrownBy(() -> EpicDrafts.parse("{\"search\": \" \"}")).isInstanceOf(AgentUnavailableException.class);
-        assertThatThrownBy(() -> EpicDrafts.parse("{\"message\": \"Draft\", \"draft\": {\"title\": \" \"}}")).isInstanceOf(AgentUnavailableException.class);
-        assertThatThrownBy(() -> EpicDrafts.parse(" ")).isInstanceOf(AgentUnavailableException.class);
+        assertThat(WorkDrafts.parse("{\"search\": \"catalog cache\"}")).isEqualTo(new Answer(Optional.of("catalog cache"), Optional.empty(), Optional.empty(), Optional.empty()));
+        assertThatThrownBy(() -> WorkDrafts.parse("{\"draft\": null}")).isInstanceOf(AgentUnavailableException.class);
+        assertThatThrownBy(() -> WorkDrafts.parse("{\"search\": \" \"}")).isInstanceOf(AgentUnavailableException.class);
+        assertThatThrownBy(() -> WorkDrafts.parse("{\"message\": \"Draft\", \"draft\": {\"title\": \" \"}}")).isInstanceOf(AgentUnavailableException.class);
+        assertThatThrownBy(() -> WorkDrafts.parse(" ")).isInstanceOf(AgentUnavailableException.class);
     }
 
     private List<String> prompts(int count)

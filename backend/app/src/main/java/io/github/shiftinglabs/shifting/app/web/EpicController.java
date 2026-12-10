@@ -13,9 +13,9 @@
  */
 package io.github.shiftinglabs.shifting.app.web;
 
-import io.github.shiftinglabs.shifting.app.service.epic.EpicDrafts;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicService;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicView;
+import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,9 +36,9 @@ import static java.util.Objects.requireNonNull;
 public class EpicController
 {
     private final EpicService epics;
-    private final EpicDrafts drafts;
+    private final WorkDrafts drafts;
 
-    public EpicController(EpicService epics, EpicDrafts drafts)
+    public EpicController(EpicService epics, WorkDrafts drafts)
     {
         this.epics = requireNonNull(epics, "epics is null");
         this.drafts = requireNonNull(drafts, "drafts is null");
@@ -73,12 +73,12 @@ public class EpicController
     }
 
     @PostMapping("/draft")
-    public EpicDrafts.Reply draft(@PathVariable String workspaceId, @RequestBody DraftRequest request)
+    public WorkDrafts.Reply draft(@PathVariable String workspaceId, @RequestBody DraftRequest request)
     {
         return drafts.answer(workspaceId, request.messages());
     }
 
-    public record DraftRequest(List<EpicDrafts.Message> messages)
+    public record DraftRequest(List<WorkDrafts.Message> messages)
     {
         public DraftRequest
         {

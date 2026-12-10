@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.github.shiftinglabs.shifting.app.service.epic;
+package io.github.shiftinglabs.shifting.app.workitem;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -60,7 +60,7 @@ import static java.util.Objects.requireNonNullElse;
  * creates the Epic.
  */
 @Component
-public class EpicDrafts
+public class WorkDrafts
 {
     // A reasoning model at high effort can take minutes over one answer; its searches share this time, which the dialog waits out.
     private static final Duration RUNTIME = Duration.ofMinutes(5);
@@ -188,7 +188,7 @@ public class EpicDrafts
 
     private record Found(int number, String title, String author, List<String> labels, String url, String body) {}
 
-    public EpicDrafts(ModelSettingsService models, LaneAgents lanes, TextOnlyHelper helper, WorkspaceStore workspaces, RepositoryIssueStore issues)
+    public WorkDrafts(ModelSettingsService models, LaneAgents lanes, TextOnlyHelper helper, WorkspaceStore workspaces, RepositoryIssueStore issues)
     {
         this.models = requireNonNull(models, "models is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
