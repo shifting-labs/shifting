@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { relativeTime } from '@shifting/ui/relativeTime';
+import { ago, relativeTime } from '@shifting/ui/relativeTime';
 import { ArrowUpRight, Inbox, Link, LoaderCircle, MessageCircleQuestion, RefreshCw, Search, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { SlackCardDto } from '../types';
@@ -30,7 +30,7 @@ import { SlackConnections } from './SlackConnections';
 import { ChannelList, ChannelReader, useAddedChannels, type OpenChannel } from './SlackChannels';
 import { SlackMark } from './SlackMark';
 import { Chevron } from '../Chevron';
-import { useSlackView, useSlackWorkspaceNames } from './slackWorkspaces';
+import { publishSlackView, useSlackView, useSlackWorkspaceNames } from './slackWorkspaces';
 import '../css/settings-window.css';
 import '../css/slack-page.css';
 
@@ -81,6 +81,17 @@ export function SlackScreen() {
   const shownCards = only === null ? cards : cards.filter(card => card.serverId === only);
   const added = only === null ? everyChannel : everyChannel.filter(workspace => workspace.serverId === only);
 
+  // The reader also checks every five minutes on its own, so the page reads when it last checked again every minute and after each check.
+  useEffect(() => {
+    const read = () => { void window.bridge.getSlack().then(publishSlackView, () => {}); };
+    const timer = setInterval(read, 60_000);
+    window.addEventListener(SLACK_CARDS_CHANGED, read);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener(SLACK_CARDS_CHANGED, read);
+    };
+  }, []);
+
   const groups = useMemo(() => inboxGroups(shownCards, filter), [shownCards, filter]);
   const selected = shownCards.find(card => card.key === picked) ?? null;
   // The first card is open until the user picks another; a card that left (Done, a reply) gives way to the next.
@@ -117,7 +128,7 @@ export function SlackScreen() {
     );
   }
 
-  const checked = view.checkedAt === null ? 'Not checked yet' : `Checked ${relativeTime(view.checkedAt, { now })}`;
+  const checked = view.checkedAt === null ? 'Not checked yet' : `Checked ${ago(view.checkedAt, now)}`;
   return (
     <main className="slk-page" aria-label="Slack">
       <header className="slk-head">

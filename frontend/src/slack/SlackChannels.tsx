@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { relativeTime } from '@shifting/ui/relativeTime';
+import { ago, relativeTime } from '@shifting/ui/relativeTime';
 import { ArrowLeft, Check, Hash, LoaderCircle, Lock, MessageCircleQuestion, Plus, RefreshCw, Reply, Search, Send, Sparkles, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SlackChannelDto, SlackChannelReadDto, SlackThreadDto, SlackViewDto, SlackWorkspaceChannelsDto } from '../types';
@@ -246,7 +246,7 @@ export function ChannelReader({ open, workspace, now, holds, hold, undo }: {
         <span className="slk-channel__title">{channel.name}</span>
         {workspace !== undefined && <span className="slk-cap">{workspace}</span>}
         <span className="slk-cut slk-cap slk-grow">{channel.purpose}</span>
-        <span className="slk-cap">{reading ? 'Reading' : read === null ? '' : `Read ${relativeTime(read.readAt, { now })}`}</span>
+        <span className="slk-cap">{reading ? 'Reading' : read === null ? '' : `Read ${ago(read.readAt, now)}`}</span>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Read again" title="Read again" disabled={reading} onClick={() => void load(true)}>
           {reading ? <LoaderCircle className="sh-spinner is-spinning" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
         </Button>

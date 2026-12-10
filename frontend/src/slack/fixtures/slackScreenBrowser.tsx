@@ -71,7 +71,7 @@ function mount(view: SlackViewDto, cards: SlackCardDto[], done: SlackCardDto[] =
     cardThread: () => Promise.resolve(null),
     cardTalk: () => Promise.resolve({ answers: [], shares: [], offers: [], startsReview: false }),
     readAgentPendingApprovals: () => Promise.resolve([]),
-    checkSlack: () => { calls.checks++; return Promise.resolve(cards); },
+    checkSlack: () => { calls.checks++; view = { ...view, checkedAt: new Date().toISOString() }; return Promise.resolve(cards); },
     getModelSettings: () => Promise.resolve({ checkedAt: '', agents: [], apiKeys: [], keyProviders: [], providers: [{ id: 'claude', label: 'Claude', readiness: 'READY',
       version: '1', diagnostic: '', capabilities: NO_AGENT_CAPABILITIES, models: [{ id: 'haiku', name: 'Haiku', description: '', efforts: ['low'], defaultEffort: 'low' }],
       selectedModel: 'haiku', selectedEffort: 'low' }] }),
@@ -109,6 +109,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       assert(host.querySelectorAll('.slk-row').length === 1, 'One card matches');
       button('Check now', host).click();
       await until(() => calls.checks === 1, 'One check runs');
+      await until(() => host.querySelector('.slk-head')?.textContent?.includes('Checked just now') === true, 'The page says when Slack was last checked');
     }],
     ['connections open over the page, and Slack that is off says where to add it', async () => {
       const { host, dispose } = mount(ADDED, CARDS);

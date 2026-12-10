@@ -24,6 +24,8 @@
 .slk-search:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
 .slk-search > svg { flex: none; width: 16px; height: 16px; }
 .slk-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; }
+/* The box draws the focus ring; the app-wide input ring would draw a second one inside it. */
+:root .slk-search > input:focus-visible { outline: none; }
 .slk-clear { display: grid; flex: none; place-items: center; width: 24px; height: 24px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; background: none;
   color: var(--muted-foreground); cursor: pointer; }
 .slk-clear:hover { background: var(--accent); color: var(--foreground); }
