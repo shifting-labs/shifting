@@ -240,6 +240,20 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   }
 }
 
+/// A task host's repositories: one added by its GitHub ID and full name, with the name typed back when it isn't public, and one
+/// removed by its workspace and name.
+@Test func repositoriesAreAddedByIDAndNameAndRemovedByWorkspace() throws {
+  for operation in [RemoteOperation.addRepository(repositoryID: 7, fullName: "owner/site-notes", confirm: "owner/site-notes"),
+                    .addRepository(repositoryID: 8, fullName: "owner/website", confirm: nil),
+                    .removeRepository(workspaceID: "workspace", repository: "owner/site-notes")]
+  {
+    #expect(try RemoteRequest.decode(request(operation).encoded()).operation == operation)
+    #expect(operation.maximumLifetime == 300)
+  }
+  #expect(throws: RequestError.invalidField("fullName")) { try request(.addRepository(repositoryID: 7, fullName: "site-notes", confirm: nil)) }
+  #expect(throws: RequestError.invalidField("repositoryID")) { try request(.addRepository(repositoryID: 0, fullName: "owner/site-notes", confirm: nil)) }
+}
+
 /// A finding's action names its review, the finding and the revision and version the page showed; only a question carries words,
 /// and a review goes out with a verdict GitHub knows.
 @Test func findingActionsAndReviewSubmitsCarryWhatThePageShowed() throws {

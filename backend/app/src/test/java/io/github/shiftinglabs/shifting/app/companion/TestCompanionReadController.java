@@ -36,7 +36,7 @@ class TestCompanionReadController
     private final CompanionPullRequestRefresh refresh = mock(CompanionPullRequestRefresh.class);
     private final CompanionOpenTaskReader openTasks = mock(CompanionOpenTaskReader.class);
     private final CompanionReadController controller = new CompanionReadController(pairing, catalog, conversations, work, reviews, refresh, mock(CompanionJiraReader.class),
-            openTasks);
+            openTasks, mock(CompanionRepositoryReader.class));
 
     @Test
     void everyReadRequiresAPairedPhone()

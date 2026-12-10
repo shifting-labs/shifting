@@ -189,6 +189,23 @@ it('routes usage with the phone\u2019s time zone and keeps only what the Usage p
     .toThrow();
 });
 
+it('routes a repository search and keeps only what the Add sheet shows', () => {
+  const query = { kind: 'repositorySearch' as const, search: 'owner/site' };
+  expect(readRequests([{ request: signed, query: { ...query, page: 1 } }])).toEqual([{ request: signed, query }]);
+  expect(readRoute(query)).toBe('/repository-search?search=owner%2Fsite');
+  expect(readRequests([{ request: signed, query: { ...query, search: '' } }])).toEqual([{ request: signed, query: { ...query, search: '' } }]);
+  for (const search of [' padded ', 'a\nb', 'x'.repeat(201), null]) {
+    expect(() => readRequests([{ request: signed, query: { ...query, search } }])).toThrow();
+  }
+  const row = { repositoryID: 7, fullName: 'owner/site-notes', owner: 'owner', description: null, visibility: 'private', yours: true, workspaceID: null };
+  const answer = { version: 1, generatedAt: 2, truncated: false, search: query.search, repositories: [row] };
+  const projected = readProjection(query, { ...answer, repositories: [{ ...row, cloneUrl: 'https://github.com/owner/site-notes.git' }] });
+  expect(JSON.parse(Buffer.from(projected, 'base64').toString())).toEqual(answer);
+  expect(() => readProjection(query, { ...answer, search: 'other' })).toThrow();
+  expect(() => readProjection(query, { ...answer, repositories: [{ ...row, visibility: 'secret' }] })).toThrow();
+  expect(() => readProjection(query, { ...answer, repositories: Array(21).fill(row) })).toThrow();
+});
+
 it('routes a page of open tasks with its search and keeps only their row fields', () => {
   const query = { kind: 'openTasks' as const, page: 2, pageSize: 20, search: 'plugin/storage & more' };
   expect(readRequests([{ request: signed, query: { ...query, workspaceID: 'ignored' } }])).toEqual([{ request: signed, query }]);

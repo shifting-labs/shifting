@@ -15,7 +15,7 @@ import { companionID, object, readChecks, type CompanionState } from './contract
 
 export type SignedRequest = { payload: string; signature: string };
 export type ReceiptResult = {
-  kind: 'assistantMessage' | 'task' | 'review' | 'turn' | 'assistantReply' | 'decision' | 'homeAction' | 'signIn' | 'openTask' | 'queued'; id: string; workspaceID: string | null;
+  kind: 'assistantMessage' | 'task' | 'review' | 'turn' | 'assistantReply' | 'decision' | 'homeAction' | 'signIn' | 'openTask' | 'queued' | 'repository'; id: string; workspaceID: string | null;
   /** A sign-in hand-over's tokens, sealed by the backend to the phone's one-time key; this relay never sees them in the clear. */
   sealed?: string;
 };
@@ -66,7 +66,7 @@ export function signedRequests(value: unknown): SignedRequest[] {
 function result(value: unknown): ReceiptResult | null {
   if (value === null) return null;
   const row = object(value);
-  if (typeof row.kind !== 'string' || !['assistantMessage', 'task', 'review', 'turn', 'assistantReply', 'decision', 'homeAction', 'signIn', 'openTask', 'queued'].includes(row.kind)
+  if (typeof row.kind !== 'string' || !['assistantMessage', 'task', 'review', 'turn', 'assistantReply', 'decision', 'homeAction', 'signIn', 'openTask', 'queued', 'repository'].includes(row.kind)
     || (row.sealed !== undefined) !== (row.kind === 'signIn')) {
     throw new Error('Invalid companion receipt result.');
   }

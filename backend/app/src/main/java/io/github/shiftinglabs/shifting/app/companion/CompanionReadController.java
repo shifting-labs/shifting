@@ -40,9 +40,11 @@ public class CompanionReadController
     private final CompanionPullRequestRefresh refresh;
     private final CompanionJiraReader jira;
     private final CompanionOpenTaskReader openTasks;
+    private final CompanionRepositoryReader repositories;
 
     public CompanionReadController(CompanionPairingService pairing, CompanionCatalogService catalog, CompanionConversationReader conversations, CompanionWorkReader work,
-            CompanionPullRequestReviewReader reviews, CompanionPullRequestRefresh refresh, CompanionJiraReader jira, CompanionOpenTaskReader openTasks)
+            CompanionPullRequestReviewReader reviews, CompanionPullRequestRefresh refresh, CompanionJiraReader jira, CompanionOpenTaskReader openTasks,
+            CompanionRepositoryReader repositories)
     {
         this.pairing = requireNonNull(pairing, "pairing is null");
         this.catalog = requireNonNull(catalog, "catalog is null");
@@ -52,6 +54,7 @@ public class CompanionReadController
         this.refresh = requireNonNull(refresh, "refresh is null");
         this.jira = requireNonNull(jira, "jira is null");
         this.openTasks = requireNonNull(openTasks, "openTasks is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
     }
 
     @GetMapping("/catalog")
@@ -115,5 +118,13 @@ public class CompanionReadController
     {
         pairing.requirePaired();
         return openTasks.openTasks(page, pageSize, search);
+    }
+
+    /** GitHub repositories the phone may add here, found with this computer's GitHub sign-in. */
+    @GetMapping("/repository-search")
+    public CompanionReadContract.RepositorySearch repositorySearch(@RequestParam(defaultValue = "") String search)
+    {
+        pairing.requirePaired();
+        return repositories.search(search);
     }
 }

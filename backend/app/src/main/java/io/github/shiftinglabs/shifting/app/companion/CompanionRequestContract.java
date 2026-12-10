@@ -110,10 +110,12 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = SendQueuedNow.class, name = "sendQueuedNow"),
             @JsonSubTypes.Type(value = RemoveQueued.class, name = "removeQueued"),
             @JsonSubTypes.Type(value = FindingAction.class, name = "findingAction"),
-            @JsonSubTypes.Type(value = SubmitReview.class, name = "submitReview")})
+            @JsonSubTypes.Type(value = SubmitReview.class, name = "submitReview"),
+            @JsonSubTypes.Type(value = AddRepository.class, name = "addRepository"),
+            @JsonSubTypes.Type(value = RemoveRepository.class, name = "removeRepository")})
     public sealed interface Operation
             permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, HomeAction, ShareSignIn, OpenTask, QueueTask,
-            SendQueuedNow, RemoveQueued, FindingAction, SubmitReview {}
+            SendQueuedNow, RemoveQueued, FindingAction, SubmitReview, AddRepository, RemoveRepository {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -346,6 +348,35 @@ public final class CompanionRequestContract
         {
             identifier(workspaceId);
             uuid(taskId);
+        }
+    }
+
+    /**
+     * Adds a GitHub repository to this computer, as the desktop's Add repository does with its recommended routing.
+     *
+     * @param confirm the repository's full name, typed back by the person: a repository that isn't public is added only with it
+     */
+    public record AddRepository(@JsonProperty("repositoryID") long repositoryId, String fullName, Optional<String> confirm)
+            implements Operation
+    {
+        public AddRepository
+        {
+            checkArgument(repositoryId > 0, "Invalid repository");
+            identifier(fullName);
+            checkArgument(fullName.indexOf('/') > 0 && fullName.indexOf('/') == fullName.lastIndexOf('/') && !fullName.endsWith("/"), "Invalid repository");
+            requireNonNull(confirm, "confirm is null");
+            confirm.ifPresent(CompanionRequestContract::identifier);
+        }
+    }
+
+    /** Removes a repository from this computer: its copy, worktrees and tasks. The repository itself stays where it's hosted. */
+    public record RemoveRepository(@JsonProperty("workspaceID") String workspaceId, String repository)
+            implements Operation
+    {
+        public RemoveRepository
+        {
+            identifier(workspaceId);
+            identifier(repository);
         }
     }
 

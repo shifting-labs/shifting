@@ -681,6 +681,47 @@ struct ReadOpenTask: Decodable, Equatable, Sendable {
   }
 }
 
+/// GitHub repositories a task host may add, as its Add sheet lists them.
+struct ReadRepositorySearch: Decodable, Equatable, Sendable {
+  let version: Int
+  let generatedAt: Int64
+  let search: String
+  let repositories: [ReadFoundRepository]
+  let truncated: Bool
+
+  func validate() throws {
+    try ReadBounds.envelope(version, generatedAt)
+    try ReadBounds.text(search, 200)
+    try ReadBounds.count(repositories, 20)
+    try ReadBounds.unique(repositories.map(\.repositoryID))
+    try repositories.forEach { try $0.validate() }
+  }
+}
+
+/// A repository a search found: `yours` when the host's GitHub account owns it, and `workspaceID` when the host has it already.
+struct ReadFoundRepository: Decodable, Equatable, Sendable {
+  let repositoryID: Int64
+  let fullName: String
+  let owner: String
+  let description: String?
+  /// As GitHub says: public, private or internal.
+  let visibility: String
+  let yours: Bool
+  let workspaceID: String?
+
+  fileprivate func validate() throws {
+    guard repositoryID > 0, ["public", "private", "internal"].contains(visibility) else { throw PairingError.invalidData }
+    try ReadBounds.id(fullName)
+    try ReadBounds.id(owner)
+    if let description {
+      try ReadBounds.text(description, 2000)
+    }
+    if let workspaceID {
+      try ReadBounds.id(workspaceID)
+    }
+  }
+}
+
 private func taskUUID(_ value: String) throws {
   guard UUID(uuidString: value) != nil else { throw PairingError.invalidData }
 }

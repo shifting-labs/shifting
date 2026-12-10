@@ -45,6 +45,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AddRepository;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ApprovalAnswer;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantContext;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantMessage;
@@ -57,6 +58,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Pu
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.QuestionAnswer;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.QueueTask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.RemoveQueued;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.RemoveRepository;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ReplyTarget;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ReplyToDecision;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Request;
@@ -71,9 +73,15 @@ import io.github.shiftinglabs.shifting.app.review.ReviewPublicationService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupPreferences;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
+import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryCommand;
+import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryPreview;
+import io.github.shiftinglabs.shifting.app.workspace.WorkspaceDeletionService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
+import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
 import io.github.shiftinglabs.shifting.core.domain.CompanionSourceDeletion;
+import io.github.shiftinglabs.shifting.core.domain.RepoRef;
+import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
@@ -91,6 +99,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -140,6 +149,8 @@ class TestCompanionCommandExecutor
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
     private final AgentApprovalService decisions = mock(AgentApprovalService.class);
     private final CompanionSourceStore sources = mock(CompanionSourceStore.class);
+    private final WorkspaceRepositoryService repositories = mock(WorkspaceRepositoryService.class);
+    private final WorkspaceDeletionService deletion = mock(WorkspaceDeletionService.class);
 
     @Test
     void aDeletedConversationCannotBeRecreatedByAnOldRemoteRequest()
@@ -530,6 +541,70 @@ class TestCompanionCommandExecutor
     }
 
     @Test
+    void aRepositoryThatIsNotPublicOnGitHubNowIsAddedOnlyWithItsNameTypedBack()
+            throws Exception
+    {
+        when(repositories.previewWatch(7, Optional.empty())).thenReturn(preview("owner/site-notes", "private"));
+        Workspace added = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(added.id()).thenReturn("workspace-7");
+        when(repositories.watch(any())).thenReturn(added);
+        for (Optional<String> confirm : List.of(Optional.<String>empty(), Optional.of("owner/other"))) {
+            CompanionRequestsFixture test = new CompanionRequestsFixture();
+            Request unconfirmed = request(new AddRepository(7, "owner/site-notes", confirm));
+            test.service.accept(CompanionRequestsFixture.signed(unconfirmed));
+            assertThatThrownBy(() -> executor(test).execute(unconfirmed, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                    .hasMessage("Confirm copying owner/site-notes before adding it");
+        }
+        verify(repositories, never()).watch(any());
+
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Request confirmed = request(new AddRepository(7, "owner/site-notes", Optional.of("owner/site-notes")));
+        test.service.accept(CompanionRequestsFixture.signed(confirmed));
+        CompanionRequest.Result result = executor(test).execute(confirmed, test.rows.get(ID)).result();
+        assertThat(result.kind()).isEqualTo("repository");
+        assertThat(result.workspaceId()).contains("workspace-7");
+        ArgumentCaptor<WatchRepositoryCommand> command = ArgumentCaptor.forClass(WatchRepositoryCommand.class);
+        verify(repositories).watch(command.capture());
+        assertThat(command.getValue()).isEqualTo(new WatchRepositoryCommand(7, Workspace.Topology.DIRECT, "fingerprint", Optional.empty(), false));
+
+        // A public one needs no confirmation; a name GitHub no longer gives is searched for again.
+        when(repositories.previewWatch(8, Optional.empty())).thenReturn(preview("owner/website", "public"));
+        CompanionRequestsFixture open = new CompanionRequestsFixture();
+        Request publicOne = request(new AddRepository(8, "owner/website", Optional.empty()));
+        open.service.accept(CompanionRequestsFixture.signed(publicOne));
+        assertThat(executor(open).execute(publicOne, open.rows.get(ID)).result().kind()).isEqualTo("repository");
+        CompanionRequestsFixture renamed = new CompanionRequestsFixture();
+        Request old = request(new AddRepository(8, "owner/old-website", Optional.empty()));
+        renamed.service.accept(CompanionRequestsFixture.signed(old));
+        assertThatThrownBy(() -> executor(renamed).execute(old, renamed.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
+    }
+
+    @Test
+    void removingARepositoryDeletesItsCopyAndIsRefusedWhileATaskRunsThere()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Request remove = request(new RemoveRepository("workspace", "owner/site-notes"));
+        test.service.accept(CompanionRequestsFixture.signed(remove));
+        doThrow(new AgentConflictException("Stop the workspace's running tasks and resolve their process cleanup before deleting it."))
+                .doNothing().when(deletion).delete("workspace", true, "owner/site-notes");
+        assertThatThrownBy(() -> executor(test).execute(remove, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessageContaining("running tasks");
+
+        CompanionRequest.Result result = executor(test).execute(remove, test.rows.get(ID)).result();
+        assertThat(result.kind()).isEqualTo("repository");
+        assertThat(result.id()).isEqualTo("workspace");
+        verify(deletion, times(2)).delete("workspace", true, "owner/site-notes");
+    }
+
+    private static WatchRepositoryPreview preview(String fullName, String visibility)
+    {
+        RepoRef repository = RepoRef.of(fullName.substring(0, fullName.indexOf('/')), fullName.substring(fullName.indexOf('/') + 1));
+        return new WatchRepositoryPreview(7, repository, visibility, Workspace.Topology.DIRECT, Workspace.Topology.DIRECT, false, Optional.empty(), Optional.empty(), 7,
+                repository, "main", "main", "origin", true, repository, false, repository, "fingerprint", Optional.empty());
+    }
+
+    @Test
     void aQueuedMessageRunsNextAndCanBeSentNowOrRemoved()
             throws Exception
     {
@@ -827,7 +902,7 @@ class TestCompanionCommandExecutor
         return new CompanionCommandExecutor(assistant, home, setup, starts, reviews, reviewFindings, reviewStore, turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
                 mock(WorkspaceHostingService.class), mock(PullRequestService.class), test.pairing,
-                clock, sources, signIns, mock(ReviewPublicationService.class));
+                clock, sources, signIns, mock(ReviewPublicationService.class), repositories, deletion);
     }
 
     private static Request request(Operation operation)

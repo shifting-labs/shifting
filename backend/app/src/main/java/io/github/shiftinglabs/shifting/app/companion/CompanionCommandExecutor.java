@@ -44,6 +44,7 @@ import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.agent.spi.QuestionToolInput;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AddRepository;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ApprovalAnswer;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantMessage;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ContinueTask;
@@ -55,6 +56,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Pu
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.QuestionAnswer;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.QueueTask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.RemoveQueued;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.RemoveRepository;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ReplyTarget;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ReplyToDecision;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Request;
@@ -73,9 +75,13 @@ import io.github.shiftinglabs.shifting.app.review.ReviewPublicationService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
+import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryCommand;
+import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryPreview;
+import io.github.shiftinglabs.shifting.app.workspace.WorkspaceDeletionService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceException;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
+import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
 import io.github.shiftinglabs.shifting.core.domain.CompanionSourceDeletion;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
@@ -129,12 +135,14 @@ public class CompanionCommandExecutor
     private final CompanionSourceStore sources;
     private final CompanionSignIns signIns;
     private final ReviewPublicationService publications;
+    private final WorkspaceRepositoryService repositories;
+    private final WorkspaceDeletionService deletion;
 
     public CompanionCommandExecutor(AssistantService assistant, CompanionHomeActions home, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews,
             ReviewFindingService reviewFindings, AgentReviewStore reviewStore, AgentTurnService turns, AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues,
             CompanionCatalogService catalog, CompanionWorkItemReader workItems, AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting,
             PullRequestService pulls, CompanionPairingService pairing, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns,
-            ReviewPublicationService publications)
+            ReviewPublicationService publications, WorkspaceRepositoryService repositories, WorkspaceDeletionService deletion)
     {
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.home = requireNonNull(home, "home is null");
@@ -158,6 +166,8 @@ public class CompanionCommandExecutor
         this.sources = requireNonNull(sources, "sources is null");
         this.signIns = requireNonNull(signIns, "signIns is null");
         this.publications = requireNonNull(publications, "publications is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
+        this.deletion = requireNonNull(deletion, "deletion is null");
     }
 
     public record Outcome(String message, CompanionRequest.Result result, boolean uncertain) {}
@@ -287,6 +297,19 @@ public class CompanionCommandExecutor
                 ReviewPublicationService.Publication sent = publications.submit(route, saved.version(), saved.body().strip(), submit.event(), submit.target().expectedHead());
                 yield done(sent.uncertainReason().orElse("Review sent on GitHub"), "review", review.id(), Optional.of(submit.target().workspaceId()));
             }
+            case AddRepository add -> addRepository(request, accepted, add);
+            case RemoveRepository remove -> {
+                checked(() -> catalog.watchedWorkspace(remove.workspaceId()), "This repository is no longer here");
+                authorize(request, accepted);
+                // Refused while a task runs there or cleans up: the phone offers Remove again once it ends.
+                try {
+                    deletion.delete(remove.workspaceId(), true, remove.repository());
+                }
+                catch (WorkspaceException | AgentConflictException busy) {
+                    throw Refused.of(busy, "This repository can't be removed now; try again when its tasks end");
+                }
+                yield done("Removed " + remove.repository(), "repository", remove.workspaceId(), Optional.empty());
+            }
             case ShareSignIn share -> {
                 authorize(request, accepted);
                 yield new Outcome("Sent this Mac's sign-in", new CompanionRequest.Result("signIn", "accounts", Optional.empty(),
@@ -366,6 +389,29 @@ public class CompanionCommandExecutor
         catch (ReviewConflictException | IllegalArgumentException | IllegalStateException refused) {
             throw new Refused(Optional.ofNullable(refused.getMessage()).orElse("The review changed; read it again"), refused);
         }
+    }
+
+    /**
+     * Adds a repository with the routing the desktop recommends, read again from GitHub here: a repository that isn't public, as GitHub says now,
+     * needs its full name typed back, so no stale search result or altered request copies private code. One that needs a new fork is refused:
+     * creating a fork on GitHub needs its own consent, which no request carries.
+     */
+    private Outcome addRepository(Request request, CompanionRequest accepted, AddRepository add)
+    {
+        WatchRepositoryPreview preview = checked(() -> repositories.previewWatch(add.repositoryId(), Optional.empty()), "That repository can't be read on GitHub now");
+        String name = preview.selectedRepository().fullName();
+        require(name.equals(add.fullName()), "That repository changed on GitHub; search for it again");
+        require("public".equals(preview.visibility()) || add.confirm().filter(name::equals).isPresent(), "Confirm copying " + name + " before adding it");
+        authorize(request, accepted);
+        // The same repository again returns the workspace it already has.
+        String added;
+        try {
+            added = repositories.watch(new WatchRepositoryCommand(add.repositoryId(), preview.recommendedTopology(), preview.fingerprint(), Optional.empty(), false)).id();
+        }
+        catch (WorkspaceException | IllegalArgumentException | IllegalStateException refused) {
+            throw Refused.of(refused, "That repository can't be added now");
+        }
+        return done("Added " + name, "repository", added, Optional.of(added));
     }
 
     /** A task of the workspace the phone named, which this Mac still watches. */
@@ -641,6 +687,8 @@ public class CompanionCommandExecutor
             case SendQueuedNow value -> requireTask(value.workspaceId(), value.taskId(), observedAt);
             case RemoveQueued value -> requireTask(value.workspaceId(), value.taskId(), observedAt);
             case ShareSignIn ignored -> {}
+            case AddRepository ignored -> {}
+            case RemoveRepository value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
         }
     }
 

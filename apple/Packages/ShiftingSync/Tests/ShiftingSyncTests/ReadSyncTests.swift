@@ -136,6 +136,18 @@ import Testing
   }
 }
 
+/// A task host's Add sheet searches GitHub with the words as typed, or none for the account's recent repositories.
+@Test func repositorySearchCarriesOnlyTrimmedWords() throws {
+  let f = try ReadFixture()
+  for query in [ReadQuery.repositorySearch(search: "owner/site"), .repositorySearch(search: "")] {
+    #expect(try ReadInterest.decode(f.interest(query).encoded()).query == query)
+    #expect(query.isAnsweredByMac)
+  }
+  for unsafe in [ReadQuery.repositorySearch(search: " site"), .repositorySearch(search: "a\nb"), .repositorySearch(search: String(repeating: "x", count: 201))] {
+    #expect(throws: PairingError.invalidData) { try f.interest(unsafe) }
+  }
+}
+
 @Test func openTaskPagesCarryOnlyTheirPageAndTrimmedSearch() throws {
   let f = try ReadFixture()
   for query in [ReadQuery.openTasks(page: 1, pageSize: 20, search: nil), .openTasks(page: 3, pageSize: 20, search: "plugin/storage reader")] {

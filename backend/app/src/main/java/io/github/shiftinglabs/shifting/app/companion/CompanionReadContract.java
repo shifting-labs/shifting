@@ -192,6 +192,29 @@ public final class CompanionReadContract
     }
 
     /**
+     * GitHub repositories a phone may add to this computer, as the desktop's Add repository finds them.
+     *
+     * @param search the words searched for; empty lists the account's recently pushed repositories
+     */
+    public record RepositorySearch(int version, long generatedAt, String search, List<FoundRepository> repositories, boolean truncated)
+    {
+        public RepositorySearch
+        {
+            repositories = ImmutableList.copyOf(repositories);
+        }
+    }
+
+    /**
+     * A repository a search found.
+     *
+     * @param visibility as GitHub says: public, private or internal
+     * @param yours whether the signed-in GitHub account owns it; another owner may have rules about copying its code
+     * @param workspaceId the workspace it already has on this computer
+     */
+    public record FoundRepository(@JsonProperty("repositoryID") long repositoryId, String fullName, String owner, Optional<String> description, String visibility,
+            boolean yours, @JsonProperty("workspaceID") Optional<String> workspaceId) {}
+
+    /**
      * An open task as its row shows it.
      *
      * @param line what it last did, such as "Stopped after 2 of 3 steps" or "Draft PR owner/repo#58"

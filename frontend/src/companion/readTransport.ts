@@ -33,10 +33,12 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' }
   // The phone reads pull requests from GitHub or GitLab itself; only a private review's findings come from this Mac.
   | { kind: 'pullRequestReview'; workspaceID: string; number: number; expectedHead: string; page: number; pageSize: number }
   // Every account's limits and balance, and this Mac's tokens by day and hour in the phone's time zone.
-  | { kind: 'usage'; zone: string };
+  | { kind: 'usage'; zone: string }
+  // GitHub repositories the phone may add here; empty search lists the account's recently pushed ones.
+  | { kind: 'repositorySearch'; search: string };
 export type ReadRequest = { request: SignedRequest; query: ReadQuery };
 
-const { text, id, integer, flag: boolean, version, list, uuid } = readChecks('companion display');
+const { text, id, integer, flag: boolean, version, list, uuid, oneOf } = readChecks('companion display');
 const number = integer();
 const positive = integer(1);
 const head = (value: unknown): string => {
@@ -127,6 +129,14 @@ const jiraTicket = fields({ version, generatedAt: number, cloudID: id, issueID: 
   reporter: nullable(person), assignee: nullable(person), priority: nullable(text(100)), description: text(4000),
   comments: list(fields({ author: text(200), body: text(2000), at: number }), 10), updatedAt: number });
 const openTask = fields({ workspaceID: id, taskID: uuid, title: text(2000), repository: text(1600), agent: text(64), line: text(300), at: number });
+const foundRepository = fields({ repositoryID: positive, fullName: id, owner: id, description: nullable(text(2000)), visibility: oneOf('public', 'private', 'internal'),
+  yours: boolean, workspaceID: nullable(id) });
+// Words a person typed to find a repository: maybe none, never padded or with control characters.
+const repositorySearch = (value: unknown): string => {
+  const search = text(200)(value);
+  if (search !== search.trim() || /\p{Cc}/u.test(search)) throw new Error('Invalid companion repository search.');
+  return search;
+};
 const schemas: Record<ReadQuery['kind'], Parse> = {
   assistantHome: parseAssistantHome,
   task: parseTaskRead,
@@ -145,6 +155,7 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
   openTasks: fields({ ...envelope, page: positive, pageSize: positive, search: nullable(text(200)), tasks: list(openTask, 50), total: number, hasNext: boolean }),
   usage: fields({ ...envelope, accounts: list(usageAccount, 20), tokens: fields({ models: list(text(200), 3), days: tokenRows(1, 4, 30), hours: tokenRows(24, 24, 7) }),
     modelNames: list(text(200), 3) }),
+  repositorySearch: fields({ ...envelope, search: repositorySearch, repositories: list(foundRepository, 20) }),
 };
 
 function query(value: unknown): ReadQuery {
@@ -199,6 +210,7 @@ function query(value: unknown): ReadQuery {
       if (!/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone)) throw new Error('Invalid companion time zone.');
       return { kind: row.kind, zone };
     }
+    case 'repositorySearch': return { kind: row.kind, search: repositorySearch(row.search) };
     default: throw new Error('Unsupported companion read query.');
   }
 }
@@ -248,6 +260,7 @@ export function readRoute(query: ReadQuery): string {
     case 'usage': return `/usage?${new URLSearchParams({ zone: query.zone })}`;
     case 'openTasks': return `/open-tasks?${new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize),
       ...query.search === null ? {} : { search: query.search } })}`;
+    case 'repositorySearch': return `/repository-search?${new URLSearchParams({ search: query.search })}`;
   }
 }
 
@@ -264,7 +277,7 @@ export function readProjection(query: ReadQuery, value: unknown): string {
     || query.kind === 'taskTurnFile' && (projection.turnID !== query.turnID || projection.path !== query.path)
     || query.kind === 'workItem' && projection.workItemID !== query.workItemID
     || query.kind === 'jiraTicket' && (projection.cloudID !== query.cloudID || projection.issueID !== query.issueID)
-    || query.kind === 'openTasks' && projection.search !== query.search) throw new Error('The projection does not match the selected query.');
+    || (query.kind === 'openTasks' || query.kind === 'repositorySearch') && projection.search !== query.search) throw new Error('The projection does not match the selected query.');
   if (query.kind === 'messages' && (projection.messages as unknown[]).length > query.limit
     || query.kind === 'pullRequestReview' && (projection.findings as unknown[]).length > query.pageSize
     || query.kind === 'openTasks' && (projection.tasks as unknown[]).length > query.pageSize) throw new Error('The projection exceeds the selected page.');
