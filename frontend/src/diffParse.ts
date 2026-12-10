@@ -85,3 +85,42 @@ export function lineCommentBlocker(hunks: readonly DiffHunk[], side: 'LEFT' | 'R
   });
   return inOneHunk ? null : "Line comments go only on lines in this pull request's diff";
 }
+
+export type ScopeLine = { oldLine: number | null; newLine: number | null; text: string };
+
+/**
+ * The declaration a hunk sits in. Git names its first line after the second `@@`, cut at 80 characters. With the new file
+ * loaded the lines come from it, numbered, and run on to the line that opens the body, so a class or signature split over
+ * lines shows whole; lines `visibleFrom` on are already drawn above the hunk. Without the file it is the named text alone.
+ */
+export function hunkScope(hunks: readonly DiffHunk[], index: number, newLines: readonly string[], visibleFrom: number): ScopeLine[] {
+  const hunk = hunks[index];
+  const name = hunk.header.replace(HUNK_HEADER, '').trim();
+  if (name === '') return [];
+  if (newLines.length === 0) return [{ oldLine: null, newLine: null, text: name }];
+  let start = Math.min(hunk.newStart - 1, newLines.length);
+  while (start >= 1 && !newLines[start - 1].trimStart().startsWith(name)) start--;
+  if (start < 1) return [{ oldLine: null, newLine: null, text: name }];
+  // ponytail: a head ends at the line ending in `{` or `:`; past 10 lines, or at a `;`, the named line shows alone.
+  let end = start;
+  while (end < Math.min(start + 9, hunk.newStart - 1, newLines.length) && !/[{:;]$/.test(newLines[end - 1].trimEnd())) end++;
+  const last = newLines[end - 1].trim();
+  if (!/[{:]$/.test(last)) end = start;
+  else if (end > start && last === '{') end--;
+  const lines: ScopeLine[] = [];
+  for (let line = start; line <= end && line < visibleFrom; line++) {
+    lines.push({ oldLine: oldLineOf(hunks, line), newLine: line, text: newLines[line - 1] });
+  }
+  return lines;
+}
+
+/** The old line drawn beside new line `line`, or null when the change added it. */
+function oldLineOf(hunks: readonly DiffHunk[], line: number): number | null {
+  let shift = 0;
+  for (const hunk of hunks) {
+    if (line < hunk.newStart) break;
+    if (line < hunk.newStart + hunk.newCount) return hunk.rows.find(row => row.newLine === line)?.oldLine ?? null;
+    shift = hunk.oldStart + hunk.oldCount - hunk.newStart - hunk.newCount;
+  }
+  return line + shift;
+}

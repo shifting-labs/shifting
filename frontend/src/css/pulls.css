@@ -1168,6 +1168,7 @@
 .pull-diff-code tr.is-selected .is-line,
 .pull-diff-code tr.is-selected .is-source { border-color: color-mix(in oklab, var(--warning) 40%, transparent); background: var(--diff-selected); color: var(--foreground); }
 .pull-diff-file.is-selecting .pull-diff-code { user-select: none; }
+.pull-diff-code tr.is-scope .is-source { background: var(--fill); }
 .pull-diff-code tr.is-hunk td { background: var(--fill); color: var(--muted-foreground); overflow-wrap: anywhere; padding: 4px 14px; font-size: var(--pr-code-font-size); white-space: pre-wrap; word-break: break-word; }
 .pull-diff-code tr.is-gap td { background: var(--fill); color: var(--foreground); padding: 4px 14px; font-size: var(--pr-code-font-size); }
 .pull-diff-code tr.is-gap button { width: 100%; border: 0; background: transparent; color: inherit; padding: 0; font: inherit; text-align: left; }

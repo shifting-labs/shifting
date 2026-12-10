@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { lineCommentBlocker, parseUnifiedDiff } from './diffParse';
+import { hunkScope, lineCommentBlocker, parseUnifiedDiff } from './diffParse';
 
 describe('parseUnifiedDiff', () => {
   it('parses hunks with old and new line numbers', () => {
@@ -76,5 +76,27 @@ describe('lineCommentBlocker', () => {
 
   it('refuses a new-side range that crosses hunks', () => {
     expect(lineCommentBlocker(hunks, 'RIGHT', 13, 41)).toBe(outside);
+  });
+});
+
+describe('hunkScope', () => {
+  const file = Array.from({ length: 30 }, () => 'filler;');
+  file.splice(0, 12, 'package x;', 'import y;', '', 'public class Example', '        implements Runnable', '{',
+    '    private int run(', '            int a)', '    {', '        return a;', '    }', '}');
+  const hunks = parseUnifiedDiff(['@@ -1,2 +1,3 @@', ' package x;', '+import y;', ' ',
+    '@@ -19,1 +20,1 @@ public class Example', ' filler;', '@@ -24,1 +25,1 @@ private int run(', ' filler;'].join('\n'));
+
+  it('draws the named head from the file up to its opening brace, numbered on both sides', () => {
+    expect(hunkScope(hunks, 1, file, Infinity)).toEqual([
+      { oldLine: 3, newLine: 4, text: 'public class Example' },
+      { oldLine: 4, newLine: 5, text: '        implements Runnable' },
+    ]);
+    expect(hunkScope(hunks, 2, file, Infinity).map(line => line.newLine)).toEqual([7, 8]);
+  });
+
+  it('leaves out lines already drawn above the hunk, and falls back to the named text without the file', () => {
+    expect(hunkScope(hunks, 1, file, 5).map(line => line.newLine)).toEqual([4]);
+    expect(hunkScope(hunks, 1, [], Infinity)).toEqual([{ oldLine: null, newLine: null, text: 'public class Example' }]);
+    expect(hunkScope(hunks, 0, file, Infinity)).toEqual([]);
   });
 });

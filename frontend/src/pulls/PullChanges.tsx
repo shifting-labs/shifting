@@ -18,7 +18,7 @@ import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type
 import { createPortal } from 'react-dom';
 import Avatar from '../Avatar';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
-import { lineCommentBlocker, parseUnifiedDiff, type DiffRow } from '../diffParse';
+import { hunkScope, lineCommentBlocker, parseUnifiedDiff, type DiffRow } from '../diffParse';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
 import { relativeTime } from '@shifting/ui/relativeTime';
@@ -1279,7 +1279,13 @@ function DiffFileCard({
                     </td></tr>
                   )}
                   {contextRows(gapKey, oldStart, newStart, hiddenLines - gap.bottom, hiddenLines)}
-                  <tr className="is-hunk"><td colSpan={3}>{hunk.header}</td></tr>
+                  {hunkScope(hunks, hunkIndex, newLines, hunk.newStart - (remaining === 0 ? hiddenLines : gap.bottom)).map(scope => (
+                    <tr className="is-scope" key={`scope:${scope.newLine ?? 'name'}`}>
+                      <td className="is-line">{scope.oldLine}</td>
+                      <td className="is-line">{scope.newLine}</td>
+                      <td className="is-source"><span /><SourceCode text={scope.text} language={language} /></td>
+                    </tr>
+                  ))}
                   {hunk.rows.map((row, rowIndex) => codeRow({ ...row, key: `${hunkIndex}:${rowIndex}` }))}
                 </Fragment>
               );
