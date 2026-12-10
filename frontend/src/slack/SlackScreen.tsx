@@ -75,15 +75,19 @@ export function SlackScreen() {
   const { holds, hold, undo } = useHolds();
   const [tab, setTab] = useState<'inbox' | 'channels'>('inbox');
   const [channel, setChannel] = useState<OpenChannel | null>(null);
-  const added = useAddedChannels();
+  const [only, setOnly] = useState<string | null>(null);
+  const everyChannel = useAddedChannels();
+  // With two or more Slack workspaces, the page can show one at a time.
+  const shownCards = only === null ? cards : cards.filter(card => card.serverId === only);
+  const added = only === null ? everyChannel : everyChannel.filter(workspace => workspace.serverId === only);
 
-  const groups = useMemo(() => inboxGroups(cards, filter), [cards, filter]);
-  const selected = cards.find(card => card.key === picked) ?? null;
+  const groups = useMemo(() => inboxGroups(shownCards, filter), [shownCards, filter]);
+  const selected = shownCards.find(card => card.key === picked) ?? null;
   // The first card is open until the user picks another; a card that left (Done, a reply) gives way to the next.
   useEffect(() => {
-    if (picked !== null && cards.some(card => card.key === picked)) return;
+    if (picked !== null && shownCards.some(card => card.key === picked)) return;
     setPicked(groups[0]?.cards[0]?.key ?? null);
-  }, [cards, groups, picked]);
+  }, [shownCards, groups, picked]);
 
   const check = async () => {
     setChecking(true);
@@ -118,6 +122,15 @@ export function SlackScreen() {
     <main className="slk-page" aria-label="Slack">
       <header className="slk-head">
         <h1>Slack</h1>
+        {names.size > 1 && (
+          <label className="slk-workspaces">
+            <span className="sr-only">Slack workspace</span>
+            <select value={only ?? ''} onChange={event => { setOnly(event.target.value === '' ? null : event.target.value); setChannel(null); }}>
+              <option value="">All Slack workspaces</option>
+              {[...names].map(([serverId, name]) => <option key={serverId} value={serverId}>{name}</option>)}
+            </select>
+          </label>
+        )}
         <span className="slk-grow" />
         <span className="slk-cap" title="Shifting checks Slack every five minutes while it is open. Each check is a short agent turn.">{checked}</span>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Check now" title="Check now" disabled={checking} onClick={() => void check()}>
@@ -191,7 +204,8 @@ export function SlackScreen() {
           <section className="slk-reader" aria-label={channel === null ? 'Channel' : `#${channel.channel.name}`}>
             {channel === null
               ? <div className="slk-center slk-muted"><p>Open a channel you added.</p></div>
-              : <ChannelReader key={`${channel.serverId}:${channel.channel.id}`} open={channel} now={now} holds={holds} hold={hold} undo={undo} />}
+              : <ChannelReader key={`${channel.serverId}:${channel.channel.id}`} open={channel} workspace={names.get(channel.serverId)} now={now} holds={holds} hold={hold}
+                undo={undo} />}
           </section>
         ) : (
           <section className="slk-reader" aria-label={selected === null ? 'Conversation' : slackWhere(selected)}>

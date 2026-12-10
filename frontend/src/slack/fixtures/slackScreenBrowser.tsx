@@ -163,5 +163,19 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       await until(() => host.querySelector('.slk-composer__box') !== null, 'Undo keeps the words');
       assert(calls.sent.length === 0 && element<HTMLTextAreaElement>('.slk-composer__box', host).value.startsWith('Yes'), 'Nothing was sent');
     }],
+    ['two Slack workspaces: rows name theirs, and the switch shows one at a time', async () => {
+      const two: SlackViewDto = { ...ADDED, workspaces: [...ADDED.workspaces,
+        { serverId: 'slack-2', profile: { userId: 'U0SAM2', name: 'Sam Rivera', workspace: 'Open Data Community' }, groups: [], agent: AGENT, on: true }] };
+      const theirs = { ...card('slack:C0MNT:5', 'MENTION', '#maintainers', [post('1796720500.000100', 'Morgan Kim', '<@U0SAM2|sam> safe to backport?',
+        '2026-12-10T07:59:00Z')]), serverId: 'slack-2' };
+      const { host } = current = mount(two, [...CARDS, theirs]);
+      await until(() => host.querySelectorAll('.slk-row').length === 5, 'Both workspaces fill the inbox');
+      assert(host.textContent?.includes('#maintainers · Open Data Community') === true, 'A row names its workspace');
+      const pick = element<HTMLSelectElement>('.slk-workspaces select', host);
+      pick.value = 'slack-2';
+      pick.dispatchEvent(new Event('change', { bubbles: true }));
+      await until(() => host.querySelectorAll('.slk-row').length === 1, 'The switch shows one workspace');
+      assert(host.querySelector('.slk-row')?.textContent?.includes('Morgan Kim') === true, 'Only its card stays');
+    }],
   ], () => { current?.dispose(); current = null; });
 }

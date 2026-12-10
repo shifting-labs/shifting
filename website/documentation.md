@@ -1869,7 +1869,8 @@ site logo; mail from a personal address shows a plain person mark.
    **Channels** holds only the channels you add with **Add channel**; opening
    one reads its latest messages, a message's replies open its thread, and the
    box posts to the channel or thread. Slack doesn't share unread counts, so
-   channels show none.
+   channels show none. With two or more workspaces, the switch beside the
+   page's title shows one workspace at a time.
 5. Write a reply under the card. **Polish** suggests better words, following a
    short last line such as `more formal`. **Send** posts it as you after five
    seconds with Undo; **More** can save it as a Slack draft instead.

@@ -178,7 +178,15 @@ function ChannelPicker({ view, added, names, onClose }: {
 }
 
 /** One channel, read when opened and kept two minutes; a message's replies open its thread here, and the box posts to the channel or thread. */
-export function ChannelReader({ open, now, holds, hold, undo }: { open: OpenChannel; now: number; holds: Held[]; hold: Holds['hold']; undo: Holds['undo'] }) {
+export function ChannelReader({ open, workspace, now, holds, hold, undo }: {
+  open: OpenChannel;
+  /** The channel's Slack workspace, named once there are two. */
+  workspace?: string;
+  now: number;
+  holds: Held[];
+  hold: Holds['hold'];
+  undo: Holds['undo'];
+}) {
   const { serverId, channel } = open;
   const [read, setRead] = useState<SlackChannelReadDto | null>(null);
   const [earlier, setEarlier] = useState<SlackChannelReadDto['messages']>([]);
@@ -236,6 +244,7 @@ export function ChannelReader({ open, now, holds, hold, undo }: { open: OpenChan
       <div className="slk-reader__bar">
         <span className="slk-tile">{channel.secret ? <Lock size={16} aria-hidden="true" /> : <Hash size={16} aria-hidden="true" />}</span>
         <span className="slk-channel__title">{channel.name}</span>
+        {workspace !== undefined && <span className="slk-cap">{workspace}</span>}
         <span className="slk-cut slk-cap slk-grow">{channel.purpose}</span>
         <span className="slk-cap">{reading ? 'Reading' : read === null ? '' : `Read ${relativeTime(read.readAt, { now })}`}</span>
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Read again" title="Read again" disabled={reading} onClick={() => void load(true)}>

@@ -116,3 +116,6 @@
 .slk-ai { color: var(--brand-text); }
 .slk-polished { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }
 .slk-polished__text { margin: 0; line-height: 22px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.slk-workspaces select { height: 32px; max-width: 260px; padding: 0 28px 0 10px; border: 0; border-radius: var(--radius-md); background-color: transparent;
+  color: var(--foreground); font: inherit; cursor: pointer; }
+.slk-workspaces select:hover { background-color: var(--accent); }
