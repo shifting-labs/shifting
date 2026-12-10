@@ -18,7 +18,7 @@ import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { findingDiff } from '../pulls/commentDiff';
-import { findingLines, type AgentReviewDto, type ReviewFindingDto } from '../pulls/agent-review/contracts';
+import { findingLines, findingSuggestion, type AgentReviewDto, type ReviewFindingDto } from '../pulls/agent-review/contracts';
 import { draftItemFor, findingPublication, findingReviewText, messagesFor, queued } from '../pulls/agent-review/model';
 import { severityOf } from '../pulls/agent-review/parts';
 import type { FindingActions } from '../pulls/agent-review/ReviewFindingCard';
@@ -245,7 +245,7 @@ export function FindingDesk({ review, finding, position, count, problem, retry, 
             ))}
             {finding.memories.length > 0 && <div><span>From repository memory</span>{finding.memories.map(memory => <p key={memory.id} title={memory.id}>{memory.line}</p>)}</div>}
           </> : undefined} />
-        <WordsBox label={`${posted ? 'Your posted comment' : 'Your comment'} on ${range}`} words={words} locked={why !== undefined} why={why}
+        <WordsBox label={`${posted ? 'Your posted comment' : 'Your comment'} on ${range}`} words={words} locked={why !== undefined} why={why} repository={review.repo} suggestion={findingSuggestion(finding)}
           onWrite={next => keep(withWording(edited, { by: YOU, text: next }, baseFor(next)))}
           onTurn={at => keep({ ...edited, at, base: baseFor(edited.versions[at].text) })}>
           {review.number === null || why !== undefined ? undefined : better.button}

@@ -216,7 +216,7 @@ export function ThreadDesk({ id, target, source, tip, onOpen, thread, head, answ
     <CommentDesk kind={THREAD} source={source} tip={tip} onOpen={onOpen} back={{ label: 'Close', onBack: ask.leave }} inline
       words={<>
         {changed !== null && <p className="comment-desk__note is-new" role="status">{changed} Your reply is as you left it.</p>}
-        <WordsBox label={answered?.actor == null ? 'Your reply' : `Your reply to ${answered.actor}`} words={words} locked={false}
+        <WordsBox label={answered?.actor == null ? 'Your reply' : `Your reply to ${answered.actor}`} words={words} locked={false} repository={repo ?? undefined}
           onWrite={next => onWords(withWording(words, { by: YOU, text: next }, null))} onTurn={at => onWords({ ...words, at })}>
           {better.button}
         </WordsBox>

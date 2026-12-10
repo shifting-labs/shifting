@@ -391,6 +391,13 @@
   resize: none;
 }
 
+/* Out of sight but still there to focus: a click on the words, Tab, or a pick puts the caret in it. */
+.comment-words > textarea.is-behind { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
+.comment-words__shown { max-height: calc(round(down, var(--words-room), 22px) + 11px); overflow-y: auto; cursor: text; }
+.comment-words__shown > .markdown-body { padding: 0; font-size: 14px; }
+/* A blank line between parts, as in the box, so long words still end at half a line. */
+.comment-words__shown > .markdown-body > * + * { margin-top: 22px; }
+
 .comment-words__row { display: flex; align-items: center; gap: 2px; margin: -2px -6px -4px; }
 .comment-words__count { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
 

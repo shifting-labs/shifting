@@ -3018,6 +3018,8 @@ function reviewComments(name: string, { own = false } = {}) {
   const shown = {
     desk: () => view.host.querySelector<HTMLElement>('.comment-desk'),
     box: () => element<HTMLTextAreaElement>('.comment-words textarea', view.host, 'An open comment has its words'),
+    /** The words as they show: as they post until the user writes in them. */
+    shownWords: () => view.host.querySelector<HTMLElement>('.comment-words__shown') ?? element<HTMLTextAreaElement>('.comment-words textarea', view.host, 'An open comment has its words'),
     count: () => view.host.querySelector('.comment-words__count')?.textContent ?? null,
     row: (index: number) => element<HTMLElement>(`.comment-row:nth-child(${index})`, view.host, `The list has comment ${index}`),
     read: async () => {
@@ -3048,7 +3050,7 @@ const commandEnter = () => window.dispatchEvent(new KeyboardEvent('keydown', { k
  */
 async function keepsAPrivateTalkPrivate(): Promise<void> {
   const view = reviewComments('private-talk');
-  const { calls, control, box, count, desk } = view;
+  const { calls, control, box, shownWords, count, desk } = view;
   const asks = () => [...view.host.querySelectorAll('.comment-desk .card-thread__bubble')].map(each => each.textContent);
   try {
     await until(() => buttonIn(view.host, 'Read one by one') !== undefined, 'The comments show');
@@ -3067,9 +3069,16 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
     assert(marked === '|141,|142,|143', `Its lines are marked in their diff: ${marked}`);
     assert(box().value === LONG_COMMENT && view.host.querySelector('.comment-words > label')?.textContent === 'Your comment on lines 141–143Reviewer’s words' && count() === null,
       `Its box has the words that would post, and whose they are: ${view.host.querySelector('.comment-words > label')?.textContent}`);
-    assert(box().clientHeight >= Math.min(110, box().scrollHeight) && (view.host.querySelector('.comment-desk .comment-excerpt')?.clientHeight ?? 0) >= 58,
-      `Five lines of the words, or all of them, and some of their code always show: ${box().clientHeight} ${box().scrollHeight} ${view.host.querySelector('.comment-desk .comment-excerpt')?.clientHeight}`);
+    assert(shownWords().clientHeight >= Math.min(110, shownWords().scrollHeight) && (view.host.querySelector('.comment-desk .comment-excerpt')?.clientHeight ?? 0) >= 58,
+      `Five lines of the words, or all of them, and some of their code always show: ${shownWords().clientHeight} ${shownWords().scrollHeight} ${view.host.querySelector('.comment-desk .comment-excerpt')?.clientHeight}`);
     assert(element<HTMLElement>('.upfront__body', view.host, 'The window has its frame').getBoundingClientRect().width >= before, 'The window makes room for both sides');
+    // The words show as they post until the user writes in them.
+    assert(view.host.querySelector('.comment-words__shown code')?.textContent === 'commit()' && box().classList.contains('is-behind'),
+      `The words show as they post: ${view.host.querySelector('.comment-words__shown')?.innerHTML.slice(0, 120)}`);
+    element<HTMLElement>('.comment-words__shown p', view.host, 'The words show').click();
+    await until(() => document.activeElement === box() && view.host.querySelector('.comment-words__shown') === null, 'A click on the words writes in them');
+    box().blur();
+    await until(() => view.host.querySelector('.comment-words__shown') !== null && box().value === LONG_COMMENT, 'Leaving the words shows them as they post');
 
     // It opens in place, under its row; the card around it stays, and takes no ⌘↵.
     const desked = desk();
@@ -3132,7 +3141,7 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
  */
 async function savesEditsWithoutReplacingOthers(): Promise<void> {
   const view = reviewComments('saved-edits');
-  const { calls, control, box, count } = view;
+  const { calls, control, box, shownWords, count } = view;
   const alerts = () => [...view.host.querySelectorAll('.comment-desk [role="alert"]')].map(each => each.textContent);
   const saved = async (times: number) => until(() => calls.saved.length === times && view.draft().items[0]?.body === calls.saved.at(-1), `Edit ${times} is saved: ${JSON.stringify(calls.saved)}`);
   const elsewhere = (body: string) => routedPullRequestBridge(window.bridge, 'ws1').editReviewDraftComment('acme/warehouse', 42, view.draft().version, 'item-f1', body, true);
@@ -3222,7 +3231,7 @@ async function savesEditsWithoutReplacingOthers(): Promise<void> {
         const covered = element<HTMLElement>('.comment-desk tr.is-covered', view.host, 'Its lines are marked').getBoundingClientRect();
         assert(code.height >= 58 && code.bottom <= words.top + 1 && covered.top >= code.top - 1 && covered.top < code.bottom - 10,
           `${width}: the words never cover the code, and its first line is in view: ${[code.top, code.bottom, words.top, covered.top].map(Math.round).join()}`);
-        assert(box().scrollHeight <= box().clientHeight + 1 || box().clientHeight % 22 === 11, `${width}: words that go on are cut at half a line: ${box().clientHeight}`);
+        assert(shownWords().scrollHeight <= shownWords().clientHeight + 1 || shownWords().clientHeight % 22 === 11, `${width}: words that go on are cut at half a line: ${shownWords().clientHeight}`);
         assert(words.height >= 90 && words.top > edge.top && words.bottom <= foot.top + 1 && foot.bottom <= edge.bottom && talk.height >= 40 && talk.top >= words.bottom && talk.bottom <= foot.top + 1,
           `${width}: the words, the talk and the actions are all in view: ${[words.top, words.bottom, talk.top, talk.bottom, foot.top, foot.bottom, edge.bottom].map(Math.round).join()}`);
       }

@@ -27,6 +27,9 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
     // The 66 scenarios take about 30 s on a developer Mac, past the fixture's 20 s default.
     timeoutMs: SCREENSHOTS ? 150_000 : 60_000,
     body: `
+      // A hidden window has no focus, and the words box shows its words until focus puts the caret in them.
+      window.webContents.debugger.attach('1.3');
+      await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
       const results = await window.webContents.executeJavaScript('AssistantTests.run()');
       const screenshots = process.env.SHIFTING_ASSISTANT_SCREENSHOTS;
       if (screenshots) {
@@ -35,7 +38,6 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
         await mkdir(screenshots, { recursive: true });
         // Tall enough for a whole Results view; the scenarios above ran at the usual size.
         window.setContentSize(1200, 1900);
-        window.webContents.debugger.attach('1.3');
         for (const theme of ['light', 'dark']) {
           // A hidden window does not follow the system theme; the page's media query is emulated instead.
           await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });

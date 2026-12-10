@@ -17,6 +17,7 @@ import { Button } from '@shifting/ui/slate';
 import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import { CommentExcerpt } from '../pulls/CodeExcerpt';
+import MarkdownBody, { type SuggestionBase } from '../pulls/MarkdownBody';
 import type { CommentDiff } from '../pulls/commentDiff';
 import type { CommentWordChoice } from '../types';
 import { CardThread, type Answerer, type ThreadMessage } from './askInCard';
@@ -96,27 +97,57 @@ export function CommentPlace({ diff, level, onOpen, detail, evidence, onDetail }
   </>;
 }
 
-/** The only words that can be posted, whose they are, and every other wording of them. */
-export function WordsBox({ label, words, locked, why, onWrite, onTurn, children }: {
+/** The only words that can be posted, whose they are, and every other wording of them. They show as they post until the user writes. */
+export function WordsBox({ label, words, locked, why, repository, suggestion, onWrite, onTurn, children }: {
   label: string;
   words: CommentWords;
   locked: boolean;
   /** Why it cannot be changed now. */
   why?: string;
+  repository?: string;
+  /** The lines a suggestion in the words would replace. */
+  suggestion?: SuggestionBase;
   onWrite: (text: string) => void;
   onTurn: (at: number) => void;
   children?: ReactNode;
 }) {
   const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [writing, setWriting] = useState(false);
   const { versions, at } = words;
   const { by, text } = versions[at];
+  const pressed = useRef(false);
+  const shown = !writing && text.trim() !== '';
+  // A click that takes the focus from the words lands before they change height under it.
+  useEffect(() => {
+    if (!writing) return;
+    const down = () => { pressed.current = true; };
+    const up = () => {
+      pressed.current = false;
+      window.setTimeout(() => { if (!box.current?.contains(document.activeElement)) setWriting(false); });
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+    };
+  }, [writing]);
   return (
-    <div className="comment-words" title={why}>
+    <div ref={box} className="comment-words" title={why}
+      onBlur={event => { if (!pressed.current && !event.currentTarget.contains(event.relatedTarget)) setWriting(false); }}>
       <label htmlFor={id}>
         <span className="comment-words__label">{label}</span>
         <span className={by === YOU ? undefined : 'is-ai'}>{by !== YOU && <Sparkles size={14} aria-hidden="true" />}{whoseWords(by)}</span>
       </label>
-      <textarea id={id} value={text} rows={1} disabled={locked} onChange={event => onWrite(event.target.value)} />
+      <textarea ref={input} id={id} className={shown ? 'is-behind' : undefined} value={text} rows={1} disabled={locked} onFocus={() => setWriting(true)}
+        onChange={event => onWrite(event.target.value)} />
+      {shown && (
+        <div className="comment-words__shown" onClick={event => { if (event.target instanceof Element && event.target.closest('a, button, summary') === null) input.current?.focus(); }}>
+          <MarkdownBody body={text} repository={repository} suggestion={suggestion} />
+        </div>
+      )}
       {(children !== undefined || versions.length > 1 && !locked) && (
         <div className="comment-words__row">
           {children}
