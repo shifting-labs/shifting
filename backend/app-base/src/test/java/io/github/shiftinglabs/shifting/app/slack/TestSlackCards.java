@@ -147,6 +147,23 @@ class TestSlackCards
                 done("slack:C0DOC:1796720020.000100", NOW.minus(Duration.ofHours(1)).plusSeconds(60))));
 
         assertThat(cards.cards()).extracting(SlackCards.Card::key).containsExactly("slack:C0DOC:1796720020.000100");
+        // What was marked done this week and stays done can be reopened; one a newer message brought back is a card again.
+        assertThat(cards.done()).extracting(SlackCards.Card::key).containsExactly("slack:C0OPS:1796720010.000100");
+    }
+
+    @Test
+    void listsDoneCardsLatestFirstAndForgetsOnesMarkedBeforeTheWeek()
+    {
+        messages(
+                message("C0REL", "1796720000.000100", Optional.empty(), SlackMessage.Kind.MENTION, "U0PRIYA", 0),
+                message("C0OPS", "1796720010.000100", Optional.empty(), SlackMessage.Kind.MENTION, "U0ALEX", 0),
+                message("C0DOC", "1796720020.000100", Optional.empty(), SlackMessage.Kind.MENTION, "U0CASEY", 0));
+        when(marks.marks()).thenReturn(ImmutableList.of(
+                done("slack:C0REL:1796720000.000100", NOW.minus(Duration.ofMinutes(30))),
+                done("slack:C0OPS:1796720010.000100", NOW.minus(Duration.ofMinutes(10))),
+                done("slack:C0DOC:1796720020.000100", NOW.minus(Duration.ofDays(8)))));
+
+        assertThat(cards.done()).extracting(SlackCards.Card::key).containsExactly("slack:C0OPS:1796720010.000100", "slack:C0REL:1796720000.000100");
     }
 
     private void messages(SlackMessage... messages)

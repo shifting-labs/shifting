@@ -1863,7 +1863,9 @@ site logo; mail from a personal address shows a plain person mark.
    its workspace, and your reply goes through it. The **Slack** page in the
    left column lists the same cards as an inbox, grouped Mentions, Threads and
    DMs, with a filter and **Check now**; its connections button opens the
-   same settings as Settings → Slack.
+   same settings as Settings → Slack. Picking one shows its card with the
+   reply box, **Ask about this** asks the Assistant about it with `@slack`, and
+   **Done** under the inbox lists what you marked done this week, to reopen.
 5. Write a reply under the card. **Polish** suggests better words, following a
    short last line such as `more formal`. **Send** posts it as you after five
    seconds with Undo; **More** can save it as a Slack draft instead.

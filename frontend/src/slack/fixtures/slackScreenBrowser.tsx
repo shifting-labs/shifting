@@ -17,6 +17,7 @@ import { assert, button, changeInput, element, runScenarios, until } from '../..
 import type { Bridge, SlackAgentDto, SlackCardDto, SlackViewDto } from '../../types';
 import { NO_AGENT_CAPABILITIES } from '../../agents/capabilities';
 import { publishSlackView } from '../slackWorkspaces';
+import { saveHandled } from '../../home/attention';
 import { SlackScreen } from '../SlackScreen';
 import '../../index.css';
 
@@ -41,11 +42,18 @@ const CARDS: SlackCardDto[] = [
   card('slack:D0PRIYA:4', 'DM', 'DM', [post('1796720400.000100', 'Priya Natarajan-Whitfield', 'are you around after standup?', '2026-12-10T07:58:00Z')]),
 ];
 
-function mount(view: SlackViewDto, cards: SlackCardDto[]) {
-  const calls = { checks: 0 };
+function mount(view: SlackViewDto, cards: SlackCardDto[], done: SlackCardDto[] = []) {
+  const calls = { checks: 0, marks: [] as unknown[] };
   window.bridge = {
     getSlack: () => Promise.resolve(view),
     getSlackCards: () => Promise.resolve(cards),
+    getSlackDoneCards: () => Promise.resolve(done),
+    changeAttentionMarks: (change: unknown) => { calls.marks.push(change); return Promise.resolve(); },
+    setPrAttentionHandled: () => Promise.resolve(),
+    getSlackThread: () => Promise.resolve({ channelId: 'C0REL', posts: [] }),
+    cardThread: () => Promise.resolve(null),
+    cardTalk: () => Promise.resolve({ answers: [], shares: [], offers: [], startsReview: false }),
+    readAgentPendingApprovals: () => Promise.resolve([]),
     checkSlack: () => { calls.checks++; return Promise.resolve(cards); },
     getModelSettings: () => Promise.resolve({ checkedAt: '', agents: [], apiKeys: [], keyProviders: [], providers: [{ id: 'claude', label: 'Claude', readiness: 'READY',
       version: '1', diagnostic: '', capabilities: NO_AGENT_CAPABILITIES, models: [{ id: 'haiku', name: 'Haiku', description: '', efforts: ['low'], defaultEffort: 'low' }],
@@ -62,7 +70,7 @@ function mount(view: SlackViewDto, cards: SlackCardDto[]) {
 }
 
 let current: { dispose: () => void } | null = null;
-const sections = (host: HTMLElement) => [...host.querySelectorAll('[role="group"]')].map(group => group.getAttribute('aria-label'));
+const sections = (host: HTMLElement) => [...host.querySelectorAll('.slk-list > [role="group"]')].map(group => group.getAttribute('aria-label'));
 
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([
@@ -94,6 +102,23 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       const off = current = mount({ ...ADDED, workspaces: [] }, []);
       await until(() => off.host.textContent?.includes('Slack is off.') === true, 'An empty Slack says it is off');
       assert(off.host.querySelector('a')?.getAttribute('href') === '#/settings/integrations/slack', 'It links to Settings → Slack');
+    }],
+    ['the reader holds the picked card; Done waits with Undo, and Reopen brings a done card back', async () => {
+      const { host, calls } = current = mount(ADDED, CARDS, [CARDS[1]]);
+      // The app reads the marks when it starts; this one was marked done earlier.
+      saveHandled({ [CARDS[1].key]: { kind: 'ack', until: null, seenUpdatedAt: '2026-12-10T07:30:00Z', label: 'done' } });
+      calls.marks.length = 0;
+      await until(() => host.querySelector('.slk-reader textarea') !== null, 'The picked card has its reply box');
+      assert(host.querySelector('.slk-reader')?.textContent?.includes('can you confirm the connectors fix made the') === true, 'The reader shows the message');
+      button('Done', element('.slk-reader', host)).click();
+      await until(() => host.querySelector('.slk-held')?.textContent?.includes('Marking done') === true, 'Done waits with Undo');
+      button('Undo 5', host).click();
+      await until(() => host.querySelector('.slk-reader textarea') !== null, 'Undo brings the card back');
+      await until(() => host.textContent?.includes('1 this week') === true, 'Done this week counts the done card');
+      host.querySelector<HTMLButtonElement>('.slk-done__row')?.click();
+      await until(() => host.querySelector('.slk-done__item') !== null, 'The fold lists it');
+      button('Reopen', host).click();
+      await until(() => JSON.stringify(calls.marks).includes('"removed"'), 'Reopen clears its mark');
     }],
   ], () => { current?.dispose(); current = null; });
 }

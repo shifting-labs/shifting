@@ -96,24 +96,51 @@ public class SlackCards
 
     public List<Card> cards()
     {
-        Instant now = clock.instant();
         Set<String> snoozed = marks.snoozedKeys();
-        Map<String, AttentionMark> acknowledged = marks.marks().stream()
+        Map<String, AttentionMark> acknowledged = acknowledged();
+        return open().stream()
+                .filter(card -> !snoozed.contains(card.card().key().toLowerCase(Locale.ROOT)))
+                .filter(card -> Optional.ofNullable(acknowledged.get(card.card().key().toLowerCase(Locale.ROOT)))
+                        .map(mark -> seenAfter(card.newest(), mark)).orElse(true))
+                .sorted(Comparator.comparing((Open card) -> card.card().posts().getFirst().sentAt()))
+                .map(Open::card)
+                .collect(toImmutableList());
+    }
+
+    /** The cards the user marked done in the last week that no newer message brought back, the latest marked first, to reopen one. */
+    public List<Card> done()
+    {
+        Instant since = clock.instant().minus(SHOWN);
+        Map<String, AttentionMark> acknowledged = acknowledged();
+        return open().stream()
+                .flatMap(card -> Optional.ofNullable(acknowledged.get(card.card().key().toLowerCase(Locale.ROOT)))
+                        .filter(mark -> !seenAfter(card.newest(), mark))
+                        .flatMap(mark -> markedAt(mark).filter(at -> at.isAfter(since)))
+                        .map(at -> Map.entry(at, card.card()))
+                        .stream())
+                .sorted(Map.Entry.<Instant, Card>comparingByKey().reversed())
+                .map(Map.Entry::getValue)
+                .collect(toImmutableList());
+    }
+
+    private Map<String, AttentionMark> acknowledged()
+    {
+        return marks.marks().stream()
                 .filter(mark -> mark.kind() == AttentionMark.Kind.ACK)
                 .collect(toImmutableMap(mark -> mark.key().toLowerCase(Locale.ROOT), mark -> mark, (first, _) -> first));
+    }
+
+    /** Every thread and DM conversation with messages for the user since their own last word there, marked or not. */
+    private List<Open> open()
+    {
         Map<String, SlackHandoff> handedOff = handoffs.all().stream().collect(toImmutableMap(SlackHandoff::card, handoff -> handoff));
-        List<SlackMessage> recent = messages.since(now.minus(SHOWN));
+        List<SlackMessage> recent = messages.since(clock.instant().minus(SHOWN));
         Set<String> dms = recent.stream().filter(message -> message.kind() == SlackMessage.Kind.DM).map(SlackMessage::channelId).collect(toImmutableSet());
         return recent.stream()
                 .collect(groupingBy(message -> conversation(message, dms)))
                 .values().stream()
                 .map(conversation -> card(conversation, handedOff))
                 .flatMap(Optional::stream)
-                .filter(card -> !snoozed.contains(card.card().key().toLowerCase(Locale.ROOT)))
-                .filter(card -> Optional.ofNullable(acknowledged.get(card.card().key().toLowerCase(Locale.ROOT)))
-                        .map(mark -> seenAfter(card.newest(), mark)).orElse(true))
-                .sorted(Comparator.comparing((Open card) -> card.card().posts().getFirst().sentAt()))
-                .map(Open::card)
                 .collect(toImmutableList());
     }
 
@@ -171,11 +198,17 @@ public class SlackCards
     /** Done holds until a message the reader finds after it. */
     private static boolean seenAfter(Instant newest, AttentionMark mark)
     {
+        return markedAt(mark).map(newest::isAfter).orElse(true);
+    }
+
+    /** When the user marked it: Done saves the time of the click as what it had seen. */
+    private static Optional<Instant> markedAt(AttentionMark mark)
+    {
         try {
-            return newest.isAfter(Instant.parse(mark.seenUpdatedAt()));
+            return Optional.of(Instant.parse(mark.seenUpdatedAt()));
         }
         catch (DateTimeParseException _) {
-            return true;
+            return Optional.empty();
         }
     }
 

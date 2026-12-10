@@ -2989,6 +2989,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Adds a Slack workspace to sign in to. */
   addSlackWorkspace: () => Promise<SlackViewDto>;
   getSlackCards: () => Promise<SlackCardDto[]>;
+  /** The cards the user marked done in the last week, latest first, to reopen one. */
+  getSlackDoneCards: () => Promise<SlackCardDto[]>;
   /** Checks Slack now, as the reader does every five minutes, and returns the cards after it. */
   checkSlack: () => Promise<SlackCardDto[]>;
   /** Reads a card's thread through the agent's Slack sign-in; a read from the last two minutes is reused. */

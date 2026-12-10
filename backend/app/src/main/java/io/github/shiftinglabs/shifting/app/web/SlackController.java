@@ -118,6 +118,13 @@ public class SlackController
         return cards.cards();
     }
 
+    /** The cards the user marked done in the last week, to reopen one. */
+    @GetMapping("/cards/done")
+    public List<SlackCards.Card> doneCards()
+    {
+        return cards.done();
+    }
+
     /** Checks Slack now, the same check the reader runs every five minutes, and returns the cards after it. */
     @PostMapping("/check")
     public List<SlackCards.Card> check()

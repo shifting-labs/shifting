@@ -446,6 +446,7 @@ const bridge: Bridge = {
   chooseSlackAgent: invoke('slack:agent'),
   turnSlackWorkspace: invoke('slack:on'),
   getSlackCards: invoke('slack:cards'),
+  getSlackDoneCards: invoke('slack:done-cards'),
   checkSlack: invoke('slack:check'),
   getSlackThread: invoke('slack:thread'),
   polishSlackReply: invoke('slack:polish'),

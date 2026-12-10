@@ -13,17 +13,22 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
-import { Inbox, LoaderCircle, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { ArrowUpRight, Inbox, Link, LoaderCircle, MessageCircleQuestion, RefreshCw, Search, SlidersHorizontal, Undo2, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { SlackCardDto } from '../types';
 import { errorMessage } from '../errorMessage';
 import { useNow } from '../useNow';
 import { useModalDialog } from '../useModalDialog';
 import { settingsRoute } from '../settings/routes';
-import { slackKind, slackWhere } from '../home/SlackDecideCard';
+import { SlackDecideCard, slackKind, slackWhere } from '../home/SlackDecideCard';
 import { SLACK_CARDS_CHANGED, useSlackCards } from '../home/useSlackCards';
+import { MoreMenu } from '../home/UpFront';
+import { undoSeconds, useHolds, type Held } from '../home/hold';
+import { HANDLED_CHANGED, loadHandled, saveHandled } from '../home/attention';
+import { openAssistant } from '../assistant/model';
 import { SlackConnections } from './SlackConnections';
 import { SlackMark } from './SlackMark';
+import { Chevron } from '../Chevron';
 import { useSlackView, useSlackWorkspaceNames } from './slackWorkspaces';
 import '../css/settings-window.css';
 import '../css/slack-page.css';
@@ -55,7 +60,7 @@ export const plainLine = (text: string) => text
  * The Slack page: what needs the user in every Slack workspace they added, read from what the reader keeps, beside the conversation they
  * pick. It reads nothing on its own; Check now runs one check, as the reader does every five minutes.
  */
-export function SlackScreen({ reader }: { reader?: (card: SlackCardDto) => ReactNode }) {
+export function SlackScreen() {
   const view = useSlackView();
   const cards = useSlackCards();
   const names = useSlackWorkspaceNames();
@@ -66,6 +71,7 @@ export function SlackScreen({ reader }: { reader?: (card: SlackCardDto) => React
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connections, setConnections] = useState(false);
+  const { holds, hold, undo } = useHolds();
 
   const groups = useMemo(() => inboxGroups(cards, filter), [cards, filter]);
   const selected = cards.find(card => card.key === picked) ?? null;
@@ -163,15 +169,101 @@ export function SlackScreen({ reader }: { reader?: (card: SlackCardDto) => React
               })}
             </div>
           ))}
+          <DoneThisWeek now={now} />
         </section>
         <section className="slk-reader" aria-label={selected === null ? 'Conversation' : slackWhere(selected)}>
-          {selected === null || reader === undefined
+          {selected === null
             ? <div className="slk-center slk-muted"><p>Mentions, DMs and new replies in your threads land in the inbox.</p></div>
-            : reader(selected)}
+            : <Reader card={selected} now={now} holds={holds} hold={hold} undo={undo} />}
         </section>
       </div>
       {connections && <ConnectionsDialog onClose={() => setConnections(false)} />}
     </main>
+  );
+}
+
+type Holds = ReturnType<typeof useHolds>;
+
+/**
+ * The picked conversation: Home's own Slack card, with its whole thread a fold away and its reply box, Polish, Send, Done, Later and
+ * hand-off. Each action waits five seconds with Undo, as on Home; while it waits, the card gives way to the action and its Undo.
+ */
+function Reader({ card, now, holds, hold, undo }: { card: SlackCardDto; now: number; holds: Held[]; hold: Holds['hold']; undo: Holds['undo'] }) {
+  const held = holds.find(each => each.key === card.key && (each.phase === 'held' || each.phase === 'running'));
+  const failed = holds.find(each => each.key === card.key && each.phase === 'failed')?.error ?? undefined;
+  const link = card.posts[0]?.permalink;
+  const opens = link === undefined ? [] : [
+    { id: 'open', label: 'Open in Slack', icon: <ArrowUpRight size={14} aria-hidden="true" />, hint: 'in the browser', run: () => { void window.bridge.openInAppBrowser(link); } },
+    { id: 'copy', label: 'Copy link', icon: <Link size={14} aria-hidden="true" />, hint: '', run: () => { void navigator.clipboard.writeText(link); } },
+  ];
+  const ask = () => openAssistant({ conversation: crypto.randomUUID(),
+    message: `@slack What does this ${card.kind === 'DM' ? 'conversation' : 'thread'} need from me?${link === undefined ? '' : ` ${link}`}` });
+  return (
+    <>
+      <div className="slk-reader__bar">
+        <span className="slk-grow" />
+        <Button type="button" variant="ghost" size="sm" onClick={ask}><MessageCircleQuestion aria-hidden="true" />Ask about this</Button>
+      </div>
+      {held !== undefined
+        ? (
+          <div className="slk-held" role="status">
+            {held.phase === 'running' ? <LoaderCircle size={14} className="sh-spinner is-spinning" aria-hidden="true" /> : <held.icon size={14} aria-hidden="true" />}
+            <span>{held.pending}</span>
+            <span className="slk-cut slk-muted">{slackWhere(card)}</span>
+            <span className="slk-grow" />
+            {held.phase === 'held' && (
+              <Button type="button" variant="outline" size="sm" onClick={() => undo(held.key)}><Undo2 aria-hidden="true" />Undo {undoSeconds(held, now)}</Button>
+            )}
+          </div>
+        )
+        : (
+          <div className="slk-card-host">
+            <SlackDecideCard key={card.key} card={card} now={now} hold={hold} failed={failed}
+              more={own => own.length + opens.length === 0 ? null : <MoreMenu options={[...own, ...opens]} />} />
+          </div>
+        )}
+    </>
+  );
+}
+
+/** What the user marked done this week, folded under the inbox; Reopen brings a card back. */
+function DoneThisWeek({ now }: { now: number }) {
+  const [done, setDone] = useState<SlackCardDto[]>([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const read = () => { void window.bridge.getSlackDoneCards?.().then(setDone, () => {}); };
+    read();
+    window.addEventListener(HANDLED_CHANGED, read);
+    window.addEventListener(SLACK_CARDS_CHANGED, read);
+    return () => {
+      window.removeEventListener(HANDLED_CHANGED, read);
+      window.removeEventListener(SLACK_CARDS_CHANGED, read);
+    };
+  }, []);
+  if (done.length === 0) return null;
+  const reopen = (key: string) => {
+    const marks = { ...loadHandled() };
+    delete marks[key];
+    saveHandled(marks);
+  };
+  return (
+    <div className="slk-done">
+      <button type="button" className="slk-done__row" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Chevron open={open} />
+        <span>Done</span>
+        <span className="slk-cap">{done.length} this week</span>
+      </button>
+      {open && done.map(card => {
+        const last = card.posts[card.posts.length - 1];
+        return (
+          <div key={card.key} className="slk-done__item">
+            <span className="slk-cut">{card.kind === 'DM' ? slackWhere(card) : `${last?.authorName ?? ''} · ${slackWhere(card)}`}</span>
+            <span className="slk-cap">{last === undefined ? '' : relativeTime(last.sentAt, { suffix: false, now })}</span>
+            <Button type="button" variant="ghost" size="sm" onClick={() => reopen(card.key)}>Reopen</Button>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
