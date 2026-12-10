@@ -864,7 +864,7 @@ function AppContent() {
   }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, status, taskSwitcher, toggleList, workspace]);
 
   const inWorkspace = page === 'workspaces' && workspace !== null;
-  const currentPlace: AppPage | null = appCovered ? null : page === 'work' || page === 'work-items' ? 'home' : page;
+  const currentPlace: AppPage | null = appCovered ? null : page === 'work' ? 'home' : page;
   const openPlace = (next: AppPage) => {
     if (appCovered) backToApp();
     navigatePage(next);

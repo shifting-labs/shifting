@@ -88,8 +88,8 @@ describe('workspace bar', () => {
 
 describe('places in the column', () => {
   it('lists Home, Recent, Pull requests, Workspaces, Circles and Calendar in that order, with you below', () => {
-    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Recent', 'Pull requests', 'Workspaces', 'Circles', 'Calendar']);
-    expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Recent', 'Pull requests', 'Workspaces', 'Circles', 'Calendar']);
+    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Recent', 'Pull requests', 'Work items', 'Workspaces', 'Circles', 'Calendar']);
+    expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Recent', 'Pull requests', 'Work items', 'Workspaces', 'Circles', 'Calendar']);
     // Usage, Resources and Settings live in your menu; the column keeps only you at its foot.
     expect(navLabels(column('home'), 'Tools')).toEqual(['Account']);
     expect(column('home')).toContain('aria-haspopup="dialog"');

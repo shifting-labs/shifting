@@ -137,7 +137,6 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
   const create = (value: Destination, from?: string) => { setPane({ kind: 'new', destination: value, ...(from ? { words: from } : {}) }); setMenu(false); };
   return <div className="wi-page">
     <header className="wi-head">
-      {workspace === null && <a className="wi-crumb" href="#/home">Home /</a>}
       <h1>Work items</h1>
       <span className="wi-muted">{workspace ? 'This repository' : 'All repositories'}</span>
       <span className="wi-spacer" />

@@ -1762,8 +1762,8 @@ renames do not.
 
 ## Start from a work item
 
-Open **Work items** in a workspace, or **Work items** on Home's **My work**
-for every repository. One list holds **Local** items, GitHub or GitLab issues,
+Open **Work items** in the left column for every repository, or in a
+workspace for that repository alone. One list holds **Local** items, GitHub or GitLab issues,
 and Jira tickets, including tickets that have no repository yet; the tabs narrow
 it by source.
 

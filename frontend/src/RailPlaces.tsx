@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import type { ReactNode } from 'react';
-import { Calendar, History, House, LayoutGrid, ListChecks, Mail, Users } from 'lucide-react';
+import { Calendar, History, House, LayoutGrid, ListChecks, Mail, NotebookPen, Users } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import type { AppPage } from './AppSidebar';
 import { NavRow } from './NavRow';
@@ -51,6 +51,7 @@ export function RailPlaces(props: PlaceProps & {
       {props.githubConnected && place(props, 'home', 'Home', icon(House))}
       {place(props, 'recent', 'Recent', icon(History))}
       {place(props, 'pulls', 'Pull requests', icon(ListChecks))}
+      {place(props, 'work-items', 'Work items', icon(NotebookPen))}
       {place(props, 'workspaces', 'Workspaces', icon(LayoutGrid))}
       {place(props, 'teams', 'Circles', icon(Users))}
       {place(props, 'calendar', 'Calendar', icon(Calendar))}

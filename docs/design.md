@@ -143,8 +143,8 @@ GitLab support keeps one Shifting workspace, review and work-item
 experience across GitHub, GitLab.com and company-operated GitLab servers. A
 workspace identifies its hosting connection. Its request page uses the provider's
 familiar pull-request or merge-request wording. Work items lists Local work,
-hosting issues and connected Jira tickets together, in a workspace and on Home
-across every repository.
+hosting issues and connected Jira tickets together, in a workspace and, from
+the left column, across every repository.
 
 Local work, private reviews and agent tasks belong to Shifting. Connecting a
 provider supplies remote context and explicitly authorized delivery operations;
