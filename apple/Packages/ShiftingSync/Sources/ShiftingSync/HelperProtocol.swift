@@ -557,14 +557,17 @@ public struct HelperServerAccount: Encodable, Equatable, Sendable {
     /// The device that let it in, by name.
     public let approvedBy: String?
     public let thisDevice: Bool
+    /// On the server now, as this device hears it: a task host's window opens only onto a host that's there.
+    public let online: Bool
 
-    public init(deviceID: UUID, name: String, kind: ServerAccount.Device.Kind, joinedAt: Int64, approvedBy: String?, thisDevice: Bool) {
+    public init(deviceID: UUID, name: String, kind: ServerAccount.Device.Kind, joinedAt: Int64, approvedBy: String?, thisDevice: Bool, online: Bool = false) {
       self.deviceID = deviceID
       self.name = name
       self.kind = kind
       self.joinedAt = joinedAt
       self.approvedBy = approvedBy
       self.thisDevice = thisDevice
+      self.online = online
     }
   }
 

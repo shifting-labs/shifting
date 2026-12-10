@@ -237,6 +237,8 @@ public final class ServerPath {
     guard let account = link.currentAccount else { return nil }
     let names = Dictionary(account.devices.map { ($0.deviceID, $0.name) }, uniquingKeysWith: { first, _ in first })
     let members = link.currentRoot.map { AccountList.verify(rootID: $0.id, rootKey: $0.publicKey, entries: account.entries, now: now) } ?? [:]
+    // Fellow computers by their presence; phones by their trusted peers'.
+    let online = link.currentOnline.union(link.currentPresence.filter { $0.value.state == .connected }.keys)
     return HelperServerAccount(email: account.email, admin: account.admin,
                                waiting: account.waiting.map {
                                  let compared = link.compared($0.deviceID)
@@ -245,7 +247,8 @@ public final class ServerPath {
                                },
                                devices: account.devices.map {
                                  .init(deviceID: $0.deviceID, name: $0.name, kind: $0.kind, joinedAt: $0.joinedAt,
-                                       approvedBy: members[$0.deviceID]?.approvedBy.flatMap { names[$0] }, thisDevice: $0.deviceID == link.deviceID)
+                                       approvedBy: members[$0.deviceID]?.approvedBy.flatMap { names[$0] }, thisDevice: $0.deviceID == link.deviceID,
+                                       online: $0.deviceID == link.deviceID || online.contains($0.deviceID))
                                })
   }
 
