@@ -483,7 +483,8 @@ class TestArtifactService
                 .isInstanceOf(AgentConflictException.class).hasMessageContaining("Wait for “Teach me position deletes” to finish");
 
         artifacts.stop(WORKSPACE, id);
-        assertThat(fake.interrupts()).isEqualTo(1);
+        // A stop that comes before the runtime holds the turn interrupts it once it does, on the worker's thread.
+        waitUntil(() -> fake.interrupts() == 1);
         pending.complete(new TurnResult.Interrupted(Duration.ofSeconds(1)));
         waitUntilAnswered(id);
 
