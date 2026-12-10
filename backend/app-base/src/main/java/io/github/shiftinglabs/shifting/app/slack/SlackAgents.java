@@ -14,7 +14,6 @@
 package io.github.shiftinglabs.shifting.app.slack;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
@@ -25,7 +24,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.Optional;
 
-import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -77,7 +75,7 @@ public class SlackAgents
         return new AgentModelSetting(AgentModelType.MESSAGES, false, messages.configId(), messages.label(), messages.model(), messages.modelLabel(), messages.effort());
     }
 
-    /** Gives one Slack workspace its own agent, or, with none, the Messages model again. Only a Claude account signs in to Slack for now. */
+    /** Gives one Slack workspace its own agent, or, with none, the Messages model again; the caller checks the account suits the workspace. */
     public void choose(String serverId, Optional<Choice> choice)
     {
         requireNonNull(choice, "choice is null");
@@ -86,7 +84,6 @@ public class SlackAgents
             return;
         }
         Choice chosen = choice.orElseThrow();
-        checkArgument(new AgentLaneId(chosen.configId()).usesClaude(), "Slack works with Claude accounts");
         models.validateSelection(chosen.configId(), chosen.model(), Optional.empty(), Optional.empty());
         JsonSettings.write(settings, JSON, AGENT_KEY + serverId, chosen);
     }

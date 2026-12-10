@@ -36,6 +36,7 @@ export function parseSlackView(value: unknown): SlackViewDto {
         groups: list(workspace.groups, 'groups').map(group => text(group, 'group')),
         agent: slackAgent(workspace.agent),
         on: flag(workspace.on, 'Slack workspace on'),
+        codex: flag(workspace.codex, 'Codex Slack workspace'),
       };
     }),
     checkedAt: optionalText(row.checkedAt, 'checked'),

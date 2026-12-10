@@ -24,7 +24,7 @@ import '../../index.css';
 
 const AGENT: SlackAgentDto = { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true };
 const ADDED: SlackViewDto = { laneId: 'claude', laneLabel: 'Claude', claude: true, shown: true, checkedAt: '2026-12-10T08:00:00Z', workspaces: [
-  { serverId: 'slack-1', profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: [], agent: AGENT, on: true },
+  { serverId: 'slack-1', profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: [], agent: AGENT, on: true, codex: false },
 ] };
 
 const post = (ts: string, authorName: string, text: string, sentAt: string) =>
@@ -183,7 +183,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     }],
     ['two Slack workspaces: rows name theirs, and the switch shows one at a time', async () => {
       const two: SlackViewDto = { ...ADDED, workspaces: [...ADDED.workspaces,
-        { serverId: 'slack-2', profile: { userId: 'U0SAM2', name: 'Sam Rivera', workspace: 'Open Data Community' }, groups: [], agent: AGENT, on: true }] };
+        { serverId: 'slack-2', profile: { userId: 'U0SAM2', name: 'Sam Rivera', workspace: 'Open Data Community' }, groups: [], agent: AGENT, on: true, codex: false }] };
       const theirs = { ...card('slack:C0MNT:5', 'MENTION', '#maintainers', [post('1796720500.000100', 'Morgan Kim', '<@U0SAM2|sam> safe to backport?',
         '2026-12-10T07:59:00Z')]), serverId: 'slack-2' };
       const { host } = current = mount(two, [...CARDS, theirs]);

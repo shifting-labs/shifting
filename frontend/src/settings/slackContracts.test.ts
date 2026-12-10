@@ -23,11 +23,11 @@ describe('parseSlackView', () => {
     const messages = { laneId: 'claude-account-work', label: 'Claude · Work', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true };
     const own = { laneId: 'claude', label: 'Claude', model: 'sonnet', modelLabel: 'Sonnet', explicit: true, claude: true };
     expect(parseSlackView({ laneId: 'claude-account-work', laneLabel: 'Claude · Work', claude: true, shown: true, workspaces: [
-      { serverId: 'slack-1', profile: { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: ['@platform-team'], agent: messages, on: true },
-      { serverId: 'slack-2', profile: null, groups: [], agent: own, on: false },
+      { serverId: 'slack-1', profile: { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: ['@platform-team'], agent: messages, on: true, codex: false },
+      { serverId: 'codex-slack-1', profile: null, groups: [], agent: own, on: false, codex: true },
     ] }).workspaces).toEqual([
-      { serverId: 'slack-1', profile: { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: ['@platform-team'], agent: messages, on: true },
-      { serverId: 'slack-2', profile: null, groups: [], agent: own, on: false },
+      { serverId: 'slack-1', profile: { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: ['@platform-team'], agent: messages, on: true, codex: false },
+      { serverId: 'codex-slack-1', profile: null, groups: [], agent: own, on: false, codex: true },
     ]);
   });
 

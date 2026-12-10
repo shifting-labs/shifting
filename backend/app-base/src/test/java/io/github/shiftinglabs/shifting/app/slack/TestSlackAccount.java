@@ -91,6 +91,31 @@ class TestSlackAccount
     }
 
     @Test
+    void addsACodexWorkspaceOnACodexAccountThatReachesNoOtherAndRemovesItWithoutAnMcpSignOut()
+    {
+        SlackAgents.Choice codex = new SlackAgents.Choice("codex-account-1", "gpt-5.5");
+        when(models.described(AgentModelType.MESSAGES, "codex-account-1", "gpt-5.5"))
+                .thenReturn(new AgentModelSetting(AgentModelType.MESSAGES, true, "codex-account-1", "Codex", "gpt-5.5", "GPT-5.5", Optional.empty()));
+        when(server.addCodex()).thenReturn("codex-slack-1");
+
+        assertThatThrownBy(() -> account.addCodex(new SlackAgents.Choice("claude", "haiku"))).hasMessageContaining("Codex account");
+        account.addCodex(codex);
+        when(server.ids()).thenReturn(ImmutableList.of("slack-1", "codex-slack-1"));
+        when(server.codex("codex-slack-1")).thenReturn(true);
+
+        assertThat(account.view().workspaces().get(1).codex()).isTrue();
+        assertThat(account.view().workspaces().get(1).agent().laneId()).isEqualTo("codex-account-1");
+        assertThatThrownBy(() -> account.addCodex(codex)).hasMessageContaining("already reaches");
+        assertThatThrownBy(() -> account.chooseAgent("codex-slack-1", Optional.empty())).hasMessageContaining("Codex account");
+        assertThatThrownBy(() -> account.chooseAgent("slack-1", Optional.of(codex))).hasMessageContaining("Claude");
+        assertThatThrownBy(() -> account.signOut("codex-slack-1")).hasMessageContaining("Codex app");
+
+        account.remove("codex-slack-1");
+        verify(server).remove("codex-slack-1");
+        verify(mcpLanes, never()).signOutEverywhere(any());
+    }
+
+    @Test
     void keepsEachWorkspacesProfileAndGroupsApart()
     {
         when(server.ids()).thenReturn(ImmutableList.of("slack-1", "slack-2"));
@@ -235,6 +260,6 @@ class TestSlackAccount
 
     private static SlackView.Workspace workspace(String serverId, Optional<SlackProfile> profile, List<String> groups)
     {
-        return new SlackView.Workspace(serverId, profile, groups, new SlackView.Agent("claude", "Claude", "haiku", "Haiku", false, true), true);
+        return new SlackView.Workspace(serverId, profile, groups, new SlackView.Agent("claude", "Claude", "haiku", "Haiku", false, true), true, false);
     }
 }

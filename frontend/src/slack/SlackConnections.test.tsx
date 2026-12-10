@@ -13,15 +13,31 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { McpLaneDto, McpLaneState, SlackWorkspaceDto } from '../types';
-import { slackAccountRow } from './SlackConnections';
+import { codexAccountRow, slackAccountRow } from './SlackConnections';
 
 const AGENT = { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true };
-const WORKSPACE: SlackWorkspaceDto = { serverId: 'slack-1', profile: null, groups: [], agent: AGENT, on: true };
+const WORKSPACE: SlackWorkspaceDto = { serverId: 'slack-1', profile: null, groups: [], agent: AGENT, on: true, codex: false };
 const PROFILE = { userId: 'U0DEMO7', name: 'Sam Rivera', workspace: 'Platform Co' };
 
 function lane(state: McpLaneState, detail: string | null = null): McpLaneDto {
   return { laneId: 'claude', label: 'Claude', agent: 'CLAUDE', unavailable: null, servers: [{ serverId: 'slack-1', state, detail, tools: [] }] };
 }
+
+describe('codexAccountRow', () => {
+  const codex: SlackWorkspaceDto = { ...WORKSPACE, serverId: 'codex-slack-1', codex: true, agent: { ...AGENT, laneId: 'codex', label: 'Codex', claude: false } };
+
+  it('connects, then names who is signed in and offers only Remove', () => {
+    expect(codexAccountRow(codex, true, undefined)).toMatchObject({ title: 'Connecting', tile: 'busy', actions: [] });
+    expect(codexAccountRow({ ...codex, profile: PROFILE }, false, undefined)).toEqual({
+      title: 'Signed in as Sam Rivera', sub: 'Platform Co · with Codex · Slack app in Codex', tile: 'slack', actions: ['Remove'], signedIn: true,
+    });
+  });
+
+  it('says to connect Slack in the Codex app when the read failed', () => {
+    expect(codexAccountRow(codex, false, 'Slack returned nothing'))
+      .toMatchObject({ title: 'Slack is not connected in Codex', tile: 'warn', actions: ['Try again', 'Remove'] });
+  });
+});
 
 describe('slackAccountRow', () => {
   it('offers a sign-in before the account ever signed in', () => {

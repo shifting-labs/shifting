@@ -49,8 +49,9 @@ public record SlackView(String laneId, String laneLabel, boolean claude, boolean
      * @param groups the group handles that mean the user there, such as {@code @platform-team}
      * @param agent the agent that signs in to it and runs its turns
      * @param on whether Shifting checks it for messages
+     * @param codex whether it is reached through the Slack app connected in the Codex app, rather than a sign-in Claude makes here
      */
-    public record Workspace(String serverId, Optional<SlackProfile> profile, List<String> groups, Agent agent, boolean on)
+    public record Workspace(String serverId, Optional<SlackProfile> profile, List<String> groups, Agent agent, boolean on, boolean codex)
     {
         public Workspace
         {

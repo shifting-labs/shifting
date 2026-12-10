@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.slack;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerView;
+import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.core.domain.McpServerConfig;
 import org.junit.jupiter.api.Test;
 
@@ -34,7 +35,25 @@ class TestSlackServer
     private static final String URL = "https://mcp.slack.com/mcp";
 
     private final McpServerRegistry registry = mock(McpServerRegistry.class);
-    private final SlackServer server = new SlackServer(registry);
+    private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
+    private final SlackServer server = new SlackServer(registry, settings);
+
+    @Test
+    void keepsCodexWorkspacesAfterTheMcpOnesAndRemovesOnlyTheOneNamed()
+    {
+        when(registry.list(Optional.empty())).thenReturn(ImmutableList.of(view("slack-1", "Slack", URL)));
+
+        assertThat(server.addCodex()).isEqualTo("codex-slack-1");
+        assertThat(server.addCodex()).isEqualTo("codex-slack-2");
+        server.remove("codex-slack-1");
+
+        assertThat(server.ids()).containsExactly("slack-1", "codex-slack-2");
+        assertThat(server.mcpIds()).containsExactly("slack-1");
+        assertThat(server.codex("codex-slack-2")).isTrue();
+        assertThat(server.codex("slack-1")).isFalse();
+        assertThat(server.addCodex()).isEqualTo("codex-slack-1");
+        verify(registry, never()).remove(any());
+    }
 
     @Test
     void addsNothingUntilTheUserAddsSlackThenNamesItSlackAsClaudesOwnClient()

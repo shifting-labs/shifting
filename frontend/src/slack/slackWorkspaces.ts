@@ -55,6 +55,14 @@ export function useSlackMe(serverId: string): string | null {
 }
 
 /** Each Slack workspace's name by its server, once two or more are signed in; none while one is, since one needs no name. */
+/**
+ * Whether Slack marks a message sent to this workspace "Sent using Claude": one reached through Codex posts through OpenAI's Slack app,
+ * whose own line is not known yet.
+ */
+export function useSentUsingClaude(serverId: string): boolean {
+  return useSlackView()?.workspaces.find(workspace => workspace.serverId === serverId)?.codex !== true;
+}
+
 export function useSlackWorkspaceNames(): Map<string, string> {
   const view = useSlackView();
   return useMemo(() => {

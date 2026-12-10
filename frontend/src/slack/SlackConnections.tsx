@@ -47,6 +47,22 @@ export function agentName(agent: SlackAgentDto): string {
   return `${agent.modelLabel} · ${agent.label}`;
 }
 
+/** Whether an agent account is a Codex one, which reaches Slack through the Slack app connected in the Codex app. */
+export function codexLane(laneId: string): boolean {
+  return laneId === 'codex' || laneId.startsWith('codex-account-');
+}
+
+/** What a Codex workspace's row says: Shifting signs in to nothing, so reading who the user is says whether Codex reaches Slack. */
+export function codexAccountRow(workspace: SlackWorkspaceDto, reading: boolean, failure: string | undefined): SlackAccountRow {
+  const row = (title: string, sub: string, tile: SlackAccountRow['tile'], actions: SlackAction[], signedIn = false) => ({ title, sub, tile, actions, signedIn });
+  const { agent, profile } = workspace;
+  if (profile !== null) {
+    return row(`Signed in as ${profile.name}`, [profile.workspace, `with ${agent.label} · Slack app in Codex`].filter(part => part !== '').join(' · '), 'slack', ['Remove'], true);
+  }
+  if (reading || failure === undefined) return row('Connecting', `Reading Slack with ${agent.label}`, 'busy', []);
+  return row('Slack is not connected in Codex', `Connect Slack in the Codex app's Apps, then try again. ${failure}`, 'warn', ['Try again', 'Remove']);
+}
+
 /** What a Slack workspace's account row says for its agent's sign-in, before anything was checked too. */
 export function slackAccountRow(workspace: SlackWorkspaceDto, lane: McpLaneDto | undefined, checking: boolean): SlackAccountRow {
   const row = (title: string, sub: string, tile: SlackAccountRow['tile'], actions: SlackAction[] = [], signedIn = false) => ({ title, sub, tile, actions, signedIn });
@@ -87,6 +103,9 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
   const { lanes, error: laneError, act, recheck, isChecking } = useMcpLanes(null);
   const checked = useRef(new Set<string>());
   const reading = useRef(new Set<string>());
+  // A Codex workspace's last failed read, by workspace: it shows on the row rather than over the page.
+  const [codexFailures, setCodexFailures] = useState<Record<string, string>>({});
+  const [codexReading, setCodexReading] = useState<string[]>([]);
 
   useEffect(() => {
     window.bridge.getSlack().then(publishSlackView, failure => setError(errorMessage(failure)));
@@ -105,15 +124,35 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
 
   const laneOf = (workspace: SlackWorkspaceDto) => lanes?.find(entry => entry.laneId === workspace.agent.laneId);
   const unread = view?.workspaces
-    .filter(workspace => workspace.profile === null && laneOf(workspace)?.servers.find(server => server.serverId === workspace.serverId)?.state === 'CONNECTED')
+    .filter(workspace => workspace.profile === null && (workspace.codex
+      ? codexFailures[workspace.serverId] === undefined
+      : laneOf(workspace)?.servers.find(server => server.serverId === workspace.serverId)?.state === 'CONNECTED'))
     .map(workspace => workspace.serverId).join(' ') ?? '';
+  const codexIds = view?.workspaces.filter(workspace => workspace.codex).map(workspace => workspace.serverId) ?? [];
   // A sign-in that just finished names no one yet; Slack's own profile says who it is.
   useEffect(() => {
     unread.split(' ').filter(id => id !== '' && !reading.current.has(id)).forEach(serverId => {
       reading.current.add(serverId);
-      window.bridge.readSlackProfile(serverId).then(publishSlackView, failure => setError(errorMessage(failure))).finally(() => { reading.current.delete(serverId); });
+      readProfile(serverId);
     });
+    // readProfile only reads the bridge and sets state, so the ids that need it are the effect's whole input.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unread]);
+
+  function readProfile(serverId: string) {
+    const codex = codexIds.includes(serverId);
+    if (codex) setCodexReading(ids => [...ids, serverId]);
+    window.bridge.readSlackProfile(serverId).then(next => {
+      publishSlackView(next);
+      if (codex) setCodexFailures(({ [serverId]: _, ...rest }) => rest);
+    }, failure => {
+      if (codex) setCodexFailures(failures => ({ ...failures, [serverId]: errorMessage(failure) }));
+      else setError(errorMessage(failure));
+    }).finally(() => {
+      reading.current.delete(serverId);
+      if (codex) setCodexReading(ids => ids.filter(id => id !== serverId));
+    });
+  }
 
   if (view === null) return error === null ? null : <div className="setw-error" role="alert">{error}</div>;
 
@@ -134,6 +173,10 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
   const run = (action: SlackAction, workspace: SlackWorkspaceDto) => step(async () => {
     const { serverId, agent } = workspace;
     if (action === 'Remove') publishSlackView(await window.bridge.removeSlackWorkspace(serverId));
+    else if (workspace.codex) {
+      reading.current.add(serverId);
+      readProfile(serverId);
+    }
     else if (action === 'Sign out') {
       publishSlackView(await window.bridge.signOutSlack(serverId));
       await recheck([serverId], agent.laneId);
@@ -150,11 +193,17 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
     if (added !== undefined && added.agent.claude) await act(added.serverId, added.agent.laneId, 'Sign in');
   });
 
+  const addCodex = (value: string) => step(async () => {
+    const separator = value.indexOf('::');
+    publishSlackView(await window.bridge.addSlackCodexWorkspace({ configId: value.slice(0, separator), model: value.slice(separator + 2) }));
+  });
+
   const choose = (workspace: SlackWorkspaceDto, value: string) => step(async () => {
     const separator = value.indexOf('::');
     const next = await window.bridge.chooseSlackAgent(workspace.serverId,
       value === DEFAULT_AGENT ? null : { configId: value.slice(0, separator), model: value.slice(separator + 2) });
     publishSlackView(next);
+    if (workspace.codex) setCodexFailures(({ [workspace.serverId]: _, ...rest }) => rest);
     const chosen = next.workspaces.find(entry => entry.serverId === workspace.serverId);
     if (chosen !== undefined && chosen.agent.claude) await recheck([chosen.serverId], chosen.agent.laneId);
   });
@@ -176,8 +225,15 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
     publishSlackView(await window.bridge.showSlack(shown));
   });
 
-  // Only a Claude account signs in to Slack for now, so only Claude accounts are offered.
-  const claudeOptions = models === null ? [] : modelOptions(models).filter(option => providerBrand(option.value.slice(0, option.value.indexOf('::'))) === 'claude');
+  // A Claude account signs in to Slack here; a Codex account reaches the Slack app connected in the Codex app, one workspace each.
+  const laneOfOption = (value: string) => value.slice(0, value.indexOf('::'));
+  const claudeOptions = models === null ? [] : modelOptions(models).filter(option => providerBrand(laneOfOption(option.value)) === 'claude');
+  const codexOptions = models === null ? [] : modelOptions(models).filter(option => codexLane(laneOfOption(option.value)));
+  const codexTaken = (except: string | null) => new Set(view.workspaces.filter(workspace => workspace.codex && workspace.serverId !== except).map(workspace => workspace.agent.laneId));
+  const freeCodex = codexOptions.filter(option => !codexTaken(null).has(laneOfOption(option.value)));
+  // The Messages model's Codex account first, when it is one.
+  const nextCodex = freeCodex.find(option => laneOfOption(option.value) === view.laneId) ?? freeCodex[0];
+  const canAddCodex = nextCodex !== undefined && view.workspaces.length < MAX_WORKSPACES;
   const problem = error ?? laneError;
   return (
     <>
@@ -206,21 +262,24 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
             <span className="slack-tile"><SlackMark /></span>
             <div className="setw-row-main">
               <div className="setw-row-title">Slack is not added</div>
-              <div className="setw-row-sub">{view.claude
+              <div className="setw-row-sub">{view.claude || canAddCodex
                 ? 'Add Slack to get messages that mention you and your DMs on Home, and a Slack page in the left column.'
-                : `Messages uses ${view.laneLabel}. Slack works with Claude accounts, so choose a Claude model for Messages first.`}</div>
+                : `Messages uses ${view.laneLabel}. Slack works with Claude or Codex accounts, so choose one for Messages first.`}</div>
             </div>
             <div className="setw-row-controls">
-              {view.claude
-                ? <Button type="button" size="sm" className="setw-btn" disabled={busy} onClick={() => void add()}>Add Slack</Button>
-                : <Button type="button" size="sm" variant="outline" className="setw-btn" onClick={onOpenModels}>Open Models</Button>}
+              {view.claude && <Button type="button" size="sm" className="setw-btn" disabled={busy} onClick={() => void add()}>Add Slack</Button>}
+              {canAddCodex && <Button type="button" size="sm" variant={view.claude ? 'outline' : 'default'} className="setw-btn" disabled={busy}
+                onClick={() => void addCodex(nextCodex.value)}>Add with Codex</Button>}
+              {!view.claude && !canAddCodex && <Button type="button" size="sm" variant="outline" className="setw-btn" onClick={onOpenModels}>Open Models</Button>}
             </div>
           </div>
         </SettingsCard>
       )}
 
       {view.workspaces.map((workspace, index) => {
-        const row = slackAccountRow(workspace, laneOf(workspace), isChecking(workspace.serverId, workspace.agent.laneId));
+        const row = workspace.codex
+          ? codexAccountRow(workspace, codexReading.includes(workspace.serverId), codexFailures[workspace.serverId])
+          : slackAccountRow(workspace, laneOf(workspace), isChecking(workspace.serverId, workspace.agent.laneId));
         // Each Slack workspace goes by its own name once there are two.
         const name = view.workspaces.length < 2 ? 'Account' : workspace.profile?.workspace || 'New Slack workspace';
         const canAdd = index === 0 && view.claude && view.workspaces.length < MAX_WORKSPACES;
@@ -230,6 +289,8 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
             <div className="setw-section">
               <span className="setw-section-title">{name}</span>
               {canAdd && <Button type="button" size="sm" variant="outline" className="setw-btn" disabled={busy} onClick={() => void add()}>Add Slack workspace</Button>}
+              {index === 0 && canAddCodex && <Button type="button" size="sm" variant="outline" className="setw-btn" disabled={busy}
+                onClick={() => void addCodex(nextCodex.value)}>Add with Codex</Button>}
             </div>
             <SettingsCard>
               <div className="setw-row">
@@ -256,13 +317,15 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
               <div className="setw-row">
                 <div className="setw-row-main">
                   <div className="setw-row-title">Agent</div>
-                  <div className="setw-row-sub">Signs in to this workspace, checks it, and sends your replies</div>
+                  <div className="setw-row-sub">{workspace.codex ? 'Checks this workspace and sends your replies through its Slack app' : 'Signs in to this workspace, checks it, and sends your replies'}</div>
                 </div>
                 <div className="setw-row-controls">
                   <SelectPill wide ariaLabel={`Agent for ${name === 'Account' ? 'Slack' : name}`} value={agentValue} disabled={busy}
                     label={workspace.agent.explicit ? agentName(workspace.agent) : `Default · ${agentName(workspace.agent)}`}
                     icon={<ProviderIcon id={workspace.agent.laneId} />}
-                    options={[{ value: DEFAULT_AGENT, label: 'Default', note: 'Messages in Settings → Models' }, ...claudeOptions]}
+                    options={workspace.codex
+                      ? codexOptions.filter(option => !codexTaken(workspace.serverId).has(laneOfOption(option.value)))
+                      : [{ value: DEFAULT_AGENT, label: 'Default', note: 'Messages in Settings → Models' }, ...claudeOptions]}
                     onSelect={value => void choose(workspace, value)} />
                 </div>
               </div>

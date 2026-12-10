@@ -477,6 +477,7 @@ const bridge: Bridge = {
   signOutSlack: invoke('slack:sign-out'),
   saveSlackGroups: invoke('slack:groups'),
   addSlackWorkspace: invoke('slack:add'),
+  addSlackCodexWorkspace: invoke('slack:add-codex'),
   removeSlackWorkspace: invoke('slack:remove'),
   removeSlack: invoke('slack:remove-all'),
   showSlack: invoke('slack:show'),

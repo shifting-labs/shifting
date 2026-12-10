@@ -1108,6 +1108,16 @@ ended is left out of the turn. Shifting takes Slack's results from the turn's
 tool events, not from the model's answer, and parses Slack's fixed fields, so a
 card holds the sender's exact words.
 
+A workspace can instead be reached through Codex: the Slack app the user
+connected to their ChatGPT account in the Codex app, under Codex's built-in
+`codex_apps` server. Shifting keeps only its id (`codex-slack-1` and on, in
+settings beside the MCP servers) and its Codex account and model, one workspace
+per account, since the sign-in is the ChatGPT account's. Its turns name the
+Slack app's tools the turn needs (codej's `appTools`), so every other app the
+account connected stays off, and each result is the Codex call's own text.
+Reading who the user is says whether that Slack app is connected. The
+Assistant's `@Slack` reads only workspaces added with Claude.
+
 The Slack page reads nothing on its own beyond what the reader keeps: opening
 a channel the user added is one short turn that reads its latest messages
 (kept two minutes), and the picker's list of the user's channels is read once

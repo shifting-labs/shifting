@@ -14,11 +14,11 @@
 import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline, type ScenarioResult } from '../fixtures/browserFixture';
 
-it('adds Slack, picks each workspace agent, switches one off and turns Slack off in Chromium', async () => {
+it('adds Slack with Claude or Codex, picks each workspace agent, switches one off and turns Slack off in Chromium', async () => {
   const result = await runBrowserFixture<ScenarioResult[]>({
     prefix: 'shifting-slack-connections-', entry: 'src/slack/fixtures/slackConnectionsBrowser.tsx', global: 'SlackConnectionsTests',
     styles: true, charset: true, width: 900, height: 900,
   });
   expect(result.filter(value => value.error)).toEqual([]);
-  expect(result).toHaveLength(4);
+  expect(result).toHaveLength(5);
 }, deadline(30_000));

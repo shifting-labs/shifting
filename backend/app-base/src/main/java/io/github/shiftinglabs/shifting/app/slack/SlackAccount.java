@@ -86,7 +86,7 @@ public class SlackAccount
     {
         AgentModelSetting model = models.agentModel(AgentModelType.MESSAGES, Optional.empty());
         List<SlackView.Workspace> workspaces = server.ids().stream()
-                .map(id -> new SlackView.Workspace(id, profile(id), groups(id), agent(agents.model(id)), agents.on(id)))
+                .map(id -> new SlackView.Workspace(id, profile(id), groups(id), agent(agents.model(id)), agents.on(id), server.codex(id)))
                 .collect(toImmutableList());
         return new SlackView(model.configId(), model.label(), new AgentLaneId(model.configId()).usesClaude(), shown(), workspaces,
                 settings.get(SlackReader.CHECKED_KEY).map(Instant::parse));
@@ -96,6 +96,18 @@ public class SlackAccount
     public SlackView add()
     {
         server.add();
+        return view();
+    }
+
+    /**
+     * Adds the Slack workspace a Codex account reaches through the Slack app connected to its ChatGPT account. Shifting signs in to
+     * nothing: reading the profile then says whether that app is connected, and who the user is there.
+     */
+    public SlackView addCodex(SlackAgents.Choice choice)
+    {
+        checkCodexAgent(Optional.empty(), choice);
+        String serverId = server.addCodex();
+        agents.choose(serverId, Optional.of(choice));
         return view();
     }
 
@@ -152,6 +164,7 @@ public class SlackAccount
     public SlackView signOut(String serverId)
     {
         checkWorkspace(serverId);
+        checkArgument(!server.codex(serverId), "A Slack workspace reached through Codex signs out in the Codex app");
         mcpLanes.signOut(serverId, turns.lane(serverId));
         settings.delete(PROFILE_KEY + serverId);
         settings.delete(SlackReader.cursorsKey(serverId));
@@ -162,7 +175,9 @@ public class SlackAccount
     public SlackView remove(String serverId)
     {
         checkWorkspace(serverId);
-        mcpLanes.signOutEverywhere(serverId);
+        if (!server.codex(serverId)) {
+            mcpLanes.signOutEverywhere(serverId);
+        }
         server.remove(serverId);
         settings.delete(PROFILE_KEY + serverId);
         settings.delete(GROUPS_KEY + serverId);
@@ -206,8 +221,27 @@ public class SlackAccount
     public SlackView chooseAgent(String serverId, Optional<SlackAgents.Choice> choice)
     {
         checkWorkspace(serverId);
+        if (server.codex(serverId)) {
+            checkCodexAgent(Optional.of(serverId), choice.orElseThrow(() -> new IllegalArgumentException("A Slack workspace reached through Codex needs a Codex account")));
+            // Another account's Slack app may be signed in to another workspace, so who the user is gets read again.
+            settings.delete(PROFILE_KEY + serverId);
+            settings.delete(SlackReader.cursorsKey(serverId));
+        }
+        else {
+            choice.ifPresent(chosen -> checkArgument(new AgentLaneId(chosen.configId()).usesClaude(), "Slack works with Claude accounts"));
+        }
         agents.choose(serverId, choice);
         return view();
+    }
+
+    /** A Codex account, not already reaching another Slack workspace: its ChatGPT account holds one Slack app sign-in. */
+    private void checkCodexAgent(Optional<String> serverId, SlackAgents.Choice choice)
+    {
+        checkArgument(SlackTurns.codexLane(new AgentLaneId(choice.configId())), "Slack through Codex needs a Codex account");
+        checkArgument(server.ids().stream()
+                        .filter(id -> server.codex(id) && !serverId.equals(Optional.of(id)))
+                        .noneMatch(id -> agents.model(id).configId().equals(choice.configId())),
+                "That Codex account already reaches a Slack workspace");
     }
 
     /** Turns checks for one Slack workspace on or off; off keeps its sign-in and what was found. */

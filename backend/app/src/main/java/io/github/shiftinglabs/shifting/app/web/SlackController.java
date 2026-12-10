@@ -203,6 +203,13 @@ public class SlackController
         return account.add();
     }
 
+    /** Adds the Slack workspace a Codex account reaches through the Slack app connected in the Codex app. */
+    @PostMapping("/workspaces/codex")
+    public SlackView addCodexWorkspace(@RequestBody SlackAgents.Choice agent)
+    {
+        return account.addCodex(agent);
+    }
+
     @PostMapping("/workspaces/{serverId}/profile")
     public SlackView readProfile(@PathVariable String serverId)
     {

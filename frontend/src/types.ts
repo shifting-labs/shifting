@@ -1074,7 +1074,8 @@ export type SlackViewDto = {
 };
 
 /** One Slack workspace: its Slack MCP server, who the user is there once read, the group handles that mean them there, its agent, and whether it is checked. */
-export type SlackWorkspaceDto = { serverId: string; profile: SlackProfileDto | null; groups: string[]; agent: SlackAgentDto; on: boolean };
+/** `codex`: reached through the Slack app connected in the Codex app, rather than a sign-in Claude makes here. */
+export type SlackWorkspaceDto = { serverId: string; profile: SlackProfileDto | null; groups: string[]; agent: SlackAgentDto; on: boolean; codex: boolean };
 
 /** The agent a Slack workspace uses: the Messages model (`explicit` false) until the user chooses another account and model for it. */
 export type SlackAgentDto = { laneId: string; label: string; model: string; modelLabel: string; explicit: boolean; claude: boolean };
@@ -3079,6 +3080,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   saveSlackGroups: (serverId: string, groups: string[]) => Promise<SlackViewDto>;
   /** Adds a Slack workspace to sign in to. */
   addSlackWorkspace: () => Promise<SlackViewDto>;
+  /** Adds the Slack workspace a Codex account reaches through the Slack app connected in the Codex app. */
+  addSlackCodexWorkspace: (agent: { configId: string; model: string }) => Promise<SlackViewDto>;
   getSlackCards: () => Promise<SlackCardDto[]>;
   /** The cards the user marked done in the last week, latest first, to reopen one. */
   getSlackDoneCards: () => Promise<SlackCardDto[]>;

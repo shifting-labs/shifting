@@ -1940,12 +1940,16 @@ site logo; mail from a personal address shows a plain person mark.
 1. Slack stays out of Shifting until you add it. In **Settings → Integrations →
    Slack**, choose **Add Slack** and finish signing in to Slack in Shifting's
    browser; Slack's page asks for your workspace's
-   address, such as `acme.slack.com`. Slack works with Claude only: Messages in
-   **Settings → Agents → Models** must use a Claude model.
+   address, such as `acme.slack.com`. **Add Slack** signs in with the Claude
+   account Messages uses in **Settings → Agents → Models**. To use Codex
+   instead, first connect Slack in the Codex app's Apps, then choose **Add with
+   Codex**: Shifting signs in to nothing and reaches the workspace through that
+   Slack app. Each Codex account reaches one workspace.
 2. To get messages from another Slack workspace too, choose **Add Slack
    workspace** and sign in to it. Shifting holds up to five. Each workspace
-   has its own **Agent**, Messages in **Settings → Agents → Models** unless you
-   pick another Claude account for it, and a switch that stops checking it
+   has its own **Agent**: for one added with Claude, Messages in **Settings →
+   Agents → Models** unless you pick another Claude account; for one added with
+   Codex, the Codex account and model it uses. Each also has a switch that stops checking it
    while keeping its sign-in. Checks only fetch messages, so they run at the
    agent's lowest effort.
 3. Under **Groups that mean me**, add the group handles you belong to in each
@@ -1986,10 +1990,11 @@ site logo; mail from a personal address shows a plain person mark.
    drafts a ticket you can change before **Create in Jira** makes it as you.
 
 Shifting checks Slack every five minutes while it's open, so a card shows up a
-few minutes after the message. Each check is a short Claude turn on your
-subscription, a little longer for each workspace. Slack adds “Sent using
-Claude” under every message sent from Shifting, and each workspace's admin must
-allow Claude's Slack app. Switching off **Show Slack** in Settings hides Slack
+few minutes after the message. Each check is a short agent turn on your
+subscription, a little longer for each workspace; a Codex turn reads more than
+a Claude one. Through Claude, Slack adds “Sent using Claude” under every message
+sent from Shifting, and each workspace's admin must allow Claude's Slack app;
+through Codex, the admin must allow ChatGPT's Slack app. Switching off **Show Slack** in Settings hides Slack
 everywhere but Settings and stops checks; you stay signed in. **Remove Slack**
 signs out of every workspace and forgets the messages Shifting kept; Slack
 keeps everything. Done and

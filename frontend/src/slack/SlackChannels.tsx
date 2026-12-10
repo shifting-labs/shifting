@@ -21,6 +21,7 @@ import { undoSeconds, type Held, type useHolds } from '../home/hold';
 import { openAssistant } from '../assistant/model';
 import { SlackFace, WorkspaceFace } from './SlackFace';
 import { SlackText } from './slackText';
+import { useSentUsingClaude } from './slackWorkspaces';
 
 type Holds = ReturnType<typeof useHolds>;
 
@@ -354,6 +355,7 @@ function Composer({ open, threadTs, conversationTs, place, now, holds, hold, und
   const held = holds.find(each => each.key === key && (each.phase === 'held' || each.phase === 'running'));
   const failed = holds.find(each => each.key === key && each.phase === 'failed');
   const boxId = useId();
+  const sentUsingClaude = useSentUsingClaude(open.serverId);
   const reply = (words: string) => ({ serverId: open.serverId, channelId: open.channel.id, threadTs, conversationTs: conversationTs ?? threadTs ?? '', text: words });
 
   const send = () => {
@@ -414,7 +416,7 @@ function Composer({ open, threadTs, conversationTs, place, now, holds, hold, und
           {polishing ? <LoaderCircle className="sh-spinner is-spinning" aria-hidden="true" /> : <Sparkles className="slk-ai" aria-hidden="true" />}Polish
         </Button>
         <span className="slk-grow" />
-        <span className="slk-cap" title="Slack adds this line under every message sent from Shifting">Slack adds “Sent using Claude”</span>
+        {sentUsingClaude && <span className="slk-cap" title="Slack adds this line under every message sent from Shifting">Slack adds “Sent using Claude”</span>}
       </div>
     </div>
   );

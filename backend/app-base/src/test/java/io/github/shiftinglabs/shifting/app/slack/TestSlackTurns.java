@@ -42,6 +42,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -78,6 +79,7 @@ class TestSlackTurns
     void setUp()
     {
         when(server.ids()).thenReturn(ImmutableList.of("slack-1"));
+        when(server.mcpIds()).thenReturn(ImmutableList.of("slack-1"));
         when(registry.definition("slack-1")).thenReturn(new McpServer.Remote("slack", URI.create("https://mcp.slack.com/mcp")));
         messagesModel("claude");
         when(models.efforts("claude", "haiku")).thenReturn(ImmutableList.of("low", "medium", "high"));
@@ -170,10 +172,37 @@ class TestSlackTurns
         assertThat(turns.serverId("slack")).contains("slack-1");
         assertThat(turns.serverId("docs")).isEmpty();
 
-        when(server.ids()).thenReturn(ImmutableList.of("slack-1", "slack-2"));
+        when(server.mcpIds()).thenReturn(ImmutableList.of("slack-1", "slack-2"));
         when(registry.definition("slack-2")).thenReturn(new McpServer.Remote("slack-2", URI.create("https://mcp.slack.com/mcp")));
         assertThat(turns.serverId("slack-2")).contains("slack-2");
         assertThat(turns.serverId("")).isEmpty();
+    }
+
+    @Test
+    void runsACodexWorkspaceThroughItsSlackAppWithOnlyTheNamedTools()
+    {
+        AgentLaneId codex = new AgentLaneId("codex-account-1");
+        when(server.codex("codex-slack-1")).thenReturn(true);
+        when(agents.model("codex-slack-1")).thenReturn(new AgentModelSetting(AgentModelType.MESSAGES, true, codex.value(), "Codex", "gpt-5.5", "GPT-5.5", Optional.empty()));
+        when(models.efforts(codex.value(), "gpt-5.5")).thenReturn(ImmutableList.of("low", "high"));
+        AtomicReference<SessionOptions> options = new AtomicReference<>();
+        when(lanes.answerInScratch(eq(codex), eq("slack"), any(), any(), any(), any())).thenAnswer(invocation -> {
+            Function<Path, SessionOptions> build = invocation.getArgument(2);
+            options.set(build.apply(folder));
+            Consumer<AgentEvent> listener = invocation.getArgument(5);
+            listener.accept(call("codex_apps/slack.slack_read_user_profile", AgentEvent.Activity.COMPLETED, "codex_apps/slack.slack_read_user_profile"));
+            listener.accept(call("codex_apps/slack.slack_read_user_profile", AgentEvent.Activity.COMPLETED, "{\"result\":\"User ID: U0DEMO7\"}"));
+            listener.accept(call("codex_apps/slack.slack_send_message", AgentEvent.Activity.COMPLETED, "not asked for"));
+            return new LaneAgents.Answer(new TurnResult.Completed("done", Usage.NONE, Duration.ZERO), Optional.empty());
+        });
+
+        assertThat(turns.run(ImmutableList.of("codex-slack-1"), READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
+                .containsExactly(new SlackTurns.Result("codex-slack-1", "{\"result\":\"User ID: U0DEMO7\"}"));
+        assertThat(options.get().mcpServers()).isEmpty();
+        assertThat(options.get().appTools()).containsExactly(Map.entry(SlackTurns.CODEX_SLACK_APP, ImmutableList.of("slack.slack_read_user_profile")));
+        assertThat(options.get().effort()).contains("low");
+        assertThat(turns.tool("codex-slack-1", "slack_search_public_and_private")).isEqualTo("mcp__codex_apps__slack_slack_search_public_and_private");
+        verify(mcpLanes, never()).status(any(), any());
     }
 
     @Test

@@ -1693,6 +1693,11 @@ function registerIpc(): void {
   ipcMain.handle('slack:sign-out', (event, serverId: unknown) =>
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/sign-out`), { method: 'POST' }).then(parseSlackView));
   ipcMain.handle('slack:add', event => backendJson(slackUrl(event, '/workspaces'), { method: 'POST' }).then(parseSlackView));
+  ipcMain.handle('slack:add-codex', (event, agent: unknown) => {
+    const choice = slackAgentChoice(agent);
+    if (choice === null) throw new Error('Choose a Codex account');
+    return backendJson(slackUrl(event, '/workspaces/codex'), jsonInit('POST', choice)).then(parseSlackView);
+  });
   ipcMain.handle('slack:remove', (event, serverId: unknown) =>
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/remove`), { method: 'POST' }).then(parseSlackView));
   ipcMain.handle('slack:remove-all', event => backendJson(slackUrl(event, '/remove-all'), { method: 'POST' }).then(parseSlackView));
