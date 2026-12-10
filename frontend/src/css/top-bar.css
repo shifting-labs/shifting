@@ -73,8 +73,11 @@ button.tb-split:hover { background: var(--accent); }
 .tb-dot.is-failed { background: var(--destructive); }
 /* A view the conversation opened: its close shows while it is active, hovered or focused. */
 .tb-extra { display: inline-flex; flex: none; height: 34px; align-items: center; border-radius: var(--radius-md); }
-.tb-extra.is-active { background: var(--fill); }
-.tb-extra.is-active > .tb-view { background: none; }
+.tb-extra:is(.is-active, :hover) { background: var(--fill); }
+.tb-extra > .tb-view:is(:hover, [aria-selected="true"]) { background: none; }
+/* The pull request bar's slot for those views: display: contents puts them in the bar's own row. */
+.tb-slot { display: contents; }
+.tb-sep:has(+ .tb-slot:empty) { display: none; }
 .tb-extra__close { display: none; width: 20px; height: 20px; margin: 0 6px 0 -4px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }
 .tb-extra__close > svg { width: 14px; height: 14px; }
 .tb-extra.is-active > .tb-extra__close, .tb-extra:hover > .tb-extra__close, .tb-extra:focus-within > .tb-extra__close { display: grid; place-items: center; }

@@ -1183,7 +1183,7 @@ function PullsContent({
             pr={selectedPr}
             detail={detail}
             tab={agentView ? null : detailTab}
-            agentTab={reviewWorkspace === undefined ? undefined : <span ref={setAgentTabTarget} />}
+            agentTab={reviewWorkspace === undefined ? undefined : <span className="tb-slot" ref={setAgentTabTarget} />}
             review={review}
             developerTask={currentReviewContext?.developerTask}
             onReviewChange={updateReview}
@@ -1438,7 +1438,8 @@ export function PullDetailHeader({
           <span className="tb-sep" aria-hidden="true" />
         </>}
         <PanelViewButtons views={views} active={tab === 'changes' && pr !== null ? 'files' : tab ?? ''} onSelect={key => onTab(key as HeaderTab)} />
-        {((developerTask != null) || (review !== null && agent !== 'reviewer')) && <span className="tb-sep" aria-hidden="true" />}
+        {/* With no links, this divider shows only while the host's slot holds a tab (top-bar.css hides it beside an empty slot). */}
+        {((developerTask != null) || (review !== null && agent !== 'reviewer') || agentTab !== undefined) && <span className="tb-sep" aria-hidden="true" />}
         {developerTask != null && <button type="button" className="tb-link"
           title={`Developer task${developer === null ? '' : ` · ${developer.reason ?? developer.label}`} · opens over this page`}
           onClick={() => zoomReference({ kind: 'task', workspaceId: developerTask.workspaceId, taskId: developerTask.taskId })}>

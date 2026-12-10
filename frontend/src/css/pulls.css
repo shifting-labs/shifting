@@ -521,17 +521,8 @@
 .pull-detail__tabs button { display: inline-flex; min-height: 32px; align-items: center; gap: 8px; border: 0; border-radius: var(--radius-xl); background: transparent; color: var(--muted-foreground); padding: 6px 12px; font-size: var(--ui-font-size); font-weight: 500; white-space: nowrap; }
 .pull-detail__tabs button:hover { background: var(--accent); color: var(--foreground); }
 .pull-detail__tabs > button.is-active,
-.pull-detail__tabs .pull-detail__utility.is-active,
 .pull-changes__toolbar .pull-changes__files-toggle.is-active { background: var(--accent); color: var(--foreground); box-shadow: inset 0 0 0 1px var(--border); }
 .pull-detail__tabs svg { width: 16px; height: 16px; }
-/* One pill: the label and its × share the fill, so the buttons inside stay transparent. */
-.pull-detail__utility { display: inline-flex; align-items: center; border-radius: var(--radius-xl); }
-.pull-detail__utility:hover { background: var(--fill); }
-.pull-detail__tabs .pull-detail__utility > button { background: transparent; }
-.pull-detail__tabs .pull-detail__utility.is-active > button { color: var(--foreground); }
-.pull-detail__tabs .pull-detail__utility-close { min-height: 0; margin: 0 8px 0 -8px; border-radius: var(--radius-sm); color: var(--muted-foreground); padding: 4px; }
-.pull-detail__tabs .pull-detail__utility-close:hover { background: var(--fill); color: var(--foreground); }
-.pull-detail__utility-close svg { width: 14px; height: 14px; }
 .pull-detail__changes-toolbar { display: contents; }
 .pull-detail__changes-toolbar:empty { display: none; }
 .pull-detail__changes-toolbar .pull-changes__toolbar { display: contents; }
@@ -1491,6 +1482,10 @@
 :root .pull-detail__bar :is(.tb-icon, .tb-view, .tb-link) svg { width: 16px; height: 16px; }
 :root .pull-detail__bar :is(.tb-icon:not(:disabled), .tb-view:not([aria-disabled='true']), .tb-link, button.tb-title):hover,
 :root .pull-detail__bar :is(.tb-view[aria-selected='true'], button.tb-title[aria-expanded='true']) { background: var(--accent); }
+/* A tab the conversation opened fills as one pill, its view and × together, at the height of the views beside it. */
+:root .pull-detail__bar .tb-extra { height: 32px; }
+:root .pull-detail__bar .tb-extra:is(.is-active, :hover) { background: var(--accent); }
+:root .pull-detail__bar .tb-extra > .tb-view:is(:hover, [aria-selected='true']) { background: none; }
 :root .pull-detail__bar :is(.tb-sep, .tb-menu > hr) { background: var(--border); }
 
 /* ── Rendered Markdown ────────────────────────────────────────────────────── */

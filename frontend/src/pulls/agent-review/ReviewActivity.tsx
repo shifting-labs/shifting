@@ -14,7 +14,8 @@
 import { laneDefaults } from '../../settings/model';
 import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import ConversationUtilityTab, { type ConversationUtility } from '../../agents/ConversationUtilityTab';
+import { PanelExtraTab } from '../../agents/TaskTopBar';
+import type { UtilityTab } from '../../agents/TaskSidePanel';
 import { DiscussionsPanel, discussionTurnSummaries } from '../../agents/discussions/DiscussionsPanel';
 import { revealPassage } from '../../agents/discussions/DiscussableAnswer';
 import { useTaskDiscussions } from '../../agents/discussions/useTaskDiscussions';
@@ -36,9 +37,9 @@ const EMPTY_HISTORY: ConversationHistory = { before: null, after: null, loading:
 export type ReviewConversationPanel = {
   tabTarget: HTMLElement | null;
   bodyTarget: HTMLElement | null;
-  active: ConversationUtility | null;
-  onSelect: (tab: ConversationUtility) => void;
-  onClose: (tab: ConversationUtility) => void;
+  active: UtilityTab | null;
+  onSelect: (tab: UtilityTab) => void;
+  onClose: (tab: UtilityTab) => void;
 };
 
 /** Review owns its scoped actions; Tasks owns the shared conversation presentation. */
@@ -87,7 +88,7 @@ export default function ReviewActivity({
   const [activityChoice, setActivityChoice] = useState<Record<string, boolean>>({});
   const [turnChoice, setTurnChoice] = useState<Record<string, boolean>>({});
   const [agentsOpen, setAgentsOpen] = useState(false);
-  const [discussionsOpen, setDiscussionsOpen] = useState<boolean | null>(null);
+  const [discussionsOpen, setDiscussionsOpen] = useState(false);
   const [discussionFocus, setDiscussionFocus] = useState<{ id: string } | null>(null);
   const [hoveredDiscussion, setHoveredDiscussion] = useState<string | null>(null);
   const discussionBridge = useMemo(() => reviewThreadBridge(review.id), [review.id]);
@@ -140,12 +141,12 @@ export default function ReviewActivity({
     <>
     {conversationPanel !== undefined && <>
       {conversationPanel.tabTarget !== null && createPortal(<>
-        {review.task.nestedAgents && agentsOpen && <ConversationUtilityTab tab="agents" count={agents.length}
-          active={conversationPanel.active === 'agents'} onSelect={() => conversationPanel.onSelect('agents')}
-          onClose={() => { setAgentsOpen(false); setOpenAgent(null); conversationPanel.onClose('agents'); }} />}
-        {(discussionsOpen ?? discussions.discussions.length > 0) && <ConversationUtilityTab tab="discussions" count={discussions.discussions.length}
-          active={conversationPanel.active === 'discussions'} onSelect={() => conversationPanel.onSelect('discussions')}
-          onClose={() => { setDiscussionsOpen(false); conversationPanel.onClose('discussions'); }} />}
+        {review.task.nestedAgents && agentsOpen && <PanelExtraTab active={conversationPanel.active === 'agents'} onSelect={() => conversationPanel.onSelect('agents')}
+          extra={{ key: 'agents', label: 'Subagents', count: agents.length,
+            onClose: () => { setAgentsOpen(false); setOpenAgent(null); conversationPanel.onClose('agents'); } }} />}
+        {discussionsOpen && <PanelExtraTab active={conversationPanel.active === 'discussions'} onSelect={() => conversationPanel.onSelect('discussions')}
+          extra={{ key: 'discussions', label: 'Discussions', count: discussions.discussions.length,
+            onClose: () => { setDiscussionsOpen(false); conversationPanel.onClose('discussions'); } }} />}
       </>, conversationPanel.tabTarget)}
       {conversationPanel.bodyTarget !== null && conversationPanel.active === 'agents' && createPortal(
         <SubagentsPanel agents={agents} openAgent={openAgent} expiredChildren={[]} deleteAfter={null}

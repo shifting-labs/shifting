@@ -115,16 +115,7 @@ export function TaskPanelBar({ views, active, onSelect, reviewer, extras, onHide
       {reviewer.findings !== undefined && reviewer.findings > 0 && <span className="tb-reviewer__count">{reviewer.findings}</span>}
       {reviewer.dot !== undefined && <i className={`tb-dot is-${reviewer.dot}`} aria-hidden="true" />}
     </button>}
-    {extras.map(extra => <span key={extra.key} className={`tb-extra${active === extra.key ? ' is-active' : ''}`}>
-      <button type="button" role="tab" className="tb-view" aria-selected={active === extra.key} aria-label={extra.label}
-        title={extra.count > 0 ? `${extra.label} · ${extra.count}` : extra.label} onClick={() => onSelect(extra.key)}
-        onKeyDown={event => { if (event.key === 'Backspace' || event.key === 'Delete') { event.preventDefault(); extra.onClose(); } }}>
-        {extra.key === 'agents' ? <Network aria-hidden="true" /> : <MessagesSquare aria-hidden="true" />}
-        {extra.count > 0 && <span>{extra.count}</span>}
-        {extra.running === true && <i className="tb-dot is-reviewing" aria-hidden="true" />}
-      </button>
-      <button type="button" className="tb-extra__close" aria-label={`Close ${extra.label}`} title={`Close ${extra.label}`} onClick={extra.onClose}><X aria-hidden="true" /></button>
-    </span>)}
+    {extras.map(extra => <PanelExtraTab key={extra.key} extra={extra} active={active === extra.key} onSelect={() => onSelect(extra.key)} />)}
     {lead !== null && lead !== undefined && lead !== false && <><span className="tb-sep" aria-hidden="true" />{lead}</>}
     <span className="tb-gap" />
     {trailing}
@@ -132,6 +123,20 @@ export function TaskPanelBar({ views, active, onSelect, reviewer, extras, onHide
       <PanelRight aria-hidden="true" />
     </button>}
   </div>;
+}
+
+/** A view the conversation opened, such as Subagents or Discussions: icon and count, closed by its × or Backspace. Both bars draw this one. */
+export function PanelExtraTab({ extra, active, onSelect }: { extra: PanelExtra; active: boolean; onSelect: () => void }): React.JSX.Element {
+  return <span className={`tb-extra${active ? ' is-active' : ''}`}>
+    <button type="button" role="tab" className="tb-view" aria-selected={active} aria-label={extra.label}
+      title={extra.count > 0 ? `${extra.label} · ${extra.count}` : extra.label} onClick={onSelect}
+      onKeyDown={event => { if (event.key === 'Backspace' || event.key === 'Delete') { event.preventDefault(); extra.onClose(); } }}>
+      {extra.key === 'agents' ? <Network aria-hidden="true" /> : <MessagesSquare aria-hidden="true" />}
+      {extra.count > 0 && <span>{extra.count}</span>}
+      {extra.running === true && <i className="tb-dot is-reviewing" aria-hidden="true" />}
+    </button>
+    <button type="button" className="tb-extra__close" aria-label={`Close ${extra.label}`} title={`Close ${extra.label}`} onClick={extra.onClose}><X aria-hidden="true" /></button>
+  </span>;
 }
 
 /** The panel's views as icon buttons, the label in the tooltip; the PR page's bar draws the same ones. */

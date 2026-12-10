@@ -121,7 +121,7 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
     <TaskPaneDivider pane={pane} />
     <section className="pull-detail agt-panel" style={{ width: pane.width }} aria-label="WorkBench">
       <PullDetailHeader pr={null} detail={null} tab={tab === 'agents' || tab === 'discussions' ? null : tab} onTab={setTab} review={review} onReviewChange={onReviewChange}
-        agentTab={<span ref={setAgentTabTarget} />}
+        agentTab={<span className="tb-slot" ref={setAgentTabTarget} />}
         onChangesToolbar={setChangesToolbar}
         onRefresh={async () => onReviewChange(await window.bridge.getAgentReview(review.id))} refreshing={false}
         onReviewSubmitted={() => {}} pendingComments={[]}

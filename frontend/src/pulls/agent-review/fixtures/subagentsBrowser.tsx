@@ -151,21 +151,28 @@ export async function run(local = false): Promise<string> {
     button.click();
   };
   const panel = () => host.querySelector<HTMLElement>('.pull-detail > .agt-panel__scroll');
-  const tab = () => host.querySelector('.pull-detail__bar .pull-detail__utility');
+  const tab = () => host.querySelector('.pull-detail__bar .tb-extra');
   try {
     flushSync(() => root.render(<ReviewTaskScreen workspaceId={review.workspaceId} reviewId={review.id} browserOpen={false} onBack={() => {}} />));
     for (let attempt = 0; attempt < 60 && host.querySelector('.agt-agent-chip') === null; attempt++) await settle();
     assert(readsBeforeHistory === 1, `The task screen's review read must open the conversation; it read ${readsBeforeHistory} times`);
     const conversation = host.querySelector('.agr-workspace-conversation');
     assert(conversation !== null && tab() === null, 'Subagents must remain a conversation destination until clicked');
+    const slot = fixtureElement<HTMLElement>('.pull-detail__bar .tb-slot', host, 'The bar must hold the conversation slot');
+    const divider = slot.previousElementSibling;
+    assert(divider === null || !divider.classList.contains('tb-sep') || getComputedStyle(divider).display === 'none', 'An empty slot must not leave a divider');
     assert(!conversation.textContent?.includes('Tracing the blocked writer.'), 'Child messages must stay out of the root transcript');
     const input = fixtureElement<HTMLTextAreaElement>('.agt-compose__input', host, 'The review composer must remain available');
     changeInput(input, 'Keep this unsent question'); await settle();
     const route = window.location.hash;
     const icon = fixtureElement<Element>('svg', chip('Abort contract', conversation), 'The agent chip must contain its icon');
     icon.dispatchEvent(new MouseEvent('click', { bubbles: true })); await settle();
-    assert(tab()?.textContent?.includes('Subagents 3') && tab()?.querySelector('[aria-pressed="true"]') !== null,
+    assert(tab()?.querySelector('[aria-label="Subagents"][aria-selected="true"]')?.textContent === '3',
       'Clicking the icon must open and select the counted Subagents tab');
+    const bar = fixtureElement<HTMLElement>('.pull-detail__bar', host, 'Missing the pull request bar').getBoundingClientRect();
+    const pill = tab()?.getBoundingClientRect();
+    assert(pill !== undefined && pill.height === 32 && pill.top >= bar.top && pill.bottom <= bar.bottom && pill.right <= bar.right,
+      'The opened tab must sit inside the bar at the height of its views');
     assert(panel()?.hidden === false && panel()?.textContent?.includes('Tracing the blocked writer.')
       && !panel()?.textContent?.includes('Check cancellation behavior.'), 'The selected agent must show its messages without its prompt');
     assert(host.querySelector('[aria-label="WorkBench views"]') === null, 'Subagents must be a top-level destination');
