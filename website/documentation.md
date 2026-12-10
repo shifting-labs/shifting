@@ -1174,6 +1174,16 @@ forgets those 3 days. **All history** (or **⌘Y**) shows every page of the last
 to forget the last hour, today, 7 days or all of it. History stays on this Mac
 and leaves out sign-in pages and addresses that carry a one-time code or token.
 
+Click the star in the address bar, or press **⌘D**, to bookmark a page. It goes
+in the folder you used last, and the box that opens renames it, moves it to
+another or a new folder, or removes it. **Bookmarks** in the page menu (or
+**⌥⌘B**) lists folders, then pages; search finds pages in every folder, and with
+more than one space, **Open in** picks where a bookmark opens. **Import from
+Chrome…** there, or in **Settings → Browser**, brings a Chrome profile's
+bookmarks over as a folder named after it; importing it again adds only pages
+you haven't bookmarked. The address bar suggests bookmarks as you type, and
+every space shares them.
+
 Sites that support passkeys, such as GitHub, can sign you in with Touch ID.
 The browser keeps its own passkeys on this Mac, so a passkey saved in iCloud
 Keychain, a password manager, or on your phone isn't offered here. Sign in
