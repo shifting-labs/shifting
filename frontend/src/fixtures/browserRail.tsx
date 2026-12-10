@@ -19,6 +19,8 @@ import { RailPlaces } from '../RailPlaces';
 import { BrowserSpacesCard } from '../settings/BrowserSpacesCard';
 import { DefaultBrowserCard } from '../settings/DefaultBrowserCard';
 import { PasswordsPage } from '../settings/PasswordsPages';
+import { UpdateAction } from '../updates/UpdateButton';
+import type { AppUpdateState } from '../updates/contracts';
 import type { Bridge, BrowserSpace, InAppBrowserState, InAppBrowserTab } from '../types';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
@@ -349,20 +351,20 @@ async function windowRow() {
 async function peekAndTips() {
   const fixture = createFixtureRoot();
   const visits: string[] = [];
-  function Host() {
+  function Host({ update }: { update: AppUpdateState }) {
     const [peek, setPeek] = useState(false);
     return (
       <div className="browser-workspace is-banded" style={{ '--browser-rail-width': '40px', '--work-list-width': '0px' } as CSSProperties}>
         <BrowserRail state={{ tabs: [page('a')], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={peek} onPeek={setPeek} error={null}
           places={<RailPlaces current="pulls" onNavigate={place => visits.push(place)} githubConnected jiraConnected={false} googleConnected={false} />}
-          tools={null} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />
+          tools={<UpdateAction state={update} onClick={() => {}} />} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />
         <div className="app-surfaces"><div className="app-shell">
           <main className="app-content"><header className="ws-bar"><button type="button">Page action</button></header></main>
         </div></div>
       </div>
     );
   }
-  flushSync(() => fixture.root.render(<Host />));
+  flushSync(() => fixture.root.render(<Host update={{ status: 'idle' }} />));
   const over = (target: Element, from: Element = document.body) => target.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: from }));
   const out = (target: Element, to: Element) => target.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: to }));
   const rail = () => element('.browser-rail');
@@ -401,6 +403,14 @@ async function peekAndTips() {
     button('Home').focus();
     button('Home').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await until(() => document.querySelector('.browser-rail.is-peek') === null && document.activeElement === button('Show names'), 'Escape puts it back');
+
+    flushSync(() => fixture.root.render(<Host update={{ status: 'error', version: '0.6.0', message: 'The download stopped. Shifting is still running.' }} />));
+    await until(() => document.querySelector('.browser-rail__tip')?.textContent?.startsWith('Update failed') === true,
+      'A failed update opens its tip without being pointed at');
+    assert(element('.browser-rail__tip-more').textContent === 'The download stopped. Shifting is still running.', 'The tip\'s second line says why');
+    flushSync(() => button('Home').dispatchEvent(new CustomEvent('rail-tip', { bubbles: true, detail: 400 })));
+    assert(element('.browser-rail__tip').textContent?.startsWith('Home') === true, 'An item can open its own tip');
+    await until(() => document.querySelector('.browser-rail__tip') === null, 'A tip that opened by itself closes after its time');
   }
   finally { fixture.dispose(); }
 }

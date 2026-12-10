@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, Globe, History, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
 import type { BrowserSpace, InAppBrowserState, InAppBrowserTab } from './types';
@@ -123,11 +123,12 @@ export default function BrowserRail({ state, peek, onPeek, error, places, tools,
   const closing = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(closing.current), []);
   // Each icon's name, shown at once beside it. Native title tips come late and would double this one,
-  // so the column takes a title over the first time it is pointed at.
-  const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
-  const showTip = (target: EventTarget) => {
+  // so the column takes a title over the first time it is pointed at. An item that sets data-tip itself may add a second line.
+  const [tip, setTip] = useState<{ text: string; top: number; opened?: boolean } | null>(null);
+  const showTip = useCallback((target: EventTarget | null, opened = false) => {
     const item = target instanceof Element ? target.closest<HTMLElement>('[title], [data-tip]') : null;
-    if (peek || item === null || !rail.current?.contains(item) || item.closest('[popover]') !== null) {
+    const rect = item?.getBoundingClientRect();
+    if (peek || item === null || !rect?.width || !rail.current?.contains(item) || item.closest('[popover]') !== null) {
       setTip(null);
       return;
     }
@@ -135,9 +136,21 @@ export default function BrowserRail({ state, peek, onPeek, error, places, tools,
       item.dataset.tip = item.title.split('\n')[0];
       item.removeAttribute('title');
     }
-    const rect = item.getBoundingClientRect();
-    setTip({ text: item.dataset.tip ?? '', top: rect.top + rect.height / 2 });
-  };
+    setTip({ text: item.dataset.tip ?? '', top: rect.top + rect.height / 2, opened });
+  }, [peek]);
+  // An item can open its own tip for a while, as the update button does when it fails; pointing anywhere takes it over.
+  useEffect(() => {
+    const node = rail.current;
+    if (!node) return;
+    let timer: number | undefined;
+    const open = (event: Event) => {
+      showTip(event.target, true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setTip(current => current?.opened ? null : current), (event as CustomEvent<number>).detail);
+    };
+    node.addEventListener('rail-tip', open);
+    return () => { node.removeEventListener('rail-tip', open); window.clearTimeout(timer); };
+  }, [showTip]);
   const [folded, setFolded] = useState(readFolded);
   const fold = (spaceId: string) => setFolded(current => {
     const next = current.includes(spaceId) ? current.filter(id => id !== spaceId) : [...current, spaceId];
@@ -260,7 +273,9 @@ export default function BrowserRail({ state, peek, onPeek, error, places, tools,
         onPointerEnter={() => onPeek(true)} onClick={() => onPeek(!peek)}>
         {peek ? <ChevronsLeft size={16} aria-hidden="true" /> : <ChevronsRight size={16} aria-hidden="true" />}
       </button>
-      {tip && !peek && <div className="browser-rail__tip" aria-hidden="true" style={{ top: tip.top }}>{tip.text}</div>}
+      {tip && !peek && <div className="browser-rail__tip" aria-hidden="true" style={{ top: tip.top }}>
+        {tip.text.split('\n').map((line, index) => index === 0 ? line : <div key={index} className="browser-rail__tip-more">{line}</div>)}
+      </div>}
     </div>
   );
 }

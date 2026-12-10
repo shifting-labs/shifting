@@ -378,6 +378,7 @@
 .browser-rail__tip { position: fixed; left: calc(var(--browser-rail-width) + 6px); z-index: 1103; transform: translateY(-50%); padding: 4px 8px;
   border-radius: var(--radius-sm); background: var(--foreground); color: var(--background); box-shadow: var(--shadow-md);
   font-size: 12px; line-height: 16px; white-space: nowrap; pointer-events: none; }
+.browser-rail__tip-more { max-width: 240px; white-space: normal; color: color-mix(in oklab, var(--background) 70%, transparent); }
 .browser-workspace.is-banded .browser-rail::after { top: 0; }
 /* A page's own top bar moves up into the window row: 40 px tall like the row, starting after its last button. */
 .browser-workspace.is-banded :is(.ws-bar, .pulls-toolbar, .gw-head, .jira-header) { min-height: 40px; padding-block: 4px; padding-left: var(--window-row-inset); }
