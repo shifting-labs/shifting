@@ -58,6 +58,7 @@ const SCOPED_SHORTCUTS: { title: string; rows: { label: string; keys: string; de
     { label: 'Show history', keys: '⌘Y', detail: 'The pages of the last 30 days. Works anywhere in Shifting.' },
     { label: 'Bookmark this page', keys: '⌘D', detail: 'Saves it in the folder you used last; the star\'s box edits it.' },
     { label: 'Show bookmarks', keys: '⌥⌘B', detail: 'Works anywhere in Shifting.' },
+    { label: 'New private page', keys: '⇧⌘P', detail: 'Works anywhere in Shifting. Nothing about it is kept once the last private page closes.' },
     { label: 'Move a page up / down', keys: '⌥↑ / ⌥↓', detail: 'On a page in the Web pages column. You can also drag it, or drag it into Pinned.' },
   ] },
   { title: 'Code editor', rows: [

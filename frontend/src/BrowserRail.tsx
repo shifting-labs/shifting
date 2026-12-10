@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Bookmark, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, Globe, History, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
+import { Bookmark, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, EyeOff, Globe, History, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
 import type { BrowserSpace, InAppBrowserState, InAppBrowserTab } from './types';
 import { host } from './webAddress';
@@ -29,6 +29,8 @@ type Props = {
   tools: ReactNode;
   /** A new page in the given space, else in the last space used. */
   onNewPage: (spaceId?: string) => void;
+  /** Closes every private page, which ends the private session. */
+  onClosePrivate: () => void;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onRename: (id: string, name: string) => void;
@@ -90,7 +92,7 @@ function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, 
   const rename = useRenameDraft(label, name => onRename(tab.id, name));
   return (
     <div className={`browser-rail__row${active ? ' is-active' : ''}${tab.asleep ? ' is-asleep' : ''}${dropBefore ? ' is-drop-before' : ''}`}
-      draggable={!rename.editing} {...drag}>
+      draggable={!rename.editing && !tab.private} {...drag}>
       {rename.editing
         ? <span className="browser-rail__page"><PageIcon tab={tab} /><input className="browser-rail__rename" {...rename.inputProps} aria-label="Page name" /></span>
         : <>
@@ -115,7 +117,7 @@ function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, 
   );
 }
 
-export default function BrowserRail({ state, peek, onPeek, error, places, tools, onNewPage, onSelect, onClose, onRename, onMove, onMute }: Props) {
+export default function BrowserRail({ state, peek, onPeek, error, places, tools, onNewPage, onClosePrivate, onSelect, onClose, onRename, onMove, onMute }: Props) {
   const [dragging, setDragging] = useState<string | null>(null);
   const expanded = peek;
   const rail = useRef<HTMLDivElement>(null);
@@ -183,13 +185,13 @@ export default function BrowserRail({ state, peek, onPeek, error, places, tools,
       return { before: after ? group[index + 1]?.id ?? null : tab.id, pinned: tab.pinned, spaceId: tab.spaceId };
     };
     const keyMove = (event: KeyboardEvent) => {
-      if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+      if (tab.private || !event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
       event.preventDefault();
       if (event.key === 'ArrowUp' && index > 0) onMove(tab.id, group[index - 1].id, tab.pinned);
       if (event.key === 'ArrowDown' && index < group.length - 1) onMove(tab.id, group[index + 2]?.id ?? null, tab.pinned);
     };
     return (
-      <PageRow key={tab.id} tab={tab} space={state.spaces.length < 2 ? null : state.spaces.find(space => space.id === tab.spaceId)?.name ?? null}
+      <PageRow key={tab.id} tab={tab} space={tab.private ? 'Private' : state.spaces.length < 2 ? null : state.spaces.find(space => space.id === tab.spaceId)?.name ?? null}
         active={state.activeTabId === tab.id} expanded={expanded}
         dropBefore={dragging !== null && drop?.before === tab.id}
         onSelect={onSelect} onClose={onClose} onRename={onRename} onMute={onMute} onKeyMove={keyMove}
@@ -203,6 +205,8 @@ export default function BrowserRail({ state, peek, onPeek, error, places, tools,
   };
   const endMark = (isPinned: boolean, spaceId: string) =>
     dragging !== null && drop?.before === null && drop.pinned === isPinned && drop.spaceId === spaceId ? ' is-drop-end' : '';
+  const shared = state.tabs.filter(tab => !tab.private);
+  const privately = state.tabs.filter(tab => tab.private);
   const pages = (tabs: InAppBrowserTab[], spaceId: string, label: string) => {
     const pinned = tabs.filter(tab => tab.pinned);
     const unpinned = tabs.filter(tab => !tab.pinned);
@@ -240,8 +244,8 @@ export default function BrowserRail({ state, peek, onPeek, error, places, tools,
       }}>
       {places}
       <nav className="browser-rail__pages" aria-label="Web pages">
-        {state.spaces.length < 2 ? pages(state.tabs, state.spaces[0]?.id ?? '', '') : state.spaces.map(space => {
-          const own = state.tabs.filter(tab => tab.spaceId === space.id);
+        {state.spaces.length < 2 ? pages(shared, state.spaces[0]?.id ?? '', '') : state.spaces.map(space => {
+          const own = shared.filter(tab => tab.spaceId === space.id);
           const open = !folded.includes(space.id);
           return (
             <section key={space.id} className="browser-rail__space" aria-label={`${space.name} space`}>
@@ -261,6 +265,18 @@ export default function BrowserRail({ state, peek, onPeek, error, places, tools,
             </section>
           );
         })}
+        {privately.length > 0 && <section className="browser-rail__space browser-rail__private" aria-label="Private pages">
+          <div className="browser-rail__space-head">
+            <span className="browser-rail__space-fold" title="Private pages: their sign-ins and site data go when the last one closes">
+              <EyeOff size={14} aria-hidden="true" />
+              {expanded && <span className="browser-rail__space-name">Private</span>}
+              {expanded && <span className="browser-rail__space-count">{privately.length}</span>}
+            </span>
+            {expanded && <button type="button" className="browser-rail__tool browser-rail__space-new" onClick={onClosePrivate}
+              title="Close all private pages" aria-label="Close all private pages"><X size={14} /></button>}
+          </div>
+          <div className="browser-rail__group" role="group" aria-label="Private pages">{privately.map(tab => row(tab, privately))}</div>
+        </section>}
         {expanded && state.tabs.length === 0 && <p className="browser-rail__empty">Open a page, then pin it here.</p>}
       </nav>
       <button type="button" className="browser-rail__action browser-rail__new"

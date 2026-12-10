@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Bookmark, Clock, Columns2, Copy, Download, ExternalLink, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, Search, Settings } from 'lucide-react';
+import { Bookmark, Clock, Columns2, Copy, Download, ExternalLink, EyeOff, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, Search, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { SpaceTile } from './BrowserRail';
@@ -47,7 +47,7 @@ export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSett
     onClose();
     run(Promise.resolve().then(action));
   };
-  const others = spaces.length > 1 ? spaces.filter(space => space.id !== tab.spaceId) : [];
+  const others = spaces.length > 1 ? spaces.filter(space => tab.private || space.id !== tab.spaceId) : [];
   const [browsers, setBrowsers] = useState<{ name: string; path: string }[] | null>(null);
   useEffect(() => {
     let current = true;
@@ -59,7 +59,7 @@ export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSett
     <Item icon={<FileText size={14} />} label="Copy as Markdown link" disabled={!web}
       onSelect={pick(() => navigator.clipboard.writeText(markdownLink(tab.name ?? tab.title, tab.url)))} />
     <div className="page-menu__sep" role="separator" />
-    <Item icon={<PanelsTopLeft size={14} />} label="Pop out" disabled={!web} onSelect={pick(() => window.bridge.inAppPopOut(tab.id))} />
+    <Item icon={<PanelsTopLeft size={14} />} label="Pop out" disabled={!web || tab.private} onSelect={pick(() => window.bridge.inAppPopOut(tab.id))} />
     <Item icon={<Columns2 size={14} />} label={beside ? 'Show over the app' : 'Show beside the app'} disabled={!beside && !besideFits}
       onSelect={pick(() => onBeside(!beside))} />
     {others.map(space => <Item key={space.id} icon={<SpaceTile space={space} spaces={spaces} />} label={`Open in ${space.name}`} disabled={!web}
@@ -81,6 +81,7 @@ export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSett
     <Item icon={<Search size={14} />} label="Find in page" keys="⌘F" disabled={!web} onSelect={() => { onClose(); onFind(); }} />
     <Item icon={<Printer size={14} />} label="Print…" keys="⌘P" disabled={!web} onSelect={pick(() => window.bridge.printInAppPage(tab.id))} />
     <div className="page-menu__sep" role="separator" />
+    <Item icon={<EyeOff size={14} />} label="New private page" keys="⇧⌘P" onSelect={pick(() => window.bridge.newPrivateInAppBrowserPage())} />
     <Item icon={<RotateCcw size={14} />} label="Reopen closed page" keys="⇧⌘T" onSelect={pick(() => window.bridge.reopenClosedInAppPage())} />
     <Item icon={<Clock size={14} />} label="History" keys="⌘Y" onSelect={pick(() => window.bridge.openInAppHistory())} />
     <Item icon={<Bookmark size={14} />} label="Bookmarks" keys="⌥⌘B" onSelect={pick(() => window.bridge.openInAppBookmarks())} />

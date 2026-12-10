@@ -31,7 +31,7 @@ import '../css/settings-window.css';
 const WORK: BrowserSpace = { id: 'default', name: 'Work' };
 const PERSONAL: BrowserSpace = { id: 'personal', name: 'Personal' };
 
-function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, 'audible' | 'muted' | 'spaceId' | 'asleep'>> = {}): InAppBrowserTab {
+function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, 'audible' | 'muted' | 'spaceId' | 'asleep' | 'private'>> = {}): InAppBrowserTab {
   return {
     id, url: `https://example.com/${id}`, title: `Page ${id}`, name: null, favicon: null, pinned,
     canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1, ...sound,
@@ -43,14 +43,15 @@ function mount(tabs: InAppBrowserTab[], spaces = [WORK], activeTabId: string | n
   const moves: [string, string | null, boolean][] = [];
   const mutes: [string, boolean][] = [];
   const newPages: (string | undefined)[] = [];
+  let closedPrivate = 0;
   const render = (next: InAppBrowserTab[]) => flushSync(() => fixture.root.render(
     <BrowserRail state={{ tabs: next, activeTabId, spaces, linksSpace: null }} peek onPeek={() => {}} error={null} places={null} tools={null}
-      onNewPage={space => newPages.push(space)}
+      onClosePrivate={() => { closedPrivate++; }} onNewPage={space => newPages.push(space)}
       onSelect={() => {}} onClose={() => {}} onRename={() => {}}
       onMove={(id, before, pinned) => moves.push([id, before, pinned])} onMute={(id, muted) => mutes.push([id, muted])} />,
   ));
   render(tabs);
-  return { render, moves, mutes, newPages, dispose: fixture.dispose };
+  return { render, moves, mutes, newPages, closedPrivate: () => closedPrivate, dispose: fixture.dispose };
 }
 
 const row = (id: string) => button(`Page ${id}${document.querySelector(`[aria-label="Page ${id} (pinned)"]`) ? ' (pinned)' : ''}`).closest('.browser-rail__row') as HTMLElement;
@@ -141,6 +142,23 @@ async function sleepingPage() {
     rail.render([page('a'), page('b')]);
     await settle();
     assert(opacity(button('Page b'), '.browser-rail__icon') === '1', 'Picking it wakes it, and the fade goes');
+  }
+  finally { rail.dispose(); }
+}
+
+async function privateGroup() {
+  const rail = mount([page('a'), page('b', false, { private: true }), page('c', false, { private: true })]);
+  try {
+    const group = element('[role="group"][aria-label="Private pages"]');
+    const names = [...group.querySelectorAll('.browser-rail__label')].map(label => label.textContent);
+    assert(JSON.stringify(names) === '["Page b","Page c"]', `Private pages sit in their own group: ${JSON.stringify(names)}`);
+    const open = element('[role="group"][aria-label="Open pages"]');
+    assert(!open.textContent?.includes('Page b') && Boolean(open.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING), 'The group comes after the open pages');
+    assert(element('.browser-rail__private .browser-rail__space-count').textContent === '2', 'Its header counts them');
+    assert(!row('b').draggable && row('a').draggable, 'A private page can\'t be dragged into another group');
+    assert(button('Page b').title.split('\n')[1].startsWith('Private'), 'Its tooltip says it is private');
+    button('Close all private pages').click();
+    assert(rail.closedPrivate() === 1, 'Close all asks main to close them');
   }
   finally { rail.dispose(); }
 }
@@ -351,7 +369,7 @@ async function windowRow() {
     <div className={`browser-workspace${hidden ? ' is-banded' : ''}${fullScreen ? ' is-full-screen' : ''}${inactive ? ' is-inactive' : ''}`}
       style={{ '--browser-rail-width': '40px', '--work-list-width': hidden ? '0px' : '320px' } as CSSProperties}>
       <BrowserRail state={{ tabs: [], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={false} onPeek={() => {}} error={null}
-        places={null} tools={null} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />
+        places={null} tools={null} onClosePrivate={() => {}} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />
       <div className="app-surfaces"><div className="app-shell">
         {!hidden && <aside className="app-sidebar" style={{ width: 320, flexBasis: 320 }}><div className="app-sidebar__traffic" /></aside>}
         <main className="app-content"><header className="ws-bar"><button type="button">Page action</button></header></main>
@@ -419,7 +437,7 @@ async function peekAndTips() {
       <div className="browser-workspace is-banded" style={{ '--browser-rail-width': '40px', '--work-list-width': '0px' } as CSSProperties}>
         <BrowserRail state={{ tabs: [page('a')], activeTabId: null, spaces: [WORK], linksSpace: null }} peek={peek} onPeek={setPeek} error={null}
           places={<RailPlaces current="pulls" onNavigate={place => visits.push(place)} githubConnected jiraConnected={false} googleConnected={false} />}
-          tools={<UpdateAction state={update} onClick={() => {}} />} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />
+          tools={<UpdateAction state={update} onClick={() => {}} />} onClosePrivate={() => {}} onNewPage={() => {}} onSelect={() => {}} onClose={() => {}} onRename={() => {}} onMove={() => {}} onMute={() => {}} />
         <div className="app-surfaces"><div className="app-shell">
           <main className="app-content"><header className="ws-bar"><button type="button">Page action</button></header></main>
         </div></div>
@@ -491,4 +509,5 @@ export const run = () => runScenarios([
   ['⌥↑ and ⌥↓ move a page with the keyboard', moveWithKeys],
   ['A page playing sound shows a speaker that mutes it', soundMark],
   ['A sleeping page is faded and says so in its tooltip', sleepingPage],
+  ['Private pages sit in their own group at the end, with a count and Close all', privateGroup],
 ]);

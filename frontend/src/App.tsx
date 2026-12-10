@@ -941,6 +941,7 @@ function AppContent() {
           googleConnected={(googleStatus?.accounts.length ?? 0) > 0} />}
         tools={<RailTools current={currentPlace} onNavigate={openPlace} githubConnected={githubConnected} />}
         onNewPage={space => browserAction(window.bridge.newInAppBrowserPage(space))}
+        onClosePrivate={() => browserAction(window.bridge.closePrivateInAppBrowserPages())}
         onSelect={id => browserAction(window.bridge.selectInAppBrowserTab(id))}
         onClose={id => browserAction(window.bridge.closeInAppBrowserTab(id))}
         onRename={(id, name) => browserAction(window.bridge.renameInAppBrowserTab(id, name))}

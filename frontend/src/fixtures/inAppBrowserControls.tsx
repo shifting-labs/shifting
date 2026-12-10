@@ -72,6 +72,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     printInAppPage: async id => { actions.push(`print ${id}`); },
     inAppPopOut: async id => { actions.push(`pop out ${id}`); },
     reopenClosedInAppPage: async () => { actions.push('reopen'); },
+    newPrivateInAppBrowserPage: async () => { actions.push('new private'); },
     selectInAppBrowserTab: async id => { actions.push(`select ${id}`); },
     listOtherBrowsers: async () => [{ name: 'Chrome', path: '/Applications/Google Chrome.app' }, { name: 'Safari', path: '/Applications/Safari.app' }],
     openInOtherBrowser: async (url, path) => { actions.push(`outside ${url} ${path}`); },
@@ -328,6 +329,28 @@ async function historyPage() {
     button('Clear data', element('.sh-confirm-dialog')).click();
     await until(() => browser.actions.length === 2 && document.querySelector('.sh-confirm-dialog') === null, 'Clearing closes the dialog');
     assert(browser.actions[1] === 'clear all personal history cache', `Clearing sends the range, space and kinds: ${browser.actions[1]}`);
+  }
+  finally { browser.dispose(); }
+}
+
+async function privatePage() {
+  const spaces = [{ id: 'default', name: 'Work' }, { id: 'personal', name: 'Personal' }];
+  const browser = mount({ ...page, private: true }, [], spaces);
+  try {
+    await until(() => browser.mounted(), 'The page shows');
+    assert(element('.inapp-browser__space.is-private').textContent === 'Private', 'The toolbar names the page private, not its space');
+    assert(button('Pin page').disabled && document.querySelector('[aria-label="Ask about this page"]') === null, 'A private page has no Pin and no Ask');
+    button('Page menu').click();
+    await until(() => document.querySelector('.page-menu') !== null, 'The page menu opens');
+    const item = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.page-menu__item')].find(entry => entry.textContent?.includes(label));
+    assert(item('Pop out')?.disabled === true, 'A private page can\'t pop out');
+    assert(item('Open in Work') !== undefined && item('Open in Personal') !== undefined, 'It can open in either space');
+    item('New private page')?.click();
+    await until(() => browser.actions.includes('new private'), 'The page menu opens a new private page');
+    browser.render({ ...page, id: 'fresh', url: '', title: 'New private page', private: true });
+    await until(() => document.querySelector('.inapp-browser__start h1')?.textContent === 'Private page', 'A new private page says what it keeps');
+    assert(document.querySelector('.web-recent') === null && document.body.textContent?.includes('your internet provider can still see') === true,
+      'It lists no History and says who can still see what you visit');
   }
   finally { browser.dispose(); }
 }
@@ -702,4 +725,5 @@ export const run = () => runScenarios([
   ['Browser Find targets its page, stays above the native surface, and handles Escape and tab changes', browserFind],
   ['New pages focus the address field, search plain words, and enable page controls after navigation', blankPage],
   ['New pages list the pages opened lately, fold a long list, reopen a chosen page and clear', recentPages],
+  ['A private page says so, has no Pin, Ask or Pop out, opens another, and its New page lists no History', privatePage],
 ]);

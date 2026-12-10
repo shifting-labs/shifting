@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppWindow, ArrowLeft, ArrowRight, Check, Columns2, Ellipsis, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, Star, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, ArrowRight, Check, Columns2, Ellipsis, EyeOff, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, Star, X } from 'lucide-react';
 import { readBrowserDisplayMode } from './browserPreferences';
 import type { BrowserSpace, InAppBrowserTab } from './types';
 import { SpaceTile } from './BrowserRail';
@@ -118,7 +118,9 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
   const bodyRef = useRef<HTMLDivElement>(null);
   const [bodyWidth, setBodyWidth] = useState(0);
   // Too narrow for the page and Ask side by side: Ask takes the page area, and the page view comes off until it closes.
-  const takeover = askOpen && bodyWidth > 0 && bodyWidth < PAGE_MIN_WIDTH + ASK_MIN_WIDTH;
+  // A private page has no Ask: its conversation would be kept.
+  const askShown = askOpen && !tab.private;
+  const takeover = askShown && bodyWidth > 0 && bodyWidth < PAGE_MIN_WIDTH + ASK_MIN_WIDTH;
   const takeoverRef = useRef(takeover);
   takeoverRef.current = takeover;
   const shownAskWidth = bodyWidth > 0 ? clampAskWidth(Math.min(askWidth, bodyWidth - PAGE_MIN_WIDTH)) : askWidth;
@@ -129,8 +131,8 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
   }, [tabId]);
   const toggleAsk = useCallback(() => {
     if (askOpen) setAskOpen(false);
-    else openAsk();
-  }, [askOpen, openAsk]);
+    else if (!tab.private) openAsk();
+  }, [askOpen, openAsk, tab.private]);
   const closeFill = useCallback(() => setFillOpen(false), []);
   const closeMark = useCallback(() => setMarkOpen(false), []);
   const closeSite = useCallback(() => setSiteOpen(false), []);
@@ -264,9 +266,13 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
             : <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.inAppReload(tab.id))}
               disabled={!tab.url} title="Reload (⌘R)" aria-label="Reload"><RotateCw size={16} /></button>}
         </div>
-        {space && <span className="inapp-browser__space" title={`This page uses the sign-ins of the ${space.name} space`}>
-          <SpaceTile space={space} spaces={spaces} /><span className="inapp-browser__label">{space.name}</span>
-        </span>}
+        {tab.private
+          ? <span className="inapp-browser__space is-private" title="A private page: its sign-ins and site data go when the last private page closes">
+            <EyeOff size={14} aria-hidden="true" /><span className="inapp-browser__label">Private</span>
+          </span>
+          : space && <span className="inapp-browser__space" title={`This page uses the sign-ins of the ${space.name} space`}>
+            <SpaceTile space={space} spaces={spaces} /><span className="inapp-browser__label">{space.name}</span>
+          </span>}
         <WebAddressForm key={tab.id} url={tab.url} autoFocus={!tab.url && !tab.history && !tab.bookmarks}
           placeholder={tab.history ? 'History' : tab.bookmarks ? 'Bookmarks' : undefined}
           onNavigate={url => window.bridge.inAppNavigate(tab.id, url)} onSuggesting={setSuggesting}
@@ -294,14 +300,14 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
           {tab.url && <CopyLink url={tab.url} />}
         </WebAddressForm>
         <button type="button" className={`inapp-browser__open-external${tab.pinned ? ' is-pinned' : ''}`}
-          disabled={!tab.url}
+          disabled={!tab.url || tab.private}
           onClick={() => run(window.bridge.pinInAppBrowserTab(tab.id, !tab.pinned))}
-          title={tab.pinned ? 'Unpin this page so you can close it permanently' : 'Pin this page to the left bar and keep it after restarting'}
+          title={tab.private ? 'A private page can\'t be pinned' : tab.pinned ? 'Unpin this page so you can close it permanently' : 'Pin this page to the left bar and keep it after restarting'}
           aria-pressed={tab.pinned} aria-label={tab.pinned ? 'Unpin page' : 'Pin page'}>
           <Pin size={16} /><span className="inapp-browser__label">{tab.pinned ? 'Pinned' : 'Pin'}</span>
         </button>
-        <button type="button" className={`inapp-browser__ask${askOpen ? ' is-open' : ''}`} aria-label="Ask about this page" aria-pressed={askOpen}
-          title="Ask about this page (⇧⌘A)" onClick={toggleAsk}><Sparkles size={14} aria-hidden="true" /><span className="inapp-browser__label">Ask</span></button>
+        {!tab.private && <button type="button" className={`inapp-browser__ask${askOpen ? ' is-open' : ''}`} aria-label="Ask about this page" aria-pressed={askOpen}
+          title="Ask about this page (⇧⌘A)" onClick={toggleAsk}><Sparkles size={14} aria-hidden="true" /><span className="inapp-browser__label">Ask</span></button>}
         {(downloads.length > 0 || downloadsOpen) && <span className="inapp-browser__menu">
           <DownloadsButton downloads={downloads} open={downloadsOpen} onToggle={() => setDownloadsOpen(open => !open)} />
           {downloadsOpen && <DownloadsPanel downloads={downloads} run={run} onClose={closeDownloads} onSettings={browserSettings} />}
@@ -332,7 +338,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
       <div className="inapp-browser__slot" ref={slotRef}>
         {frozen && <img className="inapp-browser__frozen" src={frozen} alt="" />}
-        {!tab.url && !tab.history && !tab.bookmarks && <NewWebPage key={tab.id} tabId={tab.id} spaceId={tab.spaceId} spaces={spaces} run={run} />}
+        {!tab.url && !tab.history && !tab.bookmarks && <NewWebPage key={tab.id} tabId={tab.id} spaceId={tab.spaceId} spaces={spaces} run={run} privately={tab.private === true} />}
         {tab.history && <WebHistory key={tab.id} spaces={spaces} run={run} />}
         {tab.bookmarks && <WebBookmarksPage key={tab.id} spaces={spaces} spaceId={tab.spaceId} run={run} />}
         <PasskeyPicker tab={tab} run={run} />
@@ -344,7 +350,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
         </div>}
       </div>
       </div>
-      {askOpen && <AskColumn tab={tab} tabs={tabs} spaces={spaces} width={shownAskWidth} onWidth={setAskWidth} takeover={takeover} assistantOn={assistantOn}
+      {askShown && <AskColumn tab={tab} tabs={tabs} spaces={spaces} width={shownAskWidth} onWidth={setAskWidth} takeover={takeover} assistantOn={assistantOn}
         quote={askQuote} onClose={() => setAskOpen(false)} onLeave={go => { onBack(); go(); }} onStartTask={draft => { onBack(); onStartTask(draft); }} />}
       </div>
     </section>

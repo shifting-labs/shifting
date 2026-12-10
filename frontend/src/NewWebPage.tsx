@@ -13,7 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
-import { Globe } from 'lucide-react';
+import { EyeOff, Globe } from 'lucide-react';
 import { PageIcon, SpaceTile } from './BrowserRail';
 import { CardAge, ItemRow } from './cards/Card';
 import WebChoices from './WebChoices';
@@ -41,20 +41,23 @@ function SpacePicker({ tabId, spaceId, spaces, run }: { tabId: string; spaceId: 
 }
 
 /** A new page offers the pages opened lately; choosing one shows its open page, or opens it in place of the new one. */
-export default function NewWebPage({ tabId, spaceId, spaces, run }: {
+export default function NewWebPage({ tabId, spaceId, spaces, run, privately = false }: {
   tabId: string;
   spaceId: string;
   spaces: BrowserSpace[];
   run: (action: Promise<void>) => void;
+  /** A new private page says what it keeps instead of listing History. */
+  privately?: boolean;
 }) {
   const [pages, setPages] = useState<RecentWebPage[] | null>(null);
   const [all, setAll] = useState(false);
 
   useEffect(() => {
+    if (privately) return;
     let current = true;
     window.bridge.getRecentWebPages().catch((): RecentWebPage[] => []).then(next => { if (current) setPages(lastThreeDays(next)); });
     return () => { current = false; };
-  }, []);
+  }, [privately]);
 
   // A page from history opens in the space it was visited in, where its sign-in is.
   async function open(page: RecentWebPage) {
@@ -62,6 +65,14 @@ export default function NewWebPage({ tabId, spaceId, spaces, run }: {
     await window.bridge.closeInAppBrowserTab(tabId);
   }
 
+  if (privately) {
+    return <div className="inapp-browser__start">
+      <EyeOff size={30} aria-hidden="true" /><h1>Private page</h1>
+      <p>Pages you open here keep no history, and their cookies, sign-ins and site data go when you close the last private page.
+        Bookmarks you make and files you download stay.</p>
+      <p>Sites, your network and your internet provider can still see what you visit.</p>
+    </div>;
+  }
   const picker = <SpacePicker tabId={tabId} spaceId={spaceId} spaces={spaces} run={run} />;
   if (pages === null) return null;
   if (pages.length === 0) {
