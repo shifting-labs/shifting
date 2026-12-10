@@ -1,6 +1,6 @@
 {
   "name": "@shifting/remote",
-  "version": "0.5.9",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -37,7 +37,7 @@
     "prelint": "npm run build"
   },
   "dependencies": {
-    "@shifting/ui": "0.5.9",
+    "@shifting/ui": "0.6.0",
     "lucide-react": "^1.40.0"
   },
   "peerDependencies": {
