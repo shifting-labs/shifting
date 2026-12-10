@@ -213,9 +213,10 @@ function AppContent() {
   useEffect(() => { if (layers.length === 0) setDockRaised(false); }, [layers.length]);
   const assistantCovered = layers.some(layer => assistantDetails.has(layerKey(layer)));
   const onHome = page === 'home';
-  // The floating box over a page; on Home the dock shows instead, beside the page rather than over it.
-  const assistantShown = assistantOpen && !onHome && status === 'ready' && !assistantCovered;
-  const dockShown = onHome && dockOpen && assistantAccessible && status === 'ready';
+  // The floating box over any page. On Home the dock sits beside the page instead, and steps aside while ⌘J's box is over it.
+  const assistantShown = assistantOpen && status === 'ready' && !assistantCovered;
+  const homeDock = onHome && !assistantOpen;
+  const dockShown = homeDock && dockOpen && assistantAccessible && status === 'ready';
   const [paletteOpen, setPaletteOpen] = useState(false);
   // A null workspace is every workspace's tasks, from a page outside one.
   const [taskSwitcher, setTaskSwitcher] = useState<{ workspaceId: string | null; activeTaskId: string | null } | null>(null);
@@ -348,14 +349,11 @@ function AppContent() {
   }, []);
 
   useEffect(() => window.bridge.onAssistantToggle?.(open => {
-    if (!assistantAccessible && !onHome) return;
-    // On Home the panel also holds My work, Lately and Growth, so it opens without an agent too.
-    if (onHome) setDockAsked(true);
-    if (onHome && layers.length > 0 && !dockRaised) { setDockOpen(true); setDockRaised(true); }
-    else if (onHome) setDockOpen(open === true || !dockShown);
-    else setAssistantOpen(open === true || !assistantShown);
+    // Home's dock folds only from its buttons; ⌘J brings the conversation box, as on every page.
+    if (!assistantAccessible) return;
+    setAssistantOpen(open === true || !assistantShown);
     setAssistantDetails(new Set());
-  }), [assistantAccessible, assistantShown, dockShown, dockRaised, layers.length, onHome, setDockOpen]);
+  }), [assistantAccessible, assistantShown]);
 
   useEffect(() => {
     let current = true;
@@ -380,11 +378,11 @@ function AppContent() {
     setAssistantDetails(new Set());
     // The Calendar shows a conversation in its own column, so its messages open no box over it.
     if (request.quiet !== true && !(request.inCard === true && page === 'calendar')) {
-      if (!onHome) setAssistantOpen(true);
+      if (!onHome || assistantOpen) setAssistantOpen(true);
       else if (request.view !== undefined) { setDockOpen(true); setDockAsked(true); setDockRaised(layers.length > 0); }
     }
     setAssistantRequest(request);
-  }), [layers.length, onHome, page, setDockOpen]);
+  }), [assistantOpen, layers.length, onHome, page, setDockOpen]);
 
   // The open Assistant lists every notice, so the window's own alerts stay quiet while it shows.
   useEffect(() => window.bridge.setAssistantPanelOpen?.(assistantShown || dockShown), [assistantShown, dockShown]);
@@ -1036,8 +1034,8 @@ function AppContent() {
       {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} railPeek={railPeek && !inSettings}
         error={browserError} onError={setBrowserError} onBack={backToApp}
         assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)} />}
-      <AssistantPanel open={onHome ? dockShown : assistantOpen} covered={assistantCovered} docked={onHome} raised={onHome && dockRaised} beneath={onHome && layers.length > 0 && !dockRaised} chatEnabled={assistantAvailable} notices={notices}
-        request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => { if (onHome) setDockOpen(false); else setAssistantOpen(false); }}
+      <AssistantPanel open={homeDock ? dockShown : assistantOpen} covered={assistantCovered} docked={homeDock} raised={homeDock && dockRaised} beneath={homeDock && layers.length > 0 && !dockRaised} chatEnabled={assistantAvailable} notices={notices}
+        request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => { if (homeDock) setDockOpen(false); else setAssistantOpen(false); }}
         onPage={openPage} onOpenDetail={openTarget} onOpened={() => setPageComposerFocus(true)} />
     </div>
     </FocusBreakProvider>

@@ -5074,7 +5074,7 @@ async function docksOnHome(): Promise<void> {
         && view.host.querySelector('.assistant-panel.is-docked') !== null,
         `Asked for ${asked}, the dock stays open on its tab with no decision: ${selected(view.host)} ${cards(view.host).length} ${JSON.stringify(headers(view.host))}`);
     }
-    element<HTMLButtonElement>('button[aria-label="Close the Assistant (⌘J)"]', panel, 'The dock closes from beside its pills').click();
+    element<HTMLButtonElement>('button[aria-label="Close the Assistant"]', panel, 'The dock closes from beside its pills').click();
     assert(Number(view.calls.closed) === 1, 'Its close button closes it');
     view.render(false);
     await settle();

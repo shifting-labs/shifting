@@ -460,7 +460,7 @@ Bring your day and waiting tasks into one conversation. Turn on **Enable
 Assistant** in **Settings → Agents → Features**; each message uses your model
 allowance.
 
-1. Away from Home, press **⌘J** to open the Assistant over the page, or
+1. Press **⌘J** to open the Assistant over the page, or
    **⌥Space** from another app, which brings Shifting to the front with it
    open. Ask what needs you, about the item on screen, or what you did in an
    area over the last 90 days. The item on screen goes along as **On screen**;
@@ -479,8 +479,9 @@ allowance.
    and the messages waiting behind it.
 
 On Home, the Assistant sits beside the page, and you write in Home's own
-message box, under the card. The button at Home's top right
-or ⌘J opens and closes the panel. Its tabs are **My work** and **Finished**.
+message box, under the card. The button at Home's top right opens and
+closes the panel; ⌘J opens the Assistant over Home as on any other page. Its
+tabs are **My work** and **Finished**.
 Running tasks show under the box, one line each with what the task does now
 and how long it has run. Click a line to see its five newest steps, and
 **Open** for all of it: its plan, **Stop**, a message to the agent, and its

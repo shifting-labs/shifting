@@ -101,7 +101,7 @@ function HomePage({
       <div className="home-top">
         <div className="home-top__tabs" ref={setTabsSlot} />
         {onToggleAssistant !== undefined && (
-          <Button variant="ghost" size="icon" type="button" aria-label={panelTip} aria-expanded={assistantDocked} title={`${panelTip} (⌘J)`} onClick={onToggleAssistant}>
+          <Button variant="ghost" size="icon" type="button" aria-label={panelTip} aria-expanded={assistantDocked} title={panelTip} onClick={onToggleAssistant}>
             {assistantDocked ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
           </Button>
         )}

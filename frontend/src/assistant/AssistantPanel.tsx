@@ -192,8 +192,13 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
 
   useEffect(() => { replying.current = running; }, [running]);
 
+  // ⌘J's box over Home's open dock stays open throughout, so the box coming and going is the open and the close.
+  const box = open && !docked;
+  const wasBox = useRef(box);
   useLayoutEffect(() => {
-    if (open) {
+    const boxClosed = wasBox.current && !box;
+    wasBox.current = box;
+    if (open && !boxClosed) {
       openedAt.current = Date.now();
       returnFocus.current = document.activeElement;
       // A reply still being written keeps its conversation, which the user comes back to read. On Home each send starts its own.
@@ -213,7 +218,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     if (previous instanceof HTMLElement && previous.isConnected && (active === null || active === document.body)) previous.focus();
     // Only open and close reset it; the dock's home view follows Home below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, box]);
 
   // Moving to or from Home swaps the floating box and the dock, each on its own first view: the dock's is its tab, set above.
   useLayoutEffect(() => {
@@ -664,7 +669,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
           if (event.key === 'Escape') {
             event.preventDefault();
             if (history) setHistory(false);
-            // The dock folds only from its own close button or ⌘J.
+            // The dock folds only from its own close button or Home's.
             else if (!docked) onClose();
           }
           else if (chatEnabled && newShortcut(event)) {
@@ -936,7 +941,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
         {docked ? <DockTabs open={isPanelTab(view) ? view : null} needsYou={needsWork > 0} onPick={tab => { pickPanelTab(tab); onView(tab); }} />
           : <AssistantPills waiting={waiting} needsYou={needsWork > 0} open={view === 'conversation' || view === 'growth' || view === 'lately' ? null : view} onPick={onPick} />}
         {onDockClose !== undefined && (
-          <IconButton label="Close the Assistant (⌘J)" title="Close (⌘J)" onClick={onDockClose}><PanelRightClose size={16} aria-hidden="true" /></IconButton>
+          <IconButton label="Close the Assistant" title="Close" onClick={onDockClose}><PanelRightClose size={16} aria-hidden="true" /></IconButton>
         )}
       </div>
     </div>

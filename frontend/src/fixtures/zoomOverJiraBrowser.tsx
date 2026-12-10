@@ -335,23 +335,29 @@ async function myWorkPullReturnsToTheBoard(): Promise<void> {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await until(() => pullLayer() === null && onTop(assistant), 'Escape from full screen also restores My work');
 
+    // Command-J brings the conversation box over Home as over any page; the dock steps aside under it and comes back after.
+    const box = () => document.querySelector('.assistant-panel:not(.is-docked) .assistant-float');
     toggleAssistant();
-    await until(() => document.querySelector('.assistant-float') === null, 'The Assistant closes explicitly');
+    await until(() => box() !== null && dock() === null && document.activeElement === box()?.querySelector('textarea'), 'Command-J opens the box over Home, ready to type');
+    toggleAssistant();
+    await until(() => box() === null && dock() !== null, 'Command-J closes the box and the dock is back');
+    panelButton()?.click();
+    await until(() => document.querySelector('.assistant-float') === null, 'The panel button folds the dock');
     zoomReference({ kind: 'issue', repo: 'owner/repository', number: issue.number, workspaceId: 'workspace' });
     const issueLayer = () => document.querySelector('.issues-detail.zoom-card');
     await until(() => onTop(issueLayer()), 'An existing issue is open before the Assistant');
     toggleAssistant();
-    await until(() => document.querySelector('.assistant-float') !== null, 'The Assistant opens above the existing issue');
+    await until(() => box() !== null, 'The Assistant opens above the existing issue');
     const reopened = element<HTMLElement>('.assistant-float');
     button('My work', reopened).click();
-    await until(() => reopened.querySelector('.dock-work__row') !== null, 'My work reloads over the existing issue');
-    const firstCard = [...reopened.querySelectorAll<HTMLElement>('.dock-work__row')].find(item => item.textContent?.includes(pulls[0].title));
+    await until(() => reopened.querySelector('.mw-card') !== null, 'My work reloads over the existing issue');
+    const firstCard = [...reopened.querySelectorAll<HTMLElement>('.mw-card')].find(item => item.textContent?.includes(pulls[0].title));
     assert(firstCard !== undefined, 'The ready pull request is listed');
     firstCard.click();
     await until(() => onTop(pullLayer()), 'A pull request opens above the Assistant and earlier issue');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await until(() => pullLayer() === null && onTop(reopened), 'The Assistant returns while the earlier issue stays open');
-    // The dock comes back above the earlier issue at the window's right; the issue stays open beside it.
+    // The box comes back above the earlier issue, which stays open under it.
     assert(issueLayer() !== null, 'Returning stops at the Assistant instead of unwinding the earlier issue');
   }, {
     fetchAttentionPrs: async () => pulls,
