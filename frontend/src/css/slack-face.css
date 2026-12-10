@@ -1,0 +1,6 @@
+/* A person's Slack picture fills the round avatar its initials were in. */
+.slack-ava, .slk-avatar { overflow: hidden; }
+.slack-ava > img, .slk-avatar > img { width: 100%; height: 100%; object-fit: cover; }
+.slk-workspace-face { display: inline-grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: white; font-size: 10px;
+  font-weight: 600; line-height: 1; }
+.slack-tile > .slk-workspace-face { width: 100%; height: 100%; border-radius: inherit; font-size: 12px; }

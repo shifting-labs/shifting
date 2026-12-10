@@ -1012,6 +1012,8 @@ export type SlackChannelDto = { id: string; name: string; secret: boolean; purpo
 
 /** The channels the user added from one Slack workspace. */
 export type SlackWorkspaceChannelsDto = { serverId: string; channels: SlackChannelDto[] };
+/** Each person's Slack picture in one workspace, by Slack user ID. */
+export type SlackWorkspacePicturesDto = { serverId: string; pictures: Record<string, string> };
 
 /** Messages in one channel, oldest first; `earlier` pages back, `readAt` is when Shifting read it. */
 export type SlackChannelReadDto = {
@@ -3017,6 +3019,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getSlackThread: (channelId: string, threadTs: string, serverId?: string) => Promise<SlackThreadDto>;
   /** The channels the user added, by Slack workspace. */
   getSlackChannels: () => Promise<SlackWorkspaceChannelsDto[]>;
+  getSlackPictures: () => Promise<SlackWorkspacePicturesDto[]>;
   saveSlackChannels: (serverId: string, channels: SlackChannelDto[]) => Promise<SlackChannelDto[]>;
   /** The channels the user is in, for the picker; read once and kept unless `fresh`. */
   getMySlackChannels: (serverId: string, fresh: boolean) => Promise<SlackChannelDto[]>;

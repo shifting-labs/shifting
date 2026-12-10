@@ -28,6 +28,7 @@ import { HANDLED_CHANGED, loadHandled, saveHandled } from '../home/attention';
 import { openAssistant } from '../assistant/model';
 import { SlackConnections } from './SlackConnections';
 import { ChannelList, ChannelReader, useAddedChannels, type OpenChannel } from './SlackChannels';
+import { SlackFace, refreshSlackPictures } from './SlackFace';
 import { SlackMark } from './SlackMark';
 import { Chevron } from '../Chevron';
 import { publishSlackView, useSlackView, useSlackWorkspaceNames } from './slackWorkspaces';
@@ -51,7 +52,6 @@ export function inboxGroups(cards: SlackCardDto[], filter: string): Group[] {
 }
 
 const latest = (card: SlackCardDto) => card.posts[card.posts.length - 1]?.sentAt ?? '';
-const initials = (name: string) => name.split(/\s+/).filter(part => part !== '').slice(0, 2).map(part => part[0].toUpperCase()).join('');
 /** One line of a row, as Slack's words read: <@U0ID|name> is @name, <#C0ID|name> is #name, <url|words> is the words, and code loses its marks. */
 export const plainLine = (text: string) => text
   .replace(/<@[^<>|]*\|([^<>]+)>/g, '@$1').replace(/<#[^<>|]*\|([^<>]+)>/g, '#$1').replace(/<[^<>|]*\|([^<>]+)>/g, '$1').replace(/<([^<>]+)>/g, '$1')
@@ -83,7 +83,10 @@ export function SlackScreen() {
 
   // The reader also checks every five minutes on its own, so the page reads when it last checked again every minute and after each check.
   useEffect(() => {
-    const read = () => { void window.bridge.getSlack().then(publishSlackView, () => {}); };
+    const read = () => {
+      void window.bridge.getSlack().then(publishSlackView, () => {});
+      refreshSlackPictures();
+    };
     const timer = setInterval(read, 60_000);
     window.addEventListener(SLACK_CARDS_CHANGED, read);
     return () => {
@@ -192,7 +195,7 @@ export function SlackScreen() {
                 return (
                   <button key={card.key} type="button" className={`slk-row${card.key === picked ? ' is-on' : ''}`} aria-current={card.key === picked}
                     onClick={() => setPicked(card.key)}>
-                    <span className="slk-avatar" aria-hidden="true">{initials(last?.authorName ?? '')}</span>
+                    <SlackFace serverId={card.serverId} userId={last?.authorId ?? ''} name={last?.authorName ?? ''} className="slk-avatar" />
                     <span className="slk-line">
                       <span className="slk-cut slk-who">{card.kind === 'DM' ? slackWhere(card) : last?.authorName}</span>
                       <span className="slk-cap">{last === undefined ? '' : relativeTime(last.sentAt, { suffix: false, now })}</span>

@@ -1099,7 +1099,9 @@ card holds the sender's exact words.
 The Slack page reads nothing on its own beyond what the reader keeps: opening
 a channel the user added is one short turn that reads its latest messages
 (kept two minutes), and the picker's list of the user's channels is read once
-and kept until asked again.
+and kept until asked again. Slack's results name each author's email, so a new
+author is looked up once through `slack_search_users` in a background turn and
+their picture is kept, a miss included; a failed look-up waits an hour.
 
 A reader check every five minutes while the app runs, outside quiet hours, is
 one turn per agent and skips workspaces the user switched off. It searches each

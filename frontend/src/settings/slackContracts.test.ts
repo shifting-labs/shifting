@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { parseSlackCards, parseSlackChannelRead, parseSlackWorkspaceChannels, slackChannels, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackAgentChoice, slackGroups, slackId, slackReply, slackTs } from './slackContracts';
+import { parseSlackCards, parseSlackChannelRead, parseSlackPictures, parseSlackWorkspaceChannels, slackChannels, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackAgentChoice, slackGroups, slackId, slackReply, slackTs } from './slackContracts';
 
 describe('parseSlackView', () => {
   it('reads each Slack workspace, signed out or with a known profile', () => {
@@ -41,6 +41,15 @@ describe('parseSlackView', () => {
     expect(() => parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [{ serverId: '../x', profile: null, groups: [] }] })).toThrow();
     expect(() => parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: 'yes', workspaces: [] })).toThrow();
     expect(() => parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: true })).toThrow();
+  });
+});
+
+describe('Slack pictures', () => {
+  it('keeps only https pictures on Slack and Gravatar image hosts', () => {
+    expect(parseSlackPictures([{ serverId: 'slack-1', pictures: {
+      U0A: 'https://avatars.slack-edge.com/2026/a_512.png', U0B: 'https://secure.gravatar.com/avatar/b.jpg', U0C: 'https://tracker.example.com/c.png',
+      U0D: 'http://avatars.slack-edge.com/d.png', bad: 'https://avatars.slack-edge.com/e.png',
+    } }])).toEqual([{ serverId: 'slack-1', pictures: { U0A: 'https://avatars.slack-edge.com/2026/a_512.png', U0B: 'https://secure.gravatar.com/avatar/b.jpg' } }]);
   });
 });
 

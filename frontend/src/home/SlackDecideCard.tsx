@@ -32,6 +32,7 @@ import { SLACK_CARDS_CHANGED } from './useSlackCards';
 import type { MoreChoice } from './UpFront';
 import { useSlackMe, useSlackWorkspaceNames } from '../slack/slackWorkspaces';
 import '../css/slack-card.css';
+import { SlackFace } from '../slack/SlackFace';
 
 /** Why a Slack card is in Decide, as its head names it. */
 export function slackKind(card: SlackCardDto): CardKind {
@@ -61,12 +62,12 @@ export function slackReplies(card: SlackCardDto, thread: SlackThreadDto | null):
   return thread.posts.filter(post => !shown.has(post.ts));
 }
 
-const initials = (name: string) => name.split(/\s+/).filter(part => part !== '').slice(0, 2).map(part => part[0].toUpperCase()).join('');
-
-function SlackPost({ name, text, time, names }: { name: string; text: string; time?: string; names: Record<string, string> }) {
+function SlackPost({ serverId, userId, name, text, time, names }: {
+  serverId: string; userId: string; name: string; text: string; time?: string; names: Record<string, string>;
+}) {
   return (
     <div className="slack-post">
-      <span className="slack-ava" aria-hidden="true">{initials(name)}</span>
+      <SlackFace serverId={serverId} userId={userId} name={name} className="slack-ava" />
       <div className="slack-post__body">
         <div className="slack-who"><span>{name}</span>{time !== undefined && <span className="slack-cap">{time}</span>}</div>
         <SlackText text={text} names={names} />
@@ -303,7 +304,8 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
             const sameAuthor = index > 0 && card.posts[index - 1].authorId === post.authorId;
             return sameAuthor
               ? <div key={post.ts} className="slack-post is-more"><SlackText text={post.text} names={names} /></div>
-              : <SlackPost key={post.ts} name={post.authorName} text={post.text} names={names} time={dm ? relativeTime(post.sentAt, { suffix: false, now }) : undefined} />;
+              : <SlackPost key={post.ts} serverId={card.serverId} userId={post.authorId} name={post.authorName} text={post.text} names={names}
+                time={dm ? relativeTime(post.sentAt, { suffix: false, now }) : undefined} />;
           })}
         </div>
         {!dm && replyList.length > 0 && (
@@ -311,7 +313,7 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
             <Fold item={card.key} name="replies" label="Replies" count={replyList.length} hint={[replyWho, latest === null ? null : `latest ${latest}`].filter(Boolean).join(' · ')}>
               {() => (
                 <div className="slack-replies">
-                  {replyList.map(post => <SlackPost key={post.ts} name={post.authorName} text={post.text} names={names} />)}
+                  {replyList.map(post => <SlackPost key={post.ts} serverId={card.serverId} userId={post.authorId} name={post.authorName} text={post.text} names={names} />)}
                   <FoldEnd item={card.key} name="replies" label="Fold replies" />
                 </div>
               )}
@@ -402,7 +404,7 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
                       {option === 'assistant'
                         ? <><span className="slack-tile is-ai"><Sparkles size={14} aria-hidden="true" /></span><span>Assistant</span>
                           <span className="slack-cap slack-mentions__hint">hands it to an agent</span><kbd>↵</kbd></>
-                        : <><span className="slack-ava" aria-hidden="true">{initials(option.name)}</span><span className="slack-mentions__name">{option.name}</span>
+                        : <><SlackFace serverId={card.serverId} userId={option.id} name={option.name} className="slack-ava" /><span className="slack-mentions__name">{option.name}</span>
                           <span className="slack-cap">in this thread</span></>}
                     </div>
                   </div>

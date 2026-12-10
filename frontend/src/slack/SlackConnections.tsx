@@ -24,6 +24,7 @@ import { useMcpLanes } from '../settings/mcpLanes';
 import { SlackMark } from './SlackMark';
 import { publishSlackView, useSlackView } from './slackWorkspaces';
 import '../css/slack-settings.css';
+import { WorkspaceFace } from './SlackFace';
 
 type SlackAction = 'Sign in' | 'Reconnect' | 'Sign out' | 'Remove' | 'Cancel' | 'Try again';
 
@@ -212,7 +213,8 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
               <div className="setw-row">
                 <span className={`slack-tile${row.tile === 'warn' ? ' is-warn' : ''}`}>
                   {row.tile === 'warn' ? <AlertTriangle size={16} aria-hidden="true" />
-                    : row.tile === 'busy' ? <span className="sh-spinner is-spinning"><LoaderCircle size={16} aria-hidden="true" /></span> : <SlackMark />}
+                    : row.tile === 'busy' ? <span className="sh-spinner is-spinning"><LoaderCircle size={16} aria-hidden="true" /></span>
+                      : workspace.profile?.workspace ? <WorkspaceFace name={workspace.profile.workspace} /> : <SlackMark />}
                 </span>
                 <div className="setw-row-main">
                   <div className="setw-row-title">{row.signedIn && row.tile === 'slack' && <Check size={14} className="slack-ok" aria-hidden="true" />}{row.title}</div>

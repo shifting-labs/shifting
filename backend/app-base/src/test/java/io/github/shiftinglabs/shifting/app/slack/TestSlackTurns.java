@@ -40,6 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -67,7 +68,8 @@ class TestSlackTurns
     private final LaneAgents lanes = mock(LaneAgents.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final SlackAgents agents = mock(SlackAgents.class);
-    private final SlackTurns turns = new SlackTurns(server, registry, mcpLanes, lanes, models, agents);
+    private final List<Object> published = new ArrayList<>();
+    private final SlackTurns turns = new SlackTurns(server, registry, mcpLanes, lanes, models, agents, published::add);
 
     @TempDir
     private Path folder;
@@ -98,6 +100,7 @@ class TestSlackTurns
 
         assertThat(turns.run(ImmutableList.of("slack-1"), READ, "Call slack_read_user_profile.", Duration.ofMinutes(1)))
                 .containsExactly(new SlackTurns.Result("slack-1", "User ID: U0DEMO7"));
+        assertThat(published).containsExactly(new SlackTurns.Read(ImmutableList.of(new SlackTurns.Result("slack-1", "User ID: U0DEMO7"))));
 
         assertThat(options.get().mcpServers()).singleElement().extracting(McpServer::deniedTools).isEqualTo(ImmutableList.of("slack_send_message", "slack_search_public"));
         // The turn only makes the calls it is given, so the model's lowest effort does.

@@ -61,6 +61,7 @@ function mount(view: SlackViewDto, cards: SlackCardDto[], done: SlackCardDto[] =
     getSlack: () => Promise.resolve(view),
     getSlackCards: () => Promise.resolve(cards),
     getSlackDoneCards: () => Promise.resolve(done),
+    getSlackPictures: () => Promise.resolve([{ serverId: 'slack-1', pictures: { U0PRIYA: PICTURE } }]),
     changeAttentionMarks: (change: unknown) => { calls.marks.push(change); return Promise.resolve(); },
     setPrAttentionHandled: () => Promise.resolve(),
     getSlackThread: () => Promise.resolve({ channelId: 'C0REL', posts: [
@@ -86,6 +87,7 @@ function mount(view: SlackViewDto, cards: SlackCardDto[], done: SlackCardDto[] =
   return { host, calls, dispose };
 }
 
+const PICTURE = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%222%22 height=%222%22/%3E';
 let current: { dispose: () => void } | null = null;
 const sections = (host: HTMLElement) => [...host.querySelectorAll('.slk-list > [role="group"]')].map(group => group.getAttribute('aria-label'));
 
@@ -95,6 +97,9 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       const { host } = current = mount(ADDED, CARDS);
       await until(() => sections(host).length === 3, 'Three sections show');
       assert(JSON.stringify(sections(host)) === JSON.stringify(['Mentions', 'Threads', 'DMs']), 'Mentions, Threads, then DMs');
+      await until(() => host.querySelector(`.slk-row .slk-avatar > img[src="${PICTURE}"]`) !== null, 'A person Slack has a picture for shows it');
+      assert([...host.querySelectorAll('.slk-row .slk-avatar')].some(face => face.querySelector('img') === null && /^[A-Z]{2}$/.test(face.textContent ?? '')),
+        'Someone without one shows initials');
       const mentions = [...host.querySelectorAll('[aria-label="Mentions"] .slk-row')].map(row => row.querySelector('.slk-who')?.textContent);
       assert(mentions[0] === 'Priya Natarajan-Whitfield' && mentions[1] === 'Alex Okafor-Lindqvist', 'A group mention sits with the mentions, newest first');
       assert(host.querySelector('[aria-label="Threads"]')?.textContent?.includes('Your thread · 2 new') === true, 'A thread names whose it is and how many are new');

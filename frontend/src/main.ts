@@ -35,7 +35,7 @@ import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
 import {
   parseSlackCards, parseSlackChannelRead, parseSlackChannels, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackTicketCreated, parseSlackTicketDraft,
-  parseSlackView, parseSlackWorkspaceChannels, slackAgentChoice, slackCard, slackChannels, slackGroups, slackId, slackReply,
+  parseSlackPictures, parseSlackView, parseSlackWorkspaceChannels, slackAgentChoice, slackCard, slackChannels, slackGroups, slackId, slackReply,
   slackTicketRequest, slackTs,
 } from './settings/slackContracts';
 import { AGY_INSTALL_COMMAND } from './settings/model';
@@ -1713,6 +1713,7 @@ function registerIpc(): void {
     backendJson(slackUrl(event, `/thread?${new URLSearchParams({ channel: slackId(channelId), ts: slackTs(threadTs),
       ...(serverId == null ? {} : { server: mcpServerId(serverId) }) })}`)).then(parseSlackThread));
   ipcMain.handle('slack:channels', event => backendJson(slackUrl(event, '/channels')).then(parseSlackWorkspaceChannels));
+  ipcMain.handle('slack:pictures', event => backendJson(slackUrl(event, '/pictures')).then(parseSlackPictures));
   ipcMain.handle('slack:save-channels', (event, serverId: unknown, channels: unknown) =>
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/channels`), jsonInit('PUT', { channels: slackChannels(channels) })).then(parseSlackChannels));
   ipcMain.handle('slack:my-channels', (event, serverId: unknown, fresh: unknown) =>

@@ -168,6 +168,7 @@ public class SlackAccount
         messages.deleteServer(serverId);
         agents.forget(serverId);
         channels.forget(serverId);
+        settings.delete(SlackPeople.KEY + serverId);
         return view();
     }
 

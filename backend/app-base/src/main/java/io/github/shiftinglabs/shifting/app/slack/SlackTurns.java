@@ -31,6 +31,7 @@ import io.github.shiftinglabs.shifting.app.mcp.McpLanes;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -69,8 +70,10 @@ public class SlackTurns
     private final LaneAgents lanes;
     private final ModelSettingsService models;
     private final SlackAgents agents;
+    private final ApplicationEventPublisher events;
 
-    public SlackTurns(SlackServer server, McpServerRegistry registry, McpLanes mcpLanes, LaneAgents lanes, ModelSettingsService models, SlackAgents agents)
+    public SlackTurns(SlackServer server, McpServerRegistry registry, McpLanes mcpLanes, LaneAgents lanes, ModelSettingsService models, SlackAgents agents,
+            ApplicationEventPublisher events)
     {
         this.server = requireNonNull(server, "server is null");
         this.registry = requireNonNull(registry, "registry is null");
@@ -78,6 +81,7 @@ public class SlackTurns
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.models = requireNonNull(models, "models is null");
         this.agents = requireNonNull(agents, "agents is null");
+        this.events = requireNonNull(events, "events is null");
     }
 
     /** The agent account that signs in to one Slack workspace, which must be a Claude one: only Claude signs in to Slack for now. */
@@ -108,6 +112,15 @@ public class SlackTurns
     public String tool(String serverId, String tool)
     {
         return "mcp__" + registry.definition(serverId).name() + "__" + tool;
+    }
+
+    /** What one Slack turn read, for whatever keeps something about the people in it. */
+    public record Read(List<Result> results)
+    {
+        public Read
+        {
+            results = ImmutableList.copyOf(requireNonNull(results, "results is null"));
+        }
     }
 
     /**
@@ -165,6 +178,7 @@ public class SlackTurns
                 case TurnResult.Completed _ -> "Slack returned nothing";
             });
         }
+        events.publishEvent(new Read(ImmutableList.copyOf(results)));
         return ImmutableList.copyOf(results);
     }
 

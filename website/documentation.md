@@ -1888,7 +1888,10 @@ site logo; mail from a personal address shows a plain person mark.
    one reads its latest messages, a message's replies open its thread, and the
    box posts to the channel or thread. Slack doesn't share unread counts, so
    channels show none. With two or more workspaces, the switch beside the
-   page's title shows one workspace at a time.
+   page's title shows one workspace at a time. People show their Slack
+   pictures once the workspace's agent has looked each new person up, which
+   it does once per person; workspaces show their initials, because Slack
+   doesn't share workspace icons with agents.
 5. Write a reply under the card. **Polish** suggests better words, following a
    short last line such as `more formal`. **Send** posts it as you after five
    seconds with Undo; **More** can save it as a Slack draft instead.

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
-import type { SlackAgentDto, SlackCardDto, SlackChannelDto, SlackChannelReadDto, SlackWorkspaceChannelsDto, SlackHandoffDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDestination, SlackTicketDraftDto, SlackTicketDto,
+import type { SlackAgentDto, SlackCardDto, SlackChannelDto, SlackChannelReadDto, SlackWorkspaceChannelsDto, SlackWorkspacePicturesDto, SlackHandoffDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDestination, SlackTicketDraftDto, SlackTicketDto,
   SlackViewDto } from '../types';
 import { mcpLaneId, mcpServerId } from './mcpContracts';
 
@@ -73,6 +73,19 @@ export function parseSlackWorkspaceChannels(value: unknown): SlackWorkspaceChann
   return list(value, 'Slack workspaces').map(entry => {
     const workspace = object(entry, 'Slack workspace');
     return { serverId: mcpServerId(workspace.serverId), channels: parseSlackChannels(workspace.channels) };
+  });
+}
+
+/** People's Slack pictures by workspace; only https links to Slack's and Gravatar's image hosts are kept. */
+export function parseSlackPictures(value: unknown): SlackWorkspacePicturesDto[] {
+  return list(value, 'Slack workspaces').map(entry => {
+    const workspace = object(entry, 'Slack workspace');
+    const pictures = Object.entries(object(workspace.pictures, 'Slack pictures')).flatMap(([userId, link]) => {
+      if (!/^[UW][A-Z0-9]+$/.test(userId) || typeof link !== 'string') return [];
+      const url = URL.canParse(link) ? new URL(link) : null;
+      return url?.protocol === 'https:' && (url.hostname === 'secure.gravatar.com' || url.hostname.endsWith('.slack-edge.com')) ? [[userId, link] as const] : [];
+    });
+    return { serverId: mcpServerId(workspace.serverId), pictures: Object.fromEntries(pictures) };
   });
 }
 

@@ -451,6 +451,7 @@ const bridge: Bridge = {
   checkSlack: invoke('slack:check'),
   getSlackThread: invoke('slack:thread'),
   getSlackChannels: invoke('slack:channels'),
+  getSlackPictures: invoke('slack:pictures'),
   saveSlackChannels: invoke('slack:save-channels'),
   getMySlackChannels: invoke('slack:my-channels'),
   readSlackChannel: invoke('slack:channel'),

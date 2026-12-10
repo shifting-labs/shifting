@@ -19,6 +19,7 @@ import io.github.shiftinglabs.shifting.app.slack.SlackAgents;
 import io.github.shiftinglabs.shifting.app.slack.SlackCards;
 import io.github.shiftinglabs.shifting.app.slack.SlackChannelRead;
 import io.github.shiftinglabs.shifting.app.slack.SlackChannels;
+import io.github.shiftinglabs.shifting.app.slack.SlackPeople;
 import io.github.shiftinglabs.shifting.app.slack.SlackReader;
 import io.github.shiftinglabs.shifting.app.slack.SlackReplies;
 import io.github.shiftinglabs.shifting.app.slack.SlackThread;
@@ -36,6 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -55,9 +57,10 @@ public class SlackController
     private final JiraService jira;
     private final SlackReader reader;
     private final SlackChannels channels;
+    private final SlackPeople people;
 
     public SlackController(SlackAccount account, SlackCards cards, SlackThreads threads, SlackReplies replies, SlackTickets tickets, JiraService jira, SlackReader reader,
-            SlackChannels channels)
+            SlackChannels channels, SlackPeople people)
     {
         this.account = requireNonNull(account, "account is null");
         this.cards = requireNonNull(cards, "cards is null");
@@ -67,6 +70,7 @@ public class SlackController
         this.jira = requireNonNull(jira, "jira is null");
         this.reader = requireNonNull(reader, "reader is null");
         this.channels = requireNonNull(channels, "channels is null");
+        this.people = requireNonNull(people, "people is null");
     }
 
     /** Better words for the user's draft; nothing is posted. */
@@ -153,6 +157,15 @@ public class SlackController
     {
         return account.view().workspaces().stream()
                 .map(workspace -> new WorkspaceChannels(workspace.serverId(), channels.added(workspace.serverId())))
+                .collect(toImmutableList());
+    }
+
+    /** The pictures of the people Shifting showed Slack messages from, by Slack workspace. */
+    @GetMapping("/pictures")
+    public List<WorkspacePictures> pictures()
+    {
+        return account.view().workspaces().stream()
+                .map(workspace -> new WorkspacePictures(workspace.serverId(), people.pictures(workspace.serverId())))
                 .collect(toImmutableList());
     }
 
@@ -294,6 +307,8 @@ public class SlackController
     public record OnRequest(boolean on) {}
 
     public record WorkspaceChannels(String serverId, List<SlackChannels.Channel> channels) {}
+
+    public record WorkspacePictures(String serverId, Map<String, String> pictures) {}
 
     public record ChannelsRequest(List<SlackChannels.Channel> channels) {}
 

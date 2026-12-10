@@ -19,6 +19,7 @@ import type { SlackChannelDto, SlackChannelReadDto, SlackThreadDto, SlackViewDto
 import { errorMessage } from '../errorMessage';
 import { undoSeconds, type Held, type useHolds } from '../home/hold';
 import { openAssistant } from '../assistant/model';
+import { SlackFace, WorkspaceFace } from './SlackFace';
 import { SlackText } from './slackText';
 
 type Holds = ReturnType<typeof useHolds>;
@@ -27,7 +28,6 @@ type Holds = ReturnType<typeof useHolds>;
 export type OpenChannel = { serverId: string; channel: SlackChannelDto };
 
 const CHANNELS_CHANGED = 'shifting:slack-channels-changed';
-const initials = (name: string) => name.split(/\s+/).filter(part => part !== '').slice(0, 2).map(part => part[0].toUpperCase()).join('');
 const sentAt = (ts: string) => Number(ts) * 1000;
 
 /** The channels the user added, by Slack workspace, read again whenever they change here. */
@@ -143,6 +143,7 @@ function ChannelPicker({ view, added, names, onClose }: {
         <div className="slk-seg slk-picker__workspaces" role="group" aria-label="Slack workspace">
           {signedIn.map(workspace => (
             <button key={workspace.serverId} type="button" aria-pressed={workspace.serverId === serverId} onClick={() => setServerId(workspace.serverId)}>
+              <WorkspaceFace name={names.get(workspace.serverId) ?? workspace.profile?.workspace ?? 'Slack'} />
               {names.get(workspace.serverId) ?? workspace.profile?.workspace ?? 'Slack'}
             </button>
           ))}
@@ -267,7 +268,8 @@ export function ChannelReader({ open, workspace, now, holds, hold, undo }: {
             {cursor !== null && <Button type="button" variant="ghost" size="sm" className="slk-earlier" disabled={reading} onClick={() => void more()}>Earlier messages</Button>}
             {read === null && <p className="slk-cap slk-center"><LoaderCircle size={14} className="sh-spinner is-spinning" aria-hidden="true" /> Reading #{channel.name}</p>}
             {messages.map(message => (
-              <Message key={message.ts} name={message.authorName} text={message.text} names={names} time={relativeTime(sentAt(message.ts), { suffix: false, now })}>
+              <Message key={message.ts} serverId={serverId} userId={message.authorId} name={message.authorName} text={message.text} names={names}
+                time={relativeTime(sentAt(message.ts), { suffix: false, now })}>
                 {message.replies > 0 && (
                   <button type="button" className="slk-replies" onClick={() => setThread(message.ts)}>
                     <Reply size={14} aria-hidden="true" />Replies {message.replies}
@@ -307,7 +309,8 @@ function ChannelThread({ open, root, threadTs, names, now, holds, hold, undo, on
       </div>
       <div className="slk-messages">
         {posts.map((post, index) => (
-          <Message key={post.ts} name={post.authorName} text={post.text} names={people} time={relativeTime(sentAt(post.ts), { suffix: false, now })}>
+          <Message key={post.ts} serverId={open.serverId} userId={post.authorId} name={post.authorName} text={post.text} names={people}
+            time={relativeTime(sentAt(post.ts), { suffix: false, now })}>
             {index === 0 && posts.length > 1 && <span className="slk-day">{posts.length - 1} {posts.length === 2 ? 'reply' : 'replies'}</span>}
           </Message>
         ))}
@@ -319,10 +322,12 @@ function ChannelThread({ open, root, threadTs, names, now, holds, hold, undo, on
   );
 }
 
-function Message({ name, text, names, time, children }: { name: string; text: string; names: Record<string, string>; time: string; children?: ReactNode }) {
+function Message({ serverId, userId, name, text, names, time, children }: {
+  serverId: string; userId: string; name: string; text: string; names: Record<string, string>; time: string; children?: ReactNode;
+}) {
   return (
     <div className="slk-message">
-      <span className="slk-avatar" aria-hidden="true">{initials(name)}</span>
+      <SlackFace serverId={serverId} userId={userId} name={name} className="slk-avatar" />
       <div className="slk-message__body">
         <div className="slk-line"><span>{name}</span><span className="slk-cap">{time}</span></div>
         <div className="slk-message__text"><SlackText text={text} names={names} /></div>
