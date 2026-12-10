@@ -394,7 +394,10 @@ async function suggestions() {
     changeInput(address, 'release');
     await until(() => document.querySelector('[role="listbox"]') !== null, 'Typing offers suggestions');
     const rows = () => [...document.querySelectorAll('[role="option"]')].map(row => row.querySelector('.address-suggest__title')?.textContent);
-    await until(() => rows().join() === 'Release chat,Release runbook,release', 'Open pages, then history once it arrives, then the search');
+    // The bookmark and the visit share an address, so the visit isn't repeated.
+    await until(() => rows().join() === 'Release chat,Release checklist,release', 'Open pages, then bookmarks and history once they arrive, then the search');
+    assert([...document.querySelectorAll('.address-suggest__heading')].map(heading => heading.textContent).join() === 'Open pages,Bookmarks',
+      'Each kind has its heading');
     assert(document.querySelector('.web-address__extras') === null, 'The copy and zoom buttons hide while typing');
     await until(() => !browser.mounted() && document.querySelector('.inapp-browser__frozen') !== null, 'The page is pictured under the list');
     const key = (value: string) => address.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }));

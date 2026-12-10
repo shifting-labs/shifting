@@ -14,6 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useState } from 'react';
 import ClearBrowsingData from '../ClearBrowsingData';
+import { ImportChrome } from '../WebBookmarks';
 import type { BrowserSpace } from '../types';
 import { SettingsCard, SettingsRow } from './primitives';
 
@@ -22,9 +23,14 @@ export function HistoryDataCard() {
   const [spaces, setSpaces] = useState<BrowserSpace[]>([]);
   const [clearing, setClearing] = useState(false);
   const [cleared, setCleared] = useState(false);
+  const [bookmarks, setBookmarks] = useState<number | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState<string | null>(null);
+  const countBookmarks = () => window.bridge.listBookmarks().then(list => setBookmarks(list.items.filter(item => item.kind === 'page').length), () => {});
   useEffect(() => {
     let current = true;
     void window.bridge.getInAppBrowserState().then(state => { if (current) setSpaces(state.spaces); }, () => {});
+    void window.bridge.listBookmarks().then(list => { if (current) setBookmarks(list.items.filter(item => item.kind === 'page').length); }, () => {});
     return () => { current = false; };
   }, []);
   return <>
@@ -33,10 +39,16 @@ export function HistoryDataCard() {
       <SettingsRow title="History" subtitle="Kept for 30 days on this Mac. Sign-in pages are never kept.">
         <Button variant="outline" type="button" className="setw-btn" onClick={() => { void window.bridge.openInAppHistory(); }}>Open history</Button>
       </SettingsRow>
+      <SettingsRow title="Bookmarks" subtitle={imported ?? (bookmarks === null ? 'Shared by every space.'
+        : `${bookmarks === 1 ? '1 bookmark' : `${bookmarks} bookmarks`}, shared by every space.`)}>
+        <Button variant="outline" type="button" className="setw-btn" onClick={() => setImporting(true)}>Import from Chrome…</Button>
+        <Button variant="outline" type="button" className="setw-btn" onClick={() => { void window.bridge.openInAppBookmarks(); }}>Open bookmarks</Button>
+      </SettingsRow>
       <SettingsRow title="Clear browsing data" subtitle={cleared ? 'Cleared.' : 'History, site data and sign-ins, cached files.'}>
         <Button variant="outline" type="button" className="setw-btn" onClick={() => { setCleared(false); setClearing(true); }}>Clear…</Button>
       </SettingsRow>
     </SettingsCard>
+    {importing && <ImportChrome onCancel={() => setImporting(false)} onDone={note => { setImporting(false); setImported(note); void countBookmarks(); }} />}
     {clearing && <ClearBrowsingData spaces={spaces} onCancel={() => setClearing(false)} onDone={() => { setClearing(false); setCleared(true); }} />}
   </>;
 }

@@ -61,6 +61,7 @@ function mount({ front = DOCS, assistantOn = true, ready = true, summaries = [] 
     onFindResult: () => () => {},
     getPageSelection: async () => QUOTE,
     getRecentWebPages: async () => [],
+    listBookmarks: async () => ({ items: [], lastFolder: null }),
     getModelSettings: async () => settings,
     readInAppPage: async (id, withText) => {
       reads.push([id, withText]);

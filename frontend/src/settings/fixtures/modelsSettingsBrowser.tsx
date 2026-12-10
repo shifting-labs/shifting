@@ -329,6 +329,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       await settle(); view.render('browser'); await settle();
       view.fail(new Error('Old page refresh failed')); await settle();
       assert(view.host.querySelector('h1')?.textContent === 'Browser', 'Navigation remains responsive');
+      for (let frame = 0; frame < 20 && !view.host.textContent?.includes('0 bookmarks, shared by every space.'); frame++) await settle();
+      assert(view.host.textContent?.includes('0 bookmarks, shared by every space.') === true, 'The Browser page counts bookmarks');
       assert(!view.host.textContent?.includes('Old page refresh failed'), 'Old request does not affect the new page');
     },
     async 'an existing global account can be restricted to the current repository'(view: View) {
@@ -399,6 +401,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       listSiteSettings: async () => [],
       listPasswords: async () => ({ logins: [], never: [], trusted: [], offers: true }),
       getPasswordCheckUp: async () => ({ marks: {}, leaksCheckedAt: null }),
+      listBookmarks: async () => ({ items: [], lastFolder: null }),
       getAppPreferences: async () => ({ theme: 'SYSTEM' as const, taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2 }),
       getModelSettings: async id => scoped(id),
       getWorkspaceSettings: async id => workspaceSettings.get(id) ?? { agents: saved.agents, commitsTarget: { remote: 'origin', branch: 'main', overridden: false } },

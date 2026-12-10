@@ -13,7 +13,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { pullShortcut, SuggestionList, suggest, type Suggestion } from './AddressSuggestions';
-import type { InAppBrowserTab, RecentWebPage } from './types';
+import type { Bookmark, InAppBrowserTab, RecentWebPage } from './types';
 import { typedWebAddress } from './webAddress';
 
 type Props = {
@@ -40,6 +40,7 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
   const [opening, setOpening] = useState(false);
   const [focused, setFocused] = useState(false);
   const [history, setHistory] = useState<RecentWebPage[] | null>(null);
+  const [marks, setMarks] = useState<Bookmark[] | null>(null);
   const [active, setActive] = useState(-1);
 
   // The tools beside the address change with the page (zoom, key, star, a blocked pop-up), so the text stops where they start.
@@ -63,7 +64,7 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
   }, [url]);
 
   const typing = pages !== undefined && focused && draft !== null && draft.trim() !== '' && draft !== url;
-  const items = typing ? suggest(draft, pages.tabs, history ?? [], pages.currentId) : [];
+  const items = typing ? suggest(draft, pages.tabs, history ?? [], pages.currentId, marks ?? []) : [];
   const showing = items.length > 0;
   useEffect(() => {
     if (!typing || history !== null) return;
@@ -71,6 +72,12 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
     window.bridge.getRecentWebPages().catch((): RecentWebPage[] => []).then(next => { if (current) setHistory(next); });
     return () => { current = false; };
   }, [typing, history]);
+  useEffect(() => {
+    if (!typing || marks !== null) return;
+    let current = true;
+    window.bridge.listBookmarks().then(next => next.items, (): Bookmark[] => []).then(next => { if (current) setMarks(next); });
+    return () => { current = false; };
+  }, [typing, marks]);
   useEffect(() => { onSuggesting?.(showing); }, [showing, onSuggesting]);
   useEffect(() => () => { onSuggesting?.(false); }, [onSuggesting]);
   useEffect(() => setActive(-1), [draft]);
@@ -105,7 +112,7 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
       input.current?.blur();
       void window.bridge.openInAppBrowser(item.url).catch(cause => setError(cause instanceof Error ? cause.message : 'Unable to open this pull request.'));
     }
-    else void open(item.kind === 'visit' ? item.page.url : item.url);
+    else void open(item.kind === 'visit' ? item.page.url : item.kind === 'mark' ? item.bookmark.url ?? '' : item.url);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {

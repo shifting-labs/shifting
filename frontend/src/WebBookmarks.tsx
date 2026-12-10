@@ -148,7 +148,7 @@ function EditBookmark({ item, items, parentId, onDone, onCancel }: {
 }
 
 /** Picks a Chrome profile and brings its bookmarks over. */
-function ImportChrome({ onDone, onCancel }: { onDone: (note: string) => void; onCancel: () => void }) {
+export function ImportChrome({ onDone, onCancel }: { onDone: (note: string) => void; onCancel: () => void }) {
   const [profiles, setProfiles] = useState<ChromeProfile[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

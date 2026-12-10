@@ -14,12 +14,13 @@
 import { GitPullRequest, Search } from 'lucide-react';
 import { PageIcon } from './BrowserRail';
 import { relativeTime } from '@shifting/ui/relativeTime';
-import type { InAppBrowserTab, RecentWebPage } from './types';
+import type { Bookmark, InAppBrowserTab, RecentWebPage } from './types';
 import { host, typedWebAddress } from './webAddress';
 
 export type Suggestion =
   | { kind: 'pull'; repo: string; number: number; url: string }
   | { kind: 'page'; tab: InAppBrowserTab }
+  | { kind: 'mark'; bookmark: Bookmark }
   | { kind: 'visit'; page: RecentWebPage }
   | { kind: 'go'; url: string; search: boolean };
 
@@ -33,10 +34,11 @@ export function pullShortcut(text: string): Extract<Suggestion, { kind: 'pull' }
   const repo = `${match[1]}/${match[2]}`;
   return { kind: 'pull', repo, number: Number(match[3]), url: `https://github.com/${repo}/pull/${match[3]}` };
 }
+const MARKS = 3;
 const VISITS = 5;
 
-/** What the address bar offers for typed text: open pages first, then history, then the search or address itself. */
-export function suggest(text: string, tabs: InAppBrowserTab[], history: RecentWebPage[], currentId: string): Suggestion[] {
+/** What the address bar offers for typed text: open pages first, then bookmarks, then history, then the search or address itself. */
+export function suggest(text: string, tabs: InAppBrowserTab[], history: RecentWebPage[], currentId: string, bookmarks: Bookmark[] = []): Suggestion[] {
   const words = text.trim().toLowerCase();
   if (!words) return [];
   const pull = pullShortcut(text);
@@ -44,6 +46,8 @@ export function suggest(text: string, tabs: InAppBrowserTab[], history: RecentWe
   const matches = (title: string, url: string) => `${title} ${url}`.toLowerCase().includes(words);
   const pages = tabs.filter(tab => tab.id !== currentId && tab.url && matches(tab.name ?? tab.title, tab.url)).slice(0, OPEN_PAGES);
   const seen = new Set(pages.map(tab => tab.url));
+  const marks = bookmarks.filter(item => item.url !== undefined && !seen.has(item.url) && matches(item.title, item.url)).slice(0, MARKS);
+  for (const item of marks) seen.add(item.url ?? '');
   const visits: RecentWebPage[] = [];
   for (const page of history) {
     if (visits.length === VISITS) break;
@@ -57,7 +61,8 @@ export function suggest(text: string, tabs: InAppBrowserTab[], history: RecentWe
     go = [{ kind: 'go', url, search: url.startsWith('https://www.google.com/search?') }];
   }
   catch { /* Text that is neither words nor an address offers only what it matches. */ }
-  return [...pages.map(tab => ({ kind: 'page' as const, tab })), ...visits.map(page => ({ kind: 'visit' as const, page })), ...go];
+  return [...pages.map(tab => ({ kind: 'page' as const, tab })), ...marks.map(bookmark => ({ kind: 'mark' as const, bookmark })),
+    ...visits.map(page => ({ kind: 'visit' as const, page })), ...go];
 }
 
 /** The list under the address bar; the field keeps focus and drives it with the arrow keys. */
@@ -69,13 +74,17 @@ export function SuggestionList({ id, items, active, text, onPick }: {
   onPick: (item: Suggestion) => void;
 }) {
   const firstVisit = items.findIndex(item => item.kind === 'visit');
+  const firstMark = items.findIndex(item => item.kind === 'mark');
   return <div className="address-suggest" id={id} role="listbox" aria-label="Suggestions">
     {items.map((item, index) => {
-      const heading = index === 0 && item.kind === 'pull' ? 'Pull request' : index === 0 && item.kind === 'page' ? 'Open pages' : index === firstVisit ? 'History' : null;
+      const heading = index === 0 && item.kind === 'pull' ? 'Pull request' : index === 0 && item.kind === 'page' ? 'Open pages'
+        : index === firstMark ? 'Bookmarks' : index === firstVisit ? 'History' : null;
       const [icon, title, sub, note] = item.kind === 'pull'
         ? [<GitPullRequest key="icon" size={14} />, `#${item.number} in ${item.repo}`, 'Opens in Shifting', 'Open ↵']
         : item.kind === 'page'
         ? [<PageIcon key="icon" tab={item.tab} />, item.tab.name ?? (item.tab.title || item.tab.url), item.tab.url, 'Go to page']
+        : item.kind === 'mark'
+        ? [<PageIcon key="icon" tab={{ favicon: item.bookmark.favicon ?? null }} />, item.bookmark.title, item.bookmark.url ?? '', 'Bookmark']
         : item.kind === 'visit'
           ? [<PageIcon key="icon" tab={item.page} />, item.page.title || item.page.url, item.page.url, relativeTime(item.page.visitedAt, { suffix: true })]
           : [<Search key="icon" size={14} />, item.search ? text.trim() : host(item.url, true), item.search ? null : item.url, item.search ? 'Search Google' : 'Go to address'];
