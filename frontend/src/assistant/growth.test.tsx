@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { GrowthDto } from '../types';
-import { GrowthBlock, HomeGrowth } from './Growth';
+import { GrowthBlock } from './Growth';
 import { Medal } from './Medal';
 import { newMedals } from './useGrowth';
 
@@ -82,15 +82,6 @@ describe('Growth', () => {
     // A row whose item has a story gets the story's own button beside it.
     expect(html.match(/class="medal-open__line"/g)).toHaveLength(1);
     expect(html).toMatch(/class="medal-open__line"><div class="medal-open__row" title="[^"]*#34[^"]*">.*?<\/div><button type="button" class="assistant-text-button story-button"/);
-  });
-
-  it('puts each medal on Home in a slot it can fly to, hiding one still in flight', () => {
-    const html = renderToStaticMarkup(<HomeGrowth growth={growth} next={undefined} pending={['regular']} popped={[]} onOpen={() => {}} />);
-    expect(html).toContain('data-medal-slot="regular"');
-    expect(html).toContain('class="home-growth__slot is-pending"');
-    expect(html).toContain('×2</span>');
-    // A medal in flight shows no New dot until it lands.
-    expect(html).not.toContain('home-growth__new');
   });
 
   it('counts only medals earned after the last acknowledgment as new', () => {

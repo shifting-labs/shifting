@@ -87,14 +87,10 @@ export async function run(): Promise<boolean> {
   document.body.append(taskHeader);
   assert(getComputedStyle(taskHeader).getPropertyValue('-webkit-app-region') === 'drag', 'A full task header must retain its window handle');
 
-  const dock = document.createElement('div');
-  dock.className = 'assistant-panel is-docked';
-  dock.innerHTML = '<div class="assistant-head"></div>';
-  document.body.append(dock);
-  const dockHead = dock.querySelector('.assistant-head');
-  assert(dockHead !== null && getComputedStyle(dockHead).getPropertyValue('-webkit-app-region') === 'drag', 'The dock head must drag the window');
-  // Electron takes drag regions in document order, so a dock left under an item would take the item's toolbar clicks.
-  dock.inert = true;
-  assert(getComputedStyle(dockHead).getPropertyValue('-webkit-app-region') !== 'drag', 'A dock under an item must not drag the window');
+  // The Assistant's bar sits in the window row, so its own words, chips and answer take clicks instead of dragging the window.
+  const bar = document.createElement('div');
+  bar.className = 'ask-bar';
+  document.body.append(bar);
+  assert(getComputedStyle(bar).getPropertyValue('-webkit-app-region') === 'no-drag', 'The Assistant\'s bar must take clicks, not drag the window');
   return true;
 }

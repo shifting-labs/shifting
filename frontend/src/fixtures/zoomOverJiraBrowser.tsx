@@ -21,7 +21,6 @@ import type { WorkItemDto, UnifiedWorkItem } from '../workitems/contracts';
 import { createPreviewBridge, PREVIEW_CATALOG } from '../agents/fixtures/previewBridge';
 import { jiraRoute, type JiraConnection, type JiraIssueDetail } from '../jira/contracts';
 import { jiraDetail, jiraIssue } from '../jira/fixtures/jira';
-import { pr, prDetail } from '../pulls/fixtures/pullRequest';
 import type { Bridge, InAppBrowserState, RepositoryIssueSnapshotDto, WorkspaceDto } from '../types';
 import { assert, button, changeInput, element, settle, until, runScenarios } from './harness';
 import '../index.css';
@@ -238,173 +237,20 @@ async function ticketLinksOverThePage(): Promise<void> {
 async function assistantOverTicket(): Promise<void> {
   await withApp(jiraRoute({ connectionId: 'connection', cloudId: 'site', issueId: ticket.id }), async () => {
     const ticketDialog = () => document.querySelector<HTMLDialogElement>('dialog.jira-detail');
-    const assistant = () => document.querySelector('.assistant-float');
+    const field = () => document.querySelector<HTMLTextAreaElement>('.ask-bar__field textarea');
     await until(() => ticketDialog()?.matches(':modal') ?? false, 'The ticket opened');
     toggleAssistant();
-    await until(() => assistant() !== null, 'Command-J opened the Assistant over the ticket');
-    assert(onTop(assistant()) && document.querySelector('dialog:modal') === null, 'The Assistant is drawn above the ticket');
+    await until(() => field() !== null && document.activeElement === field(), 'Command-J put the caret in the bar over the ticket');
+    assert(onTop(field()) && document.querySelector('dialog:modal') === null, 'The bar is drawn above the ticket, which waits closed');
     toggleAssistant();
-    await until(() => assistant() === null, 'Command-J closed the Assistant');
+    await until(() => field() === null, 'Command-J put the bar back');
     assert(ticketDialog()?.matches(':modal') && onTop(ticketDialog()), 'The ticket is back on top');
-  });
-}
-
-/** Home's button for the panel, which starts closed. */
-const panelButton = () => document.querySelector<HTMLButtonElement>('.home-top > button');
-const dock = () => document.querySelector('.assistant-panel.is-docked');
-
-async function openPanel(): Promise<void> {
-  await until(() => panelButton() !== null, 'Home has its panel button');
-  assert(dock() === null && panelButton()?.getAttribute('aria-expanded') === 'false', 'The panel starts closed');
-  panelButton()?.click();
-  await until(() => dock() !== null && panelButton()?.getAttribute('aria-expanded') === 'true', 'The button opens the panel');
-}
-
-async function myWorkOverHome(): Promise<void> {
-  await withApp('#/home', async () => {
-    await openPanel();
-    const card = () => [...document.querySelectorAll<HTMLElement>('.assistant-float .dock-work__row')].find(item => item.textContent?.includes(ticket.title)) ?? null;
-    await until(() => card() !== null, 'The panel opens on My work, where the ticket is a row');
-    const assistant = element<HTMLElement>('.assistant-float');
-    const list = element('.dock-work', assistant);
-    // On Home the Assistant docks beside the page and Home's own composer takes the words.
-    const draft = element<HTMLTextAreaElement>('.assistant-home textarea');
-    changeInput(draft, 'Check this ticket after reading its issue');
-    await settle();
-    const originalCard = card();
-    card()?.click();
-    await until(() => ticketLayer()?.matches(':modal') ?? false, 'The My work card opened the ticket');
-    // On Home the dock stays in place under a layer, as the page does.
-    assert(document.querySelector('.assistant-float') === assistant && !onTop(assistant) && window.location.hash === '#/home' && onTop(ticketLayer()),
-      'The ticket covers the retained Assistant without navigating away');
-
-    ticketLayer()?.querySelector<HTMLAnchorElement>('.md-reference')?.click();
-    const issueLayer = () => document.querySelector('.issues-detail.zoom-card');
-    await until(() => onTop(issueLayer()), 'The linked issue opens above the ticket');
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await until(() => issueLayer() === null, 'Escape closes the nested issue');
-    assert(onTop(ticketLayer()) && !onTop(assistant), 'Closing a nested issue stays in the ticket');
-    ticketLayer()?.querySelector<HTMLAnchorElement>('.md-reference')?.click();
-    await until(() => onTop(issueLayer()), 'The linked issue opens again');
-    const ticketLink = () => issueLayer()?.querySelector<HTMLAnchorElement>(`a[href="${jiraIssue.url}"]`) ?? null;
-    await until(() => ticketLink() !== null, 'The reopened issue shows its link to the ticket');
-    ticketLink()?.click();
-    await until(() => ticketLayer()?.matches(':modal') ?? false, 'The issue brings the existing ticket back to the top');
-    ticketLayer()?.querySelector<HTMLButtonElement>('[aria-label="Close ticket"]')?.click();
-    await until(() => ticketLayer() === null && onTop(issueLayer()), 'Closing the reordered ticket returns to the issue');
-    assert(!onTop(assistant), 'The Assistant stays covered until every detail it opened closes');
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await until(() => issueLayer() === null && onTop(assistant), 'Closing the last detail restores My work');
-    assert(document.querySelector('.dock-work') === list && card() === originalCard && draft.value === 'Check this ticket after reading its issue',
-      'Returning restores the same My work rows and draft');
-
-    card()?.click();
-    await until(() => ticketLayer()?.matches(':modal') ?? false, 'The retained card can open its ticket again');
-
-    [...ticketLayer()?.querySelectorAll('button') ?? []].find(button => button.textContent === 'Start development')?.click();
-    const assignment = () => document.querySelector<HTMLDialogElement>(`dialog[aria-label="Assign workspace for ${ticket.key}"]`);
-    await until(() => assignment()?.matches(':modal') ?? false, 'Starting from the ticket asks for its workspace');
-    assert(window.location.hash === '#/home' && ticketLayer() !== null && onTop(assignment()), 'Development starts over the ticket, which stays over Home');
-  });
-}
-
-async function panelOpensWithoutAnAgent(): Promise<void> {
-  const none = async () => ({ ...PREVIEW_CATALOG, providers: [] });
-  await withApp('#/home', async () => {
-    await openPanel();
-    assert(document.querySelector('.assistant-home') === null, 'Without an agent Home has no composer');
-  }, { getModelSettings: none, refreshModelSettings: none });
-}
-
-async function panelOpensWithTheAssistantOff(): Promise<void> {
-  await withApp('#/home', async () => {
-    await openPanel();
-    assert(dock()?.querySelector('[data-tab="mywork"]') !== null && dock()?.querySelector('[data-tab="finished"]') !== null,
-      'The open panel has its tabs');
-    panelButton()?.click();
-    await until(() => dock() === null, 'The same button closes the panel');
-    assert(document.querySelector('.assistant-home') === null, 'The Assistant stays off: Home still has no composer');
-  }, { getSetupPreferences: async () => ({ step: 'COMPLETE', assistantEnabled: false }) });
-}
-
-async function myWorkPullReturnsToTheBoard(): Promise<void> {
-  const pulls = Array.from({ length: 4 }, (_, index) => pr({
-    id: 40 + index, repo: 'owner/repository', number: 40 + index, title: `Retain query context ${index + 1}`, author: 'alex',
-    htmlUrl: `https://github.com/owner/repository/pull/${40 + index}`, reviewDecision: 'APPROVED',
-  }));
-  const detail = (number: number) => prDetail({ ...pulls.find(pull => pull.number === number), number, author: 'alex', labels: [],
-    body: `Related issue: https://github.com/owner/repository/issues/${issue.number}`, ciStatus: 'PASSING', approvalCount: 1 });
-  await withApp('#/home', async () => {
-    await openPanel();
-    const card = () => [...document.querySelectorAll<HTMLElement>('.assistant-float .dock-work__row')].find(item => item.textContent?.includes(pulls[3].title));
-    await until(() => document.querySelector('.assistant-float .dock-work') !== null, 'My work opens');
-    const assistant = element<HTMLElement>('.assistant-float');
-    const list = element('.dock-work', assistant);
-    await until(() => card() !== undefined, 'The ready lane lists the fourth pull request');
-    // On Home the Assistant docks beside the page and Home's own composer takes the words.
-    const draft = element<HTMLTextAreaElement>('.assistant-home textarea');
-    changeInput(draft, 'Review the remaining ready changes');
-    await settle();
-    const scroller = element<HTMLElement>('.assistant-body');
-    scroller.scrollTop = scroller.scrollHeight;
-    const scroll = scroller.scrollTop;
-    const originalCard = card();
-    assert(originalCard !== undefined, 'The ready pull request is a row');
-    originalCard.focus();
-    originalCard.click();
-    const pullLayer = () => document.querySelector<HTMLElement>('.pull-detail.zoom-card:not(.issues-detail)');
-    await until(() => pullLayer()?.textContent?.includes(pulls[3].title) ?? false, 'Clicking the ready card opens its pull request');
-    assert(onTop(pullLayer()) && !onTop(assistant) && window.location.hash === '#/home', 'The pull request is interactive above the retained rows');
-    pullLayer()?.querySelector<HTMLButtonElement>('[aria-label="Close pull request details"]')?.click();
-    await until(() => pullLayer() === null && onTop(assistant), 'Closing the pull request returns to My work');
-    assert(document.querySelector('.dock-work') === list && card() === originalCard && scroller.scrollTop === scroll && draft.value === 'Review the remaining ready changes',
-      'The same rows keep their scroll position and the draft');
-
-    originalCard.click();
-    await until(() => pullLayer()?.textContent?.includes(pulls[3].title) ?? false, 'The same card reopens its detail');
-    pullLayer()?.querySelector<HTMLButtonElement>('[aria-label="Enter full screen"]')?.click();
-    await settle();
-    assert(pullLayer()?.classList.contains('is-full'), 'The pull request expands to full screen');
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await until(() => pullLayer() === null && onTop(assistant), 'Escape from full screen also restores My work');
-
-    // Command-J brings the conversation box over Home as over any page; the dock steps aside under it and comes back after.
-    const box = () => document.querySelector('.assistant-panel:not(.is-docked) .assistant-float');
-    toggleAssistant();
-    await until(() => box() !== null && dock() === null && document.activeElement === box()?.querySelector('textarea'), 'Command-J opens the box over Home, ready to type');
-    toggleAssistant();
-    await until(() => box() === null && dock() !== null, 'Command-J closes the box and the dock is back');
-    panelButton()?.click();
-    await until(() => document.querySelector('.assistant-float') === null, 'The panel button folds the dock');
-    zoomReference({ kind: 'issue', repo: 'owner/repository', number: issue.number, workspaceId: 'workspace' });
-    const issueLayer = () => document.querySelector('.issues-detail.zoom-card');
-    await until(() => onTop(issueLayer()), 'An existing issue is open before the Assistant');
-    toggleAssistant();
-    await until(() => box() !== null, 'The Assistant opens above the existing issue');
-    const reopened = element<HTMLElement>('.assistant-float');
-    button('My work', reopened).click();
-    await until(() => reopened.querySelector('.mw-card') !== null, 'My work reloads over the existing issue');
-    const firstCard = [...reopened.querySelectorAll<HTMLElement>('.mw-card')].find(item => item.textContent?.includes(pulls[0].title));
-    assert(firstCard !== undefined, 'The ready pull request is listed');
-    firstCard.click();
-    await until(() => onTop(pullLayer()), 'A pull request opens above the Assistant and earlier issue');
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await until(() => pullLayer() === null && onTop(reopened), 'The Assistant returns while the earlier issue stays open');
-    // The box comes back above the earlier issue, which stays open under it.
-    assert(issueLayer() !== null, 'Returning stops at the Assistant instead of unwinding the earlier issue');
-  }, {
-    fetchAttentionPrs: async () => pulls,
-    fetchPullRequestDetailByRef: async (_repo, number) => detail(number),
-    refreshPullRequestDetailByRef: async (_repo, number) => ({ full: true, detail: detail(number), status: null }),
-    fetchMergeMode: async () => ({ mergeQueue: false }),
-    findPullRequestTask: async () => null,
-    findAgentReview: async () => null,
   });
 }
 
 async function localWorkAndTasksOverEpic(): Promise<void> {
   await withApp('#/home', async () => {
-    await until(() => panelButton() !== null, 'Home is ready');
+    await until(() => document.querySelector('.home-top') !== null, 'Home is ready');
     const workspace: WorkspaceDto = { id: 'workspace', name: 'Repository', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' },
       monitoredOwner: 'owner', monitoredRepo: 'repository', selectedOwner: 'owner', selectedRepo: 'repository',
       topology: 'DIRECT', localRepositoryPath: '/managed/repository', defaultBranch: 'master', upstreamDefaultBranch: null, upstreamOwner: null, upstreamRepo: null,
@@ -467,11 +313,7 @@ async function localWorkAndTasksOverEpic(): Promise<void> {
 export async function run(): Promise<{ name: string; error?: string }[]> {
   const results = await runScenarios([
     ['links open tickets, issues and web pages on top of whatever opened them', ticketLinksOverThePage],
-    ['the Assistant opens above a Jira ticket', assistantOverTicket],
-    ['My work opens and starts tickets on top of Home', myWorkOverHome],
-    ['My work pull requests return to the retained rows', myWorkPullReturnsToTheBoard],
-    ['a Home door opens the dock without an agent', panelOpensWithoutAnAgent],
-    ['a Home door opens the dock with the Assistant off', panelOpensWithTheAssistantOff],
+    ['the bar takes the caret above a Jira ticket', assistantOverTicket],
     ['Local Epic cards and task links retain the underlying layers', localWorkAndTasksOverEpic],
     ['a page shows beside the app, which stays live, and goes back over it', pageBesideTheApp],
   ]);

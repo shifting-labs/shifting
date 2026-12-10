@@ -387,18 +387,6 @@ it('releases native input while a modal is open and restores pending notices aft
   host.stop();
 });
 
-it('tells the main window when opening the Assistant panel marks a finished turn seen', async () => {
-  const { host, read, window } = setup();
-  await host.refresh();
-  const owner = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
-  const finished = { ...notice, kind: 'TURN_FINISHED', occurredAt: new Date().toISOString() };
-  read.mockResolvedValue([finished]); await host.refresh();
-  expect(window.webContents.send).toHaveBeenLastCalledWith('notices:changed', expect.objectContaining({ notices: [finished], viewedIds: [] }));
-  desktop.handlers.get('notices:suppress')?.(owner, true);
-  expect(window.webContents.send).toHaveBeenLastCalledWith('notices:changed', expect.objectContaining({ notices: [finished], viewedIds: [finished.id] }));
-  host.stop();
-});
-
 it.each([true, false])('marks a closed alert seen only when the user closed it (seen: %s)', async seen => {
   const { host, read } = setup();
   await host.refresh();
@@ -409,36 +397,6 @@ it.each([true, false])('marks a closed alert seen only when the user closed it (
   expect(() => desktop.handlers.get('notices:dismiss')?.(child, finished.id)).toThrow('Invalid notice');
   await desktop.handlers.get('notices:dismiss')?.(child, finished.id, seen);
   expect(desktop.handlers.get('notices:read')?.(child)).toMatchObject({ notices: [finished], popupIds: [], viewedIds: seen ? [finished.id] : [] });
-  host.stop();
-});
-
-it('starts no alert while the Assistant panel lists the notices, and keeps them from popping up after', async () => {
-  const { host, read, open, window } = setup();
-  await host.refresh();
-  const owner = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
-  expect(() => desktop.handlers.get('notices:suppress')?.({ sender: {}, senderFrame: {} }, true)).toThrow('Unknown notice owner');
-  desktop.handlers.get('notices:suppress')?.(owner, true);
-  const other = { ...notice, id: 'approval:two', taskId: 'other-task' };
-  read.mockResolvedValue([notice, other]); await host.refresh();
-  expect(desktop.views).toHaveLength(0);
-  expect(window.webContents.send).toHaveBeenCalledWith('notices:changed', expect.objectContaining({ notices: [notice, other] }));
-  const changes = () => window.webContents.send.mock.calls.filter(([channel]) => channel === 'notices:changed').length;
-  const sent = changes();
-  window.emit('resize');
-  expect(changes()).toBe(sent);
-  desktop.handlers.get('notices:suppress')?.(owner, false);
-  expect(desktop.handlers.get('notices:read')?.(owner)).toMatchObject({ popupIds: [], viewedIds: [notice.id, other.id] });
-  expect(desktop.views).toHaveLength(0);
-  await desktop.handlers.get('notices:open')?.(owner, notice.id);
-  expect(open).toHaveBeenCalledWith(notice);
-  await desktop.handlers.get('notices:remove')?.(owner, other.id);
-  expect(desktop.handlers.get('notices:read')?.(owner)).toMatchObject({ notices: [notice] });
-  desktop.handlers.get('notices:suppress')?.(owner, true);
-  window.webContents.emit('did-start-navigation', { isSameDocument: false, isMainFrame: true });
-  const third = { ...notice, id: 'approval:three', taskId: 'third-task' };
-  read.mockResolvedValue([notice, third]); await host.refresh();
-  expect(desktop.handlers.get('notices:read')?.(owner)).toMatchObject({ popupIds: [third.id] });
-  expect(desktop.views).toHaveLength(1);
   host.stop();
 });
 
@@ -496,21 +454,6 @@ it('sends an unanswered approval to macOS again in its last minute, once, naming
   expect(desktop.notifications).toHaveLength(2);
   expect(first.close).toHaveBeenCalledTimes(1);
   expect((desktop.notifications[1] as Shown).options).toEqual({ title: until(closing.expiresAt), body: 'Build' });
-  host.stop();
-});
-
-it('still alerts, on macOS too, while the Assistant panel is open but the user is in another app', async () => {
-  const { host, read, window } = setup();
-  await host.refresh();
-  const owner = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
-  desktop.handlers.get('notices:suppress')?.(owner, true);
-  const focused = vi.spyOn(window, 'isFocused').mockReturnValue(false);
-  read.mockResolvedValue([notice]); await host.refresh();
-  expect(desktop.notifications).toHaveLength(1);
-  expect(desktop.handlers.get('notices:read')?.(owner)).toMatchObject({ popupIds: [notice.id] });
-  // Back in Shifting, the open panel shows it, so it leaves the alerts.
-  focused.mockReturnValue(true); window.emit('focus'); await host.refresh();
-  expect(desktop.handlers.get('notices:read')?.(owner)).toMatchObject({ popupIds: [] });
   host.stop();
 });
 

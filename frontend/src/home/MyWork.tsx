@@ -23,13 +23,11 @@ import { mergePull } from '../assistant/pullActions';
 import { CardActions, CardAge, Card } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import type { AgendaTargetDto } from '../types';
-import { WORK_LANES, WORK_SOURCES, workPrStatus, type WorkItem, type WorkLane, type WorkPr, type WorkSource } from './work';
+import { WORK_SOURCES, workPrStatus, type WorkItem, type WorkPr, type WorkSource } from './work';
 import { openTarget } from './TodayList';
 import '../css/my-work.css';
 
 const FILTERS: ('all' | WorkSource)[] = ['all', 'jira', 'issue', 'local', 'pr'];
-/** A lane shows this many cards until asked for the rest, so one busy lane does not stretch the board. */
-const LANE_LIMIT = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DATES = [
   { days: 0, label: 'Any time' },
@@ -40,71 +38,6 @@ const DATES = [
 ];
 const SOURCE_ICONS: Record<WorkSource, LucideIcon> = { local: Laptop, jira: SquareKanban, pr: GitPullRequest, issue: CircleDot };
 const DECISION_ICONS: Record<string, LucideIcon> = { Approval: Hand, Question: MessageCircleQuestion, Stuck: TimerOff };
-
-const laneItems = (items: WorkItem[]) => WORK_LANES.map(lane => ({ ...lane, items: items.filter(item => item.lane === lane.id) }));
-
-/**
- * Everything the viewer is working on, as a board of four lanes by where its pull requests stand. A card is a ticket, issue, local
- * work or pull request, with the agent working on it and the pull requests it delivers through. A lane in focus keeps the others
- * faded beside it; where the four lanes do not fit side by side they stack, the focused one first (my-work.css).
- */
-export function MyWorkBoard({ items, lane, onLane, onOpen, onDecision, onAllWork }: {
-  items: WorkItem[];
-  lane: WorkLane | null;
-  onLane: (lane: WorkLane | null) => void;
-  /** Opens a card's item or pull request, after what covers the page has closed. */
-  onOpen: (target: AgendaTargetDto) => void;
-  /** Opens a task's decision, which counts in the Assistant's Decision rather than here. */
-  onDecision: () => void;
-  onAllWork: () => void;
-}) {
-  const [source, setSource] = useState<'all' | WorkSource>('all');
-  const [openLanes, setOpenLanes] = useState<ReadonlySet<WorkLane>>(new Set());
-  const lanes = laneItems(items.filter(item => source === 'all' || item.source === source));
-  const focused = lanes.find(each => each.id === lane);
-
-  return (
-    <section className="mw mw-boardview" aria-label="My work">
-      <div className="mw-head">
-        <span className="mw-head__label">My work</span>
-        <SourceTabs source={source} onSource={setSource} />
-        {focused !== undefined && (
-          <button type="button" className="mw-focus" title="Show all lanes" onClick={() => onLane(null)}>
-            <span className={`mw-dot is-${focused.id}`} aria-hidden="true" />{focused.name}<X size={12} aria-hidden="true" />
-          </button>
-        )}
-        <span className="mw-spacer" />
-        <button type="button" className="mw-all" onClick={onAllWork}>All my work →</button>
-      </div>
-      <div className="mw-board">
-        {lanes.map(each => (
-          <div key={each.id} className={`mw-lane${lane === null ? '' : lane === each.id ? ' is-focused' : ' is-faded'}`} role="list" aria-label={each.name}>
-            <div className="mw-lane__head">
-              <span className={`mw-dot is-${each.id}`} aria-hidden="true" />
-              <span className="mw-lane__name">{each.name}</span>
-              {each.items.length > 0 && <span className="mw-lane__count">{each.items.length}</span>}
-              <span className="mw-lane__hint">{each.hint}</span>
-            </div>
-            {each.items.length > 0 && (
-              <div className="mw-lane__cards">
-                {(openLanes.has(each.id) ? each.items : each.items.slice(0, LANE_LIMIT)).map(item => <WorkCard key={item.key} item={item} onOpen={onOpen} onDecision={onDecision} />)}
-              </div>
-            )}
-            {each.items.length > LANE_LIMIT && (
-              <button type="button" className="mw-lane__more" aria-expanded={openLanes.has(each.id)} onClick={() => setOpenLanes(previous => {
-                const next = new Set(previous);
-                if (!next.delete(each.id)) next.add(each.id);
-                return next;
-              })}>
-                {openLanes.has(each.id) ? 'Show less' : `Show ${each.items.length - LANE_LIMIT} more`}
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
 
 /** Every piece of the viewer's work, open or ended, newest first, narrowed by source, repository, agent and when it last moved. */
 export function AllMyWork({ items, onDecision, tabsHost = null }: {

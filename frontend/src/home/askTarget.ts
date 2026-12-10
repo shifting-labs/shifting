@@ -15,12 +15,12 @@ import { useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import type { TalkOfferDto } from '../agents/discussions/contracts';
 import type { Answerer, CardAgent } from './askInCard';
 
-/** What Home's one composer asks about: the card on screen, a comment of it, or the conversation shown in its place. */
+/** What Home's composer asks about: the card on screen, or a comment of it. */
 export type AskTarget = {
-  /** The card, the comment or the conversation, which its unsent words are kept under. */
+  /** The card or the comment, which its unsent words are kept under. */
   id: string;
-  /** What the About tag names, and in full; null in a conversation, which is about no card. */
-  about: { label: string; tip: string } | null;
+  /** What the About tag names, and in full. */
+  about: { label: string; tip: string };
   /** The comment of the card it asks about, which is open in the window. Its talk is private, and nothing else can be started from it. */
   comment?: { label: string };
   /** Who answers unless one of the agents is picked or named first. */
@@ -48,20 +48,14 @@ export type AskDraft = { text: string; line: string; to: CardAgent['mention'] | 
 
 const EMPTY: AskDraft = { text: '', line: '', to: null, alone: false };
 
-/** Keeps the words of a conversation not started yet. */
-export const NEW_ASK = 'new';
-
-/** Names a conversation shown as a card. */
-export const conversationAsk = (conversation: string): string => `conversation:${conversation}`;
-
 // A comment being asked about comes before its card, which is there again once the comment is not.
 const targets: { card: AskTarget | null; comment: AskTarget | null } = { card: null, comment: null };
 /**
- * Where Home shows a conversation, or an open comment, in place of its cards, and where its composer sits under the comment it asks
- * about; whoever has the place draws it there.
+ * Where Home shows an open comment in place of its cards, and where its composer sits under the comment it asks about; whoever has the
+ * place draws it there.
  */
-export type ShownPart = 'conversation' | 'comment' | 'composer';
-const places: Record<ShownPart, HTMLElement | null> = { conversation: null, comment: null, composer: null };
+export type ShownPart = 'comment' | 'composer';
+const places: Record<ShownPart, HTMLElement | null> = { comment: null, composer: null };
 const drafts = new Map<string, AskDraft>();
 const listeners = new Set<() => void>();
 
@@ -90,7 +84,7 @@ export function useAskTarget(next: AskTarget | null, kind: 'card' | 'comment' = 
   });
 }
 
-export const shownTarget = (): AskTarget | null => targets.comment ?? targets.card;
+const shownTarget = (): AskTarget | null => targets.comment ?? targets.card;
 
 export const useShownTarget = (): AskTarget | null => useSyncExternalStore(subscribe, shownTarget, shownTarget);
 
@@ -126,7 +120,6 @@ const shower = (part: ShownPart) => (element: HTMLElement | null): void => {
   changed();
 };
 
-export const showConversationIn = shower('conversation');
 export const showCommentIn = shower('comment');
 export const showComposerIn = shower('composer');
 

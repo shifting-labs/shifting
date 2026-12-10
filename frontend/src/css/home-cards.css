@@ -253,13 +253,9 @@
 .card-thread__typing { display: flex; height: 22px; align-items: center; gap: 8px; }
 .card-thread__spin { animation: sh-spin 1.6s linear infinite; }
 
-
-/* A conversation in the cards' place. */
-.upfront-chat, .upfront-chat__place { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; }
 .home-chat { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 20px; overflow-x: hidden; overflow-y: auto; }
 .home-chat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .home-chat > * { flex: none; }
-.home-chat__foot { display: flex; flex: none; justify-content: flex-end; }
 
 /*
  * A finished review's private comments in its Decide card: a box each, or one thin row when folded. What can be posted sits on the box;
@@ -768,7 +764,6 @@
    padding covers the gap over it, so nothing shows between the two; its history opens upward from there. */
 .mw-home > .assistant-home { position: sticky; bottom: 0; z-index: 2; margin-top: -16px; padding-top: 16px; background: var(--background);
   box-shadow: 0 var(--space-5) 0 0 var(--background); }
-.mw-home > .assistant-home .assistant-home__history { top: auto; bottom: calc(100% + 6px); }
 
 /*
  * Where an item lives and what it is. The provider's mark and the key sit together, muted, so they never compete with the state: a small

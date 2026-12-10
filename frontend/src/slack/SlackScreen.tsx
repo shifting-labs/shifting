@@ -252,7 +252,7 @@ function Reader({ card, now, holds, hold, undo }: { card: SlackCardDto; now: num
   ];
   const what = card.kind === 'DM' ? 'conversation' : 'thread';
   const where = slackWhere(card);
-  const ask = () => openAssistant({ conversation: crypto.randomUUID(), draft: `What does this ${what} need from me?`,
+  const ask = () => openAssistant({ draft: `What does this ${what} need from me?`,
     about: { kind: 'slack', name: where, detail: what, words: `@slack About the Slack ${what} ${link ?? `in ${where}`}: ` } });
   return (
     <>

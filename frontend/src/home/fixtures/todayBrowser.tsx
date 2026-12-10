@@ -81,10 +81,9 @@ type Mounted = { host: HTMLElement; marks: [string, string | null][]; starts: st
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
 
-/** One Today at the Assistant panel's narrowest width, over the Needs attention list that wears its Today tags. */
+/** One Today 420 px wide, over the Needs attention list that wears its Today tags. */
 function mount(scope: TodayScope, agenda: AgendaDto = AGENDA, start: (ref: string) => Promise<void> = async () => {}): Mounted {
   const host = document.createElement('div');
-  host.className = 'assistant-float';
   host.style.cssText = 'position:relative;left:0;top:0;transform:none;width:420px;max-height:none;padding:14px 16px;';
   document.body.append(host);
   const root = createRoot(host);
@@ -275,7 +274,7 @@ async function sheetChangesThePicks(): Promise<void> {
   try {
     button(view.host, 'Why these').click();
     await settle();
-    const sheet = element<HTMLElement>('[role="dialog"][aria-label="How picks are chosen"]', view.host, 'Why these opens the sheet over the panel');
+    const sheet = element<HTMLElement>('[role="dialog"][aria-label="How picks are chosen"]', document.body, 'Why these opens the sheet over the window');
     assert(sheet.textContent?.includes('Yours, close to done') === true && !sheet.textContent.includes('Someone waits on you'),
       'The sheet says the three reasons in plain words; what asks something of the user waits in Decide');
     const points = element<HTMLDetailsElement>('.picks-sheet__points', sheet, 'The sheet has the points behind the reasons');
@@ -284,7 +283,7 @@ async function sheetChangesThePicks(): Promise<void> {
     await settle();
     assert(points.open && points.querySelectorAll('.picks-sheet__point').length === 11, 'Opened, the points list every fact');
     assert(points.querySelector('.picks-sheet__point')?.textContent === 'The next ready item of an Epic30', 'Each fact says its points');
-    assert(sheet.scrollWidth <= sheet.clientWidth, 'The points fit the panel without a sideways scroll');
+    assert(sheet.scrollWidth <= sheet.clientWidth, 'The points fit the sheet without a sideways scroll');
     assert(sheet.textContent?.includes('Explore resting in plugin/metastore') === true, 'An area resting from explore picks is listed with what was learned');
     flushSync(() => [...sheet.querySelectorAll<HTMLButtonElement>('.picks-sheet__chip')][0].click());
     await settle();
@@ -297,7 +296,7 @@ async function sheetChangesThePicks(): Promise<void> {
       'save owner/repo:plugin/storage|owner/repo:core/planner|false']), `The sheet's changes reach the backend: ${JSON.stringify(calls)}`);
     sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await settle();
-    assert(view.host.querySelector('.picks-sheet') === null, 'Esc closes the sheet');
+    assert(document.querySelector('.picks-sheet') === null, 'Esc closes the sheet');
   }
   finally { view.dispose(); }
 }

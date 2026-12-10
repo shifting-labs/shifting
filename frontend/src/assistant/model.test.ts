@@ -19,7 +19,7 @@ import { workspaceAgentTaskRoute, workspaceIssueRoute, workspacePullRequestRoute
 import { settingsRoute } from '../settings/routes';
 import {
   CONVERSATIONS_ROUTE, answeredOffers, arrivedOpen, conversationFromRoute, conversationRoute, createdDrafts, dayLabel, decisionOrder, endedTurns, inAnswerOrder, linkRefs, localDay,
-  pageRoute, receiptPlace, reportActivity, refFromHref, refLabel, rowState, rowTitle, screenRef, soonestDeadline, takesSuggestion, timelineDays, waitingCards,
+  pageRoute, receiptPlace, reportActivity, refFromHref, refLabel, rowState, rowTitle, screenRef, takesSuggestion, timelineDays, waitingCards,
 } from './model';
 
 const target: AgendaTargetDto = { kind: 'PULL', workspaceId: 'ws', repo: 'owner/repository', number: 31402, id: null, connectionId: null, cloudId: null };
@@ -130,11 +130,9 @@ describe('decisionOrder', () => {
     ...(expiresAt === undefined ? {} : { expiresAt }),
   });
 
-  it('puts the decision that expires soonest first, then the longest waiting, and names when the first one ends', () => {
+  it('puts the decision that expires soonest first, then the longest waiting', () => {
     const cards = waitingCards([notice('later', 30, '2026-10-17T09:36:00Z'), notice('sooner', 31, '2026-10-17T09:34:00Z'), notice('open', 10), notice('newer', 20)], []);
     expect(decisionOrder(cards).map(card => card.key)).toEqual(['sooner', 'later', 'open', 'newer']);
-    expect(soonestDeadline(cards)).toBe('2026-10-17T09:34:00Z');
-    expect(soonestDeadline(waitingCards([notice('open', 10)], []))).toBeNull();
   });
 });
 

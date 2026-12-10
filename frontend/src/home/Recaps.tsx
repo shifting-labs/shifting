@@ -12,23 +12,16 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { useEffect, useState } from 'react';
-import {
-  AlarmClock, CalendarRange, Check, CheckCheck, FileText, GitMerge, Lightbulb, Link2, Sparkles, Sprout, ThumbsDown, ThumbsUp, Undo2, UserRoundCheck,
-  type LucideIcon,
-} from 'lucide-react';
-import { weekStart } from '../calendar/model';
-import { openWeekReport, reportButton } from '../calendar/report';
-import { Spinner } from '../calendar/ReportSheet';
+import { useState } from 'react';
+import { AlarmClock, Check, CheckCheck, GitMerge, Lightbulb, Sprout, ThumbsDown, ThumbsUp, Undo2, UserRoundCheck, type LucideIcon } from 'lucide-react';
 import CopyLinkButton from '@shifting/ui/CopyLinkButton';
-import { LevelRings } from '../assistant/Lately';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';
-import type { AgendaItemDto, AgendaTargetDto, RecapDayDto, RecapLineDto, RecapWeekDto, StoryLinkDto, WeeklyReportMarkDto } from '../types';
+import type { AgendaItemDto, AgendaTargetDto, RecapDayDto, RecapLineDto, StoryLinkDto } from '../types';
 import { LEVEL_NAMES, LessonRow, effortTip, showsAsCard, subjectOf } from './DoneCard';
-import { ACTION_ICONS, ACTION_LABELS, KeyButton } from './TodayList';
+import { ACTION_ICONS, ACTION_LABELS } from './TodayList';
 import { standupText } from './done';
-import { areaFolder, areaNames, dayText, pickKey, shortDay, shortKey, subjectNumber } from './today';
+import { areaFolder, dayText, pickKey, shortKey, subjectNumber } from './today';
 import type { TodayAgenda } from './useTodayAgenda';
 import type { WorkItem } from './work';
 import '../css/recap.css';
@@ -47,13 +40,6 @@ const KINDS: Record<RecapLineDto['kind'], { icon: LucideIcon; name: string; labe
   closed: { icon: CheckCheck, name: 'Closed', label: 'closed', tip: 'A task, work item or issue finished' },
 };
 
-const MILESTONES: Record<string, string> = {
-  'first-gain': 'First step', 'first-merge': 'First merge', contributor: 'Contributor', regular: 'Regular', 'go-to': 'Go-to', 'unblocked-10': '10 unblocked',
-  'unblocked-50': '50 unblocked', asked: 'Asked here', story: 'Story',
-};
-
-const LEVEL_MILESTONES: Record<string, RecapWeekDto['areas'][number]['level']> = { contributor: 'contributor', regular: 'regular', 'go-to': 'go_to' };
-
 const pickShortKey = (item: AgendaItemDto) => shortKey(pickKey(item.target, 'global', item.where));
 
 function lineTip(line: RecapLineDto): string {
@@ -62,41 +48,6 @@ function lineTip(line: RecapLineDto): string {
       repairs: line.facts.repairs, daysOpen: line.facts.daysOpen });
   const key = subjectNumber(line.subject);
   return `${KINDS[line.kind].name}: ${line.title}${key === '' ? '' : ` (${key})`} · ${effort}`;
-}
-
-/** What each mark of the week's recap means, once, so the lines need no sentences, and how each kind's bar is drawn. */
-function GainsKey() {
-  const effort = 'One point per unit of effort, 1 to 14, from size, review rounds, days open and a first change in an area. Only finished work counts.';
-  return (
-    <div className="pick-key" role="list" aria-label="Key for gains">
-      <span role="listitem" className="pick-key__item" title={`Each bar is one finished item, as long as its effort. ${effort}`}>
-        <span className="recap-key-blocks" aria-hidden="true"><span className="recap-block" /><span className="recap-block" /></span>
-        Effort
-      </span>
-      {(Object.keys(KINDS) as RecapLineDto['kind'][]).map(kind => {
-        const { icon: Icon, name, tip } = KINDS[kind];
-        return (
-          <span key={kind} role="listitem" className="pick-key__item" title={tip}>
-            <Icon size={14} className={`recap-kind is-${kind}`} aria-hidden="true" />
-            <span className={`recap-block recap-key-block is-${kind}`} aria-hidden="true" />
-            {name}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-/** The section head the week's recap stands under, as Today's own: its name, the date and the Key. */
-function RecapHead({ date, on, onToggle }: { date: string; on: boolean; onToggle: () => void }) {
-  return (
-    <div className="today-head">
-      <span className="today-head__label"><span className="today-head__title">Week</span></span>
-      <span className="today-head__date">{date}</span>
-      <span className="today-head__spacer" />
-      <span className="today-head__facts"><KeyButton on={on} onToggle={onToggle} /></span>
-    </div>
-  );
 }
 
 /** How a finished line leads, in the day's own words. */
@@ -216,140 +167,3 @@ export function DayRecap({ day, today, work, onRate, onOpen, stories = {} }: {
 const shortSubject = (subject: string): string => subject.replace(/^[^/#\s]+\/(?=[^#\s]+#\d+$)/, '');
 
 /** "9–13 Nov", or "30 Oct – 3 Nov" across months. */
-/** The week's report from its look-back: written for it now, or opened in the Calendar beside its week. */
-function WeekReportButton({ week }: { week: string }) {
-  const [mark, setMark] = useState<{ week: string; value: WeeklyReportMarkDto | undefined } | null>(null);
-  const [writing, setWriting] = useState(false);
-  const known = mark?.week === week ? mark.value : undefined;
-  const drafting = known?.drafting ?? false;
-  useEffect(() => {
-    let live = true;
-    const read = () => void Promise.resolve().then(() => window.bridge.getWeeklyReportMarks(week, week)).then(marks => { if (live) setMark({ week, value: marks[0] }); },
-      () => undefined);
-    read();
-    // While the Assistant writes it, Writing… turns into Report once it is done.
-    const timer = drafting ? window.setInterval(read, 2000) : undefined;
-    return () => {
-      live = false;
-      window.clearInterval(timer);
-    };
-  }, [week, drafting]);
-  const button = reportButton(writing ? { week, drafting: true } : known);
-  const open = () => {
-    if (known !== undefined) {
-      openWeekReport(week);
-      return;
-    }
-    setWriting(true);
-    window.bridge.writeReport('week', week).then(() => openWeekReport(week), () => setWriting(false));
-  };
-  return (
-    <button type="button" className="recap-report" title={button.title} disabled={writing} onClick={open}>
-      {button.busy ? <Spinner /> : button.icon === 'sparkles' ? <Sparkles size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
-      {button.label}
-    </button>
-  );
-}
-
-function rangeText(from: string, to: string): string {
-  const [start, end] = [dayText(from).split(' '), dayText(to).split(' ')];
-  return start[2] === end[2] ? `${start[1]}–${end[1]} ${end[2]}` : `${start[1]} ${start[2]} – ${end[1]} ${end[2]}`;
-}
-
-/**
- * The week's look-back on its first day with a list: last week's finished and closed work by area, each item a block as wide as its
- * effort, the levels and firsts reached, and one kept lesson that touches work still open.
- */
-export function WeekRecap({ week, items, onOpen, soFar = false, stories = {} }: {
-  week: RecapWeekDto;
-  items: AgendaItemDto[];
-  onOpen: (target: AgendaTargetDto) => void;
-  /** This week so far, rather than last week looked back on. */
-  soFar?: boolean;
-  /** The story each finished item is told in, by its subject in lower case. */
-  stories?: Record<string, StoryLinkDto>;
-}) {
-  const [key, setKey] = useState(false);
-  const total = (area: RecapWeekDto['areas'][number]) => area.finished.reduce((sum, line) => sum + line.effort, 0);
-  const most = Math.max(1, ...week.areas.map(total));
-  const stats = [
-    { kind: 'shipped', icon: GitMerge, count: week.shipped, tip: `${week.shipped} shipped` },
-    { kind: 'unblocked', icon: UserRoundCheck, count: week.unblocked, tip: `${week.unblocked} ${week.unblocked === 1 ? 'review' : 'reviews'} merged` },
-    { kind: 'closed', icon: CheckCheck, count: week.closed, tip: `${week.closed} closed` },
-  ].filter(stat => stat.count > 0);
-  const touched = week.lesson === null ? undefined : items.find(item => item.ref === week.lesson?.ref);
-  const named = areaNames([...week.areas.map(area => area.area), ...week.milestones.map(milestone => milestone.area)]);
-
-  return (
-    <section className="today recap" aria-label={soFar ? 'This week' : 'Week look-back'}>
-      <RecapHead date={soFar ? 'so far' : 'first look'} on={key} onToggle={() => setKey(value => !value)} />
-      {key && <GainsKey />}
-      <div className="recap-card">
-        <div className="recap-card__head">
-          <CalendarRange size={14} className="recap-card__icon" aria-hidden="true" />
-          <span className="recap-card__title">{soFar ? 'This week' : 'Last week'} · {rangeText(week.from, week.to)}</span>
-          <span className="assistant-spacer" />
-          {stats.map(({ kind, icon: Icon, count, tip }) => (
-            <span key={kind} className="recap-stat" title={tip}><Icon size={14} className={`recap-kind is-${kind}`} aria-hidden="true" />{count}</span>
-          ))}
-          <span className="recap-card__divider" />
-          <WeekReportButton week={weekStart(week.from)} />
-        </div>
-        <div className="recap-card__grid">
-          <div className="recap-column">
-            <span className="recap-label">Finished by area</span>
-            {week.areas.map(area => (
-              <div key={area.area} className="recap-area" title={`${named(area.area)}: ${area.finished.length} finished, effort ${total(area)}`}>
-                <LevelRings level={area.level} />
-                <span className="recap-area__path">{named(area.area)}</span>
-                <span className="recap-area__total">{total(area)}</span>
-                <span className="recap-area__track">
-                  <span className="recap-area__blocks" style={{ width: `${total(area) / most * 100}%` }}>
-                    {area.finished.map(line => (
-                      <span key={`${line.kind}:${line.subject}`} className={`recap-block is-${line.kind}`} style={{ flexGrow: line.effort }}
-                        title={`${line.title}${subjectNumber(line.subject) === '' ? '' : ` ${subjectNumber(line.subject)}`} · ${line.kind === 'unblocked' ? 'review merged' : line.kind} · effort ${line.effort}`} />
-                    ))}
-                  </span>
-                </span>
-              </div>
-            ))}
-          </div>
-          {(week.milestones.length > 0 || touched !== undefined) && (
-            <div className="recap-column">
-              {week.milestones.length > 0 && <span className="recap-label">Levels and milestones</span>}
-              {week.milestones.map(milestone => {
-                const level = LEVEL_MILESTONES[milestone.kind];
-                const name = MILESTONES[milestone.kind] ?? milestone.kind;
-                const story = storyOf(stories, milestone.subject);
-                return (
-                  <div key={`${milestone.kind}:${milestone.area}`} className="recap-milestone" title={`${named(milestone.area)}: ${name} on ${shortDay(milestone.at)}`}>
-                    <span className="recap-milestone__mark">{level === undefined ? <span className="recap-diamond" /> : <LevelRings level={level} />}</span>
-                    <span className="recap-milestone__name">{name}</span>
-                    <span className="recap-milestone__area">{named(milestone.area)}</span>
-                    <span className="recap-milestone__date">{shortDay(milestone.at)}</span>
-                    {story !== undefined && <StoryButton story={story} iconOnly />}
-                  </div>
-                );
-              })}
-              {week.lesson !== null && touched !== undefined && <>
-                <span className="recap-label recap-label--spaced">Lesson for open work</span>
-                <div className="recap-lesson" title="An earlier lesson that touches work still open">
-                  <Lightbulb size={14} className="recap-kind is-learned recap-lesson__icon" aria-hidden="true" />
-                  <span className="recap-lesson__body">
-                    <span className="recap-lesson__text">{week.lesson.text}</span>
-                    <span className="recap-lesson__meta">
-                      <span>kept {shortDay(week.lesson.at)}</span>
-                      <button type="button" className="recap-lesson__touch" title={`Touches open work: ${pickShortKey(touched)} ${touched.title}`} onClick={() => onOpen(touched.target)}>
-                        <Link2 size={12} aria-hidden="true" />{pickShortKey(touched)}
-                      </button>
-                    </span>
-                  </span>
-                </div>
-              </>}
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
-  );
-}

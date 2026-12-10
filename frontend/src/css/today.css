@@ -507,17 +507,16 @@
   cursor: help;
 }
 
-/* "How picks are chosen": a sheet from the panel's bottom over a dimmed backdrop; over the window when there is no panel. */
+/* "How picks are chosen": a sheet from the window's bottom over a dimmed backdrop. */
 .picks-sheet {
-  position: absolute;
-  z-index: 2;
+  position: fixed;
+  z-index: 50;
   inset: 0;
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: flex-end;
 }
-
-.picks-sheet.is-window { position: fixed; z-index: 50; align-items: center; }
 
 .picks-sheet__backdrop {
   position: absolute;
@@ -544,9 +543,9 @@
   box-shadow: var(--shadow-xl);
   color: var(--foreground);
   animation: picks-rise 220ms cubic-bezier(.2, .7, .2, 1) both;
+  width: min(560px, calc(100% - 32px));
 }
 
-.picks-sheet.is-window .picks-sheet__panel { width: min(560px, calc(100% - 32px)); }
 .picks-sheet__panel:focus { outline: none; }
 
 @keyframes picks-fade { from { opacity: 0; } }
@@ -754,7 +753,6 @@
 }
 
 .picks-sheet__switch[aria-checked="true"] > span { transform: translateX(12px); }
-
 
 /* ── Finishes ─────────────────────────────────────────────────────
    What finished work gave (home/DoneCard.tsx): one tick per effort point, a card for a recent finish of effort 4 or more, its story

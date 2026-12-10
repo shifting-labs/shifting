@@ -27,7 +27,6 @@ export class NoticeHost {
   private reading: Promise<void> | null = null;
   private height = 0;
   private obscured = false;
-  private suppressed = false;
   private mainNotices = '';
   private sources = new Map<string, string>();
   // Kept until the alert leaves, so a click on its macOS notification still has a handler; null when none was shown.
@@ -52,12 +51,6 @@ export class NoticeHost {
       if (!owner(event)) throw new Error('Unknown notice owner');
       if (typeof obscured !== 'boolean') return;
       this.obscured = obscured; this.publish();
-    });
-    // Not `obscured`: that also pauses auto-dismiss and viewed-marking, while the open Assistant panel lists every notice.
-    ipcMain.on('notices:suppress', (event, suppressed: unknown) => {
-      if (!owner(event)) throw new Error('Unknown notice owner');
-      if (typeof suppressed !== 'boolean') return;
-      this.suppressed = suppressed; this.publish();
     });
     const child = (event: IpcMainInvokeEvent | IpcMainEvent): void => {
       if (!this.view || event.sender !== this.view.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Unknown notice surface');
@@ -118,7 +111,7 @@ export class NoticeHost {
     window.webContents.on('did-start-navigation', ({ isSameDocument, isMainFrame }) => {
       // Hash navigation keeps React mounted, so visible tasks will not register again.
       if (isSameDocument || !isMainFrame) return;
-      this.sources.clear(); this.obscured = false; this.suppressed = false; this.mainNotices = ''; this.publish();
+      this.sources.clear(); this.obscured = false; this.mainNotices = ''; this.publish();
     });
     this.publish();
   }
@@ -239,12 +232,9 @@ export class NoticeHost {
     const window = this.window();
     if (!window || window.isDestroyed()) return;
     let state = this.snapshot();
-    // The open panel shows every notice, so none pops up after it closes; but not while the user is in another app, where an alert
-    // and its macOS notification are the only way a notice, or an approval's last-minute nudge, reaches them.
-    const shownByPanel = this.suppressed && window.isFocused();
-    if (state.active || shownByPanel) {
+    if (state.active) {
       for (const notice of state.notices) {
-        if (shownByPanel || [...this.sources.values()].includes(notice.taskId)) {
+        if ([...this.sources.values()].includes(notice.taskId)) {
           this.store.markViewed(notice.id);
         }
       }
@@ -308,12 +298,12 @@ export class NoticeHost {
     // Bootstrap a one-pixel viewport so Chromium can measure before the first card resize.
     const viewportHeight = Math.max(1, h);
     this.view.setBounds({ x: width - w - 8, y: height - viewportHeight - 8, width: w, height: viewportHeight });
-    this.view.setVisible(h > 0 && !this.obscured && !this.suppressed);
+    this.view.setVisible(h > 0 && !this.obscured);
     this.raise();
   }
 
   releaseWindow(): void {
-    this.closeView(); this.obscured = false; this.suppressed = false; this.mainNotices = '';
+    this.closeView(); this.obscured = false; this.mainNotices = '';
     this.sources.clear();
   }
 

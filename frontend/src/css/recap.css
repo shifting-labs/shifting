@@ -1,52 +1,4 @@
-/* ── Recaps ───────────────────────────────────────────────────────
-   The day's recap and the week's look-back on the Assistant's All view (home/Recaps.tsx): one card each, its head on the pill
-   colour, then two columns that stack when narrow. Nothing bold, no status strips. */
 
-.recap-card {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--popover);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.recap-card__head {
-  display: flex;
-  min-width: 0;
-  height: 36px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 6px 0 12px;
-  border-bottom: 1px solid var(--border);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  background: var(--fill);
-}
-
-.recap-card__icon { flex: none; color: var(--muted-foreground); }
-
-.recap-card__title {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recap-card__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
-  gap: 14px 22px;
-  padding: 12px;
-}
-
-.recap-column {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 8px;
-}
 
 .recap-label {
   color: var(--muted-foreground);
@@ -54,8 +6,6 @@
   letter-spacing: normal;
   text-transform: none;
 }
-
-.recap-label--spaced { margin-top: 6px; }
 
 .recap-kind { flex: none; }
 .recap-kind.is-shipped { color: var(--merged-text); }
@@ -72,63 +22,6 @@
   padding: 10px 12px;
   border-top: 1px solid var(--border);
 }
-
-.recap-stat {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  padding-right: 6px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  cursor: help;
-}
-
-/* An area's week: its level, path and total effort, then one block per item as wide as its effort; shipped is solid, a merged review
-   striped, a close outlined. The longest track is the area with the most effort. */
-.recap-area {
-  display: grid;
-  align-items: center;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  column-gap: 8px;
-  row-gap: 4px;
-}
-
-.recap-area__path {
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--font-mono, ui-monospace, Menlo, monospace);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recap-area__total { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
-.recap-area__track { display: flex; height: 10px; grid-column: 2 / 4; }
-
-.recap-area__blocks {
-  display: flex;
-  min-width: 0;
-  gap: 2px;
-  animation: done-grow 500ms cubic-bezier(.2, .7, .2, 1) 100ms both;
-}
-
-.recap-block {
-  min-width: 3px;
-  height: 10px;
-  flex: 1 1 0;
-  box-sizing: border-box;
-  border-radius: 2px;
-  background: var(--heatmap-4);
-}
-
-.recap-block.is-unblocked { background: repeating-linear-gradient(135deg, var(--heatmap-4) 0 2px, transparent 2px 4px); }
-.recap-block.is-closed { border: 1px solid var(--muted-foreground); background: transparent; }
-/* The Key's samples of those bars: a short and a long one for effort, then one per kind. */
-.recap-key-blocks { display: inline-flex; width: 26px; gap: 2px; }
-.recap-key-blocks > .recap-block + .recap-block { flex-grow: 2; }
-.recap-key-block { width: 16px; flex: none; }
 
 .recap-milestone {
   display: flex;
@@ -155,56 +48,3 @@
 
 .recap-milestone__date { flex: none; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
 
-.recap-lesson {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.recap-lesson__icon { margin-top: 2px; }
-.recap-lesson__body { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
-.recap-lesson__text { overflow-wrap: anywhere; text-wrap: pretty; }
-
-.recap-lesson__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
-
-.recap-lesson__touch {
-  display: inline-flex;
-  height: 20px;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 9999px;
-  background: transparent;
-  color: var(--foreground);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.recap-lesson__touch:hover { background: var(--fill); }
-
-.recap-lesson__touch:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .recap-area__blocks { animation: none; }
-}
-
-/* The week's report from its look-back card: quiet, after the counts. */
-.recap-card__divider { flex: none; width: 1px; height: 14px; margin: 0 2px; background: var(--border); }
-.recap-report { all: unset; flex: none; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--radius-sm); color: var(--muted-foreground);
-  font-size: 12px; cursor: pointer; }
-.recap-report:hover { background: var(--fill); color: var(--foreground); }
-.recap-report:disabled { cursor: default; }

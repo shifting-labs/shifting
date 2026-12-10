@@ -22,7 +22,7 @@ import { plainLine } from '../assistant/Cards';
 import { errorMessage } from '../errorMessage';
 import { pollVisible } from '../ide/pollVisible';
 import type { AssistantItemDto, AssistantViewDto, CardTalkDto } from '../types';
-import { NEW_ASK, focusComposer, keepDraft, moveComposer, useAskTarget } from './askTarget';
+import { focusComposer, keepDraft, moveComposer, useAskTarget } from './askTarget';
 import { suggestedWords, withCodeKept } from './commentWords';
 
 /**
@@ -37,28 +37,20 @@ export type Ask = {
   id: string | null;
   /** What the composer holds words for, typed or still being spoken. Their card stays on screen until they are sent or cleared. */
   writing: string | null;
-  /** The composer leaves out the card on screen. */
-  alone: boolean;
-  /** A conversation shows in place of the cards. */
-  chatting: boolean;
   move: (event: AskEvent) => void;
   /** Shows a card's conversation, or asks about a comment of it. */
   enter: (id: string) => void;
-  /** Back to the card or the cards, or on to another: the composer is about the card on screen, unless it holds a new conversation's words. */
+  /** Back to the card or the cards, or on to another: the composer is about the card on screen. */
   leave: () => void;
   write: (id: string | null) => void;
-  setAlone: (alone: boolean) => void;
   /** Asks about one line of a card. */
   quote: (id: string, line: string) => void;
-  /** Shows a conversation in place of the cards. */
-  chat: () => void;
   viewer: { login: string; avatarUrl: string | null } | null;
 };
 
 const nothing = () => {};
 
-export const NO_ASK: Ask = { enabled: true, id: null, writing: null, alone: false, chatting: false, move: nothing, enter: nothing, leave: nothing, write: nothing,
-  setAlone: nothing, quote: nothing, chat: nothing, viewer: null };
+export const NO_ASK: Ask = { enabled: true, id: null, writing: null, move: nothing, enter: nothing, leave: nothing, write: nothing, quote: nothing, viewer: null };
 
 export const AskContext = createContext<Ask>(NO_ASK);
 
@@ -82,27 +74,19 @@ export function askAfter(current: string | null, event: AskEvent): string | null
 export function AskProvider({ enabled = true, viewer, children }: { enabled?: boolean; viewer: Ask['viewer']; children: ReactNode }) {
   const [id, setId] = useState<string | null>(null);
   const [writing, setWriting] = useState<string | null>(null);
-  const written = useRef<string | null>(null);
-  const [alone, setAlone] = useState(false);
-  const [chatting, setChatting] = useState(false);
   const actions = useMemo(() => {
     const move = (event: AskEvent) => setId(current => askAfter(current, event));
     return {
-      move, setAlone,
-      leave: () => {
-        setChatting(false);
-        move({ type: 'leave' });
-        if (written.current !== NEW_ASK) setAlone(false);
-      },
-      write: (next: string | null) => { written.current = next; setWriting(next); },
-      enter: (next: string) => { setAlone(false); move({ type: 'enter', id: next }); },
-      quote: (card: string, line: string) => { keepDraft(card, { line }); setAlone(false); focusComposer(); },
-      chat: () => { move({ type: 'leave' }); setChatting(true); },
+      move,
+      leave: () => move({ type: 'leave' }),
+      write: setWriting,
+      enter: (next: string) => move({ type: 'enter', id: next }),
+      quote: (card: string, line: string) => { keepDraft(card, { line }); focusComposer(); },
     };
   }, []);
-  const ask = useMemo<Ask>(() => ({ enabled, id, writing, alone, chatting, viewer, ...actions }), [enabled, id, writing, alone, chatting, viewer, actions]);
+  const ask = useMemo<Ask>(() => ({ enabled, id, writing, viewer, ...actions }), [enabled, id, writing, viewer, actions]);
   // Esc goes back to the card or the cards, unless a layer over Home answers it first.
-  const away = id !== null || chatting;
+  const away = id !== null;
   useEffect(() => {
     if (!away) return;
     const back = (event: KeyboardEvent) => {

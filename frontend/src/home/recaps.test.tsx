@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { RECAP_SEED, useRecap } from '../assistant/useRecap';
 import { setCached } from '../dataCache';
 import type { AgendaItemDto, RecapDayDto, RecapLineDto, RecapWeekDto } from '../types';
-import { DayRecap, WeekRecap } from './Recaps';
+import { DayRecap } from './Recaps';
 import type { TodayAgenda } from './useTodayAgenda';
 
 const pick = (number: number, status: AgendaItemDto['status'], action: AgendaItemDto['action'], reason: AgendaItemDto['reason'] = 'asked'): AgendaItemDto => ({
@@ -94,7 +94,7 @@ describe('the day\'s drafted lesson in the recap', () => {
   });
 });
 
-describe('the week look-back', () => {
+describe('the recap seed', () => {
   const week: RecapWeekDto = {
     from: '2026-11-09', to: '2026-11-13', shipped: 2, unblocked: 1, closed: 0,
     areas: [
@@ -107,29 +107,6 @@ describe('the week look-back', () => {
     ],
     lesson: { text: 'Read snapshot ids from committed metadata, not the staged copy', at: '2026-11-13T10:00:00Z', ref: 'pr:owner/repo#41' },
   };
-
-  it('draws each area as blocks as wide as their effort, the most worked area the longest', () => {
-    const html = renderToStaticMarkup(<WeekRecap week={week} items={[pick(41, 'open', 'rerun', 'unfinished')]} onOpen={() => {}} />);
-    expect(html).toContain('Last week · 9–13 Nov');
-    expect(html).toContain('style="width:100%"');
-    expect(html).toContain('style="width:18.75%"');
-    expect(html).toContain('class="recap-block is-unblocked" style="flex-grow:3"');
-    // A count of zero is left out.
-    expect(html).not.toContain('closed"');
-    expect(html).toContain('Regular</span>');
-    expect(html).toContain('First step</span>');
-    expect(html.match(/class="recap-diamond"/g)).toHaveLength(1);
-    expect(html).toContain('Read snapshot ids from committed metadata');
-    expect(html).toContain('title="Touches open work: #41 Change 41"');
-    // Its report is written from the card, or opened beside the week once it has one.
-    expect(html).toContain('title="The Assistant drafts a status update for your team from this week">');
-    expect(html).toContain('Write report</button>');
-  });
-
-  it('leaves the lesson out when the work it touches is no longer open', () => {
-    const html = renderToStaticMarkup(<WeekRecap week={week} items={[]} onOpen={() => {}} />);
-    expect(html).not.toContain('Lesson for open work');
-  });
 
   it('draws at once from the last recap read when Home is drawn again, before today\'s picks are read', () => {
     const Home = () => <>{useRecap(null).recap?.thisWeek?.from ?? 'nothing yet'}</>;

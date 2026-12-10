@@ -84,7 +84,7 @@ export async function run() {
   const widths: number[] = [];
   const drawing = new MutationObserver(() => widths.push(document.documentElement.clientWidth));
   drawing.observe(document.body, { childList: true, subtree: true });
-  document.documentElement.style.setProperty('--assistant-dock-room', '1px');
+  document.documentElement.style.setProperty('--layout-room', '1px');
   await new Promise(resolve => setTimeout(resolve, 300));
   assert(widths.length === 0, 'A layout variable on the root must not redraw diagrams');
   const dark = image.src;
@@ -92,7 +92,7 @@ export async function run() {
   await waitFor(() => image.src !== dark);
   drawing.disconnect();
   assert(widths.length > 0 && widths.every(each => each === width), `Drawing must keep the page's width ${width}, saw ${widths.join(', ')}`);
-  document.documentElement.style.removeProperty('--assistant-dock-room');
+  document.documentElement.style.removeProperty('--layout-room');
   host.style.margin = '20px auto';
   host.style.minHeight = '';
   details.open = true;

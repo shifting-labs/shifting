@@ -11,12 +11,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { controlClock, createFixtureRoot } from '../../fixtures/reactFixture';
-import UpFront, { FinishedList, showDecide, showGrowth } from '../../home/UpFront';
+import UpFront, { showDecide, showGrowth } from '../../home/UpFront';
 import { AskProvider } from '../../home/askInCard';
-import { NEW_ASK, keepDraft } from '../../home/askTarget';
+import { keepDraft } from '../../home/askTarget';
 import type { StoredThread } from '../../home/storedThreads';
 import { EMPTY_TIMELINE_PAYLOAD } from '../../pulls/model';
 import { dropWords } from '../../home/commentWords';
@@ -32,28 +31,21 @@ import type { AgentReviewDto, ReviewDraftDto, ReviewFindingDto } from '../../pul
 import { reviewDraftFixture, reviewFixture, runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { routedPullRequestBridge } from '../../pulls/PullRequestWorkspace';
 import { pr, prDetail } from '../../pulls/fixtures/pullRequest';
-import AssistantPanel from '../AssistantPanel';
+import AskBar, { focusAskBar } from '../AskBar';
 import type { AgentEventEnvelope } from '../../agents/events';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
-import type {
-  AgendaDto, AgendaItemDto, AgendaTargetDto, AgentHistoryPageDto, CommentWordChoice, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
-  AssistantSummaryDto, AssistantViewDto, Bridge, CardTalkDto, GrowthDto, HomeDecisionDto, LatelyDto, PullRequestDto, PullTimelineCommentDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto,
-} from '../../types';
-import { HomeGrowth, useMedalMoment } from '../Growth';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AgentHistoryPageDto, CommentWordChoice, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto, AssistantSummaryDto, AssistantViewDto, Bridge, CardTalkDto, GrowthDto, LatelyDto, PullRequestDto, PullTimelineCommentDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto } from '../../types';
+import { useMedalMoment } from '../Growth';
 import { useGrowth } from '../useGrowth';
 import { forgetCached } from '../../dataCache';
 import { settingsRoute } from '../../settings/routes';
-import { workspaceAgentTaskRoute, workspaceReviewTaskRoute } from '../../workspaces/model';
 import { workspaceFixture } from '../../workspaces/fixtures/workspace';
-import HomePage from '../../home/HomePage';
-import { publishShownWork } from '../../home/useMyWork';
 import { saveHandled, type AttentionItem } from '../../home/attention';
 import type { WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
 import RunningLog from '../RunningLog';
-import { pickPanelTab } from '../panelTabs';
-import { CONVERSATIONS_EVENT, dayLabel, localDay, onOpenAssistant, type AssistantRequest } from '../model';
+import { dayLabel, localDay, openAssistant, type AssistantRequest } from '../model';
 import type { DigestPull, DigestRequest, DigestReview, ResultDigest } from '../results';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -167,19 +159,18 @@ let history: AgentEventEnvelope[] = [];
 let pages: string[] = [];
 
 type Calls = {
-  sent: unknown[][]; resolved: unknown[][]; opened: string[]; removed: string[]; stopped: number; closed: number; cancelled: string[]; answered: string[];
-  completed: unknown[][]; left: number; taken: number; replied: unknown[][];
+  sent: unknown[][]; resolved: unknown[][]; opened: string[]; removed: string[]; stopped: number; cancelled: string[]; answered: string[];
+  completed: unknown[][]; left: number; replied: unknown[][];
+  /** How many times the answer under the bar went away. */
+  closed: number;
 };
 
+/** `render(false)` puts the bar away, as Esc does; `render(true, request)` asks it as another place would. */
 type Mounted = { host: HTMLElement; calls: Calls; render: (open: boolean, request?: AssistantRequest) => void; dispose: () => void };
-
-/** Whether the next mount shows the Assistant docked, as on Home. */
-let docked = false;
 
 function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, running: RunningTask[] = [], replied: () => AssistantViewDto = () => view,
   completed: () => AssistantViewDto = () => view, scripted: Partial<Bridge> = {}, chatEnabled = true): Mounted {
-  const calls: Calls = { sent: [], resolved: [], opened: [], removed: [], stopped: 0, closed: 0, cancelled: [], answered: [], completed: [], left: 0, taken: 0,
-    replied: [] };
+  const calls: Calls = { sent: [], resolved: [], opened: [], removed: [], stopped: 0, cancelled: [], answered: [], completed: [], left: 0, replied: [], closed: 0 };
   let failures = failSends;
   history = [step(1, 'sed -n 1,100p IcebergMetadata.java', 'READ', 'IcebergMetadata.java')];
   pages = [];
@@ -245,24 +236,36 @@ function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, 
     ...scripted,
   } as unknown as Bridge;
   const { host, root, dispose: disposeRoot } = createFixtureRoot();
-  let shown = true;
-  const takeRequest = () => { calls.taken++; };
+  flushSync(() => root.render(
+    <div className="browser-workspace">
+      <div className="app-surfaces"><main style={{ height: '100vh', padding: 24, color: 'var(--muted-foreground)' }}>The page under the Assistant</main></div>
+      <AskBar chatEnabled={chatEnabled} notices={notices} onScreen="pr:owner/repository#31377" onLeaveWebPage={() => {}}
+        onPage={hash => { pages.push(hash); window.location.hash = hash; }} onOpened={() => { calls.left++; }} onActive={() => {}} />
+    </div>,
+  ));
   const render = (open: boolean, request?: AssistantRequest) => {
-    shown = open;
-    flushSync(() => root.render(
-      <div className="browser-workspace">
-        <div className="app-surfaces"><main style={{ height: '100vh', padding: 24, color: 'var(--muted-foreground)' }}>The page under the Assistant</main></div>
-        <AssistantPanel open={open} docked={docked} chatEnabled={chatEnabled} notices={notices} request={request ?? null} onRequestDone={takeRequest} onScreen="pr:owner/repository#31377"
-          onClose={() => { calls.closed++; if (shown) render(false); }} onPage={hash => { pages.push(hash); window.location.hash = hash; }} onOpened={() => { calls.left++; }} />
-      </div>,
-    ));
+    if (!open) {
+      const inBar = host.querySelector('.ask-bar textarea');
+      if (inBar !== null) press(inBar, 'Escape');
+      return;
+    }
+    if (request === undefined) focusAskBar(true);
+    else openAssistant(request);
   };
+  let answering = false;
+  const answer = new MutationObserver(() => {
+    const now = host.querySelector('.ask-bar__panel') !== null;
+    if (answering && !now) calls.closed++;
+    answering = now;
+  });
+  answer.observe(host, { childList: true, subtree: true });
   render(true);
-  return { host, calls, render, dispose: disposeRoot };
+  return { host, calls, render, dispose: () => { answer.disconnect(); disposeRoot(); } };
 }
 
+/** Words in the answer's follow-up box while an answer shows, else in the bar, which asks anew. */
 function type(host: HTMLElement, text: string): HTMLTextAreaElement {
-  const input = element<HTMLTextAreaElement>('.assistant-float textarea', host, 'The composer must show');
+  const input = host.querySelector<HTMLTextAreaElement>('.ask-bar__reply textarea') ?? element<HTMLTextAreaElement>('.ask-bar__field textarea', host, 'The bar must take words');
   changeInput(input, text);
   return input;
 }
@@ -270,16 +273,6 @@ function type(host: HTMLElement, text: string): HTMLTextAreaElement {
 const press = (node: Element, key: string, shiftKey = false) =>
   node.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
 const enter = (input: HTMLElement) => press(input, 'Enter');
-// The floating Assistant's pills, or the tabs of Home's panel.
-const pills = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.assistant-pill, .dock-tabs > button')].map(pill => pill.textContent);
-const selected = (host: HTMLElement) => host.querySelector('.assistant-pill.is-open, .dock-tabs > [aria-pressed="true"]')?.textContent;
-const dockTab = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`.dock-tabs > [data-tab="${name}"]`);
-const pill = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`.assistant-pill[data-pill="${name}"]`);
-const top = (host: HTMLElement) => host.querySelector<HTMLElement>('.assistant-card');
-const cards = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.assistant-card')];
-// A section's name, then what it holds after a dot, as it reads.
-const headers = (host: HTMLElement) => [...host.querySelectorAll('.assistant-body .assistant-section')]
-  .map(each => [...each.querySelectorAll('.assistant-section__label, .assistant-section__meta')].map(part => part.textContent).join(' · '));
 const buttonIn = (node: ParentNode | null | undefined, text: string) => [...(node?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(button => button.textContent === text);
 
 /** Clicks a sheet's number, then its title, and says what each opened; only the title's words take the click, not the whole row. */
@@ -298,264 +291,71 @@ function opensFromSheet(card: HTMLElement): string {
   return JSON.stringify(opened);
 }
 
-async function floatsOverThePage(): Promise<void> {
+/**
+ * The bar rests at the window's top right; ⌘J puts the caret in it and takes it back. What the page shows goes with the words unless its
+ * chip is removed, each ask starts a conversation, and its answer opens under the bar with a box for a follow-up in the same one.
+ */
+async function asksFromTheBar(): Promise<void> {
   const view = mount();
+  const bar = () => element<HTMLElement>('.ask-bar', view.host, 'The bar is on the page');
   try {
     await settle();
-    const float = view.host.querySelector<HTMLElement>('.assistant-float');
-    assert(float !== null && document.activeElement === float.querySelector('textarea'), 'Opening focuses the composer');
-    const box = float.getBoundingClientRect();
-    assert(box.width === 800 && box.top === window.innerHeight / 8 + 24 && Math.round(box.left + box.width / 2) === window.innerWidth / 2,
-      `It floats 800px wide, an eighth of the way down, centred: ${JSON.stringify(box)}`);
-    const composer = element<HTMLTextAreaElement>('.assistant-float .agt-compose__input', view.host, 'The composer shows');
-    assert(composer.getBoundingClientRect().height >= 76, `The composer leaves room for a few lines: ${composer.getBoundingClientRect().height}`);
-    const page = view.host.querySelector<HTMLElement>('.app-surfaces')?.getBoundingClientRect();
-    assert(page !== undefined && page.width === window.innerWidth, `The page keeps its width: ${JSON.stringify(page)}`);
-    assert(float.getAttribute('role') === 'dialog', 'It is a dialog, so the editor’s native view hides under it');
-    const light = getComputedStyle(float.querySelector('.agt-compose__streamer') as Element, '::after');
-    assert(light.animationName === 'agt-compose-streamer' && light.animationDuration === '14s', `The composer's light runs round it as a task's does: ${light.animationName} ${light.animationDuration}`);
-    const input = element<HTMLTextAreaElement>('.assistant-float textarea', view.host, 'The composer shows');
-    assert(input.placeholder === 'What needs my attention first?', `It suggests what to ask: ${input.placeholder}`);
-    press(input, 'Tab');
+    view.render(false);
     await settle();
-    assert(input.value === 'What needs my attention first?' && document.activeElement === input, 'Tab types the suggestion and stays in the composer');
-    changeInput(input, '');
+    // Under 1280 px the bar rests as its mark alone, so a narrow window's own top bars keep their room.
+    const rest = bar().getBoundingClientRect();
+    assert(rest.top === 4 && Math.round(window.innerWidth - rest.right) === 12 && rest.width === (window.innerWidth < 1280 ? 32 : 300)
+      && view.host.querySelector('.ask-bar__field textarea') === null, `It rests at the top right: ${JSON.stringify(rest)}`);
+    focusAskBar();
     await settle();
-    press(input, 'ArrowRight');
+    const input = element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, '⌘J opens the bar');
+    assert(document.activeElement === input && bar().getBoundingClientRect().width === 600, '⌘J puts the caret in the bar, which grows to 600 px');
+    assert(bar().querySelector('.ask-bar__chip')?.textContent === '#31377', `What the page shows is a chip: ${bar().querySelector('.ask-bar__chip')?.textContent}`);
+    focusAskBar();
     await settle();
-    assert(input.value === 'What needs my attention first?', '→ types it too');
-    changeInput(input, '');
-    assert(view.host.querySelector('.assistant-talk') === null && top(view.host)?.dataset.card === 'approval:a1'
-      && JSON.stringify(headers(view.host)) === '["Decision · 2 waiting"]', `A new conversation opens on what needs the user: ${JSON.stringify(headers(view.host))}`);
-    assert(JSON.stringify(pills(view.host)) === JSON.stringify(['All', 'Decision2', 'Results', 'Today0/2', 'My work']),
-      `A result one click from done is a decision, zero counts hide, an empty Running leaves the row, and All and Results have none: ${JSON.stringify(pills(view.host))}`);
-    assert(selected(view.host) === undefined, 'No pill is open on the conversation');
-    pill(view.host, 'today')?.click();
-    await settle();
-    assert(view.host.querySelector('.assistant-today .today-pick') !== null && selected(view.host) === 'Today0/2', 'Today opens the picks under the pills');
-    pill(view.host, 'today')?.click();
-    await settle();
-    assert(view.host.querySelector('.assistant-today') === null && selected(view.host) === undefined, 'The open pill again goes back to the conversation');
-    pill(view.host, 'decision')?.click();
-    await settle();
-    assert(top(view.host)?.dataset.card === 'approval:a1' && cards(view.host).length === 2, 'Decision lists its cards, the expiring approval first');
-    view.host.querySelector<HTMLButtonElement>('.assistant-backdrop')?.click();
-    assert(Number(view.calls.closed) === 1 && view.host.querySelector('.assistant-float') === null, 'A click beside it closes it');
-  }
-  finally { view.dispose(); }
-}
+    assert(view.host.querySelector('.ask-bar__field textarea') === null, '⌘J again with nothing typed puts the bar back');
 
-async function showsTheDayOnceTheUserTalks(): Promise<void> {
-  const view = mount();
-  try {
+    focusAskBar();
     await settle();
     enter(type(view.host, 'What should I look at first?'));
+    await until(() => view.host.querySelector('.ask-bar__panel .assistant-talk') !== null, 'The answer opens under the bar');
+    const [first, words, , onScreen] = view.calls.sent[0] as [string, string, string[], string | null];
+    assert(words === 'What should I look at first?' && onScreen === 'pr:owner/repository#31377', `The words go with what is shown: ${JSON.stringify(view.calls.sent[0])}`);
+    enter(type(view.host, 'And after that?'));
     await settle();
-    const talk = element<HTMLElement>('.assistant-talk', view.host, 'Sending shows the conversation');
-    const order = [...talk.querySelectorAll('.agt-user, .assistant-reply, .assistant-receipt')].map(node => node.className);
-    assert(JSON.stringify(order) === JSON.stringify(['agt-user', 'assistant-reply', 'assistant-receipt', 'assistant-receipt is-refused']), `The day in order: ${JSON.stringify(order)}`);
-    assert(/^\d{1,2}:\d{2}$/.test(talk.querySelector('.assistant-time')?.textContent ?? ''), 'A message is headed by its time');
-    const refusal = talk.querySelector<HTMLElement>('.assistant-receipt.is-refused');
-    assert(refusal?.querySelector('.assistant-receipt__text')?.textContent === 'Use the buttons: this one runs outside the sandbox ↓'
-      && refusal.title.includes('“allow it”') && refusal.querySelector('button') === null,
-      `A refusal is one line pointing down at the card, its words in its tooltip: ${refusal?.textContent}`);
-    assert(top(view.host)?.dataset.card === 'approval:a1', 'A refusal that points down at the buttons shows the decisions under the conversation');
-    assert(/^Sent at \d{1,2}:\d{2}$/.test(talk.querySelector('.agt-user__bubble')?.getAttribute('title') ?? ''), 'A message keeps its time on hover');
-    const links = [...talk.querySelectorAll<HTMLAnchorElement>('.assistant-reply a')].map(link => link.textContent);
-    assert(JSON.stringify(links) === JSON.stringify(['#31377', 'task']), `Both refs link, bare or not: ${JSON.stringify(links)}`);
-    const receipt = talk.querySelector<HTMLElement>('.assistant-receipt');
-    assert(receipt?.querySelector('.assistant-receipt__text')?.textContent === 'Started “Expose snapshot id in metadata” · owner/repository · Claude Code Opus 5.5 · Auto-Draft PR',
-      `A start says where it runs, on one line: ${receipt?.textContent}`);
-    assert(receipt?.title.includes('“start the snapshot id one”') === true, 'A receipt keeps the exact words it acted on in its tooltip');
-    buttonIn(receipt, 'Stop work…')?.click();
-    await settle();
-    assert(view.calls.cancelled.length === 0, 'Stop asks first');
-    buttonIn(document.querySelector('dialog.sh-confirm-dialog'), 'Stop work')?.click();
-    await settle();
-    assert(JSON.stringify(view.calls.cancelled) === '["turn-9"]' && receipt.textContent?.includes('Stopped') === true, 'Stop cancels the first turn');
-    const opened: unknown[] = [];
-    const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
-    window.addEventListener('shifting:zoom-reference', listener);
-    try { talk.querySelector<HTMLAnchorElement>('.assistant-reply a')?.click(); }
-    finally { window.removeEventListener('shifting:zoom-reference', listener); }
-    assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' }]), `A reply ref opens its pull request: ${JSON.stringify(opened)}`);
-    assert(Number(view.calls.closed) === 1, 'Opening something closes the Assistant over it');
-    view.render(true);
-    await settle();
-    assert(view.host.querySelector('.assistant-talk') !== null, 'Opened again soon after, the conversation is still there');
-    enter(type(view.host, 'and the task?'));
-    await settle();
-    buttonIn(view.host.querySelector('.assistant-receipt'), 'Open')?.click();
-    assert(window.location.hash === workspaceAgentTaskRoute('ws1', 't9'), `Open goes to the started task: ${window.location.hash}`);
-  }
-  finally { view.dispose(); }
-}
+    assert(view.calls.sent[1]?.[0] === first && view.calls.sent[1]?.[1] === 'And after that?', 'The follow-up box goes on with the same conversation');
 
-async function landsOnWhatNeedsYou(): Promise<void> {
-  const clear = (host: HTMLElement) => host.querySelector('.assistant-clear')?.textContent ?? null;
-  let updatedAt = ago(5 * 24 * 60);
-  const quiet = mount(VIEW, 0, [], [], undefined, undefined, {
-    listAssistantConversations: async () => [{ id: 'c-last', title: 'What changed in the retry task?', updatedAt, running: false }],
-  });
-  try {
+    element<HTMLButtonElement>('.ask-bar__chip button', view.host, 'The chip can be removed').click();
+    changeInput(element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar keeps its field'), 'Plan my afternoon');
+    enter(element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar keeps its field'));
     await settle();
-    assert(clear(quiet.host) === 'Nothing needs you right now.' && headers(quiet.host).length === 0 && top(quiet.host) === null,
-      `With nothing waiting, the landing says so in one line: ${quiet.host.querySelector('.assistant-body')?.textContent}`);
-    assert(quiet.host.querySelector('.assistant-list') === null && quiet.host.querySelector('button[aria-label="Conversations"]') !== null,
-      'A conversation from an earlier day stays in the history, off the landing');
-    updatedAt = new Date().toISOString();
-    quiet.render(false);
-    quiet.render(true);
-    await settle();
-    assert(JSON.stringify(headers(quiet.host)) === '["Last conversation"]'
-      && quiet.host.querySelector('.assistant-list .assistant-line__text')?.textContent === 'What changed in the retry task?',
-      `Today's conversation is one line away, under the quiet line: ${JSON.stringify(headers(quiet.host))}`);
-  }
-  finally { quiet.dispose(); }
+    const third = view.calls.sent[2] as [string, string, string[], string | null];
+    assert(third[0] !== first && third[1] === 'Plan my afternoon' && third[3] === null, `The bar asks anew, without the removed chip: ${JSON.stringify(third)}`);
 
-  const rows = Array.from({ length: 2 }, (_, index) => ({ ...notice(`finished:turn-${index + 3}`, 'TURN_FINISHED', `task-${index + 3}`, `Results task ${index + 3}`),
-    occurredAt: `2026-10-16T07:0${index}:00Z` }));
-  publishShownWork([{ key: 'home-1', source: 'pr', label: 'owner/repository#12', title: 'Retry flaky uploads', updatedAt: '2026-10-16T07:00:00Z',
-    target: { kind: 'PULL', repo: 'owner/repository', number: 12, workspaceId: 'ws1', id: null, connectionId: null, cloudId: null }, task: null, running: null,
-    prs: [], lane: 'needs', next: null, decision: null, keys: ['home-1'], ended: null, repos: ['owner/repository'], agents: [] } as WorkItem]);
-  const view = mount(VIEW, 0, [...NOTICES, ...rows], [RUNNING]);
-  try {
+    buttonIn(view.host.querySelector('.ask-bar__panel'), 'Open conversation')?.click();
     await settle();
-    assert(JSON.stringify(headers(view.host)) === '["Decision · 2 waiting","My work","Running · 1"]' && clear(view.host) === null,
-      `The landing holds what waits on the user, decisions first, and leaves FYI to Results: ${JSON.stringify(headers(view.host))}`);
-    const folds = [...view.host.querySelectorAll<HTMLElement>('.assistant-fold')];
-    assert(JSON.stringify(folds.map(each => each.textContent)) === '["1 needs you","1 running · all fine"]'
-      && getComputedStyle(folds[0].querySelector('svg') as Element).animationName === 'none',
-      `My work and Running fold to a line each, and only Running's icon spins: ${JSON.stringify(folds.map(each => each.textContent))}`);
-    folds[0].click();
+    assert(window.location.hash === `#/assistant/${third[0]}` && view.host.querySelector('.ask-bar__panel') === null && view.calls.left === 1,
+      `Open conversation goes to its page and puts the bar away: ${window.location.hash}`);
+    focusAskBar();
     await settle();
-    assert(selected(view.host) === 'My work' && view.host.querySelector('.mw-lane.is-focused')?.getAttribute('aria-label') === 'Needs you',
-      'The My work line opens its Needs you lane');
-    pill(view.host, 'mywork')?.click();
+    press(element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar opens again'), 'Escape');
     await settle();
-    enter(type(view.host, 'allow it'));
-    await settle();
-    assert(JSON.stringify(view.calls.sent[0][2]) === '["approval:a1","finished:turn-2"]' && view.host.querySelector('.assistant-talk') !== null,
-      `A message from the landing carries its decisions and opens the conversation: ${JSON.stringify(view.calls.sent[0][2])}`);
+    assert(view.host.querySelector('.ask-bar__field textarea') === null, 'Esc puts the bar away');
   }
   finally {
-    publishShownWork(null);
     view.dispose();
+    window.location.hash = '';
   }
 }
 
-async function opensOneViewAtATime(): Promise<void> {
-  const view = mount({ ...VIEW, items: VIEW.items.slice(0, 3) });
+/** With the Assistant off, the bar is the way to turn it on. */
+async function offersSetUpWithChatOff(): Promise<void> {
+  const view = mount(VIEW, 0, [], [], undefined, undefined, {}, false);
   try {
     await settle();
-    enter(type(view.host, 'What should I look at first?'));
-    await settle();
-    assert(view.host.querySelector('.assistant-talk') !== null && top(view.host) === null && selected(view.host) === undefined,
-      'The conversation shows alone, no pill open');
-    pill(view.host, 'decision')?.click();
-    await settle();
-    assert(top(view.host)?.dataset.card === 'approval:a1' && selected(view.host) === 'Decision2' && view.host.querySelector('.assistant-talk') === null,
-      'A pill opens its view in the conversation’s place');
-    enter(type(view.host, 'allow it'));
-    await settle();
-    assert(JSON.stringify(view.calls.sent[1][2]) === '["approval:a1","finished:turn-2"]', `The decisions on screen go with the message: ${JSON.stringify(view.calls.sent[1][2])}`);
-    assert(view.host.querySelector('.assistant-talk') !== null && top(view.host) === null, 'Sending goes back to the conversation');
-    enter(type(view.host, 'thanks'));
-    await settle();
-    assert(JSON.stringify(view.calls.sent[2][2]) === '[]', `Decisions off screen are not sent: ${JSON.stringify(view.calls.sent[2][2])}`);
-  }
-  finally { view.dispose(); }
-}
-
-async function answersWithTheTasksButtons(): Promise<void> {
-  const view = mount();
-  try {
-    await settle();
-    pill(view.host, 'decision')?.click();
-    await settle();
-    const card = element<HTMLElement>('.assistant-card[data-card="approval:a1"]', view.host, 'The approval shows');
-    assert(card.querySelector('.assistant-card__verdict')?.textContent === 'Claude asks to run a command.'
-      && card.querySelector('.assistant-card__source')?.textContent === 'Metadata cache · owner/repository'
-      && card.querySelector('.assistant-card__agent [data-brand="claude"]') !== null
-      && card.querySelector('.assistant-card__subject')?.getAttribute('aria-label') === 'Development task'
-      && card.querySelector('.assistant-chip-e .assistant-mono')?.textContent === './mvnw -pl :catalog test -Dtest=TestIcebergSnapshotId'
-      && card.querySelector('.assistant-state')?.textContent === 'Approval' && card.dataset.strip === 'decide',
-      `It says who asks to run what, for which task, and what it waits for: ${card.textContent}`);
-    const allow = element<HTMLButtonElement>('.assistant-card button[aria-label="Allow once: Run the focused Maven test"]', view.host, 'The approval shows the task’s own buttons');
-    allow.click();
-    await settle();
-    assert(JSON.stringify(view.calls.resolved) === JSON.stringify([['a1', 'ALLOW', null]]), `Allow once reaches the task: ${JSON.stringify(view.calls.resolved)}`);
-    assert(JSON.stringify(view.calls.answered) === '["a1"]', 'The answer leaves a receipt in the conversation');
-    assert(view.host.querySelector('.agt-appr') === null && selected(view.host) === 'Decision1', 'An answered card leaves, and Decision keeps the result still waiting on a click');
-    const result = top(view.host);
-    assert(result?.textContent?.includes('Retry commit on conflict') === true && result.querySelector('.assistant-card__verdict')?.textContent === 'Retried the commit on a conflict with backoff.'
-      && buttonIn(result, 'Mark PR #58 ready') !== undefined && result.querySelector('.assistant-state')?.textContent === 'Mark ready',
-      `A result in Decision leads with the agent's own outcome and names its next step: ${result?.textContent}`);
-    buttonIn(result, 'Dismiss')?.click();
-    await settle();
-    assert(top(view.host) === null && view.host.textContent?.includes('Dismissed · Retry commit on conflict') && view.calls.removed.length === 0,
-      'Dismiss folds the card to a line and waits before its notice goes');
-    buttonIn(view.host.querySelector('.assistant-receipt'), 'Undo')?.click();
-    await settle();
-    buttonIn(top(view.host), 'Open task')?.click();
-    await settle();
-    assert(JSON.stringify(view.calls.opened) === '["finished:turn-2"]' && view.calls.removed.length === 0, 'Undo brings the card back, and it opens its task');
-    assert(Number(view.calls.closed) === 1, 'Opening a notice closes the Assistant');
-  }
-  finally { view.dispose(); }
-  const alone = mount(VIEW, 0, [NOTICES[0]]);
-  try {
-    await settle();
-    pill(alone.host, 'decision')?.click();
-    await settle();
-    element<HTMLButtonElement>('.assistant-card button[aria-label="Allow once: Run the focused Maven test"]', alone.host, 'The approval shows the task’s own buttons').click();
-    await settle();
-    assert(selected(alone.host) === undefined, 'With nothing else waiting, the answer empties Decision, which hands back to the conversation');
-    assert(JSON.stringify(pills(alone.host)) === JSON.stringify(['All', 'Results', 'Today0/2', 'My work']), `An emptied Decision leaves the row: ${JSON.stringify(pills(alone.host))}`);
-  }
-  finally { alone.dispose(); }
-}
-
-async function sendsWithWhatIsShown(): Promise<void> {
-  const view = mount(VIEW, 1);
-  try {
-    await settle();
-    pill(view.host, 'decision')?.click();
-    await settle();
-    const input = type(view.host, 'allow it');
-    enter(input);
-    await settle();
-    assert(view.host.querySelector('.assistant-error')?.textContent === 'The backend is busy', 'A failed send says why');
-    assert(input.value === 'allow it', 'A failed send keeps the draft');
-    enter(input);
-    await settle();
-    const [first, second] = view.calls.sent;
-    assert(JSON.stringify(first.slice(1, 4)) === JSON.stringify(['allow it', ['approval:a1', 'finished:turn-2'], 'pr:owner/repository#31377']),
-      `A message carries the cards on screen and what is on screen: ${JSON.stringify(first)}`);
-    assert(second[4] === first[4] && second[0] === first[0], 'Sending the same words again reuses the key, in the same conversation');
-    assert(String(input.value) === '' && view.host.querySelector('.assistant-error') === null, 'A sent message clears the draft');
-    view.host.querySelector<HTMLButtonElement>('.assistant-chip button')?.click();
-    await settle();
-    assert(view.host.querySelector('.assistant-chip') === null, 'The chip can be left out');
-    pill(view.host, 'today')?.click();
-    enter(type(view.host, 'and the next one?'));
-    await settle();
-    assert(view.calls.sent[2][3] === null && view.calls.sent[2][4] !== first[4], `A removed chip sends no screen, with a new key: ${JSON.stringify(view.calls.sent[2])}`);
-    assert(JSON.stringify(view.calls.sent[2][2]) === '[]' && view.calls.sent[2][0] === first[0], 'With the agenda showing, no card is on screen; the conversation goes on');
-    assert(view.host.querySelector('.assistant-chip') !== null, 'The chip comes back for the next message');
-    // Slack's Ask about this opens with what it is about as a chip and its question typed, unsent.
-    const words = '@slack About the Slack thread https://acme.slack.com/archives/C1/p2: ';
-    view.render(true, { conversation: 'slack-ask', draft: 'What does this thread need from me?', about: { kind: 'slack', name: '#builds', detail: 'thread', words } });
-    await settle();
-    const about = view.host.querySelector('.assistant-float .ctx-chip');
-    assert(about?.textContent === '#buildsthread' && about.querySelector('svg') !== null && String(input.value) === 'What does this thread need from me?' && view.calls.sent.length === 3,
-      `The chip names it and the question waits in the box: ${about?.textContent} "${input.value}"`);
-    enter(input);
-    await settle();
-    assert(view.calls.sent[3][0] === 'slack-ask' && view.calls.sent[3][1] === `${words}What does this thread need from me?`
-      && view.host.querySelector('.assistant-float .ctx-chip') === null, `Sending puts the chip's words in front, once: ${JSON.stringify(view.calls.sent[3])}`);
-    press(input, 'Escape');
-    assert(Number(view.calls.closed) === 1, 'Escape closes the Assistant');
+    const link = element<HTMLAnchorElement>('.ask-bar a', view.host, 'The bar links to set-up');
+    assert(link.textContent === 'Set up the Assistant' && link.getAttribute('href') === settingsRoute('features') && view.host.querySelector('.ask-bar textarea') === null,
+      `It goes to Settings › Features: ${link.textContent} ${link.getAttribute('href')}`);
   }
   finally { view.dispose(); }
 }
@@ -564,8 +364,6 @@ async function sendsWordsToARepository(): Promise<void> {
   let repositories = [workspaceFixture({ id: 'ws2', monitoredOwner: 'acme', monitoredRepo: 'gateway' }),
     workspaceFixture({ id: 'ws1', monitoredOwner: 'owner', monitoredRepo: 'repository' }),
     workspaceFixture({ id: 'ws4', monitoredOwner: 'fork', monitoredRepo: 'gateway' })];
-  // Home's list, so My work reads none of these repositories.
-  publishShownWork([]);
   const view = mount(VIEW, 0, NOTICES, [], undefined, undefined, { listWorkspaces: async () => repositories } as unknown as Partial<Bridge>);
   const options = () => [...view.host.querySelectorAll('.agt-mentions [role="option"]')].map(option => option.textContent ?? '');
   try {
@@ -577,26 +375,26 @@ async function sendsWordsToARepository(): Promise<void> {
     await settle();
     assert(input.value === '@repo-' && JSON.stringify(options()) === '["owner/repository","acme/gateway","fork/gateway"]',
       `@repo- lists the watched repositories, the one on screen first: ${input.value} ${options()}`);
-    type(view.host, '@repo-gate');
+    changeInput(input, '@repo-gate');
     await settle();
     assert(JSON.stringify(options()) === '["acme/gateway","fork/gateway"]', `Typing filters by any part of the name: ${options()}`);
-    type(view.host, '@repo-acme/gate');
+    changeInput(input, '@repo-acme/gate');
     await settle();
     enter(input);
     await settle();
     assert(String(input.value) === '@repo-acme/gateway ' && view.calls.sent.length === 0, `A name two repositories share keeps its owner: ${input.value}`);
-    type(view.host, '@repo-');
+    changeInput(input, '@repo-');
     await settle();
     enter(input);
     await settle();
     assert(String(input.value) === '@repo-repository ' && view.calls.sent.length === 0, `Choosing a repository adds its name without sending: ${input.value}`);
-    type(view.host, `${input.value}fix #7, keep it small`);
+    changeInput(input, `${input.value}fix #7, keep it small`);
     await settle();
     assert(view.host.querySelector('.agt-mentions') === null, 'Words after the repository close the list');
     enter(input);
     await settle();
     assert(view.calls.sent[0]?.[1] === '@repo-repository fix #7, keep it small', `Enter sends the words for the repository: ${view.calls.sent[0]}`);
-    type(view.host, '@repo-repository /co');
+    changeInput(input, '@repo-repository /co');
     await settle();
     assert(JSON.stringify(options()) === '["/contributeFind one small, worthwhile improvement"]', `/ after the repository offers contribute: ${options()}`);
     enter(input);
@@ -604,18 +402,18 @@ async function sendsWordsToARepository(): Promise<void> {
     assert(String(input.value) === '@repo-repository /contribute '
       && JSON.stringify(options().map(text => /^[a-z]+/.exec(text)?.[0])) === '["bug","performance","cleanup","tests","docs"]',
       `After /contribute, it offers its focus words: ${input.value} ${options()}`);
-    type(view.host, '/co');
+    changeInput(input, '/co');
     await settle();
     enter(input);
     await settle();
     assert(String(input.value) === '/contribute ' && JSON.stringify(options()) === '["owner/repository","acme/gateway","fork/gateway"]',
       `/contribute first asks for a repository: ${input.value} ${options()}`);
-    type(view.host, '/contribute @repo-ository');
+    changeInput(input, '/contribute @repo-ository');
     await settle();
     enter(input);
     await settle();
     assert(String(input.value) === '/contribute @repo-repository ' && options().length === 5, `Then its focus words: ${input.value} ${options()}`);
-    type(view.host, '/contribute @repo-repository cl');
+    changeInput(input, '/contribute @repo-repository cl');
     await settle();
     enter(input);
     await settle();
@@ -626,33 +424,11 @@ async function sendsWordsToARepository(): Promise<void> {
     repositories = [workspaceFixture({ id: 'ws3', monitoredOwner: 'acme', monitoredRepo: 'new-project' })];
     input.focus();
     input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-    type(view.host, '@repo-');
+    changeInput(input, '@repo-');
     await settle();
     assert(JSON.stringify(options()) === '["acme/new-project"]', `Returning to the composer refreshes watched repositories: ${options()}`);
   }
-  finally {
-    view.dispose();
-    publishShownWork(null);
-  }
-  const fixture = createFixtureRoot();
-  const requests: AssistantRequest[] = [];
-  const listen = (event: Event) => requests.push((event as CustomEvent<AssistantRequest>).detail);
-  window.addEventListener('shifting:assistant-open', listen);
-  try {
-    flushSync(() => fixture.root.render(<HomeComposer />));
-    const input = element<HTMLTextAreaElement>('.assistant-home textarea', fixture.host, 'Home has its composer');
-    input.focus();
-    changeInput(input, '/contribute ');
-    await settle();
-    enter(input);
-    await settle();
-    assert(input.value === '/contribute @repo-new-project ' && requests.length === 0, 'Home completes the repository without sending');
-    enter(input);
-    await settle();
-    assert(Number(requests.length) === 1 && requests[0].message === '/contribute @repo-new-project' && String(input.value) === '',
-      'Home sends the command to the Assistant when no optional focus is selected');
-  }
-  finally { window.removeEventListener('shifting:assistant-open', listen); fixture.dispose(); }
+  finally { view.dispose(); }
 }
 
 async function picksStoredItems(): Promise<void> {
@@ -678,7 +454,7 @@ async function picksStoredItems(): Promise<void> {
     await settle();
     assert(input.value === 'Compare Retry the commit on conflict #12 ' && JSON.stringify(blue()) === '["Retry the commit on conflict #12"]' && view.calls.sent.length === 0,
       `A pick shows its title and number in blue without sending: ${input.value} ${blue()}`);
-    type(view.host, `${input.value}with jira:ice`);
+    changeInput(input, `${input.value}with jira:ice`);
     await until(() => options().length === 1 && view.host.querySelector('.agt-mentions')?.getAttribute('aria-label') === 'Jira tickets', 'jira: lists cached tickets');
     enter(input);
     await settle();
@@ -687,69 +463,6 @@ async function picksStoredItems(): Promise<void> {
     await settle();
     assert(view.calls.sent[0]?.[1] === 'Compare [Retry the commit on conflict #12](pr:owner/project#12) with [Expire snapshots ICE-7](jira:cloud:10042)',
       `The message carries each pick's ref link: ${view.calls.sent[0]}`);
-  }
-  finally { view.dispose(); }
-}
-
-async function showsRunningTasksAndAll(): Promise<void> {
-  const rows = Array.from({ length: 3 }, (_, index) => ({ ...notice(`finished:turn-${index + 3}`, 'TURN_FINISHED', `task-${index + 3}`, `Results task ${index + 3}`),
-    occurredAt: `2026-10-16T07:0${index}:00Z` }));
-  const view = mount(VIEW, 0, [...NOTICES, ...rows], [RUNNING]);
-  try {
-    await settle();
-    // What is one click from done waits in Decision; the three with nothing to do yet wait quietly in Results, which has no count.
-    assert(JSON.stringify(pills(view.host)) === JSON.stringify(['All', 'Decision2', 'Running1', 'Results', 'Today0/2', 'My work']), `Running tasks count: ${JSON.stringify(pills(view.host))}`);
-    view.render(false);
-    view.render(true, { view: 'running' });
-    await settle();
-    assert(selected(view.host) === 'Running1' && top(view.host)?.querySelector('.assistant-card__verdict')?.textContent === 'Expose snapshot id in metadata',
-      'Opened on Running from Home, it waits for the first read rather than closing the view');
-    view.render(false);
-    view.render(true);
-    await settle();
-    const input = element<HTMLTextAreaElement>('.assistant-float textarea', view.host, 'The composer shows');
-    press(input, 'Tab');
-    await settle();
-    assert(input.value === 'What needs my attention first?', 'Tab in an empty composer types the suggestion');
-    press(input, 'Tab');
-    await settle();
-    assert(document.activeElement === pill(view.host, 'all'), `With words in it, Tab moves on to the first pill: ${document.activeElement?.textContent}`);
-    pill(view.host, 'all')?.click();
-    await settle();
-    const sections = headers(view.host);
-    assert(JSON.stringify(sections) === '["Decision · 2 waiting","Running · 1","FYI · 3"]', `All is one scroll in groups, decisions first: ${JSON.stringify(sections)}`);
-    const today = view.host.querySelector('.assistant-today');
-    assert(today !== null && today.compareDocumentPosition(view.host.querySelectorAll('.assistant-section')[2]) === Node.DOCUMENT_POSITION_PRECEDING,
-      'Today\'s picks follow what runs and the results');
-    const outsideToday = cards(view.host).filter(each => each.closest('.assistant-today') === null).length;
-    assert(view.host.querySelector('.assistant-fold') === null && outsideToday === 6 && view.host.querySelectorAll('.assistant-today .assistant-card').length === 1
-      && view.host.querySelectorAll('.assistant-today .pick-row').length === 1,
-      `All shows one decision, the running task, four results and today's two picks, one open as its card: ${outsideToday}`);
-    pill(view.host, 'running')?.click();
-    await settle();
-    assert(selected(view.host) === 'Running1' && headers(view.host)[0] === 'Running', `Running opens under its name, with a way back: ${JSON.stringify(headers(view.host))}`);
-    const card = top(view.host);
-    assert(card?.querySelector('.assistant-card__verdict')?.textContent === 'Expose snapshot id in metadata'
-      && card.querySelector('.assistant-card__source')?.textContent === 'owner/repository · #31377', `A running task names where it runs: ${card?.textContent}`);
-    assert(card?.querySelector('.assistant-card__line [aria-label="Review task"] .lucide-eye') instanceof SVGElement,
-      'The review shows the eye icon alongside the pull request number');
-    assert(/^IcebergMetadata\.java · 1\ds$/.test(card?.querySelector('.assistant-chip-e')?.textContent ?? ''),
-      `It shows its current step and how long it has run: ${card?.querySelector('.assistant-chip-e')?.textContent}`);
-    history = [...history, step(2, '/bin/zsh -lc "./mvnw -pl :catalog test"', 'OTHER', null)];
-    // A return to the app reads the task at once, rather than at its next poll.
-    document.dispatchEvent(new Event('visibilitychange'));
-    await settle();
-    assert(card?.querySelector('.assistant-chip-e')?.textContent?.startsWith('./mvnw -pl :catalog test') === true,
-      `A new step replaces the last one: ${card?.querySelector('.assistant-chip-e')?.textContent}`);
-    history = [...history, step(3, '/bin/zsh -lc "./benchmarks/run --maps default,capacity-sized,entry-sized --split-sizes 1,8,64,512 --report allocations"', 'OTHER', null)];
-    document.dispatchEvent(new Event('visibilitychange'));
-    await settle();
-    const chip = card?.querySelector<HTMLElement>('.assistant-chip-e');
-    assert(card !== null && card !== undefined && chip !== null && chip !== undefined && chip.getBoundingClientRect().right <= card.getBoundingClientRect().right
-      && chip.title.startsWith('./benchmarks/run'), `A long step stays inside its card, whole on hover: ${chip?.getBoundingClientRect().right} of ${card?.getBoundingClientRect().right}`);
-    assert(buttonIn(card, 'Stop work…') === undefined, 'A review has no Stop here');
-    buttonIn(card, 'Open')?.click();
-    assert(window.location.hash === workspaceReviewTaskRoute('ws1', 'r7') && Number(view.calls.closed) === 1, `Open goes to the running task: ${window.location.hash}`);
   }
   finally { view.dispose(); }
 }
@@ -822,353 +535,6 @@ const FULL_REVIEW = reviewFixture({
     ].join('\n') : null })),
 });
 
-/** Home's review card as the results scenario drew it, kept for its screenshot. */
-let homeReview = '';
-
-async function drawsResultsWithTheirEvidence(): Promise<void> {
-  const posted: unknown[][] = [];
-  const sentWords: unknown[][] = [];
-  const asks: unknown[][] = [];
-  let refuseAsk = true;
-  const manualPath = 'src/stats/RefreshPlannerCache.ts';
-  const manualDiff = { filename: manualPath, status: 'added', additions: 4, deletions: 0,
-    patch: '@@ -0,0 +1,4 @@\n+export function refreshPlannerCache() {\n+  resetStats();\n+  refreshCache();\n+}' };
-  let full = FULL_REVIEW;
-  let submittedAt: string | null = null;
-  const notice = previewed(FINISHED_REVIEW, FINISHED_REVIEW.id);
-  const notices = [notice, DRAFTED, FAILED];
-  let draft = reviewDraftFixture({ repo: full.repo, number: full.number, version: 1, items: [
-    { id: 'item-f4', source: 'AGENT_FINDING', findingId: 'f4', findingRevision: 1, commitId: REVIEWED.reviewedHead,
-      path: 'src/stats/cache.spec.ts', side: 'RIGHT', line: 12, startLine: null, body: 'Existing agent draft', included: true, published: false, publication: null },
-  ] });
-  const view = mount(VIEW, 0, notices, [], undefined, undefined, {
-    readNoticeDigests: requests => digests({ ...RESULT_DIGESTS, [notice.id]: { ...RESULT_DIGESTS[notice.id], review: { ...REVIEWED, submittedAt } } })(requests),
-    getAgentReview: async () => ({ ...full, draft }),
-    askAgentReview: async (...args: unknown[]) => {
-      asks.push(args);
-      if (refuseAsk) throw new Error('The reviewer is not running');
-      return { ...full, draft };
-    },
-    getReviewDraft: async () => draft,
-    addReviewDraftFinding: async (_repo, _number, version, _reviewId, findingId) => {
-      assert(version === draft.version && findingId === 'f1', 'Adding stages exactly the finding the user selected at the saved version');
-      draft = { ...draft, version: draft.version + 1, items: [...draft.items, { id: 'item-f1', source: 'AGENT_FINDING', findingId, findingRevision: 1,
-        commitId: REVIEWED.reviewedHead, path: 'src/stats/cache.ts', side: 'RIGHT', line: 142, startLine: null, body: 'Saved finding', included: true, published: false, publication: null }] };
-      return draft;
-    },
-    addReviewDraftComment: async (_repo, _number, version, comment) => {
-      assert(version === draft.version, 'Manual comments edit the same draft at the saved version');
-      draft = { ...draft, version: draft.version + 1, items: [...draft.items, { ...comment, id: 'manual', source: 'MANUAL',
-        findingId: null, findingRevision: null, included: true, published: false, publication: null }] };
-      return draft;
-    },
-    editReviewDraftComment: async (_repo, _number, version, itemId, body, included) => {
-      assert(version === draft.version && itemId === 'manual', 'Editing on Home changes only the selected manual draft item');
-      draft = { ...draft, version: draft.version + 1, items: draft.items.map(item => item.id === itemId ? { ...item, body, included } : item) };
-      return draft;
-    },
-    saveReviewDraft: async (_repo, _number, version, body, event) => {
-      assert(version === draft.version, 'The same review draft is saved before publishing');
-      return (draft = { ...draft, body, event, version: draft.version + 1 });
-    },
-    submitReviewDraft: async (...args) => {
-      assert(args[2] === draft.version, 'The saved draft supplies the submission version');
-      posted.push(args);
-      draft = { ...draft, body: '', event: 'COMMENT', version: draft.version + 1, items: draft.items.map(item => ({ ...item, published: true })) };
-      full = { ...full, findings: full.findings.map(finding => finding.id === 'f1' || finding.id === 'f4'
-        ? { ...finding, state: 'RESOLVED', version: finding.version + 1 } : finding) };
-      submittedAt = new Date().toISOString();
-      return draft;
-    },
-    fetchPullRequestDetailByRef: async () => prDetail({ repo: full.repo, number: full.number, headSha: REVIEWED.reviewedHead }),
-    fetchPrDiffFiles: async () => [manualDiff],
-    fetchPrDiffCommits: async () => [{ sha: REVIEWED.reviewedHead, parentSha: 'parent', message: 'Add a cache helper', author: null, authoredAt: null }],
-    getWorkspace: async () => workspaceFixture({ id: full.workspaceId }),
-    sendWordsToTask: async (...args: unknown[]) => { sentWords.push(args); return { queued: false }; },
-  });
-  const home = createFixtureRoot('main');
-  home.host.className = 'home-main';
-  const today: TodayAgenda = { agenda: { ...AGENDA, items: [], waiting: [] }, error: null, mark: () => {}, gotIt: () => {}, start: async () => {}, hold: async () => {}, reload: () => {} };
-  // Home with its panel on Finished.
-  const renderHome = (enabled = true) => flushSync(() => home.root.render(<AskProvider enabled={enabled} viewer={null}><div className="mw-home">
-    <UpFront notices={[notice]} today={today} recap={null} rate={() => {}} work={[]} />
-    <HomeComposer />
-  </div><FinishedList today={today} notices={[notice]} /></AskProvider>));
-  try {
-    await settle();
-    assert(pill(view.host, 'decision')?.textContent === 'Decision2' && pill(view.host, 'finished')?.textContent === 'Results',
-      `Findings to post and a failed turn wait on the user, and checks still running never count: ${JSON.stringify(pills(view.host))}`);
-    pill(view.host, 'finished')?.click();
-    await settle();
-    assert(JSON.stringify(headers(view.host)) === '["Results","FYI · 1"]', `Results keeps what needs nothing from the user: ${JSON.stringify(headers(view.host))}`);
-    const [drafted] = cards(view.host);
-    assert(drafted.dataset.strip === 'fyi' && drafted.querySelector('.assistant-card__verdict')?.textContent === 'Updated the install guide for the new flags.'
-      && drafted.querySelector('.assistant-evidence')?.textContent === 'Draft2/3 running+42−7' && drafted.querySelector('.assistant-button.is-primary') === null
-      && drafted.querySelector('.assistant-state')?.textContent === 'Result', `A draft with checks running waits as a plain result with no primary: ${drafted.textContent}`);
-    pill(view.host, 'decision')?.click();
-    await settle();
-    assert(JSON.stringify(headers(view.host)) === '["Decision"]', `Decision holds both: ${JSON.stringify(headers(view.host))}`);
-    // Neither expires, so the one waiting longest leads.
-    const [failed, review] = cards(view.host);
-    assert(review.querySelector('.assistant-state')?.textContent === 'Review' && failed.querySelector('.assistant-state')?.textContent === 'Failed',
-      `A result in Decision names the call it waits on, not Result: ${review.querySelector('.assistant-state')?.textContent} ${failed.querySelector('.assistant-state')?.textContent}`);
-    const bold = [...view.host.querySelectorAll('.assistant-card *')].filter(node => Number(getComputedStyle(node).fontWeight) > 400).map(node => node.className);
-    assert(bold.length === 0, `Nothing in a card is bold: ${bold.join(', ')}`);
-    assert(review.dataset.strip === 'decide' && review.querySelector('.assistant-card__verdict')?.textContent === '5 findings. Statistics go stale after a write.'
-      && review.querySelector('.assistant-card__source')?.textContent === 'PR #42 Cache table statistics between queries · acme/warehouse · @maria · Review'
-      && review.querySelector('.assistant-card__agent')?.getAttribute('aria-label') === 'Claude',
-      `A review leads with its verdict and where it comes from: ${review.textContent}`);
-    const chips = [...review.querySelectorAll('.assistant-evidence .assistant-chip-e')].map(chip => [chip.textContent, chip.getAttribute('title')]);
-    assert(JSON.stringify(chips) === JSON.stringify([['1 high', '1 open high-severity finding'], ['1 medium', '1 open medium-severity finding'],
-      ['1 low', '1 open low-severity finding'], ['2 other', '2 open findings with no severity, such as nits'], ['6/6 files', 'Read 6 of the 6 changed files'],
-      ['pnpm test', 'pnpm test --filter stats · exit 0']]),
-      `Evidence is counts and names that add up to the headline, the sentence in each tooltip: ${JSON.stringify(chips)}`);
-    const box = element<HTMLElement>('.assistant-finding', review, 'The most severe finding shows in full');
-    const place = element<HTMLButtonElement>('.assistant-path', box, 'The finding says where it is');
-    assert(box.textContent?.includes('F-1') && place.textContent === 'cache.ts:142' && place.title === 'Open src/stats/cache.ts:142',
-      `It names the file and line, the whole path in its tooltip: ${place.textContent} ${place.title}`);
-    const said = element<HTMLElement>('.assistant-finding__body', box, 'The finding explains itself');
-    assert(said.textContent === 'A write does not drop the cached statistics, so the next query plans with old row counts. Call cache.invalidate(table) after commit().'
-      && said.querySelectorAll('code').length === 2 && said.title.includes('statistics-refresh-interval'), `Two sentences at most, with their code: ${said.textContent}`);
-    const row = element<HTMLElement>('.assistant-finding-row', review, 'The others wait one line each');
-    assert(row.querySelector('.assistant-finding-row__place')?.textContent === 'TableStatisticsCacheInvalidation.java:88'
-      && (row.querySelector('.assistant-finding-row__title')?.getBoundingClientRect().width ?? 0) > 120, `A long path never hides a finding's title: ${row.textContent}`);
-    const body = element<HTMLElement>('.assistant-body', view.host, 'Decision scrolls');
-    const wide = [body, ...cards(view.host), ...view.host.querySelectorAll<HTMLElement>('.assistant-finding, .assistant-finding-row')].filter(node => node.scrollWidth > node.clientWidth + 1);
-    assert(wide.length === 0, `Nothing is wider than its card, so the view never scrolls sideways: ${wide.map(node => node.className).join(', ')}`);
-    const shownRows = () => [...review.querySelectorAll('.assistant-finding-row .assistant-mono.is-dim')].map(label => label.textContent);
-    const more = element<HTMLButtonElement>('.assistant-more', review, 'More findings wait behind a button');
-    // Read through a function: an assertion on the text itself would narrow it to the words it checked.
-    const moreText = () => more.textContent;
-    assert(JSON.stringify(shownRows()) === '["F-2","F-3"]' && moreText() === 'Show 2 more findings', `Three findings at most until asked: ${JSON.stringify(shownRows())}`);
-    more.click();
-    await settle();
-    assert(JSON.stringify(shownRows()) === '["F-2","F-3","F-4","F-5"]' && moreText() === 'Show fewer findings', `The rest show on request: ${JSON.stringify(shownRows())}`);
-    more.click();
-    await settle();
-    const acts = [...box.querySelectorAll<HTMLButtonElement>('.assistant-finding__actions button')];
-    assert(acts.length === 4 && acts.every(act => act.classList.contains('assistant-button') && getComputedStyle(act).borderTopStyle === 'solid'),
-      `A finding's own actions read as buttons: ${acts.map(act => act.className).join(', ')}`);
-    buttonIn(box, 'Walkthrough')?.click();
-    await settle();
-    const parts = () => [...box.querySelectorAll<HTMLElement>('.assistant-walk__card')];
-    assert(JSON.stringify(parts().map(part => part.querySelector('.assistant-walk__head')?.textContent)) === JSON.stringify(['Input', 'Step 1src/stats/cache.ts:142',
-      'Step 2src/stats/planner.ts:30', 'Expected', 'Actual (executed at head)', 'Fix']) && parts()[1].querySelector('pre')?.textContent?.includes('cache.set(table, stats)')
-      && box.querySelector('.assistant-ran')?.textContent === 'Ran it', `The walkthrough shows each part in a card of its own, then whether it ran: ${box.textContent}`);
-    parts()[1].querySelector<HTMLButtonElement>('.assistant-walk__head')?.click();
-    await settle();
-    assert(parts()[1].querySelector('pre') === null && parts()[1].classList.contains('is-folded') && parts()[2].querySelector('pre') !== null, 'A part folds away on its own');
-    assert(buttonIn(box, 'Request fix') === undefined && buttonIn(box, 'Post as comment') !== undefined, 'Someone else’s pull request has no task to send a fix to');
-    assert(failed.dataset.strip === 'failed' && failed.querySelector('.assistant-card__verdict')?.textContent === 'The last turn failed. The task is still open.'
-      && failed.querySelector('.assistant-line-e')?.textContent === '2 checks failing' && buttonIn(failed, 'Retry') !== undefined, `A failure says what failed in its own words: ${failed.textContent}`);
-    renderHome();
-    await until(() => buttonIn(home.host, 'Submit review (1)') !== undefined && home.host.querySelectorAll('.private-comment').length === 5,
-      'Home opens the waiting review with its private comments, a box each');
-    homeReview = home.host.innerHTML;
-    const reviewed = { kind: 'pull', repo: 'acme/warehouse', number: 42, workspaceId: notice.workspaceId };
-    const fromReview = opensFromSheet(element<HTMLElement>('.assistant-card.is-sheet', home.host, 'Home draws the review as a sheet'));
-    assert(fromReview === JSON.stringify([reviewed, reviewed]), `The review card's number and title each open its pull request: ${fromReview}`);
-    assert(draft.items.map(item => item.id).join() === 'item-f4' && buttonIn(home.host, 'Submit review (1)') !== undefined,
-      'Home starts with the existing saved agent draft in the count');
-    // Reply on a comment makes it what the composer asks: its questions go straight to its reviewer, and back with the reason when it cannot take them.
-    const open = () => buttonIn(element<HTMLElement>('.private-comment', home.host, 'Home has the most severe comment'), 'Reply')?.click();
-    open();
-    await until(() => home.host.querySelector('.private-comment.is-here') !== null && home.host.querySelector('.assistant-home .private-chip') !== null,
-      'Reply puts the comment in the composer');
-    assert(askAbout(home.host) === null && askPeople(home.host).length === 1 && askWho(home.host) === 'Reviewer'
-      && askInput(home.host).placeholder === 'Ask the reviewer, or say how to change the words' && document.activeElement === askInput(home.host),
-      `Home's composer asks its reviewer about it: ${home.host.querySelector('.assistant-home')?.textContent} "${askInput(home.host).placeholder}"`);
-    press(askInput(home.host), 'ArrowRight');
-    await settle();
-    assert(askInput(home.host).value === 'Ask the reviewer, or say how to change the words', `→ types any composer's hint: "${askInput(home.host).value}"`);
-    changeInput(askInput(home.host), 'Are you sure about this one?');
-    enter(askInput(home.host));
-    await until(() => home.host.querySelector('.assistant-home [role="alert"]')?.textContent === 'The reviewer is not running', 'The composer says why it was not taken');
-    assert(askInput(home.host).value === 'Are you sure about this one?', `The words come back: "${askInput(home.host).value}"`);
-    refuseAsk = false;
-    enter(askInput(home.host));
-    await until(() => asks.length === 2, 'They are sent again');
-    await settle();
-    assert(JSON.stringify(asks.map(call => call.slice(0, 4))) === JSON.stringify(Array(2).fill([full.id, 'f1', 1, 'Are you sure about this one?'])) && asks[0][4] === asks[1][4],
-      `Both times to the reviewer about that comment, under one key: ${JSON.stringify(asks)}`);
-    assert(askInput(home.host).value === '' && home.host.querySelector('.assistant-home [role="alert"]') === null && home.host.querySelector('.private-comment.is-here') !== null,
-      'The comment stays in the composer for the answer');
-    element<HTMLButtonElement>('.private-chip [aria-label="Back to the whole review"]', home.host, 'The chip goes back to the whole review').click();
-    await until(() => home.host.querySelector('.private-comment.is-here') === null, 'The comment can be left for the whole review');
-    await settle();
-    assert(askAbout(home.host) === 'About #42' && askWho(home.host) === 'Assistant', `Then the composer is about the card: ${askAbout(home.host)} ${askWho(home.host)}`);
-    // With the Assistant off nothing else can be asked, but the reviewer still answers about its comments.
-    renderHome(false);
-    await settle();
-    assert(home.host.querySelector('.assistant-home') === null, 'With the Assistant off there is nothing to ask about the card');
-    open();
-    await until(() => home.host.querySelector('.assistant-home') !== null, 'Its comments can still be asked about');
-    assert(askPeople(home.host).map(person => person.textContent).join() === 'Reviewer' && home.host.querySelector('button.home-ask__about') === null
-      && home.host.querySelector('.assistant-home [aria-label="Options"], .assistant-home [aria-label="Conversations"]') === null,
-      `Only the reviewer answers, with no new conversation to start: ${home.host.querySelector('.assistant-home')?.textContent}`);
-    press(askInput(home.host), 'Escape');
-    renderHome();
-    await settle();
-    // A finding on Home is added from its Summary; the Assistant's card adds to the same draft.
-    buttonIn(box, 'Add to my review')?.click();
-    await until(() => buttonIn(home.host, 'Submit review (2)') !== undefined && buttonIn(review, 'Submit review (2)') !== undefined,
-      'Adding a finding in the Assistant updates its draft count on Home too');
-    const bridge = routedPullRequestBridge(window.bridge, full.workspaceId);
-    await bridge.addReviewDraftComment(full.repo, full.number, draft.version, { path: manualPath, side: 'RIGHT', line: 3,
-      startLine: 2, body: 'Manual draft from Changes', commitId: REVIEWED.reviewedHead });
-    await settle();
-    const pending = element<HTMLElement>('.pending-review-cards', home.host, 'Home shows the manual pending comment directly');
-    assert(pending.textContent?.includes('Manual draft from Changes') && pending.textContent?.includes('RefreshPlannerCache.ts')
-      && home.host.textContent?.includes('Existing agent draft') && buttonIn(home.host, 'Submit review (3)') !== undefined,
-    'Home shows both saved texts and counts the new manual comment alongside agent findings');
-    const excerpt = (host: ParentNode | null) => [...(host?.querySelectorAll('table.is-excerpt tbody tr') ?? [])].map(row =>
-      [row.className, row.querySelector('.is-line')?.textContent, row.querySelector('.is-source code')?.textContent]);
-    const expectedExcerpt = JSON.stringify([['is-add', '2', '  resetStats();'], ['is-add', '3', '  refreshCache();']]);
-    assert(JSON.stringify(excerpt(pending)) === expectedExcerpt && JSON.stringify(excerpt(review.querySelector('.pending-review-cards'))) === expectedExcerpt,
-      'Home and the Assistant show the exact two numbered added lines at the saved comment range');
-    const manualTitle = pending.querySelector('summary .lrc__title.is-path');
-    assert(manualTitle?.getAttribute('title') === manualPath && manualTitle.querySelector('bdi[dir="ltr"] code')?.textContent === manualPath,
-      'The pending comment’s file heading uses the timeline’s full path layout');
-    buttonIn(pending, 'Edit')?.click();
-    await settle();
-    changeInput(element<HTMLTextAreaElement>('textarea[aria-label="Edit pending review comment"]', pending, 'Home can edit the manual comment'), 'Manual draft updated from Home');
-    await settle();
-    buttonIn(pending, 'Save')?.click();
-    await settle();
-    assert(pending.textContent?.includes('Manual draft updated from Home') && review.textContent?.includes('Manual draft updated from Home')
-      && JSON.stringify(excerpt(pending)) === expectedExcerpt && posted.length === 0,
-    'Editing on Home updates the shared body while preserving its anchored code and keeping the draft private');
-    buttonIn(review, 'Submit review (3)')?.click();
-    await settle();
-    const assistantSheet = element<HTMLElement>('.pr-review-sheet', document.body, 'The review sheet opens over the Assistant');
-    const editor = element<HTMLTextAreaElement>('textarea[aria-label="Review comment"]', assistantSheet, 'The shared sheet shows the review text');
-    const bounds = editor.getBoundingClientRect();
-    assert(assistantSheet.contains(document.elementFromPoint(bounds.left + 8, bounds.top + 8)), 'The review sheet sits above the floating Assistant');
-    press(editor, 'Escape');
-    await settle();
-    assert(document.body.querySelector('.pr-review-sheet') === null && view.host.querySelector('.assistant-panel') !== null,
-      'Escape closes the sheet and keeps the Assistant open');
-    buttonIn(home.host, 'Submit review (3)')?.click();
-    await settle();
-    const sheet = element<HTMLElement>('.pr-review-sheet', document.body, 'Home opens the shared review sheet');
-    assert(sheet.textContent?.includes('Saved finding') && sheet.textContent?.includes('Existing agent draft')
-      && sheet.textContent?.includes('Manual draft updated from Home') && posted.length === 0,
-    'The sheet previews all saved comments before explicit submission');
-    buttonIn(sheet, 'Submit review')?.click();
-    await settle();
-    assert(JSON.stringify(posted) === JSON.stringify([['acme/warehouse', 42, 5, '', 'COMMENT', 'abc1234', 'ws1']])
-      && draft.items.map(item => item.id).join() === 'item-f4,item-f1,manual' && draft.items.every(item => item.published),
-      `Submission posts only the shared draft at its displayed revision: ${JSON.stringify(posted)}`);
-    await until(() => !review.isConnected && home.host.querySelector('.private-comment') === null,
-      'Both decision queues advance as soon as the successful submission is known');
-    assert(document.body.querySelector('.pr-review-sheet') === null && view.host.querySelector('.assistant-panel') !== null
-      && home.host.querySelector('.pending-review-cards') === null && full.findings.some(finding => finding.id === 'f2' && finding.state === 'OPEN'),
-      'Submission closes the sheet cleanly and keeps omitted findings private');
-    buttonIn(failed, 'Retry')?.click();
-    await settle();
-    assert(sentWords.length === 1 && sentWords[0][0] === 'task-6' && sentWords[0][1] === 'Try again.', `Retry sends the task the words to try again: ${JSON.stringify(sentWords)}`);
-    pill(view.host, 'finished')?.click();
-    await settle();
-    element<HTMLButtonElement>('.assistant-done__head', view.host, 'Assistant results has a Done section').click();
-    await settle();
-    const assistantReceipt = [...view.host.querySelectorAll<HTMLButtonElement>('.assistant-done__row')].find(row => row.textContent?.includes('Review submitted'));
-    assert(assistantReceipt !== undefined, `Assistant Done identifies the submitted review: ${view.host.querySelector('.assistant-done')?.textContent}`);
-    assistantReceipt.click();
-    await settle();
-    assert(view.calls.opened.includes(notice.id), 'Assistant Done opens the private review');
-
-    flushSync(() => home.root.render(null));
-    forgetCached('seed:digests');
-    renderHome();
-    await until(() => home.host.querySelector('.dock-finished [aria-label="Decided in the last 24 hours"] .upfront-list__row') !== null,
-      'A fresh Home reads the completed review into Finished');
-    assert(home.host.querySelector('.private-comment') === null && home.host.querySelector('.upfront__tab.is-finished') === null,
-      'A fresh Home keeps the submitted round out of Decide, and its card window has no Finished tab');
-    const homeReceipt = element<HTMLElement>('.dock-finished .upfront-list__row', home.host, 'The submitted review is in Home Finished');
-    assert(homeReceipt.textContent?.includes('Review submitted'), 'Home Finished identifies the submitted review');
-    homeReceipt.click();
-    await settle();
-    assert(buttonIn(home.host, 'Open review') !== undefined, 'Home Finished can reopen the private review');
-  }
-  finally { home.dispose(); view.dispose(); }
-}
-
-async function asksOnlyWhereTheResultCanAnswer(): Promise<void> {
-  // The Assistant is still summarizing this review, so there is no discussion to open yet; its own id keeps the receipt the review above left.
-  const reviewed = previewed(FINISHED_REVIEW, 'finished:summarizing');
-  const pending = { ...reviewed, report: reviewed.report === null ? null : { ...reviewed.report, state: 'PROGRESS' as const } };
-  const view = mount(VIEW, 0, [pending], [], undefined, undefined, { getAgentReview: async () => FULL_REVIEW,
-    readNoticeDigests: digests({ [pending.id]: { ...RESULT_DIGESTS[FINISHED_REVIEW.id], noticeId: pending.id } }) });
-  try {
-    await settle();
-    pill(view.host, 'finished')?.click();
-    await settle();
-    await settle();
-    const card = cards(view.host)[0];
-    const acts = [...card.querySelectorAll<HTMLButtonElement>('.assistant-finding__actions button')].map(button => button.textContent);
-    assert(JSON.stringify(acts) === '["Post as comment","Add to my review","Dismiss"]' && buttonIn(card.querySelector('.assistant-actions'), 'Ask') === undefined,
-      `Neither the review nor its findings offer an Ask that could not open: ${JSON.stringify(acts)}`);
-  }
-  finally { view.dispose(); }
-}
-
-async function editsAFindingBeforePostingIt(): Promise<void> {
-  const edited: unknown[] = [];
-  const published: unknown[] = [];
-  let draft: ReviewDraftDto = { id: '1#42', repo: 'acme/warehouse', number: 42, body: '', event: 'COMMENT', reviewPublication: null, items: [], postedSummaryFindingIds: [], version: 1,
-    updatedAt: '2026-10-16T07:09:00Z' };
-  const reviewed = previewed(FINISHED_REVIEW, 'finished:edit');
-  const view = mount(VIEW, 0, [reviewed], [], undefined, undefined, {
-    readNoticeDigests: digests({ [reviewed.id]: { ...RESULT_DIGESTS[FINISHED_REVIEW.id], noticeId: reviewed.id } }),
-    getAgentReview: async () => FULL_REVIEW,
-    getReviewDraft: async () => draft,
-    addReviewDraftFinding: async (...args: unknown[]) => {
-      draft = { ...draft, version: draft.version + 1, items: [{ id: 'item-f1', source: 'AGENT_FINDING', findingId: String(args[4]), findingRevision: 1, commitId: null,
-        path: 'src/stats/cache.ts', side: 'RIGHT', line: 142, startLine: null, body: '', included: true, published: false, publication: null }] };
-      return draft;
-    },
-    editReviewDraftComment: async (_repo, _number, _version, itemId, body) => {
-      edited.push(body);
-      draft = { ...draft, version: draft.version + 1, items: draft.items.map(item => item.id === itemId ? { ...item, body } : item) };
-      return draft;
-    },
-    publishReviewDraftComment: async (_repo, _number, _version, itemId) => {
-      published.push(itemId);
-      draft = { ...draft, version: draft.version + 1, items: draft.items.map(item => item.id === itemId ? { ...item, published: true } : item) };
-      return draft;
-    },
-  });
-  try {
-    await settle();
-    pill(view.host, 'finished')?.click();
-    await settle();
-    await settle();
-    const box = element<HTMLElement>('.assistant-finding', cards(view.host)[0], 'The most severe finding shows in full');
-    const text = () => box.querySelector<HTMLTextAreaElement>('textarea[aria-label="Outgoing comment text"]');
-    buttonIn(box, 'Post as comment')?.click();
-    await settle();
-    assert(text()?.value.startsWith('A write does not drop the cached statistics') === true && box.querySelector('.assistant-finding__actions') === null
-      && box.querySelector('.agr-composer__outgoing')?.textContent === 'Posts a review comment on cache.ts:142' && edited.length + published.length === 0,
-      `Post as comment opens the comment to edit, says where it goes, and sends nothing yet: ${box.textContent}`);
-    buttonIn(box, 'Cancel')?.click();
-    await settle();
-    assert(text() === null && buttonIn(box, 'Post as comment') !== undefined && published.length === 0, 'Cancel puts the box away without posting');
-    buttonIn(box, 'Post as comment')?.click();
-    await settle();
-    const area = text();
-    assert(area !== null, 'The box opens again');
-    changeInput(area, 'Drop the cached statistics after `commit()`.');
-    await settle();
-    buttonIn(box, 'Post now')?.click();
-    await settle();
-    await settle();
-    assert(JSON.stringify(edited) === JSON.stringify(['Drop the cached statistics after `commit()`.']) && JSON.stringify(published) === '["item-f1"]',
-      `The edited words are what goes out, once: ${JSON.stringify(edited)} ${JSON.stringify(published)}`);
-    assert(cards(view.host)[0].querySelector('.assistant-finding-done')?.textContent === 'Posted F-1', 'The finding says it was posted');
-  }
-  finally { view.dispose(); }
-}
-
 async function waitsInLineWhileItAnswers(): Promise<void> {
   let replying = true;
   const sent = () => view.calls.sent.length;
@@ -1184,8 +550,8 @@ async function waitsInLineWhileItAnswers(): Promise<void> {
     await settle();
     enter(type(view.host, 'What should I look at first?'));
     await settle();
-    assert(view.calls.sent.length === 1 && view.host.querySelector('.assistant-thinking') !== null, 'The first message is being answered');
-    view.host.querySelector<HTMLButtonElement>('.assistant-chip button')?.click();
+    assert(view.calls.sent.length === 1 && view.host.querySelector('.ask-bar__panel .assistant-typing') !== null, 'The first message is being answered');
+    view.host.querySelector<HTMLButtonElement>('.ask-bar__chip button')?.click();
     await settle();
     const input = type(view.host, queued.text);
     assert(view.host.querySelector('button[aria-label="Send after the current reply"]') !== null, 'Send stays while it answers');
@@ -1197,7 +563,7 @@ async function waitsInLineWhileItAnswers(): Promise<void> {
     assert(view.host.querySelector('.agt-user.is-waiting .agt-user__bubble')?.textContent === queued.text
       && view.host.querySelector('.assistant-waiting-note')?.textContent === 'Answers after the current reply', 'It shows in line, marked as such');
     assert(view.host.querySelector('.assistant-waiting-line')?.textContent === '1 waiting · answers after the current reply', 'The composer says one waits');
-    const thinking = view.host.querySelector('.assistant-thinking');
+    const thinking = view.host.querySelector('.ask-bar__panel .assistant-typing');
     const waitingBubble = view.host.querySelector('.agt-user.is-waiting');
     assert(thinking !== null && waitingBubble !== null && (thinking.compareDocumentPosition(waitingBubble) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
       'Thinking stands under the message being answered, above the one waiting');
@@ -1207,54 +573,6 @@ async function waitsInLineWhileItAnswers(): Promise<void> {
     assert(view.host.querySelector('.agt-user.is-waiting') === null && view.host.querySelector('.assistant-waiting-line') === null, 'Once answered, nothing waits');
   }
   finally { view.dispose(); }
-}
-
-async function opensMyWork(): Promise<void> {
-  const view = mount(VIEW, 0, NOTICES);
-  try {
-    await settle();
-    view.render(false);
-    view.render(true, { view: 'mywork', lane: 'needs' });
-    await settle();
-    assert(view.calls.taken === 1, 'The request is let go once taken, so a remount never acts on it again');
-    const float = element<HTMLElement>('.assistant-float.is-wide', view.host, 'My work widens the box');
-    assert(float.getBoundingClientRect().width === Math.min(1120, window.innerWidth - 48), `It is as wide as the window allows: ${float.getBoundingClientRect().width}`);
-    assert(selected(view.host) === 'My work' && view.host.querySelectorAll('.mw-lane').length === 4, 'The board shows its four lanes under the open pill');
-    assert(view.host.querySelector('.mw-lane.is-focused')?.getAttribute('aria-label') === 'Needs you' && view.host.querySelectorAll('.mw-lane.is-faded').length === 3,
-      'The lane asked for is in focus, the others faded');
-    view.host.querySelector<HTMLButtonElement>('.mw-focus')?.click();
-    await settle();
-    assert(view.host.querySelector('.mw-lane.is-focused, .mw-lane.is-faded') === null, 'Its chip shows every lane again');
-    buttonIn(view.host, 'All my work →')?.click();
-    assert(window.location.hash === '#/work' && Number(view.calls.closed) === 1, `All my work leaves for its page: ${window.location.hash}`);
-  }
-  finally {
-    window.location.hash = '';
-    view.dispose();
-  }
-}
-
-async function takesTheListHomeShows(): Promise<void> {
-  let reads = 0;
-  const counted = { fetchAttentionPrs: async () => { reads++; return []; } } as unknown as Partial<Bridge>;
-  const shown = { key: 'home-1', source: 'pr', label: 'owner/repository#12', title: 'Retry flaky uploads', updatedAt: '2026-10-16T07:00:00Z',
-    target: { kind: 'PULL', repo: 'owner/repository', number: 12, workspaceId: 'ws1', id: null, connectionId: null, cloudId: null }, task: null, running: null,
-    prs: [], lane: 'needs', next: null, decision: null, keys: ['home-1'], ended: null, repos: ['owner/repository'], agents: [] } as WorkItem;
-  publishShownWork([shown]);
-  const view = mount(VIEW, 0, NOTICES, [], undefined, undefined, counted);
-  try {
-    view.render(true, { view: 'mywork' });
-    await settle();
-    assert(selected(view.host) === 'My work' && view.host.querySelector('.mw-card__title')?.textContent === 'Retry flaky uploads' && reads === 0,
-      `Over Home the Assistant shows Home's list and reads none of its sources again: ${reads} reads`);
-    publishShownWork(null);
-    await settle();
-    assert(reads > 0 && view.host.querySelector('.mw-card__title') === null, `Away from Home it reads My work itself: ${reads} reads`);
-  }
-  finally {
-    publishShownWork(null);
-    view.dispose();
-  }
 }
 
 async function showsAListAsRowsCardsOrATimeline(): Promise<void> {
@@ -1328,7 +646,9 @@ async function showsAListAsRowsCardsOrATimeline(): Promise<void> {
     try { timed[0].click(); }
     finally { window.removeEventListener('shifting:zoom-reference', listener); }
     assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' }]), `A row opens its item: ${JSON.stringify(opened)}`);
-    assert(Number(view.calls.closed) === 1 && view.host.querySelector('.assistant-float') === null, 'Opening an item closes the Assistant');
+    // The answer goes away as the bar draws again.
+    await settle();
+    assert(Number(view.calls.closed) === 1 && view.host.querySelector('.ask-bar__panel') === null, 'Opening an item closes the Assistant');
   }
   finally { view.dispose(); }
 }
@@ -1364,6 +684,8 @@ async function followsAnOpenOnceWhenItArrives(): Promise<void> {
     assert(actions.filter(text => text?.startsWith('Opened') === true && text.endsWith('Open')).length === 2, `Each open keeps its Open: ${JSON.stringify(actions)}`);
     [...view.host.querySelectorAll<HTMLElement>('.assistant-receipt')].find(receipt => receipt.textContent?.startsWith('Opened Settings') === true)
       ?.querySelector<HTMLButtonElement>('.assistant-button')?.click();
+    // The answer goes away as the bar draws again.
+    await settle();
     assert(window.location.hash === settingsRoute('models') && Number(view.calls.closed) === 2 && Number(view.calls.left) === 2,
       'Open goes to the page and closes the Assistant');
     assert(document.activeElement !== pageButton, 'Focus stays with the page it opened, not where the Assistant was opened from');
@@ -1406,6 +728,8 @@ async function completesATaskFromItsCard(): Promise<void> {
     button.click();
     await settle();
     assert(JSON.stringify(view.calls.completed) === '[["t1","ws1"]]', `The click completes that task: ${JSON.stringify(view.calls.completed)}`);
+    // The answer goes away as the bar draws again.
+    await settle();
     assert(view.calls.closed === 0 && window.location.hash === hash, 'Its button never opens the card it sits on');
     const strip = cards()[0].querySelector('.assistant-item-card__strip .pill')?.textContent;
     assert(strip === 'Completed' && complete(cards()[0]) === null, `The list reads the task again and shows it completed: ${strip}`);
@@ -1492,6 +816,8 @@ async function createsADraftedIssueAsAnEpic(): Promise<void> {
     window.addEventListener('shifting:zoom-reference', listener);
     try { [...view.host.querySelectorAll<HTMLButtonElement>('.assistant-draft button')].find(each => each.textContent === 'Open work item')?.click(); }
     finally { window.removeEventListener('shifting:zoom-reference', listener); }
+    // The answer goes away as the bar draws again.
+    await settle();
     assert(JSON.stringify(opened) === '[{"kind":"work","workspaceId":"ws1","itemId":"w-new"}]' && Number(view.calls.closed) === 1,
       `A failed push can be finished from the work item's page: ${JSON.stringify(opened)}`);
 
@@ -1525,59 +851,6 @@ async function readsTheMarksTheAssistantMade(): Promise<void> {
     enter(type(view.host, 'clear it'));
     await settle();
     assert(Number(reads) === 1, `A mark the assistant made reaches the lists when its receipt arrives: ${reads} reads`);
-  }
-  finally { view.dispose(); }
-}
-
-/** Words that acted on a review's findings: the card says they were handled, each action left its receipt, and a refusal opens where to settle it. */
-async function actsOnAReviewsFindingsByWords(): Promise<void> {
-  // Its own notice: a card an earlier scenario settled stays its receipt for the day.
-  const handled = mount(VIEW, 0, [{ ...FINISHED_REVIEW, id: 'finished:handled' }], [], undefined, undefined, {
-    readNoticeDigests: digests({ 'finished:handled': digestOf('finished:handled', { review: { ...REVIEWED, findings: [], handled: 5 },
-      pull: facts({ number: 42, title: 'Cache table statistics between queries', draft: false, mine: false, author: 'maria', head: 'abc1234' }) }) }),
-    getReviewDraft: async (): Promise<ReviewDraftDto> => ({ id: '1#42', repo: 'acme/warehouse', number: 42, body: '', event: 'COMMENT', reviewPublication: null, items: [],
-      postedSummaryFindingIds: [], version: 1, updatedAt: '2026-10-16T07:09:00Z' }),
-  });
-  try {
-    await settle();
-    pill(handled.host, 'finished')?.click();
-    await settle();
-    const card = cards(handled.host)[0];
-    assert(card?.querySelector('.assistant-card__verdict')?.textContent === '5 findings handled, none left open.',
-      `Once its findings were posted, sent or dismissed, a review does not claim it found none: ${card?.textContent}`);
-  }
-  finally { handled.dispose(); }
-
-  const receipt = (id: string, text: string, fields: Partial<AssistantReceiptDto> & Pick<AssistantReceiptDto, 'operation'>): AssistantItemDto => ({
-    id, conversationId: 'c0', at: '2026-10-16T07:07:00Z', kind: 'RECEIPT', text, targets: {}, notReady: false, list: null, draft: null, report: null,
-    receipt: { outcome: 'DONE', detail: null, target: PULL, page: null, turnId: null, fix: null, words: null, ...fields },
-  });
-  const view = mount({ ...VIEW, items: [VIEW.items[0],
-    receipt('p1', 'Posted F-1 on “Add Iceberg metadata cache”', { operation: 'POST_FINDINGS', detail: 'owner/repository#31377 · 1 comment', words: 'post F-1' }),
-    receipt('p2', 'Requested a fix of F-2 from “Expose snapshot id in metadata”', { operation: 'FIX_FINDINGS', target: target('TASK', { id: 't9' }),
-      words: 'send F-2 to the task' }),
-    receipt('p3', 'Resolved F-3 privately on “Add Iceberg metadata cache”', { operation: 'DISMISS_FINDINGS', target: target('REVIEW', { id: 'r9' }), words: 'drop the nit' }),
-    receipt('p4', 'Your review draft has other comments; send it from the pull request', { operation: 'POST_FINDINGS', outcome: 'REFUSED', fix: 'OPEN',
-      words: 'post F-4' })] }, 0, []);
-  try {
-    await settle();
-    enter(type(view.host, 'post F-1, send F-2 to the task, drop the nit, post F-4'));
-    await settle();
-    const talk = element<HTMLElement>('.assistant-talk', view.host, 'Sending shows the conversation');
-    const lines = [...talk.querySelectorAll<HTMLElement>('.assistant-receipt')];
-    assert(JSON.stringify(lines.map(line => [line.querySelector('.assistant-receipt__lead')?.textContent, buttonIn(line, 'Open') !== undefined])) === JSON.stringify([
-      ['Posted F-1 on “Add Iceberg metadata cache”', true], ['Requested a fix of F-2 from “Expose snapshot id in metadata”', true],
-      ['Resolved F-3 privately on “Add Iceberg metadata cache”', true], ['Your review draft has other comments; send it from the pull request', true]]),
-      `One receipt for each action, each with where it went: ${lines.map(line => line.textContent).join(' | ')}`);
-    const refused = lines[3];
-    assert(refused.classList.contains('is-refused') && buttonIn(refused, 'Settings') === undefined, 'A refusal with a page to settle it offers that page, not Settings');
-    const opened: unknown[] = [];
-    const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
-    window.addEventListener('shifting:zoom-reference', listener);
-    try { buttonIn(refused, 'Open')?.click(); }
-    finally { window.removeEventListener('shifting:zoom-reference', listener); }
-    assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' }]),
-      `Open goes to the pull request whose draft stood in the way: ${JSON.stringify(opened)}`);
   }
   finally { view.dispose(); }
 }
@@ -1624,12 +897,13 @@ async function actsOnAPullRequestFromItsCard(): Promise<void> {
     assert(JSON.stringify(buttons('#4127')) === '["Merge #4127","Comment on #4127"]', `One the user approved: ${JSON.stringify(buttons('#4127'))}`);
     const press = (label: string) => view.host.querySelector<HTMLButtonElement>(`.assistant-item-card__foot button[aria-label="${label}"]`)?.click();
     const refusal = (key: string) => card(key)?.querySelector('.assistant-item-card__refusal span')?.textContent;
-    // Opened again, a card has forgotten what refused it.
+    // Asked again, the cards of the new conversation have forgotten what refused them.
     const reopen = async () => {
-      view.render(false);
       view.render(true);
       await settle();
-      enter(type(view.host, 'and again'));
+      const bar = element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar asks anew');
+      changeInput(bar, 'and again');
+      enter(bar);
       await settle();
     };
 
@@ -1644,6 +918,8 @@ async function actsOnAPullRequestFromItsCard(): Promise<void> {
     assert(JSON.stringify(steps) === '[["save","owner/repository",31377,3,"","APPROVE","ws1"],["submit","owner/repository",31377,4,"","APPROVE","abc123","ws1"]]',
       `Approve goes through the review draft, as the review sheet does: ${JSON.stringify(steps)}`);
     assert(JSON.stringify(receipts) === '[["pr:owner/repository#31377","approve"]]', `The approval leaves one receipt, the refusal none: ${JSON.stringify(receipts)}`);
+    // The answer goes away as the bar draws again.
+    await settle();
     assert(view.calls.closed === 0, 'A card’s button never opens the card it sits on');
 
     steps.length = 0;
@@ -1680,6 +956,8 @@ async function actsOnAPullRequestFromItsCard(): Promise<void> {
     window.addEventListener('shifting:zoom-reference', listener);
     try { press('Comment on #31377'); }
     finally { window.removeEventListener('shifting:zoom-reference', listener); }
+    // The answer goes away as the bar draws again.
+    await settle();
     assert(JSON.stringify(opened) === '[{"kind":"pull","repo":"owner/repository","number":31377,"workspaceId":"ws1"}]' && Number(view.calls.closed) === 1,
       `Comment opens the pull request over the page: ${JSON.stringify(opened)}`);
 
@@ -1708,6 +986,8 @@ async function asksToSignInWhenTheModelIsNotReady(): Promise<void> {
       `The reply says the model needs a sign-in, and offers Settings and Retry: ${line?.textContent}`);
     assert(line.title === 'Claude Sonnet answers through your Claude account. Sign in from Settings → Models.', `It says where to sign in: ${line.title}`);
     line.querySelector<HTMLButtonElement>('.assistant-button')?.click();
+    // The answer goes away as the bar draws again.
+    await settle();
     assert(window.location.hash === settingsRoute('models') && Number(view.calls.closed) === 1, `Open Settings goes to Models: ${window.location.hash}`);
   }
   finally {
@@ -1722,98 +1002,13 @@ async function stopsARunningReply(): Promise<void> {
     await settle();
     enter(type(view.host, 'What should I look at first?'));
     await settle();
-    assert(view.host.querySelector('.assistant-talk .assistant-thinking') !== null, 'A running reply shows the conversation with Thinking');
-    const light = view.host.querySelector('.assistant-float.is-replying .agt-compose__streamer');
-    assert(light !== null && getComputedStyle(light, '::after').animationDuration === '4s', 'The light speeds up while it replies');
-    assert(view.host.querySelector('button[aria-label="Send to the Assistant"]') === null, 'Stop replaces send');
+    assert(view.host.querySelector('.ask-bar__panel .assistant-typing') !== null, 'A running reply shows the conversation with its typing dots');
+    assert(view.host.querySelector('.ask-bar__reply button[aria-label="Send the follow-up"]') === null, 'Stop replaces send');
     view.host.querySelector<HTMLButtonElement>('button[aria-label="Stop this reply"]')?.click();
     await settle();
     assert(view.calls.stopped === 1, 'Stop reaches the backend');
   }
   finally { view.dispose(); }
-}
-
-async function keepsTheSetUpBoxWholeWithChatOff(): Promise<void> {
-  // A long conversation from before chat was turned off, which fills the window.
-  const long = { ...VIEW, items: Array.from({ length: 24 }, (_, index) => ({ ...VIEW.items[0], id: `u${index}` })) };
-  const view = mount(long, 0, [], [], undefined, undefined, {
-    listAssistantConversations: async () => [{ id: 'c0', title: 'What should I look at first?', updatedAt: '2026-10-16T07:06:00Z', running: false }],
-    getAssistantConversation: async (id: string) => id === 'c0' ? long : { id, assessing: 0, model: null, running: false, waiting: [], items: [], rows: {} },
-  }, false);
-  try {
-    await settle();
-    element<HTMLButtonElement>('.assistant-list .assistant-line', view.host, 'The earlier conversation is a line to continue').click();
-    await settle();
-    const box = view.host.querySelector<HTMLElement>('.assistant-off');
-    const link = box?.querySelector<HTMLElement>('.assistant-link');
-    assert(box !== null && link?.textContent === 'Set up Assistant in Settings' && view.host.querySelector('.assistant-talk') !== null,
-      'With chat off, the set-up box takes the composer’s place above the conversation');
-    const outer = box.getBoundingClientRect();
-    assert(box.scrollHeight <= box.clientHeight && link.getBoundingClientRect().bottom <= outer.bottom - 10,
-      `A long conversation leaves the set-up box whole: ${JSON.stringify({ box: outer.height, content: box.scrollHeight, link: link.getBoundingClientRect().bottom })}`);
-  }
-  finally { view.dispose(); }
-}
-
-async function keepsAConversationForEachTopic(): Promise<void> {
-  const view = mount(VIEW, 0, [], [], () => ({ ...VIEW, items: VIEW.items.slice(0, 2) }));
-  const button = (label: string) => view.host.querySelector<HTMLButtonElement>(`.assistant-float button[aria-label="${label}"]`);
-  const lines = () => [...view.host.querySelectorAll<HTMLButtonElement>('.assistant-list .assistant-line')];
-  const realNow = Date.now;
-  try {
-    await settle();
-    assert(button('New conversation') === null && button('Conversations') === null && lines().length === 0, 'Before the first message there is nothing to go back to');
-    enter(type(view.host, 'What should I look at first?'));
-    await settle();
-    assert(view.host.querySelector('.assistant-talk') !== null && button('New conversation') !== null, 'A conversation can be left for a new one');
-
-    button('New conversation')?.click();
-    await settle();
-    assert(view.host.querySelector('.assistant-talk') === null, 'New leaves the earlier conversation off screen');
-    assert(lines().length === 1 && lines()[0].querySelector('.assistant-line__text')?.textContent === 'What should I look at first?',
-      'The earlier conversation stays one line away, titled by its first message');
-    enter(type(view.host, 'How are old snapshots expired?'));
-    await settle();
-    const [first, second] = view.calls.sent as string[][];
-    assert(second[0] !== first[0], 'The new topic goes to a conversation of its own');
-    assert(view.host.querySelector('.assistant-talk') !== null && lines().length === 0, 'Its conversation shows in place of the line');
-
-    button('Conversations')?.click();
-    await settle();
-    const titles = lines().map(line => line.querySelector('.assistant-line__text')?.textContent);
-    assert(JSON.stringify(titles) === '["How are old snapshots expired?","What should I look at first?"]' && lines()[0].getAttribute('aria-current') === 'true',
-      `The history lists the newest first and marks the one on screen: ${JSON.stringify(titles)}`);
-    assert(button('Conversations')?.getAttribute('aria-pressed') === 'true' && top(view.host) === null, 'The history folds the cards like a conversation does');
-    press(element('.assistant-float textarea', view.host, 'The composer shows'), 'Escape');
-    await settle();
-    assert(lines().length === 0 && view.calls.closed === 0, 'Escape closes the history before the Assistant');
-    button('Conversations')?.click();
-    await settle();
-    lines()[1].click();
-    await settle();
-    enter(type(view.host, 'and after that?'));
-    await settle();
-    assert(view.calls.sent[2][0] === first[0], 'A conversation chosen from the history goes on');
-
-    view.host.querySelector('.assistant-float textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', metaKey: true, bubbles: true, cancelable: true }));
-    await settle();
-    assert(view.host.querySelector('.assistant-talk') === null, '⌘N starts a new conversation too');
-
-    lines()[0].click();
-    await settle();
-    view.render(false);
-    Date.now = () => realNow() + 16 * 60_000;
-    view.render(true);
-    await settle();
-    // Unless the break ran past midnight, which leaves yesterday's conversation to the history.
-    const sameDay = localDay(realNow()) === localDay(Date.now());
-    assert(view.host.querySelector('.assistant-talk') === null && lines().length === (sameDay ? 1 : 0),
-      'After a break the Assistant opens on a new conversation, one line from the last');
-  }
-  finally {
-    Date.now = realNow;
-    view.dispose();
-  }
 }
 
 const report = (id: string, state: AssistantReportDto['state'], noticeId: string, text: string, task: string): AssistantItemDto => ({
@@ -1859,11 +1054,13 @@ async function reportsWhatItsTasksRaised(): Promise<void> {
     enter(box);
     await settle();
     assert(box.value === 'also update the README' && kept()?.querySelector('.assistant-reply-to [role="alert"]')?.textContent === 'The task is busy'
-      && view.host.querySelector('.assistant-float .assistant-error') === null, 'A reply that fails keeps its words and says why in its card, not over the composer');
+      && view.host.querySelector('.ask-bar__panel .assistant-error') === null, 'A reply that fails keeps its words and says why in its card, not over the composer');
     enter(box);
     await settle();
     assert(JSON.stringify(view.calls.replied.map(call => call.slice(1, 3))) === '[["k2","also update the README"]]',
       `The reply goes to the report's task: ${JSON.stringify(view.calls.replied)}`);
+    // The answer goes away as the bar draws again.
+    await settle();
     assert(talk.querySelector('.assistant-reply-to textarea') === null && view.calls.closed === 0, 'A sent reply puts its box away and the Assistant stays');
     const offered = () => [...talk.querySelectorAll<HTMLButtonElement>('.assistant-actions button')].filter(button => button.textContent === 'Let Shifting push it');
     assert(offered().length === 1, 'The result that left a push to the user offers to do it');
@@ -1897,7 +1094,7 @@ async function keepsTheAssistantsReadingInTheCard(): Promise<void> {
     await settle();
     const card = [...view.host.querySelectorAll<HTMLElement>('.assistant-talk .assistant-card')].find(each => each.textContent?.includes('Retried the commit') === true);
     assert(card?.querySelector('.assistant-card__assessment')?.textContent?.startsWith('The retry backs off') === true && card.parentElement?.childElementCount === 1,
-      `While its notice lasts, the Assistant's reading of a result sits in the result's card, nothing under it: ${card?.parentElement?.textContent}`);
+      `While its notice lasts, the Assistant's reading of a result sits in the result's card, nothing under it: ${card?.parentElement?.textContent ?? view.host.querySelector('.ask-bar__log')?.textContent?.slice(0, 1500)}`);
   }
   finally { view.dispose(); }
 }
@@ -1925,88 +1122,6 @@ async function showsWhatATaskReportsWhileOpen(): Promise<void> {
   finally {
     view.dispose();
     clock.restore();
-    if (visibility !== undefined) Object.defineProperty(Document.prototype, 'visibilityState', visibility);
-  }
-}
-
-async function stopsATurnThatLooksStuck(): Promise<void> {
-  const stuck = { ...notice('stuck:turn-task-3:1', 'STUCK', 'task-3', 'Retry Iceberg commit'), message: 'Quiet 14 min · last: gh api repos/owner/repository/pulls' };
-  const working: RunningTask = { ...RUNNING, id: 'task-3', kind: 'TASK', targetId: 'task-3', title: 'Retry Iceberg commit', startedAt: '2026-10-16T06:55:00Z' };
-  const view = mount(VIEW, 0, [stuck], [working, RUNNING]);
-  try {
-    await settle();
-    pill(view.host, 'all')?.click();
-    await settle();
-    const card = element<HTMLElement>('.assistant-card[data-card="stuck:turn-task-3:1"]', view.host, 'A turn that looks stuck waits on the user');
-    assert(card.querySelector('.assistant-state')?.textContent === 'Looks stuck' && card.textContent?.includes('Quiet 14 min · last: gh api') === true,
-      `It says why: ${card.textContent}`);
-    assert(headers(view.host).includes('Running · 1'), `Running counts the stuck task once, under Decision: ${JSON.stringify(headers(view.host))}`);
-    buttonIn(card, 'Stop work…')?.click();
-    await settle();
-    assert(view.calls.cancelled.length === 0, 'Stop asks first');
-    buttonIn(document.querySelector('dialog.sh-confirm-dialog'), 'Stop work')?.click();
-    await settle();
-    assert(JSON.stringify(view.calls.cancelled) === '["turn-task-3"]', `Stop cancels the stuck turn: ${JSON.stringify(view.calls.cancelled)}`);
-    buttonIn(card, 'Dismiss')?.click();
-    await settle();
-    assert(JSON.stringify(view.calls.removed) === '["stuck:turn-task-3:1"]', `Dismiss puts the decision away: ${JSON.stringify(view.calls.removed)}`);
-  }
-  finally { view.dispose(); }
-}
-
-async function asksTheTurnsQuestionWithItsAnswers(): Promise<void> {
-  // The facts come with the visible window's poll.
-  const visibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
-  Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'visible' });
-  const asked = { ...notice('question:turn-q', 'QUESTION', 'task-q', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
-    message: '**Keep `max_retries` working** for one more release?' };
-  const report = 'No code changes; the branch is pushed. Two callers in other repositories still read the old name, max_retries.';
-  // An answer as long as agents write them, which must wrap inside the card rather than run past its edge.
-  const keep = 'Keep the old name working for one more release, log a warning whenever a caller still reads max_retries, and list both callers in the description';
-  const words: unknown[][] = [];
-  const view = mount(VIEW, 0, [asked], [], undefined, undefined, {
-    readNoticeDigests: digests({ [asked.id]: digestOf(asked.id, { report, options: [keep, 'Remove it'] }) }),
-    sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; },
-  });
-  try {
-    await settle();
-    pill(view.host, 'decision')?.click();
-    await settle();
-    const card = element<HTMLElement>(`.assistant-card[data-card="${asked.id}"]`, view.host, 'The question waits on the user');
-    assert(card.querySelector('.assistant-card__verdict')?.textContent === 'Keep max_retries working for one more release?',
-      `The card asks the decision itself, without the agent's Markdown marks: ${card.textContent}`);
-    const drawer = element<HTMLElement>('.assistant-drawer', card, 'The agent’s whole report folds under the question');
-    assert(card.textContent?.includes('Two callers') === false && drawer.querySelector('.assistant-drawer__peek')?.textContent === 'No code changes; the branch is pushed.',
-      `The report peeks with its first sentence and stays out of the way: ${drawer.textContent}`);
-    element<HTMLButtonElement>('.assistant-drawer__head', drawer, 'The report opens').click();
-    await settle();
-    assert(drawer.querySelector('.assistant-drawer__body')?.textContent?.includes('Two callers in other repositories') === true, 'Read opens the whole report');
-    assert(card.querySelector('.assistant-state')?.textContent === 'Question' && buttonIn(card, 'View conversation') !== undefined && buttonIn(card, 'Dismiss') !== undefined,
-      'It is a Question, with View conversation for its task and Dismiss to put it away');
-    assert(card.querySelector('.assistant-card__source')?.textContent === 'owner/repository#58 · Rename the retry setting'
-      && card.querySelector('.assistant-card__agent [data-brand="claude"]') !== null,
-      `The card names the pull request the decision is about, with its agent's logo: ${card.querySelector('.assistant-card__line')?.innerHTML}`);
-    const rows = [...card.querySelectorAll<HTMLButtonElement>('.assistant-choice')];
-    assert(rows.length === 2 && rows[0].querySelector('.assistant-choice__label')?.textContent === keep && rows[0].classList.contains('is-picked')
-      && !rows[1].classList.contains('is-picked') && rows[0].querySelector('.assistant-choice__tag')?.textContent === 'Recommended',
-      'Each answer is a row, the recommendation picked first and labelled');
-    const edge = card.getBoundingClientRect().right;
-    assert(Math.abs(rows[0].getBoundingClientRect().width - rows[1].getBoundingClientRect().width) < 1 && rows[0].getBoundingClientRect().right <= edge
-      && rows[0].getBoundingClientRect().height > 40, `The answers share one width and a long one wraps inside the card: ${rows[0].getBoundingClientRect().height}`);
-    rows[1].click();
-    await settle();
-    assert(rows[1].classList.contains('is-picked') && !rows[0].classList.contains('is-picked') && words.length === 0, 'A click picks an answer and sends nothing yet');
-    const footer = element<HTMLElement>('.assistant-card > .assistant-actions', card, 'The card ends in a footer');
-    const send = buttonIn(footer, 'Send choice');
-    assert(send?.classList.contains('is-primary') === true && footer.lastElementChild === send && footer.firstElementChild?.textContent === 'View conversation',
-      'View conversation sits on the left, Send choice last on the right');
-    send?.click();
-    await settle();
-    assert(JSON.stringify(words.map(call => call.slice(0, 2))) === JSON.stringify([['task-q', 'Remove it']]), `Send choice answers the task with the picked one: ${JSON.stringify(words)}`);
-    assert(view.host.querySelector(`.assistant-card[data-card="${asked.id}"]`) === null, 'The answered question leaves its card');
-  }
-  finally {
-    view.dispose();
     if (visibility !== undefined) Object.defineProperty(Document.prototype, 'visibilityState', visibility);
   }
 }
@@ -2054,9 +1169,8 @@ async function enterTalk(host: HTMLElement): Promise<void> {
  * @param login who the user is
  */
 function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [], notices = [], items = AGENDA.items,
-  running = [], work = [], recap = null, lately = null, attention = [], results = {}, enabled = true, login = null, finished = false }: {
+  running = [], work = [], recap = null, lately = null, attention = [], results = {}, enabled = true, login = null }: {
   /** With the panel's Finished beside the window. */
-  finished?: boolean;
   enabled?: boolean; login?: string | null; waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[];
   notices?: AppNotice[]; items?: AgendaDto['items']; running?: RunningTask[]; work?: WorkItem[]; recap?: RecapDto | null; lately?: LatelyDto | null;
   attention?: AttentionItem[]; results?: Record<string, ResultDigest> } = {}): {
@@ -2093,7 +1207,7 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
     <UpFront notices={question ? [asked, ...notices] : [...notices]} today={today} recap={recap} rate={() => {}} work={work} attention={attention}
       />
     <HomeComposer />
-  </div>{finished && <FinishedList today={today} notices={question ? [asked, ...notices] : [...notices]} />}</AskProvider>));
+  </div></AskProvider>));
   draw();
   return { host: fixture.host, asked, words, marks, held, wrongs, redraw: draw, dispose: () => { fixture.dispose(); window.bridge = base; },
     queue: next => { today = { ...today, agenda: { ...AGENDA, waiting: next, reads } }; draw(); } };
@@ -2421,10 +1535,9 @@ const ASSISTANT_DONE: AssistantFinishedDto[] = [
  * and Decide for me's answer offers Wrong.
  */
 async function listsWhatTheAssistantDidInFinished(): Promise<void> {
-  const view = upFrontFixture({ question: false, done: ASSISTANT_DONE, finished: true });
+  const view = upFrontFixture({ question: false, done: ASSISTANT_DONE });
   try {
-    await settle();
-    await settle();
+    await openFinished(view.host);
     const list = element<HTMLElement>('[aria-label="Done by the Assistant in the last 24 hours"]', view.host, 'Finished lists the Assistant’s own work');
     const rows = [...list.querySelectorAll<HTMLElement>('.upfront-list__row')];
     assert(rows.length === 2 && rows[0].textContent?.includes('Allowed the push') === true && rows[1].textContent?.includes('Prepared a review') === true,
@@ -2444,6 +1557,15 @@ async function listsWhatTheAssistantDidInFinished(): Promise<void> {
     assert((rows[1].parentElement ?? list).querySelector('.agt-wrong') === null, 'A rule’s own work has no Wrong; its record judges it');
   }
   finally { view.dispose(); }
+}
+
+/** Opens Updates and its Finished fold, where what the Assistant did is listed. */
+async function openFinished(host: HTMLElement): Promise<void> {
+  await settle();
+  element<HTMLButtonElement>('.upfront__tab.is-updates', host, 'The window has an Updates tab').click();
+  await until(() => host.querySelector('button.home-updates__finished') !== null, 'Updates ends with Finished');
+  host.querySelector<HTMLButtonElement>('button.home-updates__finished')?.click();
+  await settle();
 }
 
 /** Home's composer sends with a round button, its arrow in the middle; the shared composer pads it as a label. */
@@ -2585,31 +1707,8 @@ async function neverMovesWordsToAnotherCard(): Promise<void> {
     assert(askInput(view.host).value === 'About the merge', `The words wait for their own card: "${askInput(view.host).value}"`);
     changeInput(askInput(view.host), '');
 
-    // A new conversation's words keep the box when a card arrives, until the user asks about the card.
-    view.queue([]);
-    await settle();
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    const about = askAbout(view.host);
-    if (about !== null) element<HTMLButtonElement>('button.home-ask__about', view.host, 'Today’s pick can be left out').click();
-    await settle();
-    const typed = askInput(view.host);
-    changeInput(typed, 'Plan my afternoon');
-    typed.focus();
-    view.queue([first]);
-    await settle();
-    element<HTMLButtonElement>('.upfront__tab.is-decide', view.host, 'The window has a Decide tab').click();
-    await settle();
-    const kept: string = askInput(view.host).value;
-    const add = element<HTMLButtonElement>('button.home-ask__about.is-off', view.host, 'The card can be asked about again');
-    assert(kept === 'Plan my afternoon' && add.textContent === 'About #5201' && askPeople(view.host).length === 1, `The new conversation keeps its words: "${kept}" ${add.textContent}`);
-    add.click();
-    await settle();
-    assert(askAbout(view.host) === 'About #5201' && askInput(view.host).value === '' && document.activeElement === askInput(view.host), 'Asking about the card has its own empty box');
-    element<HTMLButtonElement>('button.home-ask__about', view.host, 'The card can be left out').click();
-    await settle();
-    assert(askInput(view.host).value === 'Plan my afternoon' && document.activeElement === askInput(view.host), 'Left out again, the new conversation has its words back');
   }
-  finally { view.dispose(); keepDraft(NEW_ASK, { text: '' }); }
+  finally { view.dispose(); }
 }
 
 /** Someone else's pull request offers only its reviewer. A name typed anyway is sent as it is, for the backend to refuse, never on to another agent. */
@@ -4808,61 +3907,6 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
   finally { view.dispose(); window.bridge = base; }
 }
 
-async function suggestsWhatToSendNext(): Promise<void> {
-  const visibility = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
-  Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'visible' });
-  const read = (noticeId: string, task: string, assessment: string, options: string[]): AssistantReportDto => ({ delivery: 'INTERRUPT',
-    deliveryReason: 'The user should see this now.', state: 'ANSWER_REQUIRED', noticeId, sourceTurnId: null, assessment, outcome: null, evidence: [], ruleActions: [],
-    target: target('TASK', { id: task }), options });
-  // A stop the Assistant found the user must see asks them, with its suggestions as the answers.
-  const why = 'The description still shows the first benchmark numbers.';
-  const stopped: AppNotice = { ...notice('question:turn-s', 'QUESTION', 'task-s', 'Update the benchmark'), message: why,
-    report: read('question:turn-s', 'task-s', why, ['Update the description', 'Leave it']) };
-  // A long stop leads with its whole first sentence, over two or three lines, and folds the rest into Context.
-  const lead = 'The migration plan needs your call on whether the old cache keys stay readable for one more release, since two services still read '
-    + 'them and their owners asked for a week of notice.';
-  const long: AppNotice = { ...notice('question:turn-l', 'QUESTION', 'task-l', 'Plan the cache migration'),
-    message: `${lead} Both services pass their tests with either choice.`, report: read('question:turn-l', 'task-l', lead, ['Keep them one more release']) };
-  // Delivered work leads with the Assistant's sentence, and suggests what to send next.
-  const delivered: AppNotice = { ...notice('finished:turn-d', 'TURN_FINISHED', 'task-d', 'Add the parser'), delivery: 'ANNOUNCE', deliveryReason: 'Its work was delivered.',
-    message: 'It opened a draft pull request for the parser. Checks are running.',
-    report: { ...read('finished:turn-d', 'task-d', 'It opened a draft pull request for the parser. Checks are running.', ['Add a test for empty input']),
-      delivery: 'ANNOUNCE', state: 'RESULT_READY' } };
-  const words: unknown[][] = [];
-  const view = mount(VIEW, 0, [stopped, delivered, long], [], undefined, undefined, {
-    readNoticeDigests: digests({ [delivered.id]: digestOf(delivered.id, { report: 'Created the draft pull request from the parser branch.' }) }),
-    sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; },
-  });
-  try {
-    await settle();
-    pill(view.host, 'decision')?.click();
-    await settle();
-    const card = element<HTMLElement>(`.assistant-card[data-card="${stopped.id}"]`, view.host, 'The stop waits on the user');
-    assert(card.querySelector('.assistant-card__verdict')?.textContent === why, `It says why it stopped: ${card.textContent}`);
-    const longVerdict = element<HTMLElement>(`.assistant-card[data-card="${long.id}"]`, view.host, 'The long stop waits on the user')
-      .querySelector('.assistant-card__verdict')?.textContent;
-    assert(longVerdict === lead, `A long stop leads with its whole first sentence, not a cut one: ${longVerdict}`);
-    const answers = [...card.querySelectorAll('.assistant-choice')];
-    assert(answers.map(row => row.querySelector('.assistant-choice__label')?.textContent).join('|') === 'Update the description|Leave it' && answers[0].classList.contains('is-picked'),
-      'The Assistant’s suggestions are the answers, its recommendation picked first');
-    buttonIn(card, 'Send choice')?.click();
-    await settle();
-    pill(view.host, 'finished')?.click();
-    await settle();
-    const [result] = cards(view.host);
-    assert(result?.querySelector('.assistant-card__verdict')?.textContent === 'It opened a draft pull request for the parser.',
-      `Delivered work leads with the Assistant’s sentence, not the agent’s: ${result?.textContent}`);
-    buttonIn(result, 'Add a test for empty input')?.click();
-    await settle();
-    assert(JSON.stringify(words.map(call => call.slice(0, 2))) === JSON.stringify([['task-s', 'Update the description'], ['task-d', 'Add a test for empty input']]),
-      `Each suggestion is one click to its task: ${JSON.stringify(words)}`);
-  }
-  finally {
-    view.dispose();
-    if (visibility !== undefined) Object.defineProperty(Document.prototype, 'visibilityState', visibility);
-  }
-}
-
 async function keepsRuleReceiptsSeparateFromCompletion(): Promise<void> {
   const result = report('rule-result', 'RESULT_READY', 'finished:rule-turn', 'Changes ready for review', 'task-rule');
   const permission = report('allowed', 'PROGRESS', 'approval:auto', 'Network request', 'task-rule');
@@ -4896,8 +3940,8 @@ async function keepsRuleReceiptsSeparateFromCompletion(): Promise<void> {
     assert(details.open && details.querySelectorAll('li').length === 3, 'Every actual request can be inspected');
     assert(view.host.querySelector('.assistant-waiting-line')?.textContent?.includes('Reviewing 2 results in the background'), 'Background assessment is visible');
     type(view.host, 'What else needs me?');
-    assert(view.host.querySelector('button[aria-label="Send to the Assistant"]') !== null, 'Background assessment does not queue the foreground composer');
-    assert(view.host.querySelector('button[aria-label="Rules"]') !== null, 'The composer exposes active rules');
+    await settle();
+    assert(view.host.querySelector('.ask-bar__reply button[aria-label="Send the follow-up"]') !== null, 'Background assessment does not queue the follow-up');
   }
   finally { view.dispose(); }
 }
@@ -4913,20 +3957,6 @@ async function sendsRulesToTheAssistant(): Promise<void> {
       'The command and the words after it go to the Assistant, which writes the rules');
   }
   finally { view.dispose(); }
-  const fixture = createFixtureRoot();
-  const requests: AssistantRequest[] = [];
-  const listen = (event: Event) => requests.push((event as CustomEvent<AssistantRequest>).detail);
-  window.addEventListener('shifting:assistant-open', listen);
-  try {
-    flushSync(() => fixture.root.render(<HomeComposer />));
-    await settle();
-    const input = element<HTMLTextAreaElement>('.assistant-home textarea', fixture.host, 'Home has its composer');
-    changeInput(input, '@rules');
-    enter(input);
-    await settle();
-    assert(requests.length === 1 && requests[0].message === '@rules' && input.value === '' && window.location.hash === '', 'Home sends the command like any message');
-  }
-  finally { window.removeEventListener('shifting:assistant-open', listen); fixture.dispose(); }
 }
 
 // Real-length titles and areas, so the cards keep their layout at the panel's width.
@@ -4984,67 +4014,30 @@ const GROWTH: GrowthDto = {
   stories: {},
 };
 
-/** Home's Growth card with the moment new medals arrive, as HomePage puts them together. */
+/** The moment new medals arrive, as Home draws it. */
 function MedalHome() {
   const { growth, see } = useGrowth();
-  const moment = useMedalMoment(growth, see, () => {});
-  return (
-    <main className="home-main" style={{ padding: 28, maxWidth: 760 }}>
-      <div className="mw-home">
-        {growth !== null && <HomeGrowth growth={growth} next={undefined} pending={moment.pending} popped={moment.popped} onOpen={() => {}} />}
-        {moment.node}
-      </div>
-    </main>
-  );
+  return <>{useMedalMoment(growth, see, () => {}).node}</>;
 }
 
-/** Growth opens as a view with its medals; on Home, new medals open a moment, and Ack lands them in their slots. */
+/** New medals open a moment that says what earned them, and Ack acknowledges them once and closes it. */
 async function showsGrowthAndLandsNewMedals(): Promise<void> {
   let seen = GROWTH.seen;
   let acknowledged = 0;
-  const growthBridge = {
+  window.bridge = {
     getGrowth: async () => ({ ...GROWTH, seen }),
     seeMedals: async () => { acknowledged++; seen = new Date().toISOString(); return { ...GROWTH, seen }; },
-  };
-  const view = mount(VIEW, 0, [], [], undefined, undefined, growthBridge);
-  try {
-    await settle();
-    view.render(true, { view: 'growth' });
-    await settle();
-    const block = element<HTMLElement>('.growth', view.host, 'Growth opens as a view');
-    assert(block.querySelectorAll('.growth-area').length === 3 && block.querySelectorAll('.growth-area')[0].querySelectorAll('.growth-column').length === 22,
-      'Each area has a column per week');
-    const body = element<HTMLElement>('.assistant-body', view.host, 'The panel has a body');
-    assert(body.scrollWidth <= body.clientWidth, `Nothing is wider than the panel: ${body.scrollWidth} > ${body.clientWidth}`);
-    block.querySelector<HTMLButtonElement>('.medal-card')?.click();
-    await settle();
-    assert(block.querySelector('.medal-open__name')?.textContent === 'Regular', 'A medal opens on where it was earned');
-    const row = element<HTMLButtonElement>('button.medal-open__row', block, 'The medal names what earned it, as a row that opens it');
-    assert(row.querySelector('.medal-open__title')?.textContent === 'Evict stale snapshot entries' && row.title === 'Open #31377 Evict stale snapshot entries',
-      `The row says which change earned it: ${row.title}`);
-    const opened: unknown[] = [];
-    const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
-    window.addEventListener('shifting:zoom-reference', listener);
-    try { row.click(); }
-    finally { window.removeEventListener('shifting:zoom-reference', listener); }
-    assert(JSON.stringify(opened) === JSON.stringify([{ kind: 'pull', repo: 'owner/repository', number: 31377, workspaceId: 'ws1' }]),
-      `The row opens the pull request that earned it: ${JSON.stringify(opened)}`);
-  }
-  finally { view.dispose(); }
-
-  window.bridge = growthBridge as unknown as Bridge;
+  } as unknown as Bridge;
   const { root, dispose } = createFixtureRoot();
   try {
     flushSync(() => root.render(<MedalHome />));
     await settle();
     assert(document.querySelector('.medal-moment') !== null, 'New medals open the moment');
-    assert(document.querySelector('[data-medal-slot="regular"]')?.classList.contains('is-pending') === true, 'Their slots wait for them');
     const why = document.querySelector<HTMLButtonElement>('button.medal-moment__why');
     assert(why?.textContent === 'Earned by #31377 Evict stale snapshot entries', `The moment says what earned the medal: ${why?.textContent}`);
     buttonIn(document.querySelector('.medal-moment'), 'Ack')?.click();
-    await new Promise(resolve => setTimeout(resolve, 1200));
-    assert(document.querySelector('.medal-moment') === null && acknowledged === 1, `Ack acknowledges once and closes the moment: ${acknowledged}`);
-    assert(document.querySelector('[data-medal-slot="regular"]')?.classList.contains('is-pending') === false, 'The medals land in their slots');
+    await until(() => document.querySelector('.medal-moment') === null, 'Ack closes the moment');
+    assert(acknowledged === 1, `Ack acknowledges once: ${acknowledged}`);
   }
   finally { dispose(); }
 }
@@ -5099,9 +4092,9 @@ async function foldsFinishedIntoUpdates(): Promise<void> {
     assert(fold() === null, 'With nothing finished, Updates has no Finished fold');
     render([done, AGENDA.items[1]]);
     await until(() => fold()?.textContent === 'Finished1', `Finished counts what was finished while folded: ${fold()?.textContent}`);
-    assert(fold()?.getAttribute('aria-expanded') === 'false' && home.host.querySelector('.home-updates .dock-finished') === null, 'It starts folded');
+    assert(fold()?.getAttribute('aria-expanded') === 'false' && home.host.querySelector('.home-updates .home-updates__finished-list') === null, 'It starts folded');
     fold()?.click();
-    await until(() => home.host.querySelector('.home-updates .dock-finished')?.textContent?.includes('Expose snapshot id in metadata') === true,
+    await until(() => home.host.querySelector('.home-updates .home-updates__finished-list')?.textContent?.includes('Expose snapshot id in metadata') === true,
       'Opened, it lists today’s work the user handled');
   }
   finally {
@@ -5110,465 +4103,20 @@ async function foldsFinishedIntoUpdates(): Promise<void> {
   }
 }
 
-/** On Home the Assistant docks in the side column's place, with its two tabs and no composer of its own. */
-async function docksOnHome(): Promise<void> {
-  docked = true;
-  pickPanelTab('mywork');
-  const view = mount();
-  try {
-    await settle();
-    const panel = element<HTMLElement>('.assistant-panel', view.host, 'The Assistant shows');
-    assert(panel.classList.contains('is-docked') && panel.querySelector('.assistant-backdrop') === null, 'On Home it docks, with nothing dimmed behind it');
-    assert(panel.querySelector('textarea') === null && panel.querySelector('.assistant-pill') === null && panel.querySelector('[aria-label="Fix the panel tab"]') === null,
-      'The dock has its tabs, no pills and no pin, and Home’s composer answers into it');
-    // Running is under Home's composer, and Lately is Up front's Week, so the panel has My work and Finished, on My work.
-    assert(selected(view.host) === 'My work' && JSON.stringify(pills(view.host)) === '["My work","Finished"]' && headers(view.host).length === 0,
-      `The dock opens on My work, its tabs My work and Finished, with no section headers: ${selected(view.host)} ${JSON.stringify(pills(view.host))}`);
-    const root = document.documentElement;
-    assert(root.dataset.assistantDock === 'open' && root.style.getPropertyValue('--assistant-dock-width') === '400px', 'Home makes room for the dock’s 400 px while it shows');
-    dockTab(view.host, 'finished')?.click();
-    await settle();
-    assert(selected(view.host) === 'Finished' && panel.querySelector('.dock-finished') !== null && headers(view.host).length === 0,
-      `Finished lists what the user handled in the last day: ${selected(view.host)}`);
-    // Growth, from Week or a medal, shows in the panel with no tab pressed; a tab, even the one picked before, brings the panel back.
-    view.render(true, { view: 'growth' });
-    await settle();
-    assert(selected(view.host) === undefined && panel.querySelector('.dock-finished') === null, `Growth shows in place of a tab: ${selected(view.host)}`);
-    dockTab(view.host, 'finished')?.click();
-    await settle();
-    assert(selected(view.host) === 'Finished' && panel.querySelector('.dock-finished') !== null, 'Finished comes back from Growth');
-    dockTab(view.host, 'mywork')?.click();
-    await settle();
-    assert(selected(view.host) === 'My work', 'My work is the other tab');
-    // Dragging the edge left widens the dock in steps of 10 px, no wider than 760 px, and the width stays once the drag ends.
-    const edge = element<HTMLElement>('.assistant-dock-edge', panel, 'The dock’s edge can be dragged');
-    edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600, buttons: 1 }));
-    edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 543, buttons: 1 }));
-    await settle();
-    assert(root.style.getPropertyValue('--assistant-dock-width') === '460px' && root.classList.contains('is-resizing-dock'), `57 px left is 60 more: ${root.style.getPropertyValue('--assistant-dock-width')}`);
-    edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 0, buttons: 1 }));
-    edge.dispatchEvent(new PointerEvent('pointerup', { clientX: 0 }));
-    await settle();
-    assert(root.style.getPropertyValue('--assistant-dock-width') === '760px' && !root.classList.contains('is-resizing-dock')
-      && window.localStorage.getItem('shifting.assistant.dock-width') === '760', 'It stops at 760 px and keeps the width');
-    // A release the window never saw ends the drag at the next move without a button, so the edge never follows a free pointer.
-    edge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 600, buttons: 1 }));
-    edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 620, buttons: 1 }));
-    edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 900, buttons: 0 }));
-    edge.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, buttons: 0 }));
-    await settle();
-    assert(root.style.getPropertyValue('--assistant-dock-width') === '740px' && !root.classList.contains('is-resizing-dock')
-      && window.localStorage.getItem('shifting.assistant.dock-width') === '740', `A free pointer moves nothing: ${root.style.getPropertyValue('--assistant-dock-width')}`);
-    press(edge, 'ArrowRight');
-    await settle();
-    assert(edge.getAttribute('aria-valuenow') === '730', 'The arrow keys size it too');
-    window.localStorage.removeItem('shifting.assistant.dock-width');
-    // Only its close button folds it: Esc leaves it open for the way back to Home. Decisions wait in Up front's Decide, so asking the dock
-    // for them, or for All, which leads with them, keeps its tab.
-    press(element<HTMLElement>('.assistant-float', panel, 'The dock has its body'), 'Escape');
-    for (const asked of ['decision', 'all'] as const) {
-      view.render(true, { view: asked, card: 'approval:a1' });
-      await settle();
-      assert(selected(view.host) === 'My work' && cards(view.host).length === 0 && headers(view.host).length === 0 && view.calls.closed === 0
-        && view.host.querySelector('.assistant-panel.is-docked') !== null,
-        `Asked for ${asked}, the dock stays open on its tab with no decision: ${selected(view.host)} ${cards(view.host).length} ${JSON.stringify(headers(view.host))}`);
-    }
-    element<HTMLButtonElement>('button[aria-label="Close the Assistant"]', panel, 'The dock closes from beside its pills').click();
-    assert(Number(view.calls.closed) === 1, 'Its close button closes it');
-    view.render(false);
-    await settle();
-    assert(root.dataset.assistantDock === undefined && root.style.getPropertyValue('--assistant-dock-width') === '', 'Closed, it gives the room back');
-  }
-  finally { docked = false; view.dispose(); pickPanelTab('mywork'); }
-}
-
-/** Beside Home the dock takes only what Home can spare and keep its cards' column; with less, it opens over the page's edge. */
-async function leavesHomeItsColumn(): Promise<void> {
-  docked = true;
-  const page = document.createElement('div');
-  page.className = 'home-page';
-  page.style.cssText = 'position: fixed; top: 0; left: 0; width: 700px; height: 10px;';
-  document.body.append(page);
-  const view = mount();
-  try {
-    await settle();
-    const root = document.documentElement;
-    const panel = element<HTMLElement>('.assistant-panel.is-docked', view.host, 'The dock shows');
-    const mode = () => root.dataset.assistantDock;
-    const width = () => Math.round(panel.getBoundingClientRect().width);
-    const room = () => getComputedStyle(page).paddingRight;
-    const resize = async (to: number) => {
-      page.style.width = `${to}px`;
-      window.dispatchEvent(new Event('resize'));
-      await settle();
-    };
-    assert(mode() === 'over' && width() === 400 && room() === '0px'
-      && getComputedStyle(element<HTMLElement>('.assistant-float', panel, 'The dock has its body')).boxShadow !== 'none',
-      `With 200px to spare, the dock opens over the page's edge at its own width, with a shadow, and Home keeps its column: ${mode()} ${width()} ${room()}`);
-    await resize(860);
-    assert(mode() === 'open' && width() === 360 && room() === '360px',
-      `With 360px to spare, it sits beside Home at that width: ${mode()} ${width()} ${room()}`);
-    await resize(1200);
-    assert(mode() === 'open' && width() === 400 && room() === '400px', `With more, it keeps the width it was given: ${width()} ${room()}`);
-  }
-  finally { docked = false; view.dispose(); page.remove(); }
-}
-
-/** On Home a message opens its conversation in a window over the page, apart from the dock, which keeps its view. */
-async function opensTheConversationOverHome(): Promise<void> {
-  docked = true;
-  pickPanelTab('mywork');
-  const view = mount();
-  try {
-    await settle();
-    const before = selected(view.host);
-    view.render(true, { message: 'What needs my attention first?', conversation: 'home-1' });
-    await settle();
-    const card = element<HTMLElement>('.assistant-zoom__card', view.host, 'A message from Home opens the conversation window');
-    assert(view.calls.sent.length === 1 && view.calls.sent[0][0] === 'home-1', `It goes to the conversation Home named: ${JSON.stringify(view.calls.sent)}`);
-    assert(before === 'My work' && selected(view.host) === before && card.closest('.assistant-panel') === null, `The dock keeps its view, under the window: ${before}`);
-    const reply = element<HTMLTextAreaElement>('.assistant-zoom__foot textarea', card, 'The window has its reply box');
-    assert(reply.placeholder === 'Reply…' && document.activeElement === reply, `The reply box takes focus: ${reply.placeholder}`);
-    assert(card.querySelector('.assistant-zoom__title')?.textContent === 'What needs my attention first?' && card.querySelector('.agt-user') !== null,
-      `It is titled by its first message, which it shows: ${card.querySelector('.assistant-zoom__title')?.textContent}`);
-    press(reply, 'Escape');
-    await settle();
-    assert(view.host.querySelector('.assistant-zoom') === null && view.host.querySelector('.assistant-panel.is-docked') !== null, 'Esc closes the window, and the dock stays');
-    view.render(true, { conversation: 'home-1' });
-    await settle();
-    element<HTMLElement>('.assistant-zoom__scrim', view.host, 'A conversation from Home’s list opens it again').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    await settle();
-    assert(view.host.querySelector('.assistant-zoom') === null, 'A click outside closes it');
-    view.render(false, { conversation: 'home-1' });
-    await settle();
-    assert(view.host.querySelector('.assistant-zoom__card') !== null && view.host.querySelector('.assistant-panel') === null, 'It opens with the dock closed too');
-  }
-  finally { docked = false; view.dispose(); }
-}
-
-/** Home beside the Assistant, which draws its conversations, as the app has them. */
-function HomeWithAssistant({ notices }: { notices: AppNotice[] }) {
-  const [request, setRequest] = useState<AssistantRequest | null>(null);
-  useEffect(() => onOpenAssistant(setRequest), []);
-  return <>
-    <HomePage assistantChat notices={notices} onSelectRepo={() => {}} />
-    <AssistantPanel open={false} docked notices={notices} request={request} onRequestDone={() => setRequest(null)} onScreen={null} onClose={() => {}} />
-  </>;
-}
-
-/**
- * Without a card and out of the background, Home's composer starts a conversation in the Assistant's window. Chosen from the history, a
- * conversation takes the cards' place: the Assistant draws it there, so its replies keep their links and buttons, and Home's composer goes
- * on with it. Words it could not send come back to the box in sight.
- */
-async function showsAConversationInPlaceOfTheCards(): Promise<void> {
-  const base = window.bridge;
-  const question = notice('question:conversation-card', 'QUESTION', 'conversation-card', 'Choose the retry setting');
-  const fixture = createFixtureRoot();
-  window.bridge = { ...base, getUserProfile: async () => null, listWorkspaces: async () => [], fetchAttentionPrs: async () => [], onPullRequestsSynced: () => () => {},
-    listAssistantConversations: async () => [], listRunningTasks: async () => [], readNoticeDigests: digests({}), stopAssistant: async () => {} } as unknown as Bridge;
-  let refuse = false;
-  let running = false;
-  const said = (conversationId: string, id: string, kind: AssistantItemDto['kind'], text: string): AssistantItemDto => ({
-    id, conversationId, at: new Date().toISOString(), kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null });
-  const items = new Map<string, AssistantItemDto[]>();
-  const sent: unknown[][] = [];
-  window.bridge = { ...window.bridge, sendAssistantMessage: async (...args: unknown[]) => {
-    const [conversation, text] = args as [string, string];
-    if (refuse) throw new Error('The Assistant is not answering');
-    sent.push(args);
-    items.set(conversation, [...items.get(conversation) ?? [], said(conversation, `u${sent.length}`, 'USER', text), said(conversation, `a${sent.length}`, 'REPLY', `Answer ${sent.length}`)]);
-    return `u${sent.length}`;
-  }, getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running, waiting: [], items: items.get(id) ?? [], rows: {} }),
-  listAssistantConversations: async () => [...items.keys()].map(id => ({ id, title: 'What can merge today?', updatedAt: new Date().toISOString(), running: false })) } as unknown as Bridge;
-  const chat = () => fixture.host.querySelector('.upfront-chat');
-  const zoomed = () => fixture.host.querySelector('.assistant-zoom__card');
-  try {
-    window.localStorage.setItem('shifting.assistant.async', 'false');
-    flushSync(() => fixture.root.render(<HomeWithAssistant notices={[question]} />));
-    await settle();
-    await settle();
-    changeInput(askInput(fixture.host), 'Half a question');
-    element<HTMLButtonElement>('button.home-ask__about', fixture.host, 'The question can be left out').click();
-    await settle();
-    changeInput(askInput(fixture.host), 'What can merge today?');
-    enter(askInput(fixture.host));
-    await until(() => zoomed()?.textContent?.includes('Answer 1') === true, 'The conversation opens in the Assistant’s window');
-    assert(chat() === null && fixture.host.querySelector('.upfront .assistant-card') !== null && askInput(fixture.host).value === '',
-      `Home keeps its cards under the window, with an empty box: ${chat()?.textContent} "${askInput(fixture.host).value}"`);
-    press(element<HTMLElement>('.assistant-zoom__foot textarea', fixture.host, 'The window has its reply box'), 'Escape');
-    await settle();
-    assert(zoomed() === null, 'Esc closes the window');
-    element<HTMLButtonElement>('button[aria-label="Conversations"]', fixture.host, 'The history is one click away').click();
-    await settle();
-    element<HTMLButtonElement>('.assistant-home__history [role="group"] .assistant-home__item', fixture.host, 'The history lists the conversation').click();
-    await until(() => chat()?.textContent?.includes('Answer 1') === true, 'Chosen from the history, the conversation shows in place of the cards');
-    assert(chat()?.querySelector('.agt-user__bubble')?.textContent?.includes('What can merge today?') === true && fixture.host.querySelector('.assistant-zoom') === null
-      && fixture.host.querySelector('.upfront .assistant-card') === null && fixture.host.querySelector('[aria-label="Next card"]') === null,
-      `It shows both sides, with no window and no card: ${chat()?.textContent}`);
-    const input = askInput(fixture.host);
-    assert(input.placeholder === 'Continue this conversation' && input.value === '' && askAbout(fixture.host) === null && document.activeElement === input,
-      `The composer goes on with it, with the caret: ${input.placeholder} "${input.value}" ${askAbout(fixture.host)} ${document.activeElement?.outerHTML.slice(0, 160)}`);
-    changeInput(input, 'And tomorrow?');
-    enter(input);
-    await until(() => chat()?.textContent?.includes('Answer 2') === true, 'The next words go to the same conversation');
-    assert(sent.length === 2 && sent[0][0] === sent[1][0] && JSON.stringify(sent.map(call => [call[1], call[3]])) === '[["What can merge today?",null],["And tomorrow?",null]]',
-      `Neither carries the card: ${JSON.stringify(sent)}`);
-
-    refuse = true;
-    const why = () => fixture.host.querySelector('.assistant-home [role="alert"]')?.textContent ?? '';
-    // Until a send is through, the box keeps the next words and takes no Enter.
-    const ready = () => until(() => fixture.host.querySelector('.assistant-home .agt-compose')?.getAttribute('aria-busy') !== 'true', 'The last send is through');
-    await ready();
-    changeInput(askInput(fixture.host), 'And next week?');
-    enter(askInput(fixture.host));
-    await until(() => why().includes('not answering'), 'The composer says why the words could not be sent');
-    assert(askInput(fixture.host).value === 'And next week?' && sent.length === 2, `They come back: "${askInput(fixture.host).value}" ${sent.length}`);
-    changeInput(askInput(fixture.host), '');
-    refuse = false;
-
-    // Its own buttons never answer to the cards' ⌘↵, and a reply being written can be stopped.
-    running = true;
-    await ready();
-    changeInput(askInput(fixture.host), 'One more');
-    enter(askInput(fixture.host));
-    await until(() => fixture.host.querySelector('.assistant-home [aria-label="Stop this reply"]') !== null, 'A reply being written can be stopped');
-    running = false;
-
-    buttonIn(chat(), 'Open')?.click();
-    await settle();
-    assert(fixture.host.querySelector('.assistant-zoom__card')?.textContent?.includes('Answer 2') === true && chat()?.textContent?.includes('Answer 2') === false,
-      'Open shows it in the window instead, drawn once');
-    press(element<HTMLElement>('.assistant-zoom__foot textarea', fixture.host, 'The window has its reply box'), 'Escape');
-    await settle();
-    assert(chat()?.textContent?.includes('Answer 2') === true, 'Closing the window goes back to the card');
-    buttonIn(chat(), 'Back to the cards')?.click();
-    await settle();
-    assert(chat() === null && askAbout(fixture.host) === 'About this question' && askInput(fixture.host).value === 'Half a question',
-      `The card and its own words are back: ${askAbout(fixture.host)} "${askInput(fixture.host).value}"`);
-    changeInput(askInput(fixture.host), '');
-
-    // The first words of a conversation that could not start come back in the window it opened.
-    refuse = true;
-    element<HTMLButtonElement>('button.home-ask__about', fixture.host, 'The question can be left out').click();
-    await settle();
-    changeInput(askInput(fixture.host), 'Never sent');
-    enter(askInput(fixture.host));
-    await until(() => zoomed()?.querySelector('[role="alert"]')?.textContent?.includes('not answering') === true, 'The window says why a conversation could not start');
-    const reply = element<HTMLTextAreaElement>('.assistant-zoom__foot textarea', fixture.host, 'The window has its reply box');
-    assert(reply.value === 'Never sent' && askInput(fixture.host).value === '', `Its first words come back there: "${reply.value}"`);
-  }
-  finally {
-    window.localStorage.removeItem('shifting.assistant.async');
-    fixture.dispose();
-    window.bridge = base;
-  }
-}
-
-/**
- * By default Home's composer sends a new conversation to the background without opening it, shown by its pressed icon; the running tasks
- * show under the composer, a line each. With the icon off, Send opens the conversation in the Assistant.
- */
-async function sendsAsyncFromHome(): Promise<void> {
-  const fixture = createFixtureRoot();
-  const question = notice('question:home-layout', 'QUESTION', 'home-layout', 'Choose the retry setting');
-  const requests: AssistantRequest[] = [];
-  const listen = (event: Event) => requests.push((event as CustomEvent<AssistantRequest>).detail);
-  window.addEventListener('shifting:assistant-open', listen);
-  const base = window.bridge;
-  const now = Date.now();
-  const at = (ago: number) => new Date(now - ago).toISOString();
-  const item = (id: string, kind: AssistantItemDto['kind'], text: string, ago: number, more: Partial<AssistantItemDto> = {}): AssistantItemDto =>
-    ({ id, conversationId: '', at: at(ago), kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null, ...more });
-  // One request started a task on a pull request, which still runs; the other was answered in words.
-  const items: Record<string, AssistantItemDto[]> = {
-    c41: [item('u', 'USER', '@repo-repo Start #41: parallelize manifest reads', 60_000), item('r', 'RECEIPT', 'Started a task', 55_000, { receipt: {
-      operation: 'START_TASK', outcome: 'DONE', detail: null, page: null, turnId: 'turn-41', fix: null, words: null,
-      target: { kind: 'TASK', workspaceId: 'w1', repo: 'owner/repo', number: null, id: 't41', connectionId: null, cloudId: null } } })],
-    c9: [item('u', 'USER', 'What needs my attention first?', 120_000), item('a', 'REPLY', 'Two reviews wait on you. The first is #12.', 100_000)],
-  };
-  window.bridge = {
-    ...base,
-    getUserProfile: async () => null,
-    listWorkspaces: async () => [],
-    fetchAttentionPrs: async () => [],
-    onPullRequestsSynced: () => () => {},
-    listAssistantConversations: async () => [],
-    getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running: false, waiting: [], items: items[id] ?? [], rows: {} }),
-    getAgentTask: async () => ({ title: 'Parallelize manifest reads', titleSource: 'AGENT', issueSource: null,
-      pullRequest: { number: 41, title: 'Read manifests in parallel', state: 'open', draft: false } }),
-    listRunningTasks: async () => [{ id: 't41', workspaceId: 'w1', title: 'Parallelize manifest reads', repository: 'owner/repo', kind: 'TASK', targetId: 't41',
-      status: 'RUNNING', startedAt: at(55_000), expiresAt: null, pullRequestNumber: 41, branch: null }],
-    // Six steps: five finished, then the one at work.
-    readAgentHistory: async () => ({ events: [1, 2, 3, 4, 5, 6].flatMap(at => {
-      const started = step(at, `sed -n 1,100p Step${at}.java`, 'READ', `Step${at}.java`);
-      return at === 6 ? [started] : [started, { ...started, eventId: `done-${at}`, sequence: at + 100, payload: { ...started.payload, state: 'COMPLETED', exitCode: 0 } } as AgentEventEnvelope];
-    }), firstSequence: null, lastSequence: null, beforeCursor: null, afterCursor: null, latestSequence: 0 }),
-    readAgentPendingApprovals: async () => [],
-    readNoticeDigests: digests({}),
-  } as unknown as Bridge;
-  try {
-    window.localStorage.removeItem('shifting.assistant.async');
-    flushSync(() => fixture.root.render(<HomePage assistantChat notices={[question]} onSelectRepo={() => {}} />));
-    await settle();
-    const icon = () => fixture.host.querySelector<HTMLButtonElement>('.assistant-home [aria-label="Run in the background"]');
-    element<HTMLButtonElement>('.assistant-home [aria-label="Options"]', fixture.host, 'Home’s composer has its options').click();
-    await settle();
-    const options = [...fixture.host.querySelectorAll('.home-ask__options > button')].map(option => option.textContent);
-    assert(JSON.stringify(options) === '["Rules","Assistant settings"]', `They open the rules and settings: ${JSON.stringify(options)}`);
-    press(askInput(fixture.host), 'Escape');
-    await settle();
-    assert(fixture.host.querySelector('.home-ask__options') === null, 'Esc closes them');
-    assert(askAbout(fixture.host) === 'About this question' && icon() === null,
-      `The composer is about the question first, which goes to its own agent, so the background has no say: ${askAbout(fixture.host)}`);
-    element<HTMLButtonElement>('button.home-ask__about', fixture.host, 'The question can be left out').click();
-    await settle();
-    assert(icon()?.getAttribute('aria-pressed') === 'true', `A new conversation runs in the background by default: ${icon()?.outerHTML}`);
-    let input = askInput(fixture.host);
-    changeInput(input, 'Summarize the review on #31377');
-    enter(input);
-    await settle();
-    const sent = requests[0];
-    assert(requests.length === 1 && sent.quiet === true && sent.message === 'Summarize the review on #31377' && typeof sent.conversation === 'string',
-      `In the background, Send starts its own conversation without opening it: ${JSON.stringify(requests)}`);
-    assert(input.value === '' && fixture.host.querySelector('.upfront-chat') === null, `The box empties and the cards stay: "${input.value}"`);
-    // The task at work shows as a line under the composer; the Assistant's latest conversations fill the history.
-    window.dispatchEvent(new CustomEvent(CONVERSATIONS_EVENT, { detail: [
-      { id: 'c9', title: 'What needs my attention first?', updatedAt: at(100_000), running: false },
-      { id: 'c41', title: '@repo-repo Start #41: parallelize manifest reads', updatedAt: at(55_000), running: false },
-      { id: 'c8', title: 'Why did checks fail on #41?', updatedAt: at(3 * 24 * 3_600_000), running: false },
-      { id: 'c2', title: 'Where is the storage plugin tested?', updatedAt: at(20 * 24 * 3_600_000), running: false },
-    ] }));
-    await settle();
-    await settle();
-    const lines = [...fixture.host.querySelectorAll<HTMLButtonElement>('.run-log .run-log__line')];
-    const line = lines[0];
-    await until(() => line?.querySelector('.run-log__now')?.textContent === 'Step6.java', 'The line says what the task does now');
-    assert(lines.length === 1 && line.querySelector('.run-log__title')?.textContent === 'Parallelize manifest reads'
-      && /^\d+:\d\d$/.test(line.querySelector('[role="timer"]')?.textContent ?? '') && line.getAttribute('aria-expanded') === 'false'
-      && line.querySelector('[role="img"]')?.getAttribute('aria-label') === 'Development, running' && fixture.host.querySelector('.run-log__steps') === null,
-      `The running task is one folded line with its type, title, step and clock: ${line?.outerHTML}`);
-    const lineBox = line.getBoundingClientRect();
-    const composer = element('.assistant-home__box', fixture.host, 'Home has a composer box');
-    const composerBox = composer.getBoundingClientRect();
-    assert(Math.round(lineBox.height) === 40 && line.scrollWidth <= line.clientWidth, `A line is 40px and fits: ${lineBox.height} ${line.scrollWidth}/${line.clientWidth}`);
-    const decisions = element('.upfront', fixture.host, 'Home has the decision area');
-    assert(decisions.getBoundingClientRect().bottom <= composerBox.top && composerBox.bottom <= lineBox.top, 'The cards come first, then the composer, then the running tasks');
-    line.click();
-    await settle();
-    const steps = [...fixture.host.querySelectorAll<HTMLElement>('.run-log__steps > li')];
-    assert(line.getAttribute('aria-expanded') === 'true' && line.querySelector('.run-log__now')?.textContent === ''
-      && JSON.stringify(steps.map(each => [each.textContent, each.classList.contains('is-live')]))
-        === JSON.stringify([['Step2.java', false], ['Step3.java', false], ['Step4.java', false], ['Step5.java', false], ['Step6.java', true]]),
-      `Open, it lists its five newest steps, the last one at work: ${JSON.stringify(steps.map(each => each.textContent))}`);
-    const asked = requests.length;
-    buttonIn(fixture.host.querySelector('.run-log__open'), 'Open')?.click();
-    assert(requests.length === asked + 1 && requests.at(-1)?.view === 'running' && requests.at(-1)?.card === 't41', `Open shows the task in full: ${JSON.stringify(requests.at(-1))}`);
-    line.click();
-    await settle();
-    assert(fixture.host.querySelector('.run-log__steps') === null, 'A second click folds it');
-    element<HTMLButtonElement>('button[aria-label="Conversations"]', fixture.host, 'The history is one click away').click();
-    await settle();
-    const groups = [...fixture.host.querySelectorAll('.assistant-home__history [role="group"]')].map(group => group.getAttribute('aria-label'));
-    const rows = fixture.host.querySelectorAll('.assistant-home__history .assistant-home__item');
-    assert(JSON.stringify(groups) === '["Today","Earlier"]' && rows.length === 5, `The history lists Today, then Earlier, under New conversation: ${JSON.stringify(groups)} ${rows.length}`);
-    (rows[4] as HTMLButtonElement).click();
-    await settle();
-    assert(requests.at(-1)?.conversation === 'c2' && requests.at(-1)?.inCard === true && fixture.host.querySelector('.assistant-home__history') === null
-      && fixture.host.querySelector('.upfront-chat') !== null && fixture.host.querySelector('.upfront-body .assistant-card') === null,
-      'Choosing one shows it in place of the cards and closes the list');
-    buttonIn(fixture.host, 'Back to the cards')?.click();
-    await settle();
-    if (fixture.host.querySelector('button.home-ask__about:not(.is-off)') !== null) {
-      element<HTMLButtonElement>('button.home-ask__about', fixture.host, 'The question can be left out').click();
-      await settle();
-    }
-    icon()?.click();
-    await settle();
-    assert(icon()?.getAttribute('aria-pressed') === 'false' && window.localStorage.getItem('shifting.assistant.async') === 'false', 'The icon turns the background off, and it stays off');
-    input = askInput(fixture.host);
-    changeInput(input, 'What needs my attention first?');
-    enter(input);
-    await settle();
-    const last = requests.at(-1);
-    assert(last?.quiet === false && last.inCard === undefined && last.message === 'What needs my attention first?' && typeof last.conversation === 'string'
-      && last.conversation !== sent.conversation && fixture.host.querySelector('.upfront-chat') === null,
-      `Otherwise each send opens its own new conversation in the Assistant, not in place of the cards: ${JSON.stringify(last)}`);
-  }
-  finally {
-    window.removeEventListener('shifting:assistant-open', listen);
-    window.localStorage.removeItem('shifting.assistant.async');
-    fixture.dispose();
-    window.bridge = base;
-  }
-}
-
-/** A due recap takes the place of the picks and Lately on All; the week's look-back sits above the picks on its first day. */
-async function recapsTheDayAndTheWeek(): Promise<void> {
-  const rated: unknown[] = [];
-  const marked: unknown[] = [];
-  const day = mount(VIEW, 0, [], [], undefined, undefined, {
-    getRecap: async () => ({ day: DAY_RECAP, week: null, thisWeek: null, stories: {} }),
-    rateDay: async (worth: boolean | null) => { rated.push(worth); return { day: { ...DAY_RECAP, worth }, week: null, thisWeek: null, stories: {} }; },
-    markAgendaItem: async (...args: unknown[]) => { marked.push(args); return AGENDA; },
-  });
-  try {
-    await settle();
-    pill(day.host, 'all')?.click();
-    await settle();
-    const recap = element<HTMLElement>('.your-day', day.host, 'A due recap shows on All');
-    assert(day.host.querySelector('.today-picks') === null && day.host.querySelector('.lately-card') === null, 'The recap takes the place of the picks and Lately');
-    const body = element<HTMLElement>('.assistant-body', day.host, 'The panel has a body');
-    assert(body.scrollWidth <= body.clientWidth, `Nothing is wider than the panel: ${body.scrollWidth} > ${body.clientWidth}`);
-    const finished = [...recap.querySelectorAll<HTMLElement>('.your-day__line')];
-    assert(finished.length === 3 && finished.every(each => each.getBoundingClientRect().height < 24 && getComputedStyle(each).textOverflow === 'ellipsis'),
-      'A long title ends in an ellipsis, on one line');
-    assert(JSON.stringify([...recap.querySelectorAll<HTMLElement>('.your-day__still')].map(each => each.title.split(':')[0])) === '["Start","Review"]', 'Both open picks are still open');
-    recap.querySelector<HTMLButtonElement>('button[aria-label="Worth it"]')?.click();
-    await settle();
-    assert(JSON.stringify(rated) === '[true]' && recap.querySelector('button[aria-label="Worth it"]')?.getAttribute('aria-pressed') === 'true', 'Worth it is kept on the day');
-    buttonIn(recap, 'Keep for tomorrow')?.click();
-    await settle();
-    assert(JSON.stringify(marked) === '[["work:w22","TOMORROW"],["pr:owner/repository#31377","TOMORROW"]]', `Keep sets every open pick aside: ${JSON.stringify(marked)}`);
-  }
-  finally { day.dispose(); }
-
-  const week = mount(VIEW, 0, [], [], undefined, undefined, { getRecap: async () => ({ day: null, week: WEEK_RECAP, thisWeek: null, stories: {} }) });
-  try {
-    await settle();
-    pill(week.host, 'all')?.click();
-    await settle();
-    // Home shows the look-back; All keeps its one step up under the picks, with no Tomorrow.
-    assert(week.host.querySelector('.recap, .your-day') === null, 'The look-back is on Home, not All');
-    const step = element<HTMLElement>('[data-pick="pr:owner/repository#31390"]', week.host, 'The first look has a step up').closest('.today-pick') as HTMLElement;
-    assert(step.querySelector('.today-pick__label-name')?.textContent === 'Step up' && step.querySelector('.today-pick__label-note')?.textContent === 'plugin/storage',
-      `Its label names the area: ${step.querySelector('.today-pick__label')?.textContent}`);
-    assert((step.compareDocumentPosition(element('.today-picks', week.host, 'The picks lead')) & Node.DOCUMENT_POSITION_PRECEDING) !== 0, 'under the picks');
-    assert(![...step.querySelectorAll('button')].some(button => button.textContent === 'Tomorrow'), 'A step up has no Tomorrow');
-    assert(week.host.querySelector('.lately-card') === null, 'and takes the place of Lately');
-  }
-  finally { week.dispose(); }
-}
-
 export async function run(): Promise<{ name: string; error?: string }[]> {
-  return runScenarios([['floats over the page', floatsOverThePage], ['lands on what needs the user', landsOnWhatNeedsYou], ['shows the day once the user talks', showsTheDayOnceTheUserTalks],
-    ['opens one view at a time', opensOneViewAtATime], ['answers with the task’s buttons', answersWithTheTasksButtons], ['sends with what is shown', sendsWithWhatIsShown],
-    ['sends words to a repository', sendsWordsToARepository], ['picks stored items', picksStoredItems], ['shows running tasks and All', showsRunningTasksAndAll], ['draws results with their evidence', drawsResultsWithTheirEvidence],
-    ['asks only where the result can answer', asksOnlyWhereTheResultCanAnswer], ['edits a finding before posting it', editsAFindingBeforePostingIt],
-    ['waits in line while it answers', waitsInLineWhileItAnswers], ['opens My work', opensMyWork], ['takes the list Home shows', takesTheListHomeShows],
+  return runScenarios([
+    ['asks from the bar', asksFromTheBar], ['offers set-up with chat off', offersSetUpWithChatOff],
+    ['sends words to a repository', sendsWordsToARepository], ['picks stored items', picksStoredItems],
+    ['waits in line while it answers', waitsInLineWhileItAnswers],
     ['stops a running reply', stopsARunningReply], ['shows a list as rows, cards or a timeline', showsAListAsRowsCardsOrATimeline],
     ['follows an open once when it arrives', followsAnOpenOnceWhenItArrives], ['completes a task from its card', completesATaskFromItsCard],
     ['creates a drafted issue as an Epic', createsADraftedIssueAsAnEpic], ['reads the marks the assistant made', readsTheMarksTheAssistantMade],
-    ['acts on a pull request from its card', actsOnAPullRequestFromItsCard], ['acts on a review’s findings by words', actsOnAReviewsFindingsByWords],
+    ['acts on a pull request from its card', actsOnAPullRequestFromItsCard],
     ['asks to sign in when the model is not ready', asksToSignInWhenTheModelIsNotReady],
-    ['keeps the set-up box whole with chat off', keepsTheSetUpBoxWholeWithChatOff], ['keeps a conversation for each topic', keepsAConversationForEachTopic],
     ['reports what its tasks raised', reportsWhatItsTasksRaised], ['keeps the Assistant’s reading in the card', keepsTheAssistantsReadingInTheCard],
     ['shows what a task reports while open', showsWhatATaskReportsWhileOpen],
-    ['stops a turn that looks stuck', stopsATurnThatLooksStuck], ['asks a turn’s question with its answers', asksTheTurnsQuestionWithItsAnswers],
-    ['suggests what to send next', suggestsWhatToSendNext],
-    ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
-    ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals], ['opens Growth inside Home’s Week', opensGrowthInsideWeek], ['folds Finished into Updates', foldsFinishedIntoUpdates],
-    ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps], ['docks on Home', docksOnHome], ['leaves Home its column', leavesHomeItsColumn], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
+    ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant], ['opens the medal moment and acknowledges it', showsGrowthAndLandsNewMedals], ['opens Growth inside Home’s Week', opensGrowthInsideWeek], ['folds Finished into Updates', foldsFinishedIntoUpdates],
+    ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps],
     ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
     ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
@@ -5576,7 +4124,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode],
     ['keeps a private talk private', keepsAPrivateTalkPrivate], ['saves edits without replacing others', savesEditsWithoutReplacingOthers],
     ['posts one comment after its Undo', postsOneCommentAfterItsUndo], ['offers words without changing the box', offersWordsWithoutChangingTheBox],
-    ['talks a thread over', talksAThreadOver], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['asks the dev agent about a comment', asksTheDevAgentAboutAComment], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen], ['shows a conversation in place of the cards', showsAConversationInPlaceOfTheCards],
+    ['talks a thread over', talksAThreadOver], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['asks the dev agent about a comment', asksTheDevAgentAboutAComment], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen],
     ['takes actions back newest first', takesActionsBackNewestFirst], ['fills its cards from stored facts', fillsItsCardsFromStoredFacts], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished]]);
@@ -5676,44 +4224,7 @@ export async function showListPreview(style: AssistantListStyle | 'tasks' | 'dra
   await new Promise(resolve => setTimeout(resolve, 150));
 }
 
-const soon = (minutes: number) => new Date(Date.now() + minutes * 60_000 + 30_000).toISOString();
-const mine = (number: number, title: string, extra: Partial<PullRequestDto>): PullRequestDto => pr({ id: number, repo: 'acme/warehouse', number, title, author: 'you',
-  state: 'open', updatedAt: ago(60 * 5), ...extra });
-
-/**
- * Draws a view for a screenshot: `decision` the waiting decisions with their time left, `all` the three questions, `mywork` the board,
- * and `home` Home's composer, Assistant tabs, and running tasks.
- */
-const CODEX_APPROVAL: AgentPendingApprovalDto = { ...APPROVAL, approvalId: 'a2', taskId: 'task-7', turnId: 'turn-task-7', title: 'Allow Codex command', sandboxed: false,
-  detail: 'pnpm db:migrate --env staging\nReason: The integration tests need the sessions table on staging before they can run.\nNetwork approval: {"host":"db.example.com"}',
-  availableDecisions: ['ALLOW_ONCE', 'DENY'] };
-const QUESTION_APPROVAL: AgentPendingApprovalDto = { ...APPROVAL, approvalId: 'a3', taskId: 'task-8', turnId: 'turn-task-8', title: 'Answer Claude', approvalKind: 'TOOL',
-  scope: ['AskUserQuestion'], availableDecisions: ['ALLOW_ONCE', 'DENY'], detail: JSON.stringify({ questions: [{ question: 'Keep the old /v1/tokens route for one release, or remove it now?',
-    header: 'Route', multiSelect: false, options: [{ label: 'Keep for one release', description: '' }, { label: 'Remove now', description: '' },
-      { label: 'Remove and add a redirect', description: '' }] }] }) };
-const CLEAN_REVIEW: AppNotice = { ...FINISHED_REVIEW, id: 'finished:clean', taskId: 'review-clean', reviewId: 'r10', repository: 'acme/api', pullRequest: 'acme/api#58',
-  pullRequestTitle: 'Add rate-limit headers', occurredAt: '2026-10-16T07:05:00Z' };
-const FAILING: AppNotice = { ...notice('finished:redis', 'TURN_FINISHED', 'task-9', 'Move sessions to Redis'), pullRequest: 'owner/repository#62', occurredAt: '2026-10-16T07:04:00Z' };
-const PREVIEW_DIGESTS: Record<string, ResultDigest> = {
-  'question:turn-task-11': digestOf('question:turn-task-11', { options: ['Keep the old name working for one more release and log a warning when a caller reads it',
-    'Remove it now and list both callers in the pull request description'],
-    report: 'No code changes. Two callers in other repositories still read the old name, max_retries.' }),
-  'preview:review': { ...RESULT_DIGESTS['finished:review'], noticeId: 'preview:review' },
-  'preview:draft': { ...RESULT_DIGESTS['finished:draft'], noticeId: 'preview:draft' },
-  'finished:clean': digestOf('finished:clean', { review: { ...REVIEWED, findings: [], filesRead: 14, filesChanged: 14, commands: [{ command: 'pnpm test --filter api', exitCode: 0 },
-    { command: 'pnpm exec tsc --noEmit -p api', exitCode: 0 }] }, pull: facts({ number: 58, title: 'Add rate-limit headers', draft: false, mine: false, author: 'dev-sam' }) }),
-  'finished:redis': digestOf('finished:redis', { report: 'Moved session storage to Redis and removed the in-memory store.', pull: facts({ number: 62, title: 'Move sessions to Redis',
-    additions: 412, deletions: 198, files: 11, checks: [...Array.from({ length: 10 }, (_, index) => passing(`check ${index}`)),
-      { name: 'test (node 20)', state: 'failing', url: 'https://ci.example.com/1' }, { name: 'lint', state: 'failing', url: 'https://ci.example.com/2' }] }) }),
-};
-
-export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | 'all' | 'finished' | 'mywork' | 'home' | 'recap' | 'week' | 'growth' | 'medal' | 'upfront'
-  | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request'
-  | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'
-  | 'ask-approval' | 'ask-reply' | 'ask-line' | 'ask-options' | 'ask-chat' | 'code-reply' | 'code-changes'
-  | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'comment-words' | 'comment-working' | 'thread-open' | 'thread-narrow'
-  | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'share-comment' | 'dock' | 'updates' | 'upfront-caught'
-  | 'upfront-changes'): Promise<void> {
+export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'ask-options' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'comment-words' | 'comment-working' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'share-comment' | 'updates' | 'upfront-caught' | 'upfront-changes'): Promise<void> {
   if (name === 'updates') {
     // Updates with the newest in full, on its own.
     preview?.dispose();
@@ -5727,26 +4238,6 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     await new Promise(resolve => setTimeout(resolve, 400));
     element<HTMLButtonElement>('.upfront__tab.is-updates', view.host, 'The window has an Updates tab').click();
     await new Promise(resolve => setTimeout(resolve, 300));
-    return;
-  }
-  if (name === 'dock') {
-    // Home's panel on Finished: a decision from this Mac, one from the phone that could not finish, and what the Assistant did.
-    preview?.dispose();
-    document.body.style.margin = '0';
-    document.body.style.background = 'var(--background)';
-    const at = (ago: number) => new Date(Date.now() - ago).toISOString();
-    const decided = (id: string, outcome: string, verdict: string, key: string, ago: number, more: Partial<HomeDecisionDto> = {}): HomeDecisionDto =>
-      ({ id, card: `notice:${id}`, outcome, option: null, tone: 'success', verdict, key, options: [], chosen: null, source: 'MAC', failed: null, detail: null, at: at(ago), ...more });
-    docked = true;
-    pickPanelTab('finished');
-    const view = mount(VIEW, 0, [], [], undefined, undefined, { assistantFinished: async () => ASSISTANT_DONE, homeDecisions: async () => [
-      decided('d1', 'Merged', 'Push down aggregations over nested columns when every partition has statistics for the projected fields', '#31377', 25 * 60_000),
-      decided('d2', 'Reply sent', 'Read the end of the table log in parallel', '#11245', 3_600_000, { source: 'PHONE' }),
-      decided('d3', 'Approved', 'Check access before the query plan is shown', '#104', 2 * 3_600_000, { failed: 'The pull request is locked' }),
-    ] });
-    docked = false;
-    preview = { dispose: () => { view.dispose(); pickPanelTab('mywork'); } };
-    await new Promise(resolve => setTimeout(resolve, 500));
     return;
   }
   if (name === 'share-thread' || name === 'share-comment') {
@@ -5902,48 +4393,13 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     return;
   }
   preview?.dispose();
-  if (name === 'ask-chat') {
-    // A conversation in place of the cards, with the Assistant's own drawing of it.
-    document.body.style.margin = '0';
-    document.body.style.background = 'var(--background)';
-    const view = createFixtureRoot('main');
-    const base = window.bridge;
-    const said = (id: string, kind: AssistantItemDto['kind'], text: string): AssistantItemDto => ({
-      id, conversationId: 'chat', at: new Date().toISOString(), kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null });
-    window.bridge = { ...base, getUserProfile: async () => null, listWorkspaces: async () => [], fetchAttentionPrs: async () => [], onPullRequestsSynced: () => () => {},
-      listRunningTasks: async () => [], readNoticeDigests: digests({}), listAssistantConversations: async () => [], sendAssistantMessage: async () => 'u1',
-      getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running: false, waiting: [], rows: {}, items: [
-        said('u1', 'USER', 'Which of my pull requests can merge today?'),
-        said('a1', 'REPLY', 'Only **#112**. It has two approvals, its checks pass, and it has no conflicts.\n\n#118 could be next: two checks failed, and its task can fix them.'),
-      ] }) } as unknown as Bridge;
-    preview = { ...view, dispose: () => { view.dispose(); window.bridge = base; } };
-    flushSync(() => view.root.render(<HomeWithAssistant notices={[]} />));
-    await new Promise(resolve => setTimeout(resolve, 300));
-    if (askAbout(view.host) !== null) element<HTMLButtonElement>('button.home-ask__about', view.host, 'The card can be left out').click();
-    await new Promise(resolve => setTimeout(resolve, 100));
-    changeInput(askInput(view.host), 'Which of my pull requests can merge today?');
-    enter(askInput(view.host));
-    await new Promise(resolve => setTimeout(resolve, 600));
-    return;
-  }
-  if (name === 'upfront-review') {
-    // Decide with a review at its head: the pull request it read, what is suggested, and its comments, the first open.
-    document.body.style.margin = '0';
-    document.body.style.background = 'var(--background)';
-    const view = createFixtureRoot('main');
-    view.host.className = 'home-main';
-    view.host.innerHTML = homeReview;
-    preview = view;
-    await new Promise(resolve => setTimeout(resolve, 300));
-    return;
-  }
   if (name === 'upfront-finished') {
     // Finished with what the Assistant did on its own, Decide for me's answer opened to why and Wrong.
     document.body.style.margin = '0';
     document.body.style.background = 'var(--background)';
-    const view = upFrontFixture({ question: false, done: ASSISTANT_DONE, finished: true });
+    const view = upFrontFixture({ question: false, done: ASSISTANT_DONE });
     preview = view;
-    await new Promise(resolve => setTimeout(resolve, 300));
+    await openFinished(view.host);
     element<HTMLElement>('[aria-label="Done by the Assistant in the last 24 hours"] .upfront-list__row', view.host, 'Finished lists the Assistant’s work').click();
     await new Promise(resolve => setTimeout(resolve, 300));
     return;
@@ -6061,39 +4517,16 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   }
   document.body.style.margin = '0';
   document.body.style.background = 'var(--background)';
-  const approvals = [{ ...NOTICES[0], expiresAt: soon(3) }, { ...notice('approval:a2', 'APPROVAL', 'task-7', 'Move sessions to Redis'), repository: 'acme/api', laneId: 'codex',
-    expiresAt: soon(9) }, { ...notice('approval:a3', 'QUESTION', 'task-8', 'Rotate session keys'), repository: 'acme/api', expiresAt: soon(42) },
-  { ...notice('stuck:turn-task-10:1', 'STUCK', 'task-10', 'Expose snapshot id in metadata'), message: 'Quiet 25 min · last: Running integration tests' },
-  { ...notice('question:turn-task-11', 'QUESTION', 'task-11', 'Rename the retry setting'), message: '**Keep `max_retries` working for one more release?** Two callers still read it.' }];
-  const prs = [
-    mine(57, 'Add snapshot metrics', { requestedReviewers: ['sam-r'] }),
-    mine(212, 'Route requests by client tags', { repo: 'acme/gateway', reviewDecision: 'CHANGES_REQUESTED' }),
-    mine(44, 'Explain retention settings', { repo: 'acme/docs', ciStatus: 'FAILING', failingChecks: ['docs-build', 'links'] }),
-    mine(59, 'Drop the old cache key', { reviewDecision: 'APPROVED', mergeable: true, mergeableState: 'clean', ciStatus: 'PASSING' }),
-    mine(58, 'Update the install guide', { repo: 'acme/docs', draft: true }),
-  ];
-  const pending = [APPROVAL, CODEX_APPROVAL, QUESTION_APPROVAL];
-  const work = { getUserProfile: async () => ({ login: 'you' }), fetchAttentionPrs: async () => prs, fetchAuthoredIssues: async () => [], readNoticeDigests: digests(PREVIEW_DIGESTS),
-    getAgentReview: async () => FULL_REVIEW, getReviewDraft: async () => ({ body: '', items: [], reviewPublication: null }),
-    readAgentPendingApprovals: async (taskId: string) => pending.filter(each => each.taskId === taskId) } as unknown as Partial<Bridge>;
-  const results = [{ ...DRAFTED, id: 'preview:draft' }, previewed(FINISHED_REVIEW, 'preview:review'), { ...FAILED, id: 'preview:failed' }, previewed(CLEAN_REVIEW, 'finished:clean'), FAILING];
-  // Clear is the landing with nothing waiting, and today's conversation to continue.
-  const recap = name === 'recap' || name === 'week';
-  const mounted = name === 'clear' ? mount(VIEW, 0, [], [], undefined, undefined,
-    { listAssistantConversations: async () => [{ id: 'c-last', title: 'What needs my attention first?', updatedAt: new Date().toISOString(), running: false }] })
-    : recap ? mount(VIEW, 0, [], [], undefined, undefined,
-      { getRecap: async () => ({ day: name === 'recap' ? DAY_RECAP : null, week: name === 'week' ? WEEK_RECAP : null, thisWeek: null, stories: {} }) })
-      : name === 'growth' || name === 'medal' ? mount(VIEW, 0, [], [], undefined, undefined, { getGrowth: async () => GROWTH, seeMedals: async () => GROWTH })
-      : mount(VIEW, 0, [...approvals, ...results], [RUNNING], undefined, undefined, work);
-  preview = mounted;
   if (name === 'medal') {
-    mounted.dispose();
+    window.bridge = { ...window.bridge, getGrowth: async () => GROWTH, seeMedals: async () => GROWTH } as unknown as Bridge;
     const { root, dispose } = createFixtureRoot();
     flushSync(() => root.render(<MedalHome />));
     preview = { dispose };
+    // The medal moment turns and sparkles; the picture waits for its card and medals to settle.
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    return;
   }
-  else if (name === 'home') {
-    mounted.dispose();
+  if (name === 'running') {
     const { root, dispose } = createFixtureRoot();
     // The work under the composer: the task at work as a line, opened to its steps; the requests behind it, answered or failed, fill the history.
     const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
@@ -6116,22 +4549,16 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
         : { title: 'Run catalog tests and push', titleSource: 'AGENT', issueSource: null, pullRequest: null },
       listRunningTasks: async () => [RUNNING, { ...RUNNING, id: 'task-1', kind: 'TASK', status: 'WAITING', pullRequestNumber: null }],
     } as unknown as Bridge;
-    flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home">
-      <HomeComposer /><RunningLog /></div></main>));
+    flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home"><RunningLog /></div></main>));
     preview = { dispose };
     await new Promise(resolve => setTimeout(resolve, 600));
     document.querySelector<HTMLButtonElement>('.run-log__line')?.click();
     await new Promise(resolve => setTimeout(resolve, 200));
+    return;
   }
-  else mounted.render(true, name === 'landing' || name === 'clear' ? undefined : { view: recap ? 'all' : name });
-  // The medal moment turns and sparkles; the picture waits for its card and medals to settle.
-  if (name === 'medal') await new Promise(resolve => setTimeout(resolve, 700));
+  // The bar with the caret, over a page, before anything is asked.
+  preview = mount(VIEW, 0, [], []);
   await new Promise(resolve => setTimeout(resolve, 300));
-  // Results shows its first walkthrough open, so the picture has its cards.
-  if (name === 'finished') {
-    document.querySelector<HTMLButtonElement>('.assistant-finding .assistant-fold-toggle')?.click();
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
 }
 
 /** Draws the Assistant over a page for a screenshot: the day's conversation once the user talks. */

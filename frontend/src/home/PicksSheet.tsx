@@ -41,26 +41,20 @@ const POINTS: [fact: string, points: string][] = [
 
 /**
  * "How picks are chosen": the three reasons in plain words and the points behind them, then what the user can change: pin or mute an
- * area, take back a "less like this", turn personal picks off, or forget all of it. A sheet over the Assistant panel; elsewhere over the
- * window.
+ * area, take back a "less like this", turn personal picks off, or forget all of it. A sheet over the window.
  */
 export default function PicksSheet({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
-  const anchor = useRef<HTMLSpanElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
-  const [host, setHost] = useState<HTMLElement | null>(null);
   const [picks, setPicks] = useState<PicksDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reset, setReset] = useState<'idle' | 'asking' | 'done'>('idle');
 
   useEffect(() => {
-    setHost(anchor.current?.closest<HTMLElement>('.assistant-float') ?? document.body);
-  }, []);
-  useEffect(() => {
     let live = true;
     window.bridge.getPicks().then(value => { if (live) setPicks(value); }).catch((failure: unknown) => { if (live) setError(errorMessage(failure)); });
     return () => { live = false; };
   }, []);
-  useEffect(() => { dialog.current?.focus(); }, [host]);
+  useEffect(() => { dialog.current?.focus(); }, []);
 
   const change = (action: () => Promise<PicksDto>) => {
     setError(null);
@@ -73,7 +67,7 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
   const toggle = (list: string[], key: string) => list.includes(key) ? list.filter(each => each !== key) : [...list, key];
 
   const sheet = (
-    <div className={`picks-sheet${host === document.body ? ' is-window' : ''}`}
+    <div className="picks-sheet"
       onKeyDown={event => {
         if (event.key !== 'Escape') return;
         // Esc closes the sheet first, and only then the panel under it.
@@ -187,5 +181,5 @@ export default function PicksSheet({ onClose, onChanged }: { onClose: () => void
       </div>
     </div>
   );
-  return <><span ref={anchor} hidden />{host !== null && createPortal(sheet, host)}</>;
+  return createPortal(sheet, document.body);
 }

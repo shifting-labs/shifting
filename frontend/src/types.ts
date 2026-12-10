@@ -2571,8 +2571,6 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   openAppNotice: (id: string) => Promise<void>;
   /** Clears a notice for good. */
   removeAppNotice: (id: string) => Promise<void>;
-  /** The open panel lists every notice, so no alert shows meanwhile. */
-  setAssistantPanelOpen: (open: boolean) => void;
   /** ⌘J from any page, browser tab or editor; `open` when ⌥Space brought Shifting forward from another app, which only opens it. */
   onAssistantToggle: (callback: (open?: boolean) => void) => () => void;
   /** Answer on an approval or question alert: the notice whose card the panel opens at. */

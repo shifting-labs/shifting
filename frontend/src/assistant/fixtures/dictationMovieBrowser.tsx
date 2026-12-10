@@ -15,7 +15,7 @@ import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import '../../index.css';
 import AppSidebar from '../../AppSidebar';
-import AssistantPanel from '../AssistantPanel';
+import AskBar, { focusAskBar } from '../AskBar';
 import { AgentTaskBody } from '../../agents/AgentTaskBody';
 import { initialAgentTaskState, type AgentTaskState } from '../../agents/model';
 import { TASK_BODY_NOOPS, agentTurn, previewTask } from '../../agents/fixtures/previewBridge';
@@ -163,7 +163,6 @@ window.bridge = new Proxy({
 const { host, root } = createFixtureRoot();
 let page: 'finished' | 'running' = 'finished';
 let step = 0;
-let open = false;
 
 function render() {
   flushSync(() => root.render(
@@ -176,7 +175,7 @@ function render() {
           </main>
         </div>
       </div>
-      <AssistantPanel open={open} notices={notices} request={null} onScreen={null} onClose={() => { open = false; render(); }} />
+      <AskBar chatEnabled notices={notices} onScreen={null} onLeaveWebPage={() => {}} onPage={hash => { window.location.hash = hash; }} onOpened={() => {}} onActive={() => {}} />
     </div>,
   ));
 }
@@ -187,13 +186,14 @@ window.addEventListener('hashchange', () => {
 });
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-const panel = () => host.querySelector<HTMLElement>('.assistant-float');
-const button = (pattern: RegExp) => {
-  const found = [...panel()?.querySelectorAll<HTMLButtonElement>('button') ?? []].find(each => pattern.test(each.getAttribute('aria-label') ?? ''));
-  assert(found !== undefined, `The Assistant has a button matching ${pattern}`);
+const panel = () => host.querySelector<HTMLElement>('.ask-bar__panel');
+// The bar's mic asks anew; once an answer shows, its follow-up box's mic goes on with that conversation.
+const mic = () => {
+  const box = host.querySelector('.ask-bar__reply') ?? host.querySelector('.ask-bar');
+  const found = [...box?.querySelectorAll<HTMLButtonElement>('button') ?? []].find(each => /^(Dictate|Stop dictation)/.test(each.getAttribute('aria-label') ?? ''));
+  assert(found !== undefined, 'The Assistant has a mic');
   return found;
 };
-const mic = () => button(/^(Dictate|Stop dictation)/);
 // The Assistant reads its conversation again on focus, as it does when the window comes back.
 const reread = async () => { window.dispatchEvent(new Event('focus')); await wait(80); };
 const until = async (done: () => boolean, what: string) => {
@@ -233,14 +233,13 @@ async function* talk(words: string): AsyncGenerator<number> {
   yield 800;
 }
 
-/** The panel opens over the finished task, and the user asks for a new one out loud. */
+/** ⌘J over the finished task puts the caret in the bar, and the user asks for a new task out loud. */
 async function* opening(): AsyncGenerator<number> {
   document.body.style.margin = '0';
   render();
   await wait(400);
   yield 1000;
-  open = true;
-  render();
+  focusAskBar();
   await wait(400);
   yield 700;
 
@@ -301,7 +300,7 @@ async function* start(): AsyncGenerator<number> {
     words: 'take me to that task' } }));
   await reread();
   await wait(300);
-  assert(panel() === null && page === 'running', 'An open that arrives while the panel is open closes it and goes to the task');
+  assert(panel() === null && page === 'running', 'An open that arrives while the answer shows closes it and goes to the task');
   assert(host.querySelector('.app-content')?.textContent?.includes(TITLE) === true, 'The running task is on screen');
   yield 1200;
   for (const [further, hold] of [[1, 1200], [2, 2600]]) {

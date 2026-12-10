@@ -838,18 +838,6 @@ export function DoneDigest({ cards, host }: { cards: WaitingCard[]; host: CardHo
   </div>;
 }
 
-type Section = (label: string, meta?: string) => ReactNode;
-
-/** Results, which need nothing from the user: FYI first, with today's done work folded into one row. */
-export function ResultGroups({ cards, host, section }: { cards: WaitingCard[]; host: CardHost; section: Section }) {
-  const fyi = cards.filter(card => card.group === 'finished' && card.lane === 'fyi');
-  return <>
-    {fyi.length > 0 && section('FYI', String(fyi.length))}
-    {fyi.map(card => card.group === 'finished' && <ResultCard key={card.key} notice={card.notice} lane={card.lane} digest={card.digest} host={host} />)}
-    <DoneDigest cards={cards} host={host} />
-  </>;
-}
-
 /**
  * A conversation's report after its notice is gone: the line it reported and, for a decision, how it was answered. The work opens from
  * here, the task's latest report takes words and the step its result offered, and the result can still be asked about.

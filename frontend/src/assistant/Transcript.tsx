@@ -44,7 +44,7 @@ import { approvePull, closePull, mergePull, type PullAction } from './pullAction
  * The items a conversation shows, in the order it reads: a message sent while a reply was written stands right above its own answer, and
  * what a task's report already tells as its activity stays inside that report.
  */
-export function shownItems(items: AssistantItemDto[], notices: AppNotice[]): AssistantItemDto[] {
+function shownItems(items: AssistantItemDto[], notices: AppNotice[]): AssistantItemDto[] {
   const activity = reportActivity(items, notices);
   const historical = new Set([...activity.values()].flat().map(item => item.id));
   return inAnswerOrder(items.filter(item => !historical.has(item.id)));

@@ -17,7 +17,8 @@ import { assert, button, runScenarios, settle, until } from '../../fixtures/harn
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { pr, prDetail } from '../../pulls/fixtures/pullRequest';
 import type { Bridge, PullRequestDetailDto, PullRequestDto } from '../../types';
-import { AllMyWork, MyWorkBoard } from '../MyWork';
+import { ZOOM_REFERENCE } from '../../githubReference';
+import { AllMyWork } from '../MyWork';
 import type { WorkItem } from '../work';
 
 const row = (overrides: Partial<PullRequestDto> = {}) => pr({
@@ -37,12 +38,12 @@ function work(rows: PullRequestDto[], overrides: Partial<WorkItem> = {}): WorkIt
   };
 }
 
-function mount(items: WorkItem[], all = false) {
+function mount(items: WorkItem[]) {
   const view = createFixtureRoot();
   view.host.style.cssText = 'padding:20px;';
   let opens = 0;
-  flushSync(() => view.root.render(all ? <AllMyWork items={items} onDecision={() => {}} />
-    : <MyWorkBoard items={items} lane={null} onLane={() => {}} onOpen={() => { opens++; }} onDecision={() => {}} onAllWork={() => {}} />));
+  window.addEventListener(ZOOM_REFERENCE, () => { opens++; });
+  flushSync(() => view.root.render(<AllMyWork items={items} onDecision={() => {}} />));
   return { ...view, opens: () => opens };
 }
 
@@ -144,7 +145,7 @@ async function queuesIndividualPullsThroughTheirAccounts(): Promise<void> {
     work(pulls),
     work([row({ id: 45, number: 45 })], { lane: 'review', next: null }),
     work([row({ id: 46, number: 46 })], { ended: 'Done' }),
-  ], true);
+  ]);
   const opened: Event[] = [];
   const onOpen = (event: Event) => opened.push(event);
   window.addEventListener('shifting:zoom-reference', onOpen);

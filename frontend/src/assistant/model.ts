@@ -15,21 +15,14 @@ import type { AppPage } from '../AppSidebar';
 import type { RunningTask } from '../agents/runningTaskModel';
 import { pullRequestFromRoute, type ZoomedReference } from '../githubReference';
 import { issueAttentionKey } from '../home/attention';
-import { dayText } from '../home/today';
+import { clockTime, dayText } from '../home/today';
 import { isoDay } from '../recent/model';
-import type { WorkLane } from '../home/work';
 import { isDecision, type AppNotice } from '../notices/contracts';
 import { SETTINGS_ENTRIES, isWorkspaceSection, settingsRoute } from '../settings/routes';
-import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, MedalKind, ReportSpan } from '../types';
+import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, ReportSpan } from '../types';
 import { inDecision, laneOf, waitsOnUser, type Lane, type ResultDigest } from './results';
 import { workspaceLocationFromRoute, workspaceRoute, type WorkspaceTab } from '../workspaces/model';
 import type { About } from '../ContextChip';
-
-/** The pills under the composer, each a view of the Assistant; the conversation shows while none is open. */
-export const PILLS = ['all', 'decision', 'running', 'finished', 'today', 'mywork'] as const;
-export type Pill = typeof PILLS[number];
-/** Growth has no pill: Lately and Home's Growth card open it. */
-export type AssistantView = Pill | 'conversation' | 'growth' | 'lately';
 
 /** What an empty composer suggests asking; Tab or → types it in. */
 export const SUGGESTION = 'What needs my attention first?';
@@ -43,27 +36,18 @@ export const takesSuggestion = (event: KeyPress, draft: string): boolean =>
 /** ⌘N alone starts a new conversation. */
 export const newShortcut = (event: KeyPress): boolean => event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n';
 
-/** What to open the Assistant on: a view, a lane of My work, an alert's card, or a message to send from Home's composer. */
+/** What to open the Assistant's bar on: a conversation to show under it, or words to put in it about something named. */
 export type AssistantRequest = {
-  view?: AssistantView; lane?: WorkLane; card?: string; message?: string; fresh?: boolean; history?: boolean; medal?: MedalKind;
-  /** The conversation a message goes to, or to show: on Home it opens in the conversation window over the page. */
   conversation?: string;
-  /** Async from Home: send the message without opening the Assistant; the answer waits there. */
-  quiet?: boolean;
-  /** Home shows the conversation in place of its cards, so no window opens. */
-  inCard?: boolean;
-  /** Words to put in the composer, unsent, such as a question to ask about what `about` names. */
+  /** Words to put in the bar, unsent, such as a question to ask about what `about` names. */
   draft?: string;
-  /** What the next message is about, as a chip in the composer; its words go in front of the message when it is sent. */
+  /** What the next message is about, as a chip in the bar; its words go in front of the message when it is sent. */
   about?: About;
 };
 
 const OPEN_EVENT = 'shifting:assistant-open';
 
-/** The Assistant's latest conversations, newest first, sent whenever it reads them, for Home's task chips and history. */
-export const CONVERSATIONS_EVENT = 'shifting:assistant-conversations';
-
-/** Opens the Assistant from anywhere in the window, such as Home's My work line or a card's decision mark. */
+/** Opens the Assistant's bar from anywhere in the window, such as a Slack thread's Ask. */
 export function openAssistant(request: AssistantRequest): void {
   window.dispatchEvent(new CustomEvent<AssistantRequest>(OPEN_EVENT, { detail: request }));
 }
@@ -122,12 +106,6 @@ const deadline = (card: WaitingCard): number => 'notice' in card && card.notice.
 /** Decisions most urgent first: the soonest to expire, then the longest waiting. */
 export function decisionOrder(cards: WaitingCard[]): WaitingCard[] {
   return cards.filter(card => card.group === 'decision').sort((left, right) => deadline(left) - deadline(right) || left.at - right.at);
-}
-
-/** When the soonest decision stops waiting, for its pill; null when none of them expires. */
-export function soonestDeadline(cards: WaitingCard[]): string | null {
-  const first = decisionOrder(cards)[0];
-  return first !== undefined && 'notice' in first ? first.notice.expiresAt ?? null : null;
 }
 
 /**
@@ -192,6 +170,15 @@ export function linkRefs(text: string, targets: Record<string, AgendaTargetDto>)
 /** The local day an instant falls on, as yyyy-mm-dd. */
 export function localDay(at: string | number): string {
   return isoDay(new Date(at));
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** When a conversation last moved: the time today, the weekday this week, the date before that. */
+export function conversationWhen(at: string, now = Date.now()): string {
+  const time = Date.parse(at);
+  if (localDay(time) === localDay(now)) return clockTime(at);
+  return new Date(time).toLocaleDateString('en-US', now - time < WEEK_MS ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
 }
 
 /** A timeline day's header: Today, Yesterday, or its date. */

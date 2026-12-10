@@ -38,8 +38,8 @@ import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
 import { isOwnWork, type WorkItem } from './work';
 import type { AttentionItem } from './attention';
-import { AskBack, useAsk, useCardAsk } from './askInCard';
-import { NEW_ASK, focusComposer, showConversationIn, useOpenComment } from './askTarget';
+import { useAsk, useCardAsk } from './askInCard';
+import { focusComposer, useOpenComment } from './askTarget';
 import { CommentExcerpt } from '../pulls/CodeExcerpt';
 import { threadDiff } from '../pulls/commentDiff';
 import { answeredIn, requireThreadSeen, saysSomething, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredComments, useStoredThreads, type StoredThread } from './storedThreads';
@@ -80,10 +80,13 @@ const GROWTH_EVENT = 'shifting:upfront-growth';
 
 /** The card an alert asked Decide to show first; it outlives the event, since the window mounts only once Home shows. */
 let asked: string | null = null;
+/** Decide was asked for while Home was away; the window opens on it once it mounts. */
+let decideAsked = false;
 
 /** Brings Home's Up front window to Decide, as a line elsewhere that counts what waits there does; an alert's card comes first. */
 export const showDecide = (card?: string): void => {
   asked = card ?? null;
+  decideAsked = true;
   window.dispatchEvent(new Event(DECIDE_EVENT));
 };
 
@@ -405,7 +408,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
 }) {
   const { cards, tasks, ready } = useDecisionCards(notices);
   const { holds, hold: holdAction, undo, heldOf, ran } = useHolds();
-  const { id: askId, writing, chatting, viewer, move: moveAsk, leave: leaveAsk } = useAsk();
+  const { id: askId, writing, viewer, move: moveAsk, leave: leaveAsk } = useAsk();
   // A card whose own action waits or runs stays on screen with its buttons off until the action ends.
   const busyOf = useCallback((key: string) => holds.find(each => each.key === key && (each.phase === 'held' || each.phase === 'running')) ?? null, [holds]);
   // Resolving the card being asked about ends the asking; a card whose action waits or runs takes no second action.
@@ -415,8 +418,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     holdAction(key, words, subject, run);
   }, [moveAsk, holdAction, busyOf]);
   // What the user asks about, or holds words for, stays on screen.
-  const engaged = askId ?? (writing === NEW_ASK ? null : writing);
-  const asking = chatting || engaged?.startsWith('pick:') === true;
+  const engaged = askId ?? writing;
+  const asking = engaged?.startsWith('pick:') === true;
   const openComment = useOpenComment();
   const [state, setState] = useState<WindowState>(INITIAL_WINDOW);
   const [sheet, setSheet] = useState(false);
@@ -464,7 +467,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const queue = deadlineNext(tab === 'decide' ? pinnedHead(ordered, asked ?? onScreen.current) : ordered, passed);
   // An open comment of the card on screen takes its place, wider and taller.
   // A comment open under its card keeps ⌘↵ for its own words.
-  const desk = !chatting && tab === 'decide' && openComment !== null && openComment === askId;
+  const desk = tab === 'decide' && openComment !== null && openComment === askId;
   const stepNext = () => {
     const [first, second] = queue;
     if (first === undefined || second === undefined) return;
@@ -576,7 +579,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const head = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const send = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.key !== 'Enter' || event.defaultPrevented || tab !== 'decide' || chatting || desk) return;
+      if (!event.metaKey || event.key !== 'Enter' || event.defaultPrevented || tab !== 'decide' || desk) return;
       if (event.target instanceof HTMLElement && event.target.closest('textarea, input, [contenteditable="true"]') !== null) return;
       const primary = head.current?.querySelector<HTMLButtonElement>('.assistant-button.is-primary:not(:disabled)')
         ?? head.current?.querySelector<HTMLButtonElement>('.assistant-choice.is-picked:not(:disabled)');
@@ -586,7 +589,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     };
     window.addEventListener('keydown', send);
     return () => window.removeEventListener('keydown', send);
-  }, [tab, chatting, desk]);
+  }, [tab, desk]);
 
   const agenda = today.agenda;
   // A pick the queue holds is answered there; it shows once.
@@ -603,10 +606,11 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   };
   useEffect(() => {
     const decide = () => {
+      decideAsked = false;
       setState(current => ({ ...current, tab: 'decide', back: null, settling: false }));
       leaveAsk();
     };
-    if (asked !== null) decide();
+    if (asked !== null || decideAsked) decide();
     window.addEventListener(DECIDE_EVENT, decide);
     return () => window.removeEventListener(DECIDE_EVENT, decide);
   }, [leaveAsk]);
@@ -645,10 +649,10 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const failure = decisionHolds.findLast(each => each.phase === 'failed');
   const failureId = failure === undefined ? null : `${failure.key}:${failure.at}`;
   const failureSeen = useRef<string | null>(null);
-  if (failure !== undefined && failureSeen.current !== failureId && engaged === null && !chatting) asked = natural.find(card => isPartOf(card, failure.key))?.key ?? failure.key;
+  if (failure !== undefined && failureSeen.current !== failureId && engaged === null) asked = natural.find(card => isPartOf(card, failure.key))?.key ?? failure.key;
   useEffect(() => { failureSeen.current = failureId; }, [failureId]);
   const [, second] = queue;
-  const next = !chatting && tab === 'decide' && second !== undefined && (isAgendaCard(second) || isSlackCard(second) || isCloseCard(second) || 'notice' in second) ? second : undefined;
+  const next = tab === 'decide' && second !== undefined && (isAgendaCard(second) || isSlackCard(second) || isCloseCard(second) || 'notice' in second) ? second : undefined;
   // A Slack card reads its thread when it comes up; reading the next one now has it ready by then.
   const nextThread = next !== undefined && isSlackCard(next) && next.slack.channelName !== 'DM' ? `${next.slack.channelId} ${next.slack.threadTs}` : null;
   useEffect(() => {
@@ -670,7 +674,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
         ))}
       </div>
       <span className="upfront__spacer" />
-      {!chatting && handedOff.length > 0 && (() => {
+      {handedOff.length > 0 && (() => {
         const [first] = handedOff;
         // Decide's clock ticks only while an action is held; the cards are read every five seconds while one works, so this render's time is fresh.
         const words = handedOff.length === 1 && first.handoff !== null ? handoffChip(first.handoff, clock) : `${handedOff.length} running`;
@@ -696,7 +700,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           </>}
         </span>
       )}
-      {noted === undefined && tab === 'decide' && !chatting && position !== null && (
+      {noted === undefined && tab === 'decide' && position !== null && (
         <span className="upfront__position" title={`${count > 0 && fyi > 0 ? `${fyi} to read · ` : ''}one at a time · people first`}>{position}</span>
       )}
       {next !== undefined && <>
@@ -720,8 +724,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           {'notice' in next && next.notice.expiresAt !== undefined && <DeadlineTimer expiresAt={next.notice.expiresAt} />}
         </button>
       )}
-      <div className={`upfront__body is-${chatting ? 'chat' : tab}`} ref={head}>
-        {chatting ? <ConversationCard /> : <>
+      <div className={`upfront__body is-${tab}`} ref={head}>
         {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} acting={acting} onHold={holdCard} onPart={holdPart} onHoldItem={holdItem}
           today={today} attention={attention} openPicks={picks.length - done} onTab={pick} />}
         {tab === 'today' && <>
@@ -751,7 +754,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           onReport={week => hold(`${WEEK_HOLD}${week}`,
           { pending: 'Starting the report', done: 'Report started', icon: FileText, tone: 'link' }, { verdict: 'Weekly report', itemKey: week, by: 'Week' },
           async () => { await window.bridge.writeReport('week', week); })} />}
-        </>}
       </div>
       </div>
       {sheet && <PicksSheet onClose={() => setSheet(false)} onChanged={today.reload} />}
@@ -772,8 +774,6 @@ function cardVerdict(card: QueueCard): string {
 /** A card about a notice, not a running task. */
 type NoticeItem = Extract<WaitingCard, { notice: AppNotice }>;
 
-const CONVERSATION: CardKind = { label: 'Conversation', icon: MessagesSquare };
-
 const cardBy = (notice: AppNotice): string => [notice.title, notice.repository].filter(part => part !== '').join(' · ');
 
 /** A part of a card, such as one of its comments, holds its own action. */
@@ -788,16 +788,6 @@ const holdSubject = (card: NoticeItem, refs: RefItem[]): HoldSubject => ({
 /** What a held action's card shows in place of its footer. */
 const holdingOf = (held: Held | null, now: number, label: string, onUndo: () => void): Holding | undefined =>
   held === null ? undefined : { label, left: undoSeconds(held, now), onUndo };
-
-/** A conversation in place of the cards. The Assistant draws what was said into it, with everything its replies can do. */
-function ConversationCard() {
-  return (
-    <div className="upfront-chat" role="group" aria-label="Conversation">
-      <CardHead kind={CONVERSATION} meta={<AskBack label="Back to the cards" />} />
-      <div className="upfront-chat__place" ref={showConversationIn} />
-    </div>
-  );
-}
 
 /** How much of an action's five seconds is left, as a ring that empties. */
 function HoldRing({ left }: { left: number }) {
@@ -1574,13 +1564,6 @@ function withAuthor(text: string, author: string | null, avatarUrl: string | nul
 
 const SHOWN_WORK = 3;
 
-/** Finished in Home's panel: what the user handled in the last day, as Home's card window and the phone's Finished record it. */
-export function FinishedList({ today, notices }: { today: TodayAgenda; notices: AppNotice[] }) {
-  const { cards } = useDecisionCards(notices);
-  const rows = useFinishedRows(today, cards);
-  return <div className="dock-finished"><Finished {...rows} /></div>;
-}
-
 /** What was finished in the last day: today's picks the user handled, their decisions and submitted reviews, and what the Assistant did. */
 function useFinishedRows(today: TodayAgenda, cards: WaitingCard[]): { picks: AgendaItemDto[]; decisions: FinishedDecision[]; assistant: AssistantFinishedDto[]; now: number } {
   const now = useNow(true);
@@ -1602,7 +1585,7 @@ function FinishedFold({ today, cards }: { today: TodayAgenda; cards: WaitingCard
       <span>Finished</span><span className="home-updates__count">{count}</span><span className="upfront__spacer" />
       {open ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
     </button>
-    {open && <div className="dock-finished"><Finished {...rows} /></div>}
+    {open && <div className="home-updates__finished-list"><Finished {...rows} /></div>}
   </>;
 }
 

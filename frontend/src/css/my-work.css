@@ -9,37 +9,12 @@
   --mw-gold: color-mix(in oklab, var(--warning) 40%, transparent);
 }
 
-.mw-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-
-.mw-dot.is-progress { background: var(--info); }
-.mw-dot.is-review { background: var(--warning); }
-.mw-dot.is-needs { background: var(--destructive); }
-.mw-dot.is-ready { background: var(--success); }
-
-.mw-spacer { flex: 1; }
-
 /* Home stacks the card window, the Assistant's composer and the running tasks. */
 .mw-home {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
-
-/* The board: a header row, then four lanes side by side, or stacked in a narrow window. */
-.mw-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  min-height: 24px;
-}
-
-.mw-head__label { font-size: 14px; }
 
 .mw-tabs {
   display: flex;
@@ -64,108 +39,6 @@
 .mw-tab.is-active {
   background: var(--accent);
   color: var(--foreground);
-}
-
-.mw-focus {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  box-sizing: border-box;
-  padding: 0 4px 0 8px;
-  border: 1px solid var(--mw-border);
-  border-radius: 9999px;
-  background: none;
-  color: var(--foreground);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.mw-focus > svg { color: var(--muted-foreground); }
-
-.mw-all {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--foreground);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.mw-all:hover { text-decoration: underline; }
-
-.mw-board {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: start;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.mw-lane {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px;
-  border-radius: var(--radius-lg);
-  background: var(--mw-subtle);
-}
-
-.mw-lane.is-faded { opacity: 0.45; }
-.mw-lane.is-focused { box-shadow: 0 0 0 1px var(--muted-foreground); }
-
-.mw-lane__head {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 4px;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.mw-lane__name { white-space: nowrap; }
-.mw-lane__count { color: var(--muted-foreground); }
-
-.mw-lane__hint {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mw-lane__cards {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-}
-
-.mw-lane__more {
-  align-self: flex-start;
-  padding: 0 4px 2px;
-  border: 0;
-  background: none;
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.mw-lane__more:hover { color: var(--foreground); }
-
-/* Where four lanes do not fit side by side, they stack and the focused one comes first. */
-.mw-boardview { container-type: inline-size; }
-
-@container (max-width: 960px) {
-  .mw-board { grid-template-columns: minmax(0, 1fr); }
-  .mw-lane.is-focused { order: -1; }
-  .mw-lane__cards { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 }
 
 /* A card: its top line, the title, a box per pull request, and what runs, waits or comes next. */

@@ -26,10 +26,9 @@ import { latestStep, newestSteps, PendingApprovalCard, shellCommand, type Approv
 import { DECIDE_FOR_ME } from '../agents/contracts';
 import { useAssistantSuggestion } from '../agents/assistantSuggestion';
 import { approvalDecisions, approvalQuestions } from '../agents/model';
-import { workingTaskType, type RunningTask } from '../agents/runningTaskModel';
 import { TaskTypeIcon } from '../agents/TaskListCards';
 import { TASK_TYPES, type TaskType } from '../agents/taskList';
-import { currentPlan, formatDuration, projectTranscript, type PlanStep, type TranscriptTurn } from '../agents/transcript';
+import { currentPlan, projectTranscript, type PlanStep, type TranscriptTurn } from '../agents/transcript';
 import { SourceIcon } from '../cards/Card';
 import { RuleSource, type RuleHistory } from '../cards/RuleSource';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -85,7 +84,7 @@ export const pullOf = (notice: Pick<AppNotice, 'pullRequest'>): { repo: string; 
 
 type Subject = Pick<AgendaTargetDto, 'kind' | 'workspaceId' | 'repo' | 'number' | 'accountId'>;
 
-export function TaskSubjectIcon({ type }: { type: TaskType }) {
+function TaskSubjectIcon({ type }: { type: TaskType }) {
   const title = `${TASK_TYPES[type].label} task`;
   return <span className="assistant-card__subject" role="img" aria-label={title} title={title}><TaskTypeIcon type={type} size={14} /></span>;
 }
@@ -1133,32 +1132,4 @@ export function useLive(taskId: string): Live {
     catch { /* The last step stays through a failed read. */ }
   }, STEP_POLL_MS), [taskId]);
   return live;
-}
-
-/** A task at work: how long it has run, its current step as a chip, then Open and, for a task's own turn, Stop. */
-export function RunningCard({ task, onOpen }: { task: RunningTask; onOpen: () => void }) {
-  const { step, turnId } = useLive(task.id);
-  const now = useNow(step !== null && step.endedAt === null);
-  const took = step === null ? null : (step.endedAt ?? now) - step.startedAt;
-  return (
-    <CardRow state={<StatePill text="Running" tone="accent" spinning />} verdict={task.title}
-      source={[task.repository, task.pullRequestNumber === null ? null : `#${task.pullRequestNumber}`].filter(Boolean).join(' · ')}
-      subject={<TaskSubjectIcon type={workingTaskType(task.kind)} />}
-      side={<Age at={task.startedAt} />}
-      evidence={<Chip icon={<Activity size={12} aria-hidden="true" />} title={step === null ? 'Working' : step.text}>
-        {step === null ? 'Working' : took !== null && took >= 1000 ? `${step.text} · ${formatDuration(took)}` : step.text}
-      </Chip>}
-      actions={<ActionRow start={task.kind === 'TASK' && turnId !== null && <StopButton turnId={turnId} />}
-        end={<Button size="sm" type="button" className="assistant-button is-primary" onClick={onOpen}><ArrowUpRight size={14} aria-hidden="true" />Open</Button>} />} />
-  );
-}
-
-/** All is fine: the running tasks folded to one line that opens them. */
-export function RunningFold({ count, onOpen }: { count: number; onOpen: () => void }) {
-  return (
-    <button type="button" className="assistant-fold" title="Open Running" onClick={onOpen}>
-      <LoaderCircle size={16} className="assistant-fold__icon" aria-hidden="true" />
-      <span>{count} running · all fine</span>
-    </button>
-  );
 }

@@ -19,7 +19,7 @@ import { visibleRunningTasks, workingTaskType, type RunningTask } from '../agent
 import { TASK_TYPES } from '../agents/taskList';
 import { useNow } from '../useNow';
 import { useLive } from './Cards';
-import { openAssistant } from './model';
+import { workspaceAgentTaskRoute } from '../workspaces/model';
 
 /** A length of time as a clock shows it: m:ss, or h:mm:ss past an hour. */
 export function clockLength(ms: number): string {
@@ -77,7 +77,7 @@ export function RunningLine({ task, open, onToggle }: { task: RunningTask; open:
             ))}
           </ol>
           <Button variant="ghost" size="sm" type="button" className="run-log__more" title="Every step, Stop, a message to the agent and its conversation"
-            onClick={() => openAssistant({ view: 'running', card: task.id })}>Open</Button>
+            onClick={() => { window.location.hash = workspaceAgentTaskRoute(task.workspaceId, task.id); }}>Open</Button>
         </div>
       )}
     </div>

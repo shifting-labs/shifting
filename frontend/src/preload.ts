@@ -92,7 +92,6 @@ const bridge: Bridge = {
   onAppNotices: callback => subscribe('notices:changed', callback),
   openAppNotice: invoke('notices:open'),
   removeAppNotice: invoke('notices:remove'),
-  setAssistantPanelOpen: open => ipcRenderer.send('notices:suppress', open),
   onAssistantToggle: callback => subscribe('assistant:toggle', callback),
   onAssistantOpenCard: callback => subscribe('assistant:open-card', callback),
   ...createGoogleBridge({ invoke: ipcInvoke }),

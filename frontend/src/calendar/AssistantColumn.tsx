@@ -16,8 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { ArrowUp, ChevronLeft, LoaderCircle, MessageSquare, Sparkles, SquarePen } from 'lucide-react';
 import Composer from '../Composer';
 import { AboutChip, type About } from '../ContextChip';
-import { conversationWhen } from '../assistant/HomeComposer';
-import { takesSuggestion } from '../assistant/model';
+import { conversationWhen, takesSuggestion } from '../assistant/model';
 import { openReceipt } from '../assistant/openReceipt';
 import Transcript from '../assistant/Transcript';
 import { openTarget } from '../home/TodayList';

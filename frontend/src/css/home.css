@@ -1,6 +1,6 @@
 /* ── Home Page ─────────────────────────────────────── */
 
-/* One column that scrolls on its own, at most 960px wide with its sides and centred; the docked Assistant is the right column (assistant.css). */
+/* One column that scrolls on its own, at most 960px wide with its sides and centred. */
 .home-page {
   position: relative;
   height: 100%;
@@ -37,7 +37,7 @@
 }
 
 /*
- * Home's top row: the card window's tabs (UpFront draws them here) or All my work's filters, and the panel's button, on the window
+ * Home's top row: the card window's tabs (UpFront draws them here) or All my work's filters, on the window
  * row's line across the whole column. It stays put while the column scrolls under it, so nothing passes behind the window's buttons;
  * its line shows only while something is under it.
  */
@@ -957,9 +957,6 @@
    cards; icon tile color keys the row flavour (V3 semantic hues). */
 
 .host-mark { flex: none; color: var(--foreground); }
-
-/* The docked Assistant is Home's right column while it shows, as wide as the user made it and Home can spare (assistant.css). */
-:root[data-assistant-dock="open"] .home-page { padding-right: min(var(--assistant-dock-width), 60vw, var(--assistant-dock-room, 100vw)); }
 
 /* The session summary and paging controls sit at the right of the header. */
 .atn-head__side {

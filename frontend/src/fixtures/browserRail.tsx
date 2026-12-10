@@ -376,7 +376,7 @@ async function windowRow() {
         {!hidden && <aside className="app-sidebar" style={{ width: 320, flexBasis: 320 }}><div className="app-sidebar__traffic" /></aside>}
         <main className="app-content"><header className="ws-bar"><button type="button">Page action</button></header></main>
       </div></div>
-      <div className="assistant-panel is-docked"><button type="button">Dock tab</button></div>
+      <div className="ask-bar"><button type="button" className="ask-bar__field is-resting" aria-label="Ask the Assistant">Ask</button></div>
       <WindowBar fullScreen={fullScreen} folded={hidden} onToggleWorkList={() => calls.push('toggle')} canGoBack canGoForward={false} onBack={() => {}} onForward={() => {}} />
     </div>,
   ));
@@ -396,7 +396,7 @@ async function windowRow() {
       first ??= spots();
       assert(spots() === first, `${state}: the row's buttons stay where they were: ${spots()} vs ${first}`);
       const page = element('.app-content').getBoundingClientRect();
-      // In the narrow fixture the Home dock covers the page's right side; only the row could cover its left.
+      // The Assistant's bar takes the page bar's right end; only the row could cover its left.
       const action = hidden ? onTop(button('Page action')) : button('Page action').getBoundingClientRect();
       const forward = button('Forward').getBoundingClientRect();
       assert(page.top === 0 && (hidden ? action.left - forward.right === 12 : forward.right <= page.left),
@@ -409,8 +409,9 @@ async function windowRow() {
       assert((railColor === getComputedStyle(document.body).backgroundColor) === hidden,
         `${state}: the column takes the page's colour only when it is all that is left beside the page (${railColor})`);
       assert(element('.browser-rail__pages').getBoundingClientRect().top >= 40, `${state}: the column starts under the row`);
-      const dock = onTop(button('Dock tab'));
-      assert(dock.top === page.top, `${state}: the Home dock lines up with the page (dock ${dock.top}, page ${page.top})`);
+      const bar = onTop(button('Ask the Assistant'));
+      assert(Math.abs((bar.top + bar.bottom) / 2 - (forward.top + forward.bottom) / 2) <= 1,
+        `${state}: the Assistant's bar lines up with the row (bar ${bar.top}-${bar.bottom}, Forward ${forward.top}-${forward.bottom})`);
       const colors = [...element('[aria-label="Window controls"]').querySelectorAll('button')].map(light => getComputedStyle(light).backgroundColor);
       assert(colors.join() === 'rgb(255, 95, 87),rgb(254, 188, 46),rgb(40, 200, 64)', `${state}: red, yellow and green: ${colors.join(' ')}`);
     }

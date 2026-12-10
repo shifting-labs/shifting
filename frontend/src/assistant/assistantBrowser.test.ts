@@ -16,7 +16,7 @@ import { runBrowserFixture, deadline, type ScenarioResult } from '../fixtures/br
 
 const SCREENSHOTS = process.env.SHIFTING_ASSISTANT_SCREENSHOTS !== undefined;
 
-it('floats the Assistant over the page, opens one view per pill, answers decisions, shows running tasks and results, edits a finding before posting it, queues a message while it answers, opens My work, sends what is on screen, draws lists, follows opens, completes tasks, creates drafted Epics, acts on review findings by words, keeps a conversation per topic, reports what its tasks raised, stops a turn that looks stuck, asks a turn’s question with its answers, suggests what to send next, sends straight to a card’s agent and recaps the day and the week', async () => {
+it('asks from the bar at the top right, picks items and repositories, queues and stops replies, draws lists, follows opens, completes tasks, creates drafted Epics, reports what its tasks raised, keeps rule receipts apart, opens Growth and Finished on Home, and answers in Home’s cards', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
     prefix: 'shifting-assistant-',
     entry: 'src/assistant/fixtures/assistantBrowser.tsx',
@@ -24,7 +24,7 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
     styles: true,
     width: 1000,
     height: 800,
-    // The 66 scenarios take about 30 s on a developer Mac, past the fixture's 20 s default.
+    // The 56 scenarios take about 30 s on a developer Mac, past the fixture's 20 s default.
     timeoutMs: SCREENSHOTS ? 150_000 : 60_000,
     body: `
       // A hidden window has no focus, and the words box shows its words until focus puts the caret in them.
@@ -36,14 +36,14 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
         const { mkdir, writeFile } = require('node:fs/promises');
         const { join } = require('node:path');
         await mkdir(screenshots, { recursive: true });
-        // Tall enough for a whole Results view; the scenarios above ran at the usual size.
+        // Tall enough for a whole Home card; the scenarios above ran at the usual size.
         window.setContentSize(1200, 1900);
         for (const theme of ['light', 'dark']) {
           // A hidden window does not follow the system theme; the page's media query is emulated instead.
           await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
           await window.webContents.executeJavaScript('AssistantTests.showPreview()');
           await writeFile(join(screenshots, 'assistant-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
-          for (const name of ['landing', 'clear', 'decision', 'all', 'finished', 'mywork', 'home', 'recap', 'week', 'growth', 'medal', 'upfront', 'upfront-today', 'upfront-approval', 'upfront-moveup', 'upfront-delivered', 'upfront-stuck', 'upfront-checks', 'upfront-request', 'upfront-work', 'upfront-week', 'upfront-aside', 'upfront-ask', 'upfront-review', 'upfront-queue', 'upfront-reply', 'upfront-history', 'upfront-chore', 'upfront-finished', 'ask-approval', 'ask-reply', 'ask-line', 'ask-options', 'ask-chat', 'code-reply', 'code-changes', 'comment-list', 'comment-open', 'comment-talk', 'comment-evidence', 'comment-narrow', 'comment-words', 'comment-working', 'thread-open', 'thread-narrow', 'share-note', 'share-off', 'share-sent', 'share-narrow', 'share-fresh', 'share-thread', 'share-comment', 'dock', 'updates', 'upfront-caught', 'upfront-changes']) {
+          for (const name of ['landing', 'medal', 'running', 'upfront', 'upfront-today', 'upfront-approval', 'upfront-moveup', 'upfront-delivered', 'upfront-stuck', 'upfront-checks', 'upfront-request', 'upfront-work', 'upfront-week', 'upfront-aside', 'upfront-ask', 'upfront-queue', 'upfront-reply', 'upfront-history', 'upfront-chore', 'upfront-finished', 'ask-approval', 'ask-reply', 'ask-line', 'ask-options', 'code-reply', 'code-changes', 'comment-list', 'comment-open', 'comment-talk', 'comment-evidence', 'comment-narrow', 'comment-words', 'comment-working', 'thread-open', 'thread-narrow', 'share-note', 'share-off', 'share-sent', 'share-narrow', 'share-fresh', 'share-thread', 'share-comment', 'updates', 'upfront-caught', 'upfront-changes']) {
             await window.webContents.executeJavaScript('AssistantTests.showViewPreview(' + JSON.stringify(name) + ')');
             await writeFile(join(screenshots, 'assistant-view-' + name + '-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
           }
@@ -58,5 +58,5 @@ it('floats the Assistant over the page, opens one view per pill, answers decisio
     `,
   });
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
-  expect(results).toHaveLength(77);
+  expect(results).toHaveLength(55);
 }, deadline(SCREENSHOTS ? 180_000 : 80_000));

@@ -142,7 +142,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       const stop = onOpenAssistant(request => asked.push(request));
       button('Ask about this', element('.slk-reader', host)).click();
       stop();
-      assert(asked.length === 1 && asked[0].message === undefined && asked[0].draft === 'What does this thread need from me?' && asked[0].about?.kind === 'slack'
+      assert(asked.length === 1 && asked[0].conversation === undefined && asked[0].draft === 'What does this thread need from me?' && asked[0].about?.kind === 'slack'
         && asked[0].about.name.startsWith('#') && asked[0].about.words.startsWith('@slack About the Slack thread https://example.slack.com/archives/'),
       `Ask about this opens the Assistant with the thread as a chip and its question unsent: ${JSON.stringify(asked)}`);
       button('Done', element('.slk-reader', host)).click();

@@ -16,11 +16,11 @@ import { openTarget } from '../home/TodayList';
 import type { AssistantReceiptDto } from '../types';
 import { receiptPlace } from './model';
 
-/** Opens where a receipt points: a calendar summary, an app page, or else the item it acted on. */
-export function openReceipt(receipt: AssistantReceiptDto): void {
+/** Opens where a receipt points: a calendar summary, an app page through `onPage`, or else the item it acted on. */
+export function openReceipt(receipt: AssistantReceiptDto, onPage: (hash: string) => void = hash => { window.location.hash = hash; }): void {
   const place = receiptPlace(receipt);
   if (place === null) return;
   if ('summary' in place) openSummary(...place.summary);
-  else if ('hash' in place) window.location.hash = place.hash;
+  else if ('hash' in place) onPage(place.hash);
   else openTarget(place.target);
 }

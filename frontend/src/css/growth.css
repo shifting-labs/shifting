@@ -32,8 +32,7 @@
 }
 
 .growth-area { display: flex; flex-direction: column; gap: 4px; }
-.growth-area.is-fading,
-.home-growth__area.is-fading { opacity: 0.72; }
+.growth-area.is-fading { opacity: 0.72; }
 
 .growth-area__head {
   display: flex;
@@ -44,8 +43,7 @@
   font-size: 12px;
 }
 
-.growth-area__path,
-.home-growth__path {
+.growth-area__path {
   min-width: 40px;
   flex: 0 1 auto;
   overflow: hidden;
@@ -188,119 +186,6 @@
 .medal-open__row.is-link:hover .medal-open__title { color: var(--foreground); }
 .medal-open__date { width: 48px; flex: none; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 
-/* Home's Growth card. */
-.home-growth {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--popover);
-  box-shadow: var(--shadow-xs), var(--shadow-lg);
-  color: var(--foreground);
-}
-
-.home-growth__head { display: flex; min-width: 0; min-height: 22px; align-items: center; gap: 10px; }
-.home-growth__label { flex: none; color: var(--muted-foreground); font-size: 12px; letter-spacing: normal; text-transform: none; }
-.home-growth__meta { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-
-.home-growth__next {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 4px;
-  overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: help;
-}
-
-.home-growth__open,
-.home-growth__medals-open {
-  display: inline-flex;
-  flex: none;
-  height: 22px;
-  align-items: center;
-  gap: 4px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.home-growth__medals-open { height: 24px; gap: 8px; margin-left: -6px; color: var(--foreground); font-size: inherit; }
-.home-growth__open:hover,
-.home-growth__medals-open:hover,
-.home-growth__slot:hover { background: var(--fill); color: var(--foreground); }
-
-.home-growth__areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 20px; }
-.home-growth__area { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
-.home-growth__area-head { display: flex; min-width: 0; align-items: center; gap: 8px; }
-.home-growth__area-head > .home-growth__path { flex: 1 1 0; }
-.home-growth .growth-columns { padding-left: 0; }
-.home-growth__axis { display: flex; justify-content: space-between; color: var(--muted-foreground); font-size: 12px; }
-
-.home-growth__medals {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-
-.home-growth__slots { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-
-.home-growth__slot {
-  position: relative;
-  display: inline-grid;
-  width: 42px;
-  height: 42px;
-  flex: none;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  cursor: pointer;
-  transition: transform 220ms cubic-bezier(.3, 1.6, .5, 1);
-}
-
-.home-growth__slot.is-pending { opacity: 0; }
-.home-growth__slot.is-popped { transform: scale(1.18); }
-
-.home-growth__count {
-  position: absolute;
-  right: -3px;
-  bottom: 0;
-  height: 16px;
-  box-sizing: border-box;
-  padding: 0 4px;
-  border: 1.5px solid var(--popover);
-  border-radius: 9999px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  line-height: 13px;
-}
-
-.home-growth__new {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 7px;
-  height: 7px;
-  box-sizing: border-box;
-  border: 1.5px solid var(--popover);
-  border-radius: 50%;
-  background: var(--primary);
-}
-
 /* The moment new medals arrive: over the whole window, as the design asks; Ack sends each medal to its slot on Home. */
 .medal-moment {
   position: fixed;
@@ -399,14 +284,7 @@
 .medal-moment__where { font-family: var(--font-mono, ui-monospace, Menlo, monospace); font-size: 12px; opacity: 0.8; }
 .medal-moment__actions { display: flex; justify-content: center; gap: 8px; padding: 18px 22px 22px; }
 
-.medal-flyer { position: fixed; z-index: 2001; pointer-events: none; transition: transform 700ms cubic-bezier(.3, .7, .4, 1); }
-.medal-flyer__y { transition: transform 700ms cubic-bezier(.6, -0.45, .75, .6); }
-.medal-flyer__s { transition: transform 700ms ease-in; }
-
-.medal-card:focus-visible,
-.home-growth__open:focus-visible,
-.home-growth__medals-open:focus-visible,
-.home-growth__slot:focus-visible {
+.medal-card:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -420,7 +298,7 @@
   .medal-moment__badge,
   .medal-moment__medal { animation: none; }
 
-  .home-growth__slot { transition: none; }
+  
 }
 
 /* A cold start's milestones, one dated row each, in the design's bordered list. */

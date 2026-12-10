@@ -12,9 +12,9 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowUpRight, Compass, Info, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Info, X } from 'lucide-react';
 import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';
 import { LEVEL_NAMES } from '../home/DoneCard';
@@ -173,7 +173,7 @@ function GrowthKey() {
 }
 
 /** Every milestone reached, the newest first: a level's rings or a diamond, its name, the area and the day. */
-export function MilestoneList({ growth }: { growth: GrowthDto }) {
+function MilestoneList({ growth }: { growth: GrowthDto }) {
   const named = areaNames(growth.areas.map(area => area.key));
   const rows = growth.areas.flatMap(area => area.milestones.map(milestone => ({ ...milestone, area: area.key })))
     .sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
@@ -271,82 +271,6 @@ export function GrowthBlock({ growth, opened, onOpenMedal, back, onBack, next, s
   );
 }
 
-/**
- * Home's Growth card: the busiest areas as small columns, the next area to grow into, and the medals earned. Medals still in flight from
- * the pop-up stay hidden until they land, then bounce once.
- */
-export function HomeGrowth({ growth, next, pending, popped, onOpen }: {
-  growth: GrowthDto;
-  next: AgendaItemDto | undefined;
-  pending: MedalKind[];
-  popped: MedalKind[];
-  onOpen: (medal?: MedalKind) => void;
-}) {
-  const areas = growth.areas.slice(0, 4);
-  const top = Math.max(1, ...areas.map(area => area.mastery));
-  const named = areaNames(areas.map(area => area.key));
-  const seen = Date.parse(growth.seen);
-  const earned = growth.medals.reduce((sum, medal) => sum + medal.earned.length, 0);
-  const first = growth.weeks.length > 0 ? monthOf(growth.weeks[0]) : '';
-  const last = growth.weeks.length > 0 ? monthOf(growth.weeks[growth.weeks.length - 1]) : '';
-  return (
-    <section className="home-growth" aria-label="Growth">
-      <div className="home-growth__head">
-        <span className="home-growth__label">Growth</span>
-        <span className="home-growth__meta">{areas.length === 0 ? 'starts with your first finished work' : `since ${first} · weekly`}</span>
-        <span className="assistant-spacer" />
-        {next?.area != null && (
-          <span className="home-growth__next" title={`Grow next: ${areaFolder(next.area)}, ${next.why === '' ? next.title : next.why}`}>
-            <Compass size={14} aria-hidden="true" />{areaFolder(next.area)}
-          </span>
-        )}
-        <button type="button" className="home-growth__open" title="Open Growth in the Assistant" onClick={() => onOpen()}>Open<ArrowUpRight size={14} aria-hidden="true" /></button>
-      </div>
-      {areas.length > 0 && (
-        <div className="home-growth__areas" role="list" aria-label="Growth by area">
-          {areas.map(area => (
-            <div key={area.key} role="listitem" className={`home-growth__area${area.trend === 'fading' ? ' is-fading' : ''}`}
-              title={`${named(area.key)} · ${LEVEL_NAMES[area.level]} · effort ${area.mastery} all time`}>
-              <div className="home-growth__area-head">
-                <LevelRings level={area.level} />
-                <span className="home-growth__path">{named(area.key)}</span>
-                <Trend trend={area.trend} />
-              </div>
-              <Columns area={area} weeks={growth.weeks} top={top} height={46} />
-              <div className="home-growth__axis"><span>{first}</span><span>{LEVEL_NAMES[area.level]}</span><span>{last}</span></div>
-            </div>
-          ))}
-        </div>
-      )}
-      {growth.medals.length > 0 && (
-        <div className="home-growth__medals">
-          <button type="button" className="home-growth__medals-open" title="Open all medals in the Assistant" onClick={() => onOpen()}>
-            <span className="home-growth__label">Medals</span><span className="home-growth__meta">{earned}</span>
-          </button>
-          <div className="home-growth__slots" role="list" aria-label="Medals earned">
-            {growth.medals.map(medal => {
-              const latest = medal.earned[medal.earned.length - 1];
-              const fresh = Date.parse(latest.at) > seen && !pending.includes(medal.kind);
-              return (
-                <button key={medal.kind} type="button" role="listitem" data-medal-slot={medal.kind}
-                  className={`home-growth__slot${pending.includes(medal.kind) ? ' is-pending' : ''}${popped.includes(medal.kind) ? ' is-popped' : ''}`}
-                  title={`${MEDALS[medal.kind].name}${medal.earned.length > 1 ? ` ×${medal.earned.length}` : ''} · latest ${shortDay(latest.at)}${fresh ? ' · new' : ''}`}
-                  onClick={() => onOpen(medal.kind)}>
-                  <Medal kind={medal.kind} size={36} />
-                  {medal.earned.length > 1 && <span className="home-growth__count" style={{ background: MEDALS[medal.kind].chip, color: MEDALS[medal.kind].ink }}>×{medal.earned.length}</span>}
-                  {fresh && <span className="home-growth__new" aria-label="New" />}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
-type Flyer = { kind: MedalKind; size: number; left: number; top: number; dx: number; dy: number; scale: number; delay: number };
-
 /** The item that earned a medal, as its key and title, such as "#41 Push down LIKE predicates"; empty when neither is known. */
 function earnedBy(earned: MedalEarnedDto): string {
   return [subjectNumber(earned.subject), earned.title ?? ''].filter(part => part !== '').join(' ');
@@ -381,51 +305,15 @@ function Why({ earned, onOpen }: { earned: MedalEarnedDto; onOpen: (target: NonN
     : <button type="button" className="medal-moment__why is-link" title={`Open ${by}`} onClick={() => onOpen(target)}>Earned by {by}</button>;
 }
 
-/**
- * The moment new medals arrive: a full-window card with turning rays and sparks, until Ack sends each medal flying to its slot on Home's
- * Growth card. With reduced motion nothing turns or flies.
- */
-export function useMedalMoment(growth: GrowthDto | null, see: () => Promise<void>, onGrowth: (medal: MedalKind) => void): {
-  node: ReactNode;
-  pending: MedalKind[];
-  popped: MedalKind[];
-} {
+/** The moment new medals arrive: a full-window card with turning rays and sparks, until Ack. With reduced motion nothing turns. */
+export function useMedalMoment(growth: GrowthDto | null, see: () => Promise<void>, onGrowth: (medal: MedalKind) => void): { node: ReactNode } {
   const fresh = newMedals(growth);
   const kinds = [...new Set(fresh.map(medal => medal.kind))];
   const [acked, setAcked] = useState(false);
-  const [landing, setLanding] = useState<MedalKind[]>([]);
-  const [popped, setPopped] = useState<MedalKind[]>([]);
-  const [flyers, setFlyers] = useState<Flyer[]>([]);
-  const [go, setGo] = useState(false);
-  const timers = useRef<number[]>([]);
-  useEffect(() => () => timers.current.forEach(timer => window.clearTimeout(timer)), []);
   const open = kinds.length > 0 && !acked;
-
   const ack = () => {
-    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    const flights = calm ? [] : kinds.flatMap((kind, index) => {
-      const from = document.querySelector(`[data-pop-medal="${kind}"]`)?.getBoundingClientRect();
-      const to = document.querySelector(`[data-medal-slot="${kind}"]`)?.getBoundingClientRect();
-      if (from === undefined || to === undefined) return [];
-      const size = index === 0 ? 96 : 84;
-      const box = 84 * size / 80;
-      const x = from.left + from.width / 2;
-      const y = from.top + from.height / 2;
-      return [{ kind, size, left: x - box / 2, top: y - box / 2, dx: to.left + to.width / 2 - x, dy: to.top + to.height / 2 - y, scale: 36 / size, delay: index * 120 }];
-    });
     setAcked(true);
-    setLanding(kinds);
-    setFlyers(flights);
     void see().catch(() => undefined).finally(() => setAcked(false));
-    requestAnimationFrame(() => requestAnimationFrame(() => setGo(true)));
-    const land = () => {
-      setFlyers([]);
-      setGo(false);
-      setLanding([]);
-      setPopped(kinds);
-      timers.current.push(window.setTimeout(() => setPopped([]), 240));
-    };
-    timers.current.push(window.setTimeout(land, flights.length === 0 ? 0 : 700 + 120 * (flights.length - 1) + 40));
   };
 
   useEffect(() => {
@@ -458,7 +346,7 @@ export function useMedalMoment(growth: GrowthDto | null, see: () => Promise<void
             </div>
             <div className="medal-moment__medals">
               {shown.map((kind, index) => (
-                <span key={kind} data-pop-medal={kind} className="medal-moment__medal" style={{ animationDelay: `${150 + index * 120}ms` }}>
+                <span key={kind} className="medal-moment__medal" style={{ animationDelay: `${150 + index * 120}ms` }}>
                   <Medal kind={kind} size={index === 0 ? 96 : 84} />
                 </span>
               ))}
@@ -486,21 +374,8 @@ export function useMedalMoment(growth: GrowthDto | null, see: () => Promise<void
       </div>,
       document.body,
     )}
-    {flyers.length > 0 && createPortal(
-      <>{flyers.map(flyer => (
-        <div key={flyer.kind} className="medal-flyer" aria-hidden="true"
-          style={{ left: flyer.left, top: flyer.top, transform: go ? `translateX(${flyer.dx}px)` : 'none', transitionDelay: `${flyer.delay}ms` }}>
-          <div className="medal-flyer__y" style={{ transform: go ? `translateY(${flyer.dy}px)` : 'none', transitionDelay: `${flyer.delay}ms` }}>
-            <div className="medal-flyer__s" style={{ transform: go ? `scale(${flyer.scale})` : 'none', transitionDelay: `${flyer.delay}ms` }}>
-              <Medal kind={flyer.kind} size={flyer.size} />
-            </div>
-          </div>
-        </div>
-      ))}</>,
-      document.body,
-    )}
   </>;
-  return { node, pending: open ? kinds : landing, popped };
+  return { node };
 }
 
 /** Grow next names what links today's explore pick to the user's work. */

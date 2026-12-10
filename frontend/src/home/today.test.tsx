@@ -17,7 +17,7 @@ import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, AgendaTargetDto, Fini
 import { AgentHomeView } from '../agents/AgentHome';
 import { stretchOf } from './DoneCard';
 import TodayList from './TodayList';
-import { areaFolder, areaNames, attentionKey, calendarFact, closedRatio, doneText, pickKey, showsToday, todayKeys, waitedText, whereText, withoutSnoozed } from './today';
+import { areaFolder, areaNames, attentionKey, calendarFact, doneText, pickKey, showsToday, todayKeys, waitedText, whereText, withoutSnoozed } from './today';
 import type { Handled } from './attention';
 import type { TodayAgenda } from './useTodayAgenda';
 
@@ -43,14 +43,6 @@ function render(value: AgendaDto, scope: 'global' | 'workspace' = 'global', erro
 
 describe('the Today model', () => {
   const items = [item('a', 'done', { doneText: 'Merged', doneAt: '2026-10-16T00:14:00Z' }), item('b', 'open'), item('c', 'tomorrow'), item('d', 'open')];
-
-  it('counts done and set aside picks as closed, so the gap is what still waits', () => {
-    expect(closedRatio(items)).toEqual({ closed: 2, total: 4 });
-  });
-
-  it('counts a Got it as closed and leaves FYI lines out', () => {
-    expect(closedRatio([...items, item('e', 'seen'), item('f', 'fyi')])).toEqual({ closed: 3, total: 5 });
-  });
 
   it('names where an item lives, dropping the repository on its own workspace Home', () => {
     expect(whereText(pull('owner/repository', 31402), 'global')).toBe('owner/repository #31402');

@@ -14,8 +14,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import AppSidebar, { WindowBar, type AppPage } from './AppSidebar';
 import AssistantPage from './assistant/AssistantPage';
-import AssistantPanel from './assistant/AssistantPanel';
-import { conversationFromRoute, onOpenAssistant, screenRef, type AssistantRequest } from './assistant/model';
+import AskBar, { focusAskBar } from './assistant/AskBar';
+import { conversationFromRoute, screenRef } from './assistant/model';
 import BrowserRail from './BrowserRail';
 import { useResizablePane } from './useResizablePane';
 import { RailPlaces, RailTools } from './RailPlaces';
@@ -27,7 +27,6 @@ import { SlackScreen } from './slack/SlackScreen';
 import { useGoogle, type GoogleSubject } from '@shifting/google/renderer';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
 import HomePage from './home/HomePage';
-import { openTarget } from './home/TodayList';
 import { showDecide } from './home/UpFront';
 import TeamsPage from './teams/TeamsPage';
 import { GITHUB_ACCOUNT_CHANGED } from './teams/useTeams';
@@ -115,10 +114,8 @@ const LAST_WORKSPACE = 'shifting.last-workspace';
 const rememberWorkspace = (id: string) => { try { localStorage.setItem(LAST_WORKSPACE, id); } catch { /* remembering is a convenience */ } };
 const lastWorkspace = () => { try { return localStorage.getItem(LAST_WORKSPACE); } catch { return null; } };
 
-/** Whether the user left Home's Assistant dock open; it opens by default. */
 /** The column of places and web pages at the window's left. */
 const RAIL_WIDTH = 40;
-const DOCK_OPEN_KEY = 'shifting.home.panel-open';
 const TASK_COMPOSER = 'textarea[aria-label="Describe a task"]';
 // A page's own composer, never one in a layer over the page or the Assistant's.
 const PAGE_COMPOSER = '.app-shell .agt-compose__input';
@@ -174,32 +171,11 @@ function AppContent() {
   }), []);
   // The column of places never widens; its foot pops its names out over the page instead, until the pointer leaves.
   const [railPeek, setRailPeek] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(false);
-  // On Home the Assistant is a dock, closed until the user opens it, and remembered across launches.
-  const [dockOpen, setDockOpenState] = useState(() => {
-    try { return localStorage.getItem(DOCK_OPEN_KEY) === 'true'; }
-    catch { return false; }
-  });
-  const setDockOpen = useCallback((open: boolean) => {
-    setDockOpenState(open);
-    try { localStorage.setItem(DOCK_OPEN_KEY, String(open)); } catch { /* preference is optional */ }
-  }, []);
-  // A button or card that asked for the dock this visit, which opens it as asking opens the floating box elsewhere.
-  const [dockAsked, setDockAsked] = useState(false);
-  // Asked for over an item opened on Home, the dock comes above the items, as the floating box does elsewhere, until they all close.
-  const [dockRaised, setDockRaised] = useState(false);
-  const [assistantDetails, setAssistantDetails] = useState<ReadonlySet<string>>(() => new Set());
-  // A new object for every request, so the Assistant opens there again even when the same one was asked for last.
-  const [assistantRequest, setAssistantRequest] = useState<AssistantRequest | null>(null);
-  const assistantRequestDone = useCallback(() => setAssistantRequest(null), []);
   const [notices, setNotices] = useState<AppNotice[]>([]);
   // Home's Decide tells a decision that arrives from the ones already waiting once the first read is in.
   const [noticesRead, setNoticesRead] = useState(false);
-  const [assistantHasHistory, setAssistantHasHistory] = useState(false);
   const assistantEnabled = setup?.assistantEnabled === true;
   const assistantAvailable = assistantEnabled && availability.development;
-  // Home opens views in the dock, not the chat, so asking for one shows it with the Assistant off too.
-  const assistantAccessible = assistantAvailable || notices.length > 0 || dockAsked || assistantEnabled && (assistantHasHistory || assistantOpen);
   const browserTab = browser.tabs.find(tab => tab.id === browser.activeTabId) ?? null;
   const browserOpen = browserTab !== null;
   // A page shows over the app, or beside it when chosen and both sides fit right of the rail and the work list.
@@ -231,13 +207,6 @@ function AppContent() {
     if (over < wasOver.current) window.dispatchEvent(new Event(AGENDA_CHANGED));
     wasOver.current = over;
   }, [over]);
-  useEffect(() => { if (layers.length === 0) setDockRaised(false); }, [layers.length]);
-  const assistantCovered = layers.some(layer => assistantDetails.has(layerKey(layer)));
-  const onHome = page === 'home';
-  // The floating box over any page. On Home the dock sits beside the page instead, and steps aside while ⌘J's box is over it.
-  const assistantShown = assistantOpen && status === 'ready' && !assistantCovered;
-  const homeDock = onHome && !assistantOpen;
-  const dockShown = homeDock && dockOpen && assistantAccessible && status === 'ready';
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [starredOpen, setStarredOpen] = useState(false);
   // A page starred while all eight slots were taken waits in the box for one to be removed.
@@ -251,6 +220,8 @@ function AppContent() {
   const takeMcpLaunch = useCallback(() => setMcpLaunch(null), []);
   const [composerFocus, setComposerFocus] = useState<{ route: string; workspaceId?: string } | null>(null);
   const [pageComposerFocus, setPageComposerFocus] = useState(false);
+  // The Assistant's bar with the caret or an answer is drawn above every page and layer, so their modals give way while it is.
+  const [askActive, setAskActive] = useState(false);
   const workspaceRef = useRef(workspace);
   const [navigation, setNavigation] = useState({ canGoBack: false, canGoForward: false });
   const [windowState, setWindowState] = useState<WindowState>({ fullScreen: false, focused: true });
@@ -273,7 +244,6 @@ function AppContent() {
 
   // Opening the page already under a layer fires no hashchange, so what covers it closes here.
   const openPage = useCallback((hash: string) => {
-    setAssistantOpen(false);
     setLayers([]);
     setTaskSwitcher(null);
     navigateTo(hash, 'push');
@@ -316,7 +286,7 @@ function AppContent() {
 
   useEffect(() => {
     const changed = () => { void window.bridge.getSetupPreferences?.().then(setSetup).catch(() => {}); };
-    const reopen = () => { setRevisitSetup(true); setAssistantOpen(false); setStatus('needs-setup'); };
+    const reopen = () => { setRevisitSetup(true); setStatus('needs-setup'); };
     window.addEventListener(SETUP_CHANGED, changed);
     window.addEventListener(OPEN_SETUP, reopen);
     return () => { window.removeEventListener(SETUP_CHANGED, changed); window.removeEventListener(OPEN_SETUP, reopen); };
@@ -373,21 +343,7 @@ function AppContent() {
     return () => { stopAttention(); stopNotification(); };
   }, []);
 
-  useEffect(() => window.bridge.onAssistantToggle?.(open => {
-    // Home's dock folds only from its buttons; ⌘J brings the conversation box, as on every page.
-    if (!assistantAccessible) return;
-    setAssistantOpen(open === true || !assistantShown);
-    setAssistantDetails(new Set());
-  }), [assistantAccessible, assistantShown]);
-
-  useEffect(() => {
-    let current = true;
-    if (!assistantEnabled) { setAssistantHasHistory(false); return; }
-    void window.bridge.listAssistantConversations?.().then(conversations => {
-      if (current) setAssistantHasHistory(conversations.length > 0);
-    }).catch(() => {});
-    return () => { current = false; };
-  }, [assistantEnabled, availability.development]);
+  useEffect(() => window.bridge.onAssistantToggle?.(open => focusAskBar(open === true)), []);
 
   // An alert's card is answered in Home's Decide, never in the Assistant: Home shows with nothing over it, that card first.
   useEffect(() => window.bridge.onAssistantOpenCard?.(id => {
@@ -396,21 +352,6 @@ function AppContent() {
     openPage('#/home');
     showDecide(id);
   }), [backToApp, openPage]);
-
-  // Home's panel button and composer, and a card's decision mark, open the Assistant where they point. On Home a view opens the dock, and a
-  // conversation its own window over the page, whether the dock is open or not.
-  useEffect(() => onOpenAssistant(request => {
-    setAssistantDetails(new Set());
-    // The Calendar shows a conversation in its own column, so its messages open no box over it.
-    if (request.quiet !== true && !(request.inCard === true && page === 'calendar')) {
-      if (!onHome || assistantOpen) setAssistantOpen(true);
-      else if (request.view !== undefined) { setDockOpen(true); setDockAsked(true); setDockRaised(layers.length > 0); }
-    }
-    setAssistantRequest(request);
-  }), [assistantOpen, layers.length, onHome, page, setDockOpen]);
-
-  // The open Assistant lists every notice, so the window's own alerts stay quiet while it shows.
-  useEffect(() => window.bridge.setAssistantPanelOpen?.(assistantShown || dockShown), [assistantShown, dockShown]);
 
   // ⌘L's box is one floating box among the others: it closes theirs and goes back to the app from a web page, as ⌘J does, and steps aside for them.
   useEffect(() => window.bridge.onStarredToggle?.(() => {
@@ -428,19 +369,14 @@ function AppContent() {
   useEffect(() => {
     if (!starredOpen) return;
     setPaletteOpen(false);
-    setAssistantOpen(false);
     backToApp();
   }, [starredOpen, backToApp]);
-  useEffect(() => { if (assistantShown || paletteOpen || browserOpen) setStarredOpen(false); }, [assistantShown, paletteOpen, browserOpen]);
+  useEffect(() => { if (paletteOpen || browserOpen) setStarredOpen(false); }, [paletteOpen, browserOpen]);
   const openStarred = useCallback((link: ZoomedReference | string) => {
     setStarredOpen(false);
     if (typeof link === 'string') openPage(link);
     else zoomReference(link);
   }, [openPage]);
-
-  // A web page is a native view the Assistant cannot cover: opening the Assistant goes back to the app, and opening a page closes it.
-  useEffect(() => { if (assistantShown) backToApp(); }, [assistantShown, backToApp]);
-  useEffect(() => { if (appCovered && !assistantCovered) setAssistantOpen(false); }, [appCovered, assistantCovered]);
 
   useEffect(() => {
     let received = false;
@@ -499,8 +435,6 @@ function AppContent() {
         setLayers([]);
         return;
       }
-      // Keep the Assistant behind the detail it opened, including any further layers opened from that detail.
-      if (assistantOpen || dockRaised) setAssistantDetails(current => new Set([...current, layerKey(target)]));
       // A reference that is already open comes back to the top, as it was, instead of opening twice; a start, such as an Epic's Run,
       // still opens its composer.
       setLayers(current => [
@@ -511,7 +445,7 @@ function AppContent() {
     };
     window.addEventListener(ZOOM_REFERENCE, open);
     return () => window.removeEventListener(ZOOM_REFERENCE, open);
-  }, [backToApp, assistantOpen, dockRaised]);
+  }, [backToApp]);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -567,7 +501,6 @@ function AppContent() {
       // Navigating leaves every open layer; the first route of the session must not, or it
       // races the pull request a notification asked to show while the app was still starting.
       setLayers([]);
-      setAssistantOpen(false);
       setTaskSwitcher(null);
       applyRoute();
     };
@@ -803,7 +736,7 @@ function AppContent() {
 
   // A page the Assistant opened is where the talk goes on: its composer takes focus as it draws, until the user clicks or types.
   useEffect(() => {
-    if (!pageComposerFocus || assistantShown) return;
+    if (!pageComposerFocus) return;
     const focus = () => {
       const active = document.activeElement;
       // From nowhere, or from a composer the page left behind hidden; whatever else holds focus keeps it.
@@ -823,7 +756,7 @@ function AppContent() {
       window.removeEventListener('keydown', done, true);
       window.removeEventListener('pointerdown', done, true);
     };
-  }, [assistantShown, pageComposerFocus]);
+  }, [pageComposerFocus]);
 
   // An invite to a Remote server, clicked in another app, opens Settings › Remote server, which takes it; one that launched Shifting
   // waits until the app is ready.
@@ -845,7 +778,6 @@ function AppContent() {
     if ([...document.querySelectorAll('dialog[open], [aria-modal="true"]:not([data-navigation-layer])')].some(dialog => dialog.checkVisibility())) return;
     backToApp();
     setPaletteOpen(false);
-    setAssistantOpen(false);
     if (target === 'new-task' || target === 'switch-task') {
       const layer = layers.at(-1);
       const workspaceId = layer ? ('workspaceId' in layer ? layer.workspaceId ?? null : null) : workspace?.id ?? null;
@@ -950,7 +882,7 @@ function AppContent() {
         onMove={(id, before, pinned) => browserAction(window.bridge.moveInAppBrowserTab(id, before, pinned))}
         onMute={(id, muted) => browserAction(window.bridge.muteInAppBrowserTab(id, muted))} />}
       <div className="app-surfaces">
-    <LayerCovered.Provider value={appCovered || assistantShown || layers.length > 0}>
+    <LayerCovered.Provider value={appCovered || askActive || layers.length > 0}>
     <div className="app-shell" inert={layers.length > 0}>
         {/* A web page over the app sits beside the work list; a row picked there brings the app back first. */}
         {!listHidden && <div style={{ display: 'contents' }} onClickCapture={event => {
@@ -975,8 +907,6 @@ function AppContent() {
               allWork={page === 'work'}
               assistantChat={assistantAvailable}
               notices={noticesRead ? notices : null}
-              assistantDocked={dockShown}
-              onToggleAssistant={onHome ? () => { setDockAsked(true); setDockOpen(!dockShown); } : undefined}
               onSelectRepo={openPr}
               onStartIssue={(workspaceId, issueNumber) => navigateTo(workspaceIssueTaskRoute(workspaceId, issueNumber), 'push')}
             />
@@ -1047,7 +977,7 @@ function AppContent() {
         const key = layerKey(layer);
         const covered = index < layers.length - 1;
         return (
-          <LayerCovered.Provider key={key} value={appCovered || assistantShown || covered}>
+          <LayerCovered.Provider key={key} value={appCovered || askActive || covered}>
             <div style={{ display: 'contents' }} inert={covered || appCovered}>
               {layer.kind === 'pull' && (
                 <AccountPullRequestScope accountId={layer.workspaceId === undefined ? layer.accountId : undefined}>
@@ -1101,14 +1031,13 @@ function AppContent() {
       </div>
       <WindowBar fullScreen={windowState.fullScreen} settings={inSettings} folded={listHidden} onToggleWorkList={toggleList} canGoBack={navigation.canGoBack} canGoForward={navigation.canGoForward}
         onBack={() => window.history.back()} onForward={() => window.history.forward()} />
+      {status === 'ready' && !inSettings && <AskBar chatEnabled={assistantAvailable} onScreen={onScreen} notices={notices} onLeaveWebPage={backToApp}
+        onPage={openPage} onOpened={() => setPageComposerFocus(true)} onActive={setAskActive} />}
       {besideShown && <BesideEdge width={pageBesideWidth} room={room} onWidth={setWantedBesideWidth} />}
       {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} railPeek={railPeek && !inSettings} beside={besideShown}
         besideFits={besideFits(room)} onBeside={on => { setBeside(on); saveBeside(on); }}
         error={browserError} onError={setBrowserError} onBack={backToApp}
         assistantOn={assistantEnabled} onStartTask={draft => void startTaskWithDraft(draft)} />}
-      <AssistantPanel open={homeDock ? dockShown : assistantOpen} covered={assistantCovered} docked={homeDock} raised={homeDock && dockRaised} beneath={homeDock && layers.length > 0 && !dockRaised} chatEnabled={assistantAvailable} notices={notices}
-        request={assistantRequest} onRequestDone={assistantRequestDone} onScreen={onScreen} onClose={() => { if (homeDock) setDockOpen(false); else setAssistantOpen(false); }}
-        onPage={openPage} onOpenDetail={openTarget} onOpened={() => setPageComposerFocus(true)} />
     </div>
     </FocusBreakProvider>
   );

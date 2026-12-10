@@ -12,21 +12,18 @@
  * limitations under the License.
  */
 import { jiraIssueLocation } from '../jira/contracts';
-import { Button } from '@shifting/ui/slate';
-import { useEffect, useMemo, useState } from 'react';
-import { PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import HomeComposer from '../assistant/HomeComposer';
 import RunningLog from '../assistant/RunningLog';
-import { openAssistant } from '../assistant/model';
 import { useMedalMoment } from '../assistant/Growth';
 import { useGrowth } from '../assistant/useGrowth';
 import { useRecap } from '../assistant/useRecap';
 import { pullReferenceRoute, pullRoute, type AttentionItem } from './attention';
-import UpFront, { showGrowth } from './UpFront';
+import UpFront, { showDecide, showGrowth } from './UpFront';
 import { AskProvider } from './askInCard';
 import type { AppNotice } from '../notices/contracts';
 import { AllMyWork } from './MyWork';
-import { publishShownWork, useMyWork } from './useMyWork';
+import { useMyWork } from './useMyWork';
 import { useTodayAgenda } from './useTodayAgenda';
 import { zoomReference } from '../githubReference';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
@@ -38,10 +35,6 @@ type Props = {
   allWork?: boolean;
   /** The Assistant can be messaged from Home. */
   assistantChat?: boolean;
-  /** Whether the Assistant's dock shows beside Home. */
-  assistantDocked?: boolean;
-  /** Opens or closes the Assistant's dock. */
-  onToggleAssistant?: () => void;
   /** What waits on the user, for the Up front window's Decide; null until the first read. */
   notices?: AppNotice[] | null;
 };
@@ -51,13 +44,9 @@ function HomePage({
   onStartIssue,
   allWork = false,
   assistantChat = false,
-  assistantDocked = false,
-  onToggleAssistant,
   notices = null,
 }: Props) {
   const { profile, workspaceError, candidates, work, jiraError, attentionError, issueAttentionError } = useMyWork({ ended: allWork });
-  useEffect(() => publishShownWork(allWork ? null : work), [allWork, work]);
-  useEffect(() => () => publishShownWork(null), []);
   const viewer = useMemo(() => profile === null ? null : { login: profile.login, avatarUrl: profile.avatarUrl }, [profile]);
   const today = useTodayAgenda();
   const { recap, rate } = useRecap(today.agenda);
@@ -74,7 +63,7 @@ function HomePage({
           {jiraError && <div className="ws-error" role="alert">{jiraError}</div>}
           {attentionError && <div className="ws-error" role="alert">Unable to load PR attention: {attentionError}</div>}
           {issueAttentionError && <div className="ws-error" role="alert">{issueAttentionError}</div>}
-          <AllMyWork items={work} onDecision={() => openAssistant({ view: 'decision' })} tabsHost={tabsSlot} />
+          <AllMyWork items={work} onDecision={() => { window.location.hash = '#/home'; showDecide(); }} tabsHost={tabsSlot} />
         </main>
       </div>
     );
@@ -94,17 +83,11 @@ function HomePage({
     const slash = item.repo.indexOf('/');
     onSelectRepo(item.repo.slice(0, slash), item.repo.slice(slash + 1), item.number);
   };
-  const panelTip = assistantDocked ? 'Close the panel' : 'Open the panel';
   return (
     <div className="home-page">
       <main className="home-main is-window">
       <div className="home-top">
         <div className="home-top__tabs" ref={setTabsSlot} />
-        {onToggleAssistant !== undefined && (
-          <Button variant="ghost" size="icon" type="button" aria-label={panelTip} aria-expanded={assistantDocked} title={panelTip} onClick={onToggleAssistant}>
-            {assistantDocked ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
-          </Button>
-        )}
       </div>
       {jiraError && <div className="ws-error" role="alert">{jiraError}</div>}
       <AskProvider enabled={assistantChat} viewer={viewer}>
