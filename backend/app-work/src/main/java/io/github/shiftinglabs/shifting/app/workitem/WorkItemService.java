@@ -171,6 +171,57 @@ public class WorkItemService
         });
     }
 
+    /** Links a pull request or an agent task from any repository; the work's source, state and planning stay as they are. */
+    public WorkItemView link(String workspaceId, String id, long expectedRevision, GoalItemKind kind, String key)
+    {
+        requireLinkable(kind);
+        WorkItemLink link = references.requireLink(workspaceId, kind, key);
+        return unitOfWork.execute(() -> {
+            WorkItem item = requireItem(workspaceId, id);
+            if (item.links().stream().anyMatch(old -> old.identity().equals(link.identity()))) {
+                return view(item);
+            }
+            requireRevision(item, expectedRevision);
+            // A pull request may cover several work items; a task is the work of one.
+            Optional<WorkItem> owner = kind == GoalItemKind.TASK ? items.findByIdentity(link.identity()).filter(other -> !other.id().equals(id)) : Optional.empty();
+            if (owner.isPresent()) {
+                throw conflict("This task is the work of " + owner.orElseThrow().title() + ". Link its pull request instead.");
+            }
+            return view(saveLinks(item, item.epicId(), ImmutableList.of(link), "Linked " + linkName(link)));
+        });
+    }
+
+    /** Removes a linked pull request or task; the issue or ticket the work comes from stays. */
+    public WorkItemView unlink(String workspaceId, String id, long expectedRevision, GoalItemKind kind, String key)
+    {
+        requireLinkable(kind);
+        return unitOfWork.execute(() -> {
+            WorkItem item = requireItem(workspaceId, id);
+            Optional<WorkItemLink> removed = item.links().stream()
+                    .filter(link -> link.reference().kind() == kind && link.reference().key().equalsIgnoreCase(key)).findFirst();
+            if (removed.isEmpty()) {
+                return view(item);
+            }
+            requireRevision(item, expectedRevision);
+            checkArgument(open(item), "Reopen before changing what concluded work links");
+            Instant now = clock.instant();
+            WorkItem next = item.withLinks(item.links().stream().filter(link -> link != removed.orElseThrow()).collect(toImmutableList()))
+                    .revised(now, new WorkItemEvent(UUID.randomUUID().toString(), "", "UNLINKED", "Unlinked " + linkName(removed.orElseThrow()), now));
+            update(next, item.revision());
+            return view(next);
+        });
+    }
+
+    private static void requireLinkable(GoalItemKind kind)
+    {
+        checkArgument(kind == GoalItemKind.PULL_REQUEST || kind == GoalItemKind.TASK, "Only a pull request or a task can be linked here");
+    }
+
+    private static String linkName(WorkItemLink link)
+    {
+        return link.reference().kind() == GoalItemKind.PULL_REQUEST ? link.reference().key() : "task " + link.reference().title();
+    }
+
     private static boolean concluded(WorkItem item)
     {
         return item.state() == WorkItem.State.DONE || item.state() == WorkItem.State.DROPPED;

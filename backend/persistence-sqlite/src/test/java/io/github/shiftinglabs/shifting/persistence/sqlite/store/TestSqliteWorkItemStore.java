@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -102,6 +103,35 @@ class TestSqliteWorkItemStore
         store.insert(linked("elsewhere", workspace + "-other", WorkItem.State.PLANNED, GoalItemKind.PULL_REQUEST, "org/repo#7"));
 
         assertThat(store.openForPullRequest(workspace, "org/repo#7")).containsExactly(planned, working);
+    }
+
+    @Test
+    void findsWorkOfEveryWorkspaceLinkingARepositorysPullRequests()
+    {
+        String repository = "org/" + UUID.randomUUID();
+        WorkItem here = linked("here-" + repository, "workspace", WorkItem.State.DONE, GoalItemKind.PULL_REQUEST, repository.toUpperCase(Locale.ROOT) + "#3");
+        WorkItem there = linked("there-" + repository, "other", WorkItem.State.WORKING, GoalItemKind.PULL_REQUEST, repository + "#12");
+        store.insert(here);
+        store.insert(there);
+        store.insert(linked("issue-" + repository, "other", WorkItem.State.PLANNED, GoalItemKind.ISSUE, repository + "#3"));
+        store.insert(linked("longer-" + repository, "other", WorkItem.State.PLANNED, GoalItemKind.PULL_REQUEST, repository + "-fork#3"));
+
+        assertThat(store.linkingRepository(repository)).containsExactlyInAnyOrder(here, there);
+    }
+
+    @Test
+    void aTaskTheWorkNoLongerLinksIsFreeForOtherWork()
+    {
+        WorkItem first = linked("first", "workspace", WorkItem.State.WORKING, GoalItemKind.TASK, "task-" + UUID.randomUUID());
+        store.insert(first);
+        WorkItem unlinked = new WorkItem(first.id(), first.workspaceId(), first.title(), first.kind(), first.acceptanceCriteria(), first.completionRule(),
+                first.state(), 1, ImmutableList.of(), first.history(), NOW, NOW, first.priority(), first.blockedBy(), first.epicId(), 0, first.contextLinks());
+        assertThat(store.update(unlinked, 0)).isTrue();
+
+        WorkItem second = new WorkItem("second", "other", "Work", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.WORKING, 0,
+                first.links(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+        store.insert(second);
+        assertThat(store.findByIdentity(first.links().getFirst().identity())).contains(second);
     }
 
     private static WorkItem linked(String id, String workspace, WorkItem.State state, GoalItemKind kind, String key)

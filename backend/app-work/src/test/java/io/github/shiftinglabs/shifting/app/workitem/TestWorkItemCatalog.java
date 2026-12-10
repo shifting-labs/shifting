@@ -86,6 +86,19 @@ class TestWorkItemCatalog
     }
 
     @Test
+    void workAnotherWorkspaceOwnsShowsWhereItLinksAPullRequest()
+    {
+        ContextFixture fixture = new ContextFixture();
+        WorkItem elsewhere = new WorkItem("elsewhere", "other-workspace", "Timestamp filter fails", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY,
+                WorkItem.State.WORKING, 0, ImmutableList.of(new WorkItemLink("PULL_REQUEST:github.com:org/repo#9",
+                        new GoalItem(GoalItemKind.PULL_REQUEST, "org/repo#9", "#9", "Fix it here too", Instant.EPOCH))),
+                ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+        when(fixture.store.linkingRepository("org/repo")).thenReturn(ImmutableList.of(elsewhere, local("owner", ImmutableList.of())));
+
+        assertThat(fixture.catalog.list("workspace", true)).extracting(UnifiedWorkItem::id).containsExactlyInAnyOrder("owner", "target", "elsewhere");
+    }
+
+    @Test
     void localCatalogReadsOnlyTheReferencedParentEpic()
     {
         ContextFixture fixture = new ContextFixture();

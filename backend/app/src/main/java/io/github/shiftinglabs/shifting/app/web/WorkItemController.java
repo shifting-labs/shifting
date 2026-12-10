@@ -175,6 +175,27 @@ public class WorkItemController
 
     public record ContextLink(long expectedRevision, String targetId) {}
 
+    @PutMapping("/{itemId}/links")
+    public WorkItemView link(@PathVariable String workspaceId, @PathVariable String itemId, @RequestBody Link request)
+    {
+        return items.link(workspaceId, itemId, request.expectedRevision(), request.kind(), request.key());
+    }
+
+    @DeleteMapping("/{itemId}/links")
+    public WorkItemView unlink(@PathVariable String workspaceId, @PathVariable String itemId, @RequestBody Link request)
+    {
+        return items.unlink(workspaceId, itemId, request.expectedRevision(), request.kind(), request.key());
+    }
+
+    public record Link(long expectedRevision, GoalItemKind kind, String key)
+    {
+        public Link
+        {
+            checkArgument(kind != null, "Kind is required");
+            checkArgument(key != null && !key.isBlank(), "Key is required");
+        }
+    }
+
     public record CreateWorkItem(String id, String title, WorkItem.Kind kind, String acceptanceCriteria, WorkItem.CompletionRule completionRule, Optional<String> epicId)
     {
         public CreateWorkItem

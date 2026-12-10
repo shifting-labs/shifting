@@ -151,6 +151,40 @@ class TestGoalReferenceReader
     }
 
     @Test
+    void readsLinksAndSearchesPullRequestsAndTasksOfAnotherWorkspace()
+    {
+        Workspace own = workspaces.findById(WORKSPACE).orElseThrow();
+        Workspace other = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(other.id()).thenReturn("workspace-2");
+        when(other.issueHost()).thenReturn("gitlab.example.com");
+        when(other.monitoredRepository()).thenReturn(RepoRef.of("internal", "console"));
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(own, other));
+        PullRequest console = pullRequest(219, "Show partition filter errors", "open", false);
+        when(console.repo()).thenReturn("internal/console");
+        when(pullRequests.findWorkspaceStored("workspace-2", "internal/console", 219)).thenReturn(Optional.of(console));
+        when(pullRequests.listWorkspacePullRequests(eq("workspace-2"), anyInt(), anyInt(), anyString()))
+                .thenReturn(new PullRequestPage(ImmutableList.of(console), 0, 8, 1, 1, false));
+        TaskId backportId = TaskId.random();
+        AgentTask backport = mock(AgentTask.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(backport.id()).thenReturn(backportId);
+        when(backport.title()).thenReturn("Backport the fix");
+        when(backport.state()).thenReturn(TaskState.OPEN);
+        when(backport.updatedAt()).thenReturn(NOW);
+        when(backport.workspaceId()).thenReturn(Optional.of("workspace-2"));
+        when(tasks.find(backportId)).thenReturn(Optional.of(backport));
+        when(tasks.getInteractive("workspace-2", backportId)).thenReturn(backport);
+        when(tasks.list("workspace-2", 100)).thenReturn(ImmutableList.of(backport));
+
+        assertThat(reader.view(WORKSPACE, new GoalItem(GoalItemKind.PULL_REQUEST, "internal/console#219", "#219", "Saved", NOW)).state())
+                .isEqualTo(GoalItemState.WORKING);
+        assertThat(reader.requireLink(WORKSPACE, GoalItemKind.PULL_REQUEST, "Internal/Console#219").identity())
+                .isEqualTo("PULL_REQUEST:gitlab.example.com:internal/console#219");
+        assertThat(reader.view(WORKSPACE, new GoalItem(GoalItemKind.TASK, backportId.toString(), "Task", "Saved", NOW)).title()).isEqualTo("Backport the fix");
+        assertThat(reader.linkCandidates("")).extracting(GoalItemView::key)
+                .containsExactly("owner/repository#31264", TASK.toString(), "internal/console#219", backportId.toString());
+    }
+
+    @Test
     void aTicketKeepsJirasOwnPriorityUnmappedBesideItsBlockedStatus()
     {
         GoalItemView view = reader.view(WORKSPACE, new GoalItem(GoalItemKind.JIRA, "connection:cloud:10412", "ENG-412", "Saved ticket", NOW));

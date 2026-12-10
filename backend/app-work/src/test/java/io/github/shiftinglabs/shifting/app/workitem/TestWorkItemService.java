@@ -128,6 +128,44 @@ class TestWorkItemService
     }
 
     @Test
+    void linksPullRequestsAndTasksOfOtherRepositoriesAndUnlinksThem()
+    {
+        WorkItemView item = service.create("workspace", UUID.randomUUID().toString(), "Fix the timestamp filter", WorkItem.Kind.DEVELOP,
+                "Done when every repository has the fix", WorkItem.CompletionRule.MERGED_DELIVERY);
+        WorkItemLink engine = link(GoalItemKind.PULL_REQUEST, "acme/engine#3127", "PULL_REQUEST:github.com:acme/engine#3127");
+        WorkItemLink console = link(GoalItemKind.PULL_REQUEST, "internal/console#219", "PULL_REQUEST:gitlab.example.com:internal/console#219");
+        WorkItemLink backport = link(GoalItemKind.TASK, UUID.randomUUID().toString(), "TASK:backport");
+        for (WorkItemLink link : ImmutableList.of(engine, console, backport)) {
+            when(references.requireLink("workspace", link.reference().kind(), link.reference().key())).thenReturn(link);
+        }
+
+        WorkItemView linked = service.link("workspace", item.id(), item.revision(), GoalItemKind.PULL_REQUEST, engine.reference().key());
+        linked = service.link("workspace", item.id(), linked.revision(), GoalItemKind.PULL_REQUEST, console.reference().key());
+        linked = service.link("workspace", item.id(), linked.revision(), GoalItemKind.TASK, backport.reference().key());
+
+        assertThat(linked.links()).extracting(GoalItemView::key)
+                .containsExactly(engine.reference().key(), console.reference().key(), backport.reference().key());
+        assertThat(linked.state()).as("a linked task starts the work").isEqualTo(WorkItem.State.WORKING);
+        assertThat(service.link("workspace", item.id(), item.revision(), GoalItemKind.PULL_REQUEST, engine.reference().key())).isEqualTo(linked);
+        assertThat(store.linkingRepository("Internal/Console")).extracting(WorkItem::id).containsExactly(item.id());
+
+        WorkItemView other = service.create("workspace", UUID.randomUUID().toString(), "Ship the console change", WorkItem.Kind.DEVELOP,
+                "Console explains the error", WorkItem.CompletionRule.MERGED_DELIVERY);
+        assertThatThrownBy(() -> service.link("workspace", other.id(), other.revision(), GoalItemKind.TASK, backport.reference().key()))
+                .hasMessageContaining("This task is the work of Fix the timestamp filter");
+        WorkItemView shared = service.link("workspace", other.id(), other.revision(), GoalItemKind.PULL_REQUEST, console.reference().key());
+        assertThat(shared.links()).extracting(GoalItemView::key).as("a pull request can cover several work items").containsExactly(console.reference().key());
+
+        WorkItemView unlinked = service.unlink("workspace", item.id(), linked.revision(), GoalItemKind.TASK, backport.reference().key());
+        assertThat(unlinked.links()).extracting(GoalItemView::key).containsExactly(engine.reference().key(), console.reference().key());
+        assertThat(unlinked.history().getLast().action()).isEqualTo("UNLINKED");
+        assertThat(service.unlink("workspace", item.id(), linked.revision(), GoalItemKind.TASK, backport.reference().key())).isEqualTo(unlinked);
+        assertThat(service.link("workspace", other.id(), shared.revision(), GoalItemKind.TASK, backport.reference().key()).links()).hasSize(2);
+        assertThatThrownBy(() -> service.link("workspace", item.id(), unlinked.revision(), GoalItemKind.ISSUE, "org/repo#5"))
+                .hasMessageContaining("Only a pull request or a task");
+    }
+
+    @Test
     void contextualReferencesRecordOnlyActualChangesAndKeepSourcesAndPlanningIndependent()
     {
         WorkItemLink source = link(GoalItemKind.ISSUE, "org/repo#5", "ISSUE:github.com:5");

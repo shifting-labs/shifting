@@ -107,6 +107,20 @@ public class GoalReferenceReader
         return Stream.of(pulls, repositoryIssues, tickets, workspaceTasks).flatMap(stream -> stream).collect(toImmutableList());
     }
 
+    /** Pull requests and agent tasks of every workspace that a work item can link, whatever repository it belongs to. */
+    public List<GoalItemView> linkCandidates(String query)
+    {
+        String term = query.trim().toLowerCase(Locale.ROOT);
+        return workspaces.findAll().stream().flatMap(workspace -> {
+            Resolver resolver = new Resolver(workspace);
+            Stream<GoalItemView> pulls = pullRequests.listWorkspacePullRequests(workspace.id(), 0, CANDIDATES_PER_KIND, term)
+                    .pullRequests().stream().map(resolver::pullRequestView);
+            Stream<GoalItemView> workspaceTasks = tasks.list(workspace.id(), TASK_SCAN).stream()
+                    .filter(task -> matches(term, "", task.title())).limit(CANDIDATES_PER_KIND).map(resolver::taskView);
+            return Stream.concat(pulls, workspaceTasks);
+        }).collect(toImmutableList());
+    }
+
     public GoalItemView view(String workspaceId, GoalItem item)
     {
         Resolver resolver = new Resolver(requireWorkspace(workspaces, workspaceId));
@@ -132,10 +146,7 @@ public class GoalReferenceReader
                 yield WorkItemLink.jiraIdentity(issue.cloudId(), issue.id());
             }
             case TASK -> WorkItemLink.taskIdentity(canonical);
-            case PULL_REQUEST -> {
-                checkArgument(NumberedKey.parse(canonical).repo().equalsIgnoreCase(workspace.monitoredRepository().fullName()), "PR belongs to another workspace");
-                yield "PULL_REQUEST:" + workspace.issueHost() + ":" + canonical;
-            }
+            case PULL_REQUEST -> "PULL_REQUEST:" + watching(workspace, NumberedKey.parse(canonical).repo()).orElseThrow().issueHost() + ":" + canonical;
         };
         if (kind == GoalItemKind.ISSUE) {
             RepositoryIssue issue = issues.find(workspaces, workspace, NumberedKey.parse(canonical).number()).orElseThrow();
@@ -175,7 +186,7 @@ public class GoalReferenceReader
             development.findByTaskId(id).ifPresent(value -> result.add(issueLink(value.source(), value.createdAt())));
             jiraTasks.findByTaskId(id).ifPresent(value -> result.add(jiraLink(value.source(), value.createdAt())));
             try {
-                AgentTask task = tasks.getInteractive(workspaceId, TaskId.valueOf(id));
+                AgentTask task = tasks.getInteractive(taskWorkspace(workspaceId, TaskId.valueOf(id)), TaskId.valueOf(id));
                 result.add(taskLink(task));
                 pullOwnership.linkedPullRequest(task).ifPresent(pull -> result.add(requireLink(workspaceId, GoalItemKind.PULL_REQUEST,
                         GoalItem.numberedKey(pull.repo(), pull.number()))));
@@ -187,6 +198,22 @@ public class GoalReferenceReader
         });
         return result.build().stream().collect(toMap(WorkItemLink::identity, value -> value, (first, second) -> first,
                 LinkedHashMap::new)).values().stream().collect(toImmutableList());
+    }
+
+    /** The workspace that watches a repository: this one, else another. A work item can link a pull request in any of them. */
+    private Optional<Workspace> watching(Workspace workspace, String repo)
+    {
+        if (repo.equalsIgnoreCase(workspace.monitoredRepository().fullName())) {
+            return Optional.of(workspace);
+        }
+        // ponytail: the first workspace watching the path wins; two hosts serving the same path would need the host in the item key
+        return workspaces.findAll().stream().filter(other -> repo.equalsIgnoreCase(other.monitoredRepository().fullName())).findFirst();
+    }
+
+    /** A task is read in its own workspace, which may not be the work item's. */
+    private String taskWorkspace(String workspaceId, TaskId taskId)
+    {
+        return tasks.find(taskId).flatMap(AgentTask::workspaceId).orElse(workspaceId);
     }
 
     private static String scopedTask(String workspaceId, String ownerWorkspaceId, String taskId)
@@ -286,9 +313,9 @@ public class GoalReferenceReader
         private Optional<GoalItemView> pullRequest(String key)
         {
             NumberedKey ref = NumberedKey.parse(key);
-            return ownRepository(ref.repo())
-                    ? pullRequests.findWorkspaceStored(workspace.id(), ref.repo(), ref.number()).map(this::pullRequestView)
-                    : Optional.empty();
+            return watching(workspace, ref.repo())
+                    .flatMap(owner -> pullRequests.findWorkspaceStored(owner.id(), ref.repo(), ref.number()))
+                    .map(this::pullRequestView);
         }
 
         GoalItemView pullRequestView(PullRequest pull)
@@ -350,7 +377,8 @@ public class GoalReferenceReader
         private Optional<GoalItemView> task(String key)
         {
             try {
-                return Optional.of(taskView(tasks.getInteractive(workspace.id(), TaskId.valueOf(key))));
+                TaskId id = TaskId.valueOf(key);
+                return Optional.of(taskView(tasks.getInteractive(taskWorkspace(workspace.id(), id), id)));
             }
             catch (AgentTaskNotFoundException | IllegalArgumentException e) {
                 return Optional.empty();

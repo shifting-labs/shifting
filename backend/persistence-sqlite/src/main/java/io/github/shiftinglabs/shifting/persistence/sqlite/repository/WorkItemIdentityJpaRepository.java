@@ -16,7 +16,10 @@ package io.github.shiftinglabs.shifting.persistence.sqlite.repository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.WorkItemIdentityEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
+
 public interface WorkItemIdentityJpaRepository
         extends JpaRepository<WorkItemIdentityEntity, String>
 {
+    List<WorkItemIdentityEntity> findByWorkItemId(String workItemId);
 }

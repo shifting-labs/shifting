@@ -88,6 +88,13 @@ public class WorkItemCatalog
             item.links().forEach(link -> owners.put(link.identity(), item.id()));
             result.put(item.id(), local(item, Optional.of(work.view(item))));
         }
+        // Work another workspace owns shows here too once it links one of this repository's pull requests.
+        for (WorkItem item : store.linkingRepository(workspace.monitoredRepository().fullName())) {
+            if (!item.workspaceId().equals(workspaceId) && !result.containsKey(item.id())) {
+                item.links().forEach(link -> owners.putIfAbsent(link.identity(), item.id()));
+                result.put(item.id(), local(item, Optional.of(work.view(item))));
+            }
+        }
         if (localOnly) {
             // Local rows need only their own remote references and parent Epics, not every cached issue and ticket.
             items.stream().flatMap(item -> item.links().stream()).map(WorkItemLink::reference).filter(reference -> reference.kind() == GoalItemKind.ISSUE)

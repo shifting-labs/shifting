@@ -24,7 +24,7 @@ import java.util.List;
 
 import static java.util.Objects.requireNonNull;
 
-/** The add-existing-work search: stored pull requests, issues, Jira tickets and tasks matching the query, for adding to an Epic. */
+/** Searches for existing work: what an Epic can add, and the pull requests and tasks of every workspace a work item can link. */
 @RestController
 public class WorkCandidateController
 {
@@ -39,5 +39,11 @@ public class WorkCandidateController
     public List<GoalItemView> candidates(@PathVariable String workspaceId, @RequestParam(defaultValue = "") String q)
     {
         return references.candidates(workspaceId, q);
+    }
+
+    @GetMapping("/api/work-items/link-candidates")
+    public List<GoalItemView> linkCandidates(@RequestParam(defaultValue = "") String q)
+    {
+        return references.linkCandidates(q);
     }
 }

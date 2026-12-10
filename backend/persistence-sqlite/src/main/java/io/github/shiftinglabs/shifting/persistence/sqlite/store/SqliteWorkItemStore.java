@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -57,6 +58,12 @@ public class SqliteWorkItemStore
     public List<WorkItem> openForPullRequest(String workspaceId, String pullRequestKey)
     {
         return inCreationOrder(items.findOpenForPullRequest(workspaceId, pullRequestKey));
+    }
+
+    @Override
+    public List<WorkItem> linkingRepository(String repository)
+    {
+        return inCreationOrder(items.findLinkingRepository(repository.toLowerCase(Locale.ROOT) + "#"));
     }
 
     private static List<WorkItem> inCreationOrder(List<WorkItemEntity> rows)
@@ -113,6 +120,9 @@ public class SqliteWorkItemStore
 
     private void reserve(WorkItem item)
     {
+        // A task or source the work no longer links is free for other work again.
+        List<String> linked = item.links().stream().map(WorkItemLink::identity).collect(toImmutableList());
+        identities.deleteAll(identities.findByWorkItemId(item.id()).stream().filter(owned -> !linked.contains(owned.getId())).collect(toImmutableList()));
         for (WorkItemLink link : item.links()) {
             // A PR may explicitly cover several outcomes. Sources and execution attempts have one owner.
             if (link.reference().kind() == GoalItemKind.PULL_REQUEST) {

@@ -36,6 +36,14 @@ public interface WorkItemJpaRepository
             """, nativeQuery = true)
     List<WorkItemEntity> findOpenForPullRequest(@Param("workspaceId") String workspaceId, @Param("pullRequestKey") String pullRequestKey);
 
+    @Query(value = """
+            SELECT w.* FROM work_item w
+            WHERE EXISTS (SELECT 1 FROM json_each(w.value, '$.links') link
+                WHERE json_extract(link.value, '$.reference.kind') = 'PULL_REQUEST'
+                    AND substr(lower(json_extract(link.value, '$.reference.key')), 1, length(:keyPrefix)) = :keyPrefix)
+            """, nativeQuery = true)
+    List<WorkItemEntity> findLinkingRepository(@Param("keyPrefix") String keyPrefix);
+
     @Query(value = "SELECT * FROM work_item WHERE workspace_id = :workspaceId ORDER BY json_extract(value, '$.updatedAt') DESC, id LIMIT :limit", nativeQuery = true)
     List<WorkItemEntity> findRecent(@Param("workspaceId") String workspaceId, @Param("limit") int limit);
 

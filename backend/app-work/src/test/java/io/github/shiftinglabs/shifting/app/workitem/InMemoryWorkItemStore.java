@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -56,6 +57,13 @@ final class InMemoryWorkItemStore
                 .filter(item -> item.links().stream().anyMatch(link -> link.reference().kind() == GoalItemKind.PULL_REQUEST
                         && link.reference().key().equalsIgnoreCase(pullRequestKey)))
                 .collect(toImmutableList());
+    }
+
+    @Override
+    public List<WorkItem> linkingRepository(String repository)
+    {
+        return items.values().stream().filter(item -> item.links().stream().anyMatch(link -> link.reference().kind() == GoalItemKind.PULL_REQUEST
+                && link.reference().key().toLowerCase(Locale.ROOT).startsWith(repository.toLowerCase(Locale.ROOT) + "#"))).collect(toImmutableList());
     }
 
     @Override

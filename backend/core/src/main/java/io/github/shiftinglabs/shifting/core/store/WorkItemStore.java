@@ -24,6 +24,9 @@ public interface WorkItemStore
 
     List<WorkItem> openForPullRequest(String workspaceId, String pullRequestKey);
 
+    /** Work of any workspace that links a pull request of this repository. */
+    List<WorkItem> linkingRepository(String repository);
+
     /** Most recently updated items in one workspace, limited before their histories are decoded. */
     List<WorkItem> recent(String workspaceId, int limit);
 
