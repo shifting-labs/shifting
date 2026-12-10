@@ -1674,7 +1674,8 @@ function registerIpc(): void {
   ipcMain.handle('slack:add', event => backendJson(slackUrl(event, '/workspaces'), { method: 'POST' }).then(parseSlackView));
   ipcMain.handle('slack:remove', (event, serverId: unknown) =>
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/remove`), { method: 'POST' }).then(parseSlackView));
-  ipcMain.handle('slack:turn-off', event => backendJson(slackUrl(event, '/turn-off'), { method: 'POST' }).then(parseSlackView));
+  ipcMain.handle('slack:remove-all', event => backendJson(slackUrl(event, '/remove-all'), { method: 'POST' }).then(parseSlackView));
+  ipcMain.handle('slack:show', (event, shown: unknown) => backendJson(slackUrl(event, '/shown'), jsonInit('PUT', { shown: shown === true })).then(parseSlackView));
   ipcMain.handle('slack:agent', (event, serverId: unknown, agent: unknown) =>
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/agent`), jsonInit('PUT', { agent: slackAgentChoice(agent) })).then(parseSlackView));
   ipcMain.handle('slack:on', (event, serverId: unknown, on: unknown) =>

@@ -1914,8 +1914,10 @@ Shifting checks Slack every five minutes while it's open, so a card shows up a
 few minutes after the message. Each check is a short Claude turn on your
 subscription, a little longer for each workspace. Slack adds “Sent using
 Claude” under every message sent from Shifting, and each workspace's admin must
-allow Claude's Slack app. **Turn off Slack** in Settings signs out of every
-workspace and forgets the messages Shifting kept; Slack keeps everything. Done and
+allow Claude's Slack app. Switching off **Show Slack** in Settings hides Slack
+everywhere but Settings and stops checks; you stay signed in. **Remove Slack**
+signs out of every workspace and forgets the messages Shifting kept; Slack
+keeps everything. Done and
 Later stay in Shifting; Slack's own unread marks are left alone. A hand-off is a
 full development task on your subscription. Its brief tells it to read and
 reproduce on this Mac only, to ask before starting containers or touching

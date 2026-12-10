@@ -20,5 +20,5 @@ it('adds Slack, picks each workspace agent, switches one off and turns Slack off
     styles: true, charset: true, width: 900, height: 900,
   });
   expect(result.filter(value => value.error)).toEqual([]);
-  expect(result).toHaveLength(3);
+  expect(result).toHaveLength(4);
 }, deadline(30_000));

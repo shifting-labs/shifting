@@ -65,7 +65,7 @@ function stub(calls: Calls): void {
       { ts: '1796720100.000100', authorId: 'U0JORDAN', authorName: 'Jordan Mbeki', text: 'Might be the same 403 retry problem Alex posted in #connectors.' },
       { ts: '1796720150.000100', authorId: 'U0SAM', authorName: 'Sam Rivera', text: 'Looking.' },
     ] }),
-    getSlack: async () => ({ laneId: 'claude', laneLabel: 'Claude', claude: true,
+    getSlack: async () => ({ laneId: 'claude', laneLabel: 'Claude', claude: true, shown: true,
       workspaces: [{ serverId: 'slack', profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Demo' }, groups: [],
         agent: { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true }, on: true }], checkedAt: null }),
     cardThread: async (_key: string, create: boolean) => create ? 'conv-1' : null,

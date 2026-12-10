@@ -24,7 +24,7 @@ const PLATFORM: SlackWorkspaceDto = { serverId: 'slack-1', profile: { userId: 'U
   agent: MESSAGES, on: true };
 const PARTNER: SlackWorkspaceDto = { serverId: 'slack-2', profile: { userId: 'U0SAM2', name: 'Sam Rivera', workspace: 'Partner Co' }, groups: [],
   agent: MESSAGES, on: true };
-const VIEW: SlackViewDto = { laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [], checkedAt: null };
+const VIEW: SlackViewDto = { laneId: 'claude', laneLabel: 'Claude', claude: true, shown: true, workspaces: [], checkedAt: null };
 
 const provider = (id: string, label: string, models: string[][]) => ({
   id, label, readiness: 'READY' as const, version: '1', diagnostic: '', capabilities: NO_AGENT_CAPABILITIES,
@@ -43,11 +43,11 @@ function lanes(serverIds: string[], laneId: string): McpLaneDto[] {
   return [{ laneId, label: laneId, agent: 'CLAUDE', unavailable: null, servers: serverIds.map(serverId => ({ serverId, state: 'CONNECTED' as const, detail: null, tools: [] })) }];
 }
 
-type Calls = { added: number; signIns: string[]; agents: unknown[][]; switches: unknown[][]; turnedOff: number };
+type Calls = { added: number; signIns: string[]; agents: unknown[][]; switches: unknown[][]; removed: number; shows: boolean[] };
 
 function mount(start: SlackViewDto) {
   let view = start;
-  const calls: Calls = { added: 0, signIns: [], agents: [], switches: [], turnedOff: 0 };
+  const calls: Calls = { added: 0, signIns: [], agents: [], switches: [], removed: 0, shows: [] };
   const change = (next: SlackViewDto) => { view = next; return Promise.resolve(next); };
   const workspace = (serverId: string, update: Partial<SlackWorkspaceDto>) =>
     ({ ...view, workspaces: view.workspaces.map(entry => entry.serverId === serverId ? { ...entry, ...update } : entry) });
@@ -67,7 +67,8 @@ function mount(start: SlackViewDto) {
         : { laneId: agent.configId, label: 'Claude · Work', model: agent.model, modelLabel: 'Sonnet', explicit: true, claude: true } }));
     },
     turnSlackWorkspace: (serverId: string, on: boolean) => { calls.switches.push([serverId, on]); return change(workspace(serverId, { on })); },
-    turnOffSlack: () => { calls.turnedOff++; return change({ ...view, workspaces: [] }); },
+    removeSlack: () => { calls.removed++; return change({ ...view, workspaces: [] }); },
+    showSlack: (shown: boolean) => { calls.shows.push(shown); return change({ ...view, shown }); },
     saveSlackGroups: (serverId: string, groups: string[]) => change(workspace(serverId, { groups })),
   } as unknown as Bridge;
   const { host, root, dispose } = createFixtureRoot();
@@ -81,7 +82,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([
     ['Add Slack makes the first workspace and starts its sign-in', async () => {
       const { host, calls } = current = mount(VIEW);
-      await until(() => host.textContent?.includes('Slack is off') === true, 'Slack starts off');
+      await until(() => host.textContent?.includes('Slack is not added') === true, 'Slack starts out not added');
       button('Add Slack', host).click();
       await until(() => calls.signIns.length === 1, 'The sign-in starts');
       assert(calls.added === 1 && calls.signIns[0] === 'slack-1 claude', 'The new workspace signs in with the Messages account');
@@ -104,16 +105,27 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       assert(JSON.stringify(calls.switches[0]) === JSON.stringify(['slack-1', false]), 'Platform Co is switched off');
       await until(() => host.textContent?.includes('Off · Platform Co') === true, 'The row says the workspace is off');
     }],
-    ['Turn off asks first, then removes every workspace', async () => {
+    ['Remove asks first, then removes every workspace', async () => {
       const { host, calls } = current = mount({ ...VIEW, workspaces: [PLATFORM] });
-      await until(() => host.textContent?.includes('Turn off Slack') === true, 'Turn off is offered');
-      button('Turn off', host).click(); await settle();
-      const turnedOff = () => calls.turnedOff;
-      assert(turnedOff() === 0, 'Nothing is removed before the confirmation');
-      const confirm = [...document.querySelectorAll<HTMLButtonElement>('.sh-confirm-dialog button')].find(entry => entry.textContent?.trim() === 'Turn off');
+      await until(() => host.textContent?.includes('Remove Slack') === true, 'Remove is offered');
+      button('Remove', host).click(); await settle();
+      const removed = () => calls.removed;
+      assert(removed() === 0, 'Nothing is removed before the confirmation');
+      const confirm = [...document.querySelectorAll<HTMLButtonElement>('.sh-confirm-dialog button')].find(entry => entry.textContent?.trim() === 'Remove');
       assert(confirm !== undefined, 'The confirmation names the action'); confirm.click();
-      await until(() => host.textContent?.includes('Slack is off') === true, 'Slack is off again');
-      assert(turnedOff() === 1, 'Every workspace is removed once');
+      await until(() => host.textContent?.includes('Slack is not added') === true, 'Slack is gone');
+      assert(removed() === 1, 'Every workspace is removed once');
+    }],
+    ['Show Slack hides Slack and shows it again without a sign-in', async () => {
+      const { host, calls } = current = mount({ ...VIEW, workspaces: [PLATFORM] });
+      await until(() => host.textContent?.includes('Slack is in the left column') === true, 'Slack shows');
+      button('Show Slack', host).click();
+      await until(() => host.textContent?.includes('You stay signed in') === true, 'Hidden says the sign-ins stay');
+      assert(host.textContent?.includes('Signed in as Sam Rivera') === true, 'The workspace stays signed in');
+      button('Show Slack', host).click();
+      await until(() => calls.shows.length === 2, 'Both changes are saved');
+      assert(JSON.stringify(calls.shows) === JSON.stringify([false, true]), 'Hidden, then shown');
+      assert(calls.signIns.length === 0 && calls.removed === 0, 'Nothing signs in or is removed');
     }],
   ], () => { current?.dispose(); current = null; });
 }

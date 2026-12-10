@@ -119,13 +119,13 @@ export function SlackScreen() {
   };
 
   if (view === null) return <main className="slk-page" aria-label="Slack" />;
-  if (view.workspaces.length === 0) {
+  if (view.workspaces.length === 0 || !view.shown) {
     return (
       <main className="slk-page" aria-label="Slack">
         <div className="slk-center">
           <span className="slk-tile is-lg"><SlackMark size={20} /></span>
-          <p>Slack is off.</p>
-          <a className="slk-link" href={settingsRoute('slack')}>Add Slack in Settings</a>
+          <p>{view.workspaces.length === 0 ? 'Slack is not added.' : 'Slack is hidden.'}</p>
+          <a className="slk-link" href={settingsRoute('slack')}>{view.workspaces.length === 0 ? 'Add Slack in Settings' : 'Show Slack in Settings'}</a>
         </div>
       </main>
     );

@@ -27,10 +27,11 @@ import static java.util.Objects.requireNonNull;
  * @param laneId the Messages model's agent account, which every Slack workspace uses until the user chooses another
  * @param laneLabel that account's name
  * @param claude whether that account is a Claude one, the only kind that signs in to Slack for now
+ * @param shown whether Shifting shows Slack; hidden, it checks nothing and shows no Slack outside Settings, but keeps every sign-in
  * @param workspaces one per Slack MCP server; none until the user adds Slack
  * @param checkedAt when the reader last checked Slack
  */
-public record SlackView(String laneId, String laneLabel, boolean claude, List<Workspace> workspaces, Optional<Instant> checkedAt)
+public record SlackView(String laneId, String laneLabel, boolean claude, boolean shown, List<Workspace> workspaces, Optional<Instant> checkedAt)
 {
     public SlackView
     {

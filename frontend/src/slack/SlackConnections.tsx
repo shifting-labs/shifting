@@ -74,14 +74,15 @@ export function slackAccountRow(workspace: SlackWorkspaceDto, lane: McpLaneDto |
 }
 
 /**
- * Every Slack workspace the user added, each with its sign-in, its agent, its on/off switch and its group handles, plus Add and Turn off.
+ * Show Slack, then every Slack workspace the user added, each with its sign-in, its agent, its on/off switch and its group handles, plus Add
+ * and Remove.
  * Settings → Slack and the Slack page's connections dialog both show this.
  */
 export function SlackConnections({ onOpenModels }: { onOpenModels: () => void }) {
   const view = useSlackView();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [turningOff, setTurningOff] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [models, setModels] = useState<ModelSettingsDto | null>(null);
   const { lanes, error: laneError, act, recheck, isChecking } = useMcpLanes(null);
   const checked = useRef(new Set<string>());
@@ -166,24 +167,45 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
     publishSlackView(await window.bridge.saveSlackGroups(workspace.serverId, groups));
   });
 
-  const turnOff = () => step(async () => {
-    publishSlackView(await window.bridge.turnOffSlack());
-    setTurningOff(false);
+  const removeAll = () => step(async () => {
+    publishSlackView(await window.bridge.removeSlack());
+    setRemoving(false);
+  });
+
+  const show = (shown: boolean) => step(async () => {
+    publishSlackView(await window.bridge.showSlack(shown));
   });
 
   // Only a Claude account signs in to Slack for now, so only Claude accounts are offered.
   const claudeOptions = models === null ? [] : modelOptions(models).filter(option => providerBrand(option.value.slice(0, option.value.indexOf('::'))) === 'claude');
-  const shown = error ?? laneError;
+  const problem = error ?? laneError;
   return (
     <>
-      {shown !== null && <div className="setw-error" role="alert">{shown}</div>}
+      {problem !== null && <div className="setw-error" role="alert">{problem}</div>}
+
+      {view.workspaces.length > 0 && (
+        <SettingsCard>
+          <div className="setw-row">
+            <span className="slack-tile"><SlackMark /></span>
+            <div className="setw-row-main">
+              <div className="setw-row-title">Show Slack</div>
+              <div className="setw-row-sub">{view.shown
+                ? 'Slack is in the left column and on Home, and checks run.'
+                : 'Hidden: no checks run and Slack shows only here. You stay signed in, so showing it again needs no sign-in.'}</div>
+            </div>
+            <div className="setw-row-controls">
+              <Toggle on={view.shown} label="Show Slack" disabled={busy} onChange={on => void show(on)} />
+            </div>
+          </div>
+        </SettingsCard>
+      )}
 
       {view.workspaces.length === 0 && (
         <SettingsCard>
           <div className="setw-row">
             <span className="slack-tile"><SlackMark /></span>
             <div className="setw-row-main">
-              <div className="setw-row-title">Slack is off</div>
+              <div className="setw-row-title">Slack is not added</div>
               <div className="setw-row-sub">{view.claude
                 ? 'Add Slack to get messages that mention you and your DMs on Home, and a Slack page in the left column.'
                 : `Messages uses ${view.laneLabel}. Slack works with Claude accounts, so choose a Claude model for Messages first.`}</div>
@@ -264,18 +286,18 @@ export function SlackConnections({ onOpenModels }: { onOpenModels: () => void })
           <SettingsCard>
             <div className="setw-row">
               <div className="setw-row-main">
-                <div className="setw-row-title">Turn off Slack</div>
-                <div className="setw-row-sub">Signs out of every Slack workspace and takes Slack out of Shifting, with the messages it kept.</div>
+                <div className="setw-row-title">Remove Slack</div>
+                <div className="setw-row-sub">Signs out of every Slack workspace and forgets what Shifting kept from Slack. To pause Slack instead, switch off Show Slack.</div>
               </div>
               <div className="setw-row-controls">
-                <Button type="button" size="sm" variant="outline" className="setw-btn" disabled={busy} onClick={() => setTurningOff(true)}>Turn off</Button>
+                <Button type="button" size="sm" variant="outline" className="setw-btn" disabled={busy} onClick={() => setRemoving(true)}>Remove</Button>
               </div>
             </div>
           </SettingsCard>
         </>
       )}
-      {turningOff && (
-        <ConfirmDialog title="Turn off Slack?" confirmLabel="Turn off" destructive busy={busy} onConfirm={() => void turnOff()} onCancel={() => setTurningOff(false)}>
+      {removing && (
+        <ConfirmDialog title="Remove Slack?" confirmLabel="Remove" destructive busy={busy} onConfirm={() => void removeAll()} onCancel={() => setRemoving(false)}>
           Shifting signs out of every Slack workspace and forgets its Slack messages and group handles. Slack itself keeps everything.
         </ConfirmDialog>
       )}

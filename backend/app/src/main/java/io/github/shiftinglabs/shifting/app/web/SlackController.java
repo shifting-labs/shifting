@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.web;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.slack.SlackAccount;
 import io.github.shiftinglabs.shifting.app.slack.SlackAgents;
@@ -125,14 +126,14 @@ public class SlackController
     @GetMapping("/cards")
     public List<SlackCards.Card> cards()
     {
-        return cards.cards();
+        return account.shown() ? cards.cards() : ImmutableList.of();
     }
 
     /** The cards the user marked done in the last week, to reopen one. */
     @GetMapping("/cards/done")
     public List<SlackCards.Card> doneCards()
     {
-        return cards.done();
+        return account.shown() ? cards.done() : ImmutableList.of();
     }
 
     /** Checks Slack now, the same check the reader runs every five minutes, and returns the cards after it. */
@@ -140,7 +141,7 @@ public class SlackController
     public List<SlackCards.Card> check()
     {
         reader.read();
-        return cards.cards();
+        return cards();
     }
 
     /** Reads a card's thread through the agent's Slack sign-in; Home asks when the card comes up. */
@@ -220,16 +221,22 @@ public class SlackController
         return account.remove(serverId);
     }
 
-    @PostMapping("/turn-off")
-    public SlackView turnOff()
+    @PostMapping("/remove-all")
+    public SlackView removeAll()
     {
-        return account.turnOff();
+        return account.removeAll();
     }
 
     @PutMapping("/workspaces/{serverId}/agent")
     public SlackView chooseAgent(@PathVariable String serverId, @RequestBody AgentRequest request)
     {
         return account.chooseAgent(serverId, request.agent());
+    }
+
+    @PutMapping("/shown")
+    public SlackView show(@RequestBody ShownRequest request)
+    {
+        return account.show(request.shown());
     }
 
     @PutMapping("/workspaces/{serverId}/on")
@@ -305,6 +312,8 @@ public class SlackController
     }
 
     public record OnRequest(boolean on) {}
+
+    public record ShownRequest(boolean shown) {}
 
     public record WorkspaceChannels(String serverId, List<SlackChannels.Channel> channels) {}
 

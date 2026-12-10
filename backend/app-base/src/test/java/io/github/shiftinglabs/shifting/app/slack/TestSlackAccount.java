@@ -70,7 +70,7 @@ class TestSlackAccount
     void showsTheMessagesAccountBeforeAnySignIn()
     {
         assertThat(account.view())
-                .isEqualTo(new SlackView("claude", "Claude", true, ImmutableList.of(workspace("slack-1", Optional.empty(), ImmutableList.of())), Optional.empty()));
+                .isEqualTo(new SlackView("claude", "Claude", true, true, ImmutableList.of(workspace("slack-1", Optional.empty(), ImmutableList.of())), Optional.empty()));
     }
 
     @Test
@@ -128,11 +128,14 @@ class TestSlackAccount
     }
 
     @Test
-    void turningSlackOffRemovesEveryWorkspace()
+    void removingSlackRemovesEveryWorkspaceAndShowsItAgainOnceAdded()
     {
         when(server.ids()).thenReturn(ImmutableList.of("slack-1", "slack-2"));
+        account.show(false);
 
-        account.turnOff();
+        account.removeAll();
+
+        assertThat(account.shown()).isTrue();
 
         verify(server).remove("slack-1");
         verify(server).remove("slack-2");
@@ -157,6 +160,22 @@ class TestSlackAccount
         assertThat(account.turn("slack-1", false).workspaces().getFirst().on()).isFalse();
         assertThat(account.checked()).isEmpty();
         assertThat(account.turn("slack-1", true).workspaces().getFirst().on()).isTrue();
+        assertThat(account.checked()).containsOnlyKeys("slack-1");
+    }
+
+    @Test
+    void hidingSlackStopsChecksButKeepsEverySignInAndWhatWasFound()
+    {
+        profileReads("slack-1", "U0DEMO7", "Platform Co");
+        account.readProfile("slack-1");
+
+        assertThat(account.show(false).shown()).isFalse();
+        assertThat(account.checked()).isEmpty();
+        assertThat(account.view().workspaces().getFirst().profile()).contains(SAM);
+        verify(mcpLanes, never()).signOut(any(), any());
+        verify(messages, never()).deleteServer(any());
+
+        assertThat(account.show(true).shown()).isTrue();
         assertThat(account.checked()).containsOnlyKeys("slack-1");
     }
 

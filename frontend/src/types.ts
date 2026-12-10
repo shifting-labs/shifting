@@ -1034,6 +1034,8 @@ export type SlackViewDto = {
   laneId: string;
   laneLabel: string;
   claude: boolean;
+  /** Whether Shifting shows Slack; hidden, it checks nothing and only Settings shows Slack, with every sign-in kept. */
+  shown: boolean;
   workspaces: SlackWorkspaceDto[];
   /** When Shifting last checked Slack, as ISO time. */
   checkedAt: string | null;
@@ -3000,7 +3002,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Drops one Slack workspace and what Shifting kept for it. */
   removeSlackWorkspace: (serverId: string) => Promise<SlackViewDto>;
   /** Removes every Slack workspace, taking Slack out of Shifting. */
-  turnOffSlack: () => Promise<SlackViewDto>;
+  removeSlack: () => Promise<SlackViewDto>;
+  showSlack: (shown: boolean) => Promise<SlackViewDto>;
   /** Gives one Slack workspace its own agent, or the Messages model again with null. */
   chooseSlackAgent: (serverId: string, agent: { configId: string; model: string } | null) => Promise<SlackViewDto>;
   /** Turns checks for one Slack workspace on or off; off keeps its sign-in. */

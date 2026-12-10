@@ -22,7 +22,7 @@ import { SlackScreen } from '../SlackScreen';
 import '../../index.css';
 
 const AGENT: SlackAgentDto = { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true };
-const ADDED: SlackViewDto = { laneId: 'claude', laneLabel: 'Claude', claude: true, checkedAt: '2026-12-10T08:00:00Z', workspaces: [
+const ADDED: SlackViewDto = { laneId: 'claude', laneLabel: 'Claude', claude: true, shown: true, checkedAt: '2026-12-10T08:00:00Z', workspaces: [
   { serverId: 'slack-1', profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: [], agent: AGENT, on: true },
 ] };
 
@@ -123,8 +123,12 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       await until(() => document.querySelector('dialog[open]')?.textContent?.includes('Signed in as Sam Rivera') === true, 'The dialog lists the workspace');
       dispose();
       const off = current = mount({ ...ADDED, workspaces: [] }, []);
-      await until(() => off.host.textContent?.includes('Slack is off.') === true, 'An empty Slack says it is off');
+      await until(() => off.host.textContent?.includes('Slack is not added.') === true, 'An empty Slack says it is not added');
       assert(off.host.querySelector('a')?.getAttribute('href') === '#/settings/integrations/slack', 'It links to Settings → Slack');
+      off.dispose();
+      const hidden = current = mount({ ...ADDED, shown: false }, CARDS);
+      await until(() => hidden.host.textContent?.includes('Slack is hidden.') === true, 'A hidden Slack says so');
+      assert(hidden.host.textContent?.includes('Show Slack in Settings') === true && hidden.host.querySelector('.slk-row') === null, 'It shows no cards and says where to show it');
     }],
     ['the reader holds the picked card; Done waits with Undo, and Reopen brings a done card back', async () => {
       const { host, calls } = current = mount(ADDED, CARDS, [CARDS[1]]);

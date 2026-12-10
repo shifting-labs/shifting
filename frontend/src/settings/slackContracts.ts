@@ -22,6 +22,7 @@ export function parseSlackView(value: unknown): SlackViewDto {
     laneId: mcpLaneId(row.laneId),
     laneLabel: text(row.laneLabel, 'account'),
     claude: flag(row.claude, 'Claude account'),
+    shown: flag(row.shown, 'Slack shown'),
     workspaces: list(row.workspaces, 'Slack workspaces').map(entry => {
       const workspace = object(entry, 'Slack workspace');
       const profile = workspace.profile == null ? null : object(workspace.profile, 'Slack profile');

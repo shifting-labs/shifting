@@ -43,9 +43,10 @@ export function useSlackView(): SlackViewDto | null {
   return view;
 }
 
-/** Whether the user added Slack: until then Shifting shows no Slack anywhere but Settings. */
+/** Whether Slack shows: until the user adds it, and while they hide it, Shifting shows no Slack anywhere but Settings. */
 export function useSlackAdded(): boolean {
-  return (useSlackView()?.workspaces.length ?? 0) > 0;
+  const view = useSlackView();
+  return view !== null && view.shown && view.workspaces.length > 0;
 }
 
 /** The user's own Slack user ID in one Slack workspace, as Settings → Slack read it. */

@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.slack;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
@@ -54,6 +55,7 @@ public class SlackAccount
     private static final Logger log = LoggerFactory.getLogger(SlackAccount.class);
     private static final String PROFILE_KEY = "slack.profile.";
     private static final String GROUPS_KEY = "slack.groups.";
+    private static final String HIDDEN_KEY = "slack.hidden";
     private static final ObjectMapper JSON = JsonContracts.mapper();
     private static final Duration PROFILE_LIMIT = Duration.ofMinutes(2);
     private static final int MAX_GROUPS = 20;
@@ -86,7 +88,7 @@ public class SlackAccount
         List<SlackView.Workspace> workspaces = server.ids().stream()
                 .map(id -> new SlackView.Workspace(id, profile(id), groups(id), agent(agents.model(id)), agents.on(id)))
                 .collect(toImmutableList());
-        return new SlackView(model.configId(), model.label(), new AgentLaneId(model.configId()).usesClaude(), workspaces,
+        return new SlackView(model.configId(), model.label(), new AgentLaneId(model.configId()).usesClaude(), shown(), workspaces,
                 settings.get(SlackReader.CHECKED_KEY).map(Instant::parse));
     }
 
@@ -173,9 +175,27 @@ public class SlackAccount
     }
 
     /** Removes every Slack workspace, which takes Slack out of Shifting until the user adds it again. */
-    public SlackView turnOff()
+    public SlackView removeAll()
     {
         server.ids().forEach(this::remove);
+        settings.delete(HIDDEN_KEY);
+        return view();
+    }
+
+    public boolean shown()
+    {
+        return settings.get(HIDDEN_KEY).isEmpty();
+    }
+
+    /** Shows Slack in Shifting or hides it. Hidden, no check runs and only Settings shows Slack; every sign-in and what was found stay. */
+    public SlackView show(boolean shown)
+    {
+        if (shown) {
+            settings.delete(HIDDEN_KEY);
+        }
+        else {
+            settings.put(HIDDEN_KEY, "true");
+        }
         return view();
     }
 
@@ -201,6 +221,9 @@ public class SlackAccount
     /** Each Slack workspace that is on and where Shifting knows who the user is, by its server: the ones a check reads. */
     public Map<String, SlackProfile> checked()
     {
+        if (!shown()) {
+            return ImmutableMap.of();
+        }
         return profiles().entrySet().stream()
                 .filter(entry -> agents.on(entry.getKey()))
                 .collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
