@@ -1104,7 +1104,13 @@ or delete. On a Mac without Touch ID, saved passwords still fill, but Settings
 can't show or copy them. If you send a page a password you saved for another
 site, a bar says which site it belongs to. **Change password on** that site
 opens its change-password page, **This site is fine** stops the warning for this
-site, and **Not now** hides it.
+site, and **Not now** hides it. The Passwords page's check-up counts passwords
+that are **Reused** on other sites or **Weak**; click a count to see just those,
+and **Change** opens that site's change-password page. **Check for leaks** sends
+only the first 5 characters of each password's SHA-1 hash to Have I Been Pwned
+and compares the answer on your Mac; leaked passwords stay marked until you
+change them. Sites you allowed with **This site is fine** are listed there too,
+with **Remove**.
 
 Internal tools that ask for a name and password in a box, such as Jenkins,
 get Shifting's sign-in dialog, which can save the sign-in or use a saved one
