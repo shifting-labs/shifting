@@ -20,7 +20,7 @@ import Foundation
 /// since every other format is checked strictly. Raise it with any change an older device can't read; the presence
 /// record keeps exactly these three fields forever. Release the Mac first: its updates are a click, the phone's follow.
 public enum CompanionProtocol {
-  public static let version = 2
+  public static let version = 3
 }
 
 public struct MacPresence: Equatable, Sendable {
