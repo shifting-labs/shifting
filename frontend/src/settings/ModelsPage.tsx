@@ -17,8 +17,8 @@ import { Plus } from 'lucide-react';
 import { ProviderIcon } from '../agents/ProviderIcon';
 import type { AgentModelSettingDto, AgentModelType, ModelSettingsDto } from '../types';
 import ProviderRow from './ProviderRow';
-import CliAccountsCard from './CliAccountsCard';
-import { isAntigravityAccount, isClaudeAccount, isCodexAccount, isDeepSeekKeyLane, providerStatusLabel, type CliAccountLogin } from './model';
+import CliAccountsCard, { type CliAccountActions } from './CliAccountsCard';
+import { isAntigravityAccount, isClaudeAccount, isCodexAccount, isDeepSeekKeyLane, providerStatusLabel } from './model';
 import { AddAction, Dialog, Segmented, SelectPill, SettingsCard, SettingsRow, StatusDot, dotTone, type PillOption } from './primitives';
 
 /** Chosen when Review should follow Development instead of naming its own model. */
@@ -174,7 +174,7 @@ function AgentModelRow({ agent, subtitle, ...controls }: {
   );
 }
 
-export default function ModelsPage({ settings, checking, saving = false, error, onCheck, onSignIn, onChoose, onInherit, onAddKey, onRemoveKey, onAddCodexAccount, onRemoveCodexAccount, onAddClaudeAccount, onRemoveClaudeAccount,
+export default function ModelsPage({ settings, checking, saving = false, error, onCheck, onSignIn, onChoose, onInherit, onAddKey, onRemoveKey, accountActions,
   onAddAntigravityAccount, onRemoveAntigravityAccount }: {
   settings: ModelSettingsDto;
   checking: boolean;
@@ -187,10 +187,7 @@ export default function ModelsPage({ settings, checking, saving = false, error, 
   onInherit: (type: AgentModelType) => void;
   onAddKey: (provider: string, alias: string, key: string) => void;
   onRemoveKey: (alias: string) => void;
-  onAddCodexAccount?: (label: string, login: CliAccountLogin) => Promise<void>;
-  onRemoveCodexAccount?: (laneId: string) => Promise<void>;
-  onAddClaudeAccount?: (label: string, login: CliAccountLogin) => Promise<void>;
-  onRemoveClaudeAccount?: (laneId: string) => Promise<void>;
+  accountActions?: CliAccountActions;
   onAddAntigravityAccount?: (label: string) => Promise<void>;
   onRemoveAntigravityAccount?: (laneId: string) => Promise<void>;
 }) {
@@ -294,9 +291,9 @@ export default function ModelsPage({ settings, checking, saving = false, error, 
       </SettingsCard>
 
       <CliAccountsCard providerName="Codex" providers={globalSettings.providers} checking={checking} onCheck={onCheck}
-        onSignIn={onSignIn} onAdd={onAddCodexAccount} onRemove={onRemoveCodexAccount} />
+        onSignIn={onSignIn} {...accountActions?.('Codex')} />
       <CliAccountsCard providers={globalSettings.providers.filter(provider => isClaudeAccount(provider.id))} checking={checking}
-        onCheck={onCheck} onSignIn={onSignIn} onAdd={onAddClaudeAccount} onRemove={onRemoveClaudeAccount} />
+        onCheck={onCheck} onSignIn={onSignIn} {...accountActions?.('Claude')} />
       <CliAccountsCard providerName="Antigravity" providers={globalSettings.providers} checking={checking} onCheck={onCheck}
         onSignIn={onSignIn} onAddProfile={onAddAntigravityAccount} onRemove={onRemoveAntigravityAccount} />
 

@@ -229,12 +229,20 @@ public class ReviewPublicationService
     /** Adds a manual inline comment to the draft. */
     public ReviewDraft addManual(PullRequestRead route, long expectedVersion, ReviewDraftItem item)
     {
+        return addManual(route, expectedVersion, item, Optional.empty());
+    }
+
+    public ReviewDraft addManual(PullRequestRead route, long expectedVersion, ReviewDraftItem item, Optional<String> expectedDraftId)
+    {
         requireNonNull(item, "item is null");
         if (item.source() != ReviewDraftItem.Source.MANUAL) {
             throw new ReviewInvalidRequestException("A manual comment cannot claim a finding source");
         }
         return withLock(locks.get(draftId(route)), () -> {
             ReviewDraft draft = expect(route, expectedVersion);
+            if (expectedDraftId.isPresent() && !draft.id().equals(expectedDraftId.orElseThrow())) {
+                throw new ReviewConflictException("The pending review belongs to a different repository");
+            }
             ReviewDraftItem manual = new ReviewDraftItem(
                     UUID.randomUUID().toString(),
                     ReviewDraftItem.Source.MANUAL,

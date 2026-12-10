@@ -15,6 +15,7 @@ import type {
   CherryPickBranchCommit,
   CherryPickExecution,
   CherryPickExecutionItem,
+  CherryPickExecutionRequest,
   CherryPickStage,
   CiAutofixRunDto,
   GitCommitDto,
@@ -23,6 +24,17 @@ import type {
 } from '../types';
 import type { CardTone } from '@shifting/ui/cards';
 import { plural, shortSha } from '@shifting/ui/displayText';
+
+/** Retains each submitted plan's key until the user leaves the confirmation view. */
+export function cherryPickStartRequest() {
+  const keys = new Map<string, string>();
+  return (request: Omit<CherryPickExecutionRequest, 'idempotencyKey'>): CherryPickExecutionRequest => {
+    const plan = JSON.stringify(request);
+    const idempotencyKey = keys.get(plan) ?? crypto.randomUUID();
+    keys.set(plan, idempotencyKey);
+    return { ...request, idempotencyKey };
+  };
+}
 
 /** One repository in the Commits tab's repo line. */
 export type LineRepo = {

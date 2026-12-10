@@ -1040,7 +1040,7 @@ function PullsContent({
   };
 
   return (
-    <PendingReviewComments value={{ comments: pendingReviewComments, onChange: setPendingReviewComments }}>
+    <PendingReviewComments value={{ target: selectedPr, comments: pendingReviewComments, onChange: setPendingReviewComments }}>
     <div className={`pulls-page${overlay ? ' pulls-page--overlay' : ''}${reviewWorkspace === undefined ? '' : ' pulls-page--review-workspace'}`}
       ref={overlayRef}
       role={overlay ? 'dialog' : undefined}
@@ -1243,7 +1243,7 @@ function PullsContent({
                   comments={{
                     repo: detail.repo,
                     number: detail.number,
-                    workspaceId: scopedWorkspaceId,
+                    workspaceId: scopedWorkspaceId, accountId,
                     canReview: canSubmitReview(selectedPr, detail),
                     threads: pullReviewThreads(selectedPr, detail, scopedWorkspaceId, refresh, updateSelectedDetail),
                     viewer,

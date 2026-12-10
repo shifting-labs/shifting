@@ -1106,7 +1106,7 @@ async function asksOnlyWhereTheResultCanAnswer(): Promise<void> {
 async function editsAFindingBeforePostingIt(): Promise<void> {
   const edited: unknown[] = [];
   const published: unknown[] = [];
-  let draft: ReviewDraftDto = { repo: 'acme/warehouse', number: 42, body: '', event: 'COMMENT', reviewPublication: null, items: [], postedSummaryFindingIds: [], version: 1,
+  let draft: ReviewDraftDto = { id: '1#42', repo: 'acme/warehouse', number: 42, body: '', event: 'COMMENT', reviewPublication: null, items: [], postedSummaryFindingIds: [], version: 1,
     updatedAt: '2026-10-16T07:09:00Z' };
   const reviewed = previewed(FINISHED_REVIEW, 'finished:edit');
   const view = mount(VIEW, 0, [reviewed], [], undefined, undefined, {
@@ -1526,7 +1526,7 @@ async function actsOnAReviewsFindingsByWords(): Promise<void> {
   const handled = mount(VIEW, 0, [{ ...FINISHED_REVIEW, id: 'finished:handled' }], [], undefined, undefined, {
     readNoticeDigests: digests({ 'finished:handled': digestOf('finished:handled', { review: { ...REVIEWED, findings: [], handled: 5 },
       pull: facts({ number: 42, title: 'Cache table statistics between queries', draft: false, mine: false, author: 'maria', head: 'abc1234' }) }) }),
-    getReviewDraft: async (): Promise<ReviewDraftDto> => ({ repo: 'acme/warehouse', number: 42, body: '', event: 'COMMENT', reviewPublication: null, items: [],
+    getReviewDraft: async (): Promise<ReviewDraftDto> => ({ id: '1#42', repo: 'acme/warehouse', number: 42, body: '', event: 'COMMENT', reviewPublication: null, items: [],
       postedSummaryFindingIds: [], version: 1, updatedAt: '2026-10-16T07:09:00Z' }),
   });
   try {
@@ -1582,7 +1582,7 @@ async function actsOnAPullRequestFromItsCard(): Promise<void> {
   let written = false;
   let head = 'abc123';
   let release = () => {};
-  let draft: ReviewDraftDto = { repo: 'owner/repository', number: 31377, body: '', event: 'COMMENT', reviewPublication: null, items: [], postedSummaryFindingIds: [],
+  let draft: ReviewDraftDto = { id: '1#31377', repo: 'owner/repository', number: 31377, body: '', event: 'COMMENT', reviewPublication: null, items: [], postedSummaryFindingIds: [],
     version: 3, updatedAt: '2026-10-16T07:00:00Z' };
   // Someone else's pull request the user already approved.
   const approved = row({ ref: 'pr:example/catalogs#4127', kind: 'PULL', title: 'Retry catalog loads after a timeout', key: '#4127', state: 'open',

@@ -145,12 +145,19 @@ final class PullRequestActions
      */
     private <T> T afterWrite(PullRequestRead route, Supplier<T> step, T fallback)
     {
-        try {
+        return localUpdate(route, () -> {
             requests.invalidateRepository(route.repository().id(), route.number());
+            return step.get();
+        }, fallback);
+    }
+
+    private <T> T localUpdate(PullRequestRead route, Supplier<T> step, T fallback)
+    {
+        try {
             return step.get();
         }
         catch (RuntimeException failure) {
-            log.warn("Remote write to {}#{} succeeded but its local update failed: {}", route.repository().fullPath(), route.number(), failure.toString());
+            log.warn("Local update after writing {}#{} failed: {}", route.repository().fullPath(), route.number(), failure.toString());
             return fallback;
         }
     }
@@ -248,37 +255,17 @@ final class PullRequestActions
 
     void markDraft(PullRequestRead route)
     {
-        try {
-            integrations.of(route.target()).writer().markDraft(route.target(), route.number());
-        }
-        finally {
-            // A lost response may still have made it a draft; refresh without repeating the write.
-            afterWrite(route, () -> invalidatePullRequestDetail(route));
-        }
-        afterWrite(route, () -> recent.pullRequestAction(rowId.apply(route).orElseThrow(), RecentReason.EDITED, 0));
+        writeAndRefreshDetail(route, () -> integrations.of(route.target()).writer().markDraft(route.target(), route.number()));
     }
 
     void updateBranch(PullRequestRead route, String headSha, boolean rebase)
     {
-        try {
-            integrations.of(route.target()).writer().updateBranch(route.target(), route.number(), headSha, rebase);
-        }
-        finally {
-            afterWrite(route, () -> invalidatePullRequestDetail(route));
-        }
-        afterWrite(route, () -> recent.pullRequestAction(rowId.apply(route).orElseThrow(), RecentReason.EDITED, 0));
+        writeAndRefreshDetail(route, () -> integrations.of(route.target()).writer().updateBranch(route.target(), route.number(), headSha, rebase));
     }
 
     void markReadyForReview(PullRequestRead route)
     {
-        try {
-            integrations.of(route.target()).writer().markReady(route.target(), route.number());
-        }
-        finally {
-            // A lost response may still have promoted the draft; refresh without repeating the write.
-            afterWrite(route, () -> invalidatePullRequestDetail(route));
-        }
-        afterWrite(route, () -> recent.pullRequestAction(rowId.apply(route).orElseThrow(), RecentReason.EDITED, 0));
+        writeAndRefreshDetail(route, () -> integrations.of(route.target()).writer().markReady(route.target(), route.number()));
     }
 
     void updateMetadata(PullRequestRead route, Optional<List<String>> assignees, Optional<List<String>> labels)
@@ -652,20 +639,29 @@ final class PullRequestActions
 
     void removeFromMergeQueue(PullRequestRead route, boolean autoMerge)
     {
+        writeAndRefreshDetail(route, () -> integrations.of(route.target()).writer().removeFromMergeQueue(route.target(), route.number(), autoMerge));
+    }
+
+    private void writeAndRefreshDetail(PullRequestRead route, Runnable write)
+    {
         try {
-            integrations.of(route.target()).writer().removeFromMergeQueue(route.target(), route.number(), autoMerge);
+            write.run();
         }
         finally {
+            // The provider may have applied the write even when its response was lost.
             afterWrite(route, () -> invalidatePullRequestDetail(route));
         }
-        afterWrite(route, () -> recent.pullRequestAction(rowId.apply(route).orElseThrow(), RecentReason.EDITED, 0));
+        localUpdate(route, () -> {
+            recent.pullRequestAction(rowId.apply(route).orElseThrow(), RecentReason.EDITED, 0);
+            return null;
+        }, null);
     }
 
     private void invalidatePullRequestDetail(PullRequestRead route)
     {
         // Keep locally patched data readable while requiring the next refresh to revalidate it.
         route.withSnapshot(() -> {
-            rowId.apply(route).ifPresent(prId -> details.updateEtag(prId, Optional.empty()));
+            rowId.apply(route).ifPresent(details::invalidateMetadataAndDiscussion);
             return null;
         });
     }

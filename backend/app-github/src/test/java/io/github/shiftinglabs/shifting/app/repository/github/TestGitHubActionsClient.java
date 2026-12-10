@@ -482,10 +482,11 @@ class TestGitHubActionsClient
     @Test
     void readsRedactedFailureAnnotationsAndToleratesARefusedRead()
     {
-        Fixture fixture = fixture();
+        String token = "opaque-token-from-enterprise";
+        Fixture fixture = fixture(token);
         String annotationsUrl = "https://api.github.test/repos/owner/repo/check-runs/902/annotations?per_page=100";
         fixture.apiServer.expect(requestTo(annotationsUrl))
-                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + PAT))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andRespond(withSuccess("""
                         [
                           {"annotation_level": "failure", "title": "", "message": "The self-hosted runner lost communication with the server."},
@@ -493,7 +494,7 @@ class TestGitHubActionsClient
                           {"annotation_level": "failure", "title": "", "message": "Process completed with exit code 1."},
                           {"annotation_level": "warning", "title": "", "message": "Node 16 is deprecated"}
                         ]
-                        """.formatted(PAT), MediaType.APPLICATION_JSON));
+                        """.formatted(token), MediaType.APPLICATION_JSON));
         fixture.apiServer.expect(requestTo(annotationsUrl)).andRespond(withStatus(HttpStatus.FORBIDDEN));
 
         assertThat(fixture.client.failureNotes(fixture.target(), 7, 902))

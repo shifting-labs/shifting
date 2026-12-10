@@ -202,6 +202,7 @@ final class ReviewHttpModels
     static DraftResponse draft(ReviewDraft draft)
     {
         return new DraftResponse(
+                draft.id(),
                 draft.repo(),
                 draft.number(),
                 draft.body(),
@@ -350,6 +351,7 @@ final class ReviewHttpModels
     record PullRequestResponse(String title, String state, boolean draft, String htmlUrl) {}
 
     record DraftResponse(
+            String id,
             String repo,
             int number,
             String body,
@@ -436,6 +438,7 @@ final class ReviewHttpModels
 
     record DraftItemRequest(
             Optional<Long> expectedVersion,
+            Optional<String> expectedDraftId,
             String path,
             Optional<String> side,
             Optional<Integer> line,

@@ -122,7 +122,15 @@ final class AppStore {
   private var savedRecentDays: Int
   @ObservationIgnored private let defaults: UserDefaults
 
-  init(defaults: UserDefaults = .standard, recentFile: URL? = RecentCardsCache.defaultFile) {
+  private static var legacyAttentionFile: URL? {
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appending(path: "CompanionAttention/inbox.json")
+  }
+
+  init(defaults: UserDefaults = .standard, recentFile: URL? = RecentCardsCache.defaultFile, legacyAttentionFile: URL? = AppStore.legacyAttentionFile) {
+    // Older builds kept a second copy of snapshot titles here. Retire that cache even on an offline upgrade.
+    if let legacyAttentionFile, (try? legacyAttentionFile.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
+      try? FileManager.default.removeItem(at: legacyAttentionFile)
+    }
     self.defaults = defaults
     recentCache = RecentCardsCache(file: recentFile)
     dismissedResults = Set((defaults.stringArray(forKey: "dismissedResults") ?? []).suffix(500))

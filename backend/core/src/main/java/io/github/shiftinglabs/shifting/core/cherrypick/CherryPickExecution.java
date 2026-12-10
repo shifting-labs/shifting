@@ -544,14 +544,20 @@ public record CherryPickExecution(
     }
 
     /** The frozen boundaries the plan was confirmed against. */
-    public record Range(String sourceBaseSha, String sourceTipSha, String initialTargetSha)
+    public record Range(String sourceBaseSha, String sourceTipSha, String initialTargetSha, Optional<String> previewId)
     {
         public Range
         {
+            requireNonNull(previewId, "previewId is null");
             checkSha(sourceBaseSha, "sourceBaseSha");
             checkSha(sourceTipSha, "sourceTipSha");
             checkSha(initialTargetSha, "initialTargetSha");
             checkArgument(!sourceBaseSha.equals(sourceTipSha), "sourceBaseSha equals sourceTipSha");
+        }
+
+        public Range(String sourceBaseSha, String sourceTipSha, String initialTargetSha)
+        {
+            this(sourceBaseSha, sourceTipSha, initialTargetSha, Optional.empty());
         }
     }
 

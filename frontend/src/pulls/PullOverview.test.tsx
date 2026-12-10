@@ -850,6 +850,18 @@ describe('PullOverview', () => {
     expect(html).toContain('>Unresolve</button>');
   });
 
+  it('only shows pending replies from the pull request being displayed', () => {
+    const pr = pullRequest();
+    const activity = timelineActivity({}, { path: 'A.java', comments: [timelineComment({ remoteId: 12, inReplyToId: null })] });
+    const comments = [{ draftItemId: 'mine', path: 'A.java', body: 'Private draft reply', line: 1, side: 'RIGHT' as const,
+      startLine: null, startSide: null, commitId: null, replyToCommentId: 12 }];
+    const render = (target: typeof pr) => renderToStaticMarkup(<ReviewThread pr={pr} activity={activity} onDetailUpdate={() => {}}
+      pendingReview={{ target, comments, onChange: () => {} }} />);
+    expect(render(pr)).toContain('Private draft reply');
+    expect(render({ ...pr, number: pr.number + 1 })).not.toContain('Private draft reply');
+    expect(render({ ...pr, repo: 'another/repo' })).not.toContain('Private draft reply');
+  });
+
   it.each([false, true])('shows only the original line range in a diff thread when resolved is %s', resolved => {
     const html = renderToStaticMarkup(<ReviewThread pr={pullRequest()} showCode={false}
       onDetailUpdate={() => {}} activity={timelineActivity({}, { path: 'src/Example.java', originalLine: 44, originalStartLine: 42, startLine: 39, side: 'RIGHT', outdated: true, resolved })} />);

@@ -45,6 +45,66 @@ struct PullRequestSearchTests {
     #expect(await first.asked.count == 2)
     await again.load(filter, sources: sources, force: true)
     #expect(await first.asked == [nil, "2", nil])
+
+    // Signing out of the first source must discard its saved cursor at index zero.
+    await again.load(filter, sources: [sources[1]])
+    #expect(again.rows.map(\.number) == [4] && !again.hasMore)
+    #expect(await second.asked == [nil, nil, nil])
+  }
+
+  @Test(arguments: [1, 2])
+  func retriesOnlyTheFailedPageWithoutLosingOtherSources(failedPage: Int) async {
+    let flaky = Pages(repository: "example/app", pages: [[(1, 5)], [(2, 10)]], failOnce: failedPage)
+    let (started, paging) = AsyncStream<Void>.makeStream()
+    let (release, finish) = AsyncStream<Void>.makeStream()
+    let healthy = Pages(repository: "example/web", pages: [[(3, 15)], [(4, 20)], [(5, 25)], [(6, 30)]]) { cursor in
+      if cursor == String(failedPage + 2) {
+        paging.yield()
+        for await _ in release {
+          break
+        }
+      }
+    }
+    let mac = UUID()
+    let sources = [HostSource(client: flaky, macID: mac, repositories: [Self.repository("example/app")]),
+                   HostSource(client: healthy, macID: mac, repositories: [Self.repository("example/web")])]
+    let filter = PullRequestFilter(involvement: .any, closed: false, text: "", repositories: [mac.uuidString])
+    let search = PullRequestSearch()
+    await search.load(filter, sources: sources)
+    if failedPage == 2 {
+      await search.loadMore()
+    }
+    #expect(search.rows.map(\.number) == (failedPage == 1 ? [3] : [1, 3, 4]))
+    #expect(search.failure != nil && search.hasMore)
+
+    // Reopening the list preserves the failed cursor. Scrolling must not retry it by itself.
+    let reopened = PullRequestSearch()
+    await reopened.load(filter, sources: sources)
+    await reopened.loadMore()
+    #expect(reopened.failure != nil && reopened.hasMore)
+    #expect(reopened.rows.map(\.number) == (failedPage == 1 ? [3, 4] : [1, 3, 4, 5]))
+    #expect(await flaky.asked.count == failedPage)
+
+    // Hold the next healthy page in flight while the failed source retries. Both results must survive.
+    let advance = Task {
+      await reopened.loadMore()
+      paging.finish()
+    }
+    var signals = started.makeAsyncIterator()
+    let didStart = await signals.next() != nil
+    let beforeRetry = await healthy.asked
+    #expect(didStart)
+    await reopened.loadMore(retry: true)
+    #expect(reopened.failure == nil)
+    #expect(await healthy.asked == beforeRetry)
+    #expect(await flaky.asked == (failedPage == 1 ? [nil, nil] : [nil, "2", "2"]))
+    finish.finish()
+    await advance.value
+
+    await reopened.loadMore()
+    #expect(reopened.rows.map(\.number) == [1, 2, 3, 4, 5, 6])
+    #expect(!reopened.hasMore && reopened.failure == nil)
+    #expect(await healthy.asked == [nil, "2", "3", "4"])
   }
 
   /// Host issues list as rows of the watched repository they belong to, kept apart from the Mac's own work items.
@@ -68,15 +128,24 @@ private actor Pages: HostingClient {
   let repository: String
   let pages: [[(Int, Double)]]
   private(set) var asked: [String?] = []
+  private var failOnce: Int?
+  private let beforePage: @Sendable (String?) async -> Void
 
-  init(repository: String, pages: [[(Int, Double)]]) {
+  init(repository: String, pages: [[(Int, Double)]], failOnce: Int? = nil, beforePage: @escaping @Sendable (String?) async -> Void = { _ in }) {
+    self.beforePage = beforePage
+    self.failOnce = failOnce
     self.repository = repository
     self.pages = pages
   }
 
-  func searchPullRequests(_: HostingPullRequestSearch, after: String?) -> HostingSearchPage {
+  func searchPullRequests(_: HostingPullRequestSearch, after: String?) async throws -> HostingSearchPage {
     asked.append(after)
+    await beforePage(after)
     let index = after.flatMap(Int.init).map { $0 - 1 } ?? 0
+    if failOnce == index + 1 {
+      failOnce = nil
+      throw HostingClientError.unavailable
+    }
     let rows = pages[index].map { number, minutes in
       HostingFoundPullRequest(repository: repository, pullRequest: HostingPullRequest(
         number: number, title: "Change \(number)", author: "example-user", state: .open, draft: false, updatedAt: Date(timeIntervalSince1970: 2_000_000_000 - minutes * 60),

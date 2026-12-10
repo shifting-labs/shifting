@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import { list, object, oneOf, optionalText, text } from '../pulls/wireParse';
+import { list, object, oneOf, optionalText, text, type WithOptional } from '../pulls/wireParse';
 import type { StoryLinkDto } from '../types';
 
 
@@ -75,94 +75,49 @@ export const GOAL_ITEM_KINDS = ['PULL_REQUEST', 'ISSUE', 'JIRA', 'TASK'] as cons
 
 export type GoalItemKind = typeof GOAL_ITEM_KINDS[number];
 
-export type GoalItemState = 'IDLE' | 'WORKING' | 'MERGED' | 'ENDED' | 'UNKNOWN';
+export type GoalItemState = GoalItemDto['state'];
 
 /** A goal item, or a candidate for one, as the backend read it from local stores. */
-export type GoalItemDto = {
-  kind: GoalItemKind;
-  /** owner/repo#number, connection:cloud:issue for a Jira ticket, or the task id. */
-  key: string;
-  /** #123, ENG-412 or Task. */
-  label: string;
-  title: string;
-  state: GoalItemState;
-  /** The item's own state in words, such as Merged, In Progress or Running. */
-  status: string;
-  blocked: boolean;
-  url: string | null;
-  activity: { text: string; at: string } | null;
-  /** When it was added; null for a candidate. */
-  addedAt: string | null;
-  /** The source's own priority, such as a Jira ticket's, shown as it is and never mapped to the work's. */
-  priority?: string | null;
-};
+export type GoalItemDto = Omit<ReturnType<typeof parseGoalItem>, 'priority'> & { priority?: string | null };
 
-export function parseGoalItem(value: unknown): GoalItemDto {
+export function parseGoalItem(value: unknown) {
   const source = object(value, 'goal item');
   const activity = source.activity === null || source.activity === undefined ? null : object(source.activity, 'goal item activity');
   if (typeof source.blocked !== 'boolean') throw new Error('Malformed goal item blocked');
   return {
     kind: oneOf(source.kind, GOAL_ITEM_KINDS, 'goal item kind'),
+    /** owner/repo#number, connection:cloud:issue for a Jira ticket, or the task id. */
     key: text(source.key, 'goal item key'),
+    /** The display reference, such as #123, ENG-412 or Task. */
     label: text(source.label, 'goal item label'),
     title: text(source.title, 'goal item title'),
     state: oneOf(source.state, ['IDLE', 'WORKING', 'MERGED', 'ENDED', 'UNKNOWN'] as const, 'goal item state'),
+    /** The item's own status, such as Merged, In Progress or Running. */
     status: text(source.status, 'goal item status'),
     blocked: source.blocked,
     url: optionalText(source.url),
     activity: activity === null ? null : { text: text(activity.text, 'goal activity text'), at: text(activity.at, 'goal activity time') },
+    /** Candidates have no addition time. */
     addedAt: optionalText(source.addedAt),
+    /** The source’s own priority, without mapping it to the work item’s. */
     ...(typeof source.priority === 'string' ? { priority: source.priority } : {}),
   };
 }
 
 export const parseList = <T>(value: unknown, parse: (entry: unknown) => T, what: string): T[] => list(value, what, parse);
 
-export type WorkItemState = 'PLANNED' | 'WORKING' | 'DONE' | 'DROPPED';
-export type WorkItemKind = 'LEARN' | 'INVESTIGATE' | 'DEVELOP';
-export type CompletionRule = 'MERGED_DELIVERY' | 'ACCEPTED_RESULT';
-export type WorkItemPriority = 'HIGH' | 'NORMAL' | 'LOW';
-export type WorkItemDto = {
-  id: string;
-  isEpic: boolean;
-  workspaceId: string;
-  title: string;
-  kind: WorkItemKind;
-  acceptanceCriteria: string;
-  completionRule: CompletionRule;
-  state: WorkItemState;
-  revision: number;
-  links: GoalItemDto[];
-  /** Work items used as reference context, without changing source or development ownership. */
-  contextLinks: { targetId: string; title: string }[];
-  history: { operationId: string; action: string; detail: string; at: string }[];
-  createdAt: string;
-  updatedAt: string;
-  priority: WorkItemPriority;
-  /** The same Epic's work it waits on. */
-  blockedBy: string[];
-  /** The Epic the work belongs to: a local item, issue, or Jira ticket identity. */
-  epicId?: string | null;
-  /** Its place in its Epic's order, lowest first; equal places keep creation order. */
-  epicRank?: number;
-};
+export type WorkItemDto = Omit<ReturnType<typeof parseWorkItem>, 'epicId'> & { epicId?: string | null };
+export type WorkItemState = WorkItemDto['state'];
+export type WorkItemKind = WorkItemDto['kind'];
+export type CompletionRule = WorkItemDto['completionRule'];
+export type WorkItemPriority = WorkItemDto['priority'];
 export type CreateWorkItem = Pick<WorkItemDto, 'id' | 'title' | 'kind' | 'acceptanceCriteria' | 'completionRule' | 'epicId'>;
 /** Work an Epic took in, and the other Epic it left, if any. */
 export type EpicJoinDto = { item: WorkItemDto; movedFrom: string | null };
 /** A provider's child issue or Jira child ticket an Epic's source reports, as Shifting last read it. */
-export type EpicChildDto = { identity: string; kind: 'ISSUE' | 'JIRA'; key: string; label: string; title: string; status: string; closed: boolean; url: string | null };
+export type EpicChildDto = ReturnType<typeof parseEpicChild>;
 /** Work the Development model proposed for an Epic, waiting until the user accepts or dismisses it. */
-export type EpicProposalDto = {
-  id: string;
-  title: string;
-  /** The one check that tells the work is done. */
-  doneWhen: string;
-  /** What the work is and the context its agent starts from; empty on a proposal saved before proposals carried one. */
-  description: string;
-  background: string | null;
-  evidence: string | null;
-  reproduceSteps: string | null;
-};
+export type EpicProposalDto = EpicRecordDto['proposals'][number];
 /** An Epic the Development model drafted from a conversation; only the user's approval creates it. */
 export type EpicDraftDto = { title: string; description: string; context: string };
 /** One turn of the Create Epic conversation; an agent turn keeps the draft it showed, so the model knows what the user answers. */
@@ -170,30 +125,7 @@ export type EpicDraftMessage = { role: 'USER' | 'AGENT'; text: string; draft?: E
 /** `create`: the user's latest message approved the draft shown before this reply. */
 export type EpicDraftReply = { message: string; draft: EpicDraftDto | null; create: boolean };
 /** An Epic's children: which were synced into work, which the source dropped since, and whether to offer syncing. */
-export type EpicRecordDto = {
-  id: string;
-  children: EpicChildDto[];
-  /** The identities of the children synced into work. */
-  synced: string[];
-  /** Synced children the source no longer reports. */
-  former: EpicChildDto[];
-  childrenReadAt: string | null;
-  childrenTruncated: boolean;
-  offered: boolean;
-  /** When the user concluded the Epic with all its work done; a concluded Epic leaves the drawer. */
-  concludedAt: string | null;
-  /** What the user accepted the Epic delivered. */
-  outcome: string;
-  proposals: EpicProposalDto[];
-  /** Whether the Development model is proposing work now. */
-  breakingDown: boolean;
-  /** Why the last breakdown failed, until the next one starts. */
-  breakdownError: string | null;
-  /** What the last ask said when it found no more work worth suggesting, until the next one starts. */
-  breakdownNote?: string | null;
-  /** Where a concluded Epic's story is kept, once it is drafted. */
-  story: StoryLinkDto | null;
-};
+export type EpicRecordDto = WithOptional<ReturnType<typeof parseEpicRecord>, 'breakdownNote'>;
 export type WorkItemDecision = {
   operationId: string;
   expectedRevision: number;
@@ -209,7 +141,7 @@ export type WorkItemDecision = {
   releaseDependents?: boolean;
 };
 
-export function parseWorkItem(value: unknown): WorkItemDto {
+export function parseWorkItem(value: unknown) {
   const item = object(value, 'work item');
   if (!Number.isSafeInteger(item.revision) || (item.revision as number) < 0) throw new Error('Malformed work item revision');
   return {
@@ -222,7 +154,8 @@ export function parseWorkItem(value: unknown): WorkItemDto {
     completionRule: oneOf(item.completionRule, ['MERGED_DELIVERY', 'ACCEPTED_RESULT'] as const, 'completion rule'),
     state: oneOf(item.state, ['PLANNED', 'WORKING', 'DONE', 'DROPPED'] as const, 'work item state'),
     revision: item.revision as number,
-    links: parseList(item.links, parseGoalItem, 'work item links'),
+    links: parseList<GoalItemDto>(item.links, parseGoalItem, 'work item links'),
+    /** Work items used as reference context without changing source or development ownership. */
     contextLinks: item.contextLinks == null ? [] : parseList(item.contextLinks, value => {
       const link = object(value, 'work item context link');
       return { targetId: text(link.targetId, 'context link target'), title: text(link.title, 'context link title') };
@@ -234,12 +167,14 @@ export function parseWorkItem(value: unknown): WorkItemDto {
     createdAt: text(item.createdAt, 'work item created'),
     updatedAt: text(item.updatedAt, 'work item updated'),
     priority: oneOf(item.priority, ['HIGH', 'NORMAL', 'LOW'] as const, 'work item priority'),
+    /** The same Epic’s work this item waits on. */
     blockedBy: parseList(item.blockedBy, (value) => text(value, 'work item blocker'), 'work item blockers'),
+    /** Local item, issue or Jira ticket identifying the Epic. Lower ranks come first, with ties in creation order. */
     ...(item.epicId == null ? {} : { epicId: text(item.epicId, 'work item Epic'), epicRank: Number.isSafeInteger(item.epicRank) ? item.epicRank as number : 0 }),
   };
 }
 
-function parseEpicChild(value: unknown): EpicChildDto {
+function parseEpicChild(value: unknown) {
   const child = object(value, 'Epic child');
   return {
     identity: text(child.identity, 'Epic child identity'),
@@ -253,32 +188,39 @@ function parseEpicChild(value: unknown): EpicChildDto {
   };
 }
 
-export function parseEpicRecord(value: unknown): EpicRecordDto {
+export function parseEpicRecord(value: unknown) {
   const record = object(value, 'Epic');
   return {
     id: text(record.id, 'Epic id'),
     children: parseList(record.children, parseEpicChild, 'Epic children'),
     synced: parseList(record.synced, (identity) => text(identity, 'synced child'), 'synced children'),
+    /** Previously synced children that the source no longer reports. */
     former: parseList(record.former, parseEpicChild, 'former Epic children'),
     childrenReadAt: optionalText(record.childrenReadAt),
     childrenTruncated: record.childrenTruncated === true,
     offered: record.offered === true,
+    /** A concluded Epic leaves the drawer. */
     concludedAt: optionalText(record.concludedAt),
+    /** What the user accepted the Epic delivered. */
     outcome: typeof record.outcome === 'string' ? record.outcome : '',
     proposals: parseList(record.proposals, (value) => {
       const proposal = object(value, 'Epic proposal');
       return {
-        id: text(proposal.id, 'Epic proposal id'), title: text(proposal.title, 'Epic proposal title'), doneWhen: text(proposal.doneWhen, 'Epic proposal done-when'),
+        id: text(proposal.id, 'Epic proposal id'), title: text(proposal.title, 'Epic proposal title'),
+        /** The check that tells the work is done. */
+        doneWhen: text(proposal.doneWhen, 'Epic proposal done-when'),
+        /** Initial context for the agent. Proposals saved before this was recorded have an empty description. */
         description: typeof proposal.description === 'string' ? proposal.description : '', background: optionalText(proposal.background),
         evidence: optionalText(proposal.evidence), reproduceSteps: optionalText(proposal.reproduceSteps),
       };
     }, 'Epic proposals'),
     breakingDown: record.breakingDown === true,
     breakdownError: optionalText(record.breakdownError),
+    /** The last breakdown’s explanation when it found no more work. */
     breakdownNote: optionalText(record.breakdownNote),
     story: record.story === undefined || record.story === null ? null : (() => {
       const story = object(record.story, 'Epic story');
-      return { workspaceId: text(story.workspaceId, 'story workspace'), artifactId: text(story.artifactId, 'story conversation') };
+      return { workspaceId: text(story.workspaceId, 'story workspace'), artifactId: text(story.artifactId, 'story conversation') } satisfies StoryLinkDto;
     })(),
   };
 }

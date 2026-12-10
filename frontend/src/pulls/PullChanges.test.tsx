@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { changeSavedComment } from './pendingReviewComment';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { timelineActivity, timelineComment, pr as pullRequest } from './fixtures/pullRequest';
@@ -27,7 +28,6 @@ import {
   PendingReviewCards,
   reviewTarget,
   submitInlineReviewComment,
-  updatePendingReviewComment,
   type DiffViewerProps,
 } from './PullChanges';
 import { captureReviewCodeLines } from './reviewCommentDiff';
@@ -590,24 +590,12 @@ describe('pending review comments', () => {
     expect(html).not.toContain('different value');
   });
 
-  it('edits only the selected duplicate and preserves its range and commit payload', () => {
-    const first = reviewComment({ line: 97, startLine: 95, startSide: 'RIGHT', commitId: 'head-sha' });
-    const second = { ...first };
-    const comments = [first, second];
-    const updated = updatePendingReviewComment(comments, second, '  Updated feedback  ');
-
-    expect(updated).toEqual([first, { ...second, body: 'Updated feedback' }]);
-    expect(updated[0]).toBe(first);
-    expect(comments[1].body).toBe('Pending feedback');
-    expect(updatePendingReviewComment(comments, second, ' \n\t ')).toBe(comments);
-  });
-
-  it('discards only the selected comment even when another comment has identical content', () => {
-    const first = reviewComment();
-    const second = { ...first };
-
-    expect(updatePendingReviewComment([first, second], first, null)).toEqual([second]);
-    expect(updatePendingReviewComment([first, second], first, null)[0]).toBe(second);
+  it('edits or removes the displayed saved comment and checks its original body', () => {
+    const comment = reviewComment({ draftItemId: 'item-2' });
+    expect(changeSavedComment(comment, ' Updated ')).toEqual({ kind: 'edit', id: 'item-2', expectedBody: 'Pending feedback', body: 'Updated' });
+    expect(changeSavedComment(comment, null)).toEqual({ kind: 'remove', id: 'item-2', expectedBody: 'Pending feedback' });
+    expect(() => changeSavedComment(comment, ' ')).toThrow('Enter a comment');
+    expect(() => changeSavedComment(reviewComment(), null)).toThrow('Reload the saved review comment');
   });
 
   it('shows the signed-in avatar and edit/discard controls on the pending card', () => {

@@ -23,13 +23,10 @@ struct WorkItemStart {
   private let prompt: String?
 
   init(read: ReadViewState, address: ReadAddress, grant: PairingGrant, prompt: String? = nil, now: Date = .now) throws {
-    guard !read.isCached, !read.isUnavailable, let generatedAt = read.generatedAt,
-          (-30 ..< 60).contains(now.timeIntervalSince(generatedAt)),
+    guard read.isFreshForAction(on: address.macID, grant: grant, now: now),
           case let .workItem(workspaceID, workItemID) = address.query,
           case let .workItem(detail) = read.data, detail.workspaceID == workspaceID, detail.workItemID == workItemID,
-          detail.startAvailability == .available, let source = detail.source,
-          address.macID == grant.macID, grant.status == .active,
-          grant.expiresAt > Int64(now.timeIntervalSince1970 * 1000)
+          detail.startAvailability == .available, let source = detail.source
     else { throw PairingError.invalidData }
     try detail.validate()
     macID = address.macID
@@ -41,7 +38,6 @@ struct WorkItemStart {
   func matches(read: ReadViewState, address: ReadAddress, grant current: PairingGrant?, now: Date = .now) -> Bool {
     guard let current, let latest = try? Self(read: read, address: address, grant: current, prompt: prompt, now: now) else { return false }
     return latest.macID == macID && latest.operation == operation
-      && current.grantID == grant.grantID && current.macPublicKey == grant.macPublicKey
-      && current.phoneID == grant.phoneID && current.phonePublicKey == grant.phonePublicKey && current.accountScope == grant.accountScope
+      && current.hasSameAuthority(as: grant)
   }
 }

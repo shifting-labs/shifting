@@ -15,8 +15,8 @@ import type { HostingServerDto, RepositoryMetadataDto } from '../types';
 import { parseList } from '../workitems/contracts';
 import { object, oneOf, optionalText, text } from '../pulls/wireParse';
 import {
-  CIRCLE_COLORS, CIRCLE_SHAPES, TEAM_ACTIVITY_FILTERS, TEAM_EVENT_KINDS, type TeamActivityQuery, type TeamActivitySnapshot, type TeamCircleInput, type TeamCreateInput, type TeamDirectory,
-  type TeamMemberInput, type TeamStatistics,
+  CIRCLE_COLORS, CIRCLE_SHAPES, TEAM_ACTIVITY_FILTERS, TEAM_EVENT_KINDS, type TeamActivityQuery, type TeamCircleInput, type TeamCreateInput, type TeamDirectory,
+  type TeamMemberInput,
 } from './types';
 
 function integer(value: unknown, field: string, min = 0, max = Number.MAX_SAFE_INTEGER): number {
@@ -116,7 +116,7 @@ export function parseTeams(value: unknown): TeamDirectory[] {
   return parseList(value, parseTeamDirectory, 'teams');
 }
 
-export function parseTeamDirectory(value: unknown): TeamDirectory {
+export function parseTeamDirectory(value: unknown) {
   const directory = object(value, 'teams');
   return {
     accountId: teamAccountId(directory.accountId), accountLogin: text(directory.accountLogin, 'account login'), server: hostingServer(directory.server),
@@ -140,15 +140,15 @@ function time(value: unknown, field: string): string {
 }
 
 const STATISTICS = ['prsOpened', 'authoredPrsMerged', 'mergesPerformed', 'prsReviewed', 'issuesOpened', 'issuesClosed', 'comments',
-  'directInteractions', 'sharedPullRequests', 'sharedIssues'] as const satisfies readonly (keyof TeamStatistics)[];
+  'directInteractions', 'sharedPullRequests', 'sharedIssues'] as const;
 
-function statistics(value: unknown): TeamStatistics {
+function statistics(value: unknown) {
   const counts = object(value, 'statistics');
-  return Object.fromEntries(STATISTICS.map(field => [field, integer(counts[field], field)])) as TeamStatistics;
+  return Object.fromEntries(STATISTICS.map(field => [field, integer(counts[field], field)])) as Record<typeof STATISTICS[number], number>;
 }
 
 /** Every event must link into the account's own server. */
-export function parseTeamActivity(value: unknown, webBaseUrl: string): TeamActivitySnapshot {
+export function parseTeamActivity(value: unknown, webBaseUrl: string) {
   const snapshot = object(value, 'team activity');
   const coverage = object(snapshot.coverage, 'coverage');
   if (typeof coverage.partial !== 'boolean') throw new Error('Invalid team coverage');
@@ -169,6 +169,7 @@ export function parseTeamActivity(value: unknown, webBaseUrl: string): TeamActiv
         viewerInteractionMemberIds: parseList(event.viewerInteractionMemberIds, teamMemberId, 'interaction members'),
       };
     }, 'events'),
+    /** All matching events and work items, beyond the loaded page. */
     updates: integer(snapshot.updates, 'update count'),
     workItems: integer(snapshot.workItems, 'work item count'),
     people: parseList(snapshot.people, value => {

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { pendingCommentScope } from '../pulls/pendingReviewComment';
 import { findingInResults } from '../pulls/agent-review/model';
 import { prepareAgentInput } from '../agents/preparedInput';
 import { useEffect, useRef, useState } from 'react';
@@ -46,7 +47,7 @@ function contextOf(props: IdeSurfaceProps, findings: ReturnType<typeof useFindin
   return {
     host: props.host, review: props.review, task: props.task, detail: props.detail ?? null, server, findingBusy: findings.busy, findingError: findings.error,
     comments: comments === undefined ? undefined : {
-      repo: comments.repo, number: comments.number, workspaceId: comments.workspaceId, canReview: comments.canReview,
+      repo: comments.repo, number: comments.number, workspaceId: comments.workspaceId, accountId: comments.accountId, canReview: comments.canReview,
       viewer: comments.viewer, pending: comments.pending, askAgent: comments.onAskAgent !== undefined, openFinding: comments.onOpenFindingInReview !== undefined,
       threads: { activities: comments.threads.activities, pr: comments.threads.pr, workspaceId: comments.threads.workspaceId, unavailable: comments.threads.unavailable },
       localReview: { threads: comments.localReview.threads, disabledReason: comments.localReview.disabledReason, learningDisabledReason: comments.localReview.learningDisabledReason },
@@ -126,11 +127,8 @@ async function handleRequest(props: IdeSurfaceProps, request: IdeRequest, findin
     }
     case 'betterWords': return window.bridge.betterWords(args[0] as string, comments?.repo, comments?.workspaceId);
     case 'comments.pending': {
-      const target = args[2] as Pick<CodeCommentsOptions, 'repo' | 'number' | 'workspaceId'>;
-      if (!comments || target.repo !== comments.repo || target.number !== comments.number || target.workspaceId !== comments.workspaceId) {
-        throw new Error('The editor switched to a different pull request.');
-      }
-      return comments.onPendingChange(args[0] as CodeCommentsOptions['pending'], args[1] as CodeCommentsOptions['pending']);
+      if (!comments || args[0] !== pendingCommentScope(comments)) throw new Error('The editor switched to a different pull request.');
+      return comments.onPendingChange(args[1] as Parameters<CodeCommentsOptions['onPendingChange']>[0]);
     }
     case 'comments.detail': case 'comments.refresh': return comments?.threads.onRefresh();
     case 'comments.ask': return comments?.onAskAgent?.(args[0] as Parameters<NonNullable<CodeCommentsOptions['onAskAgent']>>[0]);

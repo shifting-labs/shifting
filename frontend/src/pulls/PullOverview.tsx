@@ -59,6 +59,7 @@ import { PrivateThreadControls, PrivateThreadForward, privateThreadKey, PrivateT
 import { PullRequestEpicCard, PullRequestEpicLink, usePullRequestEpic } from './PullRequestEpic';
 import { PullRequestIcon } from './PullRowItem';
 import ReviewCommentIndex, { commentIndexTarget } from './ReviewCommentIndex';
+import { changeSavedComment } from './pendingReviewComment';
 import { PendingReviewComments, useReviewDraft } from './ReviewDrafts';
 import { ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage, threadLocation } from './ReviewThreadCard';
 import { mentionCandidates, useMentions, type MentionCandidate } from './useMentions';
@@ -726,7 +727,8 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   const desk = useContext(HomeCardActions)?.desk?.(activity);
   const { payload } = activity;
   const hostPending = useContext(PendingReviewComments);
-  const pending = pendingReview ?? hostPending;
+  const draft = pendingReview ?? hostPending;
+  const pending = draft?.target?.repo.toLowerCase() === pr.repo.toLowerCase() && draft.target.number === pr.number ? draft : null;
   const [replying, setReplying] = useReviewDraft(`remote:${activity.remoteId}:replying`, false);
   const [body, setBody] = useReviewDraft(`remote:${activity.remoteId}:body`, '');
   const [preview, setPreview] = useState(false);
@@ -836,11 +838,11 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   };
   const addToReview = async () => {
     if (!pending || !rootCommentId || !body.trim()) return;
-    await pending.onChange([...pending.comments, {
+    await pending.onChange({ kind: 'add', comment: {
       replyToCommentId: rootCommentId, body: body.trim(), path: payload.path ?? '',
       line: targetLine ?? 1, side: payload.side === 'LEFT' ? 'LEFT' : 'RIGHT',
       startLine: null, startSide: null, commitId: null,
-    }]);
+    } });
     discard();
   };
   const discard = () => { setReplying(false); setBody(''); setPreview(false); setError(''); setDrafted(false); };
@@ -883,7 +885,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
       {(error || staging.error) && <span className="pr-thread-reply__error" role="alert">{error || staging.error}</span>}
       {pendingReplies.map((comment, index) => <button key={index} className="lrc__action" type="button"
         title={comment.body} aria-label={`Remove pending reply${pendingReplies.length > 1 ? ` ${index + 1}` : ''}`}
-        disabled={busy} onClick={() => { void staging.run(async () => { await pending?.onChange(pending.comments.filter(value => value !== comment)); }); }}>
+        disabled={busy} onClick={() => { void staging.run(async () => { await pending?.onChange(changeSavedComment(comment, null)); }); }}>
         {pendingReplies.length > 1 ? `Remove reply ${index + 1}` : 'Remove'}
       </button>)}
       <button className="lrc__action" type="button" disabled={!rootCommentId || changingResolution}

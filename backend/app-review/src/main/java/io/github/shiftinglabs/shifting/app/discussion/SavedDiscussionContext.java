@@ -24,13 +24,11 @@ import io.github.shiftinglabs.shifting.core.discussion.DiscussionMessage;
 import java.util.List;
 import java.util.function.Supplier;
 
-import static com.google.common.base.Preconditions.checkArgument;
+import static io.github.shiftinglabs.shifting.app.utils.ContextText.putPage;
 
 /** The session owns these references; no caller-supplied task, discussion identity or path is accepted. */
 final class SavedDiscussionContext
 {
-    static final int PAGE_CHARACTERS = 12_000;
-
     private SavedDiscussionContext() {}
 
     static DiscussionContextBridge bridge(Supplier<String> history, String source, List<DiscussionMessage> earlier, String shared)
@@ -61,21 +59,8 @@ final class SavedDiscussionContext
 
     private static String page(DiscussionContextBridge.Query query, String text)
     {
-        int start = query.offset();
-        checkArgument(start <= text.length(), "offset exceeds this section's length");
-        checkArgument(start == 0 || start == text.length() || !Character.isLowSurrogate(text.charAt(start)), "offset splits a character");
-        int end = Math.min(text.length(), start + PAGE_CHARACTERS);
-        if (end < text.length() && Character.isHighSurrogate(text.charAt(end - 1))) {
-            end--;
-        }
-        ObjectNode page = JsonNodeFactory.instance.objectNode().put("section", query.section()).put("referenceOnly", true)
-                .put("offset", start).put("totalCharacters", text.length()).put("text", text.substring(start, end));
-        if (end < text.length()) {
-            page.put("nextOffset", end);
-        }
-        else {
-            page.putNull("nextOffset");
-        }
+        ObjectNode page = JsonNodeFactory.instance.objectNode().put("section", query.section()).put("referenceOnly", true);
+        putPage(page, text, query.offset());
         return page.toString();
     }
 }

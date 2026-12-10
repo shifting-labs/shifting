@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.utils;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.shiftinglabs.shifting.core.context.ContextLimits;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -24,7 +25,27 @@ import static com.google.common.base.Preconditions.checkArgument;
  */
 public final class ContextText
 {
+    public static final int PAGE_CHARACTERS = 12_000;
+
     private ContextText() {}
+
+    /** Writes a page with UTF-16 offsets that can be passed directly to the next request. */
+    public static void putPage(ObjectNode page, String text, int start)
+    {
+        checkArgument(start >= 0 && start <= text.length(), "offset exceeds this section's length");
+        checkArgument(start == 0 || start == text.length() || !Character.isLowSurrogate(text.charAt(start)), "offset splits a character");
+        int end = (int) Math.min(text.length(), (long) start + PAGE_CHARACTERS);
+        if (end < text.length() && Character.isHighSurrogate(text.charAt(end - 1))) {
+            end--;
+        }
+        page.put("offset", start).put("totalCharacters", text.length()).put("text", text.substring(start, end));
+        if (end < text.length()) {
+            page.put("nextOffset", end);
+        }
+        else {
+            page.putNull("nextOffset");
+        }
+    }
 
     public static String excerpt(String text, int maximumBytes)
     {

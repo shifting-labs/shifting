@@ -14,14 +14,10 @@
 /** Wire shapes for the Agent review tab. Parsed once, so a malformed field never reaches a card. */
 
 import type { DiffRow } from '../../diffParse';
-import { count, object, oneOf, optionalCount, optionalText, text } from '../wireParse';
+import { count, object, oneOf, optionalCount, optionalText, text, type WithOptional } from '../wireParse';
 
-type ReviewRunState = 'RUNNING' | 'ACCEPTED' | 'INCOMPLETE' | 'STOPPED' | 'FAILED';
-type ReviewFindingState = 'OPEN' | 'RESOLVED' | 'WITHDRAWN';
 export type ReviewEvent = 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES';
 export type ReviewSide = 'LEFT' | 'RIGHT';
-
-type ReviewCommitDto = { sha: string; message: string; author: string };
 
 type ReviewCoverageDto = NonNullable<ReturnType<typeof parseCoverage>>;
 
@@ -45,66 +41,8 @@ export type ReviewStepDto = {
     threadVerdicts?: ReviewThreadVerdictDto[] } | null;
 };
 
-export type ReviewRunDto = {
-  id: string;
-  ordinal: number;
-  /** COMMITS covers only the run's commits, which the user chose at Start review. */
-  scope: 'FULL' | 'INCREMENTAL' | 'COMMITS';
-  baseRef: string;
-  baseSha: string;
-  mergeBaseSha: string;
-  headSha: string;
-  worktreeTreeSha: string | null;
-  priorHeadSha: string | null;
-  commits: ReviewCommitDto[];
-  changedFiles: number;
-  turnIds: string[];
-  state: ReviewRunState;
-  coverage: ReviewCoverageDto | null;
-  investigation: ReviewInvestigationDto | null;
-  steps: ReviewStepDto[];
-  evidence: ReviewEvidenceDto[];
-  outcome: string | null;
-  createdAt: string;
-  endedAt: string | null;
-};
-
-type ReviewEvidenceDto = ReturnType<typeof parseEvidence>;
-
-export type ReviewFindingDto = {
-  id: string;
-  label: string;
-  runId: string;
-  origin: 'AUTOMATIC' | 'DISCUSSION';
-  title: string;
-  body: string;
-  /** The reviewer's private example traced through the code to the wrong result, then the fix; never posted. */
-  walkthrough?: string | null;
-  severity: string | null;
-  /** The diff lines the finding is about. All null for a finding about the whole pull request, such as a commit message. */
-  path: string | null;
-  side: ReviewSide | null;
-  startLine: number | null;
-  endLine: number | null;
-  range: string | null;
-  excerpt: string[];
-  /** The right-side excerpt lines the change added; the other right-side lines are context. */
-  addedLines?: number[];
-  /** The diff around its lines, from the head it was validated at; empty when that is not stored, and in the workspace's list. */
-  rows?: DiffRow[];
-  evidence: ReviewEvidenceDto[];
-  revision: number;
-  state: ReviewFindingState;
-  stateReason: string | null;
-  /** The development task whose agent resolved the finding after fixing it; absent when you resolved it. */
-  resolvedByTaskId?: string | null;
-  outdated: boolean;
-  validatedHeadSha: string;
-  version: number;
-  updatedAt: string;
-  /** Repository memories the reviewer cited, each as it received the rule. */
-  memories: { id: string; line: string }[];
-};
+export type ReviewRunDto = ReturnType<typeof parseRun>;
+export type ReviewFindingDto = WithOptional<ReturnType<typeof parseFinding>, 'walkthrough' | 'addedLines' | 'rows' | 'resolvedByTaskId'>;
 
 /** Where a finding sits in the diff, or null for a finding about the whole pull request. */
 export type FindingLines = { path: string; side: ReviewSide; startLine: number; endLine: number; range: string };
@@ -116,22 +54,7 @@ export function findingLines(finding: ReviewFindingDto): FindingLines | null {
     : { path, side, startLine, endLine, range };
 }
 
-export type ReviewMessageDto = {
-  id: string;
-  runId?: string;
-  findingId: string | null;
-  author: 'USER' | 'AGENT';
-  body: string;
-  targetRevision: number;
-  turnId: string | null;
-  queuedInputId: string | null;
-  messageEventId?: string | null;
-  createdAt: string;
-  /** The development task whose agent wrote this reply on a finding, or that your question went to; absent between you and the reviewer. */
-  developerTaskId?: string | null;
-  /** The development agent you asked still works on it or has it waiting. */
-  developerAnswering?: boolean;
-};
+export type ReviewMessageDto = WithOptional<ReturnType<typeof parseMessage>, 'runId' | 'messageEventId' | 'developerTaskId'>;
 
 export type ReviewModelSelection = { laneId: string; model: string; effort: string | null; serviceTier: string | null };
 
@@ -151,90 +74,15 @@ type ReviewTaskDto = {
   nestedAgents: boolean;
 };
 
-type ReviewTurnDto = {
-  id: string;
-  state: string;
-  startedAt: string | null;
-  cancellationRequestedAt: string | null;
-};
-
-type ReviewPublicationDto = NonNullable<ReturnType<typeof parsePublication>>;
-
 export type ReviewDraftCodeLine = { lineNumber: number; prefix: ' ' | '+' | '-'; text: string };
 
 export const REVIEW_DRAFT_CODE_MAX_LINES = 200;
 export const REVIEW_DRAFT_CODE_MAX_CHARACTERS = 50_000;
 
-export type ReviewDraftItemDto = {
-  replyToCommentId?: number | null;
-  id: string;
-  source: 'MANUAL' | 'AGENT_FINDING';
-  findingId: string | null;
-  findingRevision: number | null;
-  commitId: string | null;
-  path: string;
-  side: ReviewSide;
-  line: number;
-  startLine: number | null;
-  codeLines?: ReviewDraftCodeLine[];
-  body: string;
-  included: boolean;
-  published: boolean;
-  publication: ReviewPublicationDto | null;
-};
-
-export type ReviewDraftDto = {
-  repo: string;
-  number: number;
-  body: string;
-  event: ReviewEvent;
-  /** The send carrying the review text and event while its outcome is unknown; until then they stay as sent. */
-  reviewPublication: ReviewPublicationDto | null;
-  items: ReviewDraftItemDto[];
-  /** Whole-PR findings whose text went out in a submitted review; they are never offered again. */
-  postedSummaryFindingIds: string[];
-  version: number;
-  updatedAt: string;
-};
-
-export type ReviewWorktreeSyncDto = {
-  state: 'CURRENT' | 'PENDING' | 'BLOCKED' | 'UNAVAILABLE';
-  headSha: string | null;
-  targetHeadSha: string | null;
-  dirty: boolean;
-  reason: string | null;
-};
-
-export type AgentReviewDto = {
-  id: string;
-  workspaceId: string;
-  repo: string;
-  number: number | null;
-  sourceTaskId?: string | null;
-  state: 'OPEN' | 'CLOSED';
-  followUpPaused: boolean;
-  observedHeadSha: string | null;
-  worktreeSync: ReviewWorktreeSyncDto | null;
-  latestCompletedRunId: string | null;
-  version: number;
-  createdAt: string;
-  closedAt: string | null;
-  runs: ReviewRunDto[];
-  findings: ReviewFindingDto[];
-  messages: ReviewMessageDto[];
-  task: ReviewTaskDto;
-  activeTurn: ReviewTurnDto | null;
-  queuedInputIds: string[];
-  /** Why the queue stopped after a turn that did not succeed; it waits for the user to resume it. */
-  queuePause: string | null;
-  pendingApprovals: number;
-  shiftingTurnIds: string[];
-  draft: ReviewDraftDto | null;
-  /** The stored pull request's title and state; null until Shifting has stored the pull request. */
-  pullRequest: { title: string; state: string; draft: boolean; htmlUrl: string } | null;
-  /** Set on one side of a replay: the merged pull request it reviews at a past head, and whether this side has memory. */
-  replay?: { id: string; number: number; memory: boolean };
-};
+export type ReviewDraftItemDto = WithOptional<ReturnType<typeof parseDraftItem>, 'replyToCommentId' | 'codeLines'>;
+export type ReviewDraftDto = ReturnType<typeof parseReviewDraft>;
+export type ReviewWorktreeSyncDto = NonNullable<AgentReviewDto['worktreeSync']>;
+export type AgentReviewDto = WithOptional<ReturnType<typeof parseAgentReview>, 'sourceTaskId'>;
 
 function flag(value: unknown): boolean {
   return value === true;
@@ -372,11 +220,12 @@ function parseEvidence(value: unknown) {
   };
 }
 
-function parseRun(value: unknown): ReviewRunDto {
+function parseRun(value: unknown) {
   const run = object(value, 'review run');
   return {
     id: text(run.id, 'run id'),
     ordinal: count(run.ordinal, 'run ordinal'),
+    /** COMMITS covers only the commits selected when starting the review. */
     scope: oneOf(run.scope, ['FULL', 'INCREMENTAL', 'COMMITS'] as const, 'run scope'),
     baseRef: text(run.baseRef, 'base branch'),
     baseSha: text(run.baseSha, 'base sha'),
@@ -401,7 +250,7 @@ function parseRun(value: unknown): ReviewRunDto {
   };
 }
 
-function parseFinding(value: unknown): ReviewFindingDto {
+function parseFinding(value: unknown) {
   const finding = object(value, 'finding');
   return {
     id: text(finding.id, 'finding id'),
@@ -410,8 +259,10 @@ function parseFinding(value: unknown): ReviewFindingDto {
     origin: oneOf(finding.origin, ['AUTOMATIC', 'DISCUSSION'] as const, 'finding origin'),
     title: text(finding.title, 'finding title'),
     body: text(finding.body, 'finding body'),
+    /** Private example tracing the code to the wrong result and the fix. It stays with the reviewer. */
     walkthrough: optionalText(finding.walkthrough),
     severity: optionalText(finding.severity),
+    /** Whole-PR findings, such as a commit-message issue, have no diff location. */
     ...(optionalText(finding.path) === null
       ? { path: null, side: null, startLine: null, endLine: null, range: null }
       : {
@@ -422,8 +273,9 @@ function parseFinding(value: unknown): ReviewFindingDto {
           range: text(finding.range, 'finding range'),
         }),
     excerpt: strings(finding.excerpt),
+    /** Right-side excerpt lines added by this change. */
     addedLines: list(finding.addedLines).filter((item): item is number => typeof item === 'number'),
-    rows: finding.rows == null ? [] : list(finding.rows).map(value => {
+    rows: finding.rows == null ? [] : list(finding.rows).map<DiffRow>(value => {
       const row = object(value, 'finding row');
       return {
         kind: oneOf(row.kind, ['context', 'add', 'del'] as const, 'finding row kind'),
@@ -436,11 +288,13 @@ function parseFinding(value: unknown): ReviewFindingDto {
     revision: count(finding.revision, 'finding revision'),
     state: oneOf(finding.state, ['OPEN', 'RESOLVED', 'WITHDRAWN'] as const, 'finding state'),
     stateReason: optionalText(finding.stateReason),
+    /** Set when a development task resolved the finding after fixing it. */
     resolvedByTaskId: optionalText(finding.resolvedByTaskId),
     outdated: flag(finding.outdated),
     validatedHeadSha: text(finding.validatedHeadSha, 'finding head'),
     version: count(finding.version, 'finding version'),
     updatedAt: text(finding.updatedAt, 'finding time'),
+    /** Cited repository memories as the reviewer received them. */
     memories: finding.memories == null ? [] : list(finding.memories).map(value => {
       const memory = object(value, 'finding memory');
       return { id: text(memory.id, 'finding memory id'), line: text(memory.line, 'finding memory line') };
@@ -448,7 +302,7 @@ function parseFinding(value: unknown): ReviewFindingDto {
   };
 }
 
-function parseMessage(value: unknown): ReviewMessageDto {
+function parseMessage(value: unknown) {
   const message = object(value, 'discussion message');
   return {
     id: text(message.id, 'message id'),
@@ -461,42 +315,48 @@ function parseMessage(value: unknown): ReviewMessageDto {
     queuedInputId: optionalText(message.queuedInputId),
     messageEventId: optionalText(message.messageEventId),
     createdAt: text(message.createdAt, 'message time'),
+    /** Set for a finding reply written by a development task. */
     developerTaskId: optionalText(message.developerTaskId),
     ...message.developerAnswering === true ? { developerAnswering: true } : {},
   };
 }
 
-export function parseReviewDraft(value: unknown): ReviewDraftDto {
+function parseDraftItem(item: unknown) {
+  const draftItem = object(item, 'pending comment');
+  return {
+    id: text(draftItem.id, 'comment id'),
+    replyToCommentId: optionalCount(draftItem.replyToCommentId),
+    source: oneOf(draftItem.source, ['MANUAL', 'AGENT_FINDING'] as const, 'comment source'),
+    findingId: optionalText(draftItem.findingId),
+    findingRevision: optionalCount(draftItem.findingRevision),
+    commitId: optionalText(draftItem.commitId),
+    path: text(draftItem.path, 'comment path'),
+    side: oneOf(draftItem.side, ['LEFT', 'RIGHT'] as const, 'comment side'),
+    line: count(draftItem.line, 'comment line'),
+    startLine: optionalCount(draftItem.startLine),
+    codeLines: draftItem.codeLines == null ? undefined : list(draftItem.codeLines).map<ReviewDraftCodeLine>(value => {
+      const line = object(value, 'pending comment code line');
+      return { lineNumber: count(line.lineNumber, 'code line number'), prefix: oneOf(line.prefix, [' ', '+', '-'], 'code line prefix'), text: text(line.text, 'code line text') };
+    }),
+    body: text(draftItem.body, 'comment body'),
+    included: flag(draftItem.included),
+    published: flag(draftItem.published),
+    publication: parsePublication(draftItem.publication),
+  };
+}
+
+export function parseReviewDraft(value: unknown) {
   const draft = object(value, 'pending review');
   return {
+    id: text(draft.id, 'draft id'),
     repo: text(draft.repo, 'repository'),
     number: count(draft.number, 'pull request number'),
     body: text(draft.body, 'review body'),
     event: oneOf(draft.event, ['COMMENT', 'APPROVE', 'REQUEST_CHANGES'] as const, 'review event'),
+    /** The submitted text and event stay frozen while the send outcome is unknown. */
     reviewPublication: parsePublication(draft.reviewPublication),
-    items: list(draft.items).map(item => {
-      const draftItem = object(item, 'pending comment');
-      return {
-        id: text(draftItem.id, 'comment id'),
-        replyToCommentId: optionalCount(draftItem.replyToCommentId),
-        source: oneOf(draftItem.source, ['MANUAL', 'AGENT_FINDING'] as const, 'comment source'),
-        findingId: optionalText(draftItem.findingId),
-        findingRevision: optionalCount(draftItem.findingRevision),
-        commitId: optionalText(draftItem.commitId),
-        path: text(draftItem.path, 'comment path'),
-        side: oneOf(draftItem.side, ['LEFT', 'RIGHT'] as const, 'comment side'),
-        line: count(draftItem.line, 'comment line'),
-        startLine: optionalCount(draftItem.startLine),
-        codeLines: draftItem.codeLines == null ? undefined : list(draftItem.codeLines).map(value => {
-          const line = object(value, 'pending comment code line');
-          return { lineNumber: count(line.lineNumber, 'code line number'), prefix: oneOf(line.prefix, [' ', '+', '-'], 'code line prefix'), text: text(line.text, 'code line text') };
-        }),
-        body: text(draftItem.body, 'comment body'),
-        included: flag(draftItem.included),
-        published: flag(draftItem.published),
-        publication: parsePublication(draftItem.publication),
-      };
-    }),
+    items: list(draft.items).map<ReviewDraftItemDto>(parseDraftItem),
+    /** Whole-PR findings already included in a submitted review. */
     postedSummaryFindingIds: list(draft.postedSummaryFindingIds).map(id => text(id, 'finding id')),
     version: count(draft.version, 'review version'),
     updatedAt: text(draft.updatedAt, 'review time'),
@@ -520,12 +380,30 @@ export function parseAgentReviews(value: unknown): AgentReviewDto[] {
   return value.map(parseAgentReview);
 }
 
-function replayMarker(value: unknown): NonNullable<AgentReviewDto['replay']> {
+function replayMarker(value: unknown) {
   const replay = object(value, 'review replay');
   return { id: text(replay.id, 'replay id'), number: count(replay.number, 'replay number'), memory: flag(replay.memory) };
 }
 
-export function parseAgentReview(value: unknown): AgentReviewDto {
+function parseReviewTask(task: Record<string, unknown>): ReviewTaskDto {
+  return {
+    id: text(task.id, 'task id'),
+    workspaceId: text(task.workspaceId, 'task workspace'),
+    state: text(task.state, 'task state'),
+    version: count(task.version, 'task version'),
+    laneId: text(task.laneId, 'provider lane'),
+    laneLabel: text(task.laneLabel, 'provider name'),
+    model: optionalText(task.model),
+    effort: optionalText(task.effort),
+    serviceTier: optionalText(task.serviceTier),
+    selectionLaneId: text(task.selectionLaneId ?? task.laneId, 'selected provider'),
+    mutationClaim: optionalText(task.mutationClaim),
+    steering: flag(task.steering),
+    nestedAgents: flag(task.nestedAgents),
+  };
+}
+
+export function parseAgentReview(value: unknown) {
   const review = object(value, 'review');
   const task = object(review.task, 'review task');
   const sync = review.worktreeSync == null ? null : object(review.worktreeSync, 'worktree sync');
@@ -537,6 +415,7 @@ export function parseAgentReview(value: unknown): AgentReviewDto {
     repo: text(review.repo, 'repository'),
     number: optionalCount(review.number),
     sourceTaskId: optionalText(review.sourceTaskId),
+    /** One side of a replay of a merged pull request, with or without memory. */
     ...(review.replay == null ? {} : { replay: replayMarker(review.replay) }),
     state: oneOf(review.state, ['OPEN', 'CLOSED'] as const, 'review state'),
     followUpPaused: flag(review.followUpPaused),
@@ -553,23 +432,9 @@ export function parseAgentReview(value: unknown): AgentReviewDto {
     createdAt: text(review.createdAt, 'review time'),
     closedAt: optionalText(review.closedAt),
     runs: list(review.runs).map(parseRun),
-    findings: list(review.findings).map(parseFinding),
-    messages: list(review.messages).map(parseMessage),
-    task: {
-      id: text(task.id, 'task id'),
-      workspaceId: text(task.workspaceId, 'task workspace'),
-      state: text(task.state, 'task state'),
-      version: count(task.version, 'task version'),
-      laneId: text(task.laneId, 'provider lane'),
-      laneLabel: text(task.laneLabel, 'provider name'),
-      model: optionalText(task.model),
-      effort: optionalText(task.effort),
-      serviceTier: optionalText(task.serviceTier),
-      selectionLaneId: text(task.selectionLaneId ?? task.laneId, 'selected provider'),
-      mutationClaim: optionalText(task.mutationClaim),
-      steering: flag(task.steering),
-      nestedAgents: flag(task.nestedAgents),
-    },
+    findings: list(review.findings).map<ReviewFindingDto>(parseFinding),
+    messages: list(review.messages).map<ReviewMessageDto>(parseMessage),
+    task: parseReviewTask(task),
     activeTurn: activeTurn === null ? null : {
       id: text(activeTurn.id, 'turn id'),
       state: text(activeTurn.state, 'turn state'),
@@ -577,10 +442,12 @@ export function parseAgentReview(value: unknown): AgentReviewDto {
       cancellationRequestedAt: optionalText(activeTurn.cancellationRequestedAt),
     },
     queuedInputIds: strings(review.queuedInputIds),
+    /** Why the queue is waiting for the user to resume it. */
     queuePause: optionalText(review.queuePause),
     pendingApprovals: count(review.pendingApprovals, 'pending approvals'),
     shiftingTurnIds: strings(review.shiftingTurnIds),
     draft: review.draft === null || review.draft === undefined ? null : parseReviewDraft(review.draft),
+    /** The stored PR title and state, once available. */
     pullRequest: pullRequest === null ? null : {
       htmlUrl: text(pullRequest.htmlUrl, 'pull request URL'),
       title: text(pullRequest.title, 'pull request title'),

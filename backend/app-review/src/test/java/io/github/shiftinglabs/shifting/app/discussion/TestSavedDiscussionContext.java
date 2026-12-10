@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static io.github.shiftinglabs.shifting.app.utils.ContextText.PAGE_CHARACTERS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -35,7 +36,7 @@ class TestSavedDiscussionContext
     void pagesTheCompleteSnapshotWithoutLosingUnicodeOrLoadingItUntilRequested()
             throws Exception
     {
-        String history = "x".repeat(SavedDiscussionContext.PAGE_CHARACTERS - 1) + "😀" + "saved history\n".repeat(20_000);
+        String history = "x".repeat(PAGE_CHARACTERS - 1) + "😀" + "saved history\n".repeat(20_000);
         AtomicInteger reads = new AtomicInteger();
         DiscussionContextBridge bridge = SavedDiscussionContext.bridge(() -> {
             reads.incrementAndGet();
@@ -48,7 +49,7 @@ class TestSavedDiscussionContext
         while (true) {
             JsonNode page = mapper.readTree(bridge.read().apply(new DiscussionContextBridge.Query("history", offset)));
             String text = page.path("text").asText();
-            assertThat(text.length()).isLessThanOrEqualTo(SavedDiscussionContext.PAGE_CHARACTERS);
+            assertThat(text.length()).isLessThanOrEqualTo(PAGE_CHARACTERS);
             assertThat(Character.isHighSurrogate(text.charAt(text.length() - 1))).isFalse();
             assertThat(page.path("referenceOnly").asBoolean()).isTrue();
             assertThat(page.path("totalCharacters").asInt()).isEqualTo(history.length());
@@ -63,7 +64,7 @@ class TestSavedDiscussionContext
         assertThat(reads).hasValue(1);
         assertThat(mapper.readTree(bridge.read().apply(new DiscussionContextBridge.Query("history", history.length()))).path("text").asText()).isEmpty();
         assertThatThrownBy(() -> bridge.read().apply(new DiscussionContextBridge.Query("history", history.length() + 1))).hasMessageContaining("offset");
-        assertThatThrownBy(() -> bridge.read().apply(new DiscussionContextBridge.Query("history", SavedDiscussionContext.PAGE_CHARACTERS))).hasMessageContaining("splits");
+        assertThatThrownBy(() -> bridge.read().apply(new DiscussionContextBridge.Query("history", PAGE_CHARACTERS))).hasMessageContaining("splits");
     }
 
     @Test

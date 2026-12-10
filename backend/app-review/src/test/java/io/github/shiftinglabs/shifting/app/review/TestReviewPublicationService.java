@@ -231,8 +231,14 @@ class TestReviewPublicationService
                 new HostingRepository(21, 2, "repository", REPO, URI.create("https://gitlab.example.com/" + REPO),
                         URI.create("https://gitlab.example.com/" + REPO + ".git"), Optional.empty(), Optional.of("main")), NUMBER, "viewer");
 
-        service.saveReview(ROUTE, 0, "GitHub review", "COMMENT");
-        service.saveReview(other, 0, "GitLab review", "COMMENT");
+        ReviewDraft github = service.saveReview(ROUTE, 0, "GitHub review", "COMMENT");
+        ReviewDraft gitlab = service.saveReview(other, 0, "GitLab review", "COMMENT");
+
+        ReviewDraftItem comment = manual("src/Main.java", 12, "Review this");
+        assertThatThrownBy(() -> service.addManual(other, github.version(), comment, Optional.of(github.id())))
+                .isInstanceOf(ReviewConflictException.class);
+        assertThat(service.draft(other).items()).isEmpty();
+        assertThat(service.addManual(other, gitlab.version(), comment, Optional.of(gitlab.id())).items()).hasSize(1);
 
         assertThat(service.findDraft(20, NUMBER).orElseThrow().body()).isEqualTo("GitHub review");
         assertThat(service.findDraft(21, NUMBER).orElseThrow().body()).isEqualTo("GitLab review");

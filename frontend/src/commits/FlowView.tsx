@@ -15,7 +15,7 @@ import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { AgentSetupNotice, useAgentAvailability } from '../agents/availability';
 import type { ReactNode } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import {
   developmentDefaults,
@@ -36,7 +36,7 @@ import type {
 } from '../types';
 import { useModalDialog } from '../useModalDialog';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import { shortSha, toggledGroup } from './model';
+import { cherryPickStartRequest, shortSha, toggledGroup } from './model';
 import { errorMessage } from '../errorMessage';
 
 type FlowItem = {
@@ -84,7 +84,7 @@ export default function FlowView({
   const [model, setModel] = useState('');
   const [effort, setEffort] = useState('');
   const { busy, error, setError, run } = useAsyncAction();
-  const idempotencyKey = useRef<string | null>(null);
+  const [startRequest] = useState(cherryPickStartRequest);
 
   useEffect(() => {
     let active = true;
@@ -170,8 +170,7 @@ export default function FlowView({
   const togglePr = (number: number) => setSkippedPrs(current => toggledGroup(current, [number]));
 
   const start = () => run(async () => {
-    idempotencyKey.current ??= crypto.randomUUID();
-    const execution = await window.bridge.startCherryPickExecution({
+    const execution = await window.bridge.startCherryPickExecution(startRequest({
       workspaceId,
       previewId: preview.previewId,
       expectedSourceBaseSha: preview.sourceBaseSha,
@@ -182,10 +181,9 @@ export default function FlowView({
       laneId,
       model: model === '' ? null : model,
       effort: effort === '' ? null : effort,
-      idempotencyKey: idempotencyKey.current,
       pullRequestTitle: titleValue,
       pullRequestBody: bodyValue,
-    });
+    }));
     onStarted(execution);
   });
 

@@ -658,7 +658,7 @@ export async function runSharedDraftViews(): Promise<string> {
   const bridge = {
     getReviewDraft: async (_repo, _number, route) => route === 'other-workspace' ? otherDraft : draft,
     addReviewDraftComment: async (_repo, _number, version, item) => {
-      assert(version === draft.version, 'Each surface must add against the saved version');
+      assert(version === draft.version && item.expectedDraftId === draft.id, 'Each surface must add against the opened draft and saved version');
       const comment: ReviewDraftItemDto = { ...item, id: `comment-${version}`, source: 'MANUAL', findingId: null, findingRevision: null,
         included: true, published: false, publication: null };
       draft = { ...draft, items: [...draft.items, comment], version: version + 1 };
@@ -683,9 +683,9 @@ export async function runSharedDraftViews(): Promise<string> {
       <PullRequestWorkspaceProvider workspaceId="other-workspace"><View name="other" /></PullRequestWorkspaceProvider>
     </>));
     await settle();
-    const ideBaseline = views.ide.comments;
-    await views.changes.onChange([first]); await settle();
-    await views.ide.onChange([{ ...first, line: 2, body: 'From the IDE' }], ideBaseline); await settle();
+    const firstIdeEdit = views.ide.onChange;
+    await views.changes.onChange({ kind: 'add', comment: first }); await settle();
+    await firstIdeEdit({ kind: 'add', comment: { ...first, line: 2, body: 'From the IDE' } }); await settle();
     const home = routedPullRequestBridge(window.bridge, review.workspaceId);
     await home.saveReviewDraft(target.repo, target.number, draft.version, 'From Home', 'COMMENT'); await settle();
     for (const name of ['changes', 'ide']) {
@@ -694,6 +694,13 @@ export async function runSharedDraftViews(): Promise<string> {
     }
     assert(host.querySelector('[data-view="other"]')?.textContent === 'Separate repository review',
       'An equally named repository read through another route keeps its own draft');
+    draft = { ...draft, id: 'another-repository', version: 0, body: '' };
+    for (const attempt of [1, 2]) {
+      const failure = await Promise.resolve().then(() => views.ide.onChange({ kind: 'add', comment: first })).then(() => '', error => String(error));
+      assert(failure.includes('different repository'), 'A changed account cannot adopt the open draft, including on retry ' + attempt);
+      await settle();
+    }
+    assert(draft.version === 0, 'Neither attempt writes to the replacement draft');
     return 'Home, Changes and the IDE share one pending review';
   }
   finally {

@@ -441,15 +441,12 @@ public class SqlitePrDetailStore
 
     @Override
     @Transactional
-    public void updateEtag(long prId, Optional<String> etag)
+    public void invalidateMetadataAndDiscussion(long prId)
     {
-        requireNonNull(etag, "etag is null");
         detailRepo.findById(prId).ifPresent(detail -> {
-            if (etag.isEmpty()) {
-                detail.setMetadataValidatedAt(null);
-                detail.setDiscussionValidatedAt(null);
-                detail.setDiscussionEtags(null);
-            }
+            detail.setMetadataValidatedAt(null);
+            detail.setDiscussionValidatedAt(null);
+            detail.setDiscussionEtags(null);
         });
     }
 

@@ -96,7 +96,7 @@ public interface PrDetailStore
 
     void saveStatus(long prId, StoredPrDetail detail);
 
-    void updateEtag(long prId, Optional<String> etag);
+    void invalidateMetadataAndDiscussion(long prId);
 
     void updateStatusEtags(long prId, Optional<String> checkRunsEtag, Optional<String> commitStatusesEtag);
 

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { pendingCommentScope } from '../pulls/pendingReviewComment';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import LogoLoading from '../LogoLoading';
@@ -89,9 +90,7 @@ function reviewOptions(context: IdeContext): CodeCommentsOptions | undefined {
   if (!source) return undefined;
   return {
     ...source,
-    onPendingChange: async (pending, previous = source.pending) => {
-      await request('comments.pending', pending, previous, { repo: source.repo, number: source.number, workspaceId: source.workspaceId });
-    },
+    onPendingChange: async change => { await request('comments.pending', pendingCommentScope(source), change); },
     onDetailChange: detail => { void request('comments.detail', detail); },
     onAskAgent: source.askAgent ? async comment => { await request('comments.ask', comment); } : undefined,
     onOpenFindingInReview: source.openFinding ? finding => { void request('comments.finding', finding); } : undefined,

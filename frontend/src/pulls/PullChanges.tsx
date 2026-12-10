@@ -53,7 +53,7 @@ import { ReviewThread, threadCommentedLines, useViewer } from './PullOverview';
 import type { PullDetailUpdater } from './pullDetail';
 import { errorMessage } from '../errorMessage';
 import { ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage } from './ReviewThreadCard';
-import type { PendingReviewCommentChange } from './ReviewDrafts';
+import { usePendingCommentEditor, type PendingReviewCommentChange } from './ReviewDrafts';
 import { captureReviewCodeLines, reviewCommentDiffLines, useReviewCommentDiff, type ReviewCommentDiff } from './reviewCommentDiff';
 
 export type CommitRange = { start: number; end: number } | null;
@@ -419,7 +419,7 @@ export function DiffViewer({
             label="Review findings on files outside this diff" />}
           {reviewThreads && <UnplacedReviewThreads
             reviewThreads={reviewThreads}
-            pendingReview={review === undefined ? undefined : { comments: review.pendingComments, onChange: review.onPendingCommentsChange }}
+            pendingReview={review === undefined ? undefined : { target: review, comments: review.pendingComments, onChange: review.onPendingCommentsChange }}
             viewerLogin={viewer?.login}
             activities={reviewThreads.activities.filter(activity => activity.eventType === 'review_thread'
               && !files.some(file => file.filename === activity.payload.path))}
@@ -866,9 +866,7 @@ function DiffFileCard({
   // Made on the first Post now and kept until the box closes, so a retry is never a second comment.
   const commentKey = useRef<string | null>(null);
   const submitting = posting || sendingToAgent;
-  const [pendingEdit, setPendingEdit] = useState<{ comment: InlineReviewCommentDto; body: string } | null>(null);
-  const editing = (comment: InlineReviewCommentDto) => pendingEdit !== null && (pendingEdit.comment === comment
-    || (comment.draftItemId !== undefined && pendingEdit.comment.draftItemId === comment.draftItemId));
+  const pendingEditor = usePendingCommentEditor('diff:pendingEdit');
   const oldLines = useMemo(() => sourceLines(content?.oldContent), [content?.oldContent]);
   const newLines = useMemo(() => sourceLines(content?.newContent), [content?.newContent]);
   const sideLines = useMemo(() => patchLineReader(hunks, oldLines, newLines), [hunks, oldLines, newLines]);
@@ -1018,7 +1016,7 @@ function DiffFileCard({
     const value = comment();
     if (value === null || !review?.canReview || reviewBlocker !== null || submissionInFlight.current) return;
     const codeLines = value.commitId === null ? [] : captureReviewCodeLines(file.patch, value);
-    await review.onPendingCommentsChange([...review.pendingComments, codeLines.length > 0 ? { ...value, codeLines } : value]);
+    await review.onPendingCommentsChange({ kind: 'add', comment: codeLines.length > 0 ? { ...value, codeLines } : value });
     closeComposer();
   };
 
@@ -1147,7 +1145,7 @@ function DiffFileCard({
         {reviewThreads && rowThreads.map(activity => (
           <tr className={`is-review-thread is-${displayRow.kind}`} key={`thread:${activity.remoteId}`}><td colSpan={3}>
             <ReviewThread {...reviewThreads} activity={activity} viewerLogin={viewer?.login} showCode={false}
-              pendingReview={review === undefined ? undefined : { comments: review.pendingComments, onChange: review.onPendingCommentsChange }} />
+              pendingReview={review === undefined ? undefined : { target: review, comments: review.pendingComments, onChange: review.onPendingCommentsChange }} />
           </td></tr>
         ))}
         {localReview && rowLocalThreads.map(thread => <tr className="is-review-thread is-local-review-thread" key={`local:${thread.id}`}>
@@ -1164,18 +1162,7 @@ function DiffFileCard({
               startLine: comment.startLine ?? comment.line,
               lines: sideLines('RIGHT', comment.startLine ?? comment.line, comment.line),
             } : undefined}
-            editBody={editing(comment) ? pendingEdit?.body ?? null : null}
-            onEdit={body => setPendingEdit(body === null ? null : { comment: editing(comment) && pendingEdit !== null ? pendingEdit.comment : comment, body })}
-            onSave={async () => {
-              if (!editing(comment) || pendingEdit === null || !pendingEdit.body.trim()) return;
-              await review.onPendingCommentsChange(updatePendingReviewComment(review.pendingComments, comment, pendingEdit.body),
-                review.pendingComments.map(item => item === comment ? pendingEdit.comment : item));
-              setPendingEdit(null);
-            }}
-            onDiscard={async () => {
-              await review.onPendingCommentsChange(updatePendingReviewComment(review.pendingComments, comment, null));
-              if (editing(comment)) setPendingEdit(null);
-            }}
+            {...pendingEditor(comment, review.onPendingCommentsChange)}
           />
         ))}
         {composerAfter && !selectingRange && (
@@ -1312,7 +1299,7 @@ function DiffFileCard({
       )}
       {open && reviewThreads && <UnplacedReviewThreads
         reviewThreads={reviewThreads}
-        pendingReview={review === undefined ? undefined : { comments: review.pendingComments, onChange: review.onPendingCommentsChange }}
+        pendingReview={review === undefined ? undefined : { target: review, comments: review.pendingComments, onChange: review.onPendingCommentsChange }}
         viewerLogin={viewer?.login}
         activities={fileThreads.filter(activity => !placedThreads.has(activity))}
         label={fullDiff ? 'Review comments outside the visible lines' : 'Review comments on the full pull request'}
@@ -1464,7 +1451,7 @@ export function PendingReviewCards({ items, repository, number, route, diff, vie
   viewer?: PullRequestViewer | null;
   onChange: PendingReviewCommentChange;
 }) {
-  const [edit, setEdit] = useState<{ comment: InlineReviewCommentDto; body: string } | null>(null);
+  const pendingEditor = usePendingCommentEditor('cards:pendingEdit');
   const pending = pendingManualComments(items);
   const uncapturedHeads = diff === undefined ? pending.flatMap(item =>
     item.commitId !== null && item.replyToCommentId == null && item.side === 'RIGHT' && !item.codeLines?.length ? [item.commitId] : []) : [];
@@ -1473,31 +1460,13 @@ export function PendingReviewCards({ items, repository, number, route, diff, vie
   return <section className="pending-review-cards" aria-label="Pending review comments">
     {pending.map(item => {
       const comment = { ...item, draftItemId: item.id, startSide: item.startLine === null ? null : item.side };
-      const editing = edit?.comment.draftItemId === item.id ? edit : null;
       const state = item.publication?.state;
       const delivery = state === 'RESERVED' || state === 'UNCERTAIN' ? state : undefined;
       return <PendingReviewCard key={item.id} comment={comment} repository={repository} viewer={viewer} showLocation delivery={delivery}
         codeLines={reviewCommentDiffLines(diff ?? storedDiff, comment)}
-        editBody={editing?.body ?? null}
-        onEdit={body => setEdit(body === null ? null : { comment: editing?.comment ?? comment, body })}
-        onSave={async () => {
-          if (editing === null) return;
-          await onChange([{ ...comment, body: editing.body.trim() }], [editing.comment]);
-          setEdit(current => current === editing ? null : current);
-        }}
-        onDiscard={() => onChange([], [comment])} />;
+        {...pendingEditor(comment, onChange)} />;
     })}
   </section>;
-}
-
-export function updatePendingReviewComment(
-  comments: InlineReviewCommentDto[],
-  target: InlineReviewCommentDto,
-  body: string | null,
-) {
-  if (body === null) return comments.filter(comment => comment !== target);
-  if (!body.trim()) return comments;
-  return comments.map(comment => comment === target ? { ...comment, body: body.trim() } : comment);
 }
 
 export async function submitInlineReviewComment(

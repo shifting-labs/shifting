@@ -19,6 +19,13 @@ import ProviderRow from './ProviderRow';
 import { isAntigravityAccount, isClaudeAccount, isClaudeLane, isCodexAccount, type CliAccountLogin } from './model';
 import { AddAction, Badge, Dialog, Segmented, SettingsCard } from './primitives';
 
+type AccountHandlers = {
+  onAdd: (label: string, login: CliAccountLogin) => Promise<void>;
+  onRemove: (laneId: string) => Promise<void>;
+  onRestrict: (laneId: string) => Promise<void>;
+};
+export type CliAccountActions = (provider: 'Claude' | 'Codex') => AccountHandlers;
+
 /** Repository account setup; model overrides select the login used by its new tasks. */
 type CliProvider = 'Claude' | 'Codex' | 'Antigravity';
 
@@ -28,13 +35,10 @@ export default function CliAccountsCard({ providerName = 'Claude', providers, ch
   checking: boolean;
   onCheck: () => void;
   onSignIn?: (providerId: string) => void;
-  onAdd?: (label: string, login: CliAccountLogin) => Promise<void>;
   /** Antigravity's add: a name for a new profile, which then signs in on its own. */
   onAddProfile?: (label: string) => Promise<void>;
-  onRemove?: (laneId: string) => Promise<void>;
   repository?: boolean;
-  onRestrict?: (laneId: string) => Promise<void>;
-}) {
+} & Partial<AccountHandlers>) {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<ModelProviderDto | null>(null);
   const [restricting, setRestricting] = useState<ModelProviderDto | null>(null);
@@ -50,7 +54,7 @@ export default function CliAccountsCard({ providerName = 'Claude', providers, ch
       {accounts.map(provider => (
         <ProviderRow key={provider.id} provider={provider} checking={checking} account onSignIn={onSignIn} onCheck={onCheck}>
           <Badge>{provider.workspaceId == null ? 'global' : 'this repository'}</Badge>
-          {onRestrict !== undefined && isAccount(provider.id) && provider.workspaceId == null && (
+          {repository && onRestrict !== undefined && isAccount(provider.id) && provider.workspaceId == null && (
             <Button variant="outline" type="button" className="setw-btn" disabled={checking} onClick={() => { setRestrictError(null); setRestricting(provider); }}>Use only here</Button>
           )}
           {onRemove !== undefined && isAccount(provider.id) && <Button variant="outline" type="button" className="setw-btn"

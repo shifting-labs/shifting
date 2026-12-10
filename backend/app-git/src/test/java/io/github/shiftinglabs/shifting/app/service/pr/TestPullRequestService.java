@@ -2117,7 +2117,7 @@ class TestPullRequestService
         service.updateMetadata(service.prepareRead("owner/repo", 7), Optional.of(ImmutableList.of(" alice ")), Optional.of(ImmutableList.of("bug")));
 
         verify(writes).updateIssueMetadata("pat", PullRequestRef.of("owner", "repo", 7), Optional.of(ImmutableList.of("alice")), Optional.of(ImmutableList.of("bug")));
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verify(diffStore, never()).deleteByPrIds(any());
     }
 
@@ -2144,7 +2144,7 @@ class TestPullRequestService
         service.updateReviewerRequest(service.prepareRead("owner/repo", 7), " alice ", true);
 
         verify(writes).updateReviewerRequest("pat", PullRequestRef.of("owner", "repo", 7), "alice", true);
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verify(diffStore, never()).deleteByPrIds(any());
     }
 
@@ -2836,7 +2836,7 @@ class TestPullRequestService
         ArgumentCaptor<StoredPrDetail> detail = ArgumentCaptor.forClass(StoredPrDetail.class);
         verify(detailStore).saveDiscussion(eq(12L), detail.capture(), any());
         assertThat(detail.getValue().viewerCanWrite()).isTrue();
-        verify(detailStore, never()).updateEtag(anyLong(), any());
+        verify(detailStore, never()).invalidateMetadataAndDiscussion(anyLong());
         verify(detailStore, times(3)).setCredentialScope(12L, read(PullRequestRef.of("owner", "repo", 7)).scope());
         verify(diffStore).saveDefault(eq(12L), any(StoredPrDiff.class), eq(new PrDiffEtags(Optional.of("\"files-1\""), Optional.of("\"commits-1\""))));
     }
@@ -2894,7 +2894,7 @@ class TestPullRequestService
 
         verify(gitHub, times(2)).fetchPrDiffFiles("pat", ref, oldFiles, Optional.empty());
         verify(diffStore).saveDefault(eq(12L), any(), eq(new PrDiffEtags(Optional.of("new-files"), Optional.of("commits"))));
-        verify(detailStore, never()).updateEtag(anyLong(), any());
+        verify(detailStore, never()).invalidateMetadataAndDiscussion(anyLong());
         verify(gitHub, never()).fetchPrIssueComments(anyString(), any());
     }
 
@@ -2966,7 +2966,7 @@ class TestPullRequestService
         assertThat(saved.getValue().raw().mergeable()).isTrue();
         assertThat(saved.getValue().reviews()).isEqualTo(stored().reviews());
         assertThat(saved.getValue().checkRuns()).containsExactly(latest);
-        verify(detailStore, never()).updateEtag(anyLong(), any());
+        verify(detailStore, never()).invalidateMetadataAndDiscussion(anyLong());
         verify(detailStore).updateStatusEtags(12L, Optional.of("checks"), Optional.of("statuses"));
         verify(gitHub, never()).fetchPrReviews(anyString(), any());
         verify(gitHub, never()).fetchPrDiffFiles(anyString(), any(), anyList(), any());
@@ -3020,7 +3020,7 @@ class TestPullRequestService
 
         assertThat(refreshed.mergeable()).isFalse();
         assertThat(refreshed.mergeableState()).isEqualTo("dirty");
-        verify(detailStore, never()).updateEtag(anyLong(), any());
+        verify(detailStore, never()).invalidateMetadataAndDiscussion(anyLong());
         verify(gitHub, never()).fetchPrReviews(anyString(), any());
     }
 
@@ -3185,7 +3185,7 @@ class TestPullRequestService
         assertThat(service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", Optional.of(41L), "heart", Optional.of(false))).isFalse();
 
         verify(writes).toggleIssueCommentReaction("pat", ref, 41, "heart", false);
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verify(diffStore, never()).deleteByPrIds(any());
     }
 
@@ -3200,7 +3200,7 @@ class TestPullRequestService
         assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", Optional.of(41L), "heart", Optional.of(false)))
                 .isInstanceOf(ResponseStatusException.class);
 
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verify(diffStore, never()).deleteByPrIds(any());
     }
 
@@ -3211,12 +3211,12 @@ class TestPullRequestService
         PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
         when(writes.toggleIssueCommentReaction("pat", ref, 41, "heart", false)).thenReturn(reacted);
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
-        doThrow(new IllegalStateException("database is locked")).when(detailStore).updateEtag(12L, Optional.empty());
+        doThrow(new IllegalStateException("database is locked")).when(detailStore).invalidateMetadataAndDiscussion(12L);
 
         assertThat(service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", Optional.of(41L), "heart", Optional.of(false))).isEqualTo(reacted);
 
         verify(writes).toggleIssueCommentReaction("pat", ref, 41, "heart", false);
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
     }
 
     @Test
@@ -3226,11 +3226,11 @@ class TestPullRequestService
         ResponseStatusException failure = new ResponseStatusException(HttpStatus.FORBIDDEN, "Reaction was refused");
         when(writes.toggleIssueCommentReaction("pat", ref, 41, "heart", false)).thenThrow(failure);
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(storedPullRequest()));
-        doThrow(new IllegalStateException("database is locked")).when(detailStore).updateEtag(12L, Optional.empty());
+        doThrow(new IllegalStateException("database is locked")).when(detailStore).invalidateMetadataAndDiscussion(12L);
 
         assertThatThrownBy(() -> service.toggleReaction(service.prepareRead("owner/repo", 7), "issue_comment", Optional.of(41L), "heart", Optional.of(false))).isSameAs(failure);
 
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
     }
 
     @Test
@@ -3250,7 +3250,7 @@ class TestPullRequestService
                 cached.unavailableSections(), cached.viewerCanWrite()));
         order.verify(store).updateTitle(12L, "Updated title");
         verify(recent).pullRequestAction(12L, RecentReason.EDITED, 0);
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verify(requests).invalidateRepository(20L, 7);
         verifyNoInteractions(diffStore);
     }
@@ -3289,7 +3289,7 @@ class TestPullRequestService
 
         verify(writes).updatePullRequestDescription("pat", ref, "Updated description");
         verify(recent).pullRequestAction(12L, RecentReason.EDITED, 0);
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verify(diffStore, never()).deleteByPrIds(any());
     }
 
@@ -3454,8 +3454,9 @@ class TestPullRequestService
 
         verify(writes).pullRequestNodeId("pat", PullRequestRef.of("owner", "repo", 7));
         verify(writes).markReadyForReview("pat", "PR_7");
+        verify(requests).invalidateRepository(20L, 7);
         verify(recent).pullRequestAction(12L, RecentReason.EDITED, 0);
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verifyNoMoreInteractions(writes, detailStore);
         verifyNoInteractions(diffStore);
     }
@@ -3472,7 +3473,8 @@ class TestPullRequestService
 
         verify(writes).pullRequestNodeId("pat", PullRequestRef.of("owner", "repo", 7));
         verify(writes).markReadyForReview("pat", "PR_7");
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(requests).invalidateRepository(20L, 7);
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verifyNoMoreInteractions(writes, detailStore);
         verifyNoInteractions(recent, diffStore);
     }
@@ -3543,7 +3545,7 @@ class TestPullRequestService
         service.setReviewThreadResolved("owner/repo", 7, 99L, true);
 
         verify(writes).setReviewThreadResolved("pat", "PRRT_1", true);
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verify(diffStore, never()).deleteByPrIds(any());
     }
 
@@ -3797,7 +3799,7 @@ class TestPullRequestService
         verify(writes).mergePullRequest("pat", ref, method, "displayed-head");
         verify(store).setMonitored(12L, false);
         verify(viewStateStore).markReviewed(eq(12L), eq(HandledAction.MERGED), eq("displayed-head"), any(Instant.class));
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verifyNoInteractions(diffStore);
     }
 
@@ -3871,7 +3873,7 @@ class TestPullRequestService
         assertThat(result.queued()).isTrue();
         verify(store, never()).setMonitored(anyLong(), anyBoolean());
         verify(viewStateStore, never()).markReviewed(anyLong(), any(HandledAction.class), any(), any(Instant.class));
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(diffStore, gitHub, actions);
     }
@@ -3889,7 +3891,7 @@ class TestPullRequestService
         assertThat(result.queued()).isTrue();
         verify(writes, never()).mergePullRequest(anyString(), any(), anyString(), anyString());
         verify(viewStateStore, never()).markReviewed(anyLong(), any(HandledAction.class), any(), any(Instant.class));
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(diffStore, gitHub, actions);
     }
@@ -3920,7 +3922,7 @@ class TestPullRequestService
         verify(writes).enablePullRequestAutoMerge("pat", "PR_1", "displayed-head");
         verify(writes, never()).mergePullRequest(anyString(), any(), anyString(), anyString());
         verify(writes, never()).enqueuePullRequest(anyString(), anyString(), anyString());
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(diffStore, gitHub, actions, viewStateStore, recent);
     }
@@ -3939,7 +3941,7 @@ class TestPullRequestService
 
         verify(writes, never()).mergePullRequest(anyString(), any(), anyString(), anyString());
         verify(writes, never()).enqueuePullRequest(anyString(), anyString(), anyString());
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verifyNoInteractions(diffStore, viewStateStore, recent);
     }
 
@@ -3961,7 +3963,7 @@ class TestPullRequestService
             verify(writes, never()).disablePullRequestAutoMerge(anyString(), anyString());
         }
         verify(writes, never()).mergePullRequest(anyString(), any(), anyString(), anyString());
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(diffStore, viewStateStore);
     }
@@ -3982,7 +3984,7 @@ class TestPullRequestService
         assertThatThrownBy(() -> service.removeFromMergeQueue(service.prepareRead("owner/repo", 7), autoMerge))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Response lost");
 
-        verify(detailStore).updateEtag(12L, Optional.empty());
+        verify(detailStore).invalidateMetadataAndDiscussion(12L);
         verifyNoInteractions(diffStore, viewStateStore);
     }
 

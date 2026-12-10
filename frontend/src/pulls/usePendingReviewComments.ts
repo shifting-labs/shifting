@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../errorMessage';
-import type { ReviewDraftDto } from './agent-review/contracts';
+import type { ReviewDraftDto, ReviewDraftItemDto } from './agent-review/contracts';
 import { routedPullRequestBridge, usePullRequestRoute } from './PullRequestWorkspace';
 import { cachedReviewDraft, onReviewDraftChanged, rememberReviewDraft, reviewDraftKey, reviewDraftRouteKey } from './reviewDraftUpdates';
 import type { PendingReviewCommentChange } from './ReviewDrafts';
@@ -27,13 +27,20 @@ export function useReviewDraft(target: { repo: string; number: number } | null, 
   const repo = target?.repo ?? null;
   const number = target?.number ?? null;
   const key = reviewDraftKey(route, repo, number);
-  const [loaded, setLoaded] = useState<{ key: string; draft: ReviewDraftDto } | null>(null);
+  const initial = () => {
+    const draft = cachedReviewDraft(rawBridge, key);
+    return { key, openedId: draft?.id ?? null, draft };
+  };
+  const [loaded, setLoaded] = useState(initial);
+  if (loaded.key !== key) setLoaded(initial());
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
   const invalidate = useCallback(() => { request.current++; }, []);
   const show = useCallback((draft: ReviewDraftDto) => {
     const saved = rememberReviewDraft(rawBridge, key, draft);
-    setLoaded(current => current?.key === key && current.draft === saved ? current : { key, draft: saved });
+    setLoaded(current => current.key === key && current.draft === saved ? current : {
+      key, openedId: (current.key === key ? current.openedId : null) ?? draft.id, draft: saved,
+    });
     setError(null);
   }, [key, rawBridge]);
   const read = useCallback(async () => {
@@ -67,37 +74,39 @@ export function useReviewDraft(target: { repo: string; number: number } | null, 
     });
     return () => { invalidate(); stop(); };
   }, [invalidate, number, refresh, repo, route, show]);
-  const draft = loaded?.key === key ? loaded.draft : cachedReviewDraft(rawBridge, key);
-  return { draft, error, refresh, read, bridge };
+  return { draft: loaded.draft, error, refresh, read, bridge, openedId: loaded.openedId };
+}
+
+function isPendingManualComment(item: ReviewDraftItemDto): boolean {
+  return item.source === 'MANUAL' && item.included && !item.published && item.publication === null;
 }
 
 /** A view edits just the items the user acted on, even when another surface has since staged more. */
 export function usePendingReviewComments(target: { repo: string; number: number } | null, workspaceId?: string) {
-  const { draft, error, refresh, read, bridge } = useReviewDraft(target, workspaceId);
+  const { draft, error, refresh, read, bridge, openedId } = useReviewDraft(target, workspaceId);
   const saving = useRef(false);
   const comments = useMemo(() => draft?.items
-    .filter(item => item.source === 'MANUAL' && item.included && !item.published && item.publication === null)
+    .filter(isPendingManualComment)
     .map(item => ({ ...item, draftItemId: item.id, startSide: item.startLine === null ? null : item.side })) ?? [], [draft]);
 
-  const onChange: PendingReviewCommentChange = async (next, previous = comments) => {
-    if (target === null) throw new Error('There is no pull request selected.');
+  const onChange: PendingReviewCommentChange = async change => {
+    if (target === null || draft === null || openedId === null) throw new Error('Wait for the saved review draft to load, then try again.');
     if (saving.current) throw new Error('Wait for the pending comment to finish saving.');
     saving.current = true;
     const { repo, number } = target;
     try {
-      let saved = await read();
-      for (const comment of previous) {
-        if (comment.draftItemId === undefined) continue;
-        const replacement = next.find(item => item.draftItemId === comment.draftItemId);
-        if (replacement?.body === comment.body) continue;
-        const current = saved.items.find(item => item.id === comment.draftItemId && item.source === 'MANUAL');
-        if (current === undefined && replacement === undefined) continue;
-        if (current?.body !== comment.body) throw new Error('This pending comment changed. Reopen it before editing.');
-        if (replacement === undefined) saved = await bridge.removeReviewDraftComment(repo, number, saved.version, comment.draftItemId);
-        else saved = await bridge.editReviewDraftComment(repo, number, saved.version, comment.draftItemId, replacement.body, current.included);
+      const saved = await read();
+      if (saved.id !== draft.id || saved.id !== openedId) throw new Error('This draft belongs to a different repository. Reopen the review before saving.');
+      if (change.kind === 'add') {
+        await bridge.addReviewDraftComment(repo, number, saved.version, { ...change.comment, expectedDraftId: draft.id });
       }
-      for (const comment of next.filter(item => item.draftItemId === undefined)) {
-        saved = await bridge.addReviewDraftComment(repo, number, saved.version, comment);
+      else {
+        const item = saved.items.find(item => item.id === change.id);
+        if (!item || !isPendingManualComment(item) || item.body !== change.expectedBody) {
+          throw new Error('This pending comment changed. Reopen it before editing.');
+        }
+        if (change.kind === 'edit') await bridge.editReviewDraftComment(repo, number, saved.version, item.id, change.body, true);
+        else await bridge.removeReviewDraftComment(repo, number, saved.version, item.id);
       }
     }
     finally {

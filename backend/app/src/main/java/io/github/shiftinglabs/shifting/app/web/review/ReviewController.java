@@ -396,7 +396,7 @@ public class ReviewController
             PullRequestRoute route)
     {
         return ReviewHttpModels.draft(publications.addManual(
-                pullRequests.prepareRead(route, repo, number), required(request.expectedVersion(), "expectedVersion"), manual(request)));
+                pullRequests.prepareRead(route, repo, number), required(request.expectedVersion(), "expectedVersion"), manual(request), request.expectedDraftId()));
     }
 
     @PostMapping("/drafts/findings")

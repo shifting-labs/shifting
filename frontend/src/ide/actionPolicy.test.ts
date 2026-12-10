@@ -90,23 +90,27 @@ describe('IDE action boundary', () => {
     expect(() => validateIdeAction('finding.ask', ['finding-1', 'Explain'], taskHost, true)).not.toThrow();
     expect(add).toThrow('cannot publish');
   });
-  it('stages replies only to a known root in the current PR', () => {
-    const current = { ...context, comments: { repo: 'owner/repo', number: 1, canReview: true,
+  it('binds a pending change to this account and its displayed comment or reply target', () => {
+    const reply = { path: 'A.java', line: 1, side: 'RIGHT', body: 'Reply', replyToCommentId: 20 };
+    const saved = { ...reply, draftItemId: 'saved' };
+    const current = { ...context, comments: { repo: 'owner/repo', number: 1, accountId: 2, canReview: true, pending: [saved],
       threads: { activities: [{ eventType: 'review_thread', payload: { path: 'A.java', comments: [
         { remoteId: 20, inReplyToId: null }, { remoteId: 21, inReplyToId: 20 },
       ] } }] } } } as unknown as IdeContext;
-    const reply = { path: 'A.java', line: 1, body: 'Reply', replyToCommentId: 20 };
-    const target = { repo: 'owner/repo', number: 1 };
-    expect(() => validateIdeAction('comments.pending', [[reply], [], target], current, true)).not.toThrow();
-    expect(() => validateIdeAction('comments.pending', [[reply], [], { ...target, number: 2 }], current, true)).toThrow('Different pull request');
-    expect(() => validateIdeAction('comments.pending', [[{ ...reply, replyToCommentId: 21 }], [], target], current, true)).toThrow('Unknown review thread');
-    expect(() => validateIdeAction('comments.pending', [[{ ...reply, path: 'Other.java' }], [], target], current, true)).toThrow('Unknown review thread');
-    expect(() => validateIdeAction('comments.pending', [[reply], [{ ...reply, path: '../Outside.java' }], target], current, true)).toThrow('workspace path');
-    const oldReply = { ...reply, replyToCommentId: 9, draftItemId: 'old-reply' };
-    expect(() => validateIdeAction('comments.pending', [[reply, oldReply], [oldReply], target], current, true)).not.toThrow();
-    const unanchored = { ...oldReply, path: '' };
-    expect(() => validateIdeAction('comments.pending', [[reply, unanchored], [unanchored], target], current, true)).not.toThrow();
-    expect(() => validateIdeAction('comments.pending', [[{ ...unanchored, replyToCommentId: null }], [], target], current, true)).toThrow('workspace path');
+    const scope = '[2,"owner/repo",1]';
+    const apply = (change: unknown, target = scope) => () => validateIdeAction('comments.pending', [target, change], current, true);
+    const add = (comment: unknown) => ({ kind: 'add', comment });
+    expect(apply(add(reply))).not.toThrow();
+    expect(apply(add(reply), '[3,"owner/repo",1]')).toThrow('Different pull request');
+    expect(apply(add({ ...reply, replyToCommentId: 21 }))).toThrow('Unknown review thread');
+    expect(apply(add({ ...reply, path: 'Other.java' }))).toThrow('Unknown review thread');
+    expect(apply(add({ ...reply, path: '../Outside.java' }))).toThrow('workspace path');
+    expect(apply(add({ ...reply, startLine: 2 }))).toThrow('Invalid code range');
+    expect(apply(add({ ...reply, codeLines: [{ lineNumber: 0, prefix: '+', text: 'test' }] }))).toThrow('Invalid review excerpt');
+    expect(apply(add(saved))).toThrow('Invalid local review comment');
+    expect(apply({ kind: 'edit', id: 'saved', expectedBody: 'Reply', body: 'Changed' })).not.toThrow();
+    expect(apply({ kind: 'remove', id: 'saved', expectedBody: 'Older' })).toThrow('This comment changed');
+    expect(apply({ kind: 'remove', id: 'other', expectedBody: 'Reply' })).toThrow('This comment changed');
   });
 
   it('limits GitHub actions to direct gestures on the current PR and known comments', () => {

@@ -20,6 +20,7 @@ import {
   backportRoute,
   ciAttemptRows,
   cherryPickStages,
+  cherryPickStartRequest,
   cherryPickStatus,
   cherryPickWaitsFor,
   commitRows,
@@ -39,6 +40,21 @@ import {
   squashMessage,
   taskState,
 } from './model';
+
+it('retries an identical cherry-pick start and issues a new key for an edited plan', () => {
+  const start = cherryPickStartRequest();
+  const plan = {
+    workspaceId: 'workspace', previewId: 'preview', expectedSourceBaseSha: 'a', expectedSourceTipSha: 'b', expectedTargetSha: 'c',
+    userSkippedSourceShas: ['a'], laneId: 'claude', model: null, effort: null, pullRequestTitle: 'Port', pullRequestBody: 'Details',
+  };
+  const first = start(plan);
+  expect(start({ ...plan, userSkippedSourceShas: ['a'] })).toEqual(first);
+  const edited = start({ ...plan, userSkippedSourceShas: [] });
+  expect(edited.idempotencyKey).not.toBe(first.idempotencyKey);
+  const renamed = start({ ...plan, userSkippedSourceShas: [], pullRequestTitle: 'Renamed' });
+  expect(renamed.idempotencyKey).not.toBe(edited.idempotencyKey);
+  expect(start(plan)).toEqual(first);
+});
 
 function commit(
   sha: string,

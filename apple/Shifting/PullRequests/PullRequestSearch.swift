@@ -29,11 +29,18 @@ final class PagedSearch<Page: Sendable, Row> {
 
   private(set) var rows: [Row] = []
   private(set) var loading = false
-  private(set) var loadingMore = false
-  /// Why nothing could be shown, when every request failed.
-  private(set) var failure: String?
+  private(set) var pageVersion = 0
+  private var inFlight: Set<Int> = []
+  var retrying: Bool {
+    pending.contains { $0.failure != nil && inFlight.contains($0.request) }
+  }
+
+  var failure: String? {
+    pending.lazy.compactMap(\.failure).first
+  }
+
   var hasMore: Bool {
-    !cursors.isEmpty
+    pending.contains { $0.failure == nil }
   }
 
   /// Whether the host answered this filter this run, even with nothing.
@@ -41,8 +48,14 @@ final class PagedSearch<Page: Sendable, Row> {
     fetchedAt != .distantPast
   }
 
-  /// The next page of each request that has one, by its index in `requests`.
-  private var cursors: [Int: String] = [:]
+  /// A nil cursor is a first page that can still be retried after a host failure.
+  private struct PendingPage: Sendable {
+    let request: Int
+    let cursor: String?
+    var failure: String?
+  }
+
+  private var pending: [PendingPage] = []
   @ObservationIgnored private let key: (Row) -> String
   @ObservationIgnored private let date: (Row) -> Date
   @ObservationIgnored private var filter: AnyHashable?
@@ -62,94 +75,87 @@ final class PagedSearch<Page: Sendable, Row> {
       generation = UUID()
       let cached = pagedMemory[filter] as? Saved
       rows = cached?.rows ?? []
-      cursors = cached?.cursors ?? [:]
+      pending = cached?.pending ?? []
       fetchedAt = cached?.fetchedAt ?? .distantPast
-      failure = nil
-      loadingMore = false
+      loading = false
+      inFlight = []
+      pageVersion += 1
     }
     self.requests = requests
     guard force || Date.now.timeIntervalSince(fetchedAt) > 60 else { return }
+    // A refresh supersedes an older fetch even if the filter stayed the same.
+    generation = UUID()
     let current = generation
     loading = true
+    inFlight = []
     defer {
       if generation == current {
         loading = false
+        pageVersion += 1
       }
     }
-    let answers = await fetch(requests.indices.map { ($0, nil) })
-    guard generation == current, !Task.isCancelled else { return }
-    rows = merge([], answers)
-    cursors = Self.next(answers)
-    fetchedAt = .now
-    failure = rows.isEmpty ? answers.lazy.compactMap(\.failure).first : nil
-    save()
+    await fetch(requests.indices.map { PendingPage(request: $0, cursor: nil) }, replacing: true)
   }
 
-  /// The next page of every request that has one.
-  func loadMore() async {
-    guard filter != nil, !loading, !loadingMore, !cursors.isEmpty else { return }
+  /// A failed source waits for the person's retry. Its successful peers keep their next cursors.
+  func loadMore(retry: Bool = false) async {
+    guard !loading else { return }
+    let pages = pending.filter { ($0.failure != nil) == retry && !inFlight.contains($0.request) }
+    guard !pages.isEmpty else { return }
     let current = generation
-    loadingMore = true
-    defer {
-      if generation == current {
-        loadingMore = false
-      }
+    let indices = pages.map(\.request)
+    inFlight.formUnion(indices)
+    await fetch(pages, replacing: false)
+    guard generation == current else { return }
+    inFlight.subtract(indices)
+    if !retry, !Task.isCancelled {
+      pageVersion += 1
     }
-    let answers = await fetch(cursors.map { ($0.key, $0.value) })
-    guard generation == current, !Task.isCancelled else { return }
-    rows = merge(rows, answers)
-    cursors = Self.next(answers)
-    save()
-  }
-
-  private struct Answer {
-    let request: Int
-    let rows: [Row]
-    let next: String?
-    let failure: String?
   }
 
   private struct Saved {
     let rows: [Row]
-    let cursors: [Int: String]
+    let pending: [PendingPage]
     let fetchedAt: Date
   }
 
-  private func fetch(_ wanted: [(Int, String?)]) async -> [Answer] {
+  private func fetch(_ pages: [PendingPage], replacing: Bool) async {
     let requests = requests
-    let pages = await withTaskGroup(of: (Int, Result<Page, HostingClientError>).self) { group in
-      for (index, cursor) in wanted where requests.indices.contains(index) {
-        let fetch = requests[index].fetch
+    let current = generation
+    let fetching = Set(pages.map(\.request))
+    var remaining: [PendingPage] = []
+    var additions: [Row] = []
+    await withTaskGroup(of: (PendingPage, Result<Page, HostingClientError>).self) { group in
+      for page in pages where requests.indices.contains(page.request) {
+        let fetch = requests[page.request].fetch
         group.addTask {
-          do {
-            return try await (index, .success(fetch(cursor)))
-          } catch {
-            return (index, .failure(error as? HostingClientError ?? .unavailable))
-          }
+          do { return try await (page, .success(fetch(page.cursor))) }
+          catch { return (page, .failure(error as? HostingClientError ?? .unavailable)) }
         }
       }
-      var pages: [(Int, Result<Page, HostingClientError>)] = []
-      for await page in group {
-        pages.append(page)
+      for await (page, result) in group {
+        switch result {
+        case let .success(value):
+          let request = requests[page.request]
+          additions += request.rows(value)
+          if let next = request.next(value), next != page.cursor {
+            remaining.append(PendingPage(request: page.request, cursor: next))
+          }
+        case let .failure(error):
+          remaining.append(PendingPage(request: page.request, cursor: page.cursor, failure: error.localizedDescription))
+        }
       }
-      return pages
     }
-    return pages.map { index, result in
-      switch result {
-      case let .success(page): Answer(request: index, rows: requests[index].rows(page), next: requests[index].next(page), failure: nil)
-      case let .failure(error): Answer(request: index, rows: [], next: nil, failure: error.localizedDescription)
-      }
+    guard current == generation, !Task.isCancelled else { return }
+    // A retry and a healthy page can finish in either order. Merge into the rows and cursors present now.
+    let existing = replacing ? [] : rows
+    var seen = Set(existing.map(key))
+    rows = (existing + additions.filter { seen.insert(key($0)).inserted }).sorted { date($0) > date($1) }
+    pending = (replacing ? [] : pending.filter { !fetching.contains($0.request) }) + remaining
+    if replacing {
+      fetchedAt = .now
     }
-  }
-
-  private func merge(_ rows: [Row], _ answers: [Answer]) -> [Row] {
-    var seen = Set(rows.map(key))
-    let added = answers.flatMap(\.rows).filter { seen.insert(key($0)).inserted }
-    return (rows + added).sorted { date($0) > date($1) }
-  }
-
-  private static func next(_ answers: [Answer]) -> [Int: String] {
-    Dictionary(answers.compactMap { answer in answer.next.map { (answer.request, $0) } }) { first, _ in first }
+    save()
   }
 
   private func save() {
@@ -158,7 +164,7 @@ final class PagedSearch<Page: Sendable, Row> {
     if pagedMemory.count > 40 {
       pagedMemory = [:]
     }
-    pagedMemory[filter] = Saved(rows: rows, cursors: cursors, fetchedAt: fetchedAt)
+    pagedMemory[filter] = Saved(rows: rows, pending: pending, fetchedAt: fetchedAt)
   }
 }
 
@@ -178,6 +184,33 @@ enum HostListGap: Equatable {
 
 /// Every paged list's latest rows this run, by filter; a generic type can't hold it itself.
 @MainActor private var pagedMemory: [AnyHashable: Any] = [:]
+
+/// Page cursors belong to an ordered batch of repositories on a particular host account.
+struct HostSearchKey: Hashable {
+  private struct Repository: Hashable {
+    let macID: UUID
+    let accountID: Int64
+    let workspaceID: String
+    let repositoryID: Int64
+    let path: String
+    let host: String
+    let provider: String
+    let login: String?
+  }
+
+  private let filter: AnyHashable
+  private let batches: [[Repository]]
+
+  init(_ filter: AnyHashable, sources: [HostSource]) {
+    self.filter = filter
+    batches = sources.map { source in
+      source.repositories.map {
+        Repository(macID: source.macID, accountID: $0.accountID, workspaceID: $0.workspace.id, repositoryID: $0.repositoryID,
+                   path: $0.workspace.repository, host: $0.workspace.serverHost, provider: $0.workspace.provider, login: $0.workspace.hostingLogin)
+      }
+    }
+  }
+}
 
 /// A pull request list's filter, which also names its rows in memory.
 struct PullRequestFilter: Hashable {
@@ -205,6 +238,6 @@ extension PagedSearch where Page == HostingSearchPage, Row == PullRequestSummary
         HostedPullRequests.summaries(page, repositories: source.repositories, macID: source.macID, now: .now)
       }
     }
-    await load(AnyHashable(filter), requests: requests, force: force)
+    await load(HostSearchKey(filter, sources: sources), requests: requests, force: force)
   }
 }

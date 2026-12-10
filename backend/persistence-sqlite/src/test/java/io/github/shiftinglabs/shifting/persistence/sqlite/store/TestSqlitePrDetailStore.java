@@ -515,8 +515,8 @@ class TestSqlitePrDetailStore
 
         assertThat(store.findDiscussionEtags(prId)).containsExactly(Map.entry("timeline", "\"timeline-1\""));
 
-        // A local write invalidates the detail ETag; the discussion must then be read in full.
-        store.updateEtag(prId, Optional.empty());
+        // The next refresh must read the discussion in full after a local write.
+        store.invalidateMetadataAndDiscussion(prId);
 
         assertThat(store.findDiscussionEtags(prId)).isEmpty();
     }

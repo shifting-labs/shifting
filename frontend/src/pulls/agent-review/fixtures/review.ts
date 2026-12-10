@@ -167,7 +167,7 @@ export function candidateFixture(hypothesis: string, number = 1): ReviewCandidat
 
 export function reviewDraftFixture(overrides: Partial<ReviewDraftDto> = {}): ReviewDraftDto {
   return {
-    repo: 'owner/repository', number: 30304, body: '', event: 'COMMENT', items: [],
+    id: '1#30304', repo: 'owner/repository', number: 30304, body: '', event: 'COMMENT', items: [],
     reviewPublication: null, postedSummaryFindingIds: [], version: 1, updatedAt: '2026-09-06T16:30:00Z',
     ...overrides,
   };

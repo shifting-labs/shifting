@@ -94,8 +94,7 @@ describe('models page', () => {
       onInherit={vi.fn()}
       onAddKey={vi.fn()}
       onRemoveKey={vi.fn()}
-      onAddCodexAccount={vi.fn()}
-      onAddClaudeAccount={vi.fn()}
+      accountActions={() => ({ onAdd: vi.fn(), onRemove: vi.fn(), onRestrict: vi.fn() })}
       onAddAntigravityAccount={vi.fn()}
     />,
   );

@@ -39,6 +39,8 @@ class TestCodexAccounts
         accounts.restrictToWorkspace(personal.laneId().value(), "repository");
         assertThat(accounts.find(personal.laneId().value()).orElseThrow().email()).isEqualTo(personal.email());
         assertThatThrownBy(() -> accounts.add("Invalid", "not-an-email", Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CodexAccount(work.id(), "Empty", Optional.empty(), Optional.empty(), Optional.empty()))
+                .hasMessage("A Codex account needs either an email or a gateway URL");
         assertThatThrownBy(() -> new CodexAccount(work.id(), "Both", work.email(), Optional.of("https://llm.example.com/v1"), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class);
     }

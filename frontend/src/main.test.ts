@@ -243,7 +243,7 @@ it('runs only Google’s installer, and only for the Antigravity CLI lane', asyn
 
 it('keeps the thread a staged reply answers when it reads the saved review', async () => {
   await startMain();
-  const draft: ReviewDraftDto = { repo: 'owner/repo', number: 7, body: '', event: 'COMMENT', reviewPublication: null, postedSummaryFindingIds: [], version: 5,
+  const draft: ReviewDraftDto = { id: '1#7', repo: 'owner/repo', number: 7, body: '', event: 'COMMENT', reviewPublication: null, postedSummaryFindingIds: [], version: 5,
     updatedAt: '2026-09-07T00:00:00Z', items: [{ id: 'item-1', replyToCommentId: 42, source: 'MANUAL', findingId: null, findingRevision: null, commitId: null,
       path: 'src/a.ts', side: 'RIGHT', line: 3, startLine: null, body: 'Reply', included: true, published: false, publication: null }] };
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(draft))));
@@ -253,7 +253,7 @@ it('keeps the thread a staged reply answers when it reads the saved review', asy
 
 it.each(['confirm-not-posted', 'confirm-posted'])('settles an unconfirmed comment through the versioned local %s endpoint', async outcome => {
   await startMain();
-  const draft: ReviewDraftDto = { repo: 'owner/repo', number: 7, body: 'Saved review', event: 'COMMENT', items: [], reviewPublication: null, postedSummaryFindingIds: [], version: 5, updatedAt: '2026-09-07T00:00:00Z' };
+  const draft: ReviewDraftDto = { id: '1#7', repo: 'owner/repo', number: 7, body: 'Saved review', event: 'COMMENT', items: [], reviewPublication: null, postedSummaryFindingIds: [], version: 5, updatedAt: '2026-09-07T00:00:00Z' };
   const fetch = vi.fn(async () => new Response(JSON.stringify(draft)));
   vi.stubGlobal('fetch', fetch);
 
@@ -267,7 +267,7 @@ it.each(['confirm-not-posted', 'confirm-posted'])('settles an unconfirmed commen
 
 it.each([true, false])('settles review text with an unknown outcome through the versioned local endpoint, posted %s', async posted => {
   await startMain();
-  const draft: ReviewDraftDto = { repo: 'owner/repo', number: 7, body: '', event: 'COMMENT', items: [], reviewPublication: null, postedSummaryFindingIds: [], version: 5, updatedAt: '2026-09-07T00:00:00Z' };
+  const draft: ReviewDraftDto = { id: '1#7', repo: 'owner/repo', number: 7, body: '', event: 'COMMENT', items: [], reviewPublication: null, postedSummaryFindingIds: [], version: 5, updatedAt: '2026-09-07T00:00:00Z' };
   const fetch = vi.fn(async () => new Response(JSON.stringify(draft)));
   vi.stubGlobal('fetch', fetch);
 
@@ -293,7 +293,7 @@ it('posts a single comment through the pending review under its comment box key'
 
 it('carries the viewed head through review submission and returns the saved draft', async () => {
   await startMain();
-  const draft: ReviewDraftDto = { repo: 'owner/repo', number: 7, body: '', event: 'COMMENT', items: [], reviewPublication: null,
+  const draft: ReviewDraftDto = { id: '1#7', repo: 'owner/repo', number: 7, body: '', event: 'COMMENT', items: [], reviewPublication: null,
     postedSummaryFindingIds: [], version: 5, updatedAt: '2026-09-07T00:00:00Z' };
   const fetch = vi.fn(async () => new Response(JSON.stringify({ draft, publishedItemIds: ['comment-1'], uncertainReason: null })));
   vi.stubGlobal('fetch', fetch);
@@ -956,6 +956,20 @@ it('reads API-key usage by stable ID while retaining the alias and desktop authe
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
+it.each([['claude', 'codex'], ['codex', 'claude'], ['antigravity', 'codex']])('scopes %s account changes to their provider', async (provider, other) => {
+  await startMain();
+  const settings = { checkedAt: null, agents: [], providers: [], apiKeys: [], keyProviders: [] };
+  const fetch = vi.fn(async () => new Response(JSON.stringify(settings)));
+  vi.stubGlobal('fetch', fetch);
+  const uuid = '11111111-1111-4111-8111-111111111111';
+  const channel = `settings:${provider}-accounts`;
+  expect(() => desktop.handlers.get(`${channel}:remove`)?.({}, `${other}-account-${uuid}`)).toThrow(/Invalid .* account/);
+  expect(fetch).not.toHaveBeenCalled();
+  await expect(desktop.handlers.get(`${channel}:restrict`)?.({}, `${provider}-account-${uuid}`, 'workspace')).resolves.toEqual(settings);
+  expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:9527/api/settings/${provider}-accounts/${uuid}/workspace`,
+    expect.objectContaining({ method: 'PUT', body: JSON.stringify({ workspaceId: 'workspace' }) }));
+});
+
 it('reads a named Codex account and tokens in the Mac’s own time zone', async () => {
   await startMain();
   const accountId = 'codex-account-33333333-3333-4333-8333-333333333333';
@@ -996,7 +1010,7 @@ it.each([
   ['review:draft:save', ['Review body', 'COMMENT'], 'PUT', { expectedVersion: 4, body: 'Review body', event: 'COMMENT' }],
 ])('preserves the JSON body and session header for %s', async (channel, args, method, body) => {
   await startMain();
-  const draft: ReviewDraftDto = { repo: 'owner/repo', number: 7, body: '', event: 'COMMENT', items: [], reviewPublication: null, postedSummaryFindingIds: [], version: 5, updatedAt: '2026-09-07T00:00:00Z' };
+  const draft: ReviewDraftDto = { id: '1#7', repo: 'owner/repo', number: 7, body: '', event: 'COMMENT', items: [], reviewPublication: null, postedSummaryFindingIds: [], version: 5, updatedAt: '2026-09-07T00:00:00Z' };
   const fetch = vi.fn(async () => new Response(JSON.stringify(draft)));
   vi.stubGlobal('fetch', fetch);
   await desktop.handlers.get(channel)?.({}, 'owner/repo', 7, 4, ...args);

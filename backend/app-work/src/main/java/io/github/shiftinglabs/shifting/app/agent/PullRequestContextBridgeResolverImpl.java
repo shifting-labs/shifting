@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Optional;
 
-import static com.google.common.base.Preconditions.checkArgument;
+import static io.github.shiftinglabs.shifting.app.utils.ContextText.putPage;
 import static java.util.Objects.requireNonNull;
 
 /** Reads local data only; callers cannot choose a different task, repository or PR. */
@@ -41,7 +41,6 @@ import static java.util.Objects.requireNonNull;
 public class PullRequestContextBridgeResolverImpl
         implements BridgeResolver<PullRequestContextBridge>
 {
-    private static final int PAGE_CHARACTERS = 12_000;
     private final AgentTaskStore tasks;
     private final PullRequestTaskStore assignments;
     private final WorkspaceStore workspaces;
@@ -116,20 +115,7 @@ public class PullRequestContextBridgeResolverImpl
                 }
             }
         }
-        int start = query.offset();
-        checkArgument(start <= text.length(), "offset exceeds this section's length");
-        checkArgument(start == 0 || start == text.length() || !Character.isLowSurrogate(text.charAt(start)), "offset splits a character");
-        int end = (int) Math.min(text.length(), (long) start + PAGE_CHARACTERS);
-        if (end < text.length() && Character.isHighSurrogate(text.charAt(end - 1))) {
-            end--;
-        }
-        result.put("offset", start).put("totalCharacters", text.length()).put("text", text.substring(start, end));
-        if (end < text.length()) {
-            result.put("nextOffset", end);
-        }
-        else {
-            result.putNull("nextOffset");
-        }
+        putPage(result, text, query.offset());
         if (!scope(taskId).filter(assignment::equals).isPresent()) {
             throw new AgentConflictException("The task's PR assignment changed while reading context.");
         }

@@ -383,7 +383,7 @@ class TestReviewRuntimeRecovery
         PullRequestRead route = new PullRequestRead(new HostingReadSession(1, "account", new HostingAccess(server, "token")),
                 new HostingRepository(1, 1, "repository", "owner/repo", repositoryUrl, repositoryUrl, Optional.empty(), Optional.of("main")), 7, "viewer");
         when(pullRequests.prepareRead(PullRequestRoute.of(null, null), "owner/repo", 7)).thenReturn(route);
-        when(publications.addManual(eq(route), eq(0L), any())).thenAnswer(call -> ReviewDraft.empty("1#7", "owner/repo", 7, NOW)
+        when(publications.addManual(eq(route), eq(0L), any(), eq(Optional.empty()))).thenAnswer(call -> ReviewDraft.empty("1#7", "owner/repo", 7, NOW)
                 .withItems(ImmutableList.of(call.getArgument(2)), NOW));
         String comment = """
                 {"expectedVersion":0,"path":"src/Main.java","body":"Please simplify this","line":18,"side":"RIGHT","startLine":17,
@@ -392,6 +392,7 @@ class TestReviewRuntimeRecovery
 
         mvc.perform(post("/api/agent-review/drafts/items").param("repo", "owner/repo").param("number", "7").contentType("application/json").content(comment))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value("1#7"))
                 .andExpect(jsonPath("$.items[0].codeLines[0].prefix").value(" "))
                 .andExpect(jsonPath("$.items[0].codeLines[0].text").value(""))
                 .andExpect(jsonPath("$.items[0].codeLines[1].lineNumber").value(18))

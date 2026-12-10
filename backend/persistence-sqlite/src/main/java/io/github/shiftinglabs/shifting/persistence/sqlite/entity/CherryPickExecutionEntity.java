@@ -118,6 +118,8 @@ public class CherryPickExecutionEntity
 
     private String providerPullRequestUrl;
 
+    private String previewId;
+
     @Column(nullable = false)
     private String sourceBaseSha;
 
@@ -212,6 +214,7 @@ public class CherryPickExecutionEntity
         pushedSha = execution.delivery().map(Delivery::sha).orElse(null);
         providerPullRequestNumber = execution.delivery().flatMap(Delivery::pullRequestNumber).orElse(null);
         providerPullRequestUrl = execution.delivery().flatMap(Delivery::pullRequestUrl).orElse(null);
+        previewId = range.previewId().orElse(null);
         sourceBaseSha = range.sourceBaseSha();
         sourceTipSha = range.sourceTipSha();
         initialTargetSha = range.initialTargetSha();
@@ -258,7 +261,7 @@ public class CherryPickExecutionEntity
                         pushedSha,
                         Optional.ofNullable(providerPullRequestNumber),
                         Optional.ofNullable(providerPullRequestUrl))),
-                new Range(sourceBaseSha, sourceTipSha, initialTargetSha),
+                new Range(sourceBaseSha, sourceTipSha, initialTargetSha, Optional.ofNullable(previewId)),
                 currentTargetSha,
                 Optional.ofNullable(agentTaskId),
                 Optional.ofNullable(currentTurnId),

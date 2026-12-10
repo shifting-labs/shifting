@@ -1586,74 +1586,47 @@ function registerIpc(): void {
   ipcMain.handle('settings:api-keys:add', (_event, provider: string, alias: string, key: string) =>
     backendJson(`${backendBase()}/api/settings/api-keys`, jsonInit('POST', { provider, alias, key }))
       .then(parseModelSettings));
-  ipcMain.handle('settings:claude-accounts:add', (_event, label: unknown, email: unknown, workspaceId?: string) => {
-    if (typeof label !== 'string' || label.trim() === '' || label.length > 80) throw new Error('Invalid Claude account name');
-    if (typeof email !== 'string' || email.trim() === '' || email.length > 254) throw new Error('Invalid Claude account email');
-    return backendJson(`${backendBase()}/api/settings/claude-accounts`, jsonInit('POST', { label, email, workspaceId })).then(parseModelSettings);
-  });
-  ipcMain.handle('settings:codex-accounts:add', (_event, label: unknown, email: unknown, workspaceId?: string) => {
-    if (typeof label !== 'string' || label.trim() === '' || label.length > 80) throw new Error('Invalid Codex account name');
-    if (typeof email !== 'string' || email.trim() === '' || email.length > 254) throw new Error('Invalid Codex account email');
-    return backendJson(`${backendBase()}/api/settings/codex-accounts`, jsonInit('POST', { label, email, workspaceId })).then(parseModelSettings);
-  });
-  ipcMain.handle('settings:claude-accounts:add-gateway', (_event, label: unknown, gatewayUrl: unknown, token: unknown, workspaceId?: string) => {
-    if (typeof label !== 'string' || label.trim() === '' || label.length > 80) throw new Error('Invalid Claude account name');
-    if (typeof gatewayUrl !== 'string' || gatewayUrl.trim() === '' || gatewayUrl.length > 2048) throw new Error('Invalid gateway URL');
-    if (typeof token !== 'string' || token.trim() === '') throw new Error('Invalid gateway token');
-    return backendJson(`${backendBase()}/api/settings/claude-accounts/gateway`, jsonInit('POST', { label, gatewayUrl, token, workspaceId })).then(parseModelSettings);
-  });
-  ipcMain.handle('settings:claude-accounts:restrict', (_event, laneId: unknown, workspaceId: unknown) => {
-    if (typeof laneId !== 'string' || !/^claude-account-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(laneId)) {
-      throw new Error('Invalid Claude account');
+  for (const provider of ['Claude', 'Codex', 'Antigravity']) {
+    const name = provider.toLowerCase();
+    const channel = `settings:${name}-accounts`;
+    const url = () => `${backendBase()}/api/settings/${name}-accounts`;
+    const prefix = `${name}-account-`;
+    const accountId = (laneId: unknown) => {
+      if (typeof laneId !== 'string' || !laneId.startsWith(prefix)) throw new Error(`Invalid ${provider} account`);
+      const id = laneId.slice(prefix.length);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) throw new Error(`Invalid ${provider} account`);
+      return id;
+    };
+    const checkLabel = (label: unknown) => {
+      if (typeof label !== 'string' || label.trim() === '' || label.length > 80) throw new Error(`Invalid ${provider} account name`);
+    };
+    if (provider === 'Antigravity') {
+      ipcMain.handle(`${channel}:add`, (_event, label: unknown, workspaceId?: string) => {
+        checkLabel(label);
+        return backendJson(url(), jsonInit('POST', { label, workspaceId })).then(parseModelSettings);
+      });
     }
-    if (typeof workspaceId !== 'string' || workspaceId.trim() === '') throw new Error('Invalid workspace');
-    return backendJson(`${backendBase()}/api/settings/claude-accounts/${laneId.slice('claude-account-'.length)}/workspace`,
-      jsonInit('PUT', { workspaceId })).then(parseModelSettings);
-  });
-  ipcMain.handle('settings:claude-accounts:remove', (_event, laneId: unknown) => {
-    if (typeof laneId !== 'string' || !/^claude-account-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(laneId)) {
-      throw new Error('Invalid Claude account');
+    else {
+      ipcMain.handle(`${channel}:add`, (_event, label: unknown, email: unknown, workspaceId?: string) => {
+        checkLabel(label);
+        if (typeof email !== 'string' || email.trim() === '' || email.length > 254) throw new Error(`Invalid ${provider} account email`);
+        return backendJson(url(), jsonInit('POST', { label, email, workspaceId })).then(parseModelSettings);
+      });
+      ipcMain.handle(`${channel}:add-gateway`, (_event, label: unknown, gatewayUrl: unknown, token: unknown, workspaceId?: string) => {
+        checkLabel(label);
+        if (typeof gatewayUrl !== 'string' || gatewayUrl.trim() === '' || gatewayUrl.length > 2048) throw new Error('Invalid gateway URL');
+        if (typeof token !== 'string' || token.trim() === '') throw new Error('Invalid gateway token');
+        return backendJson(`${url()}/gateway`, jsonInit('POST', { label, gatewayUrl, token, workspaceId })).then(parseModelSettings);
+      });
     }
-    return backendJson(`${backendBase()}/api/settings/claude-accounts/${laneId.slice('claude-account-'.length)}`, { method: 'DELETE' }).then(parseModelSettings);
-  });
-  ipcMain.handle('settings:codex-accounts:add-gateway', (_event, label: unknown, gatewayUrl: unknown, token: unknown, workspaceId?: string) => {
-    if (typeof label !== 'string' || label.trim() === '' || label.length > 80) throw new Error('Invalid Codex account name');
-    if (typeof gatewayUrl !== 'string' || gatewayUrl.trim() === '' || gatewayUrl.length > 2048) throw new Error('Invalid gateway URL');
-    if (typeof token !== 'string' || token.trim() === '') throw new Error('Invalid gateway token');
-    return backendJson(`${backendBase()}/api/settings/codex-accounts/gateway`, jsonInit('POST', { label, gatewayUrl, token, workspaceId })).then(parseModelSettings);
-  });
-  ipcMain.handle('settings:codex-accounts:restrict', (_event, laneId: unknown, workspaceId: unknown) => {
-    if (typeof laneId !== 'string' || !/^codex-account-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(laneId)) {
-      throw new Error('Invalid Codex account');
-    }
-    if (typeof workspaceId !== 'string' || workspaceId.trim() === '') throw new Error('Invalid workspace');
-    return backendJson(`${backendBase()}/api/settings/codex-accounts/${laneId.slice('codex-account-'.length)}/workspace`,
-      jsonInit('PUT', { workspaceId })).then(parseModelSettings);
-  });
-  ipcMain.handle('settings:codex-accounts:remove', (_event, laneId: unknown) => {
-    if (typeof laneId !== 'string' || !/^codex-account-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(laneId)) {
-      throw new Error('Invalid Codex account');
-    }
-    return backendJson(`${backendBase()}/api/settings/codex-accounts/${laneId.slice('codex-account-'.length)}`, { method: 'DELETE' }).then(parseModelSettings);
-  });
-  ipcMain.handle('settings:antigravity-accounts:add', (_event, label: unknown, workspaceId?: string) => {
-    if (typeof label !== 'string' || label.trim() === '' || label.length > 80) throw new Error('Invalid Antigravity account name');
-    return backendJson(`${backendBase()}/api/settings/antigravity-accounts`, jsonInit('POST', { label, workspaceId })).then(parseModelSettings);
-  });
-  ipcMain.handle('settings:antigravity-accounts:restrict', (_event, laneId: unknown, workspaceId: unknown) => {
-    if (typeof laneId !== 'string' || !/^antigravity-account-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(laneId)) {
-      throw new Error('Invalid Antigravity account');
-    }
-    if (typeof workspaceId !== 'string' || workspaceId.trim() === '') throw new Error('Invalid workspace');
-    return backendJson(`${backendBase()}/api/settings/antigravity-accounts/${laneId.slice('antigravity-account-'.length)}/workspace`,
-      jsonInit('PUT', { workspaceId })).then(parseModelSettings);
-  });
-  ipcMain.handle('settings:antigravity-accounts:remove', (_event, laneId: unknown) => {
-    if (typeof laneId !== 'string' || !/^antigravity-account-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(laneId)) {
-      throw new Error('Invalid Antigravity account');
-    }
-    return backendJson(`${backendBase()}/api/settings/antigravity-accounts/${laneId.slice('antigravity-account-'.length)}`, { method: 'DELETE' }).then(parseModelSettings);
-  });
+    ipcMain.handle(`${channel}:restrict`, (_event, laneId: unknown, workspaceId: unknown) => {
+      const id = accountId(laneId);
+      if (typeof workspaceId !== 'string' || workspaceId.trim() === '') throw new Error('Invalid workspace');
+      return backendJson(`${url()}/${id}/workspace`, jsonInit('PUT', { workspaceId })).then(parseModelSettings);
+    });
+    ipcMain.handle(`${channel}:remove`, (_event, laneId: unknown) =>
+      backendJson(`${url()}/${accountId(laneId)}`, { method: 'DELETE' }).then(parseModelSettings));
+  }
   ipcMain.handle('settings:api-keys:remove', (_event, alias: string) =>
     backendJson(`${backendBase()}/api/settings/api-keys/${encodeURIComponent(alias)}`, {
       method: 'DELETE',

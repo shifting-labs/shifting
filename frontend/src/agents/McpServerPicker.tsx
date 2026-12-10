@@ -19,6 +19,7 @@ import { errorMessage } from '../errorMessage';
 import { settingsRoute } from '../settings/routes';
 import { AgentMark, LaneIcon, laneName, laneRow, useMcpLanes } from '../settings/mcpLanes';
 import type { McpServerDto } from '../types';
+import { useAsyncAction } from '../useAsyncAction';
 
 export default function McpServerPicker({ workspaceId, laneId, selected, onChange, disabled, open: shown, onOpenChange }: {
   workspaceId: string; laneId: string; selected: string[]; onChange: (ids: string[]) => Promise<void> | void; disabled: boolean;
@@ -53,8 +54,7 @@ function PickerCard({ workspaceId, laneId, selected, onChange, disabled }: {
   workspaceId: string; laneId: string; selected: string[]; onChange: (ids: string[]) => Promise<void> | void; disabled: boolean;
 }) {
   const [servers, setServers] = useState<McpServerDto[] | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy: saving, error, setError, run } = useAsyncAction();
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let active = true;
@@ -62,7 +62,7 @@ function PickerCard({ workspaceId, laneId, selected, onChange, disabled }: {
       .then(rows => { if (active) setServers(rows); })
       .catch(failure => { if (active) setError(errorMessage(failure)); });
     return () => { active = false; };
-  }, [workspaceId]);
+  }, [workspaceId, setError]);
   const lanes = useMcpLanes(servers?.map(server => server.id) ?? null, laneId);
   const lane = lanes.lanes?.find(entry => entry.laneId === laneId) ?? null;
   const loaded = servers !== null;
@@ -70,13 +70,8 @@ function PickerCard({ workspaceId, laneId, selected, onChange, disabled }: {
     if (loaded) card.current?.querySelector<HTMLElement>('input:enabled, button:enabled, a')?.focus();
   }, [loaded]);
 
-  const change = async (ids: string[]) => {
-    setSaving(true);
-    setError(null);
-    try { await onChange(ids); }
-    catch (failure) { setError(errorMessage(failure)); }
-    finally { setSaving(false); }
-  };
+  const change = (ids: string[]) => run(() => onChange(ids));
+  const availableSelection = servers && selected.filter(id => servers.some(server => server.id === id));
   const shownError = error ?? lanes.error;
   return <div ref={card} className="agt-mcp-card">
     <div className="agt-mcp-group"><span className="agt-mcp-grow">MCP for this task</span>
@@ -103,8 +98,8 @@ function PickerCard({ workspaceId, laneId, selected, onChange, disabled }: {
           aria-label={`${action} ${server.name}`} onClick={() => void lanes.act(server.id, laneId, action)}>{action}</Button>}
       </div>;
     })}
-    {servers !== null && selected.some(s => !servers.some(server => server.id === s)) && <Button variant="outline" size="sm" className="agt-action" type="button" disabled={saving || disabled}
-      onClick={() => void change(selected.filter(s => servers.some(server => server.id === s)))}>Clear unavailable selections</Button>}
+    {availableSelection && availableSelection.length < selected.length && <Button variant="outline" size="sm" className="agt-action" type="button" disabled={saving || disabled}
+      onClick={() => void change(availableSelection)}>Clear unavailable selections</Button>}
     <div className="agt-mcp-foot"><span className="agt-mcp-grow">Changes apply from your next message.</span><a className="agt-mcp-link" href={settingsRoute('mcp')}>Manage</a></div>
   </div>;
 }

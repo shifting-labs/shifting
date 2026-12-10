@@ -173,17 +173,10 @@ public class CherryPickExecutionService
         requireNonNull(repository, "repository is null");
         requireNonNull(physicalRepository, "physicalRepository is null");
 
-        // Answer a repeated start before creating anything: the live-execution
-        // check below would otherwise reject the caller's own execution.
+        // Identical retries can recover their task even after the preview expires.
         Optional<CherryPickExecution> existing = store.findByIdempotencyKey(command.idempotencyKey());
         if (existing.isPresent()) {
-            CherryPickExecution execution = existing.orElseThrow();
-            requireWorkspace(execution.workspace().workspaceId(), workspaceId);
-            previews.requireTransferAllowed(execution.workspace().sourceRepository(), execution.workspace().repository());
-            if (execution.status() != Status.FINISHED) {
-                ensureAgentTask(execution);
-            }
-            return execution;
+            return resumeStart(existing.orElseThrow(), command, workspaceId, physicalRepository);
         }
 
         CherryPickPreview preview = previews.find(command.previewId())
@@ -195,7 +188,7 @@ public class CherryPickExecutionService
         requireReady(lanes, laneId);
         previews.requireCurrentTarget(repository, preview);
         List<CherryPickItem> items = plan(preview, command.userSkippedSourceShas());
-        requireNoLiveExecution(preview, workspaceId);
+        requireNoLiveExecution(preview, workspaceId, command.idempotencyKey());
         WorkspaceRepositoryContext workspace = workspaceRepositories.requireReadyRepository(workspaceId);
         RepositoryIdentity selectedRepository = new RepositoryIdentity(workspace.selectedRepository().owner(), workspace.selectedRepository().repo());
         checkArgument(workspace.repository().equals(repository) && selectedRepository.equals(physicalRepository), "Workspace repository routing changed before start");
@@ -219,18 +212,62 @@ public class CherryPickExecutionService
                         command.laneId(),
                         Optional.of(preview.sourceRepository()), command.model(), command.effort()),
                 Optional.of(command.pullRequestDraft()),
-                new Range(preview.sourceBaseSha(), preview.sourceTipSha(), preview.targetSha()),
+                new Range(preview.sourceBaseSha(), preview.sourceTipSha(), preview.targetSha(), Optional.of(preview.previewId())),
                 items,
                 command.delivers(),
                 clock.instant())
                 .withAgentTask(taskId.toString(), clock.instant());
 
         CherryPickExecution execution = store.createOrGet(proposed);
-        requireWorkspace(execution.workspace().workspaceId(), workspaceId);
+        if (!execution.id().equals(proposed.id())) {
+            return resumeStart(execution, command, workspaceId, physicalRepository);
+        }
+        ensureAgentTask(execution);
+        return execution;
+    }
+
+    private CherryPickExecution resumeStart(CherryPickExecution execution, StartCherryPickExecutionCommand command, String workspaceId, RepositoryIdentity physicalRepository)
+    {
+        Workspace workspace = execution.workspace();
+        requireWorkspace(workspace.workspaceId(), workspaceId);
+        previews.requireTransferAllowed(workspace.sourceRepository(), workspace.repository());
+        if (!physicalRepository.equals(repositoryIdentity(workspace.physicalRepository())) || !command.matchesPlan(execution)
+                || !matchesConfirmedPreview(command, execution)) {
+            throw new CherryPickConflictException("This idempotency key belongs to a different cherry-pick plan");
+        }
         if (execution.status() != Status.FINISHED) {
             ensureAgentTask(execution);
         }
         return execution;
+    }
+
+    private boolean matchesConfirmedPreview(StartCherryPickExecutionCommand command, CherryPickExecution execution)
+    {
+        if (execution.range().previewId().isPresent()) {
+            return execution.range().previewId().orElseThrow().equals(command.previewId());
+        }
+        // Older executions retained the route and commits but not the preview ID. Without a live
+        // preview, callers can still reopen the existing execution by ID, without starting anything.
+        CherryPickPreview preview = previews.find(command.previewId()).orElseThrow(() -> new CherryPickConflictException(
+                "The original preview cannot be verified. Open existing cherry-pick execution " + execution.id() + " in Tasks."));
+        Workspace workspace = execution.workspace();
+        if (!preview.workspaceId().equals(workspace.workspaceId()) || !preview.repository().equals(workspace.repository())
+                || !workspace.sourceRepository().equals(Optional.of(preview.sourceRepository()))
+                || !preview.sourceRemote().equals(workspace.sourceRemote()) || !preview.targetRemote().equals(workspace.targetRemote())
+                || !preview.targetBranch().equals(workspace.targetBranch()) || !preview.localTargetBranch().equals(workspace.localTargetBranch())
+                || !command.matchesRange(preview.sourceBaseSha(), preview.sourceTipSha(), preview.targetSha())
+                || preview.commits().size() != execution.items().size()) {
+            return false;
+        }
+        for (int index = 0; index < preview.commits().size(); index++) {
+            CherryPickCommitPreview commit = preview.commits().get(index);
+            CherryPickItem item = execution.items().get(index);
+            if (!commit.sourceSha().equals(item.sourceSha()) || !commit.sourceParentSha().equals(item.sourceParentSha())
+                    || commit.position() != item.position() || commit.alreadyOnTarget() != (item.disposition() == Disposition.ALREADY_ON_TARGET)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public CherryPickExecution get(CherryPickExecutionId executionId)
@@ -516,17 +553,14 @@ public class CherryPickExecutionService
 
     private void requireUnmoved(CherryPickPreview preview, StartCherryPickExecutionCommand command)
     {
-        checkArgument(
-                preview.sourceBaseSha().equals(command.expectedSourceBaseSha())
-                        && preview.sourceTipSha().equals(command.expectedSourceTipSha())
-                        && preview.targetSha().equals(command.expectedTargetSha()),
+        checkArgument(command.matchesRange(preview.sourceBaseSha(), preview.sourceTipSha(), preview.targetSha()),
                 "Preview is stale; review a refreshed preview before confirming");
     }
 
-    private void requireNoLiveExecution(CherryPickPreview preview, String workspaceId)
+    private void requireNoLiveExecution(CherryPickPreview preview, String workspaceId, String idempotencyKey)
     {
         boolean live = store.listRunning(CherryPickExecutionStore.MAX_LIST_LIMIT).stream()
-                .anyMatch(execution -> execution.workspace().workspaceId().equals(workspaceId)
+                .anyMatch(execution -> !execution.startIdempotencyKey().equals(idempotencyKey) && execution.workspace().workspaceId().equals(workspaceId)
                         && execution.workspace().localTargetBranch().equals(preview.localTargetBranch()));
         if (live) {
             throw new CherryPickConflictException("Another cherry-pick execution is already running for " + preview.localTargetBranch());

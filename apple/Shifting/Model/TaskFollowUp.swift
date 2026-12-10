@@ -24,14 +24,11 @@ struct TaskFollowUp {
   private let grant: PairingGrant
 
   init(read: ReadViewState, address: ReadAddress, grant: PairingGrant, now: Date = .now) throws {
-    guard !read.isCached, !read.isUnavailable, let generatedAt = read.generatedAt,
-          (-30 ..< 60).contains(now.timeIntervalSince(generatedAt)),
+    guard read.isFreshForAction(on: address.macID, grant: grant, now: now),
           case let .task(workspaceID, taskID) = address.query,
           case let .task(detail) = read.data, detail.workspaceID == workspaceID, detail.taskID == taskID,
           detail.followUpAvailability == .available, detail.interactive, detail.state == "OPEN",
-          detail.currentTurn == nil, detail.queuedInputs.isEmpty, !detail.queueTruncated,
-          address.macID == grant.macID, grant.status == .active,
-          grant.expiresAt > Int64(now.timeIntervalSince1970 * 1000)
+          detail.currentTurn == nil, detail.queuedInputs.isEmpty, !detail.queueTruncated
     else { throw PairingError.invalidData }
     try detail.validate()
     macID = address.macID
@@ -55,13 +52,11 @@ struct TaskFollowUp {
   }
 
   private func sameContext(read: ReadViewState, address: ReadAddress, grant current: PairingGrant?) -> Bool {
-    guard !read.isUnavailable, let current, current.status == .active,
+    guard !read.isUnavailable, let current,
           address.macID == macID, address.query == .task(workspaceID: workspaceID, taskID: taskID),
           case let .task(detail) = read.data, detail.workspaceID == workspaceID, detail.taskID == taskID,
           detail.taskVersion == taskVersion, detail.followUpAvailability == .available else { return false }
-    return current.macID == macID
-      && current.grantID == grant.grantID && current.macPublicKey == grant.macPublicKey
-      && current.phoneID == grant.phoneID && current.phonePublicKey == grant.phonePublicKey && current.accountScope == grant.accountScope
+    return current.hasSameAuthority(as: grant)
   }
 
   func operation(text: String, read: ReadViewState, address: ReadAddress, grant: PairingGrant?, now: Date = .now) throws -> RemoteOperation {

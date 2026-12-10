@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { pendingCommentScope } from '../pulls/pendingReviewComment';
 import { findingInResults } from '../pulls/agent-review/model';
 import { REVIEW_DRAFT_CODE_MAX_CHARACTERS, REVIEW_DRAFT_CODE_MAX_LINES } from '../pulls/agent-review/contracts';
 import type { IdeContext } from './contracts';
@@ -234,38 +235,47 @@ export function validateIdeAction(method: unknown, args: unknown, context: IdeCo
       return;
     }
     case 'comments.pending': {
-      count(args, 3);
-      const target = object(args[2]);
-      if (target.repo !== comments.repo || target.number !== comments.number || target.workspaceId !== comments.workspaceId) throw new Error('Different pull request');
-      const [next, previous] = args.slice(0, 2).map(list => {
-        if (!Array.isArray(list) || list.length > 500) throw new Error('Invalid local review draft');
-        return list.map(value => {
-          const comment = object(value); text(comment.body); integer(comment.line);
-          if (comment.replyToCommentId != null) integer(comment.replyToCommentId);
-          if (comment.path !== '' || comment.replyToCommentId == null) file(comment.path);
-          if (comment.draftItemId !== undefined) id(comment.draftItemId);
-          if (comment.codeLines !== undefined) {
-            if (!Array.isArray(comment.codeLines) || comment.codeLines.length > REVIEW_DRAFT_CODE_MAX_LINES) throw new Error('Invalid review excerpt');
-            let remaining = REVIEW_DRAFT_CODE_MAX_CHARACTERS;
-            for (const value of comment.codeLines) {
-              const line = object(value);
-              integer(line.lineNumber);
-              if (line.lineNumber === 0 || (line.prefix !== '+' && line.prefix !== '-' && line.prefix !== ' ')) throw new Error('Invalid review excerpt line');
-              text(line.text, remaining);
-              remaining -= line.text.length;
-            }
+      count(args, 2);
+      if (args[0] !== pendingCommentScope(comments)) throw new Error('Different pull request');
+      const change = object(args[1]);
+      if (change.kind === 'add') {
+        if (!comments.canReview || comments.pending.length >= 500) throw new Error('Cannot add to this review draft');
+        const comment = object(change.comment);
+        if (Object.keys(comment).some(key => !['path', 'body', 'line', 'side', 'startLine', 'startSide', 'commitId', 'replyToCommentId', 'codeLines'].includes(key))) {
+          throw new Error('Invalid local review comment');
+        }
+        if (comment.path !== '' || comment.replyToCommentId == null) file(comment.path);
+        text(comment.body); integer(comment.line);
+        if (!comment.body.trim() || comment.line === 0 || (comment.side !== 'LEFT' && comment.side !== 'RIGHT')) throw new Error('Invalid local review comment');
+        if (comment.startLine != null) {
+          integer(comment.startLine);
+          if (comment.startLine === 0 || comment.startLine > comment.line || comment.startSide !== comment.side) throw new Error('Invalid code range');
+        }
+        if (comment.commitId != null) text(comment.commitId, 64);
+        if (comment.codeLines !== undefined) {
+          if (!Array.isArray(comment.codeLines) || comment.codeLines.length > REVIEW_DRAFT_CODE_MAX_LINES) throw new Error('Invalid review excerpt');
+          let remaining = REVIEW_DRAFT_CODE_MAX_CHARACTERS;
+          for (const value of comment.codeLines) {
+            const line = object(value);
+            integer(line.lineNumber);
+            if (line.lineNumber === 0 || (line.prefix !== '+' && line.prefix !== '-' && line.prefix !== ' ')) throw new Error('Invalid review excerpt line');
+            text(line.text, remaining);
+            remaining -= line.text.length;
           }
-          return comment;
-        });
-      });
-      const previousById = new Map(previous.map(comment => [comment.draftItemId, comment]));
-      for (const comment of next) {
-        const earlier = comment.draftItemId === undefined ? undefined : previousById.get(comment.draftItemId);
-        if (comment.replyToCommentId == null || (earlier?.replyToCommentId === comment.replyToCommentId && earlier.path === comment.path)) continue;
-        const thread = comments.threads.activities.find(activity => activity.eventType === 'review_thread'
-          && (activity.payload.comments.find(value => value.inReplyToId === null) ?? activity.payload.comments[0])?.remoteId === comment.replyToCommentId);
-        if (!thread || (thread.payload.path ?? '') !== comment.path) throw new Error('Unknown review thread');
+        }
+        if (comment.replyToCommentId != null) {
+          integer(comment.replyToCommentId);
+          const thread = comments.threads.activities.find(activity => activity.eventType === 'review_thread'
+            && (activity.payload.comments.find(value => value.inReplyToId === null) ?? activity.payload.comments[0])?.remoteId === comment.replyToCommentId);
+          if (!thread || (thread.payload.path ?? '') !== comment.path) throw new Error('Unknown review thread');
+        }
+        return;
       }
+      if (change.kind !== 'edit' && change.kind !== 'remove') throw new Error('Invalid local review draft');
+      id(change.id); text(change.expectedBody);
+      const item = comments.pending.find(item => item.draftItemId === change.id);
+      if (!item || item.body !== change.expectedBody) throw new Error('This comment changed. Reopen it to use the latest saved text.');
+      if (change.kind === 'edit') text(change.body);
       return;
     }
     case 'comments.detail': {

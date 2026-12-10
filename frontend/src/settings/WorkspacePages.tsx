@@ -23,9 +23,9 @@ import type {
 import RepoAvatar from '../RepoAvatar';
 import { providerName } from '../pulls/PullRequestWorkspace';
 import { RelatedWorkspaceSettings } from '../workspaces/RelatedWorkspaces';
-import { isAntigravityAccount, isClaudeLane, isCodexAccount, isDeepSeekKeyLane, type CliAccountLogin } from './model';
+import { isAntigravityAccount, isClaudeLane, isCodexAccount, isDeepSeekKeyLane } from './model';
 import ProviderRow from './ProviderRow';
-import CliAccountsCard from './CliAccountsCard';
+import CliAccountsCard, { type CliAccountActions } from './CliAccountsCard';
 import { AgentModelControls, typeLabel, type ModelChoice } from './ModelsPage';
 import { Badge, SettingsCard, SettingsRow } from './primitives';
 
@@ -137,7 +137,7 @@ export function WorkspaceRepositoryPage({ workspace, settings, error, onUnlinkUp
 }
 
 export function WorkspaceAgentsPage({
-  workspace, settings, models, checking, saving = false, checkedAt, error, onChoose, onUseGlobal, onCheck, onSignIn, onAddCodexAccount, onRemoveCodexAccount, onAddClaudeAccount, onRemoveClaudeAccount, onRestrictClaudeAccount, onRestrictCodexAccount,
+  workspace, settings, models, checking, saving = false, checkedAt, error, onChoose, onUseGlobal, onCheck, onSignIn, accountActions,
   onAddAntigravityAccount, onRemoveAntigravityAccount, onRestrictAntigravityAccount,
 }: {
   workspace: WorkspaceDto;
@@ -152,12 +152,7 @@ export function WorkspaceAgentsPage({
   onCheck: () => void;
   /** Opens that lane's sign-in terminal; this is where a blocked composer sends the user. */
   onSignIn?: (providerId: string) => void;
-  onAddCodexAccount?: (label: string, login: CliAccountLogin) => Promise<void>;
-  onRemoveCodexAccount?: (laneId: string) => Promise<void>;
-  onAddClaudeAccount?: (label: string, login: CliAccountLogin) => Promise<void>;
-  onRemoveClaudeAccount?: (laneId: string) => Promise<void>;
-  onRestrictCodexAccount?: (laneId: string) => Promise<void>;
-  onRestrictClaudeAccount?: (laneId: string) => Promise<void>;
+  accountActions?: CliAccountActions;
   onAddAntigravityAccount?: (label: string) => Promise<void>;
   onRemoveAntigravityAccount?: (laneId: string) => Promise<void>;
   onRestrictAntigravityAccount?: (laneId: string) => Promise<void>;
@@ -200,9 +195,9 @@ export function WorkspaceAgentsPage({
         ))}
       </SettingsCard>
       <CliAccountsCard providerName="Codex" providers={models?.providers ?? []} checking={checking} onCheck={onCheck}
-        onSignIn={onSignIn} onAdd={onAddCodexAccount} onRemove={onRemoveCodexAccount} repository onRestrict={onRestrictCodexAccount} />
+        onSignIn={onSignIn} repository {...accountActions?.('Codex')} />
       <CliAccountsCard providers={models?.providers ?? []} checking={checking} onCheck={onCheck}
-        onSignIn={onSignIn} onAdd={onAddClaudeAccount} onRemove={onRemoveClaudeAccount} repository onRestrict={onRestrictClaudeAccount} />
+        onSignIn={onSignIn} repository {...accountActions?.('Claude')} />
       <CliAccountsCard providerName="Antigravity" providers={models?.providers ?? []} checking={checking} onCheck={onCheck} onSignIn={onSignIn}
         onAddProfile={onAddAntigravityAccount} onRemove={onRemoveAntigravityAccount} repository onRestrict={onRestrictAntigravityAccount} />
     </div>

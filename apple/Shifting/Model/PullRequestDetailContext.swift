@@ -84,12 +84,10 @@ struct PullRequestActionContext {
   private let merged: Bool
 
   init(read: ReadViewState, request: PullRequestSummary, grant: PairingGrant, requiresWrite: Bool, merged: Bool = false, now: Date = .now) throws {
-    guard !read.isCached, !read.isUnavailable, let generatedAt = read.generatedAt,
-          (-30 ..< 60).contains(now.timeIntervalSince(generatedAt)),
+    guard read.isFreshForAction(on: request.macID, grant: grant, now: now),
           case let .pullRequest(detail) = read.data, detail.matches(request), detail.id != nil,
           detail.state.uppercased() == (merged ? "MERGED" : "OPEN"), !detail.stale, let head = detail.expectedHead,
-          (-30 ..< 300).contains(now.timeIntervalSince1970 - Double(detail.validatedAt) / 1000),
-          request.macID == grant.macID, grant.status == .active, grant.expiresAt > Int64(now.timeIntervalSince1970 * 1000)
+          (-30 ..< 300).contains(now.timeIntervalSince1970 - Double(detail.validatedAt) / 1000)
     else { throw PairingError.invalidData }
     if requiresWrite {
       guard detail.viewerCanWrite == true, let checked = detail.permissionsValidatedAt,
@@ -107,7 +105,6 @@ struct PullRequestActionContext {
   func matches(read: ReadViewState, request: PullRequestSummary, grant current: PairingGrant?, now: Date = .now) -> Bool {
     guard let current, let latest = try? Self(read: read, request: request, grant: current, requiresWrite: requiresWrite, merged: merged, now: now) else { return false }
     return latest.macID == macID && latest.target == target && latest.hostingRepositoryID == hostingRepositoryID && latest.draft == draft
-      && current.grantID == grant.grantID && current.macPublicKey == grant.macPublicKey
-      && current.phoneID == grant.phoneID && current.phonePublicKey == grant.phonePublicKey && current.accountScope == grant.accountScope
+      && current.hasSameAuthority(as: grant)
   }
 }

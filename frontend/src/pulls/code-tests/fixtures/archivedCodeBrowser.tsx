@@ -100,7 +100,15 @@ export async function runArchivedCodeScenarios(): Promise<{ name: string; error?
     } });
     const render = () => flushSync(() => root.render(<CodeTestsTab active bridge={bridge} ownReviewStream={false} workspaceId={review.workspaceId}
       task={task} review={{ ...review, observedHeadSha: observedHead }} onReviewChange={() => { throw new Error('Do not rerun the agent review'); }}
-      comments={{ ...options, pending, onPendingChange: next => { pending = next; render(); } }} />));
+      comments={{ ...options, pending, onPendingChange: change => {
+        if (change.kind === 'add') pending = [...pending, { ...change.comment, draftItemId: 'staged' }];
+        else {
+          const item = pending.find(item => item.draftItemId === change.id);
+          assert(item?.body === change.expectedBody, 'The editor changes the comment that was displayed');
+          pending = change.kind === 'remove' ? pending.filter(row => row !== item) : pending.map(row => row === item ? { ...row, body: change.body } : row);
+        }
+        render();
+      } }} />));
     const button = (label: string) => textButton(label, host, `Missing ${label}`);
     const compose = async (line: number, body: string) => {
       host.querySelector<HTMLButtonElement>(`[aria-label="Comment on line ${line}"]`)?.click(); await settle();

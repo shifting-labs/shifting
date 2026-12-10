@@ -48,7 +48,6 @@ import type {
   ReviewDraftDto,
   ReviewEvent,
   ReviewModelSelection,
-  ReviewSide,
 } from './pulls/agent-review/contracts';
 import type { WorktreeChangesDto, WorktreeChangesRequest, CodeHostRef, LocalRunDto, LocalRunOutputDto, ReviewCodeFileDto, ReviewCodeFilesDto } from './pulls/code-tests/contracts';
 
@@ -3428,7 +3427,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
     repo: string,
     number: number,
     expectedVersion: number,
-    comment: { path: string; side: ReviewSide; line: number; startLine: number | null; body: string; commitId: string | null; replyToCommentId?: number | null },
+    comment: Omit<InlineReviewCommentDto, 'startSide'> & { expectedDraftId?: string },
     route?: PullRequestRoute,
   ) => Promise<ReviewDraftDto>;
   addReviewDraftFinding: (

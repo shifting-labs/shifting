@@ -106,6 +106,8 @@ class TestClaudeAccounts
         ClaudeAccounts accounts = new ClaudeAccounts(store, new ObjectMapper());
         ClaudeAccount work = accounts.addGateway("Work", " https://llm.example.com/anthropic ", Optional.empty());
         assertThat(work.gatewayUrl()).contains("https://llm.example.com/anthropic");
+        String routed = "https://llm.example.com/anthropic?route=work#gateway";
+        assertThat(new ClaudeAccount(work.id(), "Routed", Optional.empty(), Optional.of(routed), Optional.empty()).gatewayUrl()).contains(routed);
         assertThat(work.email()).isEmpty();
         accounts.restrictToWorkspace(work.laneId().value(), "downstream");
         assertThat(new ClaudeAccounts(store, new ObjectMapper()).list()).singleElement()

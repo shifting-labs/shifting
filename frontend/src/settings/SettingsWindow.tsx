@@ -51,7 +51,7 @@ import {
   WorkspaceRepositoryPage,
 } from './WorkspacePages';
 import { isWorkspaceSection, type SettingsSection } from './routes';
-import type { CliAccountLogin } from './model';
+import type { CliAccountActions } from './CliAccountsCard';
 import UsagePage from '../usage/UsagePage';
 import ProfilePage from './ProfilePage';
 import ResourcesPage from '../resources/ResourcesPage';
@@ -266,94 +266,46 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
     saveWorkspaceModel(() => window.bridge.setWorkspaceAgentModel(workspace.id, type, choice.configId, choice.model, choice.effort));
   };
 
-  const addClaudeAccount = async (label: string, login: CliAccountLogin) => {
-    setError(null);
-    const scope = modelWorkspaceId;
-    const updated = 'email' in login
-      ? await window.bridge.addClaudeAccount(label, login.email, scope)
-      : await window.bridge.addClaudeGateway(label, login.gatewayUrl, login.token, scope);
-    if (modelScopeRef.current !== scope) return;
+  const applyAccounts = (scope: string | undefined, updated: ModelSettingsDto) => {
+    if (modelScopeRef.current !== scope) return false;
     modelRequest.current += 1;
     setChecking(false);
     setModels(updated);
     setModelsScope(scope);
     refreshWorkspaceSettings();
-    const account = updated.providers.find(provider => provider.label === `Claude · ${label}`);
-    if (account !== undefined && 'email' in login) setSigningIn({ laneId: account.id, providerName: account.label });
+    return true;
   };
 
-  const removeClaudeAccount = async (laneId: string) => {
-    setError(null);
-    const scope = modelWorkspaceId;
-    await window.bridge.removeClaudeAccount(laneId);
-    const updated = await window.bridge.getModelSettings(scope);
-    if (modelScopeRef.current !== scope) return;
-    modelRequest.current += 1;
-    setChecking(false);
-    setModels(updated);
-    refreshWorkspaceSettings();
-  };
-
-  const restrictClaudeAccount = async (laneId: string) => {
-    if (modelWorkspaceId === undefined) return;
-    const scope = modelWorkspaceId;
-    const updated = await window.bridge.restrictClaudeAccount(laneId, scope);
-    if (modelScopeRef.current !== scope) return;
-    modelRequest.current += 1;
-    setChecking(false);
-    setModels(updated);
-    refreshWorkspaceSettings();
-  };
-
-  const addCodexAccount = async (label: string, login: CliAccountLogin) => {
-    setError(null);
-    const scope = modelWorkspaceId;
-    const updated = 'email' in login
-      ? await window.bridge.addCodexAccount(label, login.email, scope)
-      : await window.bridge.addCodexGateway(label, login.gatewayUrl, login.token, scope);
-    if (modelScopeRef.current !== scope) return;
-    modelRequest.current += 1;
-    setChecking(false);
-    setModels(updated);
-    setModelsScope(scope);
-    refreshWorkspaceSettings();
-    const account = updated.providers.find(provider => provider.label === `Codex · ${label}`);
-    if (account !== undefined && 'email' in login) setSigningIn({ laneId: account.id, providerName: account.label });
-  };
-
-  const removeCodexAccount = async (laneId: string) => {
-    setError(null);
-    const scope = modelWorkspaceId;
-    await window.bridge.removeCodexAccount(laneId);
-    const updated = await window.bridge.getModelSettings(scope);
-    if (modelScopeRef.current !== scope) return;
-    modelRequest.current += 1;
-    setChecking(false);
-    setModels(updated);
-    refreshWorkspaceSettings();
-  };
-
-  const restrictCodexAccount = async (laneId: string) => {
-    if (modelWorkspaceId === undefined) return;
-    const scope = modelWorkspaceId;
-    const updated = await window.bridge.restrictCodexAccount(laneId, scope);
-    if (modelScopeRef.current !== scope) return;
-    modelRequest.current += 1;
-    setChecking(false);
-    setModels(updated);
-    refreshWorkspaceSettings();
-  };
+  const accountActions: CliAccountActions = provider => ({
+    onAdd: async (label, login) => {
+      setError(null);
+      const scope = modelWorkspaceId;
+      const updated = 'email' in login
+        ? await window.bridge[`add${provider}Account`](label, login.email, scope)
+        : await window.bridge[`add${provider}Gateway`](label, login.gatewayUrl, login.token, scope);
+      if (applyAccounts(scope, updated) && 'email' in login) {
+        const account = updated.providers.find(account => account.label === `${provider} · ${label}`);
+        if (account) setSigningIn({ laneId: account.id, providerName: account.label });
+      }
+    },
+    onRemove: async laneId => {
+      setError(null);
+      const scope = modelWorkspaceId;
+      await window.bridge[`remove${provider}Account`](laneId);
+      applyAccounts(scope, await window.bridge.getModelSettings(scope));
+    },
+    onRestrict: async laneId => {
+      const scope = modelWorkspaceId;
+      if (scope === undefined) return;
+      applyAccounts(scope, await window.bridge[`restrict${provider}Account`](laneId, scope));
+    },
+  });
 
   const addAntigravityAccount = async (label: string) => {
     setError(null);
     const scope = modelWorkspaceId;
     const updated = await window.bridge.addAntigravityAccount(label, scope);
-    if (modelScopeRef.current !== scope) return;
-    modelRequest.current += 1;
-    setChecking(false);
-    setModels(updated);
-    setModelsScope(scope);
-    refreshWorkspaceSettings();
+    if (!applyAccounts(scope, updated)) return;
     const account = updated.providers.find(provider => provider.label === `Antigravity · ${label}`);
     if (account !== undefined) setSigningIn({ laneId: account.id, providerName: account.label });
   };
@@ -363,22 +315,14 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
     const scope = modelWorkspaceId;
     await window.bridge.removeAntigravityAccount(laneId);
     const updated = await window.bridge.getModelSettings(scope);
-    if (modelScopeRef.current !== scope) return;
-    modelRequest.current += 1;
-    setChecking(false);
-    setModels(updated);
-    refreshWorkspaceSettings();
+    applyAccounts(scope, updated);
   };
 
   const restrictAntigravityAccount = async (laneId: string) => {
     if (modelWorkspaceId === undefined) return;
     const scope = modelWorkspaceId;
     const updated = await window.bridge.restrictAntigravityAccount(laneId, scope);
-    if (modelScopeRef.current !== scope) return;
-    modelRequest.current += 1;
-    setChecking(false);
-    setModels(updated);
-    refreshWorkspaceSettings();
+    applyAccounts(scope, updated);
   };
 
   const savePreferences = (next: AppPreferencesDto) => {
@@ -467,10 +411,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
           {section === 'models' && models !== null && modelsScope === modelWorkspaceId && (
             <ModelsPage
               settings={models}
-              onAddCodexAccount={addCodexAccount}
-              onRemoveCodexAccount={removeCodexAccount}
-              onAddClaudeAccount={addClaudeAccount}
-              onRemoveClaudeAccount={removeClaudeAccount}
+              accountActions={accountActions}
               onAddAntigravityAccount={addAntigravityAccount}
               onRemoveAntigravityAccount={removeAntigravityAccount}
               checking={checking}
@@ -620,12 +561,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
                 laneId: providerId,
                 providerName: models?.providers.find(provider => provider.id === providerId)?.label ?? providerId,
               })}
-              onAddCodexAccount={addCodexAccount}
-              onRemoveCodexAccount={removeCodexAccount}
-              onAddClaudeAccount={addClaudeAccount}
-              onRemoveClaudeAccount={removeClaudeAccount}
-              onRestrictCodexAccount={restrictCodexAccount}
-              onRestrictClaudeAccount={restrictClaudeAccount}
+              accountActions={accountActions}
               onAddAntigravityAccount={addAntigravityAccount}
               onRemoveAntigravityAccount={removeAntigravityAccount}
               onRestrictAntigravityAccount={restrictAntigravityAccount}

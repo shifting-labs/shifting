@@ -43,7 +43,7 @@ export async function run() {
   const state = (serverId: string, laneId: string) => states.get(`${serverId} ${laneId}`) ?? 'CONNECTED';
   const calls: string[] = [];
   let scope: string | undefined;
-  let chosen: string[] = [];
+  let chosen = ['removed-server'];
   const lanes = (serverIds: string[], only?: string): McpLaneDto[] => ACCOUNTS.filter(([laneId]) => only === undefined || laneId === only)
     .map(([laneId, label, agent]) => ({ laneId, label, agent, unavailable: null, servers: serverIds.map(serverId => {
       const found = agent === 'ANTIGRAVITY' ? 'UNKNOWN' : state(serverId, laneId);
@@ -120,18 +120,20 @@ export async function run() {
   // The composer shows only what the task's account can use.
   const picks = document.body.appendChild(document.createElement('section'));
   function Picker() {
-    const [selected, select] = useState<string[]>([]);
+    const [selected, select] = useState(chosen);
     return <McpServerPicker workspaceId={workspace.id} laneId="codex" selected={selected} disabled={false} onChange={ids => { chosen = ids; select(ids); }} />;
   }
   createRoot(picks).render(<Picker />);
   await settle();
-  button('MCP servers, 0 selected', picks).click();
+  button('MCP servers, 1 selected', picks).click();
   await until(() => picks.querySelector('.agt-mcp-state .is-spin') === null && picks.querySelector('.agt-mcp-pick') !== null, 'The picker asks the task\'s account');
   const picker = element('[aria-label="MCP servers for this task"]', picks);
   assert(scope === workspace.id, 'The picker asks for the current repository');
   assert(picker.textContent?.includes('Codex') && picker.textContent.includes('12 tools'), 'The picker names the account and its tools');
   element<HTMLInputElement>('input[type=checkbox]', picker).click(); await settle();
-  assert(chosen.join() === 'docs', 'A server can be picked for this task');
+  assert(chosen.join() === 'removed-server,docs', 'Picking a server preserves the existing selection');
+  button('Clear unavailable selections', picker).click(); await settle();
+  assert(chosen.join() === 'docs', 'Clearing unavailable selections keeps the connected server');
   element<HTMLInputElement>('input[type=checkbox]', picker).click(); await settle();
   assert(chosen.length === 0, 'Removing the last pick returns an explicit empty selection');
   document.body.click();

@@ -15,26 +15,8 @@ import { count, flag, object, text } from '../../pulls/wireParse';
 
 
 /** One discussion as the backend projects it. The seed and provider session are not sent. */
-export type TaskDiscussionDto = {
-  id: string;
-  taskId: string;
-  turnId: string;
-  quote: string;
-  occurrence: number;
-  resolved: boolean;
-  pending: boolean;
-  providerLane: string;
-  messages: DiscussionMessageDto[];
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-  /** The pull request comment a private thread is about; null on a passage discussion. */
-  comment: DiscussionCommentDto | null;
-  replyDraft: string | null;
-  replyDraftError: string | null;
-};
-
-export type DiscussionCommentDto = { repo: string; number: number; key: string };
+export type TaskDiscussionDto = ReturnType<typeof parseTaskDiscussion>;
+export type DiscussionCommentDto = NonNullable<TaskDiscussionDto['comment']>;
 
 /** The two agents a comment or a card can be talked over with. */
 export type TalkAgent = 'DEVELOPER' | 'REVIEWER';
@@ -53,15 +35,7 @@ export type TalkOfferDto = { to: TalkAgent; messages: SharedMessageDto[]; total:
 /** `taskId` is the task the question would go to, where there is one. */
 export type CommentTalkQuery = { workspaceId: string; repo: string; number: number; key: string; to: TalkAgent; taskId: string | null };
 
-export type DiscussionMessageDto = {
-  id: string;
-  author: 'USER' | 'AGENT';
-  body: string;
-  createdAt: string;
-  error: string | null;
-  /** What a question shared; absent where it shared nothing. */
-  shared?: TalkShareDto;
-};
+export type DiscussionMessageDto = TaskDiscussionDto['messages'][number];
 
 export type DiscussionQuery = { taskId: string; workspaceId: string };
 export type OpenDiscussionRequest = DiscussionQuery & {
@@ -128,7 +102,7 @@ export function parseDiscussionReplyDraft(value: unknown): string {
   return text(object(value).text);
 }
 
-function comment(value: unknown): DiscussionCommentDto | null {
+function comment(value: unknown) {
   if (value == null) return null;
   const row = object(value);
   return { repo: text(row.repo), number: count(row.number), key: text(row.key) };
@@ -150,7 +124,7 @@ function messages(value: unknown): SharedMessageDto[] {
   return value.map(said);
 }
 
-function message(value: unknown): DiscussionMessageDto {
+function message(value: unknown) {
   const row = object(value);
   const shared = row.shared == null ? null : object(row.shared);
   return {
@@ -165,7 +139,7 @@ export function parseTalkOffer(value: unknown): TalkOfferDto {
   return { to: talkAgent(row.to), messages: messages(row.messages), total: count(row.total), receiver: row.receiver == null ? null : text(row.receiver) };
 }
 
-export function parseTaskDiscussion(value: unknown): TaskDiscussionDto {
+export function parseTaskDiscussion(value: unknown) {
   const row = object(value);
   if (!Array.isArray(row.messages)) throw new Error('Invalid discussion messages');
   return {
@@ -181,6 +155,7 @@ export function parseTaskDiscussion(value: unknown): TaskDiscussionDto {
     version: count(row.version),
     createdAt: text(row.createdAt),
     updatedAt: text(row.updatedAt),
+    /** The pull request comment this private thread is about, or null for a passage discussion. */
     comment: comment(row.comment),
     replyDraft: row.replyDraft == null ? null : text(row.replyDraft),
     replyDraftError: row.replyDraftError == null ? null : text(row.replyDraftError),

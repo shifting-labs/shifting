@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import { pendingCommentScope, type PendingCommentChange } from '../../pendingReviewComment';
 import { Activity, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../../fixtures/reactFixture';
@@ -46,7 +47,7 @@ export async function runStartup(taskHost: boolean): Promise<string> {
   const presentations: Parameters<typeof window.ide.present>[] = [];
   let context: IdeContext | null = null;
   let request: Parameters<typeof window.ide.onRequest>[0] = () => {};
-  let staged: [InlineReviewCommentDto[], InlineReviewCommentDto[] | undefined] | null = null;
+  let staged: PendingCommentChange | null = null;
   const oldIde = window.ide;
   window.ide = {
     resume: async (host, previousId) => { checks++; return previousId && previousId === suspendedId ? window.ide.open(host) : readyId; },
@@ -79,7 +80,7 @@ export async function runStartup(taskHost: boolean): Promise<string> {
     const [active, setActive] = useState(false); show = setActive;
     return <Activity mode={active ? 'visible' : 'hidden'}><CodeTestsTab workspaceId={review.workspaceId} review={review} task={taskHost ? task : null}
       onReviewChange={() => {}} active={active} ownReviewStream={false} bridge={bridge}
-      comments={{ repo: pr.repo, number: pr.number, canReview: true, viewer: null, pending, onPendingChange: (next, previous) => { staged = [next, previous]; },
+      comments={{ repo: pr.repo, number: pr.number, canReview: true, viewer: null, pending, onPendingChange: change => { staged = change; },
         threads: { pr, activities: [], unavailable: false, onRefresh: async () => {}, onDetailUpdate: () => {} }, onDetailChange: () => {},
         localReview: { threads: [], onReply: async () => {}, onResolve: async () => {}, onRetry: async () => {} } }} /></Activity>;
   }
@@ -104,10 +105,10 @@ export async function runStartup(taskHost: boolean): Promise<string> {
       const shown = context as IdeContext | null;
       assert(shown?.host.kind === 'task' && shown.host.taskId === task.id && shown.review?.id === review.id
         && shown.comments?.pending === pending, 'The development editor must receive the linked review and the shared pending comments without changing its worktree');
-      // A later desktop update may already have added a different comment. Forward the editor's displayed baseline.
-      request({ id: 'editor', requestId: 'add-comment', method: 'comments.pending', args: [pending, [], { repo: pr.repo, number: pr.number }] });
+      const edit = { kind: 'edit', id: 'pending-1', expectedBody: pending[0].body, body: 'Updated comment' };
+      request({ id: 'editor', requestId: 'edit-comment', method: 'comments.pending', args: [pendingCommentScope({ repo: pr.repo, number: pr.number }), edit] });
       await settle();
-      assert(JSON.stringify(staged) === JSON.stringify([pending, []]), 'Staging from the editor must preserve the baseline sent by the child');
+      assert(JSON.stringify(staged) === JSON.stringify(edit), 'The editor forwards only the displayed comment being edited');
     }
     const entrance = document.createElement('dialog');
     entrance.open = true;

@@ -64,3 +64,6 @@ export function flag(value: unknown, what = 'flag'): boolean {
   if (typeof value !== 'boolean') throw new Error(`Malformed ${what}`);
   return value;
 }
+
+/** Fields older saved models or hand-built views may omit, even when the reader supplies a default. */
+export type WithOptional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;

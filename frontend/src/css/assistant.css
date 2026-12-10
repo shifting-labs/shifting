@@ -141,7 +141,8 @@
 .assistant-home__box { position: relative; }
 .assistant-home__away { position: fixed; z-index: 5; inset: 0; padding: 0; border: 0; background: transparent; cursor: default; }
 
-.assistant-home__history {
+.assistant-home__history,
+.assistant-zoom__history {
   position: absolute;
   z-index: 6;
   top: calc(100% + 6px);
@@ -177,7 +178,17 @@
 
 .assistant-home__item:hover { background: var(--fill); }
 .assistant-home__item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.assistant-home__item-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-home__item-title,
+.assistant-finding-row__title,
+.assistant-done__title,
+.assistant-receipt__text,
+.assistant-line__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .assistant-home__when { flex: none; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
 .assistant-home__spin { flex: none; color: var(--muted-foreground); animation: sh-spin 1.6s linear infinite; }
 .assistant-home__answered { flex: none; color: var(--muted-foreground); }
@@ -702,7 +713,8 @@
 .assistant-card .assistant-error { margin: 0; }
 
 /* Evidence: icons and counts, the sentence in each chip's tooltip. */
-.assistant-evidence {
+.assistant-evidence,
+.assistant-actions {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
@@ -792,13 +804,6 @@
 .assistant-line-e > span { min-width: 0; overflow-wrap: anywhere; }
 
 /* A card's actions: see the footer above. */
-.assistant-actions {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
 
 .assistant-actions.is-confirm { gap: 8px; }
 .assistant-actions__warn { flex: none; color: var(--warning-text); }
@@ -1126,14 +1131,6 @@
   white-space: nowrap;
 }
 
-.assistant-finding-row__title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .assistant-finding-done {
   display: flex;
   align-items: center;
@@ -1344,14 +1341,6 @@
 .assistant-receipt.is-success .assistant-receipt__icon { color: var(--success-text); }
 .assistant-done__row > .is-muted { color: var(--muted-foreground); }
 
-.assistant-done__title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .assistant-done__what { flex: none; color: var(--muted-foreground); font-size: 12px; }
 .assistant-done__at { width: 30px; flex: none; color: var(--muted-foreground); font-size: 12px; text-align: right; }
 
@@ -1537,14 +1526,6 @@
 .assistant-receipt:hover { background: var(--fill); }
 .assistant-receipt__icon { flex: none; color: var(--muted-foreground); }
 
-.assistant-receipt__text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .assistant-receipt__lead { color: var(--foreground); }
 .assistant-receipt.is-refused .assistant-receipt__lead { color: var(--muted-foreground); }
 
@@ -1622,14 +1603,6 @@
   color: var(--muted-foreground);
 }
 
-.assistant-line__text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .assistant-line__meta {
   flex: none;
   color: var(--muted-foreground);
@@ -1684,7 +1657,8 @@
 .assistant-row > .assistant-row__icon { width: 18px; justify-content: center; }
 .assistant-row > .card-age { min-width: 28px; text-align: right; }
 
-.assistant-row__title {
+.assistant-row__title,
+.assistant-item-card__text {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
@@ -1817,14 +1791,6 @@
 .assistant-item-card__by {
   flex: none;
   color: var(--foreground);
-}
-
-.assistant-item-card__text {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .assistant-item-card__foot,
@@ -2249,22 +2215,6 @@
 }
 
 .assistant-zoom__status > svg { animation: sh-spin 1.6s linear infinite; }
-
-.assistant-zoom__history {
-  position: absolute;
-  z-index: 6;
-  top: calc(100% + 6px);
-  right: 12px;
-  width: min(320px, calc(100% - 24px));
-  max-height: min(420px, 60vh);
-  box-sizing: border-box;
-  overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--popover);
-  box-shadow: var(--shadow-xl);
-}
 
 .assistant-zoom__scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 

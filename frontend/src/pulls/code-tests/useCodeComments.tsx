@@ -15,7 +15,7 @@ import { usePullRequestBridge } from '../PullRequestWorkspace';
 import { findingInResults } from '../agent-review/model';
 import { useRef, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { useReviewDraft, type PendingReviewCommentChange } from '../ReviewDrafts';
+import { usePendingCommentEditor, useReviewDraft, type PendingReviewCommentChange } from '../ReviewDrafts';
 import type { InlineReviewCommentDto, PullRequestDetailDto, PullRequestViewer } from '../../types';
 import type { AgentReviewDto, ReviewFindingDto } from '../agent-review/contracts';
 import ReviewFindingCard, { type FindingActions } from '../agent-review/ReviewFindingCard';
@@ -25,7 +25,6 @@ import {
   PLACEHOLDER_REVIEW,
   ReviewLineComposer,
   submitInlineReviewComment,
-  updatePendingReviewComment,
   type DiffAgentComment,
   type ReviewThreads,
 } from '../PullChanges';
@@ -49,6 +48,7 @@ export type CodeCommentsOptions = {
   repo: string;
   number: number;
   workspaceId?: string;
+  accountId?: number;
   canReview: boolean;
   viewer: PullRequestViewer | null;
   pending: InlineReviewCommentDto[];
@@ -116,10 +116,7 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
   const [error, setError] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
   const [sending, setSending] = useState(false);
-  const [pendingEdit, setPendingEdit] = useReviewDraft<{ comment: InlineReviewCommentDto; body: string } | null>('codeComment:pendingEdit', null);
-  const editing = (item: InlineReviewCommentDto) => pendingEdit !== null && (item.draftItemId !== undefined
-    ? pendingEdit.comment.draftItemId === item.draftItemId
-    : ['path', 'side', 'line', 'startLine', 'commitId', 'body'].every(key => pendingEdit.comment[key as keyof InlineReviewCommentDto] === item[key as keyof InlineReviewCommentDto]));
+  const pendingEditor = usePendingCommentEditor('codeComment:pendingEdit');
   // Made on the first Post now and kept as long as the box's text, so a retry is never a second comment.
   const [commentKey, setCommentKey] = useReviewDraft<string | null>('codeComment:key', null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -217,18 +214,7 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
     const codeLines = inline ? undefined : item.codeLines?.length ? item.codeLines : matchingPatchLines(item);
     return <PendingReviewCard comment={item} viewer={options.viewer} repository={options.repo} showLocation={!inline}
       codeLines={codeLines} suggestion={inline ? { startLine: start, lines: lines.slice(start - 1, item.line) } : undefined}
-      editBody={editing(item) && pendingEdit !== null ? pendingEdit.body : null}
-      onEdit={body => setPendingEdit(body === null ? null : { comment: editing(item) && pendingEdit !== null ? pendingEdit.comment : item, body })}
-      onSave={async () => {
-        if (!editing(item) || pendingEdit === null || !pendingEdit.body.trim()) return;
-        const previous = options.pending.map(comment => comment === item ? pendingEdit.comment : comment);
-        await options.onPendingChange(updatePendingReviewComment(options.pending, item, pendingEdit.body), previous);
-        setPendingEdit(null);
-      }}
-      onDiscard={async () => {
-        await options.onPendingChange(updatePendingReviewComment(options.pending, item, null));
-        if (editing(item)) setPendingEdit(null);
-      }} />;
+      {...pendingEditor(item, options.onPendingChange)} />;
   };
 
   const cards: LineCard[] = [
@@ -246,7 +232,7 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
     }
     if (key.startsWith('thread:')) {
       const activity = placedThreads.find(item => `thread:${item.remoteId}` === key);
-      return activity === undefined ? null : <ReviewThread pendingReview={{ comments: options.pending, onChange: options.onPendingChange }} {...options.threads} activity={activity} viewerLogin={options.viewer?.login} showCode={false} />;
+      return activity === undefined ? null : <ReviewThread pendingReview={{ target: options, comments: options.pending, onChange: options.onPendingChange }} {...options.threads} activity={activity} viewerLogin={options.viewer?.login} showCode={false} />;
     }
     if (key.startsWith('local:')) {
       const thread = placedLocal.find(item => `local:${item.id}` === key);
@@ -294,7 +280,7 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
           if (blocker !== null) return;
           const value = comment(context.sourceHead, true);
           if (value === null) return;
-          await options.onPendingChange([...options.pending, value]);
+          await options.onPendingChange({ kind: 'add', comment: value });
           close();
         }}
         onPostNow={() => {
@@ -331,7 +317,7 @@ export function useCodeComments(options: CodeCommentsOptions | undefined, contex
       ))}
       {unplacedThreads.map(activity => (
         <div key={activity.remoteId} className="ct-unplaced__card">
-          <ReviewThread pendingReview={{ comments: options.pending, onChange: options.onPendingChange }} {...options.threads} activity={activity} viewerLogin={options.viewer?.login} />
+          <ReviewThread pendingReview={{ target: options, comments: options.pending, onChange: options.onPendingChange }} {...options.threads} activity={activity} viewerLogin={options.viewer?.login} />
         </div>
       ))}
       {unplacedLocal.map(thread => (

@@ -34,6 +34,20 @@ struct ReadViewState {
   var isStale: Bool {
     isCached || generatedAt.map { Date.now.timeIntervalSince($0) > 60 } ?? true
   }
+
+  func isFreshForAction(on macID: UUID, grant: PairingGrant, now: Date) -> Bool {
+    guard !isCached, !isUnavailable, let generatedAt else { return false }
+    return (-30 ..< 60).contains(now.timeIntervalSince(generatedAt))
+      && grant.macID == macID && grant.status == .active && grant.expiresAt > Int64(now.timeIntervalSince1970 * 1000)
+  }
+}
+
+extension PairingGrant {
+  /// Authority follows the grant, account, and device keys across lease renewals.
+  func hasSameAuthority(as other: PairingGrant) -> Bool {
+    status == .active && other.status == .active && grantID == other.grantID && accountScope == other.accountScope
+      && macID == other.macID && macPublicKey == other.macPublicKey && phoneID == other.phoneID && phonePublicKey == other.phonePublicKey
+  }
 }
 
 /// Where a read's current request is: when it was made, when iCloud had it, and when its Mac's answer came, by this iPhone's clock.

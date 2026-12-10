@@ -11,11 +11,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { changeSavedComment, type PendingCommentChange } from './pendingReviewComment';
 import type { InlineReviewCommentDto } from '../types';
 import { createContext, useContext, useState, type Dispatch, type SetStateAction } from 'react';
 
-export type PendingReviewCommentChange = (next: InlineReviewCommentDto[], previous?: InlineReviewCommentDto[]) => void | Promise<void>;
-export const PendingReviewComments = createContext<{ comments: InlineReviewCommentDto[]; onChange: PendingReviewCommentChange } | null>(null);
+export type PendingReviewCommentChange = (change: PendingCommentChange) => void | Promise<void>;
+export const PendingReviewComments = createContext<{ target: { repo: string; number: number } | null; comments: InlineReviewCommentDto[]; onChange: PendingReviewCommentChange } | null>(null);
 
 /** Opt-in storage shared by the existing cards when they are hosted in a disposable IDE view. */
 export const ReviewDraftStorage = createContext<{ read: (key: string) => unknown; write: (key: string, value: unknown) => void } | null>(null);
@@ -32,4 +33,25 @@ export function useReviewDraft<T>(key: string, initial: T): [T, Dispatch<SetStat
     return { key, value };
   });
   return [state.key === key ? state.value : read(), update];
+}
+
+/** Keep the originally displayed comment for conflict checks while the user edits across refreshes. */
+export function usePendingCommentEditor(key: string) {
+  const [edit, setEdit] = useReviewDraft<{ comment: InlineReviewCommentDto; body: string } | null>(key, null);
+  return (comment: InlineReviewCommentDto, change: PendingReviewCommentChange) => {
+    const current = edit && (edit.comment === comment || (comment.draftItemId !== undefined && edit.comment.draftItemId === comment.draftItemId)) ? edit : null;
+    return {
+      editBody: current?.body ?? null,
+      onEdit: (body: string | null) => setEdit(body === null ? null : { comment: current?.comment ?? comment, body }),
+      onSave: async () => {
+        if (!current) return;
+        await change(changeSavedComment(current.comment, current.body));
+        setEdit(active => active === current ? null : active);
+      },
+      onDiscard: async () => {
+        await change(changeSavedComment(comment, null));
+        if (current) setEdit(active => active === current ? null : active);
+      },
+    };
+  };
 }

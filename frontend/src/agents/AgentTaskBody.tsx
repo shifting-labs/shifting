@@ -22,7 +22,7 @@ import { JiraSourceAttachment } from '../jira/JiraSourceAttachment';
 import { useNoticeSource } from '../notices/useNoticeSource';
 import type { CommitRange, DiffAgentComment } from '../pulls/PullChanges';
 import { PullRequestChip } from '../pulls/PullRequestChip';
-import { PendingReviewComments } from '../pulls/ReviewDrafts';
+import { PendingReviewComments, type PendingReviewCommentChange } from '../pulls/ReviewDrafts';
 import type { LocalReviewThreads } from '../pulls/local-review/types';
 import { isDeepSeekKeyLane, providerAvailable } from '../settings/model';
 import type { AgentPendingApprovalDto, AgentProviderStatus, DevelopmentAutomationDto, InlineReviewCommentDto, ModelOptionDto, PullRequestDto } from '../types';
@@ -310,7 +310,7 @@ export function AgentTaskBody({
   pullRequestCommitRange?: CommitRange;
   pullRequestPendingComments?: InlineReviewCommentDto[];
   onPullRequestCommitRangeChange?: (range: CommitRange) => void;
-  onPullRequestPendingCommentsChange?: (comments: InlineReviewCommentDto[]) => void | Promise<void>;
+  onPullRequestPendingCommentsChange?: PendingReviewCommentChange;
   /** The repository a pull request from this task targets, named in the no-pull-request state. */
   repository?: string | null;
   onSelectPanelTab?: (tab: PanelTab) => void;
@@ -469,7 +469,7 @@ export function AgentTaskBody({
   const authenticationRetry = authenticationFailure ? retryableInput(state) : null;
   const archived = state.task !== null && taskArchived(state.task);
   return (
-    <PendingReviewComments value={{ comments: pullRequestPendingComments, onChange: onPullRequestPendingCommentsChange }}>
+    <PendingReviewComments value={{ target: taskPr, comments: pullRequestPendingComments, onChange: onPullRequestPendingCommentsChange }}>
     <div className="agt-screen">
       <div className="agt-body" onClickCapture={selectPullRequestTab}>
       <section className="agt-task-column" aria-label="Agent conversation">

@@ -71,7 +71,9 @@ function emptyInitialDraft(draft: ReviewDraftDto): boolean {
 
 export function latestReviewDraft(current: ReviewDraftDto | null, incoming: ReviewDraftDto | null): ReviewDraftDto | null {
   if (current === null) return incoming;
-  if (incoming === null || current.version > incoming.version) return current;
+  if (incoming === null) return current;
+  if (current.id !== incoming.id) return incoming;
+  if (current.version > incoming.version) return current;
   // The empty draft returned before the first write and the first stored draft both have version zero.
   if (current.version === 0 && emptyInitialDraft(incoming) && !emptyInitialDraft(current)) return current;
   return incoming;

@@ -24,14 +24,11 @@ struct TaskGuidance {
   private let grant: PairingGrant
 
   init(read: ReadViewState, address: ReadAddress, grant: PairingGrant, now: Date = .now) throws {
-    guard !read.isCached, !read.isUnavailable, let generatedAt = read.generatedAt,
-          (-30 ..< 60).contains(now.timeIntervalSince(generatedAt)),
+    guard read.isFreshForAction(on: address.macID, grant: grant, now: now),
           case let .task(workspaceID, taskID) = address.query,
           case let .task(detail) = read.data, detail.workspaceID == workspaceID, detail.taskID == taskID,
           detail.state == "OPEN", let turn = detail.currentTurn, !turn.cancellationRequested,
-          address.macID == grant.macID, grant.status == .active,
-          grant.expiresAt > Int64(now.timeIntervalSince1970 * 1000),
-          let source = read.sourceGrant, Self.sameAuthority(source, grant)
+          let source = read.sourceGrant, source.hasSameAuthority(as: grant)
     else { throw PairingError.invalidData }
     try detail.validate()
     macID = address.macID
@@ -59,13 +56,7 @@ struct TaskGuidance {
           address.macID == macID, address.query == .task(workspaceID: workspaceID, taskID: taskID),
           case let .task(detail) = read.data, detail.workspaceID == workspaceID, detail.taskID == taskID, detail.state == "OPEN",
           let turn = detail.currentTurn, turn.turnID == turnID, !turn.cancellationRequested else { return false }
-    return Self.sameAuthority(current, grant) && Self.sameAuthority(source, grant)
-  }
-
-  private static func sameAuthority(_ current: PairingGrant, _ original: PairingGrant) -> Bool {
-    current.status == .active && original.status == .active && current.macID == original.macID
-      && current.grantID == original.grantID && current.accountScope == original.accountScope
-      && current.macPublicKey == original.macPublicKey && current.phoneID == original.phoneID && current.phonePublicKey == original.phonePublicKey
+    return current.hasSameAuthority(as: grant) && source.hasSameAuthority(as: grant)
   }
 
   func operation(text: String, read: ReadViewState, address: ReadAddress, grant: PairingGrant?, now: Date = .now) throws -> RemoteOperation {

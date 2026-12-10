@@ -83,7 +83,12 @@ public abstract class CliAccounts<A extends CliAccount>
 
     public Optional<A> find(String laneId)
     {
-        return list().stream().filter(account -> account.laneId().value().equals(laneId)).findFirst();
+        return find(list(), laneId);
+    }
+
+    private Optional<A> find(List<A> accounts, String laneId)
+    {
+        return accounts.stream().filter(account -> account.laneId().value().equals(laneId)).findFirst();
     }
 
     public boolean availableIn(String laneId, Optional<String> workspaceId)
@@ -102,16 +107,17 @@ public abstract class CliAccounts<A extends CliAccount>
     /** Restrict an existing global profile without changing its login identity. */
     public synchronized void restrictToWorkspace(String laneId, String workspaceId)
     {
-        A account = find(laneId).orElseThrow(() -> new IllegalArgumentException("Unknown " + provider + " account"));
+        List<A> accounts = list();
+        A account = find(accounts, laneId).orElseThrow(() -> new IllegalArgumentException("Unknown " + provider + " account"));
         checkArgument(account.workspaceId().isEmpty(), "This account already belongs to a repository");
         A scoped = factory.create(account.id(), account.label(), account.email(), account.gatewayUrl(), Optional.of(workspaceId));
-        save(list().stream().map(value -> value.id().equals(account.id()) ? scoped : value).collect(toImmutableList()));
+        save(accounts.stream().map(value -> value.id().equals(account.id()) ? scoped : value).collect(toImmutableList()));
     }
 
     /** Removes the saved choice, retaining CLI-owned login files and sessions already in flight. */
     public synchronized void remove(String id)
     {
-        checkArgument(UUID.fromString(requireNonNull(id, "id is null")).toString().equals(id), "invalid %s account ID", provider);
+        CliAccount.checkId(provider, id);
         save(list().stream().filter(account -> !account.id().equals(id)).collect(toImmutableList()));
     }
 

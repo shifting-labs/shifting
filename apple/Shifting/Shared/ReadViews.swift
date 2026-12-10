@@ -132,6 +132,33 @@ struct ReadPolling: ViewModifier {
   }
 }
 
+/// Displays a failed page's retry where the next page would have appeared.
+struct HostSearchFooter<Page: Sendable, Row>: View {
+  let search: PagedSearch<Page, Row>
+  let gap: HostListGap?
+  let refresh: () async -> Void
+
+  var body: some View {
+    if let message = search.failure ?? gap?.message {
+      SlateNotice(icon: "triangle-alert", text: message, action: String(localized: "Retry")) {
+        Task {
+          if search.failure != nil {
+            await search.loadMore(retry: true)
+          } else {
+            await refresh()
+          }
+        }
+      }
+      .disabled(search.loading || search.retrying)
+      .padding(16)
+    }
+    if search.hasMore {
+      Spinner(size: 16, color: Slate.mutedForeground).frame(maxWidth: .infinity, minHeight: 64)
+        .task(id: search.pageVersion) { await search.loadMore() }
+    }
+  }
+}
+
 /// What a page says where its content will appear, while none of it has loaded or was saved.
 enum PageGap: Equatable {
   /// A read that can fill the page is on its way, or about to be.

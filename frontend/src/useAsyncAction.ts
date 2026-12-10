@@ -18,7 +18,7 @@ import { errorMessage } from './errorMessage';
 export function useAsyncAction(message = errorMessage) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const run = async (action: () => Promise<unknown>): Promise<void> => {
+  const run = async (action: () => Promise<unknown> | void): Promise<void> => {
     setBusy(true);
     setError(null);
     try { await action(); }

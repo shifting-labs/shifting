@@ -69,7 +69,7 @@ struct IssueList: View {
       .overlay(alignment: .bottom) { SlateDivider() }
       ScrollView {
         LazyVStack(spacing: 0) {
-          if let message = (hosted ? search.failure : nil) ?? gap?.message {
+          if !hosted, let message = gap?.message {
             SlateNotice(icon: "triangle-alert", text: message, action: String(localized: "Retry")) {
               sync.retrySignIns()
               Task { await reload() }
@@ -78,7 +78,7 @@ struct IssueList: View {
           }
           if items.isEmpty, hosted && search.loading || gap == .loading {
             ListLoadingRows()
-          } else if items.isEmpty, gap == nil {
+          } else if items.isEmpty, gap == nil, !hosted || search.failure == nil {
             SlateEmpty(icon: words.isEmpty ? "circle-dot" : "search", title: emptyText(words)) {}.padding(16)
           }
           ForEach(items, id: \.scopedID) { item in
@@ -89,9 +89,11 @@ struct IssueList: View {
             // The faces aren't read aloud, so the row says how many it draws.
             .accessibilityIdentifier("issueRow.faces\(IssueRow.faces(item))")
           }
-          if hosted, search.hasMore || search.loadingMore {
-            Spinner(size: 16, color: Slate.mutedForeground).frame(maxWidth: .infinity, minHeight: 64)
-              .task(id: search.rows.count) { await search.loadMore() }
+          if hosted {
+            HostSearchFooter(search: search, gap: gap) {
+              sync.retrySignIns()
+              await reload()
+            }
           }
         }
         .padding(.bottom, 24)
@@ -216,7 +218,7 @@ extension PagedSearch where Page == HostingIssuePage, Row == WorkItemSummary {
         page.issues.compactMap { WorkItemSummary(issue: $0, repositories: source.repositories, macID: source.macID) }
       }
     }
-    await load(AnyHashable(filter), requests: requests, force: force)
+    await load(HostSearchKey(filter, sources: sources), requests: requests, force: force)
   }
 }
 

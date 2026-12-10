@@ -67,16 +67,9 @@ struct PullRequestList: View {
       .overlay(alignment: .bottom) { SlateDivider() }
       ScrollView {
         LazyVStack(spacing: 0) {
-          if hosted, let message = search.failure ?? gap?.message {
-            SlateNotice(icon: "triangle-alert", text: message, action: String(localized: "Retry")) {
-              sync.retrySignIns()
-              Task { await load(force: true) }
-            }
-            .padding(16)
-          }
           if rows.isEmpty, hosted, search.loading || gap == .loading {
             ListLoadingRows()
-          } else if rows.isEmpty, gap == nil {
+          } else if rows.isEmpty, gap == nil, !hosted || search.failure == nil {
             SlateEmpty(icon: filtered ? "search" : "git-pull-request", title: emptyText) {}.padding(16)
           }
           ForEach(rows, id: \.scopedID) { pull in
@@ -86,10 +79,11 @@ struct PullRequestList: View {
             }
             .buttonStyle(.plain)
           }
-          // The next page loads as the list reaches its end, and again whenever rows arrive while this is still on screen.
-          if hosted, search.hasMore || search.loadingMore {
-            Spinner(size: 16, color: Slate.mutedForeground).frame(maxWidth: .infinity, minHeight: 64)
-              .task(id: search.rows.count) { await search.loadMore() }
+          if hosted {
+            HostSearchFooter(search: search, gap: gap) {
+              sync.retrySignIns()
+              await load(force: true)
+            }
           }
         }
         .padding(.bottom, 24)

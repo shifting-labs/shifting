@@ -42,8 +42,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
+import static io.github.shiftinglabs.shifting.app.utils.ContextText.putPage;
 import static java.util.Objects.requireNonNull;
 
 /** Remote reads use the task workspace's account and server, including when looking up an upstream repository. */
@@ -51,7 +51,6 @@ import static java.util.Objects.requireNonNull;
 public class PullRequestLookupBridgeResolver
         implements BridgeResolver<PullRequestLookupBridge>
 {
-    private static final int PAGE_CHARACTERS = 12_000;
     private static final int SEARCH_PAGE_SIZE = 20;
 
     private final AgentTaskStore tasks;
@@ -145,7 +144,7 @@ public class PullRequestLookupBridgeResolver
                 .put("mergedAt", Optional.ofNullable(detail.mergedAt()).map(Object::toString).orElse(null))
                 .put("coverage", "Current description only. Follow nextOffset for the full body; offsets count UTF-16 characters. "
                         + "Restart at offset zero if title, updatedAt or headSha changes between pages.");
-        page(result, Optional.ofNullable(detail.body()).orElse(""), query.offset());
+        putPage(result, Optional.ofNullable(detail.body()).orElse(""), query.offset());
     }
 
     private void issue(ObjectNode result, HostingTarget target, PullRequestLookupBridge.Query query)
@@ -160,25 +159,7 @@ public class PullRequestLookupBridgeResolver
                 .put("coverage", "Current description only, without comments; a pullRequest result is a pull request, which READ describes. "
                         + "Follow nextOffset for the full body; offsets count UTF-16 characters. Restart at offset zero if title or updatedAt changes between pages.");
         result.set("labels", mapper.valueToTree(issue.labels()));
-        page(result, issue.body(), query.offset());
-    }
-
-    /** One page of a description that never splits a character. */
-    private static void page(ObjectNode result, String body, int start)
-    {
-        checkArgument(start <= body.length(), "offset exceeds description length");
-        checkArgument(start == 0 || start == body.length() || !Character.isLowSurrogate(body.charAt(start)), "offset splits a character");
-        int end = (int) Math.min(body.length(), (long) start + PAGE_CHARACTERS);
-        if (end < body.length() && Character.isHighSurrogate(body.charAt(end - 1))) {
-            end--;
-        }
-        result.put("offset", start).put("totalCharacters", body.length()).put("text", body.substring(start, end));
-        if (end < body.length()) {
-            result.put("nextOffset", end);
-        }
-        else {
-            result.putNull("nextOffset");
-        }
+        putPage(result, issue.body(), query.offset());
     }
 
     private void search(ObjectNode result, HostingTarget target, PullRequestLookupBridge.Query query)

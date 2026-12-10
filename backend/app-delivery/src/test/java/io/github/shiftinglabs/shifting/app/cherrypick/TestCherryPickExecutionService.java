@@ -52,6 +52,7 @@ import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecution.Actio
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecution.FinishReason;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecution.PauseReason;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecution.PullRequestDraft;
+import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecution.Range;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecution.Status;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecution.Step;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecutionId;
@@ -83,6 +84,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -436,6 +438,72 @@ class TestCherryPickExecutionService
         assertThat(agent.get(TaskId.valueOf(first.agentTaskId().orElseThrow()))
                 .taskWorktree().orElseThrow().canonicalWorktree()).isEqualTo(first.workspace().worktree());
         assertThat(store.listRecent(10)).hasSize(1);
+    }
+
+    @Test
+    void rejectsKeyReuseForAnotherPreviewOrChangedSkips()
+    {
+        String base = singleChange();
+        CherryPickPreview first = preview(base);
+        String key = "edited-plan";
+        CherryPickExecution execution = service.start(command(first, ImmutableList.of(), key), WORKSPACE_ID, clone, PHYSICAL_REPOSITORY);
+
+        for (var changed : ImmutableList.of(command(first, ImmutableList.of(first.sourceTipSha()), key), command(preview(base), ImmutableList.of(), key))) {
+            assertThatThrownBy(() -> service.start(changed, WORKSPACE_ID, clone, PHYSICAL_REPOSITORY))
+                    .isInstanceOf(CherryPickConflictException.class)
+                    .hasMessageContaining("different cherry-pick plan");
+        }
+        assertThat(store.listRecent(10)).containsExactly(execution);
+    }
+
+    @Test
+    void recoversLegacyExecutionOnlyWhenPreviewVerifiesItsOriginalRoute()
+    {
+        String base = singleChange();
+        CherryPickPreview preview = preview(base);
+        var original = command(preview, ImmutableList.of(), "legacy-key");
+        CherryPickExecution started = service.start(original, WORKSPACE_ID, clone, PHYSICAL_REPOSITORY);
+        CherryPickExecution legacy = store.save(CherryPickExecution.create(started.id(), started.startIdempotencyKey(), started.workspace(),
+                started.pullRequestDraft(), new Range(preview.sourceBaseSha(), preview.sourceTipSha(), preview.targetSha()), started.items(),
+                original.delivers(), CLOCK.instant()).withAgentTask(started.agentTaskId().orElseThrow(), CLOCK.instant()).withVersion(started.version()));
+
+        assertThat(service.start(command(preview(base), ImmutableList.of(), original.idempotencyKey()), WORKSPACE_ID, clone, PHYSICAL_REPOSITORY)).isEqualTo(legacy);
+        git(fork, "branch", "alternate", "main");
+        CherryPickPreview alternate = previews.preview(new PreviewCherryPickRangeCommand(clone, WORKSPACE_ID, OptionalLong.empty(),
+                "origin", base, "origin/main", "downstream", "alternate"));
+        assertThat(alternate.targetSha()).isEqualTo(preview.targetSha());
+        assertThatThrownBy(() -> service.start(command(alternate, ImmutableList.of(), original.idempotencyKey()), WORKSPACE_ID, clone, PHYSICAL_REPOSITORY))
+                .isInstanceOf(CherryPickConflictException.class).hasMessageContaining("different cherry-pick plan");
+
+        var expired = new StartCherryPickExecutionCommand("expired-preview", original.expectedSourceBaseSha(), original.expectedSourceTipSha(),
+                original.expectedTargetSha(), original.userSkippedSourceShas(), original.laneId(), original.model(), original.effort(),
+                original.idempotencyKey(), original.pullRequestDraft(), original.delivers());
+        assertThatThrownBy(() -> service.start(expired, WORKSPACE_ID, clone, PHYSICAL_REPOSITORY))
+                .isInstanceOf(CherryPickConflictException.class).hasMessageContaining(legacy.id().toString());
+        assertThat(service.get(legacy.id())).isEqualTo(legacy);
+        assertThat(store.listRecent(10)).containsExactly(legacy);
+    }
+
+    @Test
+    void verifiesTheWinningPlanWhenAnotherStartStoresTheKeyFirst()
+    {
+        CherryPickPreview preview = preview(singleChange());
+        StartCherryPickExecutionCommand original = command(preview, ImmutableList.of(), "racing-key");
+        StartCherryPickExecutionCommand edited = new StartCherryPickExecutionCommand(original.previewId(), original.expectedSourceBaseSha(),
+                original.expectedSourceTipSha(), original.expectedTargetSha(), original.userSkippedSourceShas(), original.laneId(), original.model(),
+                original.effort(), original.idempotencyKey(), new PullRequestDraft("Edited title", original.pullRequestDraft().body()), original.delivers());
+        AtomicBoolean startOriginal = new AtomicBoolean(true);
+        when(hosting.viewerLogin(WORKSPACE_ID)).thenAnswer(invocation -> {
+            if (startOriginal.getAndSet(false)) {
+                service.start(original, WORKSPACE_ID, clone, PHYSICAL_REPOSITORY);
+            }
+            return Optional.of("contributor");
+        });
+
+        assertThatThrownBy(() -> service.start(edited, WORKSPACE_ID, clone, PHYSICAL_REPOSITORY))
+                .isInstanceOf(CherryPickConflictException.class)
+                .hasMessageContaining("different cherry-pick plan");
+        assertThat(store.listRecent(10)).singleElement().satisfies(execution -> assertThat(execution.pullRequestDraft()).contains(original.pullRequestDraft()));
     }
 
     @Test

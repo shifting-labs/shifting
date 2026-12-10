@@ -14,12 +14,16 @@
 package io.github.shiftinglabs.shifting.app.cherrypick;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecution;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecution.PullRequestDraft;
+import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickItem;
 
 import java.util.List;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -65,5 +69,24 @@ public record StartCherryPickExecutionCommand(
         requireNonNull(idempotencyKey, "idempotencyKey is null");
         requireNonNull(pullRequestDraft, "pullRequestDraft is null");
         checkArgument(!idempotencyKey.isBlank() && idempotencyKey.length() <= 200, "idempotencyKey must contain between 1 and 200 characters");
+    }
+
+    boolean matchesRange(String base, String tip, String target)
+    {
+        return expectedSourceBaseSha.equals(base) && expectedSourceTipSha.equals(tip) && expectedTargetSha.equals(target);
+    }
+
+    boolean matchesPlan(CherryPickExecution execution)
+    {
+        var range = execution.range();
+        var workspace = execution.workspace();
+        return matchesRange(range.sourceBaseSha(), range.sourceTipSha(), range.initialTargetSha())
+                && laneId.equals(workspace.laneId()) && model.equals(workspace.model()) && effort.equals(workspace.effort())
+                && execution.pullRequestDraft().filter(pullRequestDraft::equals).isPresent()
+                && delivers == execution.lifecycle().delivers()
+                && ImmutableSet.copyOf(userSkippedSourceShas).equals(execution.items().stream()
+                        .filter(item -> item.disposition() == CherryPickItem.Disposition.USER_SKIPPED)
+                        .map(CherryPickItem::sourceSha)
+                        .collect(toImmutableSet()));
     }
 }

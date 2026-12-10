@@ -26,6 +26,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
+import io.github.shiftinglabs.shifting.app.utils.ContextText;
 import io.github.shiftinglabs.shifting.core.discussion.DiscussionMessage;
 import io.github.shiftinglabs.shifting.core.discussion.TalkAgent;
 import io.github.shiftinglabs.shifting.core.discussion.TalkExchange;
@@ -55,7 +56,7 @@ import static java.util.Objects.requireNonNull;
 public class TalkShares
 {
     /** One page of the tools that read a copy. */
-    static final int LIMIT = SavedDiscussionContext.PAGE_CHARACTERS;
+    static final int LIMIT = ContextText.PAGE_CHARACTERS;
     private static final String CHANGED = "The messages to share changed. Check them, then send again";
 
     private final TalkShareStore store;

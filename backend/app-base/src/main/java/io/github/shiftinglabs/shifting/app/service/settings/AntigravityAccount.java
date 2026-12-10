@@ -16,7 +16,6 @@ package io.github.shiftinglabs.shifting.app.service.settings;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 
 import java.util.Optional;
-import java.util.UUID;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
@@ -30,10 +29,8 @@ public record AntigravityAccount(String id, String label, Optional<String> works
 {
     public AntigravityAccount
     {
-        checkArgument(UUID.fromString(requireNonNull(id, "id is null")).toString().equals(id), "invalid Antigravity account ID");
-        label = requireNonNull(label, "label is null").trim();
-        checkArgument(!label.isEmpty() && label.length() <= 80 && label.chars().noneMatch(Character::isISOControl),
-                "Antigravity account names must contain 1 to 80 characters without control characters");
+        CliAccount.checkId("Antigravity", id);
+        label = CliAccount.checkedLabel("Antigravity", label);
         requireNonNull(workspaceId, "workspaceId is null").ifPresent(value -> checkArgument(!value.isBlank(), "workspaceId is blank"));
     }
 

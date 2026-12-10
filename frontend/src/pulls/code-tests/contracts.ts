@@ -35,29 +35,10 @@ export function parseCodeHost(value: unknown): CodeHostRef {
   throw new Error('Malformed Tears of time host');
 }
 
-export type ReviewCodeSource = 'WORKING_COPY' | 'REVISION';
+export type ReviewCodeSource = ReviewCodeFilesDto['source'];
 
-export type ReviewCodeFileEntryDto = {
-  path: string;
-  changedInPr: boolean;
-  /** The reviewed pull request adds this file. */
-  addedInPr: boolean;
-  onlyInWorkingCopy: boolean;
-  uncommitted: boolean;
-};
-
-export type ReviewCodeFilesDto = {
-  source: ReviewCodeSource;
-  revision: string;
-  truncated: boolean;
-  /** Hash of HEAD plus uncommitted and working-copy-only content; null for a reviewed revision. */
-  sourceFingerprint: string | null;
-  /** The latest pull-request head a review's working copy catches up to; null for a task or a reviewed revision. */
-  targetRevision: string | null;
-  /** A failed Update review left the review's experiments in a stash that Discard would also drop. */
-  savedExperiment: boolean;
-  files: ReviewCodeFileEntryDto[];
-};
+export type ReviewCodeFilesDto = ReturnType<typeof parseReviewCodeFiles>;
+export type ReviewCodeFileEntryDto = ReviewCodeFilesDto['files'][number];
 
 export type ReviewCodeFileDto = ReturnType<typeof parseReviewCodeFile>;
 
@@ -85,20 +66,19 @@ function lineChanges(value: unknown): LineChangeDto[] {
 }
 
 
-
-
-export function parseReviewCodeFiles(value: unknown): ReviewCodeFilesDto {
+export function parseReviewCodeFiles(value: unknown) {
   const source = object(value, 'file list');
-  if (source.source !== 'WORKING_COPY' && source.source !== 'REVISION') {
-    throw new Error('Malformed file list source from the review code service');
-  }
+  const codeSource = oneOf(source.source, ['WORKING_COPY', 'REVISION'], 'file list source from the review code service');
   if (!Array.isArray(source.files)) throw new Error('Malformed file list from the review code service');
   return {
-    source: source.source,
+    source: codeSource,
     revision: text(source.revision, 'file list revision'),
     truncated: source.truncated === true,
+    /** Hash of HEAD plus uncommitted content. Null for a reviewed revision. */
     sourceFingerprint: optionalText(source.sourceFingerprint),
+    /** Latest head a working copy can catch up to. */
     targetRevision: optionalText(source.targetRevision),
+    /** A failed update left an experiment in a stash that Discard would drop. */
     savedExperiment: source.savedExperiment === true,
     files: source.files.map(item => {
       const entry = object(item, 'file entry');
@@ -131,37 +111,17 @@ export function parseReviewCodeFile(value: unknown) {
 }
 
 
-export type LocalRunStatus =
-  | 'RUNNING'
-  | 'PASSED'
-  | 'FAILED_ASSERTION'
-  | 'BUILD_FAILED'
-  | 'NO_TESTS_RAN'
-  | 'STOPPED'
-  | 'TIMED_OUT'
-  | 'RESULTS_UNAVAILABLE'
-  | 'INTERRUPTED'
-  | 'COMPLETED'
-  | 'FAILED';
-
-export type LocalRunMethodDto = {
-  name: string;
-  status: 'PASSED' | 'FAILED' | 'ERROR' | 'SKIPPED';
-  durationMs: number | null;
-  message: string | null;
-  trace: string | null;
-};
-
-export type LocalRunClassDto = { className: string; durationMs: number | null; methods: LocalRunMethodDto[] };
+export type LocalRunStatus = typeof RUN_STATUSES[number];
+export type LocalRunClassDto = LocalRunDto['results'][number];
+export type LocalRunMethodDto = LocalRunClassDto['methods'][number];
 
 export type LocalRunDto = ReturnType<typeof parseLocalRun>;
 
 export type LocalRunOutputDto = ReturnType<typeof parseLocalRunOutput>;
 
-const RUN_STATUSES: readonly LocalRunStatus[] = [
+const RUN_STATUSES = [
   'RUNNING', 'PASSED', 'FAILED_ASSERTION', 'BUILD_FAILED', 'NO_TESTS_RAN', 'STOPPED', 'TIMED_OUT', 'RESULTS_UNAVAILABLE', 'INTERRUPTED', 'COMPLETED', 'FAILED',
-];
-
+] as const;
 
 
 export function parseLocalRun(value: unknown) {

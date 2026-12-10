@@ -24,6 +24,19 @@ import XCTest
 
 @MainActor
 struct CompanionSyncServiceTests {
+  @Test func upgradeRetiresOnlyTheUnusedAttentionCache() throws {
+    let fixture = try SyncFixture()
+    defer { fixture.clean() }
+    try FileManager.default.createDirectory(at: fixture.cache, withIntermediateDirectories: true)
+    let legacy = fixture.cache.appending(path: "inbox.json")
+    let recent = fixture.cache.appending(path: "recent.json")
+    try Data("previous inbox".utf8).write(to: legacy)
+    try Data("recent history".utf8).write(to: recent)
+    _ = AppStore(defaults: fixture.defaults, recentFile: recent, legacyAttentionFile: legacy)
+    #expect(!FileManager.default.fileExists(atPath: legacy.path))
+    #expect(try Data(contentsOf: recent) == Data("recent history".utf8))
+  }
+
   @Test func aBackgroundRefreshFailureStaysSilentWhileMacDataShows() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
