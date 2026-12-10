@@ -1,0 +1,207 @@
+/* ⌘L: the starred pages, in the ⌘J box's place and frame. */
+.starred-box::backdrop { background: var(--scrim); }
+
+.starred-box {
+  display: flex;
+  width: min(800px, calc(100vw - 32px));
+  max-height: calc(87.5vh - 56px);
+  box-sizing: border-box;
+  flex-direction: column;
+  margin: calc(12.5vh + 24px) auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--popover);
+  box-shadow: var(--shadow-xl);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.starred-box kbd {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.starred-box__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.starred-box__star { color: var(--warning); fill: currentColor; }
+.starred-box__head h2 { flex: 1; margin: 0; font-size: 14px; font-weight: 500; }
+.starred-box__count { color: var(--muted-foreground); font-size: 12px; }
+
+.starred-box__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.starred-box__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 40px 24px;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.starred-box__empty-title { color: var(--foreground); font-weight: 500; }
+
+.starred-box__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--fill);
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.starred-box__foot > span { display: inline-flex; align-items: center; gap: 6px; }
+
+.starred-slot {
+  display: grid;
+  min-height: 150px;
+  place-items: center;
+  border: 1px dashed var(--input);
+  border-radius: var(--radius-lg);
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+/* --fade, 0 to 1, grays a card that hasn't been opened for a while. */
+.starred-card { --fade: 0; position: relative; }
+
+.starred-card__open {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 150px;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.starred-card__open:hover { background: var(--accent); }
+
+.starred-card__top { display: flex; min-height: 28px; align-items: center; justify-content: space-between; }
+
+.starred-card__title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: color-mix(in oklab, var(--muted-foreground) calc(var(--fade) * 100%), var(--foreground));
+}
+
+.starred-card__meta {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.starred-card__ages {
+  display: flex;
+  gap: 12px;
+  margin-top: auto;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.starred-card__ages > span { display: inline-flex; align-items: center; gap: 4px; }
+
+.starred-mark {
+  position: relative;
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  filter: grayscale(var(--fade)) opacity(calc(1 - 0.45 * var(--fade)));
+}
+
+.starred-mark__tile {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.starred-mark__badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--popover);
+  box-shadow: 0 0 0 2px var(--popover);
+}
+
+.starred-card__open:hover .starred-mark__badge { background: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.starred-mark__badge.is-open { color: var(--success-text); }
+.starred-mark__badge.is-draft { color: var(--muted-foreground); }
+.starred-mark__badge.is-merged { color: var(--merged-text); }
+.starred-mark__badge.is-closed { color: var(--closed); }
+
+.starred-card__remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.starred-card__remove:hover { background: var(--muted); color: var(--foreground); }
+
+/* The × takes the number key's corner while the card is pointed at or chosen, and always on a gone card. */
+.starred-card:is(:hover, :focus-within, .is-gone) .starred-card__remove { opacity: 1; }
+.starred-card:is(:hover, :focus-within, .is-gone) kbd { visibility: hidden; }
+
+.starred-card.is-gone .starred-card__open { border-style: dashed; background: transparent; cursor: default; }

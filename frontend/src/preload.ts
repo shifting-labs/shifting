@@ -335,6 +335,7 @@ const bridge: Bridge = {
   visitStarredPage: invoke('starred:visit'),
   refreshStarredPage: invoke('starred:refresh'),
   onStarredPagesChanged: callback => subscribe('starred:changed', callback),
+  onStarredToggle: callback => subscribe('starred:toggle', callback),
   checkPasswordLeaks: invoke('passwords:check-leaks'),
   removeTrustedSite: invoke('passwords:trusted:remove'),
   revealPassword: invoke('passwords:reveal'),

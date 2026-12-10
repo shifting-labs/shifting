@@ -50,6 +50,8 @@ import { openCalendarDay } from './calendar/report';
 import RecentPage from './recent/RecentPage';
 import { useScreenTimeFocus } from './resources/useScreenTimeFocus';
 import RecentPalette, { scrollToWrittenText } from './recent/RecentPalette';
+import StarredBox from './starred/StarredBox';
+import { useStarredPages } from './starred/useStarredPages';
 import { recentItemTarget } from './recent/routes';
 import { noteOpened } from './recent/focus';
 import SettingsWindow from './settings/SettingsWindow';
@@ -218,6 +220,8 @@ function AppContent() {
   const homeDock = onHome && !assistantOpen;
   const dockShown = homeDock && dockOpen && assistantAccessible && status === 'ready';
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [starredOpen, setStarredOpen] = useState(false);
+  const starred = useStarredPages();
   // A null workspace is every workspace's tasks, from a page outside one.
   const [taskSwitcher, setTaskSwitcher] = useState<{ workspaceId: string | null; activeTaskId: string | null } | null>(null);
   // A task composer opened from elsewhere: Google Workspace's "Ask about this" picks the account's MCP server and names an email or event.
@@ -386,6 +390,21 @@ function AppContent() {
 
   // The open Assistant lists every notice, so the window's own alerts stay quiet while it shows.
   useEffect(() => window.bridge.setAssistantPanelOpen?.(assistantShown || dockShown), [assistantShown, dockShown]);
+
+  // ⌘L's box is one floating box among the others: it closes theirs and goes back to the app from a web page, as ⌘J does, and steps aside for them.
+  useEffect(() => window.bridge.onStarredToggle(() => setStarredOpen(open => !open)), []);
+  useEffect(() => {
+    if (!starredOpen) return;
+    setPaletteOpen(false);
+    setAssistantOpen(false);
+    backToApp();
+  }, [starredOpen, backToApp]);
+  useEffect(() => { if (assistantShown || paletteOpen || browserOpen) setStarredOpen(false); }, [assistantShown, paletteOpen, browserOpen]);
+  const openStarred = useCallback((link: ZoomedReference | string) => {
+    setStarredOpen(false);
+    if (typeof link === 'string') openPage(link);
+    else zoomReference(link);
+  }, [openPage]);
 
   // A web page is a native view the Assistant cannot cover: opening the Assistant goes back to the app, and opening a page closes it.
   useEffect(() => { if (assistantShown) backToApp(); }, [assistantShown, backToApp]);
@@ -1023,6 +1042,9 @@ function AppContent() {
           </LayerCovered.Provider>
         );
       })}
+      {starredOpen && starred !== null && status === 'ready' && (
+        <StarredBox list={starred} onOpen={openStarred} onClose={() => setStarredOpen(false)} />
+      )}
       {paletteOpen && (
         <RecentPalette
           onClose={() => setPaletteOpen(false)}

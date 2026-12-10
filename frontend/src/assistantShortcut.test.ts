@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
+import { isAssistantShortcut, isNextTaskShortcut, isStarredShortcut } from './assistantShortcut';
 
 const press = (overrides: Partial<Parameters<typeof isAssistantShortcut>[0]> = {}) =>
   ({ type: 'keyDown', key: 'j', meta: true, shift: false, alt: false, control: false, ...overrides });
@@ -41,5 +41,15 @@ describe('isNextTaskShortcut', () => {
     expect(isNextTaskShortcut(press({ shift: true, type: 'keyUp' }))).toBe(false);
     expect(isNextTaskShortcut(press({ shift: true, alt: true }))).toBe(false);
     expect(isNextTaskShortcut(press({ shift: true, control: true }))).toBe(false);
+  });
+});
+
+describe('isStarredShortcut', () => {
+  it('takes Cmd+L alone, whatever the case of the key', () => {
+    expect(isStarredShortcut(press({ key: 'l' }))).toBe(true);
+    expect(isStarredShortcut(press({ key: 'L' }))).toBe(true);
+    expect(isStarredShortcut(press({ key: 'l', shift: true }))).toBe(false);
+    expect(isStarredShortcut(press({ key: 'l', meta: false, control: true }))).toBe(false);
+    expect(isStarredShortcut(press())).toBe(false);
   });
 });

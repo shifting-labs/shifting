@@ -64,3 +64,37 @@ export function parseCard(value: unknown): StarCard {
     ...(target.kind === 'pull' && state ? { state } : {}),
   };
 }
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** How long ago, as a card shows it: `now`, `5m`, `3h`, `12d`, `2mo`, `1y`. */
+export function shortAge(at: string, now: number): string {
+  const ago = Math.max(0, now - Date.parse(at));
+  if (ago < MINUTE) return 'now';
+  if (ago < HOUR) return `${Math.floor(ago / MINUTE)}m`;
+  if (ago < DAY) return `${Math.floor(ago / HOUR)}h`;
+  if (ago < 45 * DAY) return `${Math.floor(ago / DAY)}d`;
+  if (ago < 365 * DAY) return `${Math.floor(ago / (30 * DAY))}mo`;
+  return `${Math.floor(ago / (365 * DAY))}y`;
+}
+
+/** The same time in words, for the hover: "just now", "3 hours ago", "yesterday", "12 days ago". */
+export function longAge(at: string, now: number): string {
+  const ago = Math.max(0, now - Date.parse(at));
+  const count = (value: number, unit: string) => `${value} ${unit}${value === 1 ? '' : 's'} ago`;
+  if (ago < MINUTE) return 'just now';
+  if (ago < HOUR) return count(Math.floor(ago / MINUTE), 'minute');
+  if (ago < DAY) return count(Math.floor(ago / HOUR), 'hour');
+  if (ago < 2 * DAY) return 'yesterday';
+  if (ago < 45 * DAY) return count(Math.floor(ago / DAY), 'day');
+  if (ago < 365 * DAY) return count(Math.floor(ago / (30 * DAY)), 'month');
+  return count(Math.floor(ago / (365 * DAY)), 'year');
+}
+
+/** How gray a card is, 0 to 1: nothing for a week without a visit, then more each day until it is fully gray at 30 days. */
+export function fadeOf(openedAt: string, now: number): number {
+  const days = (now - Date.parse(openedAt)) / DAY;
+  return Math.min(1, Math.max(0, (days - 7) / 23));
+}

@@ -2878,6 +2878,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** What local data says now, without counting a visit. */
   refreshStarredPage: (key: string, changes: { card?: StarCard; gone?: boolean }) => Promise<void>;
   onStarredPagesChanged: (callback: (list: StarredList) => void) => () => void;
+  /** ⌘L, from any page, web page or editor. */
+  onStarredToggle: (callback: () => void) => () => void;
   /** Sends the first 5 characters of each password's SHA-1 hash to Have I Been Pwned, then marks the leaked ones. */
   checkPasswordLeaks: () => Promise<PasswordCheckUp>;
   removeTrustedSite: (origin: string) => Promise<void>;
