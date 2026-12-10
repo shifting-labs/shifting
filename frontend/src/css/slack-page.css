@@ -26,7 +26,7 @@
 .slk-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; }
 /* The box draws the focus ring; the app-wide input ring would draw a second one inside it. */
 :root .slk-search > input:focus-visible { outline: none; }
-.slk-clear { display: grid; flex: none; place-items: center; width: 24px; height: 24px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; background: none;
+.slk-clear { display: grid; flex: none; place-items: center; width: 24px; height: 24px; margin-right: -6px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none;
   color: var(--muted-foreground); cursor: pointer; }
 .slk-clear:hover { background: var(--accent); color: var(--foreground); }
 .slk-clear svg { width: 14px; height: 14px; }
@@ -52,12 +52,12 @@
 .slk-center.is-list { flex: none; padding: 56px 24px; }
 .slk-muted { color: var(--muted-foreground); }
 .slk-tile { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); background: var(--muted); color: var(--foreground); }
-.slk-tile.is-lg { width: 40px; height: 40px; border-radius: 10px; }
+.slk-tile.is-lg { width: 40px; height: 40px; border-radius: var(--radius-lg); }
 .slk-tile svg { width: 16px; height: 16px; }
-.slk-link { color: var(--brand-text, var(--primary)); text-decoration: none; }
+.slk-link { color: var(--brand-text); text-decoration: none; }
 .slk-link:hover { text-decoration: underline; }
 .slk-dialog { width: min(680px, calc(100vw - 48px)); max-height: calc(100vh - 96px); padding: 0; overflow: hidden; border: 1px solid var(--border);
-  border-radius: var(--radius-xl, 14px); background: var(--card); color: var(--card-foreground); box-shadow: var(--shadow-lg); }
+  border-radius: var(--radius-xl); background: var(--card); color: var(--card-foreground); box-shadow: var(--shadow-lg); }
 .slk-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 .slk-dialog[open] { display: flex; flex-direction: column; }
 .slk-dialog__head { display: flex; flex: none; align-items: center; gap: 8px; padding: 16px 16px 4px 24px; }
@@ -73,7 +73,7 @@
 .slk-done__row:hover { background: color-mix(in oklab, var(--muted) 60%, transparent); }
 .slk-done__item { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 0 0 30px; }
 .slk-done__item > .slk-cut { flex: 1; }
-.slk-seg { display: inline-flex; flex: none; gap: 2px; height: 36px; padding: 3px; border-radius: 10px; background: var(--muted); }
+.slk-seg { display: inline-flex; flex: none; gap: 2px; height: 36px; padding: 3px; border-radius: var(--radius-lg); background: var(--muted); }
 .slk-seg button { height: 30px; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--muted-foreground); font: inherit; white-space: nowrap; cursor: pointer; }
 .slk-seg button[aria-pressed="true"] { background: light-dark(var(--background), var(--input)); color: var(--foreground); box-shadow: var(--shadow-sm); }
 .slk-wrap { white-space: normal; max-width: 300px; }
@@ -87,7 +87,7 @@
 .slk-search.is-small { flex: none; max-width: none; height: 32px; }
 .slk-picker__note { display: flex; align-items: center; gap: 6px; padding: 4px 8px; }
 .slk-picker__list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
-.slk-picker__item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: inherit;
+.slk-picker__item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit;
   font: inherit; text-align: left; cursor: pointer; }
 .slk-picker__item:hover { background: var(--accent); }
 .slk-picker__item > svg:first-child { flex: none; color: var(--muted-foreground); }
@@ -117,7 +117,7 @@
   border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-sm); }
 .slk-composer__box { width: 100%; padding: 0 4px; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; line-height: 22px; resize: none; }
 .slk-ai { color: var(--brand-text); }
-.slk-polished { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.slk-polished { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .slk-polished__text { margin: 0; line-height: 22px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .slk-workspaces select { height: 32px; max-width: 260px; padding: 0 28px 0 10px; border: 0; border-radius: var(--radius-md); background-color: transparent;
   color: var(--foreground); font: inherit; cursor: pointer; }
