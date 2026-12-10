@@ -12,9 +12,10 @@
  * limitations under the License.
  */
 import { flushSync } from 'react-dom';
+import StarButton, { STARRED_FULL } from '../StarButton';
 import StarredBox from '../StarredBox';
 import type { ZoomedReference } from '../../githubReference';
-import type { Bridge, StarredList, StarredPage, WorkspaceDto } from '../../types';
+import type { Bridge, StarCard, StarredList, StarredPage, WorkspaceDto } from '../../types';
 import { assert, button, element, runScenarios, settle, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { workspaceRoute } from '../../workspaces/model';
@@ -46,7 +47,7 @@ async function cardsKeysAndRemoval() {
   bridge(removed);
   const fixture = createFixtureRoot();
   try {
-    flushSync(() => fixture.root.render(<StarredBox list={list(pull, null, workspace, slack)} onOpen={link => opened.push(link)} onClose={() => {}} />));
+    flushSync(() => fixture.root.render(<StarredBox list={list(pull, null, workspace, slack)} pending={null} onOpen={link => opened.push(link)} onClose={() => {}} />));
     await settle();
     const titles = [...document.querySelectorAll('.starred-card__title')].map(each => each.textContent);
     assert(JSON.stringify(titles) === '["Retry flaky checkout step","payments-service","Slack"]', `Cards keep their slots: ${titles.join()}`);
@@ -80,14 +81,72 @@ async function empty() {
   bridge([]);
   const fixture = createFixtureRoot();
   try {
-    flushSync(() => fixture.root.render(<StarredBox list={list()} onOpen={() => {}} onClose={() => {}} />));
+    flushSync(() => fixture.root.render(<StarredBox list={list()} pending={null} onOpen={() => {}} onClose={() => {}} />));
     await settle();
     assert(element('.starred-box__empty').textContent?.includes('Click the star next to a page’s title') === true, 'With nothing starred the box says how to star a page');
   }
   finally { fixture.dispose(); }
 }
 
+async function fullThenUndo() {
+  const replaced: Array<[number, string, string | undefined]> = [];
+  window.bridge = {
+    listWorkspaces: async () => [],
+    replaceStarredPage: async (slot: number, card: StarCard | StarredPage) => { replaced.push([slot, card.title, 'starredAt' in card ? card.starredAt : undefined]); },
+  } satisfies Partial<Bridge> as unknown as Bridge;
+  const eight = list(...Array.from({ length: 8 }, (_, index) => star({ key: `task:w1:${index}`, target: { kind: 'task', workspaceId: 'w1', taskId: String(index) }, title: `Task ${index}`, meta: 'Task' })));
+  const circle: StarCard = { target: { kind: 'circle', accountId: 1, circleId: 'c1' }, title: 'Platform reviewers', meta: 'Circle · 6 people' };
+  const fixture = createFixtureRoot();
+  try {
+    flushSync(() => fixture.root.render(<StarredBox list={eight} pending={circle} onOpen={() => {}} onClose={() => {}} />));
+    await settle();
+    assert(element('.starred-box__head h2').textContent === 'Starred is full' && element('.starred-box__pending').textContent?.includes('Remove one to add') === true,
+      'A ninth star opens the box asking to remove one');
+    assert(getComputedStyle(button('Remove Task 2 from Starred')).opacity === '1', 'Every card shows its × while a page waits');
+    button('Remove Task 2 from Starred').click();
+    await until(() => element('.starred-box__pending').textContent?.includes('in place of Task 2') === true, 'Removing one adds the waiting page in its place');
+    assert(JSON.stringify(replaced[0]) === '[2,"Platform reviewers",null]', `The waiting page takes the removed card's slot: ${JSON.stringify(replaced)}`);
+    button('Undo').click();
+    await until(() => element('.starred-box__head h2').textContent === 'Starred is full', 'Undo asks again');
+    assert(replaced[1]?.[0] === 2 && replaced[1][1] === 'Task 2' && replaced[1][2] === eight.slots[2]?.starredAt, 'Undo puts the card back as it was');
+  }
+  finally { fixture.dispose(); }
+}
+
+async function starButton() {
+  let listener: ((list: StarredList) => void) | null = null;
+  const starred: StarCard[] = [];
+  window.bridge = {
+    listStarredPages: async () => list(),
+    onStarredPagesChanged: callback => { listener = callback; return () => { listener = null; }; },
+    starPage: async card => { starred.push(card); return { full: starred.length > 1 }; },
+  } satisfies Partial<Bridge> as unknown as Bridge;
+  const full: StarCard[] = [];
+  const onFull = (event: Event) => full.push((event as CustomEvent<StarCard>).detail);
+  window.addEventListener(STARRED_FULL, onFull);
+  const card: StarCard = { target: { kind: 'page', page: 'calendar' }, title: 'Calendar', meta: 'Week view' };
+  const fixture = createFixtureRoot();
+  try {
+    flushSync(() => fixture.root.render(<StarButton card={card} />));
+    await settle();
+    assert(button('Star').getAttribute('aria-pressed') === 'false', 'An unstarred page shows an empty star');
+    button('Star').click();
+    await until(() => starred.length === 1, 'Clicking the star stars the page');
+    flushSync(() => listener?.(list(star({ ...card, key: 'page:calendar' }))));
+    assert(button('Star').getAttribute('aria-pressed') === 'true' && button('Star').classList.contains('is-starred'), 'A starred page shows a filled star');
+    flushSync(() => listener?.(list()));
+    button('Star').click();
+    await until(() => full.length === 1, 'With all eight taken, starring opens the box with the page waiting');
+  }
+  finally {
+    window.removeEventListener(STARRED_FULL, onFull);
+    fixture.dispose();
+  }
+}
+
 export const run = () => runScenarios([
+  ['A ninth star waits for a card to be removed, takes its slot, and Undo puts the card back', fullThenUndo],
+  ['The page star stars and shows the page, and asks for room when all eight are taken', starButton],
   ['The box keeps slots, opens by number, moves with arrows, removes with Backspace and grays what waits', cardsKeysAndRemoval],
   ['With nothing starred the box says how to star a page', empty],
 ]);

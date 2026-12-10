@@ -50,7 +50,9 @@ import { openCalendarDay } from './calendar/report';
 import RecentPage from './recent/RecentPage';
 import { useScreenTimeFocus } from './resources/useScreenTimeFocus';
 import RecentPalette, { scrollToWrittenText } from './recent/RecentPalette';
+import { STARRED_FULL } from './starred/StarButton';
 import StarredBox from './starred/StarredBox';
+import { starKey } from './starred/model';
 import { useStarredPages } from './starred/useStarredPages';
 import { recentItemTarget } from './recent/routes';
 import { noteOpened } from './recent/focus';
@@ -63,7 +65,7 @@ import {
   settingsRoute,
   type SettingsSection,
 } from './settings/routes';
-import type { InAppBrowserState, PullRequestDto, RecentRowDto, RecentWordHitDto, SetupPreferencesDto, WindowState, WorkspaceDto } from './types';
+import type { InAppBrowserState, PullRequestDto, RecentRowDto, RecentWordHitDto, SetupPreferencesDto, StarCard, WindowState, WorkspaceDto } from './types';
 import { applyAttentionUpdate } from './attentionUpdates';
 import { AccountPullRequestScope, PullRequestWorkspaceProvider } from './pulls/PullRequestWorkspace';
 import WorkspaceIssuesScreen from './workspaces/WorkspaceIssuesScreen';
@@ -99,6 +101,7 @@ function layerKey(layer: ZoomedReference): string {
 
 function pageFromRoute(hash: string): AppPage {
   if (hash === '#/jira' || hash.startsWith('#/jira?')) return 'jira';
+  if (hash.startsWith('#/teams?')) return 'teams';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
   const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail|slack)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
@@ -221,6 +224,8 @@ function AppContent() {
   const dockShown = homeDock && dockOpen && assistantAccessible && status === 'ready';
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [starredOpen, setStarredOpen] = useState(false);
+  // A page starred while all eight slots were taken waits in the box for one to be removed.
+  const [starredPending, setStarredPending] = useState<StarCard | null>(null);
   const starred = useStarredPages();
   // A null workspace is every workspace's tasks, from a page outside one.
   const [taskSwitcher, setTaskSwitcher] = useState<{ workspaceId: string | null; activeTaskId: string | null } | null>(null);
@@ -392,7 +397,18 @@ function AppContent() {
   useEffect(() => window.bridge.setAssistantPanelOpen?.(assistantShown || dockShown), [assistantShown, dockShown]);
 
   // ⌘L's box is one floating box among the others: it closes theirs and goes back to the app from a web page, as ⌘J does, and steps aside for them.
-  useEffect(() => window.bridge.onStarredToggle(() => setStarredOpen(open => !open)), []);
+  useEffect(() => window.bridge.onStarredToggle?.(() => {
+    setStarredPending(null);
+    setStarredOpen(open => !open);
+  }), []);
+  useEffect(() => {
+    const full = (event: Event) => {
+      setStarredPending((event as CustomEvent<StarCard>).detail);
+      setStarredOpen(true);
+    };
+    window.addEventListener(STARRED_FULL, full);
+    return () => window.removeEventListener(STARRED_FULL, full);
+  }, []);
   useEffect(() => {
     if (!starredOpen) return;
     setPaletteOpen(false);
@@ -1043,7 +1059,8 @@ function AppContent() {
         );
       })}
       {starredOpen && starred !== null && status === 'ready' && (
-        <StarredBox list={starred} onOpen={openStarred} onClose={() => setStarredOpen(false)} />
+        <StarredBox key={starredPending === null ? 'starred' : starKey(starredPending.target)} list={starred} pending={starredPending} onOpen={openStarred}
+          onClose={() => { setStarredOpen(false); setStarredPending(null); }} />
       )}
       {paletteOpen && (
         <RecentPalette

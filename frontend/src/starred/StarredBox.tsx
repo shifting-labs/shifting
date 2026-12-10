@@ -20,7 +20,7 @@ import Avatar from '../Avatar';
 import RepoAvatar from '../RepoAvatar';
 import type { ZoomedReference } from '../githubReference';
 import { SlackMark } from '../slack/SlackMark';
-import type { StarredList, StarredPage, StarTarget, WorkspaceDto } from '../types';
+import type { StarCard, StarredList, StarredPage, StarTarget, WorkspaceDto } from '../types';
 import { useModalDialog } from '../useModalDialog';
 import { workspaceAgentTaskRoute, workspaceRoute } from '../workspaces/model';
 import { STAR_SLOTS, fadeOf, longAge, shortAge } from './model';
@@ -71,23 +71,34 @@ function Mark({ page, workspace }: { page: StarredPage; workspace: WorkspaceDto 
 
 type Props = {
   list: StarredList;
+  /** A page starred while all eight slots were taken: removing a card puts it in that slot. */
+  pending: StarCard | null;
   onOpen: (link: ZoomedReference | string) => void;
   onClose: () => void;
 };
 
 /** ⌘L: the starred pages in their eight slots, in the ⌘J box's place. */
-export default function StarredBox({ list, onOpen, onClose }: Props) {
+export default function StarredBox({ list, pending, onOpen, onClose }: Props) {
   const firstCard = useRef<HTMLButtonElement>(null);
   const dialog = useModalDialog(firstCard);
   const cards = useRef<Array<HTMLButtonElement | null>>([]);
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
   const [now] = useState(() => Date.now());
+  // The card a waiting page took the place of, so Undo can put it back.
+  const [swap, setSwap] = useState<{ slot: number; previous: StarredPage } | null>(null);
+  const waiting = pending !== null && swap === null;
   useEffect(() => { void window.bridge.listWorkspaces().then(setWorkspaces).catch(() => {}); }, []);
 
   const count = list.slots.filter(Boolean).length;
   const firstFilled = list.slots.findIndex(Boolean);
   const open = (page: StarredPage) => { if (!page.gone) onOpen(starLink(page.target)); };
-  const remove = (page: StarredPage) => { void window.bridge.unstarPage(page.key).catch(() => {}); };
+  const remove = (page: StarredPage, slot: number) => {
+    if (!waiting || pending === null) { void window.bridge.unstarPage(page.key).catch(() => {}); return; }
+    void window.bridge.replaceStarredPage(slot, pending).then(() => setSwap({ slot, previous: page })).catch(() => {});
+  };
+  const undo = () => {
+    if (swap) void window.bridge.replaceStarredPage(swap.slot, swap.previous).then(() => setSwap(null)).catch(() => {});
+  };
   const focusFrom = (at: number, step: number) => {
     for (let next = at + step; next >= 0 && next < STAR_SLOTS; next += step) {
       if (list.slots[next]) { cards.current[next]?.focus(); return true; }
@@ -108,8 +119,8 @@ export default function StarredBox({ list, onOpen, onClose }: Props) {
     if (at < 0 || !page) return;
     if (event.key === 'Backspace' || event.key === 'Delete') {
       event.preventDefault();
-      if (!focusFrom(at, 1)) focusFrom(at, -1);
-      remove(page);
+      if (!waiting && !focusFrom(at, 1)) focusFrom(at, -1);
+      remove(page, at);
       return;
     }
     const step = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 } as Record<string, number>)[event.key];
@@ -119,15 +130,26 @@ export default function StarredBox({ list, onOpen, onClose }: Props) {
   };
 
   return (
-    <dialog ref={dialog} className="starred-box" aria-label="Starred" onKeyDown={handleKey}
+    <dialog ref={dialog} className={waiting ? 'starred-box is-full' : 'starred-box'} aria-label="Starred" onKeyDown={handleKey}
       onCancel={event => { event.preventDefault(); onClose(); }}
       onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="starred-box__head">
         <Star size={16} className="starred-box__star" aria-hidden="true" />
-        <h2>Starred</h2>
+        <h2>{waiting ? 'Starred is full' : 'Starred'}</h2>
         <span className="starred-box__count">{count} of {STAR_SLOTS}</span>
         <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}><X aria-hidden="true" /></Button>
       </div>
+      {pending !== null && (
+        <div className="starred-box__pending">
+          <span>{waiting ? 'Remove one to add' : 'Added'}</span>
+          <span className="starred-box__chip">{pending.title}</span>
+          {swap && <span className="starred-box__replaced">in place of {swap.previous.title}</span>}
+          <span className="starred-box__spacer" />
+          {waiting
+            ? <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+            : <><Button variant="outline" size="sm" onClick={undo}>Undo</Button><Button size="sm" onClick={onClose}>Done</Button></>}
+        </div>
+      )}
       {count === 0 ? (
         <div className="starred-box__empty">
           <span className="starred-box__empty-title">No starred pages</span>
@@ -158,8 +180,8 @@ export default function StarredBox({ list, onOpen, onClose }: Props) {
                     <span title={`Last opened ${longAge(page.openedAt, now)}`}><Eye size={12} aria-hidden="true" />{shortAge(page.openedAt, now)}</span>
                   </span>
                 </button>
-                <button type="button" className="starred-card__remove" aria-label={`Remove ${page.title} from Starred`} title="Remove from Starred"
-                  onClick={() => remove(page)}>
+                <button type="button" className="starred-card__remove" aria-label={`Remove ${page.title} from Starred`}
+                  title={waiting ? `Remove, and add ${pending?.title ?? 'the new page'} here` : 'Remove from Starred'} onClick={() => remove(page, index)}>
                   <X size={16} aria-hidden="true" />
                 </button>
               </div>
@@ -169,8 +191,8 @@ export default function StarredBox({ list, onOpen, onClose }: Props) {
       <div className="starred-box__foot">
         <span><kbd>1–{STAR_SLOTS}</kbd> Open</span>
         <span><kbd>←→</kbd> Move</span>
-        <span><kbd>⌫</kbd> Remove</span>
-        <span><kbd>esc</kbd> Close</span>
+        <span><kbd>⌫</kbd> {waiting ? 'Remove and add here' : 'Remove'}</span>
+        <span><kbd>esc</kbd> {waiting ? 'Cancel, the page stays unstarred' : 'Close'}</span>
       </div>
     </dialog>
   );

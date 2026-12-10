@@ -31,6 +31,8 @@ export type GoogleHost = {
   /** The app's day and time fields, so an event's date and times are chosen as everywhere else in Shifting; the time field reports only whole `HH:MM` times. */
   DayField: ComponentType<{ id: string; value: string; onChange: (day: string) => void }>;
   TimeField: ComponentType<{ id: string; value: string; onChange: (time: string) => void }>;
+  /** The app's star for ⌘L, beside the Gmail title; it names the account shown. Absent where pages can't be starred. */
+  StarButton?: ComponentType<{ account: string }>;
   /** The app's confirm dialog, so a destructive step looks like every other one in Shifting. */
   ConfirmDialog: ComponentType<{
     title: string; children: ReactNode; confirmLabel: string; destructive?: boolean; busy?: boolean; onConfirm: () => void; onCancel: () => void;

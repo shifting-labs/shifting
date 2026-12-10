@@ -1,0 +1,57 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { Button } from '@shifting/ui/slate';
+import { Star } from 'lucide-react';
+import { pullRequestState } from '../pulls/PullRequestStateIcon';
+import type { PullRequestDto, StarCard } from '../types';
+import { starKey } from './model';
+import { useStarredPages } from './useStarredPages';
+import '../css/starred.css';
+
+/** Starring a page while all eight slots are taken: the app opens ⌘L's box to pick one to remove, with this card waiting. */
+export const STARRED_FULL = 'shifting:starred-full';
+
+/** A pull request's card: its author and state come with it, and a queued one reads as open. */
+export function pullCard(pr: PullRequestDto, title: string, workspaceId?: string | null): StarCard {
+  const state = pullRequestState(pr);
+  return {
+    target: { kind: 'pull', repo: pr.repo, number: pr.number, ...(workspaceId ? { workspaceId } : {}) },
+    title,
+    meta: `${pr.repo} #${pr.number}`,
+    ...(pr.author ? { author: { login: pr.author, avatarUrl: pr.authorAvatarUrl ?? null } } : {}),
+    state: state === 'merged' || state === 'closed' || state === 'draft' ? state : 'open',
+  };
+}
+
+/** The star right after a page's title: adds the page to ⌘L, or takes it off. */
+export default function StarButton({ card }: { card: StarCard }) {
+  const list = useStarredPages();
+  const key = starKey(card.target);
+  const starred = list?.slots.some(page => page?.key === key) === true;
+  const toggle = () => {
+    if (starred) {
+      void window.bridge.unstarPage(key).catch(() => {});
+      return;
+    }
+    void window.bridge.starPage(card).then(({ full }) => {
+      if (full) window.dispatchEvent(new CustomEvent<StarCard>(STARRED_FULL, { detail: card }));
+    }).catch(() => {});
+  };
+  return (
+    <Button variant="ghost" size="icon-sm" type="button" className={starred ? 'star-button is-starred' : 'star-button'}
+      aria-label="Star" aria-pressed={starred} title={starred ? 'Remove from Starred' : 'Star — open it from ⌘L'} onClick={toggle}>
+      <Star aria-hidden="true" />
+    </Button>
+  );
+}

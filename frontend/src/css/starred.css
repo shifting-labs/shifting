@@ -205,3 +205,42 @@
 .starred-card:is(:hover, :focus-within, .is-gone) kbd { visibility: hidden; }
 
 .starred-card.is-gone .starred-card__open { border-style: dashed; background: transparent; cursor: default; }
+
+/* All eight taken: every card shows its ×, and removing one puts the waiting page in its place. */
+.starred-box.is-full .starred-card__remove { opacity: 1; }
+.starred-box.is-full .starred-card kbd { visibility: hidden; }
+
+.starred-box__pending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--fill);
+  color: var(--muted-foreground);
+}
+
+.starred-box__chip {
+  overflow: hidden;
+  max-width: 280px;
+  padding: 4px 10px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  color: var(--foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.starred-box__replaced { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.starred-box__spacer { flex: 1; }
+
+/* The pull request bar needs its whole width in a narrow pane, so its star steps out there; ⌘L still lists the page. */
+.pull-detail__header--bar { container-type: inline-size; }
+@container (max-width: 470px) { .pull-detail__bar .star-button { display: none; } }
+
+/* The page star: filled and gold once the page is in ⌘L. */
+.star-button { color: var(--muted-foreground); }
+.star-button.is-starred { color: var(--warning); }
+.star-button.is-starred svg { fill: currentColor; }

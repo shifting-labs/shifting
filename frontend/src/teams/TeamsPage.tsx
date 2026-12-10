@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import StarButton from '../starred/StarButton';
 import { Button } from '@shifting/ui/slate';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Check, ChevronDown, LockKeyhole, Pencil, Plus, RefreshCw, TriangleAlert, UserPlus, Users, X } from 'lucide-react';
@@ -136,6 +137,23 @@ export default function TeamsPage() {
   useEffect(() => {
     if (account !== undefined && view.account === account) saveView(account, { circleId: view.circleId, tab: view.tab });
   }, [account, view]);
+  // A starred circle opens by route, #/teams?account=<id>&circle=<id>, on its account's Needs you.
+  useEffect(() => {
+    const open = () => {
+      const query = /^#\/teams\?(.*)$/.exec(window.location.hash)?.[1];
+      if (query === undefined) return;
+      const params = new URLSearchParams(query);
+      const accountId = Number(params.get('account'));
+      const circleId = params.get('circle');
+      if (!Number.isSafeInteger(accountId) || accountId <= 0 || !circleId) return;
+      saveAccount(accountId);
+      setSelectedAccount(accountId);
+      setView({ account: accountId, circleId, tab: 'needs' });
+    };
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, []);
 
   const circle = circles.find(item => item.id === view.circleId) ?? null;
   const tab = view.tab;
@@ -310,6 +328,8 @@ export default function TeamsPage() {
                 <ChevronDown size={14} aria-hidden="true" />
               </button>
             </h1>
+            {circle && account !== undefined && <StarButton card={{ target: { kind: 'circle', accountId: account, circleId: circle.id }, title: circle.name,
+              meta: `Circle · ${people(circle.members.length)}` }} />}
             {popover === 'switcher' && <Switcher circles={circles} current={circle} needsOf={scoped => circleNeeds(attention.live, within(scoped)).length}
               onSelect={selectCircle} onCreate={() => openCreate('')} onClose={() => setPopover(null)} />}
           </div>

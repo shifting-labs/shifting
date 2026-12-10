@@ -15,6 +15,7 @@ import { GmailScreen as Gmail, GoogleSettings as Settings, type GoogleHost, type
 import { DayField, TimeField } from '../calendar/DayTimeFields';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { settingsRoute } from '../settings/routes';
+import StarButton from '../starred/StarButton';
 
 // ponytail: the common meeting hosts; a meeting on another one opens here, where it gets no camera or microphone.
 const VIDEO_CALL = /(?:^|\.)(?:meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|webex\.com)$/i;
@@ -45,6 +46,10 @@ export function GoogleSettings() {
   return <Settings host={googleHost()} />;
 }
 
+function GmailStar({ account }: { account: string }) {
+  return <StarButton card={{ target: { kind: 'page', page: 'gmail' }, title: 'Gmail', meta: account }} />;
+}
+
 export function GmailScreen({ askAbout, askBlocked }: { askAbout?: AskAboutGoogle; askBlocked?: string }) {
-  return <Gmail host={googleHost(askAbout, askBlocked)} />;
+  return <Gmail host={{ ...googleHost(askAbout, askBlocked), StarButton: GmailStar }} />;
 }

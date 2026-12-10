@@ -185,6 +185,7 @@ export default function GmailScreen() {
   return <main className="gw-page" aria-label="Gmail">
     <header className="gw-head">
       <h1>Gmail</h1>
+      {host.StarButton && account && <host.StarButton account={account.name || account.email} />}
       {accounts.length > 1 && account && <div className="gw-switch">
         <Button variant="ghost" size="sm" type="button" className="gw-switch-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(value => !value)}>
           <PersonMark size={24} /><span className="gw-cut">{account.email}</span><ChevronDown aria-hidden="true" className="gw-muted" />

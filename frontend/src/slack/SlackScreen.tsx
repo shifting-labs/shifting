@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import StarButton from '../starred/StarButton';
 import { Button } from '@shifting/ui/slate';
 import { ago, relativeTime } from '@shifting/ui/relativeTime';
 import { ArrowUpRight, Inbox, Link, LoaderCircle, MessageCircleQuestion, RefreshCw, Search, SlidersHorizontal, Undo2, X } from 'lucide-react';
@@ -136,6 +137,7 @@ export function SlackScreen() {
     <main className="slk-page" aria-label="Slack">
       <header className="slk-head">
         <h1>Slack</h1>
+        <StarButton card={{ target: { kind: 'page', page: 'slack' }, title: 'Slack', meta: only === null ? [...names.values()].join(', ') : names.get(only) ?? '' }} />
         {names.size > 1 && (
           <label className="slk-workspaces">
             <span className="sr-only">Slack workspace</span>

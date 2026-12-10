@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import StarButton from '../starred/StarButton';
 import { Button } from '@shifting/ui/slate';
 import McpServerPicker from './McpServerPicker';
 import { PanelRight } from 'lucide-react';
@@ -488,6 +489,8 @@ export function AgentTaskBody({
             complete={terminal ? undefined : { onComplete, disabled: state.sending || !canComplete(state), reason: completeTitle(status, state) }}
             archive={state.task === null || onArchive === undefined ? undefined : { archived, disabled: state.sending, onArchive }}
           />
+          {state.task !== null && <StarButton card={{ target: { kind: 'task', workspaceId: state.task.workspaceId, taskId: state.task.id }, title: state.task.title,
+            meta: repository === null ? 'Task' : `Task · ${repository}` }} />}
           <StateChip kind={stateKind(status, question !== null, waiting)} label={statusLabel} />
           <SplitChips taskId={state.task?.id} links={linkedWork.links} incoming={linkedWork.incoming} onShowSplits={showPullRequest} />
           {attentionStatus && <span className="attention-visit-status" role="status">{attentionStatus}</span>}

@@ -27,8 +27,9 @@ function publish(list: StarredList): void {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   if (stop === null) {
-    stop = window.bridge.onStarredPagesChanged(publish);
-    void window.bridge.listStarredPages().then(list => { if (current === null) publish(list); }).catch(() => {});
+    // Optional like the app's other bridge events, so a page shown with only its own calls stubbed still draws.
+    stop = window.bridge?.onStarredPagesChanged?.(publish) ?? (() => {});
+    void window.bridge?.listStarredPages?.().then(list => { if (current === null) publish(list); }).catch(() => {});
   }
   return () => {
     listeners.delete(listener);

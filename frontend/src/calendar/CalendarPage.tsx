@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import StarButton from '../starred/StarButton';
 import { GoogleHostProvider, useEventLayer, useGoogle } from '@shifting/google/renderer';
 import type { GoogleCalendar } from '@shifting/google/contracts';
 import { Button } from '@shifting/ui/slate';
@@ -396,6 +397,7 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
     <div className="cal-page">
       <header className="cal-top">
         <h1>Calendar</h1>
+        <StarButton card={{ target: { kind: 'page', page: 'calendar' }, title: 'Calendar', meta: `${VIEWS.find(each => each.view === view)?.label ?? 'Day'} view` }} />
         <div className="cal-seg" role="tablist" aria-label="Calendar view">
           {VIEWS.map(({ view: each, label, icon: Icon }) => (
             <button key={each} type="button" role="tab" aria-selected={view === each} className="cal-seg__item" onClick={() => move({ view: each })}>
