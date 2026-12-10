@@ -153,15 +153,27 @@ public final class CompanionReadContract
      * A work item row.
      *
      * @param source github, gitlab, jira or local; ref, author, labels and comments are what its stored issue or cached ticket says
+     * @param pullRequests the linked pull requests, from any repository, and how many of them merged
+     * @param repositories how many repositories those pull requests are in
+     * @param closeStage where its close rule stands (WAITING, READY, CLOSED or FAILED); none without a rule or after Not now
      */
     public record WorkItem(String id, String title, String kind, String state, String priority, long revision, long updatedAt,
             @JsonProperty("taskIDs") List<String> taskIds, boolean truncated, String source, Optional<String> ref, Optional<String> author, List<String> labels,
-            Optional<Integer> comments)
+            Optional<Integer> comments, int pullRequests, int pullRequestsMerged, int repositories, Optional<String> closeStage)
     {
         public WorkItem
         {
             taskIds = ImmutableList.copyOf(taskIds);
             labels = ImmutableList.copyOf(labels);
+        }
+    }
+
+    /** What a work item could link, for the phone's Link sheet. */
+    public record LinkCandidates(int version, long generatedAt, String search, List<CompanionWorkItemContract.Link> candidates, boolean truncated)
+    {
+        public LinkCandidates
+        {
+            candidates = ImmutableList.copyOf(candidates);
         }
     }
 

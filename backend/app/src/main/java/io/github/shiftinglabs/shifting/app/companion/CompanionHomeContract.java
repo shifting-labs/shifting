@@ -60,7 +60,8 @@ public final class CompanionHomeContract
     /**
      * One card of the Decide queue: a decision or ask that needs the user, a result to decide, a next step, or news.
      *
-     * @param kind question, approval, mention, reply, failed, stuck, review, outdated, draft, delivered or fyi for an agent's card; for an
+     * @param kind question, approval, mention, reply, failed, stuck, review, outdated, draft, delivered or fyi for an agent's card; close for
+     *     work whose linked pull requests and tasks are done and whose close rule asks first; for an
      *     item of the Mac's waiting queue reviewRequest, reviewAgain, mention, reply, changesRequested, checkFailed, markReady, readyToMerge,
      *     yourPull, assigned or fyi; a phone leaves out a card whose kind it doesn't know
      * @param links the other items the card's subject is linked to, its own subject left out
@@ -323,7 +324,11 @@ public final class CompanionHomeContract
     /** What an option does on the Mac. */
     public sealed interface Act
             permits Decide, Words, StopTurn, Restart, Held, Mark, GotIt, Hold, Start, Fix, Review, Pull, ResolveThread, ReplyInThread, RequestReview, Findings,
-            ResumeReview, Hide, Rate, Ask, AskFinding, ResolveFinding {}
+            ResumeReview, Hide, Rate, Ask, AskFinding, ResolveFinding, CloseWork {}
+
+    /** Closes a work item's issue or ticket now ({@code close}), or answers Not now, as the work item's own buttons do. */
+    public record CloseWork(String workspaceId, String workItemId, boolean close)
+            implements Act {}
 
     /**
      * Answers a task's card.

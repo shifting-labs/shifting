@@ -112,10 +112,13 @@ public final class CompanionRequestContract
             @JsonSubTypes.Type(value = FindingAction.class, name = "findingAction"),
             @JsonSubTypes.Type(value = SubmitReview.class, name = "submitReview"),
             @JsonSubTypes.Type(value = AddRepository.class, name = "addRepository"),
-            @JsonSubTypes.Type(value = RemoveRepository.class, name = "removeRepository")})
+            @JsonSubTypes.Type(value = RemoveRepository.class, name = "removeRepository"),
+            @JsonSubTypes.Type(value = LinkWorkItem.class, name = "linkWorkItem"),
+            @JsonSubTypes.Type(value = SetWorkItemCloseRule.class, name = "setWorkItemCloseRule"),
+            @JsonSubTypes.Type(value = AnswerWorkItemClose.class, name = "answerWorkItemClose")})
     public sealed interface Operation
             permits AssistantMessage, StartTask, StartWorkItem, ContinueTask, StartReview, Stop, Steer, ReplyToDecision, HomeAction, ShareSignIn, OpenTask, QueueTask,
-            SendQueuedNow, RemoveQueued, FindingAction, SubmitReview, AddRepository, RemoveRepository {}
+            SendQueuedNow, RemoveQueued, FindingAction, SubmitReview, AddRepository, RemoveRepository, LinkWorkItem, SetWorkItemCloseRule, AnswerWorkItemClose {}
 
     public record AssistantMessage(@JsonProperty("conversationID") String conversationId, String text, AssistantContext context)
             implements Operation
@@ -222,6 +225,63 @@ public final class CompanionRequestContract
      *
      * @param prompt the user's own first message; empty sends the item's usual one
      */
+    /**
+     * Links a pull request or task to a work item, or unlinks it, at the revision the phone showed.
+     *
+     * @param link PULL_REQUEST or TASK
+     * @param key a pull request's owner/repo#number, or a task's ID
+     */
+    public record LinkWorkItem(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("workItemID") String workItemId,
+            @JsonProperty(value = "expectedRevision", required = true) long expectedRevision, String link, String key,
+            @JsonProperty(value = "linked", required = true) boolean linked)
+            implements Operation
+    {
+        public LinkWorkItem
+        {
+            identifier(workspaceId);
+            identifier(workItemId);
+            checkArgument(expectedRevision >= 0, "Invalid work item revision");
+            checkArgument("PULL_REQUEST".equals(link) || "TASK".equals(link), "Invalid link");
+            requireNonNull(key, "key is null");
+            checkArgument(!key.isBlank() && key.length() <= 512 && key.chars().noneMatch(Character::isISOControl), "Invalid link");
+        }
+    }
+
+    /**
+     * Sets when a work item's issue or ticket closes, at the revision the phone showed.
+     *
+     * @param mode ASK or AUTO; none turns the rule off
+     * @param status the Jira status to move a ticket to; none moves it to the first done status
+     */
+    public record SetWorkItemCloseRule(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("workItemID") String workItemId,
+            @JsonProperty(value = "expectedRevision", required = true) long expectedRevision, Optional<String> mode, Optional<String> status,
+            @JsonProperty(value = "comment", required = true) boolean comment)
+            implements Operation
+    {
+        public SetWorkItemCloseRule
+        {
+            identifier(workspaceId);
+            identifier(workItemId);
+            checkArgument(expectedRevision >= 0, "Invalid work item revision");
+            requireNonNull(mode, "mode is null");
+            requireNonNull(status, "status is null");
+            checkArgument(mode.isEmpty() || "ASK".equals(mode.orElseThrow()) || "AUTO".equals(mode.orElseThrow()), "Invalid close rule");
+            status.ifPresent(value -> text(value, 256));
+        }
+    }
+
+    /** Closes a work item's issue or ticket now ({@code close}), or answers Not now. */
+    public record AnswerWorkItemClose(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("workItemID") String workItemId,
+            @JsonProperty(value = "close", required = true) boolean close)
+            implements Operation
+    {
+        public AnswerWorkItemClose
+        {
+            identifier(workspaceId);
+            identifier(workItemId);
+        }
+    }
+
     public record StartWorkItem(@JsonProperty("workspaceID") String workspaceId, @JsonProperty("workItemID") String workItemId,
             @JsonProperty(value = "expectedRevision", required = true) long expectedRevision, CompanionWorkItemContract.Source source, Optional<String> prompt)
             implements Operation

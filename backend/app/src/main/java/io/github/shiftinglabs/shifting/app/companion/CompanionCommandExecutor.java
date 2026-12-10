@@ -45,12 +45,14 @@ import io.github.shiftinglabs.shifting.agent.spi.QuestionToolInput;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AddRepository;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AnswerWorkItemClose;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ApprovalAnswer;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantMessage;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ContinueTask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ExecutionTarget;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.FindingAction;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.HomeAction;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.LinkWorkItem;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.OpenTask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.PullRequestTarget;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.QuestionAnswer;
@@ -61,6 +63,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Re
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ReplyToDecision;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Request;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.SendQueuedNow;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.SetWorkItemCloseRule;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ShareSignIn;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.StartReview;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.StartTask;
@@ -75,6 +78,9 @@ import io.github.shiftinglabs.shifting.app.review.ReviewPublicationService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemClosing;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryCommand;
 import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryPreview;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceDeletionService;
@@ -82,8 +88,10 @@ import io.github.shiftinglabs.shifting.app.workspace.WorkspaceException;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
+import io.github.shiftinglabs.shifting.core.domain.CloseRule;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
 import io.github.shiftinglabs.shifting.core.domain.CompanionSourceDeletion;
+import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
@@ -136,14 +144,19 @@ public class CompanionCommandExecutor
     private final CompanionSignIns signIns;
     private final ReviewPublicationService publications;
     private final WorkspaceRepositoryService repositories;
+    private final WorkItemService work;
+    private final WorkItemCloser closer;
     private final WorkspaceDeletionService deletion;
 
     public CompanionCommandExecutor(AssistantService assistant, CompanionHomeActions home, SetupSettingsService setup, ItemTaskStarter starts, AgentReviewService reviews,
             ReviewFindingService reviewFindings, AgentReviewStore reviewStore, AgentTurnService turns, AgentTaskStore tasks, AgentTurnStore turnStore, QueuedInputStore queues,
             CompanionCatalogService catalog, CompanionWorkItemReader workItems, AgentApprovalStore approvals, AgentApprovalService decisions, WorkspaceHostingService hosting,
             PullRequestService pulls, CompanionPairingService pairing, Clock clock, CompanionSourceStore sources, CompanionSignIns signIns,
-            ReviewPublicationService publications, WorkspaceRepositoryService repositories, WorkspaceDeletionService deletion)
+            ReviewPublicationService publications, WorkspaceRepositoryService repositories, WorkspaceDeletionService deletion, WorkItemService work,
+            WorkItemCloser closer)
     {
+        this.work = requireNonNull(work, "work is null");
+        this.closer = requireNonNull(closer, "closer is null");
         this.assistant = requireNonNull(assistant, "assistant is null");
         this.home = requireNonNull(home, "home is null");
         this.setup = requireNonNull(setup, "setup is null");
@@ -298,6 +311,33 @@ public class CompanionCommandExecutor
                 yield done(sent.uncertainReason().orElse("Review sent on GitHub"), "review", review.id(), Optional.of(submit.target().workspaceId()));
             }
             case AddRepository add -> addRepository(request, accepted, add);
+            case LinkWorkItem link -> {
+                checked(() -> catalog.watchedWorkspace(link.workspaceId()), "This repository is no longer here");
+                authorize(request, accepted);
+                GoalItemKind kind = GoalItemKind.valueOf(link.link());
+                answered(() -> link.linked() ? work.link(link.workspaceId(), link.workItemId(), link.expectedRevision(), kind, link.key())
+                        : work.unlink(link.workspaceId(), link.workItemId(), link.expectedRevision(), kind, link.key()), "This work item changed; refresh it and try again");
+                yield done((link.linked() ? "Linked " : "Unlinked ") + link.key(), "workItem", link.workItemId(), Optional.of(link.workspaceId()));
+            }
+            case SetWorkItemCloseRule rule -> {
+                checked(() -> catalog.watchedWorkspace(rule.workspaceId()), "This repository is no longer here");
+                authorize(request, accepted);
+                Optional<CloseRule> value = rule.mode().map(mode -> new CloseRule(CloseRule.Mode.valueOf(mode), rule.status(), rule.comment()));
+                answered(() -> work.setCloseRule(rule.workspaceId(), rule.workItemId(), rule.expectedRevision(), value), "This work item changed; refresh it and try again");
+                yield done(value.isEmpty() ? "Close rule off" : "Close rule saved", "workItem", rule.workItemId(), Optional.of(rule.workspaceId()));
+            }
+            case AnswerWorkItemClose answer -> {
+                checked(() -> catalog.watchedWorkspace(answer.workspaceId()), "This repository is no longer here");
+                authorize(request, accepted);
+                if (!answer.close()) {
+                    answered(() -> closer.dismiss(answer.workspaceId(), answer.workItemId()), "This work item changed; refresh it and try again");
+                    yield done("Not now", "workItem", answer.workItemId(), Optional.of(answer.workspaceId()));
+                }
+                // The closer records a failure on the item, and a second close skips the comment it already posted, so Try again is safe.
+                String said = answered(() -> closer.close(answer.workspaceId(), answer.workItemId()), "The issue or ticket couldn't be closed; see the work item on the Mac")
+                        .closing().map(WorkItemClosing::detail).orElse("Closed");
+                yield done(said, "workItem", answer.workItemId(), Optional.of(answer.workspaceId()));
+            }
             case RemoveRepository remove -> {
                 checked(() -> catalog.watchedWorkspace(remove.workspaceId()), "This repository is no longer here");
                 authorize(request, accepted);
@@ -690,6 +730,9 @@ public class CompanionCommandExecutor
             case ShareSignIn ignored -> {}
             case AddRepository ignored -> {}
             case RemoveRepository value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
+            case LinkWorkItem value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
+            case SetWorkItemCloseRule value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
+            case AnswerWorkItemClose value -> requireSource(CompanionSourceDeletion.Kind.WORKSPACE, value.workspaceId(), observedAt);
         }
     }
 
@@ -722,6 +765,17 @@ public class CompanionCommandExecutor
     {
         if (!condition) {
             throw new Refused(message);
+        }
+    }
+
+    /** Runs a work item change; a refusal says why in the service's own words, as the Mac's window does. */
+    private static <T> T answered(Supplier<T> operation, String otherwise)
+    {
+        try {
+            return operation.get();
+        }
+        catch (RuntimeException failure) {
+            throw Refused.of(failure, otherwise);
         }
     }
 

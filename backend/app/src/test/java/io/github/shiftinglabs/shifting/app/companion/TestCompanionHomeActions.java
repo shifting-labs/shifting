@@ -48,6 +48,7 @@ import io.github.shiftinglabs.shifting.app.calendar.ReminderService;
 import io.github.shiftinglabs.shifting.app.companion.CompanionCommandExecutor.Outcome;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Act;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Card;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.CloseWork;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Decide;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Fix;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.GotIt;
@@ -75,6 +76,7 @@ import io.github.shiftinglabs.shifting.app.review.AgentReviewService;
 import io.github.shiftinglabs.shifting.app.review.ReviewFindingService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceException;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
@@ -140,8 +142,9 @@ class TestCompanionHomeActions
     private final QueueFixes fixes = mock(QueueFixes.class);
     private final ItemTaskStarter starts = mock(ItemTaskStarter.class);
     private final ReminderService reminders = mock(ReminderService.class);
+    private final WorkItemCloser closer = mock(WorkItemCloser.class);
     private final CompanionHomeActions actions = new CompanionHomeActions(home, approvals, decisions, tasks, turns, agenda, starts,
-            reviews, reviewFindings, mock(ReviewFixService.class), findings, pulls, log, threads, assistant, fixes, reminders, Clock.fixed(NOW, ZoneOffset.UTC));
+            reviews, reviewFindings, mock(ReviewFixService.class), findings, pulls, log, threads, assistant, fixes, reminders, closer, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AtomicInteger authorized = new AtomicInteger();
     private final AtomicReference<ContinueTask> sent = new AtomicReference<>();
     private final Function<ContinueTask, Outcome> words = input -> {
@@ -160,6 +163,18 @@ class TestCompanionHomeActions
         assertThatThrownBy(() -> run("pick:pr:owner/repo#12", "open", Optional.empty())).hasMessage("That opens on the phone");
         assertThat(authorized).hasValue(0);
         verifyNoInteractions(decisions, agenda);
+    }
+
+    @Test
+    void closesWorkOrSetsTheQuestionAsideAsTheWorkItemsOwnButtonsDo()
+    {
+        offers("close:work", new Option("close", "Move to Done", "Moved to Done", Optional.empty(), false, Optional.of(new CloseWork("workspace", "work", true))),
+                new Option("later", "Not now", "Not now", Optional.empty(), false, Optional.of(new CloseWork("workspace", "work", false))));
+        assertThat(run("close:work", "close", Optional.empty()).result()).isEqualTo(new CompanionRequest.Result("homeAction", "close:work", Optional.of("workspace")));
+        verify(closer).close("workspace", "work");
+        run("close:work", "later", Optional.empty());
+        verify(closer).dismiss("workspace", "work");
+        assertThat(authorized).hasValue(2);
     }
 
     @Test

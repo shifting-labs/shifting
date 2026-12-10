@@ -18,13 +18,17 @@ import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
+import io.github.shiftinglabs.shifting.app.companion.CompanionWorkItemContract.Closing;
 import io.github.shiftinglabs.shifting.app.companion.CompanionWorkItemContract.ContextLink;
 import io.github.shiftinglabs.shifting.app.companion.CompanionWorkItemContract.Detail;
+import io.github.shiftinglabs.shifting.app.companion.CompanionWorkItemContract.Link;
 import io.github.shiftinglabs.shifting.app.companion.CompanionWorkItemContract.PullRequestLink;
 import io.github.shiftinglabs.shifting.app.companion.CompanionWorkItemContract.Source;
 import io.github.shiftinglabs.shifting.app.companion.CompanionWorkItemContract.TaskLink;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicSources;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemLink;
@@ -65,12 +69,13 @@ public class CompanionWorkItemReader
     private final IssueDevelopmentStore issueTasks;
     private final JiraIssueTaskStore jiraTasks;
     private final JiraService jira;
+    private final WorkItemService work;
     private final ObjectMapper mapper;
     private final Clock clock;
 
     public CompanionWorkItemReader(CompanionCatalogService catalog, CompanionIssueFacts facts, WorkItemStore items, WorkspaceStore workspaces, AgentTaskStore tasks,
             ItemTaskStarter starts, EpicSources epics, RepositoryIssueStore issues, IssueDevelopmentStore issueTasks, JiraIssueTaskStore jiraTasks,
-            JiraService jira, ObjectMapper mapper, Clock clock)
+            JiraService jira, WorkItemService work, ObjectMapper mapper, Clock clock)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.facts = requireNonNull(facts, "facts is null");
@@ -83,6 +88,7 @@ public class CompanionWorkItemReader
         this.issueTasks = requireNonNull(issueTasks, "issueTasks is null");
         this.jiraTasks = requireNonNull(jiraTasks, "jiraTasks is null");
         this.jira = requireNonNull(jira, "jira is null");
+        this.work = requireNonNull(work, "work is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -167,10 +173,18 @@ public class CompanionWorkItemReader
         String title = text(item.title(), 2000);
         boolean sourceTruncated = !body.equals(source.body()) || !sourceTitle.equals(source.title()) || !label.equals(source.label());
         truncated |= sourceTruncated || !criteria.equals(item.acceptanceCriteria()) || !title.equals(item.title());
+        WorkItemView view = work.view(item);
+        List<Link> links = new ArrayList<>(view.links().stream()
+                .filter(link -> link.kind() == GoalItemKind.PULL_REQUEST || link.kind() == GoalItemKind.TASK)
+                .limit(32)
+                .map(link -> new Link(link.kind().name(), link.key(), text(link.title(), 2000), link.state().name(), text(link.status(), 256)))
+                .toList());
+        Optional<Closing> closing = view.closing().map(value -> new Closing(value.rule().mode().name(), value.rule().status(), value.rule().comment(),
+                value.source(), value.stage().name(), text(value.detail(), 2000), value.dismissed()));
         while (true) {
             Detail result = new Detail(1, clock.millis(), workspaceId, id, title, item.kind().name(), item.state().name(), item.priority().name(), item.revision(),
                     item.updatedAt().toEpochMilli(), criteria, item.completionRule().name(), isEpic, source.source(), label, sourceTitle, body, sourceTruncated,
-                    origin.author(), origin.labels(), availability, taskLinks, pullLinks, context, epic, blocked, truncated);
+                    origin.author(), origin.labels(), availability, taskLinks, pullLinks, context, epic, blocked, truncated, links, closing);
             if (fits(mapper, result)) {
                 return result;
             }
@@ -180,6 +194,9 @@ public class CompanionWorkItemReader
             }
             else if (!pullLinks.isEmpty()) {
                 pullLinks.removeLast();
+            }
+            else if (!links.isEmpty()) {
+                links.removeLast();
             }
             else if (!context.isEmpty()) {
                 context.removeLast();

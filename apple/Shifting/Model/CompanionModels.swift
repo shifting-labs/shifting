@@ -74,6 +74,12 @@ struct WorkItemSummary: Identifiable, Hashable, Sendable {
   var taskIDs: [String] = []
   /// A host issue's open pull requests that close it.
   var linkedPullRequests: Int?
+  /// A Mac item's linked pull requests from any repository, how many merged, and how many repositories they're in.
+  var pullRequests = 0
+  var pullRequestsMerged = 0
+  var repositories = 0
+  /// Its close rule waits for a tap: the work is done, or closing failed.
+  var asksToClose = false
   var scopedID: String {
     "\(macID.uuidString)/\(id)"
   }

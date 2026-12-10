@@ -42,6 +42,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionCommandExecutor.Re
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Act;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Ask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.AskFinding;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.CloseWork;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Decide;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Findings;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHomeContract.Fix;
@@ -73,6 +74,7 @@ import io.github.shiftinglabs.shifting.app.review.AgentReviewService;
 import io.github.shiftinglabs.shifting.app.review.ReviewFindingService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
 import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
@@ -118,6 +120,7 @@ public class CompanionHomeActions
     // What a pick's own buttons send; the other options on its id are its Decide card's.
     private static final Set<String> PICK_OPTIONS = ImmutableSet.of("tomorrow", "later:tomorrow", "less", "start", "review", "rerun");
 
+    private final WorkItemCloser closer;
     private final CompanionHomeReader home;
     private final AgentApprovalStore approvals;
     private final AgentApprovalService decisions;
@@ -140,8 +143,9 @@ public class CompanionHomeActions
     public CompanionHomeActions(CompanionHomeReader home, AgentApprovalStore approvals, AgentApprovalService decisions, AgentTaskStore tasks, AgentTurnService turns,
             AgendaService agenda, ItemTaskStarter starts, AgentReviewService reviews, ReviewFindingService reviewFindings, ReviewFixService reviewFixes,
             AssistantFindings findings, PullRequestService pulls, HomeDecisions decided, CardThreads threads, AssistantService assistant, QueueFixes fixes,
-            ReminderService reminders, Clock clock)
+            ReminderService reminders, WorkItemCloser closer, Clock clock)
     {
+        this.closer = requireNonNull(closer, "closer is null");
         this.home = requireNonNull(home, "home is null");
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.decisions = requireNonNull(decisions, "decisions is null");
@@ -200,6 +204,7 @@ public class CompanionHomeActions
             case ResolveThread value -> Optional.of(value.workspaceId());
             case ReplyInThread value -> Optional.of(value.workspaceId());
             case RequestReview value -> Optional.of(value.workspaceId());
+            case CloseWork value -> Optional.of(value.workspaceId());
             default -> Optional.empty();
         };
         Optional<Outcome> outcome = switch (act) {
@@ -335,6 +340,12 @@ public class CompanionHomeActions
                 authorize.run();
                 checked(() -> reviewFindings.ask(value.reviewId(), Optional.of(value.findingId()), value.revision(), action.text().orElseThrow(), key),
                         "The review can no longer be asked");
+                yield Optional.empty();
+            }
+            case CloseWork value -> {
+                authorize.run();
+                checked(() -> value.close() ? closer.close(value.workspaceId(), value.workItemId()) : closer.dismiss(value.workspaceId(), value.workItemId()),
+                        value.close() ? "It couldn't be closed; see the work item" : "That work item changed; read it again");
                 yield Optional.empty();
             }
             case ResolveFinding value -> {

@@ -23,6 +23,10 @@ import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agent.IssueSourceInput;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicSources;
+import io.github.shiftinglabs.shifting.app.workitem.GoalItemState;
+import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemClosing;
+import io.github.shiftinglabs.shifting.core.domain.CloseRule;
 import io.github.shiftinglabs.shifting.core.domain.GoalItem;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.IssueTask;
@@ -76,7 +80,8 @@ class TestCompanionWorkItemReader
     private final IssueDevelopmentStore issueTasks = mock(IssueDevelopmentStore.class);
     private final JiraService jira = mock(JiraService.class);
     private final CompanionWorkItemReader reader = new CompanionWorkItemReader(catalog, new CompanionIssueFacts(workspaces, issues, jira), items, workspaces, tasks, starts,
-            epics, issues, issueTasks, mock(JiraIssueTaskStore.class), jira, MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+            epics, issues, issueTasks, mock(JiraIssueTaskStore.class), jira, TestCompanionWorkReader.views(ImmutableList.of(), Optional.empty()), MAPPER,
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp()
@@ -84,6 +89,28 @@ class TestCompanionWorkItemReader
         when(catalog.watchedWorkspace("workspace")).thenReturn(workspace);
         when(starts.workItem("workspace", "work")).thenReturn(new ItemTaskStarter.Start("workspace", "Canonical", Optional.empty(), Optional.empty(), Optional.of("work")));
         when(workspaces.findHostingBinding("workspace")).thenReturn(Optional.of(new WorkspaceHostingBinding("workspace", 7, 10, Optional.empty())));
+    }
+
+    @Test
+    void carriesLinkedWorkFromAnyRepositoryAndTheCloseRule()
+    {
+        when(items.find("work")).thenReturn(Optional.of(item(WorkItem.State.PLANNED, "", ImmutableList.of(), ImmutableList.of(), ImmutableList.of())));
+        List<GoalItemView> links = ImmutableList.of(TestCompanionWorkReader.view(GoalItemKind.PULL_REQUEST, "other/templates#18", GoalItemState.MERGED),
+                TestCompanionWorkReader.view(GoalItemKind.TASK, "task", GoalItemState.WORKING),
+                TestCompanionWorkReader.view(GoalItemKind.ISSUE, "example/project#1", GoalItemState.IDLE));
+        WorkItemClosing closing = new WorkItemClosing(new CloseRule(CloseRule.Mode.ASK, Optional.of("Done"), true), "SHOP-1", WorkItemClosing.Stage.WAITING,
+                "Waiting on 1 task", false);
+        var reader = new CompanionWorkItemReader(catalog, new CompanionIssueFacts(workspaces, issues, jira), items, workspaces, tasks, starts, epics, issues, issueTasks,
+                mock(JiraIssueTaskStore.class), jira, TestCompanionWorkReader.views(links, Optional.of(closing)), MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+        var detail = reader.detail("workspace", "work");
+        assertThat(detail.links()).extracting(link -> link.kind() + " " + link.key() + " " + link.state())
+                .containsExactly("PULL_REQUEST other/templates#18 MERGED", "TASK task WORKING");
+        assertThat(detail.closing()).hasValueSatisfying(value -> {
+            assertThat(value.mode()).isEqualTo("ASK");
+            assertThat(value.status()).contains("Done");
+            assertThat(value.stage()).isEqualTo("WAITING");
+            assertThat(value.detail()).isEqualTo("Waiting on 1 task");
+        });
     }
 
     @Test

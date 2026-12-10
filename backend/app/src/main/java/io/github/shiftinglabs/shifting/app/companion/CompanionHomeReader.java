@@ -91,6 +91,11 @@ import io.github.shiftinglabs.shifting.app.notices.TaskWatchdog;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.pr.AttentionPullRequest;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.workitem.GoalItemState;
+import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemClosing;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
 import io.github.shiftinglabs.shifting.core.domain.AgendaCalendar;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
@@ -98,6 +103,7 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.domain.CachedPrMetadata;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
 import io.github.shiftinglabs.shifting.core.domain.EventRead;
+import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
 import io.github.shiftinglabs.shifting.core.domain.PrActivitySummary;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
@@ -222,6 +228,7 @@ public class CompanionHomeReader
     private final WorkspaceStore workspaces;
     private final HostingIdentityStore identities;
     private final CredentialService credentials;
+    private final WorkItemCloser closer;
     private final ObjectMapper mapper;
     private final Clock clock;
 
@@ -229,7 +236,7 @@ public class CompanionHomeReader
             ReviewFixService reviewFixes, AgentApprovalStore approvals, DelegatedPickStore delegated, AgentTaskStore tasks, AgentTurnStore turns, RunningTaskReader running,
             IssueDevelopmentStore issueTasks, JiraIssueTaskStore jiraTasks, AgentReviewStore reviewStore, WorkItemStore workItems, TaskWatchdog watchdog,
             CompanionTaskReader taskReader, PullRequestService pullService, PullRequestStore pullRequests, PrDetailStore details, WorkspaceStore workspaces,
-            HostingIdentityStore identities, CredentialService credentials, ObjectMapper mapper, Clock clock)
+            HostingIdentityStore identities, CredentialService credentials, WorkItemCloser closer, ObjectMapper mapper, Clock clock)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.recaps = requireNonNull(recaps, "recaps is null");
@@ -255,6 +262,7 @@ public class CompanionHomeReader
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.identities = requireNonNull(identities, "identities is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
+        this.closer = requireNonNull(closer, "closer is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -390,6 +398,13 @@ public class CompanionHomeReader
                 cards.add(card);
             }
         }
+        // Work whose linked pull requests and tasks are done, and whose close rule asks first, asks here as on the Mac's Decide.
+        for (WorkItemView item : closer.waiting()) {
+            closeCard(item).filter(card -> !hidden.contains(card.id())).ifPresent(card -> {
+                keys.put(card.id(), card.id());
+                cards.add(card);
+            });
+        }
         // The phone orders Decide itself. Here the agents' cards come first, then people, the user's own work and news, so the byte budget
         // trims news, then the user's work, before anything an agent waits on.
         Predicate<Card> news = card -> card.kind().equals("fyi");
@@ -437,6 +452,54 @@ public class CompanionHomeReader
                 .map(CompanionHomeReader::decided).collect(toImmutableList());
         return new Derived(now, view, threaded, picks.stream().map(pick -> withThread(pick, threads.find(about(pick)))).collect(toImmutableList()), done, tomorrow,
                 yourDay, rows, work, decisions, offered, keys, logged);
+    }
+
+    /**
+     * Asks to close a work item's issue or ticket: what it closes, the pull requests that finished it, and Close or Not now; Try again after
+     * a failed close.
+     */
+    private static Optional<Card> closeCard(WorkItemView item)
+    {
+        Optional<WorkItemClosing> found = item.closing();
+        Optional<GoalItemView> source = item.links().stream().filter(link -> link.kind() == GoalItemKind.ISSUE || link.kind() == GoalItemKind.JIRA).findFirst();
+        if (found.isEmpty() || source.isEmpty()) {
+            return Optional.empty();
+        }
+        WorkItemClosing closing = found.orElseThrow();
+        GoalItemView ticket = source.orElseThrow();
+        boolean jira = ticket.kind() == GoalItemKind.JIRA;
+        String key = text(ticket.key(), 512);
+        Optional<Integer> number = jira ? Optional.empty() : number(ticket.key());
+        Subject subject = new Subject(jira ? "jira" : "issue", "open", key, Optional.of(text(item.title(), 2000)), Optional.empty(), Optional.of(item.workspaceId()),
+                number, Optional.empty(), Optional.of(item.id()), Optional.empty());
+        List<Subject> pulls = item.links().stream().filter(link -> link.kind() == GoalItemKind.PULL_REQUEST).limit(3)
+                .map(link -> new Subject("pullRequest", link.state() == GoalItemState.MERGED ? "merged" : link.state() == GoalItemState.ENDED ? "closed" : "open",
+                        text(link.key(), 512), Optional.of(text(link.title(), 2000)), Optional.empty(), Optional.empty(), number(link.key()), Optional.empty(), Optional.empty(),
+                        Optional.empty()))
+                .collect(toImmutableList());
+        String status = closing.rule().status().orElse("Done");
+        boolean failed = closing.stage() == WorkItemClosing.Stage.FAILED;
+        String verdict = failed ? text(closing.detail(), 400) : jira ? "Move " + closing.source() + " to " + status + "? Its linked work is done."
+                : "Close " + closing.source() + "? Its linked work is done.";
+        String label = failed ? "Try again" : jira ? "Move to " + status : "Close " + closing.source();
+        Option close = new Option("close", text(label, 200), jira ? "Moved to " + status : "Closed", Optional.empty(), false,
+                Optional.of(new CompanionHomeContract.CloseWork(item.workspaceId(), item.id(), true)));
+        Option later = new Option("later", "Not now", "Not now", Optional.empty(), false, Optional.of(new CompanionHomeContract.CloseWork(item.workspaceId(), item.id(), false)));
+        return Optional.of(new Card("close:" + item.id(), "close", subject, pulls, Optional.empty(), Optional.empty(), Optional.empty(), verdict, Optional.empty(),
+                ImmutableList.of(), ImmutableList.of(close, later), Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty(),
+                ImmutableList.of(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(),
+                Optional.empty()));
+    }
+
+    private static Optional<Integer> number(String key)
+    {
+        int hash = key.lastIndexOf('#');
+        try {
+            return hash < 0 ? Optional.empty() : Optional.of(Integer.parseInt(key.substring(hash + 1))).filter(value -> value > 0);
+        }
+        catch (NumberFormatException notNumbered) {
+            return Optional.empty();
+        }
     }
 
     /** What the card, pick or day with this id is about, for the decision log; empty once it is gone. */

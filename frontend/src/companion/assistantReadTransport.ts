@@ -95,7 +95,7 @@ const login: Parse = value => {
 const later = fields({ id: optionID, label: text(200), hint: text(200), done: text(200) });
 const part = fields({ kind: oneOf('summary', 'row', 'quote', 'commit', 'check'), label: nullable(text(200)), text: text(1000), people: list(login, 6),
   place: nullable(text(300)) });
-const card = fields({ id, kind: oneOf('question', 'approval', 'mention', 'reply', 'failed', 'stuck', 'review', 'outdated', 'draft', 'delivered', 'fyi',
+const card = fields({ id, kind: oneOf('question', 'approval', 'mention', 'reply', 'failed', 'stuck', 'review', 'outdated', 'draft', 'delivered', 'fyi', 'close',
   'reviewRequest', 'reviewAgain', 'changesRequested', 'checkFailed', 'markReady', 'readyToMerge', 'yourPull', 'assigned'), subject, links,
   taskID: nullable(taskID), deadline: nullable(time), since: nullable(time), verdict: text(400), command: nullable(text(4096)),
   facts: list(fields({ icon: text(40), text: text(300), tone: oneOf('risk', 'warn', 'neutral', 'ok'), mono: flag }), 3),

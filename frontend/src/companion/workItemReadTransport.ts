@@ -30,7 +30,11 @@ const detail = fields({ version: integer(1, 1), generatedAt: time, workspaceID: 
   author: nullable(text(256)), labels: list(text(256), 16), startAvailability: oneOf('available', 'terminal', 'epic', 'existingTask', 'sourceAttemptEnded', 'sourceUnavailable', 'sourceAmbiguous'),
   taskLinks: list(fields({ taskID, title: text(2000), state: oneOf('OPEN', 'COMPLETED', 'FAILED') }), 32),
   pullRequestLinks: list(fields({ hostingAccountID: integer(1), hostingRepositoryID: integer(1), number: integer(1, 2147483647), title: text(2000) }), 32),
-  contextLinks: list(fields({ workItemID: id, title: text(2000) }), 16), epicID: nullable(id), blockedBy: list(id, 16), truncated: flag });
+  contextLinks: list(fields({ workItemID: id, title: text(2000) }), 16), epicID: nullable(id), blockedBy: list(id, 16), truncated: flag,
+  links: list(fields({ kind: oneOf('PULL_REQUEST', 'TASK'), key: text(512), title: text(2000), state: oneOf('WORKING', 'MERGED', 'IDLE', 'ENDED', 'UNKNOWN'),
+    status: text(256) }), 32),
+  closing: nullable(fields({ mode: oneOf('ASK', 'AUTO'), status: nullable(text(256)), comment: flag, source: text(256),
+    stage: oneOf('WAITING', 'READY', 'CLOSED', 'FAILED'), detail: text(2000), dismissed: flag })) });
 
 /** Export only the bounded public fields; source authorization remains separate from shortened display text. */
 export function parseWorkItemRead(value: unknown): unknown {

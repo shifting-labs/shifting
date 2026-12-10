@@ -72,6 +72,33 @@ class TestCompanionRequestService
     }
 
     @Test
+    void workItemChangesDecodeAsThePhoneWritesThem()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        String link = """
+                {"expectedRevision":3,"key":"other/templates#18","kind":"linkWorkItem","link":"PULL_REQUEST","linked":true,"workItemID":"work","workspaceID":"workspace"}
+                """;
+        assertThat(test.ledger.decode(link.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
+                .isEqualTo(new CompanionRequestContract.LinkWorkItem("workspace", "work", 3, "PULL_REQUEST", "other/templates#18", true));
+        String off = """
+                {"comment":false,"expectedRevision":4,"kind":"setWorkItemCloseRule","workItemID":"work","workspaceID":"workspace"}
+                """;
+        assertThat(test.ledger.decode(off.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
+                .isEqualTo(new CompanionRequestContract.SetWorkItemCloseRule("workspace", "work", 4, Optional.empty(), Optional.empty(), false));
+        String close = """
+                {"close":true,"kind":"answerWorkItemClose","workItemID":"work","workspaceID":"workspace"}
+                """;
+        assertThat(test.ledger.decode(close.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
+                .isEqualTo(new CompanionRequestContract.AnswerWorkItemClose("workspace", "work", true));
+        for (String invalid : ImmutableList.of(link.replace("PULL_REQUEST", "ISSUE"), link.replace("\"linked\":true,", ""), off.replace("\"comment\":false,", ""),
+                off.replace("\"comment\"", "\"mode\":\"OFF\",\"comment\""))) {
+            assertThatThrownBy(() -> test.ledger.decode(invalid.getBytes(StandardCharsets.UTF_8), CompanionRequestContract.Operation.class))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void acceptsSwiftSignatureAndReturnsTheSameDurableAdmissionForRepeatedDelivery()
             throws Exception
     {

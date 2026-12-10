@@ -28,6 +28,7 @@ extension HomeCard.Kind {
     case .draft: String(localized: "Draft ready")
     case .delivered: String(localized: "Delivered")
     case .fyi: String(localized: "FYI")
+    case .close: String(localized: "Ready to close")
     case .reviewRequest: String(localized: "Review request")
     case .reviewAgain: String(localized: "Review again")
     case .changesRequested: String(localized: "Changes requested")
@@ -52,6 +53,7 @@ extension HomeCard.Kind {
     case .draft: "git-pull-request-draft"
     case .delivered: "package-check"
     case .fyi: "info"
+    case .close: "circle-check"
     case .reviewRequest: "eye"
     case .reviewAgain: "refresh-cw"
     case .changesRequested: "file-diff"
@@ -69,7 +71,7 @@ extension HomeCard.Kind {
     case .approval: .accent
     case .failed, .checkFailed: .red
     case .stuck, .outdated, .changesRequested: .amber
-    case .draft, .delivered, .markReady, .readyToMerge, .yourPull: .green
+    case .draft, .delivered, .markReady, .readyToMerge, .yourPull, .close: .green
     case .fyi: .grey
     }
   }

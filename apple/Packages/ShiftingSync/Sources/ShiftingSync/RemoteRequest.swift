@@ -205,6 +205,12 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   case addRepository(repositoryID: Int64, fullName: String, confirm: String?, createFork: Bool)
   /// Removes a repository from a task host: its copy, worktrees and tasks there. GitHub keeps the repository.
   case removeRepository(workspaceID: String, repository: String)
+  /// Links a pull request (`PULL_REQUEST`, owner/repo#number) or a task (`TASK`, its ID) to a work item, or unlinks it, at the revision shown.
+  case linkWorkItem(workspaceID: String, workItemID: String, expectedRevision: Int64, link: String, key: String, linked: Bool)
+  /// Sets when a work item's issue or ticket closes: `mode` ASK or AUTO, or nil to turn the rule off; `status` is a Jira status to move a ticket to.
+  case setWorkItemCloseRule(workspaceID: String, workItemID: String, expectedRevision: Int64, mode: String?, status: String?, comment: Bool)
+  /// Closes a work item's issue or ticket now, or answers Not now.
+  case answerWorkItemClose(workspaceID: String, workItemID: String, close: Bool)
 
   /// What a finding's page can ask its Mac to do with it.
   public static let findingActions: Set<String> = ["add", "remove", "post", "ask", "dismiss"]
@@ -212,11 +218,13 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   private enum CodingKeys: String, CodingKey {
     case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, card, option, findings, publicKey, provider, queuedInputID
     case reviewID, findingID, revision, version, event, body, repositoryID, fullName, confirm, repository, createFork
+    case link, key, linked, mode, status, comment, close
   }
 
   private enum Kind: String, Codable {
     case assistantMessage, startTask, startWorkItem, continueTask, startReview, stop, steer, replyToDecision, homeAction, shareSignIn, openTask, queueTask, sendQueuedNow, removeQueued
     case findingAction, submitReview, addRepository, removeRepository
+    case linkWorkItem, setWorkItemCloseRule, answerWorkItemClose
   }
 
   public init(from decoder: any Decoder) throws {
@@ -271,6 +279,17 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
                                 confirm: v.decodeIfPresent(String.self, forKey: .confirm), createFork: v.decode(Bool.self, forKey: .createFork))
     case .removeRepository:
       self = try .removeRepository(workspaceID: v.decode(String.self, forKey: .workspaceID), repository: v.decode(String.self, forKey: .repository))
+    case .linkWorkItem:
+      self = try .linkWorkItem(workspaceID: v.decode(String.self, forKey: .workspaceID), workItemID: v.decode(String.self, forKey: .workItemID),
+                               expectedRevision: v.decode(Int64.self, forKey: .expectedRevision), link: v.decode(String.self, forKey: .link),
+                               key: v.decode(String.self, forKey: .key), linked: v.decode(Bool.self, forKey: .linked))
+    case .setWorkItemCloseRule:
+      self = try .setWorkItemCloseRule(workspaceID: v.decode(String.self, forKey: .workspaceID), workItemID: v.decode(String.self, forKey: .workItemID),
+                                       expectedRevision: v.decode(Int64.self, forKey: .expectedRevision), mode: v.decodeIfPresent(String.self, forKey: .mode),
+                                       status: v.decodeIfPresent(String.self, forKey: .status), comment: v.decode(Bool.self, forKey: .comment))
+    case .answerWorkItemClose:
+      self = try .answerWorkItemClose(workspaceID: v.decode(String.self, forKey: .workspaceID), workItemID: v.decode(String.self, forKey: .workItemID),
+                                      close: v.decode(Bool.self, forKey: .close))
     }
   }
 
@@ -373,6 +392,27 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(Kind.removeRepository, forKey: .kind)
       try v.encode(workspaceID, forKey: .workspaceID)
       try v.encode(repository, forKey: .repository)
+    case let .linkWorkItem(workspaceID, workItemID, expectedRevision, link, key, linked):
+      try v.encode(Kind.linkWorkItem, forKey: .kind)
+      try v.encode(workspaceID, forKey: .workspaceID)
+      try v.encode(workItemID, forKey: .workItemID)
+      try v.encode(expectedRevision, forKey: .expectedRevision)
+      try v.encode(link, forKey: .link)
+      try v.encode(key, forKey: .key)
+      try v.encode(linked, forKey: .linked)
+    case let .setWorkItemCloseRule(workspaceID, workItemID, expectedRevision, mode, status, comment):
+      try v.encode(Kind.setWorkItemCloseRule, forKey: .kind)
+      try v.encode(workspaceID, forKey: .workspaceID)
+      try v.encode(workItemID, forKey: .workItemID)
+      try v.encode(expectedRevision, forKey: .expectedRevision)
+      try v.encodeIfPresent(mode, forKey: .mode)
+      try v.encodeIfPresent(status, forKey: .status)
+      try v.encode(comment, forKey: .comment)
+    case let .answerWorkItemClose(workspaceID, workItemID, close):
+      try v.encode(Kind.answerWorkItemClose, forKey: .kind)
+      try v.encode(workspaceID, forKey: .workspaceID)
+      try v.encode(workItemID, forKey: .workItemID)
+      try v.encode(close, forKey: .close)
     }
   }
 
@@ -381,7 +421,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     // A Home answer waits on the phone while its Mac sleeps; the Mac still refuses one its card no longer offers.
     case .assistantMessage, .startTask, .homeAction: 24 * 60 * 60
     case .startWorkItem, .continueTask, .startReview, .stop, .steer, .replyToDecision, .shareSignIn, .queueTask, .sendQueuedNow, .removeQueued, .findingAction,
-         .submitReview, .addRepository, .removeRepository: 5 * 60
+         .submitReview, .addRepository, .removeRepository, .linkWorkItem, .setWorkItemCloseRule, .answerWorkItemClose: 5 * 60
     // Opening a task is only worth it while the user is still looking at it.
     case .openTask: 60
     }
@@ -487,6 +527,24 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
     case let .removeRepository(workspaceID, repository):
       try validateID(workspaceID, field: "workspaceID")
       try validateID(repository, field: "repository")
+    case let .linkWorkItem(workspaceID, workItemID, expectedRevision, link, key, _):
+      try validateID(workspaceID, field: "workspaceID")
+      try validateID(workItemID, field: "workItemID")
+      guard expectedRevision >= 0 else { throw RequestError.invalidField("expectedRevision") }
+      guard ["PULL_REQUEST", "TASK"].contains(link) else { throw RequestError.invalidField("link") }
+      try validateID(key, field: "key")
+    case let .setWorkItemCloseRule(workspaceID, workItemID, expectedRevision, mode, status, _):
+      try validateID(workspaceID, field: "workspaceID")
+      try validateID(workItemID, field: "workItemID")
+      guard expectedRevision >= 0 else { throw RequestError.invalidField("expectedRevision") }
+      guard mode.map({ ["ASK", "AUTO"].contains($0) }) ?? true else { throw RequestError.invalidField("mode") }
+      if let status {
+        guard !status.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, status.utf8.count <= 256,
+              !status.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw RequestError.invalidField("status") }
+      }
+    case let .answerWorkItemClose(workspaceID, workItemID, _):
+      try validateID(workspaceID, field: "workspaceID")
+      try validateID(workItemID, field: "workItemID")
     }
   }
 }

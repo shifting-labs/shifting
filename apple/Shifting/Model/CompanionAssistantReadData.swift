@@ -275,6 +275,8 @@ struct HomeCard: Decodable, Hashable, Sendable {
   /// An agent's card, or an item of the Mac's waiting queue: a person's ask, the user's own pull request, or what was assigned to them.
   enum Kind: String, Decodable, Sendable {
     case question, approval, mention, reply, failed, stuck, review, outdated, draft, delivered, fyi
+    /// Work whose linked pull requests and tasks are done, asking before it closes its issue or ticket.
+    case close
     case reviewRequest, reviewAgain, changesRequested, checkFailed, markReady, readyToMerge, yourPull, assigned
   }
 

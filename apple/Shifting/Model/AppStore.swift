@@ -523,7 +523,9 @@ final class AppStore {
       workItems += value.workItems.map { WorkItemSummary(id: $0.id, macID: macID, title: $0.title, repository: name,
                                                          summary: "\($0.taskIDs.count) linked tasks", sourceLabel: $0.kind, statusLabel: $0.state, source: $0.source,
                                                          ref: $0.ref, author: $0.author, labels: $0.labels, comments: $0.comments, workspaceID: value.workspaceID,
-                                                         updatedAt: Date(milliseconds: $0.updatedAt), taskIDs: $0.taskIDs) }
+                                                         updatedAt: Date(milliseconds: $0.updatedAt), taskIDs: $0.taskIDs, pullRequests: $0.pullRequests ?? 0,
+                                                         pullRequestsMerged: $0.pullRequestsMerged ?? 0, repositories: $0.repositories ?? 0,
+                                                         asksToClose: ["READY", "FAILED"].contains($0.closeStage ?? "")) }
     default: break
     }
   }

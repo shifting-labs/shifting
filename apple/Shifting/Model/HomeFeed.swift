@@ -596,7 +596,7 @@ extension Feed {
     case .question, .approval: card.deadline == nil ? 2 : 1
     case .mention, .reply: 2
     case .failed, .stuck, .review, .outdated, .draft: 3
-    case .delivered: 4
+    case .delivered, .close: 4
     default: 7
     }
   }

@@ -63,10 +63,11 @@ public final class CompanionWorkItemContract
             boolean isEpic, Optional<Source> source, String sourceLabel, String sourceTitle, String sourceBody, boolean sourceTruncated,
             Optional<String> author, List<String> labels, String startAvailability,
             List<TaskLink> taskLinks, List<PullRequestLink> pullRequestLinks, List<ContextLink> contextLinks,
-            @JsonProperty("epicID") Optional<String> epicId, List<String> blockedBy, boolean truncated)
+            @JsonProperty("epicID") Optional<String> epicId, List<String> blockedBy, boolean truncated, List<Link> links, Optional<Closing> closing)
     {
         public Detail
         {
+            links = ImmutableList.copyOf(links);
             taskLinks = ImmutableList.copyOf(taskLinks);
             pullRequestLinks = ImmutableList.copyOf(pullRequestLinks);
             contextLinks = ImmutableList.copyOf(contextLinks);
@@ -81,4 +82,26 @@ public final class CompanionWorkItemContract
             int number, String title) {}
 
     public record ContextLink(@JsonProperty("workItemID") String workItemId, String title) {}
+
+    /**
+     * A pull request or task the work links, from any repository, as the desktop's Linked work shows it.
+     *
+     * @param kind PULL_REQUEST or TASK
+     * @param key what unlinking names: a pull request's owner/repo#number or a task's ID
+     * @param state WORKING, MERGED, IDLE, ENDED or UNKNOWN
+     * @param status the state in words, such as Merged or Checks running
+     */
+    public record Link(String kind, String key, String title, String state, String status) {}
+
+    /**
+     * When the work's issue or ticket closes.
+     *
+     * @param mode ASK or AUTO
+     * @param status the Jira status to move a ticket to; none moves it to the first done status
+     * @param source what the rule closes: a ticket's key or an issue's number
+     * @param stage WAITING, READY, CLOSED or FAILED
+     * @param detail what it waits on, what was done, or why closing failed
+     * @param dismissed the person chose Not now
+     */
+    public record Closing(String mode, Optional<String> status, boolean comment, String source, String stage, String detail, boolean dismissed) {}
 }

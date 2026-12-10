@@ -36,6 +36,7 @@ enum ReadData: Equatable, Sendable {
   case openTasks(ReadOpenTasks)
   case usage(ReadUsage)
   case repositorySearch(ReadRepositorySearch)
+  case workLinkCandidates(ReadWorkLinkCandidates)
   case repositoryPreview(ReadRepositoryPreview)
   case repositories(ReadHostRepositories)
 
@@ -139,6 +140,11 @@ enum ReadData: Equatable, Sendable {
       try value.validate()
       guard value.search == search else { throw PairingError.invalidData }
       return .repositorySearch(value)
+    case let .workLinkCandidates(search):
+      let value = try decoder.decode(ReadWorkLinkCandidates.self, from: data)
+      try value.validate()
+      guard value.search == search else { throw PairingError.invalidData }
+      return .workLinkCandidates(value)
     case let .repositoryPreview(repositoryID):
       let value = try decoder.decode(ReadRepositoryPreview.self, from: data)
       try value.validate()
@@ -517,6 +523,12 @@ struct ReadWorkItem: Decodable, Equatable, Sendable {
   let author: String?
   let labels: [String]
   let comments: Int?
+  /// Linked pull requests from any repository, how many merged, and how many repositories they're in; nil from a Mac that doesn't send them.
+  var pullRequests: Int? = nil
+  var pullRequestsMerged: Int? = nil
+  var repositories: Int? = nil
+  /// WAITING, READY, CLOSED or FAILED while a close rule applies.
+  var closeStage: String? = nil
 
   enum Source: String, Decodable, Sendable { case github, gitlab, jira, local }
 
@@ -528,7 +540,11 @@ struct ReadWorkItem: Decodable, Equatable, Sendable {
     }
     try ReadBounds.count(labels, 16)
     try labels.forEach { try ReadBounds.text($0, 256) }
-    guard comments.map({ $0 >= 0 }) ?? true else { throw PairingError.invalidData }
+    guard comments.map({ $0 >= 0 }) ?? true, [pullRequests, pullRequestsMerged, repositories].allSatisfy({ ($0 ?? 0) >= 0 }),
+          (pullRequestsMerged ?? 0) <= (pullRequests ?? 0) else { throw PairingError.invalidData }
+    if let closeStage {
+      try ReadBounds.text(closeStage, 32)
+    }
     try ReadBounds.text(kind, 32)
     try ReadBounds.text(state, 32)
     try ReadBounds.text(priority, 32)

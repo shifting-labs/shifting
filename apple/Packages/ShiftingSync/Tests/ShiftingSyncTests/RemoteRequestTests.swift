@@ -256,6 +256,28 @@ private func fixture(replacing old: String = "", with new: String = "") throws -
   }
 }
 
+/// A work item's links, close rule and close answer name the item and, where it changes, the revision the page showed.
+@Test func workItemChangesCarryTheRevisionShownAndRoundTrip() throws {
+  for operation in [RemoteOperation.linkWorkItem(workspaceID: "workspace", workItemID: "work", expectedRevision: 3, link: "PULL_REQUEST", key: "other/templates#18", linked: true),
+                    .linkWorkItem(workspaceID: "workspace", workItemID: "work", expectedRevision: 3, link: "TASK", key: "task", linked: false),
+                    .setWorkItemCloseRule(workspaceID: "workspace", workItemID: "work", expectedRevision: 4, mode: "ASK", status: "In Review", comment: true),
+                    .setWorkItemCloseRule(workspaceID: "workspace", workItemID: "work", expectedRevision: 4, mode: nil, status: nil, comment: false),
+                    .answerWorkItemClose(workspaceID: "workspace", workItemID: "work", close: true)]
+  {
+    #expect(try RemoteRequest.decode(request(operation).encoded()).operation == operation)
+    #expect(operation.maximumLifetime == 300)
+  }
+  let rule = try JSONSerialization.jsonObject(with: JSONEncoder().encode(RemoteOperation.setWorkItemCloseRule(workspaceID: "workspace", workItemID: "work",
+                                                                                                              expectedRevision: 4, mode: nil, status: nil, comment: false))) as? [String: Any]
+  #expect(rule?.keys.sorted() == ["comment", "expectedRevision", "kind", "workItemID", "workspaceID"])
+  #expect(throws: RequestError.invalidField("link")) {
+    try request(.linkWorkItem(workspaceID: "workspace", workItemID: "work", expectedRevision: 3, link: "ISSUE", key: "owner/app#1", linked: true))
+  }
+  #expect(throws: RequestError.invalidField("mode")) {
+    try request(.setWorkItemCloseRule(workspaceID: "workspace", workItemID: "work", expectedRevision: 4, mode: "OFF", status: nil, comment: true))
+  }
+}
+
 /// A finding's action names its review, the finding and the revision and version the page showed; only a question carries words,
 /// and a review goes out with a verdict GitHub knows.
 @Test func findingActionsAndReviewSubmitsCarryWhatThePageShowed() throws {

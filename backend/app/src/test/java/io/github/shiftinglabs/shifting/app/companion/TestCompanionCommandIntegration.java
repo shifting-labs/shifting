@@ -75,6 +75,7 @@ import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelCatalogs;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceCodeSyncResult;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspacePaths;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceProvisioningService;
@@ -404,7 +405,7 @@ class TestCompanionCommandIntegration
                 CompanionHomeActions actions = new CompanionHomeActions(home, mock(AgentApprovalStore.class), mock(AgentApprovalService.class), taskStore, turnService,
                         agenda, mock(ItemTaskStarter.class), mock(AgentReviewService.class), mock(ReviewFindingService.class), mock(ReviewFixService.class),
                         mock(AssistantFindings.class), mock(PullRequestService.class), decisions, mock(CardThreads.class), mock(AssistantService.class),
-                        mock(QueueFixes.class), mock(ReminderService.class), Clock.systemUTC());
+                        mock(QueueFixes.class), mock(ReminderService.class), mock(WorkItemCloser.class), Clock.systemUTC());
                 // The turn runs as the tap is checked; before it is stopped, it ends and the Mac has gone on to commit its work.
                 AtomicReference<AgentTurn> following = new AtomicReference<>();
                 Runnable goesOn = () -> {

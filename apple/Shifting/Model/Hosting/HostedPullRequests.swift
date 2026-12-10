@@ -385,7 +385,7 @@ extension ReadQuery {
   /// The Mac workspace a read names, if any.
   var workspaceID: String? {
     switch self {
-    case .catalog, .conversations, .assistantHome, .messages, .jiraTicket, .openTasks, .usage, .repositorySearch, .repositoryPreview, .repositories: nil
+    case .catalog, .conversations, .assistantHome, .messages, .jiraTicket, .openTasks, .usage, .repositorySearch, .repositoryPreview, .repositories, .workLinkCandidates: nil
     case let .pullRequests(id, _, _), let .pullRequest(id, _), let .workItems(id), let .workItem(id, _), let .taskResults(id), let .task(id, _),
          let .taskTurns(id, _, _), let .taskStep(id, _, _, _), let .taskTurnFile(id, _, _, _), let .pullRequestDiscussion(id, _, _, _, _),
          let .pullRequestFiles(id, _, _, _, _), let .pullRequestPatch(id, _, _, _), let .pullRequestReview(id, _, _, _, _): id
@@ -398,7 +398,8 @@ extension RemoteOperation {
   var workspaceIDs: [String] {
     switch self {
     case let .startTask(id, _), let .startWorkItem(id, _, _, _, _), let .continueTask(id, _, _, _), let .openTask(id, _), let .queueTask(id, _, _, _),
-         let .sendQueuedNow(id, _, _, _), let .removeQueued(id, _, _), let .removeRepository(id, _): [id]
+         let .sendQueuedNow(id, _, _, _), let .removeQueued(id, _, _), let .removeRepository(id, _),
+         let .linkWorkItem(id, _, _, _, _, _), let .setWorkItemCloseRule(id, _, _, _, _, _), let .answerWorkItemClose(id, _, _): [id]
     case let .startReview(target, _), let .findingAction(target, _, _, _, _, _, _), let .submitReview(target, _, _, _): [target.workspaceID]
     case let .assistantMessage(_, _, context): context.observedPullRequests.map(\.workspaceID)
     case .stop, .steer, .replyToDecision, .homeAction, .shareSignIn, .addRepository: []

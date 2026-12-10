@@ -46,12 +46,14 @@ import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantService;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AddRepository;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AnswerWorkItemClose;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ApprovalAnswer;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantContext;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.AssistantMessage;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ContinueTask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.FindingAction;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.HomeAction;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.LinkWorkItem;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.OpenTask;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Operation;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.PullRequestTarget;
@@ -62,6 +64,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Re
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ReplyTarget;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ReplyToDecision;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Request;
+import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.SetWorkItemCloseRule;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.ShareSignIn;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Steer;
 import io.github.shiftinglabs.shifting.app.companion.CompanionRequestContract.Stop;
@@ -73,13 +76,17 @@ import io.github.shiftinglabs.shifting.app.review.ReviewPublicationService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupPreferences;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryCommand;
 import io.github.shiftinglabs.shifting.app.workspace.WatchRepositoryPreview;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceDeletionService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
+import io.github.shiftinglabs.shifting.core.domain.CloseRule;
 import io.github.shiftinglabs.shifting.core.domain.CompanionRequest;
 import io.github.shiftinglabs.shifting.core.domain.CompanionSourceDeletion;
+import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
@@ -150,6 +157,8 @@ class TestCompanionCommandExecutor
     private final CompanionSourceStore sources = mock(CompanionSourceStore.class);
     private final WorkspaceRepositoryService repositories = mock(WorkspaceRepositoryService.class);
     private final WorkspaceDeletionService deletion = mock(WorkspaceDeletionService.class);
+    private final WorkItemService work = mock(WorkItemService.class);
+    private final WorkItemCloser closer = mock(WorkItemCloser.class);
 
     @Test
     void aDeletedConversationCannotBeRecreatedByAnOldRemoteRequest()
@@ -603,6 +612,37 @@ class TestCompanionCommandExecutor
         verify(deletion, times(2)).delete("workspace", true, "owner/site-notes");
     }
 
+    @Test
+    void aPhoneLinksWorkSetsItsCloseRuleAndAnswersTheCloseQuestion()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        Request link = request(new LinkWorkItem("workspace", "work", 3, "PULL_REQUEST", "other/templates#18", true));
+        test.service.accept(CompanionRequestsFixture.signed(link));
+        doThrow(new IllegalArgumentException("This task is the work of Another item. Link its pull request instead.")).when(work)
+                .link("workspace", "work", 3, GoalItemKind.PULL_REQUEST, "other/templates#18");
+        assertThatThrownBy(() -> executor(test).execute(link, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessageContaining("Link its pull request instead");
+
+        CompanionRequestsFixture second = new CompanionRequestsFixture();
+        Request unlink = request(new LinkWorkItem("workspace", "work", 3, "TASK", "task", false));
+        second.service.accept(CompanionRequestsFixture.signed(unlink));
+        assertThat(executor(second).execute(unlink, second.rows.get(ID)).result().kind()).isEqualTo("workItem");
+        verify(work).unlink("workspace", "work", 3, GoalItemKind.TASK, "task");
+
+        CompanionRequestsFixture third = new CompanionRequestsFixture();
+        Request rule = request(new SetWorkItemCloseRule("workspace", "work", 4, Optional.of("ASK"), Optional.of("Done"), true));
+        third.service.accept(CompanionRequestsFixture.signed(rule));
+        executor(third).execute(rule, third.rows.get(ID));
+        verify(work).setCloseRule("workspace", "work", 4, Optional.of(new CloseRule(CloseRule.Mode.ASK, Optional.of("Done"), true)));
+
+        CompanionRequestsFixture fourth = new CompanionRequestsFixture();
+        Request later = request(new AnswerWorkItemClose("workspace", "work", false));
+        fourth.service.accept(CompanionRequestsFixture.signed(later));
+        assertThat(executor(fourth).execute(later, fourth.rows.get(ID)).result().id()).isEqualTo("work");
+        verify(closer).dismiss("workspace", "work");
+    }
+
     private static WatchRepositoryPreview preview(String fullName, String visibility)
     {
         RepoRef repository = RepoRef.of(fullName.substring(0, fullName.indexOf('/')), fullName.substring(fullName.indexOf('/') + 1));
@@ -908,7 +948,7 @@ class TestCompanionCommandExecutor
         return new CompanionCommandExecutor(assistant, home, setup, starts, reviews, reviewFindings, reviewStore, turns, tasks, turnStore, queues, catalog, workItems,
                 approvals, decisions,
                 mock(WorkspaceHostingService.class), mock(PullRequestService.class), test.pairing,
-                clock, sources, signIns, mock(ReviewPublicationService.class), repositories, deletion);
+                clock, sources, signIns, mock(ReviewPublicationService.class), repositories, deletion, work, closer);
     }
 
     private static Request request(Operation operation)

@@ -51,7 +51,7 @@ it('does not forward future backend fields, provider sessions, or local paths', 
 
 it('names each work item row by its source, reference, author and labels', () => {
   const row = { id: 'work', title: 'Work', kind: 'DEVELOP', state: 'PLANNED', priority: 'NORMAL', revision: 1, updatedAt: 1, taskIDs: [], truncated: false,
-    source: 'github', ref: '#160', author: 'jules', labels: ['feature'], comments: 3 };
+    source: 'github', ref: '#160', author: 'jules', labels: ['feature'], comments: 3, pullRequests: 3, pullRequestsMerged: 2, repositories: 2, closeStage: 'READY' };
   const page = { version: 1, generatedAt: 1, truncated: false, workspaceID: 'selected', workItems: [row, { ...row, id: 'local', source: 'local', ref: null, author: null, labels: [], comments: null }] };
   expect(JSON.parse(Buffer.from(readProjection({ kind: 'workItems', workspaceID: 'selected' }, page), 'base64').toString())).toEqual(page);
   expect(() => readProjection({ kind: 'workItems', workspaceID: 'selected' }, { ...page, workItems: [{ ...row, source: 'bitbucket' }] })).toThrow();

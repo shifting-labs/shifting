@@ -67,6 +67,7 @@ it('routes Home through one fixed read and strips what an option does and future
 
 it('passes every Decide kind through, an ask with no known time, and a card with a full pull request size or none, and a finding on no line', () => {
   for (const passed of [{ ...home, cards: [{ ...card, kind: 'outdated' }] }, { ...home, cards: [{ ...card, kind: 'fyi', since: null }] },
+    { ...home, cards: [{ ...card, kind: 'close' }] },
     { ...home, cards: [{ ...card, pull: { ...card.pull, commits: 3, files: null } }, { ...card, pull: null }] },
     { ...home, cards: [{ ...card, findings: [{ ...finding, place: null, anchor: null }, { ...finding, anchor: { ...finding.anchor, side: 'LEFT' } }] }] }]) {
     expect(JSON.parse(Buffer.from(readProjection({ kind: 'assistantHome' }, passed), 'base64').toString())).toEqual(passed);

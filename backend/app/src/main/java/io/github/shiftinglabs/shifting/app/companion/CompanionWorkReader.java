@@ -25,6 +25,12 @@ import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.TaskResult;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.TaskResults;
 import io.github.shiftinglabs.shifting.app.companion.CompanionReadContract.WorkItems;
+import io.github.shiftinglabs.shifting.app.workitem.GoalItemState;
+import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
+import io.github.shiftinglabs.shifting.app.workitem.GoalReferenceReader;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemClosing;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
@@ -36,6 +42,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -56,17 +63,21 @@ public class CompanionWorkReader
     private final WorkItemStore items;
     private final AgentTaskStore tasks;
     private final AgentTurnStore turns;
+    private final WorkItemService work;
+    private final GoalReferenceReader references;
     private final ObjectMapper mapper;
     private final Clock clock;
 
     public CompanionWorkReader(CompanionCatalogService catalog, CompanionIssueFacts facts, WorkItemStore items, AgentTaskStore tasks, AgentTurnStore turns,
-            ObjectMapper mapper, Clock clock)
+            WorkItemService work, GoalReferenceReader references, ObjectMapper mapper, Clock clock)
     {
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.facts = requireNonNull(facts, "facts is null");
         this.items = requireNonNull(items, "items is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
+        this.work = requireNonNull(work, "work is null");
+        this.references = requireNonNull(references, "references is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -91,14 +102,40 @@ public class CompanionWorkReader
             boolean shortened = !title.equals(item.title()) || taskIds.size() != boundedIds.size();
             truncated |= shortened;
             CompanionIssueFacts.Facts origin = facts.of(workspace, item);
+            WorkItemView view = work.view(item);
+            List<GoalItemView> pulls = view.links().stream().filter(link -> link.kind() == GoalItemKind.PULL_REQUEST).collect(toImmutableList());
+            int merged = (int) pulls.stream().filter(link -> link.state() == GoalItemState.MERGED).count();
+            int repositories = (int) pulls.stream().map(link -> link.key().substring(0, Math.max(0, link.key().lastIndexOf('#'))).toLowerCase(Locale.ROOT))
+                    .distinct().count();
+            Optional<String> closeStage = view.closing().filter(closing -> !closing.dismissed()).map(WorkItemClosing::stage).map(Enum::name);
             selected.add(new CompanionReadContract.WorkItem(item.id(), title, item.kind().name(), item.state().name(), item.priority().name(), item.revision(),
-                    item.updatedAt().toEpochMilli(), boundedIds, shortened, origin.source(), origin.ref(), origin.author(), origin.labels(), origin.comments()));
+                    item.updatedAt().toEpochMilli(), boundedIds, shortened, origin.source(), origin.ref(), origin.author(), origin.labels(), origin.comments(),
+                    pulls.size(), merged, repositories, closeStage));
             if (!fits(mapper, new WorkItems(1, now, workspaceId, selected, false))) {
                 selected.removeLast();
                 truncated = true;
             }
         }
         return new WorkItems(1, now, workspaceId, selected, truncated);
+    }
+
+    /** Pull requests and agent tasks in every repository that a work item could link, as the desktop's Link search finds them. */
+    public CompanionReadContract.LinkCandidates linkCandidates(String search)
+    {
+        checkArgument(search.length() <= 200, "Search is too long");
+        List<GoalItemView> found = references.linkCandidates(search);
+        List<CompanionWorkItemContract.Link> candidates = new ArrayList<>(found.stream()
+                .filter(link -> link.kind() == GoalItemKind.PULL_REQUEST || link.kind() == GoalItemKind.TASK)
+                .limit(30)
+                .map(link -> new CompanionWorkItemContract.Link(link.kind().name(), link.key(), text(link.title(), 2000), link.state().name(), text(link.status(), 256)))
+                .toList());
+        boolean truncated = found.size() > candidates.size();
+        long now = clock.millis();
+        while (!fits(mapper, new CompanionReadContract.LinkCandidates(1, now, search, candidates, truncated))) {
+            candidates.removeLast();
+            truncated = true;
+        }
+        return new CompanionReadContract.LinkCandidates(1, now, search, candidates, truncated);
     }
 
     public TaskResults taskResults(String workspaceId)

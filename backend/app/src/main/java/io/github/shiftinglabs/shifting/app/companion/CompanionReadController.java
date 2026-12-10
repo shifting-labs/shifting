@@ -96,6 +96,13 @@ public class CompanionReadController
         return work.workItems(workspaceId);
     }
 
+    @GetMapping("/work-items/link-candidates")
+    public CompanionReadContract.LinkCandidates linkCandidates(@RequestParam(defaultValue = "") String search)
+    {
+        pairing.requirePaired();
+        return work.linkCandidates(search);
+    }
+
     /** A linked Jira ticket for the phone's item sheet, as the Mac saved it. */
     @GetMapping("/jira-tickets/{cloudId}/{issueId}")
     public CompanionReadContract.JiraTicket jiraTicket(@PathVariable String cloudId, @PathVariable String issueId)

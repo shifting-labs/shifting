@@ -36,6 +36,7 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' | 
   | { kind: 'usage'; zone: string }
   // GitHub repositories the phone may add here; empty search lists the account's recently pushed ones.
   | { kind: 'repositorySearch'; search: string }
+  | { kind: 'workLinkCandidates'; search: string }
   // What adding one repository here does, read again from GitHub when the phone picks it.
   | { kind: 'repositoryPreview'; repositoryID: number };
 export type ReadRequest = { request: SignedRequest; query: ReadQuery };
@@ -109,7 +110,8 @@ const origin: Parse = value => {
   return value;
 };
 const workItem = fields({ id, title: text(2000), kind: text(32), state: text(32), priority: text(32), revision: number, updatedAt: number, taskIDs: list(id, 100), truncated: boolean,
-  source: origin, ref: nullable(text(256)), author: nullable(text(256)), labels: list(text(256), 16), comments: nullable(number) });
+  source: origin, ref: nullable(text(256)), author: nullable(text(256)), labels: list(text(256), 16), comments: nullable(number),
+  pullRequests: number, pullRequestsMerged: number, repositories: number, closeStage: nullable(text(32)) });
 const taskResult = fields({ taskID: id, title: text(2000), state: text(32), turnID: nullable(id), text: nullable(text(16 * 1024)), updatedAt: number, expiresAt: number,
   cardExpiresAt: nullable(number), readyForDelivery: nullable(boolean), truncated: boolean });
 function path(value: unknown): string {
@@ -142,6 +144,8 @@ const repositorySearch = (value: unknown): string => {
   if (search !== search.trim() || /\p{Cc}/u.test(search)) throw new Error('Invalid companion repository search.');
   return search;
 };
+const workLink = fields({ kind: choice('PULL_REQUEST', 'TASK'), key: text(512), title: text(2000), state: choice('WORKING', 'MERGED', 'IDLE', 'ENDED', 'UNKNOWN'),
+  status: text(256) });
 const schemas: Record<ReadQuery['kind'], Parse> = {
   assistantHome: parseAssistantHome,
   task: parseTaskRead,
@@ -161,6 +165,7 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
   usage: fields({ ...envelope, accounts: list(usageAccount, 20), tokens: fields({ models: list(text(200), 3), days: tokenRows(1, 4, 30), hours: tokenRows(24, 24, 7) }),
     modelNames: list(text(200), 3) }),
   repositorySearch: fields({ ...envelope, search: repositorySearch, repositories: list(foundRepository, 20) }),
+  workLinkCandidates: fields({ ...envelope, search: repositorySearch, candidates: list(workLink, 30) }),
   repositoryPreview: fields({ version, generatedAt: number, repositoryID: positive, fullName: id, owner: id, visibility, yours: boolean, fork: nullable(id),
     forkRequired: boolean, workspaceID: nullable(id) }),
   repositories: fields({ ...envelope, repositories: list(hostRepository, 100) }),
@@ -218,7 +223,7 @@ function query(value: unknown): ReadQuery {
       if (!/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone)) throw new Error('Invalid companion time zone.');
       return { kind: row.kind, zone };
     }
-    case 'repositorySearch': return { kind: row.kind, search: repositorySearch(row.search) };
+    case 'repositorySearch': case 'workLinkCandidates': return { kind: row.kind, search: repositorySearch(row.search) };
     case 'repositoryPreview': return { kind: row.kind, repositoryID: positive(row.repositoryID) };
     default: throw new Error('Unsupported companion read query.');
   }
@@ -270,6 +275,7 @@ export function readRoute(query: ReadQuery): string {
     case 'openTasks': return `/open-tasks?${new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize),
       ...query.search === null ? {} : { search: query.search } })}`;
     case 'repositorySearch': return `/repository-search?${new URLSearchParams({ search: query.search })}`;
+    case 'workLinkCandidates': return `/work-items/link-candidates?${new URLSearchParams({ search: query.search })}`;
     case 'repositoryPreview': return `/repository-preview?${new URLSearchParams({ repositoryID: String(query.repositoryID) })}`;
     case 'repositories': return '/repositories';
   }
@@ -288,7 +294,7 @@ export function readProjection(query: ReadQuery, value: unknown): string {
     || query.kind === 'taskTurnFile' && (projection.turnID !== query.turnID || projection.path !== query.path)
     || query.kind === 'workItem' && projection.workItemID !== query.workItemID
     || query.kind === 'jiraTicket' && (projection.cloudID !== query.cloudID || projection.issueID !== query.issueID)
-    || (query.kind === 'openTasks' || query.kind === 'repositorySearch') && projection.search !== query.search
+    || (query.kind === 'openTasks' || query.kind === 'repositorySearch' || query.kind === 'workLinkCandidates') && projection.search !== query.search
     || query.kind === 'repositoryPreview' && projection.repositoryID !== query.repositoryID) throw new Error('The projection does not match the selected query.');
   if (query.kind === 'messages' && (projection.messages as unknown[]).length > query.limit
     || query.kind === 'pullRequestReview' && (projection.findings as unknown[]).length > query.pageSize

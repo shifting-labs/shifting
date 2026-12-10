@@ -85,6 +85,9 @@ extension OutboxEntry {
     case .submitReview: "Submit review"
     case let .addRepository(_, fullName, _, _): "Add \(fullName)"
     case let .removeRepository(_, repository): "Remove \(repository)"
+    case let .linkWorkItem(_, _, _, _, key, linked): linked ? "Link \(key)" : "Unlink \(key)"
+    case .setWorkItemCloseRule: "Change when it closes"
+    case let .answerWorkItemClose(_, _, close): close ? "Close it" : "Not now"
     }
   }
 }

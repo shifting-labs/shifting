@@ -78,13 +78,20 @@ import io.github.shiftinglabs.shifting.app.notices.TaskWatchdog;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.pr.AttentionPullRequest;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.workitem.GoalItemState;
+import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemClosing;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.domain.CachedPrMetadata;
+import io.github.shiftinglabs.shifting.core.domain.CloseRule;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
 import io.github.shiftinglabs.shifting.core.domain.EventRead;
 import io.github.shiftinglabs.shifting.core.domain.Gain;
+import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.IssueTask;
@@ -96,6 +103,7 @@ import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
+import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
 import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
@@ -188,8 +196,9 @@ class TestCompanionHomeReader
     private final CredentialService credentials = mock(CredentialService.class);
     private final Settings settings = new Settings();
     private final HomeNotices home = new HomeNotices(notices, settings, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final WorkItemCloser closer = mock(WorkItemCloser.class);
     private final CompanionHomeReader reader = new CompanionHomeReader(agenda, recaps, log, threads, home, digests, reviewFixes, approvals, delegated, tasks, turns, running,
-            issueTasks, jiraTasks, reviewStore, workItems, watchdog, taskReader, pullService, pullRequests, details, workspaces, identities, credentials,
+            issueTasks, jiraTasks, reviewStore, workItems, watchdog, taskReader, pullService, pullRequests, details, workspaces, identities, credentials, closer,
             MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
 
@@ -203,6 +212,32 @@ class TestCompanionHomeReader
         when(turn.state()).thenReturn(TurnState.RUNNING);
         when(turn.id()).thenReturn(TurnId.valueOf(TURN));
         when(turns.find(TurnId.valueOf(TURN))).thenReturn(Optional.of(turn));
+    }
+
+    @Test
+    void asksToCloseWorkWhoseLinkedWorkIsDoneWithTheTicketAndItsPullRequests()
+    {
+        GoalItemView ticket = new GoalItemView(GoalItemKind.JIRA, "SHOP-219", "Ticket", "Localize the order email", GoalItemState.WORKING, "In Progress", false,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+        GoalItemView pull = new GoalItemView(GoalItemKind.PULL_REQUEST, "example/app#412", "Pull request", "Use the storefront locale", GoalItemState.MERGED, "Merged",
+                false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+        WorkItemClosing ready = new WorkItemClosing(new CloseRule(CloseRule.Mode.ASK, Optional.of("Done"), true), "SHOP-219", WorkItemClosing.Stage.READY, "Ready", false);
+        WorkItemView work = new WorkItemView("work", "workspace", "Localize the order email", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY,
+                WorkItem.State.WORKING, 4, ImmutableList.of(ticket, pull), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0,
+                false, ImmutableList.of(), Optional.of(ready));
+        when(closer.waiting()).thenReturn(ImmutableList.of(work));
+        Card card = reader.home().cards().stream().filter(each -> each.kind().equals("close")).findFirst().orElseThrow();
+        assertThat(card.id()).isEqualTo("close:work");
+        assertThat(card.subject().kind()).isEqualTo("jira");
+        assertThat(card.subject().ref()).isEqualTo("SHOP-219");
+        assertThat(card.verdict()).isEqualTo("Move SHOP-219 to Done? Its linked work is done.");
+        assertThat(card.links()).singleElement().satisfies(link -> {
+            assertThat(link.kind()).isEqualTo("pullRequest");
+            assertThat(link.state()).isEqualTo("merged");
+            assertThat(link.number()).contains(412);
+        });
+        assertThat(card.options()).extracting(Option::label).containsExactly("Move to Done", "Not now");
+        assertThat(reader.offered("close:work")).hasValueSatisfying(options -> assertThat(options).extracting(Option::id).contains("close", "later"));
     }
 
     @Test
