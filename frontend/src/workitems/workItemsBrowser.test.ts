@@ -21,12 +21,12 @@ it('renders local descriptions and newest-first timeline Markdown with titled pu
     body: 'const results = await window.webContents.executeJavaScript("UnifiedWorkTests.markdownHistory()");' })).toBe(true);
 }, deadline(30_000));
 
-it('keeps the original source screens under three tabs and creates work locally', async () => {
+it('lists every source under one row of tabs and creates local work, issues and drafts', async () => {
   const result = await runBrowserFixture({ prefix: 'shifting-unified-work-', entry: 'src/workitems/fixtures/workItemsBrowser.tsx', global: 'UnifiedWorkTests',
     styles: true, charset: true, width: 1280, height: 850,
     body: `const results = await window.webContents.executeJavaScript('UnifiedWorkTests.run()');
       require('node:fs').writeFileSync('/tmp/shifting-unified-work.png', (await window.webContents.capturePage()).toPNG());` });
-  expect(result).toEqual({ sources: 3, publications: 1, count: 4 });
+  expect(result).toEqual({ sources: 4, publications: 2, count: 5 });
 }, deadline(30_000));
 
 it('marks open and closed local work Finished with retry, pending protection and reopening', async () => {

@@ -16,28 +16,27 @@ import { Button } from '@shifting/ui/slate';
 import { useAsyncAction } from '../useAsyncAction';
 import { useAgentAvailability } from '../agents/availability';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ChevronRight, CircleCheck, CircleDot, CircleDotDashed, CircleX, ExternalLink, Flag, GitPullRequest, History, Link2, ListTodo, LockKeyhole, Pencil, Play, Plus,
+import { ChevronRight, CircleCheck, CircleDot, CircleDotDashed, CircleX, ExternalLink, Flag, Link2, ListTodo, LockKeyhole, Pencil, Play, Plus,
   RotateCcw, Upload, X } from 'lucide-react';
-import { LinkKey, LocalBadge, Pill, SourceIcon } from '../cards/Card';
+import { LocalBadge, Pill, SourceIcon } from '../cards/Card';
 import type { WorkspaceDto } from '../types';
-import { workItemRoute, type CompletionRule, type WorkItemDto, type WorkItemKind, type WorkItemPriority, type GoalItemDto, type Publication, type UnifiedWorkItem } from './contracts';
+import { type CompletionRule, type WorkItemDto, type WorkItemKind, type WorkItemPriority, type GoalItemDto, type Publication, type UnifiedWorkItem } from './contracts';
 import { GOAL_SOURCES, isOpen, progressWidths, summarize, waitingOn } from './model';
 import { GOALS_CHANGED } from './changes';
 import { zoomReference } from '../githubReference';
 import type { AttentionTone } from '../home/attention';
-import JiraScreen from '../jira/JiraScreen';
 import type { JiraConnection } from '../jira/contracts';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { useProviderName } from '../pulls/PullRequestWorkspace';
-import { PaneIcon, RefreshIcon } from '../pulls/PullsScreen';
+import { RefreshIcon } from '../pulls/PullsScreen';
 import { relativeTime } from '@shifting/ui/relativeTime';
-import { useResizablePane } from '../useResizablePane';
 import { epicWork, localEpicId, startEpicWork, useEpicGoals, useEpicLend } from '../workspaces/epics';
 import { EpicTabs, workProgress } from '../workspaces/EpicTabs';
 import { EpicWork } from '../workspaces/EpicView';
 import { useUnmarkEpic } from '../workspaces/useUnmarkEpic';
-import { workspaceIssueTaskRoute, workspaceRoute } from '../workspaces/model';
+import { workspaceIssueTaskRoute } from '../workspaces/model';
 import WorkItemContextLinks from './WorkItemContextLinks';
+import { CloseRuleCard, LinkedWork } from './LinkedWork';
 import { openGoalItem } from './open';
 import { errorMessage } from '../errorMessage';
 import '../css/issues.css';
@@ -53,7 +52,6 @@ type EpicName = { id: string; label: string; title: string };
 const KIND: Record<WorkItemKind, string> = { DEVELOP: 'Develop', INVESTIGATE: 'Investigate', LEARN: 'Learn' };
 const RULE: Record<CompletionRule, string> = { MERGED_DELIVERY: 'Merged delivery', ACCEPTED_RESULT: 'Accepted result' };
 const PRIORITY: Record<WorkItemPriority, string> = { HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
-const GROUPS: [Group, string][] = [['open', 'Open'], ['done', 'Done'], ['closed', 'Closed']];
 /** How each state reads here, the tab it lists under, and the state pill it borrows from pull requests. */
 const STATE: Record<WorkItemDto['state'], { label: string; group: Group; pill: string; order: number }> = {
   WORKING: { label: 'Working', group: 'open', pill: ' is-queued', order: 0 },
@@ -80,9 +78,7 @@ const EVENTS: Record<string, [string, typeof Plus, string]> = {
   LINKED: ['Linked', Link2, ''],
   CONTEXT_UPDATED: ['Updated context links', Link2, ''],
 };
-const selectedId = () => typeof window === 'undefined' ? null : new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('work');
 const remoteOf = (work: WorkItemDto) => work.links.find(link => link.kind === 'ISSUE' || link.kind === 'JIRA');
-const pullOf = (work: WorkItemDto) => work.links.findLast(link => link.kind === 'PULL_REQUEST');
 /** The attempt under way; another starts only once it ends. */
 const taskOf = (work: WorkItemDto) => work.links.findLast(link => link.kind === 'TASK' && link.state !== 'ENDED');
 const settledWord = (work: WorkItemDto) => `${work.state === 'DONE' ? 'finished' : work.state === 'DROPPED' ? 'closed' : 'updated'} ${relativeTime(work.updatedAt)}`;
@@ -92,56 +88,12 @@ function StateIcon({ state, size = 16 }: { state: WorkItemDto['state']; size?: n
   return <Icon size={size} aria-hidden="true" />;
 }
 
-const TABS = [['local', 'Local'], ['issues', 'Issues'], ['jira', 'Jira']] as const;
-
-export default function WorkItemsScreen({ workspace, tab, issues }: { workspace: WorkspaceDto; tab: 'issues' | 'jira'; issues: ReactNode }) {
-  const provider = useProviderName();
-  const [hash, setHash] = useState(() => typeof window === 'undefined' ? '' : window.location.hash);
-  useEffect(() => {
-    const changed = () => setHash(window.location.hash);
-    window.addEventListener('hashchange', changed);
-    return () => window.removeEventListener('hashchange', changed);
-  }, []);
-  const [path, search] = hash.split('?');
-  const query = new URLSearchParams(search);
-  const active = hash ? path.endsWith('/jira') ? 'jira' : query.get('source') === 'issues' || /\/issues\/\d+$/.test(path) ? 'issues' : 'local'
-    : tab === 'jira' ? 'jira' : 'local';
-  const select = (source: typeof TABS[number][0]) => {
-    window.location.hash = source === 'local' ? workItemRoute(workspace.id)
-      : source === 'jira' ? workspaceRoute(workspace.id, 'jira') : `${workspaceRoute(workspace.id, 'issues')}?source=issues`;
-  };
-  return <div className="work-sources">
-    <div className="work-sources__tabs" role="tablist" aria-label="Work item sources">
-      {TABS.map(([source, label], index) => <button key={source} id={`work-source-${source}`} type="button" role="tab"
-        aria-selected={active === source} aria-controls={`work-panel-${source}`} tabIndex={active === source ? 0 : -1}
-        onClick={() => select(source)} onKeyDown={event => {
-          const next = event.key === 'ArrowRight' ? (index + 1) % TABS.length : event.key === 'ArrowLeft' ? (index + TABS.length - 1) % TABS.length
-            : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : null;
-          if (next === null) return;
-          event.preventDefault(); select(TABS[next][0]);
-          event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-        }}>{source === 'issues' ? `${provider} issues` : label}</button>)}
-    </div>
-    <div className="work-sources__panel" id={`work-panel-${active}`} role="tabpanel" aria-labelledby={`work-source-${active}`}>
-      {active === 'issues' ? issues : active === 'jira' ? <JiraScreen workspace={workspace} /> : <LocalWorkItems key={workspace.id} workspace={workspace} />}
-    </div>
-  </div>;
-}
-
-export function LocalWorkItems({ workspace, zoomedItemId, headerAction }: { workspace: WorkspaceDto; zoomedItemId?: string; headerAction?: ReactNode }) {
-  const provider = useProviderName();
+/** One local work item's detail: its context, linked work, close rule, history and actions. */
+export function LocalWorkItems({ workspace, zoomedItemId, headerAction }: { workspace: WorkspaceDto; zoomedItemId: string; headerAction?: ReactNode }) {
   const [items, setItems] = useState<UnifiedWorkItem[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [selected, setSelected] = useState<string | null>(() => zoomedItemId ?? selectedId());
-  const [query, setQuery] = useState('');
-  const [group, setGroup] = useState<Group>('open');
-  const [epic, setEpic] = useState('');
-  const [kind, setKind] = useState('');
-  const [where, setWhere] = useState('');
-  const [paneOpen, setPaneOpen] = useState(true);
-  const detailPane = useResizablePane(0, 360, 1600, 'start');
   const [publishing, setPublishing] = useState(false);
-  const { busy, error, setError, run } = useAsyncAction();
+  const { error, setError } = useAsyncAction();
   const lend = useEpicLend(workspace.id);
   const [issueTitles, setIssueTitles] = useState<ReadonlyMap<string, string>>(new Map());
   const reload = useCallback(async () => setItems(await window.bridge.listUnifiedWorkItems(workspace.id, true)), [workspace.id]);
@@ -154,17 +106,6 @@ export function LocalWorkItems({ workspace, zoomedItemId, headerAction }: { work
     window.addEventListener(GOALS_CHANGED, changed);
     return () => { active = false; window.removeEventListener(GOALS_CHANGED, changed); };
   }, [workspace.id, setError]);
-  useEffect(() => {
-    if (zoomedItemId !== undefined) return;
-    const changed = () => setSelected(selectedId());
-    window.addEventListener('hashchange', changed);
-    return () => window.removeEventListener('hashchange', changed);
-  }, [zoomedItemId]);
-  const select = (id: string | null, publish = false) => {
-    setSelected(id); setPublishing(publish); setPaneOpen(true);
-    if (zoomedItemId === undefined) window.location.hash = workItemRoute(workspace.id, id ?? undefined);
-  };
-  const refresh = () => run(reload);
   const local = items.filter((value): value is LocalItem => value.work !== null);
   const all = local.map(value => value.work);
   const epicName = (id: string): EpicName => {
@@ -173,18 +114,7 @@ export function LocalWorkItems({ workspace, zoomedItemId, headerAction }: { work
     const title = source?.title || lend.epicTitles.get(id) || issueTitles.get(id);
     return { id, label: label ? `Epic ${label}` : 'Epic', title: [label, title].filter(Boolean).join(' ') || 'Epic' };
   };
-  const epics = [...new Set([...lend.epicTitles.keys(), ...all.filter(work => work.isEpic).map(work => localEpicId(work.id)),
-    ...all.flatMap(work => work.epicId ? [work.epicId] : [])])].map(epicName);
-  const text = query.trim().toLowerCase();
-  const filtering = text !== '' || epic !== '' || kind !== '' || where !== '';
-  const matching = local.filter(value => `${value.title} ${value.description} ${value.work.acceptanceCriteria} ${value.reference?.label ?? ''} ${value.work.epicId ? epicName(value.work.epicId).title : ''}`
-    .toLowerCase().includes(text)
-    && (epic === '' || (epic === 'none' ? !value.work.epicId : value.work.epicId === epic))
-    && (kind === '' || value.work.kind === kind)
-    && (where === '' || value.source === where));
-  const count = (value: Group) => matching.filter(candidate => STATE[candidate.work.state].group === value).length;
-  const visible = matching.filter(value => STATE[value.work.state].group === group).sort((left, right) => STATE[left.work.state].order - STATE[right.work.state].order);
-  const item = local.find(value => value.id === selected);
+  const item = local.find(value => value.id === zoomedItemId);
   // The issue cache may not hold an Epic's issue, which the catalog then names by number only; the provider names it for the open work item.
   const epicId = item?.work.epicId ?? null;
   const unnamedEpic = items.find(value => value.id === epicId && value.title === '' && value.reference?.kind === 'ISSUE')?.reference?.key ?? null;
@@ -198,7 +128,6 @@ export function LocalWorkItems({ workspace, zoomedItemId, headerAction }: { work
       .then(issue => { if (active) setIssueTitles(current => new Map(current).set(epicId, issue.title)); }, (): void => undefined);
     return () => { active = false; };
   }, [epicId, unnamedEpic, epicNamed]);
-  const creating = selected === 'new';
   const begin = (value: LocalItem) => {
     if (value.work.isEpic) return;
     if (value.source !== 'LOCAL') openReference(workspace, value.reference, true);
@@ -207,66 +136,19 @@ export function LocalWorkItems({ workspace, zoomedItemId, headerAction }: { work
   };
   const viewTask = (value: LocalItem) => { const task = taskOf(value.work); if (task) zoomReference({ kind: 'task', workspaceId: workspace.id, taskId: task.key }); };
   return <div className="pulls-page issues-page work-items">
-    {zoomedItemId === undefined && <section className="pulls-list issues-list" aria-label="Local work items">
-      <header className="pulls-list__toolbar">
-        <span className="pulls-scope work-items__scope" title="Local work items are private until you push them"><LockKeyhole size={12} aria-hidden="true" />Local</span>
-        <nav className="pulls-tabs" aria-label="Work item states">
-          {GROUPS.map(([value, label]) => <button key={value} type="button" className={group === value ? 'is-active' : ''} aria-pressed={group === value}
-            onClick={() => setGroup(value)}>{label} <span className="issues-list__count">{count(value)}</span></button>)}
-        </nav>
-        <Button variant="ghost" size="sm" className="pulls-toolbar-button work-items__new" type="button" title="New local work item" aria-label="New local work item" onClick={() => select('new')}>
-          <Plus size={16} aria-hidden="true" />New
-        </Button>
-        <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="Refresh work items" aria-label="Refresh work items" disabled={busy} onClick={() => void refresh()}><RefreshIcon /></Button>
-        <Button variant="ghost" size="icon-sm" className={`pulls-toolbar-button${paneOpen ? ' is-active' : ''}`} type="button" title="Toggle work item details" aria-label="Toggle work item details"
-          aria-pressed={paneOpen} onClick={() => setPaneOpen(value => !value)}><PaneIcon /></Button>
-      </header>
-      <div className="pulls-search issues-search">
-        <input type="search" aria-label="Search work items by title, context, or Epic" placeholder="⌕  Search title, context, or epic" value={query} onChange={event => setQuery(event.target.value)} />
-        <select aria-label="Filter work items by Epic" value={epic} onChange={event => setEpic(event.target.value)}>
-          <option value="">All epics</option>
-          {epics.map(value => <option key={value.id} value={value.id}>{value.title}</option>)}
-          <option value="none">No epic</option>
-        </select>
-        <select aria-label="Filter work items by kind" value={kind} onChange={event => setKind(event.target.value)}>
-          <option value="">All kinds</option>
-          {Object.entries(KIND).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-        <select aria-label="Filter work items by where they are" value={where} onChange={event => setWhere(event.target.value)}>
-          <option value="">Local + remote</option>
-          <option value="LOCAL">Local only</option>
-          <option value="ISSUE">On {provider}</option>
-          <option value="JIRA">On Jira</option>
-        </select>
-      </div>
-      <div className="issues-freshness" role="status">
-        {group === 'open' ? `${count('open')} open · ${matching.filter(value => value.work.state === 'WORKING').length} in development` : `${count(group)} ${group}`} · saved locally
-      </div>
-      {error && <div className="issues-error" role="alert">{error}</div>}
-      <div className="pulls-list__rows">
-        {visible.map(value => <WorkRow key={value.id} item={value} all={all} epic={value.work.epicId ? epicName(value.work.epicId) : null} selected={selected === value.id}
-          onPick={() => select(value.id)} onStart={() => begin(value)} onViewTask={() => viewTask(value)} onPublish={() => select(value.id, true)} />)}
-        {visible.length === 0 && <div className="work-items__empty">
-          {filtering ? 'No local work items match your filters.' : group === 'open' ? 'No open local work. Create one with New.' : `No ${group} local work yet.`}
-        </div>}
-      </div>
-    </section>}
-    {paneOpen && <section className="pull-detail issues-detail" aria-label="Work item details" style={{ width: zoomedItemId === undefined ? detailPane.width || '58%' : '100%' }}>
-      {zoomedItemId === undefined && <div className="pull-detail__resize" role="separator" aria-orientation="vertical" aria-label="Resize work item panes" title="Drag to resize"
-        onMouseDown={event => detailPane.startResize(event, event.currentTarget.parentElement?.getBoundingClientRect().width)} />}
-      {creating ? <WorkItemForm workspaceId={workspace.id} epics={epics} onClose={() => select(null)} onSaved={async value => { await reload(); select(value.id); }} />
-        : item ? <WorkItemDetail key={item.id} workspace={workspace} item={item} all={all} catalog={items} epic={item.work.epicId ? epicName(item.work.epicId) : null}
-          publishing={publishing} onPublishing={setPublishing} onStart={() => begin(item)} onViewTask={() => viewTask(item)}
-          onOpenEpic={() => {
-            const id = item.work.epicId;
-            if (id?.startsWith('LOCAL:')) zoomReference({ kind: 'work', workspaceId: workspace.id, itemId: id.slice(6) });
-            else openReference(workspace, items.find(value => value.id === id)?.reference ?? null);
-          }} onChanged={reload} headerAction={headerAction} />
-          : <>
-            <DetailHeader label="Local work">{headerAction}</DetailHeader>
-            <div className="pull-detail__body"><div className="work-items__empty">{zoomedItemId === undefined ? 'Select a work item to read its context or start development.' : error ?? (loaded ? 'Work item not found.' : 'Loading work item…')}</div></div>
-          </>}
-    </section>}
+    <section className="pull-detail issues-detail" aria-label="Work item details" style={{ width: '100%' }}>
+      {item ? <WorkItemDetail key={item.id} workspace={workspace} item={item} all={all} catalog={items} epic={item.work.epicId ? epicName(item.work.epicId) : null}
+        publishing={publishing} onPublishing={setPublishing} onStart={() => begin(item)} onViewTask={() => viewTask(item)}
+        onOpenEpic={() => {
+          const id = item.work.epicId;
+          if (id?.startsWith('LOCAL:')) zoomReference({ kind: 'work', workspaceId: workspace.id, itemId: id.slice(6) });
+          else openReference(workspace, items.find(value => value.id === id)?.reference ?? null);
+        }} onChanged={reload} headerAction={headerAction} />
+        : <>
+          <DetailHeader label="Local work">{headerAction}</DetailHeader>
+          <div className="pull-detail__body"><div className="work-items__empty">{error ?? (loaded ? 'Work item not found.' : 'Loading work item…')}</div></div>
+        </>}
+    </section>
   </div>;
 }
 
@@ -281,57 +163,6 @@ function openReference(workspace: WorkspaceDto, reference: UnifiedWorkItem['refe
     if (start) window.location.hash = workspaceIssueTaskRoute(workspace.id, number);
     else zoomReference({ kind: 'issue', repo: `${workspace.monitoredOwner}/${workspace.monitoredRepo}`, number, workspaceId: workspace.id });
   }
-}
-
-function WorkRow({ item, all, epic, selected, onPick, onStart, onViewTask, onPublish }: {
-  item: LocalItem; all: WorkItemDto[]; epic: EpicName | null; selected: boolean; onPick: () => void; onStart: () => void; onViewTask: () => void; onPublish: () => void;
-}) {
-  const availability = useAgentAvailability(item.work.workspaceId);
-  const provider = useProviderName();
-  const work = item.work;
-  const remote = remoteOf(work);
-  const task = taskOf(work);
-  const pull = pullOf(work);
-  const waits = waitingOn(work, all).length;
-  return <div className={`pull-row issues-row${selected ? ' is-selected' : ''}`}>
-    <button type="button" className="issues-row__select" aria-pressed={selected} onClick={onPick}>
-      <span className="pull-row__title">
-        <span className={`pull-row__state work-items__state is-${work.state.toLowerCase()}`} title={STATE[work.state].label}><StateIcon state={work.state} /></span>
-        <span>{item.title}</span>
-      </span>
-    </button>
-    <span className="pull-row__labels">
-      {work.isEpic ? <span className="issues-epic-badge"><Flag size={12} aria-hidden="true" />Epic</span> : <span>{KIND[work.kind]}</span>}
-      {work.priority === 'HIGH' && <span className="work-items__high">High priority</span>}
-      {epic && <span className="issues-epic-badge" title={epic.title}><Flag size={12} aria-hidden="true" />{epic.label}</span>}
-      {waits > 0 && <span>Waiting on {waits}</span>}
-    </span>
-    {(task || pull) && <span className="pull-row__stats">
-      {task && <span className="pull-row__ci is-pending"><ListTodo size={14} aria-hidden="true" />Task · {task.status.toLowerCase()}</span>}
-      {pull && <span className={`pull-row__ci${pull.state === 'MERGED' ? ' pull-row__review' : pull.state === 'WORKING' ? ' is-passing' : ''}`}>
-        <GitPullRequest size={14} aria-hidden="true" />{pull.label} {pull.status.toLowerCase()}
-      </span>}
-    </span>}
-    <div className="issues-row__footer">
-      <button type="button" className="issues-row__select" aria-label={`Open ${item.title}`} onClick={onPick}>
-        <span className="pull-row__meta">
-          <LocalBadge />
-          {remote && <LinkKey source={GOAL_SOURCES[remote.kind]} name={remote.label} size={12} title={`Pushed to ${remote.kind === 'JIRA' ? 'Jira as' : `${provider} as issue`} ${remote.label}`} />}
-          <span>·</span>
-          <span className="pull-row__meta-time">{settledWord(work)}</span>
-          <span>·</span>
-          <span className="pull-row__comments" title="History events"><History size={14} aria-hidden="true" />{work.history.length}</span>
-        </span>
-      </button>
-      <span className="issues-development-actions">
-        {availability.any && isOpen(work) && !work.isEpic && !task && <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="Use agent to develop" aria-label={`Start development of ${item.title}`} onClick={onStart}>
-          <Play size={16} aria-hidden="true" /></Button>}
-        {task && <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="View task" aria-label={`View the task for ${item.title}`} onClick={onViewTask}><ListTodo size={16} aria-hidden="true" /></Button>}
-        {!remote && work.state !== 'DROPPED' && <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title={`Push to ${provider} or Jira…`} aria-label={`Push ${item.title} to ${provider} or Jira`}
-          onClick={onPublish}><Upload size={16} aria-hidden="true" /></Button>}
-      </span>
-    </div>
-  </div>;
 }
 
 function DetailHeader({ label, tabs, children }: { label: string; tabs?: ReactNode; children?: ReactNode }) {
@@ -499,6 +330,9 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
               ? `Pushed to ${remote.kind === 'JIRA' ? 'Jira as' : `${provider} as issue`} ${remote.label}. Local history and task conversations stay local.`
               : 'Private local work. Development can deliver a pull request without creating an issue or ticket.'}</footer>
           </article>
+          <LinkedWork work={work} adopt={async () => work} onChanged={onChanged} />
+          {remote && (remote.kind === 'ISSUE' || remote.kind === 'JIRA')
+            && <CloseRuleCard work={work} source={{ kind: remote.kind, label: remote.label }} adopt={async () => work} onChanged={onChanged} />}
           <article className="pr-card">
             <header className="pr-card__header">
               <strong>Development</strong>
@@ -511,7 +345,7 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
               <span>No task yet. An agent reads this context and can deliver a pull request without creating an issue or ticket.</span>
               {canStart && <button type="button" className="work-items__plain" onClick={onStart}>Start development</button>}
             </div>}
-            {work.links.map(link => <div className="work-items__dev-row" key={`${link.kind}:${link.key}`}>
+            {work.links.filter(link => link.kind === 'ISSUE' || link.kind === 'JIRA').map(link => <div className="work-items__dev-row" key={`${link.kind}:${link.key}`}>
               <SourceIcon source={GOAL_SOURCES[link.kind]} size={16} tinted ended={link.state === 'MERGED' ? 'merged' : null} />
               <span><button type="button" className="work-items__link" onClick={() => openLink(link)}>{link.title}</button><span className="card-key">{link.label}</span>
                 <small>{link.kind === 'ISSUE' ? `${provider} issue` : LINK_KIND[link.kind]}</small></span>

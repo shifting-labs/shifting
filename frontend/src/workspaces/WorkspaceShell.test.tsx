@@ -19,7 +19,7 @@ import { ZOOM_REFERENCE } from '../githubReference';
 import AppSidebar from '../AppSidebar';
 import WorkspaceBar from './WorkspaceBar';
 import type { TaskAttention } from '../agents/attention';
-import WorkItemsScreen from '../workitems/WorkItemsScreen';
+import WorkItemsPage from '../workitems/WorkItemsPage';
 import type { WorkspaceDto } from '../types';
 import { RetiredWorkspaceCards, WorkspaceCards } from './WorkspacesPage';
 import UnwatchWorkspaceDialog from './UnwatchWorkspaceDialog';
@@ -270,15 +270,15 @@ describe('watched repository workspace UI', () => {
     const issues = renderToStaticMarkup(<WorkspaceShell {...props} tab="issues" />);
 
     expect(pulls).toContain('aria-label="Search pull requests by title, number, or author"');
-    expect(issues).toContain('GitHub issues');
     expect(issues).toContain('Open issues');
     expect(issues).toContain('upstream/project');
-    expect(issues).toContain('aria-label="Work item sources"');
+    expect(issues).toContain('aria-label="Source"');
+    expect(issues).toContain('aria-selected="true">GitHub');
   });
 
   it('opens Jira inside Work items with the selected workspace', () => {
     const value = workspace('FORK');
-    let jira: ReactElement<Parameters<typeof WorkItemsScreen>[0]> | undefined;
+    let jira: ReactElement<Parameters<typeof WorkItemsPage>[0]> | undefined;
     function CaptureJira(): null {
       jira = workspaceView({
         taskAttention,
@@ -286,12 +286,12 @@ describe('watched repository workspace UI', () => {
         onSelectTab: vi.fn(), onWorkspaceChanged: vi.fn(),
         initialPullRequestNumber: null, initialIssueNumber: null, initialAgentTaskId: null,
         onSelectAgentTask: vi.fn(), onSelectPullRequest: vi.fn(), onSelectIssue: vi.fn(),
-      }) as ReactElement<Parameters<typeof WorkItemsScreen>[0]>;
+      }) as ReactElement<Parameters<typeof WorkItemsPage>[0]>;
       return null;
     }
     renderToStaticMarkup(<CaptureJira />);
-    expect(jira?.type).toBe(WorkItemsScreen);
-    expect(jira?.props.tab).toBe('jira');
+    expect(jira?.type).toBe(WorkItemsPage);
+    expect(jira?.props.jira).toBeDefined();
     expect(jira?.props.workspace).toBe(value);
   });
 

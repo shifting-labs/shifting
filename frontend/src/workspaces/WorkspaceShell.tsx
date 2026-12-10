@@ -25,7 +25,7 @@ import CherryPickTaskScreen from '../commits/CherryPickTaskScreen';
 import { zoomReference } from '../githubReference';
 import { needsYouKeys } from '../workitems/model';
 import { visibleAttention } from '../home/attention';
-import { JiraTicketLayer } from '../jira/JiraScreen';
+import JiraScreen, { JiraTicketLayer } from '../jira/JiraScreen';
 import { jiraIssueLocation } from '../jira/contracts';
 import type { NavigationMode } from '../navigationHistory';
 import PullsScreen from '../pulls/PullsScreen';
@@ -39,7 +39,7 @@ import EpicDrawer from './EpicDrawer';
 import { EPIC_START, epicIdentity, lendEpicWorkspace, takeEpicStart, useConcludedEpics, useWorkItems } from './epics';
 import WorkspaceIssuesScreen from './WorkspaceIssuesScreen';
 import { RelatedWorkspaceView } from './RelatedWorkspaceView';
-import WorkItemsScreen from '../workitems/WorkItemsScreen';
+import WorkItemsPage from '../workitems/WorkItemsPage';
 import { useWorkspaceAttention } from './workspaceAttention';
 import type { WorkspaceDto } from '../types';
 import type { About } from '../ContextChip';
@@ -273,7 +273,7 @@ function WorkspaceContent({ mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, w
       );
     }
     if (tab === 'issues' || tab === 'jira') {
-      return <WorkItemsScreen workspace={workspace} tab={tab} issues={<WorkspaceIssuesScreen
+      return <WorkItemsPage workspace={workspace} jira={<JiraScreen workspace={workspace} />} issues={<WorkspaceIssuesScreen
         workspaceId={workspace.id}
         repository={monitoredRepository}
         initialIssueNumber={initialIssueNumber}

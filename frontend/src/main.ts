@@ -18,7 +18,8 @@ import {
   parseTeamActivity, parseTeamContributors, parseTeamCreateInput, parseTeamDirectory, parseTeamInput, parseTeamMemberInput, parseTeamQuery, parseTeams, teamAccountId, teamId, teamMemberId,
 } from './teams/contracts';
 import type { TeamDirectory } from './teams/types';
-import { parseUnifiedWorkItem, parseWorkItemContextLink, type Publication, parseConcludedEpics, parseEpicDraftReply, parseEpicJoin, parseEpicRecord, type EpicDraftMessage, parseWorkItem, type CreateWorkItem, type WorkItemDecision, parseGoalItem, parseList, type GoalItemKind } from './workitems/contracts';
+import { parseUnifiedWorkItem, parseWorkItemContextLink, type Publication, parseConcludedEpics, parseEpicDraftReply, parseEpicJoin, parseEpicRecord, type EpicDraftMessage, parseWorkItem, type CreateWorkItem, type WorkItemDecision, parseGoalItem, parseList, type GoalItemKind, type CloseRule,
+  parseWorkDraftReply, type WorkDraftDto, type WorkDraftMessage } from './workitems/contracts';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, screen, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
@@ -2393,6 +2394,26 @@ function registerIpc(): void {
   const workItemsUrl = (workspaceId: string, suffix = '') => workspaceUrl(workspaceId, `/work-items${suffix}`);
   ipcMain.handle('work-items:catalog', (_event, workspaceId: string, localOnly = false) =>
     backendJson(workItemsUrl(workspaceId, `/catalog?localOnly=${localOnly}`)).then(items => parseList(items, parseUnifiedWorkItem, 'work items')));
+  ipcMain.handle('work-items:catalog-everywhere', () =>
+    backendJson(`${backendBase()}/api/work-items/catalog`).then(items => parseList(items, parseUnifiedWorkItem, 'work items')));
+  ipcMain.handle('work-items:link', (_event, workspaceId: string, itemId: string, expectedRevision: number, kind: GoalItemKind, key: string) =>
+    backendJson(workItemsUrl(workspaceId, `/${encodeURIComponent(itemId)}/links`), jsonInit('PUT', { expectedRevision, kind, key })).then(parseWorkItem));
+  ipcMain.handle('work-items:unlink', (_event, workspaceId: string, itemId: string, expectedRevision: number, kind: GoalItemKind, key: string) =>
+    backendJson(workItemsUrl(workspaceId, `/${encodeURIComponent(itemId)}/links`), jsonInit('DELETE', { expectedRevision, kind, key })).then(parseWorkItem));
+  ipcMain.handle('work-items:link-candidates', (_event, query: string) =>
+    backendJson(`${backendBase()}/api/work-items/link-candidates?${new URLSearchParams({ q: query })}`).then(items => parseList(items, parseGoalItem, 'link candidates')));
+  ipcMain.handle('work-items:close-rule', (_event, workspaceId: string, itemId: string, expectedRevision: number, rule: CloseRule | null) =>
+    backendJson(workItemsUrl(workspaceId, `/${encodeURIComponent(itemId)}/close-rule`), jsonInit('PUT', { expectedRevision, rule })).then(parseWorkItem));
+  ipcMain.handle('work-items:close', (_event, workspaceId: string, itemId: string) =>
+    backendJson(workItemsUrl(workspaceId, `/${encodeURIComponent(itemId)}/close`), { method: 'POST' }).then(parseWorkItem));
+  ipcMain.handle('work-items:close-dismiss', (_event, workspaceId: string, itemId: string) =>
+    backendJson(workItemsUrl(workspaceId, `/${encodeURIComponent(itemId)}/close/dismiss`), { method: 'POST' }).then(parseWorkItem));
+  ipcMain.handle('work-items:adopt', (_event, workspaceId: string, kind: 'ISSUE' | 'JIRA', key: string) =>
+    backendJson(workItemsUrl(workspaceId, '/adopt'), jsonInit('POST', { kind, key })).then(parseWorkItem));
+  ipcMain.handle('work-items:ready-to-close', () =>
+    backendJson(`${backendBase()}/api/work-items/ready-to-close`).then(items => parseList(items, parseWorkItem, 'work items')));
+  ipcMain.handle('work-items:draft', (_event, workspaceId: string | null, destination: WorkDraftDto['destination'], messages: WorkDraftMessage[]) =>
+    backendJson(`${backendBase()}/api/work-items/draft`, jsonInit('POST', { workspaceId, destination, messages })).then(parseWorkDraftReply));
   ipcMain.handle('work-items:context-links', (_event, workspaceId: string, itemId: string) =>
     backendJson(workItemsUrl(workspaceId, `/${encodeURIComponent(itemId)}/context-links`)).then(links => parseList(links, parseWorkItemContextLink, 'context links')));
   ipcMain.handle('work-items:link-context', (_event, workspaceId: string, itemId: string, expectedRevision: number, targetId: string) =>

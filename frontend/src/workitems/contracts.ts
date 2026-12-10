@@ -17,11 +17,39 @@ import type { StoryLinkDto } from '../types';
 
 
 export type WorkSource = 'LOCAL' | 'ISSUE' | 'JIRA';
+export type HostingProviderName = 'GITHUB' | 'GITLAB';
 export type UnifiedWorkItem = {
   id: string; source: WorkSource; title: string; description: string; status: string; closed: boolean; updatedAt: string;
   reference: { kind: GoalItemKind; key: string; label: string; title: string; addedAt: string } | null;
   work: WorkItemDto | null;
+  /** The workspace that owns the work, or that a ticket is assigned to; null for a ticket no workspace has yet. */
+  workspaceId?: string | null;
+  /** The repositories the work touches: its issue's and linked pull requests', else its workspace's. */
+  repositories?: string[];
+  /** Who hosts an issue. */
+  provider?: HostingProviderName | null;
 };
+/** What happens to a work item's issue or ticket once the work is done. `status` names the Jira status; null takes the one done status. */
+export type CloseRule = { mode: 'ASK' | 'AUTO'; status: string | null; comment: boolean };
+export type WorkItemClosing = ReturnType<typeof parseClosing>;
+/** Work the agent drafted from a conversation; only the user's Create makes it. */
+export type WorkDraftDto = { destination: 'LOCAL' | 'ISSUE' | 'JIRA'; title: string; description: string; repositories: string[] };
+export type WorkDraftMessage = { role: 'USER' | 'AGENT'; text: string; draft?: WorkDraftDto };
+export type WorkDraftReply = { message: string; draft: WorkDraftDto | null };
+
+export function parseWorkDraftReply(value: unknown): WorkDraftReply {
+  const reply = object(value, 'work draft reply');
+  const draft = reply.draft == null ? null : object(reply.draft, 'work draft');
+  return {
+    message: text(reply.message, 'work draft message'),
+    draft: draft === null ? null : {
+      destination: oneOf(draft.destination, ['LOCAL', 'ISSUE', 'JIRA'] as const, 'work draft destination'),
+      title: text(draft.title, 'work draft title'),
+      description: typeof draft.description === 'string' ? draft.description : '',
+      repositories: list(draft.repositories, 'work draft repositories', entry => text(entry, 'work draft repository')),
+    },
+  };
+}
 export type Publication = {
   source: 'ISSUE' | 'JIRA'; expectedRevision: number; connectionId?: string; cloudId?: string; project?: string; issueTypeId?: string;
 };
@@ -38,6 +66,21 @@ export type WorkItemBridge = {
   reconcileWorkItem: (workspaceId: string, id: string, destination: Publication, key: string) => Promise<WorkItemDto>;
   workItemJiraTypes: (workspaceId: string, connectionId: string, cloudId: string, project: string) => Promise<{ id: string; name: string }[]>;
   specWorkItem: (workspaceId: string, checkId: string, candidateId: string) => Promise<WorkItemDto>;
+  /** Every workspace's work and the issues and tickets it tracks, with the user's tickets that no work has yet. */
+  listEveryWorkItem: () => Promise<UnifiedWorkItem[]>;
+  linkWorkItem: (workspaceId: string, itemId: string, expectedRevision: number, kind: 'PULL_REQUEST' | 'TASK', key: string) => Promise<WorkItemDto>;
+  unlinkWorkItem: (workspaceId: string, itemId: string, expectedRevision: number, kind: 'PULL_REQUEST' | 'TASK', key: string) => Promise<WorkItemDto>;
+  /** Pull requests and agent tasks of every workspace that a work item can link. */
+  workItemLinkCandidates: (query: string) => Promise<GoalItemDto[]>;
+  setWorkItemCloseRule: (workspaceId: string, itemId: string, expectedRevision: number, rule: CloseRule | null) => Promise<WorkItemDto>;
+  closeWorkItemSource: (workspaceId: string, itemId: string) => Promise<WorkItemDto>;
+  dismissWorkItemClose: (workspaceId: string, itemId: string) => Promise<WorkItemDto>;
+  /** The work an issue or ticket's links and close rule live in, made on first use. */
+  adoptWorkItem: (workspaceId: string, kind: 'ISSUE' | 'JIRA', key: string) => Promise<WorkItemDto>;
+  /** Work whose issue or ticket waits on the user: ready while its rule asks first, or a close that failed. */
+  workItemsReadyToClose: () => Promise<WorkItemDto[]>;
+  /** The agent's next reply about new work; `workspaceId` null drafts across every repository. */
+  draftWork: (workspaceId: string | null, destination: WorkDraftDto['destination'], messages: WorkDraftMessage[]) => Promise<WorkDraftReply>;
 };
 export function parseWorkItemContextLink(value: unknown): WorkItemContextLink {
   if (value === null || typeof value !== 'object') throw new Error('Malformed context link');
@@ -65,7 +108,25 @@ export function parseUnifiedWorkItem(value: unknown): UnifiedWorkItem {
     reference = { kind: r.kind as GoalItemKind, key: r.key, label: r.label, title: r.title, addedAt: r.addedAt };
   }
   return { id: v.id, source: v.source as WorkSource, title: v.title, description: v.description, status: v.status, closed: v.closed,
-    updatedAt: v.updatedAt, reference, work: v.work == null ? null : parseWorkItem(v.work) };
+    updatedAt: v.updatedAt, reference, work: v.work == null ? null : parseWorkItem(v.work),
+    workspaceId: typeof v.workspaceId === 'string' ? v.workspaceId : null,
+    repositories: Array.isArray(v.repositories) ? v.repositories.filter((repo): repo is string => typeof repo === 'string') : [],
+    provider: v.provider === 'GITHUB' || v.provider === 'GITLAB' ? v.provider : null };
+}
+
+function parseClosing(value: unknown) {
+  const closing = object(value, 'work item closing');
+  const rule = object(closing.rule, 'close rule');
+  return {
+    rule: { mode: oneOf(rule.mode, ['ASK', 'AUTO'] as const, 'close rule mode'), status: optionalText(rule.status), comment: rule.comment === true } satisfies CloseRule,
+    /** What the rule closes: a ticket's key or an issue's number. */
+    source: text(closing.source, 'closing source'),
+    stage: oneOf(closing.stage, ['WAITING', 'READY', 'CLOSED', 'FAILED'] as const, 'closing stage'),
+    /** What it waits on, what was done, or why closing failed. */
+    detail: text(closing.detail, 'closing detail'),
+    /** The user chose Not now, so no card asks until the rule changes. */
+    dismissed: closing.dismissed === true,
+  };
 }
 export function workItemRoute(workspaceId: string, id?: string): string {
   return `#/workspaces/${encodeURIComponent(workspaceId)}/issues?source=local${id ? `&work=${encodeURIComponent(id)}` : ''}`;
@@ -106,7 +167,7 @@ export function parseGoalItem(value: unknown) {
 
 export const parseList = <T>(value: unknown, parse: (entry: unknown) => T, what: string): T[] => list(value, what, parse);
 
-export type WorkItemDto = Omit<ReturnType<typeof parseWorkItem>, 'epicId'> & { epicId?: string | null };
+export type WorkItemDto = Omit<ReturnType<typeof parseWorkItem>, 'epicId' | 'closing'> & { epicId?: string | null; closing?: WorkItemClosing | null };
 export type WorkItemState = WorkItemDto['state'];
 export type WorkItemKind = WorkItemDto['kind'];
 export type CompletionRule = WorkItemDto['completionRule'];
@@ -171,6 +232,8 @@ export function parseWorkItem(value: unknown) {
     blockedBy: parseList(item.blockedBy, (value) => text(value, 'work item blocker'), 'work item blockers'),
     /** Local item, issue or Jira ticket identifying the Epic. Lower ranks come first, with ties in creation order. */
     ...(item.epicId == null ? {} : { epicId: text(item.epicId, 'work item Epic'), epicRank: Number.isSafeInteger(item.epicRank) ? item.epicRank as number : 0 }),
+    /** Where the close rule stands; absent without one. */
+    ...(item.closing == null ? {} : { closing: parseClosing(item.closing) }),
   };
 }
 

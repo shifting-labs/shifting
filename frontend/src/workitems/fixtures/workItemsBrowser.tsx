@@ -19,7 +19,9 @@ import { assert, changeInput, settle, until, element } from '../../fixtures/harn
 import type { Bridge } from '../../types';
 import type { EpicRecordDto, WorkItemDto, UnifiedWorkItem, WorkItemContextLink } from '../contracts';
 import { EPIC_START, takeEpicStart, type EpicStart } from '../../workspaces/epics';
-import WorkItemsScreen, { LocalWorkItems } from '../WorkItemsScreen';
+import { LocalWorkItems } from '../WorkItemsScreen';
+import WorkItemsPage from '../WorkItemsPage';
+import JiraScreen from '../../jira/JiraScreen';
 import { WorkItemPrompt } from '../../agents/WorkItemPrompt';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { GOALS_CHANGED } from '../changes';
@@ -47,7 +49,8 @@ function button(text: string) {
   assert(value != null, `Missing button ${text}`); return value;
 }
 function type(selector: string, text: string) {
-  const input = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector); assert(input != null, `Missing ${selector}`);
+  const input = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+  assert(input != null, `Missing ${selector} in ${document.querySelector('.wi-detail')?.textContent?.slice(0, 200) ?? 'no detail'}`);
   changeInput(input, text);
 }
 
@@ -85,7 +88,7 @@ export async function markdownHistory() {
   const capture = (event: Event) => zooms.push((event as CustomEvent<ZoomedReference>).detail);
   window.addEventListener(ZOOM_REFERENCE, capture);
   try {
-    root.render(<LocalWorkItems workspace={{ ...workspace, selectedOwner: 'fork' }} />);
+    root.render(<LocalWorkItems workspace={{ ...workspace, selectedOwner: 'fork' }} zoomedItemId={work.id} />);
     await until(() => host.querySelectorAll('a[href$="/pull/42"]').length === 3 && reads.includes(404), 'Description and history resolve pull titles');
     const description = element<HTMLElement>('.pr-description > .markdown-body', host);
     const history = element<HTMLElement>('.work-items__history', host);
@@ -187,7 +190,7 @@ export async function contextLinks() {
   };
   window.addEventListener(ZOOM_REFERENCE, capture);
   try {
-    root.render(<LocalWorkItems workspace={workspace} />);
+    root.render(<LocalWorkItems workspace={workspace} zoomedItemId={work.id} />);
     await until(() => document.querySelector('.work-items__context-links [role="alert"]') !== null, 'Failed lookup is visible');
     assert(catalogReads.every(localOnly => localOnly), 'Opening local work does not load the remote catalog');
     assert(document.querySelector('[aria-label="Unlink Before publication"]') !== null, 'Saved links can still be removed when lookup fails');
@@ -264,57 +267,68 @@ export async function run() {
       items = items.map(value => value.id === id ? { ...value, closed: work.state === 'DROPPED', work } : value);
       return work;
     },
+    setWorkItemCloseRule: async (_workspace, id, _revision, rule) => {
+      closeRules.push(rule?.mode ?? 'OFF'); const item = items.find(value => value.id === id); assert(item?.work != null, 'The ruled item exists'); return item.work;
+    },
+    draftWork: async (_workspace, destination) => {
+      drafts.push(destination);
+      return { message: 'Drafted a local item. Choose Create to make it.', draft: { destination: 'LOCAL', title: 'Timestamp filter fails', description: 'Fix it.', repositories: [] } };
+    },
+    listWorkspaces: async () => [workspace],
   } satisfies Partial<Bridge> });
+  const closeRules: string[] = [];
+  const drafts: string[] = [];
   const host = document.createElement('main'); host.style.cssText = 'height:100vh'; document.body.append(host);
-  createRoot(host).render(<WorkItemsScreen workspace={workspace} tab="issues" issues={<WorkspaceIssuesScreen
+  createRoot(host).render(<WorkItemsPage workspace={workspace} jira={<JiraScreen workspace={workspace} />} issues={<WorkspaceIssuesScreen
     workspaceId={workspace.id} repository="example-org/example-repo" initialIssueNumber={null} />} />); await settle(); await settle();
-  assert([...document.querySelectorAll('[role="tab"]')].map(value => value.textContent).join('|') === 'Local|GitHub issues|Jira', 'Local is the leftmost source tab');
-  assert(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === 'Local' && document.querySelector('.work-items') !== null, 'Work items opens on Local by default');
-  button('Local').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await settle(); await settle();
-  assert(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === 'GitHub issues', 'The GitHub tab remains selectable');
-  assert(document.querySelector('.issues-page .issues-search') !== null, 'GitHub keeps the original issue UI');
-  assert(document.querySelector('.work-items') === null, 'GitHub is not rendered in the local list');
-  button('GitHub issues').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await settle(); await settle();
-  assert(document.querySelector('.jira-screen .jira-header') !== null, 'Jira keeps the original screen under its tab');
-  assert(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === 'Jira', 'Jira links select the Jira subtab');
-  assert(document.activeElement === button('Jira'), 'Arrow keys move focus with the selected subtab');
-  button('Jira').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })); await settle(); await settle();
-  assert(document.activeElement === button('Local'), 'Home moves focus to the leftmost Local tab');
+  const tabs = () => [...document.querySelectorAll('[role="tab"]')].map(value => value.firstChild?.textContent).join('|');
+  const selectedTab = () => document.querySelector('[role="tab"][aria-selected="true"]')?.firstChild?.textContent;
+  const rows = () => [...document.querySelectorAll<HTMLElement>('.wi-item')];
+  const tab = (name: string) => { const value = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(each => each.firstChild?.textContent === name);
+    assert(value !== undefined, `Missing tab ${name}`); value.click(); };
+  const state = async (value: string) => { const select = element<HTMLSelectElement>('[aria-label="State"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); await settle(); };
+  assert(tabs() === 'All|Local|GitHub|Jira', `One row of source tabs: ${tabs()}`);
+  assert(selectedTab() === 'All' && rows().length === 3, 'Work items opens on everything in one list');
+  assert(document.querySelectorAll('.wi-filters select').length === 0 && document.querySelectorAll('.wi-tabs select').length === 1, 'One state choice; other filters wait behind More filters');
+  tab('GitHub'); await settle(); await settle();
+  assert(selectedTab() === 'GitHub' && document.querySelector('.issues-page .issues-search') !== null, 'GitHub keeps the original issue UI');
+  tab('Jira'); await settle(); await settle();
+  assert(document.querySelector('.jira-screen .jira-header') !== null && selectedTab() === 'Jira', 'Jira keeps the original screen under its tab');
   window.location.hash = '#/workspaces/workspace/issues/42'; await settle(); await settle();
-  assert(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === 'GitHub issues', 'Direct GitHub issue links select GitHub');
-  button('Local').click(); await settle(); await settle();
-  const rows = () => [...document.querySelectorAll<HTMLElement>('.work-items .pull-row')];
-  const states = () => document.querySelector('.work-items .pulls-tabs')?.textContent;
-  assert(rows().length === 1 && rows()[0].querySelector('.card-local') !== null, 'Local lists only work kept on this Mac');
-  assert(states() === 'Open 1Done 0Closed 0', `The state tabs count the work: ${states()}`);
-  assert(document.querySelector('[aria-label="Work item source"]') === null, 'Source tabs replace the mixed-list filter');
+  assert(selectedTab() === 'GitHub', 'Direct GitHub issue links select GitHub');
+  tab('Local'); await settle(); await settle();
+  assert(rows().length === 1 && rows()[0].textContent?.includes('Improve work item context') === true, 'Local lists only work kept on this Mac');
   button('New').click(); await settle();
-  type('.work-items__form input', 'Investigate repeated refreshes');
-  type('.work-items__form textarea', 'Reproduce repeated refreshes. Done when one request is active per workspace.'); await settle();
-  button('Save locally').click(); await settle(); await settle();
+  button('Local work item').click(); await settle();
+  type('.wi-form input[placeholder="What should change?"]', 'Investigate repeated refreshes');
+  type('.wi-form textarea', 'Reproduce repeated refreshes. Done when one request is active per workspace.'); await settle();
+  button('Save locally').click(); await settle(); await settle(); await settle();
   assert(publicationCount() === 0 && items.length === 4, 'Creation remains local and never calls publication');
-  assert(document.querySelector('.work-items .pull-detail')?.textContent?.includes('one request is active per workspace'), 'Full context survives creation and selection');
+  await until(() => document.querySelector('.wi-detail .pull-detail')?.textContent?.includes('one request is active per workspace') === true, 'Full context survives creation and selection');
   const savedId = items[3].id;
   button('Push to remote…').click(); await settle();
   assert(publicationCount() === 0 && document.querySelector('.work-items__publish')?.textContent?.includes('one request is active per workspace'), 'Preview is reviewable before the explicit remote action');
   button('Create GitHub issue').click(); await settle(); await settle();
   assert(publicationCount() === 1 && items[3].id === savedId && items[3].source === 'ISSUE', 'Explicit publication keeps the same local identity');
-  assert(rows().length === 2 && rows()[1].querySelector('.card-key')?.textContent === '#43', 'Pushed work stays in Local, naming its remote copy');
-  assert(document.querySelector('.work-items__publish') === null && document.querySelector('.work-items .pr-meta')?.textContent?.includes('Local + GitHub #43') === true,
-    'The pushed item says where it is visible');
-  const where = document.querySelector<HTMLSelectElement>('[aria-label="Filter work items by where they are"]'); assert(where != null, 'The where filter exists');
-  const show = async (value: string) => { where.value = value; where.dispatchEvent(new Event('change', { bubbles: true })); await settle(); };
-  await show('ISSUE');
-  assert(rows().length === 1 && states() === 'Open 1Done 0Closed 0', 'On GitHub lists only pushed work, and the tabs count what the filters leave');
-  await show('LOCAL');
-  assert(rows().length === 1 && rows()[0].textContent?.includes('Improve work item context') === true, 'Local only lists work that was never pushed');
-  await show('');
-  button('New').click(); await settle(); button('Cancel').click(); await settle();
-  assert(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === 'Local', 'Closing a local draft stays in Local');
-  button('GitHub issues').click(); await settle();
+  await until(() => document.querySelector('.wi-detail .pr-meta')?.textContent?.includes('Local + GitHub #43') === true, 'The pushed item says where it is visible');
+
+  button('New').click(); await settle();
+  button('GitHub issueexample-org/example-repo').click(); await settle();
+  type('.wi-form input[placeholder="What should change?"]', 'Document the refresh limit');
+  button('Create GitHub issue').click(); await settle(); await settle(); await settle();
+  assert(publicationCount() === 2 && closeRules.length === 1 && closeRules[0] === 'ASK', 'New issue creates a real issue and asks before closing it');
+
+  element<HTMLTextAreaElement>('[aria-label="Describe the work"]');
+  type('[aria-label="Describe the work"]', 'Customers cannot filter by timestamp; track it locally');
+  element<HTMLFormElement>('.wi-composer').requestSubmit();
+  await until(() => document.querySelector<HTMLInputElement>('.wi-form input[placeholder="What should change?"]')?.value === 'Timestamp filter fails',
+    'The agent drafts the form from the words');
+  assert(drafts.length === 1 && drafts[0] === 'LOCAL', 'The draft starts with the chosen destination');
+  assert(document.querySelector('.wi-talk')?.textContent?.includes('Drafted a local item') === true && publicationCount() === 2, 'Nothing is created until Create');
+
+  tab('All'); await settle(); await settle();
   window.location.hash = workItemRoute(workspace.id, 'seed'); await settle(); await settle();
-  assert(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent === 'Local', 'Direct work-item links select Local');
-  const first = document.querySelector<HTMLButtonElement>('.work-items .pull-row .issues-row__select'); assert(first != null, 'First row exists'); first.click(); await settle();
+  await until(() => document.querySelector('.wi-detail')?.textContent?.includes('Agents retain the request') === true, 'Direct work-item links open the item');
   let start: EpicStart | null = null;
   const capture = () => { start = takeEpicStart(workspace.id); };
   window.addEventListener(EPIC_START, capture);
@@ -322,13 +336,12 @@ export async function run() {
   window.removeEventListener(EPIC_START, capture);
   assert(JSON.stringify(start).includes('"itemId":"seed"'), 'Development is bound to the retained work item instead of a copied title');
   assert(JSON.stringify(start).includes('"send":true'), 'Start development starts the agent without asking the user to send a generated prompt');
-  window.location.hash = workItemRoute(workspace.id, 'seed'); await settle();
   button('Close locally').click(); await settle(); await settle();
-  assert(states() === 'Open 1Done 0Closed 1' && rows().length === 1, `Closed work leaves Open for its own tab: ${states()}`);
-  button('Closed 1').click(); await settle();
-  assert(rows().length === 1 && rows()[0].textContent?.includes('Improve work item context') === true, 'The Closed tab lists it');
-  assert([...document.querySelectorAll('button')].some(value => value.textContent?.trim() === 'Reopen local work'), 'Closed work offers reopening');
-  return { sources: 3, publications: publicationCount(), count: items.length };
+  window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: workspace.id })); await settle(); await settle();
+  assert(!rows().some(row => row.textContent?.includes('Improve work item context')), 'Closed work leaves Open');
+  await state('closed');
+  assert(rows().length === 1 && rows()[0].textContent?.includes('Improve work item context') === true, 'The Closed state lists it');
+  return { sources: 4, publications: publicationCount(), count: items.length };
 }
 
 export async function finishLocalWork() {
@@ -357,11 +370,12 @@ export async function finishLocalWork() {
   window.location.hash = workItemRoute(workspace.id, work.id);
   const host = document.createElement('main'); host.style.cssText = 'height:100vh'; document.body.append(host);
   const root = createRoot(host);
-  const states = () => document.querySelector('.work-items .pulls-tabs')?.textContent;
   const status = () => document.querySelector('.work-items .pr-state')?.textContent?.trim();
-  const rows = () => document.querySelectorAll('.work-items .pull-row');
+  const rows = () => document.querySelectorAll('.wi-item');
+  const state = async (value: string) => { const select = element<HTMLSelectElement>('[aria-label="State"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); await settle(); };
+  const refresh = async () => { window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: workspace.id })); await settle(); await settle(); };
   try {
-    root.render(<LocalWorkItems workspace={workspace} />); await settle(); await settle();
+    root.render(<WorkItemsPage workspace={workspace} />); await settle(); await settle();
     const pane = element<HTMLElement>('.work-items .pull-detail');
     const width = pane.style.width; pane.style.width = '360px'; await settle();
     const bounds = pane.getBoundingClientRect();
@@ -371,31 +385,37 @@ export async function finishLocalWork() {
     pane.style.width = width; await settle();
     button('Mark finished').click();
     await until(() => document.querySelector('[role="alert"]')?.textContent === 'Unable to save finished status', 'Save failures are visible');
-    assert(states() === 'Open 1Done 0Closed 0' && !button('Mark finished').disabled, 'A failed finish leaves work open and can be retried');
+    assert(rows().length === 1 && !button('Mark finished').disabled, 'A failed finish leaves work open and can be retried');
     button('Mark finished').click(); await settle();
     assert(button('Mark finished').disabled && button('Close locally').disabled, 'Lifecycle actions are disabled while finishing');
     button('Mark finished').click(); await settle();
-    assert(decisions.length === 2 && states() === 'Open 1Done 0Closed 0', 'Pending clicks do not send duplicate decisions or show unsaved completion');
+    assert(decisions.length === 2 && rows().length === 1, 'Pending clicks do not send duplicate decisions or show unsaved completion');
     assert(pending.resolve !== undefined, 'The finish request is waiting'); pending.resolve();
     await until(() => status() === 'Finished', 'Successful completion shows Finished');
-    assert(states() === 'Open 0Done 1Closed 0' && rows().length === 0, 'Finished work leaves Open and counts under Done');
+    await refresh();
+    assert(rows().length === 0, 'Finished work leaves Open');
     assert(document.querySelector('[role="alert"]') === null, 'Retry clears the failed save error');
     assert([...document.querySelectorAll('button')].every(value => value.textContent?.trim() !== 'Mark finished'), 'Finished work does not offer completion again');
     assert(document.querySelector('.work-items__history')?.textContent?.includes('Marked this finished') === true, 'History names the completion action');
     assert(element<HTMLSelectElement>('[aria-label="Done when"]').value === 'MERGED_DELIVERY', 'The completion rule remains unchanged');
-    button('Done 1').click(); await settle();
-    assert(rows().length === 1 && document.querySelector('.work-items__state')?.getAttribute('title') === 'Finished', 'Done lists the item with its Finished status');
+    await state('done');
+    assert(rows().length === 1, 'Done lists the finished item');
     button('Reopen local work').click();
-    await until(() => states() === 'Open 1Done 0Closed 0', 'Finished work can be reopened');
-    button('Open 1').click(); await settle();
+    await until(() => status() === 'Working', 'Finished work can be reopened');
+    await refresh(); await state('open');
+    assert(rows().length === 1, 'Reopened work is open again');
     button('Close locally').click();
     await until(() => status() === 'Closed', 'Closing still records the separate Closed state');
-    assert(states() === 'Open 0Done 0Closed 1', 'Closed work remains separate from Done');
-    button('Closed 1').click(); await settle();
-    assert(rows().length === 1, 'The Closed tab lists closed work');
+    await refresh();
+    assert(rows().length === 0, 'Closed work leaves Open');
+    await state('closed');
+    assert(rows().length === 1, 'The Closed state lists closed work');
     button('Mark finished').click();
     await until(() => status() === 'Finished', 'Closed work can be marked Finished directly');
-    assert(states() === 'Open 0Done 1Closed 0' && rows().length === 0, 'Finishing closed work moves it from Closed to Done');
+    await refresh();
+    assert(rows().length === 0, 'Finishing closed work moves it from Closed');
+    await state('done');
+    assert(rows().length === 1, 'and into Done');
     assert(decisions.join(',') === 'FINISH,FINISH,REOPEN,DROP,FINISH', 'Only the intended lifecycle decisions were sent');
     return true;
   }
@@ -437,7 +457,7 @@ export async function localEpicScrolling() {
     assert(header.getBoundingClientRect().top === headerTop, `${surface}: scrolling keeps the header in place`);
   };
   try {
-    root.render(<LocalWorkItems workspace={workspace} />);
+    root.render(<LocalWorkItems workspace={workspace} zoomedItemId={parent.id} />);
     await until(() => document.querySelector('.epic-proposal__text') !== null, 'The local Epic loads its suggestion');
     element<HTMLButtonElement>('.epic-proposal__text').click(); await settle();
     await checkScroll('Detail pane');
@@ -502,7 +522,8 @@ export async function localEpic() {
   Object.defineProperty(window, 'bridge', { configurable: true, value: bridge });
   const host = document.createElement('main'); host.style.cssText = 'height:100vh'; document.body.append(host);
   const root = createRoot(host);
-  root.render(<LocalWorkItems workspace={workspace} />); await settle(); await settle();
+  root.render(<WorkItemsPage workspace={workspace} />); await settle(); await settle();
+  await until(() => document.querySelector('[aria-label="Mark as Epic"]') !== null, 'The linked item opens in the detail');
   button('Mark as Epic').click();
   await until(() => document.querySelector('.epic-view__title')?.textContent === parent.title, 'Marking a local item opens its Work tab');
   assert(calls.includes('mark parent true') && calls.includes(`read ${epicId}`) && !calls.some(call => call.startsWith('publish')), 'Marking and reading the Epic stay local');
@@ -517,13 +538,17 @@ export async function localEpic() {
   document.querySelector<HTMLFormElement>('.epic-view__new')?.requestSubmit(); await settle(); await settle();
   assert(calls.includes(`create Add an Iceberg regression test ${epicId}`), 'Quick add creates a child under the stable local Epic ID');
 
+  window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: workspace.id })); await settle(); await settle();
   button('New').click(); await settle();
-  const epicSelect = [...document.querySelectorAll<HTMLSelectElement>('.work-items__form select')].find(select => select.options[0]?.text === 'No epic');
+  button('Local work item').click(); await settle();
+  const epicSelect = [...document.querySelectorAll<HTMLSelectElement>('.wi-form select')].find(select => select.options[0]?.text === 'No epic');
   assert(epicSelect !== undefined && [...epicSelect.options].some(option => option.value === epicId && option.text === parent.title), 'The creation form offers local Epics without relying on Home');
   button('Cancel').click(); await settle();
+  window.location.hash = workItemRoute(workspace.id); await settle();
   window.location.hash = workItemRoute(workspace.id, 'parent'); await settle(); await settle();
-  document.querySelector<HTMLButtonElement>('[aria-label="Push Private connector cleanup to GitHub or Jira"]')?.click(); await settle();
-  assert(document.querySelector('.work-items__publish') !== null && !calls.some(call => call.startsWith('publish')), 'The row publication action opens the preview even when the Epic Work tab was selected');
+  await until(() => document.querySelector('.epic-tabs') !== null, 'The local Epic opens again');
+  button('Push to remote…').click(); await settle();
+  assert(document.querySelector('.work-items__publish') !== null && !calls.some(call => call.startsWith('publish')), 'Pushing opens the preview even when the Epic Work tab was selected');
   button('Create GitHub issue').click(); await settle(); await settle();
   assert(items.find(item => item.id === 'parent')?.work?.isEpic === true && workItems().filter(item => item.epicId === epicId).length === 2, 'Publication preserves the Epic marker and children');
   const workTab = element<HTMLButtonElement>('.epic-tabs button:last-child', document, 'The published local Epic retains its Work tab');

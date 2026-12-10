@@ -57,12 +57,12 @@ import type {
 } from '../types';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { useResizablePane } from '../useResizablePane';
-import { workItemRoute } from '../workitems/contracts';
 import { EpicTabs, workProgress } from './EpicTabs';
 import { EpicWork } from './EpicView';
 import { epicIdentity, useWorkItems } from './epics';
 import { issueDevelopmentAction, notifyIssueDevelopmentChanged } from './issueDevelopment';
 import { useUnmarkEpic } from './useUnmarkEpic';
+import { workspaceRoute } from './model';
 
 type Issue = RepositoryIssueSnapshotDto['issues'][number];
 
@@ -588,8 +588,8 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
                 {overlay
                   ? <ZoomActions {...zoom} label="issue details" className="pull-detail__icon-action" />
                   : <Button size="sm" className="pull-detail__review-action" type="button"
-                    onClick={() => { window.location.hash = workItemRoute(workspaceId, 'new'); }}>
-                    New local work item
+                    onClick={() => { window.location.hash = `${workspaceRoute(workspaceId, 'issues')}?new=issue`; }}>
+                    New issue
                   </Button>}
               </div>
             </div>
