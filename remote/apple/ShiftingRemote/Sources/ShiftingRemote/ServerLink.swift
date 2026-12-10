@@ -169,6 +169,35 @@ public final class ServerLink: @unchecked Sendable {
   private var endedActivities: Set<UUID> = []
   /// On a Mac: the Live Activities its phones started for its tasks, by activity, and as each phone signed it.
   private var follows: [UUID: (follow: ActivityFollow, signed: SignedPayload)] = [:]
+  /// On a computer: the account's other computers, Macs and task hosts, as its checked list says. They may send it backend calls
+  /// and their answers, and nothing else this way.
+  private var computers: [UUID: AccountList.Member] = [:]
+  /// Pieces of backend calls that arrived, checked, until the host part takes them.
+  private var calls: [BackendCall] = []
+  private var callBytes = 0
+  /// Each call's pieces on their way, by call, until the server says the other computer took them.
+  private var flows: [UUID: Flow] = [:]
+  /// Which call each piece on its way belongs to, by envelope.
+  private var flowOf: [UUID: UUID] = [:]
+  private let onAnswer: @Sendable (BackendAnswer) -> Void
+
+  /// One call's side of the server's mailbox: its pieces not delivered yet, and the pieces waiting for room behind them.
+  private struct Flow {
+    var undelivered: [UUID: Int] = [:]
+    var waiting: [(id: UUID, message: LinkMessage, to: UUID, sent: CheckedContinuation<Bool, Never>)] = []
+    var failed = false
+  }
+
+  /// What a call's undelivered pieces may hold in the server's mailbox: a big call or a long answer fills neither side's box,
+  /// which the server keeps at 32 MB for everything waiting for a device.
+  public static let callWindow = 2 * 1024 * 1024
+  /// What waits for the host part to take it; past this a piece is dropped, and the host part fails its call at the gap.
+  static let mostCallBytes = 16 * 1024 * 1024
+  /// How long a piece may wait for the other computer: a call is answered now or not at all.
+  static let pieceLifetime: Int64 = 60000
+  /// How long a piece may wait for room: a computer that takes nothing for this long is gone, and a task host's part can't hold its
+  /// helper's request open for longer than its helper's answers may take.
+  static let roomWait: TimeInterval = 20
 
   public init(host: String, name: String = "", kind: ServerAccount.Device.Kind = .mac, endpoint: URL? = nil, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil,
               pin: String? = nil, root: Root? = nil,
@@ -179,7 +208,8 @@ public final class ServerLink: @unchecked Sendable {
               onCaughtUp: @escaping @Sendable (_ lost: Bool) -> Void = { _ in },
               onAlertKinds: @escaping @Sendable ([SignedPayload]) -> Void = { _ in },
               onFollows: @escaping @Sendable ([SignedPayload]) -> Void = { _ in },
-              onGrant: @escaping @Sendable (UUID, SignedPayload) -> Void = { _, _ in })
+              onGrant: @escaping @Sendable (UUID, SignedPayload) -> Void = { _, _ in },
+              onAnswer: @escaping @Sendable (BackendAnswer) -> Void = { _ in })
   {
     self.host = host
     self.name = name
@@ -201,6 +231,7 @@ public final class ServerLink: @unchecked Sendable {
     self.onAlertKinds = onAlertKinds
     self.onFollows = onFollows
     self.onGrant = onGrant
+    self.onAnswer = onAnswer
   }
 
   public func start() {
@@ -483,7 +514,7 @@ public final class ServerLink: @unchecked Sendable {
   public func trust(_ current: [Peer]) {
     queue.async { [self] in
       peers = Dictionary(current.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
-      peerKeys = peerKeys.filter { peers[$0.key] != nil }
+      peerKeys = peerKeys.filter { peers[$0.key] != nil || computers[$0.key] != nil }
       for id in notes.keys {
         verifyNote(of: id)
       }
@@ -625,6 +656,108 @@ public final class ServerLink: @unchecked Sendable {
     queue.sync { inbox.drainWatches() }
   }
 
+  /// The account's other computers this one may send backend calls or answers to, as its checked list says.
+  public var currentComputers: Set<UUID> {
+    queue.sync { Set(computers.keys) }
+  }
+
+  /// On a task host: pieces of backend calls that arrived, oldest first, while their bodies come to at most `bytes`, and always one
+  /// when any waits; `more` says some still wait.
+  public func drainCalls(bytes budget: Int) -> (calls: [BackendCall], more: Bool) {
+    queue.sync {
+      var taken = 0
+      var size = 0
+      for call in calls {
+        let body = call.body?.count ?? 0
+        if taken > 0, size + body > budget {
+          break
+        }
+        taken += 1
+        size += body
+      }
+      let drained = Array(calls.prefix(taken))
+      calls.removeFirst(taken)
+      callBytes -= size
+      return (drained, !calls.isEmpty)
+    }
+  }
+
+  /// Sends one piece of a backend call to another computer of the account, signed as this one's.
+  public func send(call piece: BackendCall) async -> Bool {
+    guard piece.from == identity.id, let signed = try? piece.signed(by: identity) else { return false }
+    return await send(.call(signed), to: piece.to, flow: piece.callID)
+  }
+
+  /// Sends one piece of this computer's backend answer to the computer that called.
+  public func send(answer piece: BackendAnswer) async -> Bool {
+    guard piece.from == identity.id, let signed = try? piece.signed(by: identity) else { return false }
+    return await send(.answer(signed), to: piece.to, flow: piece.callID)
+  }
+
+  /// Sends a piece once its call's earlier pieces leave room in the server's mailbox: true once it went; false when not connected,
+  /// when the other computer isn't in the account or its key isn't known, or when the call failed meanwhile, as when the connection
+  /// dropped or the server's mailbox for the other computer was full. Never kept for a restart: the call is over then.
+  private func send(_ message: LinkMessage, to computer: UUID, flow: UUID) async -> Bool {
+    await withCheckedContinuation { sent in
+      queue.async { [self] in
+        guard let current = flows[flow] else {
+          return sent.resume(returning: put(message, to: computer, flow: flow))
+        }
+        if current.failed {
+          sent.resume(returning: false)
+        } else if current.undelivered.values.reduce(0, +) >= Self.callWindow || !current.waiting.isEmpty {
+          let waiter = UUID()
+          flows[flow]?.waiting.append((waiter, message, computer, sent))
+          queue.asyncAfter(deadline: .now() + Self.roomWait) { [self] in
+            if flows[flow]?.waiting.contains(where: { $0.id == waiter }) == true {
+              fail(flow)
+            }
+          }
+        } else {
+          sent.resume(returning: put(message, to: computer, flow: flow))
+        }
+      }
+    }
+  }
+
+  private func put(_ message: LinkMessage, to computer: UUID, flow: UUID) -> Bool {
+    guard isConnected, isMac, computers[computer] != nil, let key = peerKeys[computer], let payload = try? message.encoded() else { return false }
+    let id = UUID()
+    guard let sealed = try? Sealing.seal(payload, to: key, info: Sealing.envelopeInfo(from: identity.id, to: computer, id: id)) else { return false }
+    write(.envelope(.init(id: id, from: identity.id, to: computer, expiresAt: Self.milliseconds() + Self.pieceLifetime, wake: .none, sealed: sealed)))
+    flows[flow, default: Flow()].undelivered[id] = sealed.count
+    flowOf[id] = flow
+    return true
+  }
+
+  /// A piece reached the other computer, which makes room for its call's next ones, or the server couldn't keep it, which fails
+  /// the call.
+  private func settle(_ id: UUID, delivered: Bool) {
+    guard let flow = flowOf.removeValue(forKey: id), flows[flow] != nil else { return }
+    flows[flow]?.undelivered[id] = nil
+    if !delivered {
+      fail(flow)
+    }
+    while var current = flows[flow], !current.failed, current.undelivered.values.reduce(0, +) < Self.callWindow, !current.waiting.isEmpty {
+      let next = current.waiting.removeFirst()
+      flows[flow] = current
+      next.sent.resume(returning: put(next.message, to: next.to, flow: flow))
+    }
+    if let current = flows[flow], current.undelivered.isEmpty, current.waiting.isEmpty, !current.failed {
+      flows[flow] = nil
+    }
+  }
+
+  /// A failed call stays failed until the connection drops, so no later piece of it goes, and what waits for room hears so now.
+  private func fail(_ flow: UUID) {
+    guard var current = flows[flow] else { return }
+    let waiting = current.waiting
+    current.failed = true
+    current.waiting = []
+    flows[flow] = current
+    waiting.forEach { $0.sent.resume(returning: false) }
+  }
+
   /// What an envelope's sealing is bound to, so the server can't redirect one or pass it off as another.
   private func connect() {
     // A private address's own TLS is checked against its pin, even on this Mac.
@@ -702,6 +835,7 @@ public final class ServerLink: @unchecked Sendable {
       account = current
       // A comparison with a device no longer waiting ends.
       comparing = comparing.filter { pair in current.waiting.contains { $0.deviceID == pair.key } }
+      countComputers()
       onState(state)
     case let .people(current):
       people = current
@@ -752,8 +886,10 @@ public final class ServerLink: @unchecked Sendable {
     case let .full(id):
       kept.removeAll { $0.id == id }
       outcomes.removeValue(forKey: id)?(false)
+      settle(id, delivered: false)
     case let .delivered(id):
       kept.removeAll { $0.id == id }
+      settle(id, delivered: true)
     case let .pushed(id):
       outcomes.removeValue(forKey: id)?(true)
     case let .pushFailed(id):
@@ -809,15 +945,41 @@ public final class ServerLink: @unchecked Sendable {
   /// The owner keeps it, with the join, once it hears the state changed.
   private func learn(_ known: Root) {
     root = known
+    countComputers()
     onState(state)
   }
 
+  /// A computer's fellow computers, from its account's checked list, once it knows the list's first device; their notes are checked
+  /// again, since a key note that came first waited for them.
+  private func countComputers() {
+    guard isMac, let root, let account else { return }
+    computers = AccountList.verify(rootID: root.id, rootKey: root.publicKey, entries: account.entries, now: Self.milliseconds())
+      .filter { $0.value.kind == .mac && $0.key != identity.id }
+    notes.keys.forEach(verifyNote(of:))
+  }
+
+  /// The key a device's notes and pieces are checked against: a trusted peer's, or, on a computer, a fellow computer's.
+  private func trustedKey(of id: UUID) -> Data? {
+    peers[id]?.publicKey ?? computers[id]?.publicKey
+  }
+
   private func open(_ envelope: ServerFrame.Envelope) {
-    guard envelope.to == identity.id, let peer = peers[envelope.from] else { return }
+    let computer = computers[envelope.from]
+    guard envelope.to == identity.id, peers[envelope.from] != nil || computer != nil else { return }
     let info = Sealing.envelopeInfo(from: envelope.from, to: envelope.to, id: envelope.id)
     guard let payload = sealing.lazy.compactMap({ try? Sealing.open(envelope.sealed, with: $0.key, info: info) }).first,
           let message = try? LinkMessage.decode(payload) else { return }
     write(.received(id: envelope.id))
+    // A fellow computer sends backend calls and their answers, and nothing else this way.
+    if let computer {
+      switch message {
+      case let .call(signed): take(call: signed, from: computer)
+      case let .answer(signed): take(answer: signed, from: computer)
+      default: break
+      }
+      return
+    }
+    guard let peer = peers[envelope.from] else { return }
     // Only a peer's own grant may queue work, as on the link; the Mac's turn then checks each one in full.
     let grant: UUID? = switch message {
     case let .request(signed): (try? RemoteRequestAuthorization.decode(signed.payload))?.grantID
@@ -840,6 +1002,23 @@ public final class ServerLink: @unchecked Sendable {
       }
     default: break
     }
+  }
+
+  /// A fellow computer's call piece waits for the host part when it checks out against that computer's key and names both; past
+  /// what may wait, it's dropped, and the host part fails its call at the gap.
+  private func take(call signed: SignedPayload, from computer: AccountList.Member) {
+    guard let piece = try? BackendCall.open(signed, publicKey: computer.publicKey), piece.from == computer.id, piece.to == identity.id else { return }
+    let size = piece.body?.count ?? 0
+    guard callBytes + size <= Self.mostCallBytes, calls.count < 1024 else { return }
+    calls.append(piece)
+    callBytes += size
+    onInput()
+  }
+
+  /// A fellow computer's answer piece goes to whoever called, when it checks out against that computer's key and names both.
+  private func take(answer signed: SignedPayload, from computer: AccountList.Member) {
+    guard let piece = try? BackendAnswer.open(signed, publicKey: computer.publicKey), piece.from == computer.id, piece.to == identity.id else { return }
+    onAnswer(piece)
   }
 
   /// A phone's alert kinds replace older ones when they check out against that trusted phone's key; `from`, the phone an
@@ -868,16 +1047,17 @@ public final class ServerLink: @unchecked Sendable {
   /// devices not trusted yet wait until they are.
   private func take(note signed: SignedPayload) {
     guard let claimed = try? PairingCodec.decode(SealingKey.self, from: signed.payload), claimed.deviceID != identity.id else { return }
-    if let peer = peers[claimed.deviceID], (try? SealingKey.open(signed, publicKey: peer.publicKey)) == nil {
+    if let key = trustedKey(of: claimed.deviceID), (try? SealingKey.open(signed, publicKey: key)) == nil {
       return
     }
     notes[claimed.deviceID] = signed
     verifyNote(of: claimed.deviceID)
   }
 
-  /// A peer's sealing key counts only once its note checks out against the pairing key its grant names.
+  /// A peer's sealing key counts only once its note checks out against the pairing key its grant names, and a fellow computer's
+  /// against the key the account's list names.
   private func verifyNote(of id: UUID) {
-    guard let peer = peers[id], let signed = notes[id], let note = try? SealingKey.open(signed, publicKey: peer.publicKey),
+    guard let key = trustedKey(of: id), let signed = notes[id], let note = try? SealingKey.open(signed, publicKey: key),
           note.expiresAt > Self.milliseconds(), let key = try? P256.KeyAgreement.PublicKey(derRepresentation: note.key)
     else {
       peerKeys[id] = nil
@@ -890,7 +1070,7 @@ public final class ServerLink: @unchecked Sendable {
   /// Peers this device can reach now: it's connected, has their sealing key, and the server says they're connected too. Where
   /// trusted peers are goes out with it.
   private func updateReach() {
-    let current = isConnected ? Set(peerKeys.keys.filter { presence[$0]?.state == .connected }) : []
+    let current = isConnected ? Set(peerKeys.keys.filter { peers[$0] != nil && presence[$0]?.state == .connected }) : []
     if current != reachable {
       reachable = current
       onReach(current)
@@ -984,6 +1164,11 @@ public final class ServerLink: @unchecked Sendable {
     let waiting = outcomes.values
     outcomes = [:]
     waiting.forEach { $0(false) }
+    // Calls on their way are over: nothing of theirs goes again after a restart.
+    let stuck = flows.values.flatMap(\.waiting)
+    flows = [:]
+    flowOf = [:]
+    stuck.forEach { $0.sent.resume(returning: false) }
   }
 
   /// Again after 0.5, 1, 2, 4… seconds, at most 30, with jitter.

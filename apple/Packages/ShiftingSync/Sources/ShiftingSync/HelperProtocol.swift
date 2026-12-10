@@ -64,11 +64,15 @@ public struct HelperRequest: Decodable, Sendable {
     case serverManage(action: String, email: String)
     /// A task host's phones: the phones of its owner's account, as its list says once checked back to the account's first device.
     case accountPhones
+    /// A task host's backend calls from its account's computers, oldest first, as many as one answer line holds.
+    case linkCalls
+    /// One piece of a task host backend's answer to a computer's call, sent once the call's earlier pieces have room.
+    case linkAnswer(HelperAnswer)
 
     public var isControl: Bool {
       switch self {
       case .synchronize, .publishStatus, .publishReceipts, .publishReadResult, .publishSources, .cloudCheck, .linkInbox, .linkReceipts, .linkReadResult,
-           .linkStatus, .activityUpdates: false
+           .linkStatus, .activityUpdates, .linkCalls, .linkAnswer: false
       default: true
       }
     }
@@ -77,7 +81,7 @@ public struct HelperRequest: Decodable, Sendable {
     public var isLink: Bool {
       switch self {
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .accountPhones: true
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .accountPhones, .linkCalls, .linkAnswer: true
       default: false
       }
     }
@@ -117,7 +121,7 @@ public struct HelperRequest: Decodable, Sendable {
     id = try root.decode(UUID.self, forKey: Field("id"))
     let name = try root.decode(String.self, forKey: Field("operation"))
     if let bare = ["checkConnection": Operation.checkConnection, "serverStatus": .serverStatus, "serverRetry": .serverRetry,
-                   "accountPhones": .accountPhones][name]
+                   "accountPhones": .accountPhones, "linkCalls": .linkCalls][name]
     {
       guard !root.contains(Field("payload")) else { throw HelperError.invalidRequest }
       operation = bare
@@ -221,6 +225,12 @@ public struct HelperRequest: Decodable, Sendable {
       let email = try payload.decode(String.self, forKey: Field("email"))
       guard ["invite", "uninvite", "admin", "member", "remove"].contains(action), Self.isEmail(email) else { throw HelperError.invalidRequest }
       operation = .serverManage(action: action, email: email)
+    case "linkAnswer":
+      guard keys.isSubset(of: ["callID", "to", "part", "response", "body", "end", "failed"]) else { throw HelperError.invalidRequest }
+      let answer = try root.decode(HelperAnswer.self, forKey: Field("payload"))
+      // Checked as the piece it becomes, whose sender the helper adds.
+      _ = try answer.answer(from: answer.to)
+      operation = .linkAnswer(answer)
     default: throw HelperError.invalidRequest
     }
   }
@@ -410,6 +420,8 @@ public struct HelperResponse: Encodable, Sendable {
   public var serverInvitation: ServerInvitation?
   /// A task host's phones, once its account's list is checked; each gets a grant from the host's backend.
   public var accountPhones: [HelperAccountPhone]?
+  /// Pieces of backend calls from the account's computers, checked, for a task host's backend.
+  public var calls: [BackendCall]?
 
   public enum Status: String, Encodable, Sendable { case ok, error, unavailable, invalidRequest, requestTooLarge }
 

@@ -73,6 +73,10 @@ public enum LinkMessage: Equatable, Sendable {
   case alertKinds(SignedPayload)
   /// Phone → Mac, through a Remote server: a signed `ActivityFollow`, the Live Activity it started for one of the Mac's tasks.
   case activityFollow(SignedPayload)
+  /// Computer → computer, through a Remote server: a signed `BackendCall` piece for the other's backend.
+  case call(SignedPayload)
+  /// Computer → computer, through a Remote server: a signed `BackendAnswer` piece, its backend's answer to a call.
+  case answer(SignedPayload)
   /// A newer peer's frame, skipped so both sides can add frames without breaking the other.
   case unknown
 
@@ -97,6 +101,8 @@ public enum LinkMessage: Equatable, Sendable {
     case let .alert(signed): Wire(type: "alert", signed: signed)
     case let .alertKinds(signed): Wire(type: "alertKinds", signed: signed)
     case let .activityFollow(signed): Wire(type: "activityFollow", signed: signed)
+    case let .call(signed): Wire(type: "call", signed: signed)
+    case let .answer(signed): Wire(type: "answer", signed: signed)
     case .unknown: throw LinkError.invalidFrame
     }
     return try PairingCodec.encode(wire)
@@ -112,7 +118,8 @@ public enum LinkMessage: Equatable, Sendable {
                                                            "interest": { .interest($0) }, "receipt": { .receipt($0) },
                                                            "projection": { .projection($0) }, "snapshot": { .snapshot($0) },
                                                            "watch": { .watch($0) }, "unwatch": { .unwatch($0) }, "alert": { .alert($0) },
-                                                           "alertKinds": { .alertKinds($0) }, "activityFollow": { .activityFollow($0) }]
+                                                           "alertKinds": { .alertKinds($0) }, "activityFollow": { .activityFollow($0) },
+                                                           "call": { .call($0) }, "answer": { .answer($0) }]
     guard let make = known[wire.type] else { return .unknown }
     guard let signed = wire.signed else { throw LinkError.invalidFrame }
     return make(signed)

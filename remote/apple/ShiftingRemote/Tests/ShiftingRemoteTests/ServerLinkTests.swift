@@ -1076,3 +1076,191 @@ private final class KeptKinds: @unchecked Sendable {
   untrusting.restore(follows: kept.value)
   #expect(untrusting.currentFollows.isEmpty)
 }
+
+/// Two computers of one account, the first Mac and a task host it let in, each connected through its own scripted socket, which a
+/// relay joins as the server would: envelopes pass, and each sender hears its envelope was delivered once the other took it.
+private struct Fellows {
+  let studio = DeviceIdentity()
+  let host = DeviceIdentity()
+  let studioSealing = SealingKeyPair(key: P256.KeyAgreement.PrivateKey(), createdAt: .now)
+  let hostSealing = SealingKeyPair(key: P256.KeyAgreement.PrivateKey(), createdAt: .now)
+  let phone = DeviceIdentity()
+  let phoneSealing = P256.KeyAgreement.PrivateKey()
+  let grant = UUID()
+  let studioSockets = Sockets()
+  let hostSockets = Sockets()
+  let answers = Answers()
+  let studioLink: ServerLink
+  let hostLink: ServerLink
+
+  init() async throws {
+    let root = try ServerLink.Root(id: studio.id, publicKey: studio.publicIdentity.publicKey)
+    let studioSockets = studioSockets
+    let hostSockets = hostSockets
+    let answers = answers
+    studioLink = ServerLink(host: Fellows.server, identity: studio, isMac: true, sealing: [studioSealing], root: root, socket: { studioSockets.make($0, $1) },
+                            onAnswer: { answers.add($0) })
+    hostLink = ServerLink(host: Fellows.server, kind: .host, identity: host, isMac: true, sealing: [hostSealing], root: root, socket: { hostSockets.make($0, $1) })
+    // The host's phone, as any account phone its grant names.
+    try hostLink.trust([ServerLink.Peer(id: phone.id, name: "iPhone", publicKey: phone.publicIdentity.publicKey, grants: [grant], expiresAt: Int64.max)])
+    let entry = try AccountEntry(rootID: studio.id, deviceID: host.id, name: "Cloud host", publicKey: host.publicIdentity.publicKey, approvedBy: studio.id,
+                                 approvedAt: 1).signed(by: studio)
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    let studioNote = try SealingKey(deviceID: studio.id, key: studioSealing.key.publicKey.derRepresentation, issuedAt: now, expiresAt: now + 86_400_000)
+      .signed(by: studio)
+    let hostNote = try SealingKey(deviceID: host.id, key: hostSealing.key.publicKey.derRepresentation, issuedAt: now, expiresAt: now + 86_400_000).signed(by: host)
+    let phoneNote = try SealingKey(deviceID: phone.id, key: phoneSealing.publicKey.derRepresentation, issuedAt: now, expiresAt: now + 86_400_000).signed(by: phone)
+    let account = ServerAccount(email: "admin@example.com", admin: true, rootID: studio.id, waiting: [],
+                                devices: [.init(deviceID: studio.id, name: "Studio Mac", kind: .mac, joinedAt: 1),
+                                          .init(deviceID: host.id, name: "Cloud host", kind: .host, joinedAt: 2)],
+                                entries: [entry], removed: [])
+    for (link, sockets, note) in [(studioLink, studioSockets, hostNote), (hostLink, hostSockets, studioNote)] {
+      link.start()
+      try await eventually { sockets.all.count == 1 }
+      try sockets.all[0].deliver(.challenge(nonce: nonce))
+      // The account comes first, so its computers are known when their notes come.
+      try sockets.all[0].deliver(.account(account))
+      try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [note, phoneNote], peers: [], admin: true))
+      try await eventually { link.currentState == .connected(admin: true) }
+    }
+  }
+
+  static let server = "test.example"
+
+  /// Passes each envelope to the other computer and says it was delivered once taken, until cancelled.
+  func relay() -> Task<Void, Never> {
+    let studio = studioSockets.all[0]
+    let host = hostSockets.all[0]
+    return Task {
+      var seen = [0, 0]
+      var senders: [UUID: FakeSocket] = [:]
+      while !Task.isCancelled {
+        for (index, (from, to)) in [(studio, host), (host, studio)].enumerated() {
+          let frames = from.sent
+          for frame in frames.dropFirst(seen[index]) {
+            if case let .envelope(envelope) = frame {
+              senders[envelope.id] = from
+              try? to.deliver(frame)
+            } else if case let .received(id) = frame, let sender = senders.removeValue(forKey: id) {
+              try? sender.deliver(.delivered(id: id))
+            }
+          }
+          seen[index] = frames.count
+        }
+        try? await Task.sleep(for: .milliseconds(5))
+      }
+    }
+  }
+}
+
+private final class Answers: @unchecked Sendable {
+  private let lock = NSLock()
+  private var heard: [BackendAnswer] = []
+  var all: [BackendAnswer] {
+    lock.withLock { heard }
+  }
+
+  func add(_ answer: BackendAnswer) {
+    lock.withLock { heard.append(answer) }
+  }
+}
+
+/// A fellow computer's call waits for the host part, and the host's answer reaches the computer that called; a phone of the
+/// account, a piece another key signed, or one naming another computer never reaches the host part.
+@Test func aFellowComputersCallReachesTheHostAndItsAnswerComesBack() async throws {
+  let fellows = try await Fellows()
+  let relay = fellows.relay()
+  defer { relay.cancel() }
+  #expect(fellows.studioLink.currentComputers == [fellows.host.id] && fellows.hostLink.currentComputers == [fellows.studio.id])
+  // Its fellow computers are no phones: the host reaches no more phones than before.
+  #expect(fellows.hostLink.currentReach.isEmpty)
+
+  let call = try BackendCall(callID: UUID(), from: fellows.studio.id, to: fellows.host.id, part: 0,
+                             request: .init(method: "GET", path: "/agent/providers/status"), end: true)
+  #expect(await fellows.studioLink.send(call: call))
+  var taken: [BackendCall] = []
+  try await eventually {
+    taken += fellows.hostLink.drainCalls(bytes: .max).calls
+    return !taken.isEmpty
+  }
+  #expect(taken == [call])
+  let answer = try BackendAnswer(callID: call.callID, from: fellows.host.id, to: fellows.studio.id, part: 0, response: .init(status: 200), body: Data("[]".utf8),
+                                 end: true)
+  #expect(await fellows.hostLink.send(answer: answer))
+  try await eventually { fellows.answers.all == [answer] }
+
+  // A phone's call, one another key signed, and one for another computer, each sealed for the host: confirmed, then dropped.
+  func sealed(_ message: LinkMessage, from sender: UUID) throws -> ServerFrame {
+    let id = UUID()
+    let sealed = try Sealing.seal(message.encoded(), to: fellows.hostSealing.key.publicKey, info: Sealing.envelopeInfo(from: sender, to: fellows.host.id, id: id))
+    return .envelope(.init(id: id, from: sender, to: fellows.host.id, expiresAt: Int64.max, wake: .none, sealed: sealed))
+  }
+  let byPhone = try BackendCall(callID: UUID(), from: fellows.phone.id, to: fellows.host.id, part: 0, request: .init(method: "GET", path: "/x"), end: true)
+  let elsewhere = try BackendCall(callID: UUID(), from: fellows.studio.id, to: UUID(), part: 0, request: .init(method: "GET", path: "/x"), end: true)
+  for frame in try [sealed(.call(byPhone.signed(by: fellows.phone)), from: fellows.phone.id),
+                    sealed(.call(call.signed(by: DeviceIdentity())), from: fellows.studio.id),
+                    sealed(.call(elsewhere.signed(by: fellows.studio)), from: fellows.studio.id)]
+  {
+    guard case let .envelope(envelope) = frame else { continue }
+    try fellows.hostSockets.all[0].deliver(frame)
+    try await eventually { fellows.hostSockets.all[0].sent.contains(.received(id: envelope.id)) }
+  }
+  #expect(fellows.hostLink.drainCalls(bytes: .max).calls.isEmpty)
+}
+
+/// A call's pieces go while the earlier ones fit the window; the rest wait until the server says the other computer took some. A
+/// piece the server couldn't keep fails the call, and so does a drop, for every piece still waiting.
+@Test func aCallsPiecesWaitForRoomAndAFullMailboxOrADropFailsThem() async throws {
+  let fellows = try await Fellows()
+  let socket = fellows.studioSockets.all[0]
+  let callID = UUID()
+  func piece(_ part: Int) throws -> BackendCall {
+    try BackendCall(callID: callID, from: fellows.studio.id, to: fellows.host.id, part: part, request: part == 0 ? .init(method: "POST", path: "/upload") : nil,
+                    body: Data(repeating: UInt8(part % 256), count: BackendCall.maximumBodyBytes), end: false)
+  }
+  func envelopes() -> [ServerFrame.Envelope] {
+    socket.sent.compactMap {
+      if case let .envelope(envelope) = $0 {
+        envelope
+      } else {
+        nil
+      }
+    }
+  }
+  let results = Outcomes()
+  let pieces = try (0 ..< 12).map(piece)
+  let sending = Task {
+    for piece in pieces {
+      await results.add(fellows.studioLink.send(call: piece))
+    }
+  }
+  try await eventually { !envelopes().isEmpty }
+  try await Task.sleep(for: .milliseconds(200))
+  let first = envelopes()
+  // As many as the window holds, and no more while none is delivered.
+  #expect(first.count >= 2 && first.dropLast().map(\.sealed.count).reduce(0, +) < ServerLink.callWindow)
+  #expect(first.map(\.sealed.count).reduce(0, +) >= ServerLink.callWindow)
+  try socket.deliver(.delivered(id: first[0].id))
+  try await eventually { envelopes().count == first.count + 1 }
+  // The server's mailbox for the host was full: the call fails, and nothing of it goes any more.
+  try socket.deliver(.full(id: first[1].id))
+  await sending.value
+  #expect(results.all.count == 12 && results.all.filter(\.self).count == first.count + 1 && envelopes().count == first.count + 1)
+
+  // A drop fails what waits.
+  let next = UUID()
+  let dropped = Outcomes()
+  let more = try (0 ..< 12).map { part in
+    try BackendCall(callID: next, from: fellows.studio.id, to: fellows.host.id, part: part, request: part == 0 ? .init(method: "POST", path: "/upload") : nil,
+                    body: Data(repeating: 1, count: BackendCall.maximumBodyBytes), end: false)
+  }
+  let waiting = Task {
+    for piece in more {
+      await dropped.add(fellows.studioLink.send(call: piece))
+    }
+  }
+  try await Task.sleep(for: .milliseconds(200))
+  socket.end(code: 1006)
+  await waiting.value
+  #expect(dropped.all.count == 12 && dropped.all.contains(false))
+}

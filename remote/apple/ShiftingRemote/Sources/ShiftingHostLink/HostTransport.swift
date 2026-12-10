@@ -172,6 +172,18 @@ actor HostTransport {
       // None until the account's first device is known, so a host that hasn't joined revokes nothing.
       case .accountPhones:
         response.accountPhones = accountPhones()
+      // Two full pieces fit one answer line.
+      case .linkCalls:
+        let drained = server.link?.drainCalls(bytes: 2 * BackendCall.maximumBodyBytes) ?? (calls: [], more: false)
+        response.calls = drained.calls
+        response.moreChanges = drained.more
+      // Answered once the piece went, so the host part reads its backend no faster than the caller takes the answer.
+      case let .linkAnswer(answer):
+        let link = server.link
+        let piece = try answer.answer(from: link?.deviceID ?? UUID())
+        if await link?.send(answer: piece) != true {
+          response = HelperResponse(id: request.id, status: .unavailable, message: "The computer that called can’t be reached now.")
+        }
       // A phone pairs with a host through the server, not by an invitation an iCloud record carries.
       case .createInvitation:
         throw HelperError.invalidRequest
