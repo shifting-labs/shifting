@@ -17,13 +17,13 @@ import {
   ArrowUpRight, BookOpen, ChevronDown, CircleCheck, Clock, Code, Copy, Database, Layers, Link2, Lock, MoreHorizontal, Pencil, Undo2, Wrench, Check,
 } from 'lucide-react';
 import Avatar from '../../Avatar';
-import MarkdownBody, { markdownBlocks, type SuggestionBase } from '../MarkdownBody';
+import MarkdownBody, { markdownBlocks } from '../MarkdownBody';
 import CodeExcerpt from '../CodeExcerpt';
 import { commentIndexTarget } from '../ReviewCommentIndex';
 import { findingConversation } from '../local-review/conversation';
 import ReviewComposer from './ReviewComposer';
 import ReviewThread from './ReviewThread';
-import { findingLines } from './contracts';
+import { findingLines, findingSuggestion } from './contracts';
 import type { AgentReviewDto, ReviewFindingDto } from './contracts';
 import { askLabel, draftItemFor, findingPublication, findingReviewText, messagesFor, queued } from './model';
 import { shortSha } from '@shifting/ui/displayText';
@@ -111,9 +111,7 @@ export default function ReviewFindingCard({
   const outgoingBody = reviewText ?? (item !== null && !item.published ? item.body : null);
   // Null for a finding about the whole pull request, such as a commit message: it has no code, no suggestion and no line to post on.
   const lines = findingLines(finding);
-  const suggestion: SuggestionBase | undefined = lines !== null && lines.side === 'RIGHT'
-    ? { startLine: lines.startLine, lines: finding.excerpt }
-    : undefined;
+  const suggestion = findingSuggestion(finding);
   const withdrawn = finding.state === 'WITHDRAWN';
   const resolved = finding.state === 'RESOLVED';
   const posted = publication.kind === 'published' || review.draft?.postedSummaryFindingIds.includes(finding.id) === true;

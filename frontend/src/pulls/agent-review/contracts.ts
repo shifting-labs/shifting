@@ -14,6 +14,7 @@
 /** Wire shapes for the Agent review tab. Parsed once, so a malformed field never reaches a card. */
 
 import type { DiffRow } from '../../diffParse';
+import type { SuggestionBase } from '../MarkdownBody';
 import { count, object, oneOf, optionalCount, optionalText, text, type WithOptional } from '../wireParse';
 
 export type ReviewEvent = 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES';
@@ -52,6 +53,12 @@ export function findingLines(finding: ReviewFindingDto): FindingLines | null {
   return path === null || side === null || startLine === null || endLine === null || range === null
     ? null
     : { path, side, startLine, endLine, range };
+}
+
+/** The lines a suggestion in the finding's comment would replace; only the new side takes one. */
+export function findingSuggestion(finding: ReviewFindingDto): SuggestionBase | undefined {
+  const lines = findingLines(finding);
+  return lines?.side === 'RIGHT' ? { startLine: lines.startLine, lines: finding.excerpt } : undefined;
 }
 
 export type ReviewMessageDto = WithOptional<ReturnType<typeof parseMessage>, 'runId' | 'messageEventId' | 'developerTaskId'>;
