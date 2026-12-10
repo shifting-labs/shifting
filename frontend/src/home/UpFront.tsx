@@ -64,6 +64,8 @@ import { dayText, pickKey, waitedText } from './today';
 import { SlackDecideCard, slackKind, slackVerdict } from './SlackDecideCard';
 import { handoffBack, handoffChip, handoffLive } from './SlackHandoffTalk';
 import { useSlackCards } from './useSlackCards';
+import { CloseDecideCard, closeVerb, useReadyToClose } from './CloseDecideCard';
+import type { WorkItemDto } from '../workitems/contracts';
 import { openTarget, pullTask, usePickStep, workState } from './TodayList';
 import { ChoiceMenu } from './AttentionList';
 import type { TodayAgenda } from './useTodayAgenda';
@@ -108,15 +110,20 @@ export type AgendaCard = { key: string; group: WaitingDto['group']; at: number; 
 /** A Slack thread or DM conversation with messages for the user; a person waits, so it queues with people's asks. */
 export type SlackQueueCard = { key: string; at: number; slack: SlackCardDto };
 
-/** Anything Decide queues: an agent's card, an agenda item, or a Slack conversation. */
-export type QueueCard = WaitingCard | AgendaCard | SlackQueueCard;
+/** Work whose issue or ticket waits on the user to close it, as its close rule asks. */
+export type CloseQueueCard = { key: string; at: number; close: WorkItemDto };
+
+/** Anything Decide queues: an agent's card, an agenda item, a Slack conversation, or a close. */
+export type QueueCard = WaitingCard | AgendaCard | SlackQueueCard | CloseQueueCard;
 
 export const isAgendaCard = (card: QueueCard): card is AgendaCard => 'entry' in card;
 
 export const isSlackCard = (card: QueueCard): card is SlackQueueCard => 'slack' in card;
 
+export const isCloseCard = (card: QueueCard): card is CloseQueueCard => 'close' in card;
+
 /** An FYI line comes last and never counts as waiting. */
-export const isFyi = (card: QueueCard): boolean => isAgendaCard(card) ? card.fyi : isSlackCard(card) ? false : decideGroup(card) === 'fyi';
+export const isFyi = (card: QueueCard): boolean => isAgendaCard(card) ? card.fyi : isSlackCard(card) || isCloseCard(card) ? false : decideGroup(card) === 'fyi';
 
 /**
  * The whole queue: people waiting on the user first, then the agents' cards as Decide orders them, then the user's own pull requests, then
@@ -124,7 +131,7 @@ export const isFyi = (card: QueueCard): boolean => isAgendaCard(card) ? card.fyi
  * stays out until that card or work is done with it, unless it holds the composer: words sent from it wait there for their answer.
  */
 export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], working: (target: AgendaTargetDto) => boolean, asking: string | null = null,
-  slack: readonly SlackCardDto[] = []): QueueCard[] {
+  slack: readonly SlackCardDto[] = [], closing: readonly WorkItemDto[] = []): QueueCard[] {
   const agents = decideQueue(cards);
   const spoken = new Set(agents.flatMap(card => 'notice' in card && card.notice.pullRequest !== null ? [card.notice.pullRequest.toLowerCase()] : []));
   const items: AgendaCard[] = waiting
@@ -137,7 +144,9 @@ export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], workin
   const back: SlackQueueCard[] = slack.filter(card => handoffBack(card.handoff)).map(card => ({ key: card.key, at: slackSince(card), slack: card }));
   const people: (AgendaCard | SlackQueueCard)[] = [...open('people'),
     ...slack.filter(card => !handoffBack(card.handoff)).map(card => ({ key: card.key, at: slackSince(card), slack: card }))];
-  return [...back, ...people.sort((left, right) => left.at - right.at), ...agents.filter(card => !isFyi(card)), ...open('work'), ...agents.filter(isFyi),
+  // A close the user asked to decide is a next step: after people and agents, before the user's own pull requests.
+  const closes: CloseQueueCard[] = closing.map(work => ({ key: `close:${work.id}`, at: Date.parse(work.updatedAt), close: work }));
+  return [...back, ...people.sort((left, right) => left.at - right.at), ...agents.filter(card => !isFyi(card)), ...closes, ...open('work'), ...agents.filter(isFyi),
     ...items.filter(card => card.fyi)];
 }
 
@@ -408,6 +417,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const login = viewer?.login ?? null;
   const waiting = today.agenda?.waiting ?? NO_WAITING;
   const slackCards = useSlackCards();
+  const closing = useReadyToClose();
   // Updates leaves out the user's own work, which My work lists, as Needs attention did, and what waits in Decide.
   const skipUpdate = useCallback((item: AttentionItem) => {
     const listed = new Set(work.flatMap(each => each.keys));
@@ -425,7 +435,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   // A Slack card whose question an agent works on leaves Decide once the user moves on; its chip in the bar brings it back.
   const [openedHandoff, setOpenedHandoff] = useState<string | null>(null);
   const handedOff = slackCards.filter(card => handoffLive(card.handoff));
-  const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined, engaged, slackCards)
+  const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined, engaged, slackCards, closing)
     .filter(card => !ran(card.key) && heldOf(card.key) === null && (isAgendaCard(card) || !heldNotices.has(card.key)))
     .filter(card => !isSlackCard(card) || !handoffLive(card.slack.handoff) || card.key === onScreenKey.current || card.key === openedHandoff);
   const count = natural.filter(card => !isFyi(card)).length;
@@ -715,6 +725,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
 function cardVerdict(card: QueueCard): string {
   if (isAgendaCard(card)) return card.entry.item.title;
   if (isSlackCard(card)) return slackVerdict(card.slack);
+  if (isCloseCard(card)) return closeVerb(card.close);
   if (!('notice' in card)) return card.task.title;
   const { notice } = card;
   return notice.kind === 'QUESTION' || notice.kind === 'APPROVAL' ? plainLine(notice.message.split('\n')[0]) || notice.title : notice.pullRequestTitle ?? notice.title;
@@ -800,6 +811,7 @@ function Decide({ queue, now, settling, failedOf, onHold, onPart, onHoldItem, to
     return settling ? <div className="upfront-note" role="status"><Check size={14} aria-hidden="true" />All decided. Today is next.</div>
       : <CaughtUp openPicks={openPicks} onTab={onTab} />;
   }
+  if (isCloseCard(first)) return <CloseDecideCard key={first.key} work={first.close} />;
   if (isAgendaCard(first)) {
     return <QueueItemCard key={first.key} card={first} today={today} now={now} hold={onHoldItem} onPart={onPart} failed={failedOf(first.key)} attention={attention} />;
   }

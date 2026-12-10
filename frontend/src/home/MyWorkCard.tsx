@@ -188,6 +188,8 @@ export default function MyWorkCard({ work, steps, phase, reload, onRun, onUndo, 
               )}
             </section>
           ))}
+          <Button variant="ghost" size="sm" type="button" className="upfront-button home-work__items-link" title="Local work, issues and Jira tickets in every repository"
+            onClick={() => { window.location.hash = '#/work-items'; }}>Work items</Button>
         </div>
       )}
       {!ask.active && ask.line}

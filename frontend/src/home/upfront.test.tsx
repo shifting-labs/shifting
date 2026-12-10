@@ -117,6 +117,15 @@ describe('The whole queue', () => {
     expect(running === null ? '' : handoffChip(running, Date.parse('2026-11-24T09:06:00Z'))).toBe('Hive 403 setting · 1 of 2 · 6m');
   });
 
+  it('queues a close the user asked to decide after people and agents, and never as news', () => {
+    const close = { id: 'work-1', workspaceId: 'ws1', isEpic: false, title: 'Timestamp filter fails', kind: 'DEVELOP', acceptanceCriteria: '', completionRule: 'MERGED_DELIVERY',
+      state: 'DONE', revision: 3, links: [], contextLinks: [], history: [], createdAt: '2026-12-10T08:00:00Z', updatedAt: '2026-12-10T09:00:00Z', priority: 'NORMAL',
+      blockedBy: [], closing: { rule: { mode: 'ASK', status: null, comment: true }, source: 'DEMO-412', stage: 'READY', detail: 'All linked work is done.', dismissed: false } } as const;
+    const queue = upFrontQueue([decision('question', 2), result('fyi', 1, 'fyi')], [], () => false, null, [], [{ ...close, links: [], contextLinks: [], history: [], blockedBy: [] }]);
+    expect(keys(queue)).toEqual(['question', 'close:work-1', 'fyi']);
+    expect(queue.filter(card => !isFyi(card))).toHaveLength(2);
+  });
+
   it('leaves out an item an agent\'s card speaks for, or one an agent works on', () => {
     const waiting = [ask(34, 'people', 'review', null), ask(35, 'people', 'review', null)];
     const queue = upFrontQueue([decision('findings', 1, { pullRequest: 'Owner/Repo#34' })], waiting, target => target.number === 35);

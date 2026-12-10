@@ -78,6 +78,7 @@ import { LayerCovered } from './Zoom';
 import { AGENDA_CHANGED } from './home/useTodayAgenda';
 import type { AppNotice, NoticeSnapshot } from './notices/contracts';
 import type { About } from './ContextChip';
+import WorkItemsPage from './workitems/WorkItemsPage';
 import {
   workspaceIssueRoute,
   workspaceIssueTaskRoute,
@@ -104,7 +105,7 @@ function pageFromRoute(hash: string): AppPage {
   if (hash === '#/jira' || hash.startsWith('#/jira?')) return 'jira';
   if (hash.startsWith('#/teams?')) return 'teams';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
-  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail|slack)$/.exec(hash);
+  const match = /^#\/(home|work|work-items|recent|calendar|pulls|workspaces|teams|gmail|slack)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
 
@@ -863,7 +864,7 @@ function AppContent() {
   }), [backToApp, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, status, taskSwitcher, toggleList, workspace]);
 
   const inWorkspace = page === 'workspaces' && workspace !== null;
-  const currentPlace: AppPage | null = appCovered ? null : page === 'work' ? 'home' : page;
+  const currentPlace: AppPage | null = appCovered ? null : page === 'work' || page === 'work-items' ? 'home' : page;
   const openPlace = (next: AppPage) => {
     if (appCovered) backToApp();
     navigatePage(next);
@@ -976,6 +977,7 @@ function AppContent() {
               onStartIssue={(workspaceId, issueNumber) => navigateTo(workspaceIssueTaskRoute(workspaceId, issueNumber), 'push')}
             />
           )}
+          {page === 'work-items' && <WorkItemsPage workspace={null} />}
           <RecentPage active={page === 'recent'} onOpenRow={openRecentRow} />
           {page === 'calendar' && <CalendarPage assistantOn={assistantAvailable} />}
           {page === 'jira' && <JiraScreen />}
