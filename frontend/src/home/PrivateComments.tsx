@@ -13,22 +13,25 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ArrowUpRight, Check, ChevronDown, ChevronRight, CircleCheck, Copy, Files, ListMinus, ListPlus, LoaderCircle, Lock, MessageSquare, MessageSquareReply, Pencil,
-  RotateCw, Send, Sparkles, Undo2, Wrench, X,
+  ArrowUpRight, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, Copy, FileSearch, Files, Hourglass, Lightbulb, ListMinus, ListPlus, LoaderCircle, Lock,
+  MessageSquare, MessageSquareReply, PenLine, Pencil, RotateCw, Send, Sparkles, SquareTerminal, Undo2, Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { followAgentReview } from '../agents/agentConversations';
+import { projectTranscript, type TranscriptTurn } from '../agents/transcript';
 import { plainLine } from '../assistant/Cards';
 import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
 import { zoomReference } from '../githubReference';
+import { pollVisible } from '../ide/pollVisible';
+import { useNow } from '../useNow';
 import { CommentExcerpt } from '../pulls/CodeExcerpt';
 import MarkdownBody from '../pulls/MarkdownBody';
 import { requestPullChanges } from '../pulls/changesRequest';
 import { findingDiff } from '../pulls/commentDiff';
 import { findingLines, findingSuggestion, type AgentReviewDto, type ReviewFindingDto, type ReviewMessageDto } from '../pulls/agent-review/contracts';
-import { findingReviewText, mergeReviewFindings, messagesFor, queued } from '../pulls/agent-review/model';
+import { findingReviewText, mergeReviewFindings, messagesFor } from '../pulls/agent-review/model';
 import { severityOf } from '../pulls/agent-review/parts';
 import type { FindingActions } from '../pulls/agent-review/ReviewFindingCard';
 import { useFindingActions } from '../pulls/agent-review/useFindingActions';
@@ -40,6 +43,7 @@ import { boxText, findingStanding, settleEdit, useSavedEdits, wordsKey, type Edi
 import { setFold, useAllOpen, useFold } from './foldState';
 import { useHoldScope } from './hold';
 import { MoreMenu, type MoreChoice } from './MoreMenu';
+import { openQuestion, replyStep, stepWords, type ReplyStep } from './replyStep';
 
 /** Follow the review's saved finding and discussion changes while the card shows them. */
 export function useFullReview(reviewId: string | null): [AgentReviewDto | null, (review: AgentReviewDto) => void] {
@@ -83,15 +87,61 @@ export const commentNumber = (finding: ReviewFindingDto): string => /\d+/.exec(f
 /** A comment's words on one line, as its thin card and its talk's fold show them. */
 const firstLine = (text: string): string => plainLine(text.split('\n').find(line => line.trim() !== '') ?? '');
 
-/** Who is answering a talk now: the reviewer for a question it is on or one waiting for it, or the dev agent. */
-function talkStanding(review: AgentReviewDto, messages: readonly ReviewMessageDto[]): { answering: boolean; waits: boolean } {
-  const asked = messages.filter(message => message.author === 'USER');
-  const running = review.state === 'OPEN' && (review.activeTurn?.state === 'ACCEPTED' || review.activeTurn?.state === 'RUNNING');
-  return {
-    answering: running && asked.some(message => message.turnId === review.activeTurn?.id && !queued(review, message)),
-    waits: review.state === 'OPEN' && asked.some(message => queued(review, message)),
-  };
+const NO_TURNS: readonly TranscriptTurn[] = [];
+
+/** The review's latest turns, read while one of its questions is answered and Home is in view; nothing is read otherwise. */
+function useReviewTurns(review: AgentReviewDto, live: boolean): readonly TranscriptTurn[] {
+  const [turns, setTurns] = useState<readonly TranscriptTurn[]>(NO_TURNS);
+  const taskId = review.task.id;
+  useEffect(() => {
+    if (!live) return;
+    let current = true;
+    const stop = pollVisible(async () => {
+      try {
+        const page = await window.bridge.readAgentReviewHistory(review.id, taskId);
+        if (current) setTurns(projectTranscript(page.events));
+      }
+      catch { /* The step stays as it was; the answer still arrives with the review. */ }
+    }, 1500);
+    return () => { current = false; stop(); };
+  }, [live, review.id, taskId]);
+  return live ? turns : NO_TURNS;
 }
+
+const STEP_ICONS: Record<ReplyStep['kind'], LucideIcon> = {
+  waiting: Hourglass, preparing: LoaderCircle, reading: FileSearch, running: SquareTerminal, thinking: Lightbulb, writing: PenLine,
+};
+
+/** Where an answer stands, as one line under the talk: the step the reviewer is on, or that none came, with the way to ask again. */
+type Reply = { sending: boolean; step: ReplyStep | null; since: number | null; ended: 'stopped' | 'none' | null; onAgain: () => void };
+
+function ReplyLine({ reply, now }: { reply: Reply; now: number }) {
+  const { sending, step, since, ended, onAgain } = reply;
+  if (sending) return <p className="private-reply" role="status"><LoaderCircle size={14} className="card-thread__spin" aria-hidden="true" />Sending</p>;
+  if (step !== null) {
+    const Icon = STEP_ICONS[step.kind];
+    const seconds = since === null ? null : Math.max(0, Math.floor((now - since) / 1000));
+    return (
+      <p className="private-reply" role="status">
+        {step.kind !== 'waiting' && <LoaderCircle size={14} className="card-thread__spin private-reply__spin" aria-hidden="true" />}
+        <Icon size={14} aria-hidden="true" /><span className="private-reply__words">{stepWords(step)}</span>
+        {seconds !== null && step.kind !== 'waiting' && <span className="private-reply__time">{seconds}s</span>}
+      </p>
+    );
+  }
+  if (ended === null) return null;
+  return (
+    <p className="private-reply is-ended" role="status">
+      <CircleAlert size={14} aria-hidden="true" />
+      <span className="private-reply__words">{ended === 'stopped' ? 'You stopped it' : 'No answer: its turn ended without one'}</span>
+      <Button variant="outline" size="sm" type="button" onClick={onAgain}>{ended === 'stopped' ? 'Continue' : 'Try again'}</Button>
+    </p>
+  );
+}
+
+/** A reply's step in one word, for a folded talk and a thin card. */
+const stepWord = (reply: Reply): string | null => reply.sending ? 'Sending' : reply.step === null ? null
+  : reply.step.kind === 'writing' ? 'Writing' : reply.step.kind === 'waiting' ? 'Waiting' : stepWords(reply.step).split(' ')[0];
 
 const talkOf = (messages: readonly ReviewMessageDto[]): ThreadMessage[] => messages.map(message => ({ id: message.id, mine: message.author === 'USER', text: message.body,
   at: message.createdAt, failed: false, from: message.developerTaskId != null ? DEV : REVIEWER }));
@@ -120,9 +170,28 @@ export function PrivateComments({ cardKey, review, findings, onReview, mine: own
   const edits = useSavedEdits({ review, findings: shown, busy, onEditDraft: actions.onEditDraft });
   // Asking about a comment goes straight to its agent, whose answer joins the comment's private talk. It has no way to post.
   const [refused, setRefused] = useState<{ finding: string; why: string } | null>(null);
+  const [sending, setSending] = useState<string | null>(null);
+  const [stopped, setStopped] = useState<readonly string[]>([]);
+  const live = review.messages.some(message => replyStep(review, message, []) !== null);
+  const turns = useReviewTurns(review, live);
+  const now = useNow(live);
   const agents = own && review.number !== null ? DEVELOPER : [];
+  /** Where the newest question of a comment's talk stands. */
+  const replyOf = (finding: ReviewFindingDto): Reply => {
+    const question = openQuestion(messagesFor(review, finding.id));
+    const step = replyStep(review, question, turns);
+    const asked = question !== undefined && question.developerTaskId == null && question.turnId !== null && review.state === 'OPEN';
+    return {
+      sending: sending === finding.id,
+      step,
+      since: step === null ? null : Date.parse(review.activeTurn?.startedAt ?? question?.createdAt ?? '') || null,
+      ended: !asked || step !== null || sending === finding.id ? null : stopped.includes(question.id) ? 'stopped' : 'none',
+      onAgain: () => { if (question !== undefined) void askAgent(finding, question.body); },
+    };
+  };
   const askAgent = (finding: ReviewFindingDto, words: string): Promise<boolean> => {
     setRefused(null);
+    setSending(finding.id);
     // With one agent, a name typed first is the user's own words.
     const developer = agents.length > 0 && namedFirst(words) === 'dev' ? actions.onAskDeveloper : undefined;
     const text = developer === undefined ? words : withoutName(words);
@@ -130,7 +199,13 @@ export function PrivateComments({ cardKey, review, findings, onReview, mine: own
     return (developer ?? actions.onAsk)(finding, withWordsNow(text, boxText(review, finding), known)).then(() => true, (failure: unknown) => {
       setRefused({ finding: finding.id, why: errorMessage(failure) });
       return false;
-    });
+    }).finally(() => setSending(current => current === finding.id ? null : current));
+  };
+  /** Stops the turn answering a comment, which the review's own Stop does. */
+  const stop = (finding: ReviewFindingDto) => {
+    const question = openQuestion(messagesFor(review, finding.id));
+    if (question !== undefined) setStopped(current => [...current, question.id]);
+    void window.bridge.stopAgentReview(review.id).then(onReview, (failure: unknown) => setRefused({ finding: finding.id, why: errorMessage(failure) }));
   };
   const source = review.number === null ? { label: 'this review', tip: review.repo } : { label: `#${review.number}`, tip: `${review.repo}#${review.number}` };
   const diff = asked === undefined ? null : findingDiff(asked);
@@ -139,8 +214,9 @@ export function PrivateComments({ cardKey, review, findings, onReview, mine: own
     about: source,
     comment: { label: diff === null ? 'Whole change' : diff.range },
     header: <ComposerChip number={commentNumber(asked)} file={diff?.path ?? null} range={diff === null ? 'Whole change' : diff.range}
-      talk={messagesFor(review, asked.id).length} onBack={ask.leave} />,
+      talk={messagesFor(review, asked.id).length} step={stepWord(replyOf(asked))} onBack={ask.leave} />,
     answerer: REVIEWER, agents, quick: [], busy: false, error: refused?.finding === asked.id ? refused.why : null,
+    onStop: replyOf(asked).step === null || replyOf(asked).step?.kind === 'waiting' ? undefined : () => stop(asked),
     onSend: text => askAgent(asked, text),
   }, 'comment');
   const reply = (finding: ReviewFindingDto) => {
@@ -163,18 +239,18 @@ export function PrivateComments({ cardKey, review, findings, onReview, mine: own
           onClick={() => { for (const item of items) setFold(item, 'thin', !allThin); }}>{allThin ? 'Unfold all' : 'Fold all'}</Button>}
       </div>
       {shown.map(finding => (
-        <PrivateComment key={finding.id} review={review} finding={finding} actions={actions} busy={busy} here={asked?.id === finding.id}
+        <PrivateComment key={finding.id} review={review} finding={finding} actions={actions} busy={busy} here={asked?.id === finding.id} reply={replyOf(finding)} now={now}
           problem={edits.problem?.finding.id === finding.id ? edits.problem : null} retry={edits.retry}
           onReply={() => reply(finding)}
           onAsk={question => { void askAgent(finding, question).then(sent => { if (!sent) returnWords(idOf(finding), question); }); }} />
       ))}
-      <ReviewTalk review={review} />
+      <ReviewTalk review={review} turns={turns} now={now} />
     </section>
   );
 }
 
 /** The comment the composer asks about, over its words: which one, where, how long its talk is, and the way back to the whole review. */
-function ComposerChip({ number, file, range, talk, onBack }: { number: string; file: string | null; range: string; talk: number; onBack: () => void }) {
+function ComposerChip({ number, file, range, talk, step, onBack }: { number: string; file: string | null; range: string; talk: number; step: string | null; onBack: () => void }) {
   const name = file?.slice(file.lastIndexOf('/') + 1);
   return (
     <div className="private-chip" title={`Your words go to the reviewer with comment ${number} and its talk`}>
@@ -183,6 +259,7 @@ function ComposerChip({ number, file, range, talk, onBack }: { number: string; f
       <span className="private-chip__name">Comment {number}</span>
       <span className="private-chip__place">{name === undefined ? range : <><code title={file ?? undefined}>{name}</code> · {range}</>}</span>
       {talk > 0 && <span className="private-chip__talk">· talk {talk}</span>}
+      {step !== null && <span className="private-chip__step" role="status"><LoaderCircle size={12} className="card-thread__spin" aria-hidden="true" />{step}</span>}
       <IconButton label="Back to the whole review" title="Back to the whole review (Esc)" onClick={onBack}><X size={14} aria-hidden="true" /></IconButton>
     </div>
   );
@@ -198,11 +275,14 @@ function Place({ diff }: { diff: ReturnType<typeof findingDiff> }) {
 }
 
 /** One private comment: open as a box, or folded into one thin row. */
-function PrivateComment({ review, finding, actions, busy, here, problem, retry, onReply, onAsk }: {
+function PrivateComment({ review, finding, actions, busy, here, reply, now, problem, retry, onReply, onAsk }: {
   review: AgentReviewDto;
   finding: ReviewFindingDto;
   actions: FindingActions;
   busy: boolean;
+  /** Where its newest question stands. */
+  reply: Reply;
+  now: number;
   /** It is what the composer asks about. */
   here: boolean;
   /** Why its last edit is not in the user's review. */
@@ -303,8 +383,11 @@ function PrivateComment({ review, finding, actions, busy, here, problem, retry, 
       run: () => { setThin(false); setEvidence(!evidence); } }] : [],
   ];
   const talk = talkOf(messages);
-  const answerer: Answerer | null = responding || waits && review.queuePause === null ? REVIEWER : developing ? DEV : null;
-  const showTalk = talkOpen || here || answerer !== null;
+  // The reviewer's work shows as the line under the talk; the dev agent's as its own typing.
+  const answerer: Answerer | null = developing ? DEV : null;
+  const word = stepWord(reply);
+  // A talk whose answer is on its way, or never came, stays open, whatever its fold.
+  const showTalk = talkOpen || here || answerer !== null || word !== null || reply.ended !== null;
   const last = messages.at(-1);
   const note = waits && review.queuePause !== null ? `${review.queuePause} Resume it in the reviewer’s conversation.`
     : unanswered ? 'The dev agent ended without an answer here. Ask it again, or read its task.' : null;
@@ -330,6 +413,7 @@ function PrivateComment({ review, finding, actions, busy, here, problem, retry, 
           <span className={`private-comment__dot is-${level}`} title={`${severity} severity`} />
           <span className="private-comment__first">{firstLine(text)}</span>
         </button>
+        {word !== null && <span className="private-comment__step" role="status"><LoaderCircle size={12} className="card-thread__spin" aria-hidden="true" />{word}</span>}
         {messages.length > 0 && <span className="private-comment__talks" title={`Private talk: ${messages.length} messages`}><Lock size={12} aria-hidden="true" />{messages.length}</span>}
         {included && <span className="private-comment__mine" title="In my review"><Check size={14} aria-label="In my review" /></span>}
         <IconButton label={`Reply to comment ${number}`} title="Reply" onClick={onReply}><MessageSquareReply size={16} aria-hidden="true" /></IconButton>
@@ -400,7 +484,7 @@ function PrivateComment({ review, finding, actions, busy, here, problem, retry, 
         </div>
       )}
       {code && diff !== null && <CommentExcerpt diff={diff} />}
-      {showTalk && (messages.length > 0 || answerer !== null) && (
+      {showTalk && (messages.length > 0 || answerer !== null || word !== null) && (
         <section className="private-comment__talk" aria-label={`Private talk about comment ${number}`}>
           <div className="private-comment__talk-head">
             <IconButton label="Fold the private talk" title="Fold the private talk" onClick={() => setTalkOpen(false)}><ChevronDown size={16} aria-hidden="true" /></IconButton>
@@ -409,6 +493,7 @@ function PrivateComment({ review, finding, actions, busy, here, problem, retry, 
           </div>
           <CardThread messages={talk} waiting={answerer} only={REVIEWER} label={`Private talk about comment ${number}`}
             use={{ text, locked: locked !== undefined, label: 'Use in comment', onUse: pick }} />
+          <ReplyLine reply={reply} now={now} />
           {note !== null && <p className="private-comment__note" role="status">{note}</p>}
         </section>
       )}
@@ -471,14 +556,15 @@ function PrivateComment({ review, finding, actions, busy, here, problem, retry, 
 }
 
 /** The private talk about the whole review, under its comments: what the composer at the bottom asks the reviewer lands here. */
-function ReviewTalk({ review }: { review: AgentReviewDto }) {
+function ReviewTalk({ review, turns, now }: { review: AgentReviewDto; turns: readonly TranscriptTurn[]; now: number }) {
   const [open, setOpen] = useFold(`review-talk:${review.id}`, 'open');
   const messages = messagesFor(review, null);
-  const { answering, waits } = talkStanding(review, messages);
-  const answerer = answering || waits ? REVIEWER : null;
+  const question = openQuestion(messages);
+  const step = replyStep(review, question, turns);
+  const reply: Reply = { sending: false, step, since: step === null ? null : Date.parse(review.activeTurn?.startedAt ?? '') || null, ended: null, onAgain: () => {} };
   const last = messages.at(-1);
   if (last === undefined) return null;
-  if (!open && answerer === null) {
+  if (!open && step === null) {
     return (
       <button type="button" className="private-comment__fold is-review" aria-expanded="false" onClick={() => setOpen(true)}>
         <ChevronRight size={16} aria-hidden="true" /><Lock size={16} aria-hidden="true" /><span className="private-comment__fold-name">Talk about this review</span>
@@ -495,7 +581,8 @@ function ReviewTalk({ review }: { review: AgentReviewDto }) {
         <Lock size={16} aria-hidden="true" /><span>Talk about this review</span>
         <span className="private-comments__dim" title="Only you and the reviewer see this talk">Never posted</span>
       </div>
-      <CardThread messages={talkOf(messages)} waiting={answerer} only={REVIEWER} label="Talk about this review" />
+      <CardThread messages={talkOf(messages)} waiting={null} only={REVIEWER} label="Talk about this review" />
+      <ReplyLine reply={reply} now={now} />
     </section>
   );
 }

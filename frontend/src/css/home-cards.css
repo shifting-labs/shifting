@@ -327,6 +327,15 @@
 .private-comment__form { flex-wrap: wrap; }
 .private-comment__evidence { max-height: none; }
 
+/* Where an answer stands, under its talk: the reviewer's step, with its time, or that none came. */
+.private-reply { display: flex; min-width: 0; align-items: center; gap: 8px; margin: 0; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.private-reply > svg { flex: none; }
+.private-reply__spin { color: var(--info-text); }
+.private-reply__words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.private-reply__time { flex: none; font-variant-numeric: tabular-nums; }
+.private-reply.is-ended { color: var(--foreground); }
+.private-comment__step, .private-chip__step { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--muted-foreground); font-size: 12px; }
+
 /* The comment the composer asks about, over its words. */
 .private-chip { display: flex; min-width: 0; max-width: 100%; height: 28px; align-self: flex-start; align-items: center; gap: 6px; padding: 0 2px 0 8px;
   border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); font-size: 12px; line-height: 16px; }

@@ -67,6 +67,22 @@ describe('A finished review’s private comments on Home', () => {
       expect(sent.match(/>Add to my review<\/button>/g)).toHaveLength(lined.length - 1);
     }
   });
+
+  it('says under a comment’s talk where the answer to its question stands', () => {
+    const finding = lined[0];
+    const asked = { id: 'q1', findingId: finding.id, author: 'USER' as const, body: 'Are you sure?', targetRevision: finding.revision, turnId: 't1', queuedInputId: null,
+      createdAt: review.createdAt };
+    const working = render({ ...review, state: 'OPEN', messages: [asked], activeTurn: { id: 't1', state: 'RUNNING', startedAt: review.createdAt, cancellationRequestedAt: null } });
+    expect(working).toContain('<span class="private-reply__words">Preparing</span>');
+    expect(working).toContain(`aria-label="Private talk about comment ${commentNumber(finding)}"`);
+    // While its answer is worked on, the talk stays open, whatever its fold.
+    expect(working).not.toContain('private-comment__fold is-talk');
+    const ended = render({ ...review, state: 'OPEN', messages: [asked], activeTurn: null });
+    expect(ended).toContain('No answer: its turn ended without one');
+    expect(ended).toContain('>Try again</button>');
+    const answered = render({ ...review, state: 'OPEN', messages: [asked, { ...asked, id: 'a1', author: 'AGENT', body: 'Yes.' }], activeTurn: null });
+    expect(answered).not.toContain('private-reply');
+  });
 });
 
 it.each([['RESERVED', 'Sending…'], ['UNCERTAIN', 'Delivery unconfirmed']] as const)(
