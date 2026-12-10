@@ -15,6 +15,8 @@
 import type { IpcMain } from 'electron';
 import { CODE, EMAIL, FINGERPRINT, HOST, MAC_NAME, parseAddress, type RemoteInvitation, type RemoteServerCode, type RemoteServerJoin, type RemoteServerStatus } from './contracts';
 
+export { Forwarder, type ForwarderHelper } from './forwarder';
+
 export type RemoteOperation = 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide'
   | 'serverManage';
 /** An invite link clicked in another app, kept until the Remote server page takes it: the newest one. */
