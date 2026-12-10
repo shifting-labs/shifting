@@ -109,7 +109,8 @@ describe('places in the column', () => {
   it('lists Google Workspace and its pages only while a Google account is signed in', () => {
     expect(navLabels(column('home'), 'Places')).not.toContain('Google Workspace');
     const signedIn = column('gmail', { googleConnected: true });
-    expect(navLabels(signedIn, 'Places').slice(-3)).toEqual(['Google Workspace', 'Gmail', 'Google Calendar']);
+    // Google calendars show in the Calendar, so Gmail is the group's one page.
+    expect(navLabels(signedIn, 'Places').slice(-2)).toEqual(['Google Workspace', 'Gmail']);
     expect(signedIn).toContain('aria-label="Gmail" aria-current="page"');
     expect(signedIn).toMatch(/aria-label="Google Workspace"[^>]*aria-expanded="true"|aria-expanded="true"[^>]*aria-label="Google Workspace"/);
   });
