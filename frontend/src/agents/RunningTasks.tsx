@@ -254,7 +254,7 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
             {task.status === 'RUNNING' ? <WorkingLabel text={name} /> : <span className="app-sidebar__label">{name}</span>}
             {task.waiting && <span className="task-row__wait" title="Waits for a fix to merge"><Hourglass size={12} aria-label="Waits for a fix to merge" /></span>}
             {task.status !== 'RUNNING' && <span className="app-sidebar__running-status" role="status" aria-label={label}><Icon size={14} aria-hidden="true" /></span>}
-            {!compact && <span className="task-row__time app-sidebar__label">{relativeTime(since, { suffix: false })}</span>}
+            <span className="task-row__time app-sidebar__label">{relativeTime(since, { suffix: false })}</span>
           </span>
           {!compact && (facts.length > 0 || sum !== null) && <span className="task-row__l2 app-sidebar__label">{facts}</span>}
         </span>
@@ -270,9 +270,9 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
   </div>;
 }
 
-const PREVIEW: { depth: number; title: string; running: boolean; waiting: boolean; time: string; model: string; pr: number; issue: number | null }[] = [
-  { depth: 0, title: 'Add date filters to export', running: false, waiting: true, time: '12m', model: 'Opus 5.5', pr: 812, issue: 31 },
-  { depth: 1, title: 'Fix time-zone parsing', running: true, waiting: false, time: '3m', model: 'GPT-5.6 Codex', pr: 915, issue: null },
+const PREVIEW: { depth: number; title: string; running: boolean; waiting: boolean; model: string; pr: number; issue: number | null }[] = [
+  { depth: 0, title: 'Add date filters to export', running: false, waiting: true, model: 'Opus 5.5', pr: 812, issue: 31 },
+  { depth: 1, title: 'Fix time-zone parsing', running: true, waiting: false, model: 'GPT-5.6 Codex', pr: 915, issue: null },
 ];
 
 /** Two sample rows the way the sidebar draws a row style, for its choice in Settings; nothing in it opens. */
@@ -288,7 +288,6 @@ export function SidebarRowPreview({ rowStyle }: { rowStyle: SidebarRowStyle }) {
             {row.running ? <WorkingLabel text={row.title} /> : <span className="app-sidebar__label">{row.title}</span>}
             {row.waiting && <span className="task-row__wait"><Hourglass size={12} /></span>}
             {!row.running && <span className="app-sidebar__running-status"><CheckCircle2 size={14} /></span>}
-            {!compact && <span className="task-row__time app-sidebar__label">{row.time}</span>}
           </span>
           {!compact && <span className="task-row__l2 app-sidebar__label">
             <span className="task-row__fact">{row.model}</span>

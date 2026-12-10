@@ -108,6 +108,8 @@ async function filterAndRunning() {
   flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
   try {
     await until(() => titles('Focus').length === 2, 'Focus lists the window\'s work');
+    const time = () => element('[aria-label="Focus navigation"] .app-sidebar__meta');
+    assert(getComputedStyle(time()).display === 'none', 'A Focus row keeps its time out of sight');
     assert(document.querySelector('.app-sidebar [role="tablist"]') === null
       && element('.app-sidebar__traffic').nextElementSibling?.classList.contains('work-filter') === true, 'The work list starts with its filter, no icons above it');
     assert(document.querySelector('[aria-label="Running tasks"]') !== null && !titles('Focus').includes('Bump Parquet to 1.15'),

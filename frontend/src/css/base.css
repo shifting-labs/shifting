@@ -892,6 +892,9 @@ samp {
 .work-toggle { position: relative; }
 .work-toggle__dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px var(--sidebar); }
 .app-sidebar__meta { flex: none; margin-left: auto; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+/* In the work list a row's time shows only under the pointer or keyboard focus, so the list reads as names. */
+.app-sidebar__task-sections .app-sidebar__meta { display: none; }
+.app-sidebar__task-sections .app-sidebar__item:is(:hover, :focus-visible) .app-sidebar__meta { display: inline; }
 .app-sidebar__pinned-heading {
   display: flex;
   align-items: center;

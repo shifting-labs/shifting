@@ -122,13 +122,14 @@ export async function run() {
   const facts = (element: Element | undefined) => [...element?.querySelectorAll('.task-row__fact') ?? []].map(fact => fact.textContent).join('|');
   assert(rows().length === 2 && rows()[1].classList.contains('task-finished') && rows()[1].textContent === '1 finished',
     `A finished task under its source folds into one line (${rows().map(each => each.textContent).join(' / ')})`);
-  assert(facts(rows()[0]) === 'Opus 5.5|812|31' && rows()[0].querySelector('.task-row__time')?.textContent === '2m',
-    `Line 2 names the model, pull request and issue; line 1 the time since it changed (${facts(rows()[0])})`);
+  const time = (row: Element) => element('.task-row__time', row);
+  assert(facts(rows()[0]) === 'Opus 5.5|812|31' && time(rows()[0]).textContent === '2m' && getComputedStyle(time(rows()[0])).display === 'none',
+    `Line 2 names the model, pull request and issue; line 1 keeps the time since it changed out of sight (${facts(rows()[0])})`);
   rows()[1].querySelector('button')?.click(); await settle();
   assert(rows()[1].style.getPropertyValue('--task-depth') === '1' && facts(rows()[1]) === 'GPT-5.6 Codex|915|DEMO-7', 'The finished line opens the task in place, one step in');
   saveSidebarRowStyle('compact'); await settle();
-  assert(rows().every(row => row.querySelector('.task-row__l2') === null && row.querySelector('.task-row__time') === null)
-    && rows()[0].classList.contains('is-compact'), 'Single line drops the time and the second line at once');
+  assert(rows().every(row => row.querySelector('.task-row__l2') === null && getComputedStyle(time(row)).display === 'none')
+    && rows()[0].classList.contains('is-compact'), 'Single line drops the second line at once, and its time also waits for the pointer');
   saveSidebarRowStyle('full'); await settle();
   assert(facts(rows()[0]) === 'Opus 5.5|812|31', 'Full brings the second line back');
   const fold = rows()[0].querySelector<HTMLButtonElement>('.task-row__fold');
@@ -138,6 +139,7 @@ export async function run() {
   fold.click(); await settle();
   assert([...host.querySelectorAll('.task-row__popup')].every(popup => popup.getClientRects().length === 0), 'Closed menus draw nothing');
   rows()[0].querySelector<HTMLButtonElement>('.task-row__menu')?.click(); await settle();
+  assert(getComputedStyle(time(rows()[0])).display !== 'none', 'An open menu shows its row\'s time, as the pointer does');
   const items = [...rows()[0].querySelectorAll<HTMLButtonElement>('.task-row__popup [role="menuitem"]')];
   assert(items.map(item => item.textContent).join('|') === 'Pin|Rename|Fold nested tasks|Mark complete|Archive 1 finished under it|Archive with the 1 under it',
     `Row menu (${items.map(item => item.textContent).join('|')})`);

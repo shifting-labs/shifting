@@ -85,11 +85,11 @@ describe('Working sidebar', () => {
     expect(html).not.toContain('Cache warmup on start');
   });
 
-  it('previews each row style: full with its second line and time, single line with neither', () => {
+  it('previews each row style as it looks at rest: full with its second line, single line without', () => {
     const full = renderToStaticMarkup(<SidebarRowPreview rowStyle="full" />);
     expect(full).toContain('task-row__l2');
     expect(full).toContain('>Opus 5.5</span>');
-    expect(full).toContain('>12m</span>');
+    expect(full).not.toContain('task-row__time');
     const compact = renderToStaticMarkup(<SidebarRowPreview rowStyle="compact" />);
     expect(compact).not.toContain('task-row__l2');
     expect(compact).not.toContain('task-row__time');
