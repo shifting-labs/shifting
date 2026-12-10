@@ -12,12 +12,12 @@
  * limitations under the License.
  */
 import type { ReactNode } from 'react';
-import { Activity, Calendar, History, House, LayoutGrid, ListChecks, Mail, Settings, Users } from 'lucide-react';
+import { Activity, Calendar, Gauge, History, House, LayoutGrid, ListChecks, Mail, Settings, Users } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import type { AppPage } from './AppSidebar';
 import { NavRow } from './NavRow';
 import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
-import UsageMeter from './usage/UsageMeter';
+import { settingsRoute } from './settings/routes';
 import UpdateButton from './updates/UpdateButton';
 import { SlackMark } from './slack/SlackMark';
 import { useSlackAdded } from './slack/slackWorkspaces';
@@ -66,7 +66,7 @@ export function RailTools(props: PlaceProps) {
   return (
     <nav className="app-sidebar__nav browser-rail__tools" aria-label="Tools">
       <UpdateButton />
-      <UsageMeter />
+      <NavRow label="Usage" icon={icon(Gauge)} active={false} onClick={() => { window.location.hash = settingsRoute('usage'); }} />
       {place(props, 'resources', 'Resources', icon(Activity))}
       {place(props, 'settings', 'Settings', icon(Settings))}
     </nav>

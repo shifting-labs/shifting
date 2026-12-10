@@ -14,8 +14,8 @@
 import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
-it('opens usage on demand, shows every account, handles missing limits and supports Escape in both themes', async () => {
-  const results = await runBrowserFixture<{ abovePace: boolean; belowPace: boolean; unavailable: boolean; apiAlias: boolean; closed: boolean }>({
+it('shows every account on the Usage page, handles missing limits and fits a narrow window in both themes', async () => {
+  const results = await runBrowserFixture<{ abovePace: boolean; belowPace: boolean; unavailable: boolean; apiAlias: boolean }>({
     prefix: 'shifting-usage-', entry: 'src/usage/usageBrowser.tsx', global: 'UsageTests', styles: true, width: 700, height: 600,
     setup: "require('electron').nativeTheme.themeSource = 'light';",
     body: `const results = await window.webContents.executeJavaScript('UsageTests.run()');
@@ -25,10 +25,7 @@ it('opens usage on demand, shows every account, handles missing limits and suppo
       if (process.env.SHIFTING_USAGE_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_USAGE_CAPTURE + '-dark.png', (await window.webContents.capturePage()).toPNG());
       window.setSize(360, 600);
       await untilWidth(360);
-      await window.webContents.executeJavaScript('UsageTests.checkLayout()');
-      window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
-      window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
-      results.closed = await window.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => resolve(UsageTests.checkClosed())))');`,
+      await window.webContents.executeJavaScript('UsageTests.checkLayout()');`,
   });
-  expect(results).toMatchObject({ abovePace: true, belowPace: true, unavailable: true, apiAlias: true, closed: true });
+  expect(results).toMatchObject({ abovePace: true, belowPace: true, unavailable: true, apiAlias: true });
 }, deadline(30_000));

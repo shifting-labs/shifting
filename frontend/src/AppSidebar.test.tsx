@@ -89,7 +89,7 @@ describe('places in the column', () => {
   it('lists Home, Recent, Pull requests, Workspaces, Circles and Calendar in that order, with Resources and Settings below', () => {
     expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Recent', 'Pull requests', 'Workspaces', 'Circles', 'Calendar']);
     expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Recent', 'Pull requests', 'Workspaces', 'Circles', 'Calendar']);
-    expect(navLabels(column('home'), 'Tools')).toEqual(['Account usage', 'Resources', 'Settings']);
+    expect(navLabels(column('home'), 'Tools')).toEqual(['Usage', 'Resources', 'Settings']);
   });
 
   it('marks the place whose page shows, and none while a web page covers the app', () => {
@@ -172,6 +172,10 @@ describe('app sidebar', () => {
     expect(settings).toContain('aria-label="Back to app"');
     expect(navLabels(settings, 'Settings navigation')).toContain('Jira');
     expect(navLabels(settings, 'Settings navigation')).toContain('Google Workspace');
+    // What is yours comes first, under no heading; the app's settings follow under theirs.
+    expect(navLabels(settings, 'Settings navigation')[0]).toBe('Usage');
+    expect(settings).not.toContain('class="app-sidebar__brand">Account<');
+    expect(settings).toContain('class="app-sidebar__brand">App<');
   });
 
   it('renders every shape through the same row, so they share size and markup', () => {

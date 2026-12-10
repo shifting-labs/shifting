@@ -13,10 +13,11 @@
  */
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import UsageMeter from './UsageMeter';
+import UsagePage from './UsagePage';
 import type { ProviderUsageDto, ProviderUsageWindowDto, TokenUsageDto } from '../types';
 import { assert, settle, element } from '../fixtures/harness';
 import '../css/base.css';
+import '../css/settings-window.css';
 
 let calls = 0;
 const reads = () => calls;
@@ -52,47 +53,36 @@ export async function run() {
     getModelSettings: async () => ({ agents: [], apiKeys: [], keyProviders: [],
       providers: [{ models: [{ id: 'opus-id', name: 'Opus 5.5' }, { id: 'codex-id', name: 'GPT-5.6-Codex' }, { id: 'sonnet-id', name: 'Sonnet 5.5' }] }] }),
   } as unknown as typeof window.bridge;
-  const host = document.createElement('aside');
-  host.className = 'app-sidebar';
-  host.style.height = 'calc(100vh - 24px)';
+  const host = document.createElement('div');
+  host.className = 'setw-scroll';
+  host.style.height = '100vh';
   document.body.style.display = 'block';
-  document.body.style.padding = '12px';
+  document.body.style.margin = '0';
   document.body.append(host);
-  flushSync(() => createRoot(host).render(<div style={{ marginTop: 'auto' }}><UsageMeter /></div>));
-  await settle();
-  assert(calls === 0, 'Closed usage popover must not query providers');
-  const trigger = element<HTMLButtonElement>('button', host, 'Usage trigger is missing');
-  trigger.focus();
-  trigger.click();
+  flushSync(() => createRoot(host).render(<UsagePage />));
   await settle();
   await settle();
-  const popover = element<HTMLElement>('.usage-popover:popover-open', document, 'Usage popover did not open');
-  const text = popover.textContent ?? '';
-  // The earlier assert narrowed calls to 0; read it afresh.
-  assert(reads() === 4, 'Every account must be read at once');
-  assert(popover.querySelectorAll('.usage-bu').length === 5, 'Each limit needs its own chart');
-  assert(popover.querySelectorAll('.usage-bu-used').length === 5, 'Each chart must draw the use so far');
+  const page = element<HTMLElement>('.usage-page', document, 'Usage page did not render');
+  const text = page.textContent ?? '';
+  assert(element<HTMLElement>('h1', page, 'The page needs its heading').textContent === 'Usage', 'The page is called Usage');
+  assert(reads() === 4, 'Every account must be read once when the page opens');
+  assert(page.querySelectorAll('.usage-bu').length === 5, 'Each limit needs its own chart');
+  assert(page.querySelectorAll('.usage-bu-used').length === 5, 'Each chart must draw the use so far');
   assert(text.includes('Out in 15h'), 'A limit over its pace must say when it runs out');
   assert(text.includes('≈55% at reset'), 'A limit that lasts must say where it ends');
   assert(text.includes('This account does not expose usage limits.'), 'Unavailable message is missing');
   assert(text.includes('DeepSeek') && text.includes('ds-001') && text.includes('$12.35'), 'API-key balance is missing');
-  assert(popover.querySelectorAll('.usage-pc').length === 7 * 24, 'Punchcard needs a cell per hour');
-  assert(popover.querySelectorAll('.usage-squares > span').length === 100, 'Model squares must add up to 100');
+  assert(page.querySelectorAll('.usage-pc').length === 7 * 24, 'Punchcard needs a cell per hour');
+  assert(page.querySelectorAll('.usage-squares > span').length === 100, 'Model squares must add up to 100');
   assert(text.includes('Opus 5.5'), 'Models must be named from the catalog');
   checkLayout();
   return { abovePace: true, belowPace: true, unavailable: true, apiAlias: true };
 }
 
 export function checkLayout() {
-  const panel = element<HTMLElement>('.usage-popover', document, 'Missing popover');
-  const rect = panel.getBoundingClientRect();
-  assert(rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight, 'Popover leaves viewport');
-  assert(panel.scrollWidth === panel.clientWidth, 'Popover content overflows horizontally');
-  return true;
-}
-
-export function checkClosed() {
-  assert(document.querySelector('.usage-popover:popover-open') === null, 'Escape did not close the popover');
-  assert(document.activeElement?.getAttribute('aria-label') === 'Account usage', 'Escape did not return focus to the trigger');
+  const scroll = element<HTMLElement>('.setw-scroll', document, 'Missing page scroller');
+  const page = element<HTMLElement>('.usage-page', document, 'Missing page');
+  assert(page.getBoundingClientRect().right <= innerWidth, 'The page leaves the window');
+  assert(scroll.scrollWidth === scroll.clientWidth, 'The page overflows sideways');
   return true;
 }

@@ -29,6 +29,12 @@ describe('settings routes', () => {
     }
   });
 
+  it('opens Usage under Account, first in the nav, and finds it by what it shows', () => {
+    expect(settingsRoute('usage')).toBe('#/settings/account/usage');
+    expect(SETTINGS_ENTRIES[0].section).toBe('usage');
+    expect(matchesSearch(entryFor('usage'), 'tokens')).toBe(true);
+  });
+
   it('exposes browser behavior under App and finds it by its setting name', () => {
     expect(settingsRoute('browser')).toBe('#/settings/app/browser');
     expect(entryFor('browser').group).toBe('App');

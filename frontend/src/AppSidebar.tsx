@@ -13,7 +13,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
-  Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, Globe, KeyRound,
+  Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, Gauge, Globe, KeyRound,
   Keyboard, LayoutGrid, ListChecks, ListFilter, PanelLeft, ScrollText, Search, Settings, SquareCheck,
   Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, X,
 } from 'lucide-react';
@@ -48,6 +48,7 @@ export type SettingsNav = {
 };
 
 const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
+  usage: <Gauge size={16} aria-hidden="true" />,
   general: <Settings size={16} aria-hidden="true" />,
   'remote-access': <Smartphone size={16} aria-hidden="true" />,
   'remote-server': <Server size={16} aria-hidden="true" />,
@@ -171,8 +172,8 @@ export default function AppSidebar({
           <Search size={14} aria-hidden="true" />
           <input
             value={query}
-            placeholder="Search settings"
-            aria-label="Search settings"
+            placeholder="Search"
+            aria-label="Search account and settings"
             onChange={event => setQuery(event.target.value)}
           />
         </div>
@@ -182,7 +183,7 @@ export default function AppSidebar({
             if (entries.length === 0) return null;
             return (
               <div key={group}>
-                <div className="app-sidebar__brand">{group}</div>
+                {group !== 'Account' && <div className="app-sidebar__brand">{group}</div>}
                 {group === 'Workspace' && (
                   <div className="app-sidebar__picker">
                     <button

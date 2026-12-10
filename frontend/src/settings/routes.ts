@@ -14,6 +14,7 @@
 
 /** Every page of the settings window, in sidebar order. */
 export type SettingsSection =
+  | 'usage'
   | 'general'
   | 'remote-access'
   | 'remote-server'
@@ -35,7 +36,8 @@ export type SettingsSection =
   | 'ws-account'
   | 'ws-advanced';
 
-export type SettingsGroup = 'App' | 'Agents' | 'Integrations' | 'Workspace';
+/** Account holds what is yours rather than how the app behaves; the nav draws it first, without a heading. */
+export type SettingsGroup = 'Account' | 'App' | 'Agents' | 'Integrations' | 'Workspace';
 
 export type SettingsEntry = {
   section: SettingsSection;
@@ -48,6 +50,7 @@ export type SettingsEntry = {
 };
 
 const GROUP_SLUGS: Record<SettingsGroup, string> = {
+  Account: 'account',
   App: 'app',
   Agents: 'agents',
   Integrations: 'integrations',
@@ -55,6 +58,7 @@ const GROUP_SLUGS: Record<SettingsGroup, string> = {
 };
 
 export const SETTINGS_ENTRIES: SettingsEntry[] = [
+  { section: 'usage', group: 'Account', label: 'Usage', slug: 'usage', rows: ['Plan limits', 'Tokens', 'Balance'] },
   { section: 'workflow', group: 'Agents', label: 'Workflow', slug: 'workflow', rows: ['Automation', 'Auto-Commit', 'Auto-Draft PR', 'Auto-CI fix', 'Auto-Review fix', 'Auto-merge', 'Auto-merge delay', 'CI repair agent'] },
   { section: 'features', group: 'Agents', label: 'Features', slug: 'features', rows: ['Today', 'Working days',
     "Use my calendar's busy times", 'Assistant', 'Enable Assistant', 'Assistant can start tasks', 'Assistant can answer tasks',
@@ -118,7 +122,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   },
 ];
 
-export const SETTINGS_GROUPS: SettingsGroup[] = ['App', 'Agents', 'Integrations', 'Workspace'];
+export const SETTINGS_GROUPS: SettingsGroup[] = ['Account', 'App', 'Agents', 'Integrations', 'Workspace'];
 
 export function isWorkspaceSection(section: SettingsSection): boolean {
   return section.startsWith('ws-');

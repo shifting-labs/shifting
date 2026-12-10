@@ -11,36 +11,22 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-.usage-popover {
-  position: fixed;
-  top: auto;
-  right: auto;
-  margin: 0;
-  box-sizing: border-box;
-  width: min(760px, calc(100vw - 24px));
-  padding: 16px;
-  overflow: auto;
-  color: var(--foreground);
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-xl);
-  font: 14px/20px var(--font-sans);
-}
-.usage-popover *, .usage-popover *::before { box-sizing: border-box; }
-.usage-header { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; }
-.usage-header strong { flex: 1; font-weight: 600; }
-.usage-header .usage-muted { margin-right: 4px; }
+/* The Usage page, in the Account window: the settings column, a heading row, then a card per section. */
+/* Wider than the settings column: three limit charts and their verdicts need the room. */
+.setw-page.usage-page { max-width: 900px; container-type: inline-size; }
+.usage-page *, .usage-page *::before { box-sizing: border-box; }
+.usage-head { display: flex; align-items: center; gap: 8px; margin-bottom: 32px; }
+.setw-page .usage-head h1 { flex: 1; min-width: 0; margin: 0; line-height: 32px; }
+.usage-page section + section { margin-top: 32px; }
+.usage-card { padding: 16px; }
+.usage-card > .usage-empty:first-child { margin: 0; }
 .usage-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; color: var(--muted-foreground); border: 0; background: transparent; border-radius: var(--radius-sm); cursor: pointer; }
 .usage-icon-button:hover { background: var(--accent); color: var(--foreground); }
 .usage-icon-button:disabled { opacity: .5; cursor: default; }
 .usage-muted { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
-.usage-label { color: var(--muted-foreground); font-size: 12px; font-weight: 500; line-height: 16px; }
 .usage-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .usage-empty { margin: 8px 0 0; }
 .usage-empty button { color: inherit; font: inherit; }
-.usage-band + .usage-band { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border); }
-.usage-shead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 
 /* Limits: accounts down, each limit's chart across. */
 .usage-lim { display: grid; grid-template-columns: 120px repeat(var(--usage-columns), minmax(0, 1fr)); gap: 12px 16px; align-items: start; }
@@ -105,8 +91,8 @@
 .usage-mrow > :nth-child(2) { flex: 1; }
 .usage-dot { width: 8px; height: 8px; flex: none; border-radius: 2px; }
 
-/* A narrow window stacks each account over its charts. */
-@media (max-width: 600px) {
+/* A narrow page stacks each account over its charts. */
+@container (max-width: 560px) {
   .usage-lim { grid-template-columns: minmax(0, 1fr); }
   .usage-note { grid-column: auto; }
 }
