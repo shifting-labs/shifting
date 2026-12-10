@@ -167,6 +167,69 @@ struct CompanionServerTests {
     #expect(companion.connected.isEmpty && companion.reachableMacs.isEmpty && presence.isEmpty)
   }
 
+  /// A task host of the account hands this phone a grant: it counts only when the account's list, checked back to the first device
+  /// a paired Mac names, lets the host in. A device asking to join shows, and the phone starts comparing digits with it at once.
+  @Test func aHostsGrantCountsOnlyWhenTheAccountsListLetsTheHostIn() async throws {
+    let mac = DeviceIdentity()
+    let host = DeviceIdentity()
+    let stranger = DeviceIdentity()
+    let phone = DeviceIdentity()
+    let phoneKey = try phone.publicIdentity.publicKey
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    let grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: mac.id, accountScope: String(repeating: "a", count: 64), macName: "Studio Mac",
+                                 macPublicKey: mac.publicIdentity.publicKey, phoneID: phone.id, phoneName: "iPhone", phonePublicKey: phoneKey,
+                                 issuedAt: now - 1000, expiresAt: now + 86_400_000, revision: 1, status: .active)
+    let servers = Servers()
+    let companion = CompanionServer(socket: { _, _ in servers.make() })
+    var granted: [(PairingGrant, ServerAddress)] = []
+    companion.onHostGrant = { granted.append(($0, $1)) }
+    let root = try ServerLink.Root(id: mac.id, publicKey: mac.publicIdentity.publicKey)
+    let address = ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, root: root, issuedAt: now, expiresAt: now + 86_400_000)
+    companion.start([mac.id: address], grants: [grant], phone: phone, sealing: [SealingKeyPair(key: .init(), createdAt: .now)])
+    try await eventually { servers.all.count == 1 }
+    let server = servers.all[0]
+    try server.deliver(.challenge(nonce: Data(repeating: 7, count: 32)))
+    try server.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
+    // The account's list: the host, approved by the Mac; this phone, noted by it.
+    let entry = try AccountEntry(rootID: mac.id, deviceID: host.id, name: "Cloud host", publicKey: host.publicIdentity.publicKey, approvedBy: mac.id,
+                                 approvedAt: now).signed(by: mac)
+    let note = try ServerMember(macID: mac.id, phoneID: phone.id, phoneName: "iPhone", phonePublicKey: phoneKey, issuedAt: now,
+                                expiresAt: now + 86_400_000).signed(by: mac)
+    let account = ServerAccount(email: "jane@example.com", admin: false, rootID: mac.id, waiting: [], devices: [], entries: [entry, note], removed: [])
+    try server.deliver(.account(account))
+    func handed(by signer: DeviceIdentity, as hostID: UUID) throws -> Data {
+      let grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: hostID, accountScope: PairingAccount.scope(hostID: hostID), macName: "Cloud host",
+                                   macPublicKey: signer.publicIdentity.publicKey, phoneID: phone.id, phoneName: "iPhone", phonePublicKey: phoneKey,
+                                   issuedAt: now - 1000, expiresAt: now + 86_400_000, revision: 1, status: .active)
+      return try HostGrant(grant: signer.sign(payload: grant.encoded(), purpose: .pairingGrant)).document()
+    }
+    // A device outside the list, or another key under the host's name, counts for nothing.
+    try server.deliver(.exchange(deviceID: stranger.id, document: handed(by: stranger, as: stranger.id)))
+    try server.deliver(.exchange(deviceID: host.id, document: handed(by: stranger, as: host.id)))
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(granted.isEmpty)
+    try server.deliver(.exchange(deviceID: host.id, document: handed(by: host, as: host.id)))
+    try await eventually { granted.count == 1 }
+    #expect(granted.first?.0.macID == host.id && granted.first?.1.macID == host.id && granted.first?.1.host == "shifting.example.com"
+      && granted.first?.1.root == root)
+
+    let travel = DeviceIdentity()
+    try server.deliver(.account(ServerAccount(email: account.email, admin: false, rootID: mac.id,
+                                              waiting: [.init(deviceID: travel.id, name: "Travel Mac", kind: .mac, publicKey: travel.publicIdentity.publicKey,
+                                                              askedAt: now, expiresAt: now + 86_400_000)],
+                                              devices: [], entries: account.entries, removed: [])))
+    try await eventually { companion.asking.map(\.id) == [travel.id] }
+    try await eventually {
+      server.sent.contains { frame in
+        guard case let .exchange(deviceID, _) = frame else { return false }
+        return deviceID == travel.id
+      }
+    }
+    // Until its digits are in and its own person says they match, nothing to approve.
+    #expect(companion.asking.first?.confirmed == false && companion.asking.first.map(companion.approve) == false)
+    companion.stop()
+  }
+
   @Test func anActivitysTokenGoesToItsMacsServerAndItsMacHearsWhichTaskItFollows() async throws {
     let mac = DeviceIdentity()
     let phone = DeviceIdentity()

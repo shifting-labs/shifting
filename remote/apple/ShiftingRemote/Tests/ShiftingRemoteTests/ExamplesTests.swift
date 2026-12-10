@@ -92,6 +92,10 @@ private struct Devices: Decodable {
     let note = ServerAddress(macID: mac.id, host: "10.0.4.20:8443", pin: pin, issuedAt: 1000, expiresAt: 1000 + ServerAddress.maximumLifetime)
     #expect(try ServerAddress.open(note.signed(by: mac), macPublicKey: macKey) == note)
   }
+  // It names the account's first device too, which a phone checks a task host's grant against.
+  let rooted = ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, root: .init(id: mac.id, publicKey: macKey), issuedAt: 1000,
+                             expiresAt: 2000)
+  #expect(try ServerAddress.open(rooted.signed(by: mac), macPublicKey: macKey) == rooted)
   let good = ServerAddress(macID: mac.id, host: "shifting.example.com", pin: nil, issuedAt: 1000, expiresAt: 2000)
   #expect(throws: (any Error).self) { try ServerAddress.open(good.signed(by: DeviceIdentity()), macPublicKey: macKey) }
   // A member note never passes for an address.

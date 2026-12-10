@@ -74,6 +74,7 @@ struct RootView: View {
       }
       .background(Slate.background)
     }
+    .modifier(ApprovalSheets())
     .environment(shell)
     .environment(overlays)
     .environment(talk)

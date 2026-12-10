@@ -298,6 +298,14 @@ public final class ServerLink: @unchecked Sendable {
     queue.sync { root }
   }
 
+  /// On a phone: the account's first device, as its Mac's signed address names it.
+  public func update(root known: Root) {
+    queue.async { [self] in
+      guard root != known else { return }
+      learn(known)
+    }
+  }
+
   /// While asking to join: the six digits once a device of the account compared, that device's name, and whether this device's
   /// person said they match.
   public var currentDigits: (digits: String, approver: String, confirmed: Bool)? {

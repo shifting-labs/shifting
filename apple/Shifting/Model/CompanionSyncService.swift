@@ -776,8 +776,25 @@ final class CompanionSyncService {
       store?.adoptServer(asleep: presence.compactMapValues { $0.state == .asleep ? Date(milliseconds: $0.since) : nil },
                          connected: presence.compactMapValues { $0.state == .connected ? Date(milliseconds: $0.since) : nil })
     }
+    // A task host of the account hands this phone its grant through the server: the host joins this phone's computers.
+    server.onHostGrant = { [weak self] grant, address in self?.adoptHost(grant, at: address) }
     guard let keys = try? await sealing(), !Task.isCancelled else { return }
     server.start(serverAddresses, grants: paired.map(\.grant), phone: phone, sealing: keys)
+  }
+
+  /// A task host of this phone's account gave it a grant that checked out against the account's list: the host joins this phone's
+  /// computers, reached through the server it came by, with no pairing of its own.
+  private func adoptHost(_ grant: PairingGrant, at address: ServerAddress) {
+    guard isEnabled, let scope = savedScope else { return }
+    let held = serverAddresses[grant.macID]
+    guard paired.first(where: { $0.id == grant.macID })?.grant != grant || held?.host != address.host || held?.pin != address.pin, paired.contains(where: { $0.id == grant.macID }) || paired.count < 32 else { return }
+    paired.removeAll { $0.id == grant.macID }
+    paired.append(PairedMac(grant: grant))
+    serverAddresses[grant.macID] = address
+    reads.activate(accountScope: scope, hostScopes: hostScopes)
+    outbox.activate(accountScope: scope, hostScopes: hostScopes)
+    persist()
+    server.follow(serverAddresses, grants: paired.map(\.grant))
   }
 
   func cancelRefresh() {

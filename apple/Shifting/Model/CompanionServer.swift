@@ -34,6 +34,29 @@ final class CompanionServer {
   @ObservationIgnored var onPresence: (([UUID: ServerFrame.Presence]) -> Void)?
   /// A server restarted and lost what waited for this phone, so the app reads iCloud again.
   @ObservationIgnored var onLost: (() -> Void)?
+  /// A task host of this phone's account handed it a grant that checked out against the account's list, with the server to reach
+  /// the host on.
+  @ObservationIgnored var onHostGrant: ((PairingGrant, ServerAddress) -> Void)?
+
+  /// A device asking to join this phone's account, on the server where it asks: the six digits once compared, and whether the
+  /// device's own person said they match, before this phone may approve it.
+  struct Asking: Identifiable, Equatable {
+    let id: UUID
+    let server: String
+    let name: String
+    let kind: ServerAccount.Device.Kind
+    let address: String?
+    let askedAt: Date
+    let digits: String?
+    let confirmed: Bool
+  }
+
+  /// The devices asking to join this phone's account now.
+  private(set) var asking: [Asking] = []
+  /// The devices this phone started comparing digits with, by server, once each.
+  @ObservationIgnored private var compared: [String: Set<UUID>] = [:]
+  /// Each server's address as the paired Macs name it, for a host found there.
+  @ObservationIgnored private var addresses: [String: ServerAddress] = [:]
   @ObservationIgnored private var presence: [String: [UUID: ServerFrame.Presence]] = [:]
   @ObservationIgnored private var links: [String: ServerLink] = [:]
   @ObservationIgnored private var reach: [String: Set<UUID>] = [:]
@@ -133,6 +156,9 @@ final class CompanionServer {
       let peer = ServerLink.Peer(id: grant.macID, name: grant.macName, publicKey: grant.macPublicKey, grants: [grant.grantID], expiresAt: grant.expiresAt)
       peers[Self.key(address), default: (address, [])].macs.append(peer)
     }
+    // The account's first device, as a paired Mac's signed address names it: what a host's grant is checked against.
+    let roots = Dictionary(addresses.values.compactMap { address in address.root.map { (Self.key(address), $0) } }, uniquingKeysWith: { first, _ in first })
+    self.addresses = peers.mapValues(\.address)
     macServers = Dictionary(peers.flatMap { key, server in server.macs.map { ($0.id, key) } }, uniquingKeysWith: { $1 })
     for (key, link) in links where peers[key] == nil {
       link.stop()
@@ -151,9 +177,11 @@ final class CompanionServer {
           link.update(sealing: sealing)
         }
         link.trust(server.macs)
+        roots[key].map(link.update(root:))
         continue
       }
-      let link = ServerLink(host: server.address.host, identity: phone, isMac: false, sealing: sealing, pin: server.address.pin, socket: socket,
+      let link = ServerLink(host: server.address.host, identity: phone, isMac: false, sealing: sealing, pin: server.address.pin, root: roots[key],
+                            socket: socket,
                             onState: { [weak self] state in Self.main { self?.changed(key, state: state) } },
                             onMessage: { [weak self] mac, message in Self.main { self?.received(message, from: mac) } },
                             onReach: { [weak self] macs in Self.main { self?.reached(key, macs) } },
@@ -162,7 +190,8 @@ final class CompanionServer {
                               [weak self] lost in if lost {
                                 Self.main { self?.onLost?() }
                               }
-                            })
+                            },
+                            onGrant: { [weak self] host, signed in Self.main { self?.granted(key, host: host, signed: signed) } })
       link.trust(server.macs)
       link.update(pushToken: pushToken)
       for following in activities.values where macServers[following.mac] == key {
@@ -189,6 +218,8 @@ final class CompanionServer {
     links = [:]
     reach = [:]
     connected = [:]
+    asking = []
+    compared = [:]
     reachable([])
     if !presence.isEmpty {
       presence = [:]
@@ -252,6 +283,49 @@ final class CompanionServer {
     if connected[key] == true {
       tellFollows(Set(macServers.filter { $0.value == key }.keys))
     }
+    lookForAsking()
+  }
+
+  /// The devices asking to join, from each server's word on the account, with the digits this phone compared; it starts comparing
+  /// with each once, as the account's Macs do when their settings show it.
+  private func lookForAsking() {
+    var now: [Asking] = []
+    for (key, link) in links {
+      for waiting in link.currentAccount?.waiting ?? [] {
+        if !(compared[key]?.contains(waiting.deviceID) ?? false), link.compare(waiting.deviceID) {
+          compared[key, default: []].insert(waiting.deviceID)
+        }
+        let digits = link.compared(waiting.deviceID)
+        now.append(Asking(id: waiting.deviceID, server: key, name: waiting.name, kind: waiting.kind, address: waiting.address,
+                          askedAt: Date(milliseconds: waiting.askedAt), digits: digits?.digits, confirmed: digits?.confirmed ?? false))
+      }
+    }
+    now.sort { $0.askedAt < $1.askedAt }
+    if asking != now {
+      asking = now
+    }
+  }
+
+  /// Lets a device asking to join in, once its person said the digits match; false when it can't be now.
+  func approve(_ device: Asking) -> Bool {
+    links[device.server]?.approve(device.id) ?? false
+  }
+
+  func decline(_ device: Asking) -> Bool {
+    links[device.server]?.decide(device.id, .decline) ?? false
+  }
+
+  /// A host's grant, taken only when the host is in the account's list, checked back to the first device a paired Mac names, and
+  /// the grant is this host's for this phone.
+  private func granted(_ key: String, host: UUID, signed: SignedPayload) {
+    guard let link = links[key], let phone = started?.phone, let root = link.currentRoot, let account = link.currentAccount,
+          let address = addresses[key] else { return }
+    let now = Int64(clock().timeIntervalSince1970 * 1000)
+    guard let member = AccountList.verify(rootID: root.id, rootKey: root.publicKey, entries: account.entries, now: now)[host],
+          member.kind == .mac, let hostIdentity = try? DevicePublicIdentity(id: host, publicKey: member.publicKey),
+          let grant = try? signed.verifiedGrant(mac: hostIdentity, phone: phone.publicIdentity, accountScope: PairingAccount.scope(hostID: host), now: now)
+    else { return }
+    onHostGrant?(grant, ServerAddress(macID: host, host: address.host, pin: address.pin, root: root, issuedAt: now, expiresAt: grant.expiresAt))
   }
 
   private func received(_ message: LinkMessage, from macID: UUID) {

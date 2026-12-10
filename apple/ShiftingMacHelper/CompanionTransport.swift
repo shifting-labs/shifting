@@ -512,12 +512,13 @@ actor CompanionTransport {
     }
     let now = milliseconds()
     if let wanted {
-      if case let .address(shared) = sharedServer, shared.host == wanted.host, shared.pin == wanted.pin,
+      if case let .address(shared) = sharedServer, shared.host == wanted.host, shared.pin == wanted.pin, shared.root == wanted.root,
          shared.expiresAt - now > ServerAddress.maximumLifetime / 2
       {
         return
       }
-      let note = ServerAddress(macID: identity.id, host: wanted.host, pin: wanted.pin, issuedAt: now, expiresAt: now + ServerAddress.maximumLifetime)
+      let note = ServerAddress(macID: identity.id, host: wanted.host, pin: wanted.pin, root: wanted.root, issuedAt: now,
+                               expiresAt: now + ServerAddress.maximumLifetime)
       try await cloud.putDocument(CloudDocument(key: key, kind: .remoteServer, macID: identity.id, expiresAt: date(note.expiresAt),
                                                 payload: note.signed(by: identity).encoded()), accountScope: scope)
       sharedServer = .address(note)

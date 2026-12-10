@@ -127,8 +127,9 @@ public struct SealingKey: Codable, Equatable, Sendable {
   }
 }
 
-/// A Mac's note telling its phones which Remote server it's on: the address, and for a private address the server's TLS key hash
-/// to pin, so a phone needs no typing. A Mac shares it once the server has let it in, renews it, and takes it back when it leaves.
+/// A Mac's note telling its phones which Remote server it's on: the address, for a private address the server's TLS key hash to
+/// pin, so a phone needs no typing, and its account's first device, which every entry in the account's list leads back to. A Mac
+/// shares it once the server has let it in, renews it, and takes it back when it leaves.
 public struct ServerAddress: Codable, Equatable, Sendable {
   public static let maximumLifetime: Int64 = 30 * 86_400_000
   public let version: Int
@@ -136,14 +137,17 @@ public struct ServerAddress: Codable, Equatable, Sendable {
   public let host: String
   /// The SHA-256 of the server's TLS key in hex, or a fingerprint's first 8 characters of it; none for a public certificate.
   public let pin: String?
+  /// Known once the Mac joined; a phone trusts a task host of the account only through it.
+  public let root: ServerLink.Root?
   public let issuedAt: Int64
   public let expiresAt: Int64
 
-  public init(macID: UUID, host: String, pin: String?, issuedAt: Int64, expiresAt: Int64) {
+  public init(macID: UUID, host: String, pin: String?, root: ServerLink.Root? = nil, issuedAt: Int64, expiresAt: Int64) {
     version = 1
     self.macID = macID
     self.host = host
     self.pin = pin
+    self.root = root
     self.issuedAt = issuedAt
     self.expiresAt = expiresAt
   }
