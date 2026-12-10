@@ -6,6 +6,14 @@
 #   docker compose --profile host up -d --build
 #   docker compose logs host
 #   docker compose exec host shifting-host confirm 482913
+# Then sign its agents and GitHub in, and name who its commits are by. Codex and Claude each show a link to open on your computer:
+#   docker compose exec host shifting-host sign-in codex
+#   docker compose exec host shifting-host sign-in claude
+#   docker compose exec host shifting-host sign-in github
+#   docker compose exec host shifting-host identity "Your Name" you@example.com
+#   docker compose exec host shifting-host status
+# If your ChatGPT account refuses device codes, run `ssh -L 1455:127.0.0.1:1455` to this server on your computer, then:
+#   docker compose exec host shifting-host sign-in codex --browser
 services:
   server:
     build:
@@ -57,6 +65,9 @@ services:
       # - apparmor=unconfined
     # A runaway build stops here, before the server feels it.
     mem_limit: ${SHIFTING_HOST_MEMORY:-6g}
+    # Only for Codex's browser sign-in, through an SSH tunnel to this server.
+    ports:
+      - "127.0.0.1:1455:1456"
     volumes:
       - host-data:/data
     depends_on:

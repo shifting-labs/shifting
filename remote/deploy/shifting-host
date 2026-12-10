@@ -2,6 +2,8 @@
 # Starts the backend on 127.0.0.1 with the Linux tools, its data in SHIFTING_DATA_DIR, then the phone part, which joins the
 # server at SHIFTING_SERVER_URL as SHIFTING_SERVER_HOST names it. When either stops, the host stops, for Docker to start it again.
 # `shifting-host confirm <digits>` tells the running host the six digits its owner's device shows, so it joins their account;
+# `shifting-host sign-in codex|claude|github` signs the running host in, in the homes the backend gives its agents;
+# `shifting-host identity "Name" email` names the author of the host's commits; `shifting-host status` shows all of them;
 # `shifting-host prepare` instead downloads the agent SDK's Codex into this user's cache, as the image build does.
 set -e
 launch() {
@@ -12,13 +14,89 @@ if [ "$1" = prepare ]; then
   launch -Dloader.main=io.github.shiftinglabs.shifting.remote.worker.PrepareCodex
 fi
 data="${SHIFTING_DATA_DIR:?Set SHIFTING_DATA_DIR to the data folder}"
+umask 077
 # Where `shifting-host confirm` reaches the running phone part; only this user reaches it.
 export SHIFTING_HOST_CONTROL="$data/host-link/control.sock"
 if [ "$1" = confirm ]; then
   shift
   exec node /app/shifting-host.mjs confirm "$@"
 fi
-umask 077
+# Asks the running backend, with the token it was started with; when it refuses, says only its reason.
+api() {
+  local out
+  if out=$(curl -s --fail-with-body -H "X-Shifting-Session: $(cat "$data/session-token")" "${@:2}" "http://127.0.0.1:9527$1"); then
+    printf '%s\n' "$out"
+    return
+  fi
+  echo "${out:-The host's backend isn't answering. Is the host running?}" | jq -Rr 'fromjson? // {message: .} | .message' >&2
+  return 1
+}
+# Asking the agents' state also has the backend take up a new sign-in without a restart.
+status() {
+  api /agent/providers/status | jq -r '.[] | "\(.laneId): \(.readiness | ascii_downcase | gsub("_"; " ")) · \(.diagnostic)"'
+  api /api/auth/github/sync-status \
+    | jq -r '"github: " + (if .configured then "signed in" + (if .login then " as \(.login)" else "" end) else "not signed in" end)'
+  # The author git itself would put on a commit here, the agents' included.
+  if author=$(git var GIT_AUTHOR_IDENT 2>/dev/null); then
+    echo "commits by: ${author% * *}"
+  else
+    echo "commits by: nobody yet; run shifting-host identity"
+  fi
+}
+if [ "$1" = sign-in ]; then
+  case "$2" in
+    codex)
+      codex=$(ls -d "$HOME"/Library/Caches/shifting-codej/codex/*/bin/codex | tail -1)
+      if [ "$3" = --browser ]; then
+        # For an account that refuses device codes. The browser comes back to localhost:1455 on your computer, which
+        # `ssh -L 1455:127.0.0.1:1455` brings to this server, the compose file to port 1456 here, and this to Codex.
+        socat TCP-LISTEN:1456,fork,reuseaddr TCP:127.0.0.1:1455 &
+        relay=$!
+        trap 'kill $relay' EXIT
+        CODEX_HOME="$data/codex-home" "$codex" login
+      else
+        CODEX_HOME="$data/codex-home" "$codex" login --device-auth
+      fi
+      ;;
+    claude)
+      if [ "$3" = --token ]; then
+        # Claude's one-year token, which each start hands to Claude.
+        CLAUDE_CONFIG_DIR="$data/claude-home" claude setup-token
+        read -rsp "Paste the token it shows (it isn't shown here): " token
+        echo
+        [[ $token == sk-ant-* ]] || { echo "That isn't a Claude token." >&2; exit 1; }
+        printf '%s\n' "$token" > "$data/claude-token"
+        echo "Saved. Restart the host to use it: docker compose restart host"
+        exit
+      fi
+      CLAUDE_CONFIG_DIR="$data/claude-home" claude auth login
+      ;;
+    github)
+      read -rsp "Paste a classic GitHub token with the repo and read:user scopes (it isn't shown here): " token
+      echo
+      # On stdin, never in a command line; the backend checks it with GitHub before keeping it.
+      printf '%s' "$token" | jq -Rs '{value: .}' | api /api/auth/github/token -H 'Content-Type: application/json' --data-binary @- >/dev/null
+      ;;
+    *)
+      echo "usage: shifting-host sign-in codex [--browser] | claude [--token] | github" >&2
+      exit 2
+      ;;
+  esac
+  status
+  exit
+fi
+if [ "$1" = identity ]; then
+  [ $# = 3 ] || { echo 'usage: shifting-host identity "Your Name" you@example.com' >&2; exit 2; }
+  # The image's ~/.gitconfig leads to this file, so it outlasts the container.
+  git config --file "$data/gitconfig" user.name "$2"
+  git config --file "$data/gitconfig" user.email "$3"
+  echo "Commits on this host are by $2 <$3>."
+  exit
+fi
+if [ "$1" = status ]; then
+  status
+  exit
+fi
 mkdir -p "$data/host-link" "$data/logs"
 # A new token each start; what runs beside the backend reads it from the data folder.
 token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
@@ -30,6 +108,10 @@ export LOGGING_FILE_NAME="${LOGGING_FILE_NAME:-$data/logs/backend.log}"
 export SHIFTING_AGENT_ANTIGRAVITY_ENABLED=false
 # The phone part's link helper keeps its keys and server settings beside the backend's data.
 export SHIFTING_HOST_LINK=/usr/local/bin/shifting-host-link SHIFTING_HOST_LINK_DIR="$data/host-link"
+# The token from `shifting-host sign-in claude --token`, which Claude reads from its environment.
+if [ -s "$data/claude-token" ]; then
+  export CLAUDE_CODE_OAUTH_TOKEN="$(cat "$data/claude-token")"
+fi
 launch &
 backend=$!
 until curl -fsS http://127.0.0.1:9527/hello >/dev/null 2>&1; do

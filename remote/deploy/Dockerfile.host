@@ -24,7 +24,8 @@ ARG CLAUDE_CODE_VERSION=2.1.337
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
     && npm cache clean --force
-RUN useradd --create-home shifting && mkdir /data && chown shifting /data
+# ~/.gitconfig leads into the data volume, where `shifting-host identity` keeps the author of the host's commits.
+RUN useradd --create-home shifting && mkdir /data && chown shifting /data && ln -s /data/gitconfig /home/shifting/.gitconfig
 COPY backend/app/target/shifting-backend.jar remote/worker/target/shifting-worker.jar frontend/plugins/remote/dist-host/shifting-host.mjs /app/
 COPY --from=link /shifting-host-link /usr/local/bin/shifting-host-link
 COPY remote/deploy/shifting-host /usr/local/bin/shifting-host
