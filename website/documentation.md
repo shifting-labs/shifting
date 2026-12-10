@@ -1094,6 +1094,14 @@ history. A page playing sound, a site you allow to send notifications, and a pag
 you typed in stay awake. Change the time, or turn sleeping off, under
 **Settings → Browser → Sleep unused pages**.
 
+**⇧⌘P**, or **New private page** in the page menu, opens a private page. Private
+pages sit in their own group at the end of the column and share one session that
+ends when you close the last of them: its cookies, sign-ins and site data go, and
+none of its pages are kept in History or come back after a restart. Bookmarks you
+make and files you download stay. A private page never asks to send
+notifications or know your location, and Ask, Pin and Pop out are off there.
+Sites, your network and your internet provider can still see what you visit.
+
 The link button at the end of the address copies it. When a page is zoomed, its
 zoom shows there too; click it to go back to your default, which you set under
 **Settings → Browser → Page zoom**. Each site keeps the zoom you give it. The
