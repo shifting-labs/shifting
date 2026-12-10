@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppWindow, ArrowLeft, ArrowRight, Check, Ellipsis, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, ArrowRight, Check, Ellipsis, Globe, KeyRound, Link, Maximize2, Minimize2, Pin, RotateCw, Sparkles, Star, X } from 'lucide-react';
 import { readBrowserDisplayMode } from './browserPreferences';
 import type { BrowserSpace, InAppBrowserTab } from './types';
 import { SpaceTile } from './BrowserRail';
@@ -23,6 +23,7 @@ import FindBar from './FindBar';
 import PageMenu from './PageMenu';
 import { PermissionBar, SiteButton, SitePanel } from './SitePanel';
 import { FillList, PasswordBar, PasswordWarningBar } from './WebPasswords';
+import { BookmarkBox } from './WebBookmarks';
 import { CertificateWarning, PasskeyPicker, SiteSignIn } from './PageDialogs';
 import AskColumn, { ASK_MIN_WIDTH, PAGE_MIN_WIDTH, clampAskWidth, readAskWidth } from './AskColumn';
 import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads';
@@ -90,6 +91,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
   const [downloadsOpen, setDownloadsOpen] = useState(false);
   const [siteOpen, setSiteOpen] = useState(false);
   const [fillOpen, setFillOpen] = useState(false);
+  const [markOpen, setMarkOpen] = useState(false);
   // Ask is a column beside the page, so it covers nothing; it stays open from page to page.
   const [askOpen, setAskOpen] = useState(false);
   const [askQuote, setAskQuote] = useState<{ text: string } | null>(null);
@@ -111,11 +113,12 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
     else openAsk();
   }, [askOpen, openAsk]);
   const closeFill = useCallback(() => setFillOpen(false), []);
+  const closeMark = useCallback(() => setMarkOpen(false), []);
   const closeSite = useCallback(() => setSiteOpen(false), []);
   const closeDownloads = useCallback(() => setDownloadsOpen(false), []);
   const browserSettings = () => { onBack(); window.location.hash = '#/settings/app/browser'; };
   const closeMenu = useCallback(() => setMenu(false), []);
-  useEffect(() => { closeMenu(); closeSite(); closeFill(); }, [tabId, closeMenu, closeSite, closeFill]);
+  useEffect(() => { closeMenu(); closeSite(); closeFill(); closeMark(); }, [tabId, closeMenu, closeSite, closeFill, closeMark]);
   useEffect(() => window.bridge.onInAppBrowserAsk(ask => {
     if (ask.tabId !== tabId) return;
     if (ask.toggle) toggleAsk();
@@ -139,7 +142,8 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
     return () => window.removeEventListener('keydown', onKey);
   }, [toggleAsk]);
   useEffect(() => window.bridge.onInAppBrowserFill(id => { if (id === tabId) setFillOpen(true); }), [tabId]);
-  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || railPeek || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
+  useEffect(() => window.bridge.onInAppBrowserBookmark(id => { if (id === tabId) setMarkOpen(true); }), [tabId]);
+  const covered = menu || suggesting || downloadsOpen || siteOpen || fillOpen || markOpen || railPeek || Boolean(tab.passkeyPick) || Boolean(tab.loginPrompt);
   useEffect(() => {
     if (!covered) {
       setFrozen(null);
@@ -258,6 +262,13 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
             <button type="button" className={`web-address__tool${fillOpen ? ' is-open' : ''}`} aria-label="Fill a saved password" aria-expanded={fillOpen}
               title="Fill a saved password (⌥⌘\\)" onClick={() => setFillOpen(open => !open)}><KeyRound size={14} /></button>
             {fillOpen && <FillList tab={tab} run={run} onClose={closeFill} onManage={() => { onBack(); window.location.hash = '#/settings/app/browser/passwords'; }} />}
+          </span>}
+          {tab.url && <span className="web-address__fill">
+            <button type="button" className={`web-address__tool${markOpen ? ' is-open' : ''}${tab.bookmarked ? ' is-marked' : ''}`} aria-expanded={markOpen}
+              aria-label={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'} title={tab.bookmarked ? 'Edit bookmark (⌘D)' : 'Bookmark this page (⌘D)'}
+              onClick={() => markOpen ? closeMark() : tab.bookmarked ? setMarkOpen(true) : run(window.bridge.bookmarkInAppPage(tab.id).then(() => setMarkOpen(true)))}>
+              <Star size={14} fill={tab.bookmarked ? 'currentColor' : 'none'} /></button>
+            {markOpen && <BookmarkBox tab={tab} run={run} onClose={closeMark} />}
           </span>}
           {tab.url && <CopyLink url={tab.url} />}
         </WebAddressForm>

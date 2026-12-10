@@ -724,6 +724,8 @@ export type InAppBrowserTab = InAppNavState & {
   logins?: number;
   /** A sign-in the page just sent, offered for saving; its password stays in main. */
   passwordOffer?: { origin: string; username: string; update: boolean } | null;
+  /** The page's address is bookmarked, so its star is filled. */
+  bookmarked?: boolean;
   /** The page was just sent a password saved for another site (`savedFor`); shown until answered or the page closes. */
   passwordWarning?: { origin: string; savedFor: string } | null;
   /** The site has several Touch ID passkeys in this space; the user picks one. `space` is named when there are several. */
@@ -2835,6 +2837,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   fillPassword: (id: string, loginId: string) => Promise<void>;
   /** ⌥⌘\ in a page: the fill list opens. */
   onInAppBrowserFill: (callback: (id: string) => void) => () => void;
+  /** ⌘D saved the page; its star's box opens to edit the bookmark. */
+  onInAppBrowserBookmark: (callback: (id: string) => void) => () => void;
+  bookmarkInAppPage: (id: string) => Promise<Bookmark>;
   listPasswords: () => Promise<{ logins: SavedLogin[]; never: string[]; trusted: string[]; offers: boolean }>;
   getPasswordCheckUp: () => Promise<PasswordCheckUp>;
   listBookmarks: () => Promise<BookmarkList>;

@@ -39,7 +39,7 @@ function mount() {
     unmountInAppBrowser: async (id: string) => { if (surface === id) surface = null; },
     setInAppBrowserBounds: async () => { boundsUpdates++; },
     onFindResult: () => () => {},
-    onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, onInAppBrowserFill: () => () => {}, onInAppBrowserAsk: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {},
+    onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {}, onInAppBrowserAsk: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {},
     stopFindInPage: async () => undefined,
     findInPage: async () => { searches++; },
   } });

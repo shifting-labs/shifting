@@ -15,7 +15,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session as sessio
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { InAppBrowserState, InAppBrowserTab, PermissionChoice, RecentWebPage, SitePermission, SiteSettings, WebPageRead } from './types';
+import type { Bookmark, InAppBrowserState, InAppBrowserTab, PermissionChoice, RecentWebPage, SitePermission, SiteSettings, WebPageRead } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
 import { BrowserDownloads } from './browserDownloads';
 import { BrowserPasswords, pwnedPasswords, type SavedLogin } from './browserPasswords';
@@ -56,7 +56,7 @@ export function pullRequestLink(url: string): boolean {
 }
 
 /** What a key does to the page in front; see the Keyboard shortcuts page. */
-export type PageKey = 'fill' | 'find' | 'address' | 'ask' | 'new' | 'close' | 'reload' | 'hard-reload' | 'back' | 'forward' | 'next' | 'previous'
+export type PageKey = 'fill' | 'bookmark' | 'find' | 'address' | 'ask' | 'new' | 'close' | 'reload' | 'hard-reload' | 'back' | 'forward' | 'next' | 'previous'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'print' | 'inspect' | 'copy-link' | `page-${number}`;
 
 /** The page key an input means, by physical key so ⌥ and keyboard layouts don't change it. */
@@ -73,7 +73,7 @@ export function pageKey(input: Pick<Electron.Input, 'type' | 'code' | 'meta' | '
   if (digit) return `page-${Number(digit)}`;
   const keys: Record<string, PageKey> = {
     KeyL: 'address', KeyT: 'new', KeyW: 'close', KeyR: 'reload', BracketLeft: 'back', BracketRight: 'forward',
-    Equal: 'zoom-in', Minus: 'zoom-out', KeyP: 'print',
+    Equal: 'zoom-in', Minus: 'zoom-out', KeyP: 'print', KeyD: 'bookmark',
   };
   return keys[code] ?? null;
 }
@@ -482,7 +482,9 @@ export class BrowserTabs {
 
   getState(): InAppBrowserState {
     this.restore();
-    return { tabs: [...this.tabs.values()].map(tab => ({ ...tab.state })), activeTabId: this.activeTabId, spaces: this.spaces.list(), linksSpace: this.spaces.linksSpace() };
+    const saved = new Set(this.bookmarks.list().items.flatMap(item => item.url ? [item.url] : []));
+    return { tabs: [...this.tabs.values()].map(tab => ({ ...tab.state, bookmarked: saved.has(tab.state.url) })), activeTabId: this.activeTabId,
+      spaces: this.spaces.list(), linksSpace: this.spaces.linksSpace() };
   }
 
   recentPages(): RecentWebPage[] {
@@ -760,6 +762,20 @@ export class BrowserTabs {
     if (!contents || contents.isDestroyed()) return '';
     const text: unknown = await contents.executeJavaScriptInIsolatedWorld(QUOTE_WORLD, [{ code: 'String(getSelection() ?? "")' }]).catch(() => '');
     return typeof text === 'string' ? text.trim().slice(0, QUOTE_LIMIT) : '';
+  }
+
+  /** Bookmarks the page in the folder used last, or finds its bookmark; the star then shows it. */
+  bookmarkPage(id: string): Bookmark {
+    const tab = this.requireTab(id);
+    if (!/^https?:/i.test(tab.state.url)) throw new Error('Only web pages can be bookmarked.');
+    const bookmark = this.bookmarks.addPage(tab.state.url, tab.state.name ?? tab.state.title);
+    this.emit();
+    return bookmark;
+  }
+
+  /** Bookmarks changed elsewhere, so each page's star is drawn again. */
+  bookmarksChanged(): void {
+    this.emit();
   }
 
   /** Shows the History page, reusing an open one. */
@@ -1105,6 +1121,12 @@ export class BrowserTabs {
       return;
     }
     switch (key) {
+      case 'bookmark':
+        if (!/^https?:/i.test(tab.state.url) || !window || window.isDestroyed() || window.webContents.isDestroyed()) return;
+        this.bookmarkPage(tab.state.id);
+        window.webContents.focus();
+        window.webContents.send('inapp:bookmark-box', tab.state.id);
+        return;
       case 'find':
       case 'address':
       case 'fill':
@@ -1681,14 +1703,17 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('passwords:check-up', event => { trusted(event); return tabs.passwords.checkUp(); });
   ipcMain.handle('bookmarks:list', event => { trusted(event); return tabs.bookmarks.list(); });
   ipcMain.handle('bookmarks:folder', (event, title: unknown, parentId: unknown) => { trusted(event); return tabs.bookmarks.addFolder(title, parentId); });
-  ipcMain.handle('bookmarks:edit', (event, id: unknown, changes: unknown) => { trusted(event); tabs.bookmarks.edit(id, changes); });
-  ipcMain.handle('bookmarks:remove', (event, id: unknown) => { trusted(event); return tabs.bookmarks.remove(id); });
+  ipcMain.handle('bookmarks:edit', (event, id: unknown, changes: unknown) => { trusted(event); tabs.bookmarks.edit(id, changes); tabs.bookmarksChanged(); });
+  ipcMain.handle('bookmarks:remove', (event, id: unknown) => { trusted(event); const pages = tabs.bookmarks.remove(id); tabs.bookmarksChanged(); return pages; });
+  ipcMain.handle('inapp:bookmark', (event, id: string) => { trusted(event); return tabs.bookmarkPage(id); });
   ipcMain.handle('bookmarks:chrome-profiles', event => { trusted(event); return chromeProfiles(); });
   ipcMain.handle('bookmarks:import-chrome', (event, dir: unknown) => {
     trusted(event);
     const profile = chromeProfiles().find(entry => entry.dir === dir);
     if (!profile) throw new Error('That Chrome profile has no bookmarks.');
-    return tabs.bookmarks.import(`Chrome · ${profile.name}`, chromeBookmarks(profile.dir));
+    const result = tabs.bookmarks.import(`Chrome · ${profile.name}`, chromeBookmarks(profile.dir));
+    tabs.bookmarksChanged();
+    return result;
   });
   ipcMain.handle('passwords:check-leaks', event => { trusted(event); return tabs.passwords.checkLeaks(pwnedPasswords); });
   ipcMain.handle('passwords:trusted:remove', (event, origin: unknown) => { trusted(event); tabs.passwords.untrust(origin); });

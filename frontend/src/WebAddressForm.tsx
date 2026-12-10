@@ -42,6 +42,21 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
   const [history, setHistory] = useState<RecentWebPage[] | null>(null);
   const [active, setActive] = useState(-1);
 
+  // The tools beside the address change with the page (zoom, key, star, a blocked pop-up), so the text stops where they start.
+  const extras = useRef<HTMLSpanElement>(null);
+  const [room, setRoom] = useState(0);
+  const hasExtras = draft === null && Boolean(children);
+  useEffect(() => {
+    const node = extras.current;
+    if (!hasExtras || !node) {
+      setRoom(0);
+      return;
+    }
+    const observer = new ResizeObserver(() => setRoom(node.getBoundingClientRect().width));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasExtras]);
+
   useEffect(() => {
     // Redirects update the address, but must not replace text being edited.
     if (document.activeElement !== input.current) setDraft(null);
@@ -110,6 +125,7 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
           ref={input}
           autoFocus={autoFocus}
           className="sh-input web-address__input"
+          style={room ? { paddingRight: room + 8 } : undefined}
           aria-label="Web address"
           aria-invalid={error !== null}
           aria-describedby={error ? errorId : undefined}
@@ -144,7 +160,7 @@ export default function WebAddressForm({ url = '', autoFocus = url === '', place
             event.currentTarget.blur();
           }}
         />
-        {draft === null && children && <span className="web-address__extras">{children}</span>}
+        {hasExtras && <span ref={extras} className="web-address__extras">{children}</span>}
         {showing && <SuggestionList id={listId} items={items} active={active} text={draft ?? ''} onPick={pick} />}
       </form>
       {error && <div className="web-address__error" id={errorId} role="alert">{error}</div>}

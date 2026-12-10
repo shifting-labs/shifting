@@ -1099,8 +1099,8 @@ it('reads page keys by the physical key', () => {
     pageKey(key('KeyL')), pageKey(key('KeyW')), pageKey(key('KeyR', { meta: true, shift: true })), pageKey(key('BracketLeft')),
     pageKey(key('Tab', { control: true })), pageKey(key('Tab', { control: true, shift: true })), pageKey(key('Digit3')), pageKey(key('Digit0')),
     pageKey(key('Equal', { meta: true, shift: true })), pageKey(key('KeyI', { meta: true, alt: true })), pageKey(key('KeyC', { meta: true, shift: true })),
-    pageKey(key('Backslash', { meta: true, alt: true })),
-  ]).toEqual(['address', 'close', 'hard-reload', 'back', 'next', 'previous', 'page-3', 'zoom-reset', 'zoom-in', 'inspect', 'copy-link', 'fill']);
+    pageKey(key('Backslash', { meta: true, alt: true })), pageKey(key('KeyD')),
+  ]).toEqual(['address', 'close', 'hard-reload', 'back', 'next', 'previous', 'page-3', 'zoom-reset', 'zoom-in', 'inspect', 'copy-link', 'fill', 'bookmark']);
   expect([pageKey(key('KeyL', {})), pageKey(key('KeyJ')), pageKey(key('KeyT', { meta: true, shift: true })), pageKey({ ...key('KeyW'), type: 'keyUp' })])
     .toEqual([null, null, null, null]);
 });
@@ -1253,6 +1253,20 @@ it('clears history from a time on, and site data and cached files for all time, 
   expect(electron.cleared).toEqual(['cache persist:inapp-browser', `cache persist:inapp-browser-${personal}`]);
   await expect(tabs.clearBrowsingData({ since: 'yesterday', spaceId: null, history: true, siteData: false, cache: false })).rejects.toThrow('Invalid data to clear.');
   await expect(tabs.clearBrowsingData({ since: null, spaceId: 'gone', history: true, siteData: false, cache: false })).rejects.toThrow('Invalid data to clear.');
+});
+
+it('bookmarks a web page once, fills its star, and empties it when the bookmark goes', () => {
+  const id = open('https://wiki.example.com/release');
+  expect(tabs.getState().tabs[0].bookmarked).toBe(false);
+  const bookmark = tabs.bookmarkPage(id);
+  expect(bookmark).toMatchObject({ url: 'https://wiki.example.com/release', parentId: null });
+  expect(tabs.bookmarkPage(id).id).toBe(bookmark.id);
+  expect(tabs.getState().tabs[0].bookmarked).toBe(true);
+  tabs.bookmarks.remove(bookmark.id);
+  tabs.bookmarksChanged();
+  expect(tabs.getState().tabs[0].bookmarked).toBe(false);
+  tabs.newPage();
+  expect(() => tabs.bookmarkPage(tabs.getState().activeTabId as string)).toThrow('Only web pages can be bookmarked.');
 });
 
 it('signs out of one site in the page\'s space and reloads it', async () => {

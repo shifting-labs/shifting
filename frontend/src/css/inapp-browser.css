@@ -87,8 +87,6 @@
   align-items: center;
   gap: var(--space-2);
 }
-.web-address__form:has(.web-address__extras) .web-address__input { padding-right: 76px; }
-.web-address__form:has(.web-address__blocked) .web-address__input { padding-right: 184px; }
 .web-address__tool.web-address__blocked { gap: 4px; color: var(--foreground); white-space: nowrap; }
 .web-address__form:has(.web-address__lead) .web-address__input { padding-left: 30px; }
 .web-address__form:has(.web-address__site.is-bad) .web-address__input { padding-left: 96px; }
@@ -121,6 +119,17 @@
 .inapp-browser__bar-secret { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); color: var(--muted-foreground); letter-spacing: 1px; }
 .web-address__fill { position: relative; display: inline-flex; }
 .web-address__tool.is-open { background: var(--fill); color: var(--foreground); }
+.web-address__tool.is-marked { color: var(--primary); }
+.bookmark-box {
+  position: absolute; top: calc(100% + 10px); right: -40px; z-index: 40; display: flex; flex-direction: column; gap: 8px; width: 300px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-lg);
+}
+.bookmark-box__head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.bookmark-box__head > svg { color: var(--primary); }
+.bookmark-box__fields { display: flex; flex-direction: column; gap: 8px; }
+.bookmark-box__field { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 12px; }
+.bookmark-box__field .sh-input { width: 100%; height: 28px; color: var(--foreground); font-size: 13px; }
+.bookmark-box__actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
 .fill-list {
   position: absolute; top: calc(100% + 10px); right: -40px; z-index: 40; display: flex; flex-direction: column; width: 300px; padding: 4px;
   border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-lg);

@@ -89,7 +89,7 @@ function installBridge(overrides: Partial<Bridge> = {}) {
     onPrNotificationOpen: () => () => {},
     onCompanionOpenTask: () => () => {},
     onFindResult: () => () => {},
-    onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, onInAppBrowserFill: () => () => {}, onInAppBrowserAsk: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {},
+    onInAppBrowserFind: () => () => {}, onInAppBrowserAddress: () => () => {}, onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {}, onInAppBrowserAsk: () => () => {}, getWebDownloads: async () => [], onWebDownloads: () => () => {},
     stopFindInPage: async () => {},
     listJiraConnections: async () => [connection],
     refreshJiraIssueByKey: async (_connection: string, _cloud: string, key: string) => {

@@ -56,7 +56,7 @@ function mount({ front = DOCS, assistantOn = true, ready = true, summaries = [] 
     onWebDownloads: () => () => {},
     onInAppBrowserFind: () => () => {},
     onInAppBrowserAddress: () => () => {},
-    onInAppBrowserFill: () => () => {},
+    onInAppBrowserFill: () => () => {}, onInAppBrowserBookmark: () => () => {},
     onInAppBrowserAsk: listener => { askRequested = listener; return () => { askRequested = () => {}; }; },
     onFindResult: () => () => {},
     getPageSelection: async () => QUOTE,

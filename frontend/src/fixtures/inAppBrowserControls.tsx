@@ -13,10 +13,16 @@
  */
 import { flushSync } from 'react-dom';
 import InAppBrowser from '../InAppBrowser';
-import type { Bridge, BrowserSpace, FindResult, InAppBrowserTab, RecentWebPage, WebDownload } from '../types';
+import type { BookmarkList, Bridge, BrowserSpace, FindResult, InAppBrowserTab, RecentWebPage, WebDownload } from '../types';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
 import '../index.css';
+
+const BOOKMARKS: BookmarkList = { lastFolder: null, items: [
+  { id: 'f1', parentId: null, kind: 'folder', title: 'Runbooks', addedAt: '2026-12-01T10:00:00Z' },
+  { id: 'b1', parentId: null, kind: 'page', title: 'Release checklist', url: 'https://wiki.example.com/release', addedAt: '2026-12-10T10:00:00Z' },
+  { id: 'f3', parentId: 'f1', kind: 'folder', title: 'Release', addedAt: '2026-12-01T10:00:00Z' },
+] };
 
 const page: InAppBrowserTab = {
   id: 'docs', url: 'https://example.com/docs', title: 'Docs', name: null, favicon: null,
@@ -38,6 +44,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
   let addressRequested: (id: string) => void = () => {};
   let downloadsChanged: (list: WebDownload[]) => void = () => {};
   let fillRequested: (id: string) => void = () => {};
+  let bookmarkRequested: (id: string) => void = () => {};
   let askRequested: (ask: { tabId: string; quote: string; link: string | null }) => void = () => {};
   let found: (result: FindResult) => void = () => {};
   const searches: Parameters<Bridge['findInPage']>[] = [];
@@ -86,6 +93,12 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     getPageSelection: async () => 'Tag the release only after the nightly build passes.',
     onInAppBrowserAsk: listener => { askRequested = listener; return () => { askRequested = () => {}; }; },
     onInAppBrowserFill: listener => { fillRequested = listener; return () => { fillRequested = () => {}; }; },
+    onInAppBrowserBookmark: listener => { bookmarkRequested = listener; return () => { bookmarkRequested = () => {}; }; },
+    bookmarkInAppPage: async id => { actions.push(`bookmark ${id}`); return BOOKMARKS.items[1]; },
+    listBookmarks: async () => BOOKMARKS,
+    editBookmark: async (id, changes) => { actions.push(`edit ${id} ${JSON.stringify(changes)}`); },
+    removeBookmark: async id => { actions.push(`remove ${id}`); return 1; },
+    addBookmarkFolder: async (title, parentId) => { actions.push(`folder ${title} ${parentId}`); return { ...BOOKMARKS.items[0], id: 'f2', title }; },
     getSitePermissions: async () => ({ notifications: 'allow', geolocation: 'ask' }),
     setSitePermission: async (origin, permission, choice) => { actions.push(`site ${origin} ${permission} ${choice}`); },
     onFindResult: listener => { found = listener; return () => { found = () => {}; }; },
@@ -112,6 +125,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     requestAddress: (id: string) => addressRequested(id),
     setDownloads: (list: WebDownload[]) => downloadsChanged(list),
     requestFill: (id: string) => fillRequested(id),
+    requestBookmark: (id: string) => bookmarkRequested(id),
     requestAsk: (ask: { tabId: string; quote: string; link: string | null }) => askRequested(ask),
     found: (result: FindResult) => found(result),
     bounds: () => bounds,
@@ -319,7 +333,8 @@ async function pageMenu() {
   try {
     await until(() => browser.mounted(), 'The page shows');
     assert(button('Pop-up blocked').title.includes('https://example.com/report'), 'A blocked pop-up shows in the address with its address');
-    assert(parseFloat(getComputedStyle(element('.web-address__input')).paddingRight) >= element('.web-address__extras').getBoundingClientRect().width,
+    // The address measures its tools a frame after it shows.
+    await until(() => parseFloat(getComputedStyle(element('.web-address__input')).paddingRight) >= element('.web-address__extras').getBoundingClientRect().width,
       'The address stays readable beside the notice');
     button('Pop-up blocked').click();
     await until(() => browser.actions.includes('popup docs'), 'Clicking the notice opens the blocked pop-up');
@@ -504,6 +519,39 @@ async function passwords() {
   finally { browser.dispose(); }
 }
 
+async function bookmarks() {
+  const browser = mount({ ...page, url: 'https://wiki.example.com/release', title: 'Release checklist', bookmarked: false });
+  try {
+    button('Bookmark this page').click();
+    await until(() => browser.actions.includes('bookmark docs') && document.querySelector('.bookmark-box input[aria-label="Name"]') !== null && !browser.mounted(),
+      'The star saves the page at once and opens its box over a picture of the page');
+    await until(() => element<HTMLInputElement>('.bookmark-box input[aria-label="Name"]').value === 'Release checklist', 'The box shows the saved name');
+    const folders = [...element<HTMLSelectElement>('.bookmark-box select').options].map(option => option.textContent?.trim());
+    assert(folders.join() === 'Bookmarks,Runbooks,Release,New folder…', `The folder list nests and offers a new one: ${folders.join()}`);
+    changeInput(element<HTMLInputElement>('.bookmark-box input[aria-label="Name"]'), 'Release steps');
+    const folder = element<HTMLSelectElement>('.bookmark-box select');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(folder, 'f1');
+    folder.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    button('Done').click();
+    await until(() => browser.actions.includes('edit b1 {"title":"Release steps","parentId":"f1"}') && document.querySelector('.bookmark-box') === null && browser.mounted(),
+      'Done keeps the new name and folder and brings the page back');
+    browser.render({ ...page, url: 'https://wiki.example.com/release', title: 'Release checklist', bookmarked: true });
+    assert(button('Edit bookmark').classList.contains('is-marked'), 'A saved page has a filled star');
+    browser.requestBookmark(page.id);
+    await until(() => document.querySelector('.bookmark-box') !== null, '⌘D opens the box');
+    const navigatedBefore = browser.navigated.length;
+    element<HTMLInputElement>('.bookmark-box input[aria-label="Name"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await until(() => document.querySelector('.bookmark-box') === null, 'Enter in the box closes it');
+    assert(browser.navigated.length === navigatedBefore, 'Enter in the box doesn\'t send the address bar');
+    browser.requestBookmark(page.id);
+    await until(() => document.querySelector('.bookmark-box') !== null, '⌘D opens the box again');
+    button('Remove').click();
+    await until(() => browser.actions.includes('remove b1') && document.querySelector('.bookmark-box') === null, 'Remove deletes the bookmark');
+  }
+  finally { browser.dispose(); }
+}
+
 async function pageDialogs() {
   const browser = mount({ ...page, url: 'https://accounts.example.com/signin',
     passkeyPick: { site: 'accounts.example.com', space: 'Work', accounts: [{ id: 'k1', name: 'dev@example.com', detail: '' }, { id: 'k2', name: 'release-bot', detail: '' }] } });
@@ -547,6 +595,7 @@ async function pageDialogs() {
 export const run = () => runScenarios([
   ['The passkey picker, a site\'s sign-in box and the certificate warning show in the page area and answer through main', pageDialogs],
   ['A sign-in offers to save it in a bar, a changed one offers Update, and the key fills a saved one', passwords],
+  ['The star bookmarks a page at once, and its box renames, moves and removes it', bookmarks],
   ['A site\'s question is a bar that pushes the page down; the site button shows and changes its answers', sitePermissions],
   ['The downloads button shows progress; its panel opens, cancels, retries, shows and opens files over a picture of the page', downloadsPanel],
   ['The address bar suggests open pages, history and a search, with the page pictured beneath; a loading page offers Stop', suggestions],
