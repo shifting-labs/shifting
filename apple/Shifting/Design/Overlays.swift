@@ -367,6 +367,8 @@ struct MenuList: View {
     /// `sub` says something to act on.
     var warns = false
     let checked: Bool
+    /// The Cloud host's mark in place of the icon.
+    var mark = false
     let pick: () -> Void
   }
 
@@ -381,7 +383,9 @@ struct MenuList: View {
         Button(action: option.pick) {
           HStack(spacing: 12) {
             DesignIcon("check", size: 16).opacity(option.checked ? 1 : 0)
-            if let icon = option.icon {
+            if option.mark {
+              CloudMark(size: 16)
+            } else if let icon = option.icon {
               DesignIcon(icon, size: 16).foregroundStyle(Slate.mutedForeground)
             }
             VStack(alignment: .leading, spacing: 0) {

@@ -40,6 +40,8 @@ final class TaskActivities {
     var paired: Set<UUID> = []
     var onServer: Set<UUID> = []
     var macNames: [UUID: String] = [:]
+    /// The task hosts among them.
+    var hosts: Set<UUID> = []
   }
 
   struct Followed: Equatable, Sendable {
@@ -182,7 +184,8 @@ final class TaskActivities {
                          inputs: inputs, now: .now)
     wanted = plan.wanted
     for start in plan.start {
-      let attributes = TaskActivityAttributes(macID: start.key.macID, taskID: start.key.taskID, title: start.title, macName: start.macName)
+      let attributes = TaskActivityAttributes(macID: start.key.macID, taskID: start.key.taskID, title: start.title, macName: start.macName,
+                                              isHost: inputs.hosts.contains(start.key.macID))
       // Without a push token, in a build that can't have one, the app still keeps it current while it's open.
       let content = ActivityContent(state: start.state, staleDate: nil)
       _ = (try? Activity.request(attributes: attributes, content: content, pushType: .token)) ?? (try? Activity.request(attributes: attributes, content: content))

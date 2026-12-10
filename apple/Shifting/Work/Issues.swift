@@ -50,7 +50,7 @@ struct IssueList: View {
     let macs = feed.macs.map(\.id).filter { store.selectedMacID == nil || $0 == store.selectedMacID }
     let gap = hosted ? sync.hostListGap(searched: searched, macs: macs, store: store) : sync.macListGap(addresses)
     VStack(spacing: 0) {
-      SlateHeader(title: String(localized: "Issues"), subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) {
+      SlateHeader(title: String(localized: "Issues"), subtitle: store.selectedMacID.map { feed.mac($0).name } ?? feed.allComputers) {
         SlateBackButton()
       } trailing: {
         Color.clear.frame(width: 44, height: 44)
@@ -831,7 +831,11 @@ struct MacChip: View {
   var body: some View {
     Button(action: pick) {
       HStack(spacing: 8) {
-        DesignIcon(mac.icon, size: 16)
+        if mac.isHost {
+          CloudMark(size: 16)
+        } else {
+          DesignIcon(mac.icon, size: 16)
+        }
         Text(mac.name)
         if !mac.online {
           Circle().fill(mac.needsUpdate ? Slate.warningText : Slate.mutedForeground).frame(width: 8, height: 8)

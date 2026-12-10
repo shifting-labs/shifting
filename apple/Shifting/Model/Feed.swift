@@ -33,6 +33,8 @@ struct MacBadge: Identifiable, Hashable {
   let online: Bool
   let needsUpdate: Bool
   let lastContact: Date
+  /// A task host of the account, not a Mac: it shows as the Cloud host, with its mark.
+  var isHost = false
 
   /// How long a Mac can have gone unheard, when this iPhone looks, and still be awake. Its marks come about a minute apart, as an
   /// idle Mac syncs once a minute. One that marks every five minutes does so at its first sync after them, so its marks can be six
@@ -117,12 +119,17 @@ final class Feed {
 
   // MARK: Macs
 
-  lazy var macs: [MacBadge] = store.macs.enumerated().map { index, mac in
-    // A Mac this phone reached directly a moment ago was there then, however old its last iCloud mark.
-    let contact = max(mac.lastContact, sync.leftDirectAt(mac.id) ?? .distantPast)
-    return MacBadge(id: mac.id, name: mac.name, icon: MacBadge.icon(model: store.macFacts[mac.id]?.model), colorIndex: index,
-                    online: isOnline(mac, contact: contact), needsUpdate: sync.macNeedsUpdate(mac.id), lastContact: contact)
-  }
+  /// The account's computers: its task hosts first, then the Macs.
+  lazy var macs: [MacBadge] = {
+    let all = store.macs.enumerated().map { index, mac in
+      // A Mac this phone reached directly a moment ago was there then, however old its last iCloud mark.
+      let contact = max(mac.lastContact, sync.leftDirectAt(mac.id) ?? .distantPast)
+      let host = sync.isHost(mac.id) || store.isPreview && SampleData.isHost(mac.id)
+      return MacBadge(id: mac.id, name: mac.name, icon: host ? "cloud" : MacBadge.icon(model: store.macFacts[mac.id]?.model), colorIndex: index,
+                      online: isOnline(mac, contact: contact), needsUpdate: sync.macNeedsUpdate(mac.id), lastContact: contact, isHost: host)
+    }
+    return all.filter(\.isHost) + all.filter { !$0.isHost }
+  }()
 
   /// False only once a recent look for this Mac's mark found it had already been quiet for too long. Until one does, an old mark
   /// says only that the app was away, or its reads failed. The one rule every screen's offline comes from.
@@ -144,6 +151,11 @@ final class Feed {
   }
 
   private lazy var macsByID = Dictionary(macs.map { ($0.id, $0) }) { first, _ in first }
+
+  /// Every computer at once, as a list's header names them: "All Macs" until a task host is one of them.
+  var allComputers: String {
+    macs.contains(where: \.isHost) ? String(localized: "All computers") : String(localized: "All Macs")
+  }
 
   /// A Mac is paired but none of its data is here yet: a loading state, never "No Macs yet".
   var isWaitingForMacs: Bool {

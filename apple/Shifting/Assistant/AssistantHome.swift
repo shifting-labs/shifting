@@ -151,7 +151,9 @@ struct AssistantHome: View {
   }
 
   private func currentDestination(_ feed: Feed) -> Binding<UUID?> {
-    Binding(get: { destination.flatMap { id in feed.macs.contains { $0.id == id } ? id : nil } ?? feed.macs.first?.id }, set: { destination = $0 })
+    // A Mac answers by default; the Cloud host, listed first, only when it's the one computer or picked.
+    Binding(get: { destination.flatMap { id in feed.macs.contains { $0.id == id } ? id : nil } ?? (feed.macs.first { !$0.isHost } ?? feed.macs.first)?.id },
+            set: { destination = $0 })
   }
 
   /// A tapped notification: opens Decide with its card at the head and lights it for 2 s once a Mac shows it, waiting at the top

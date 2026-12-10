@@ -344,6 +344,25 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         let circle = requested == "prs-circle" ? SampleData.circles.first?.scopedID : nil
         shell.workPath = NavigationPath([PullRequestListRoute(list: list, circle: circle)])
       case "settings": shell.area = .settings
+      case "host", "host-moves", "host-add", "host-private", "host-org":
+        // The Cloud host's pages, with --ui-host: its own, what moves, Add, and the risk screens of a private and an organization's repository.
+        shell.area = .settings
+        let host = SampleData.host
+        var path = NavigationPath([SettingsRoute.mac(host)])
+        switch requested {
+        case "host-moves": path.append(SettingsRoute.whatMoves(host, adding: true))
+        case "host-add": path.append(SettingsRoute.addRepository(host))
+        case "host-private", "host-org":
+          path.append(SettingsRoute.addRepository(host))
+          path.append(SettingsRoute.addPrivate(host, repositoryID: requested == "host-org" ? 14 : 12))
+        default: break
+        }
+        shell.settingsPath = path
+      case "host-task":
+        shell.area = .work
+        var path = NavigationPath([WorkListRoute.tasks])
+        path.append(TaskRoute(macID: SampleData.host, taskID: SampleData.id(91)))
+        shell.workPath = path
       case "mac", "mac-travel", "pair", "notifications", "appearance", "recent", "icloud", "requests", "account", "voice", "usage":
         shell.area = .settings
         let routes: [String: SettingsRoute] = ["mac": .mac(SampleData.studio), "mac-travel": .mac(SampleData.travel), "pair": .pair, "notifications": .notifications, "appearance": .appearance,
@@ -405,7 +424,8 @@ private struct FollowsTasks: ViewModifier {
 
   private var inputs: TaskActivities.Inputs {
     TaskActivities.Inputs(tasks: store.tasks, paired: Set(sync.paired.map(\.id)), onServer: Set(sync.serverAddresses.keys),
-                          macNames: Dictionary(store.macs.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
+                          macNames: Dictionary(store.macs.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }),
+                          hosts: Set(sync.paired.filter(\.grant.isHost).map(\.id)))
   }
 
   func body(content: Content) -> some View {

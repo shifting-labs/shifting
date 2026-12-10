@@ -164,15 +164,15 @@ struct MacFilterButton: View {
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     let mac = store.selectedMacID.map { feed.mac($0) }
-    let label = mac?.name ?? String(localized: "All Macs")
+    let label = mac?.name ?? feed.allComputers
     SlateIconButton(icon: mac?.icon ?? "layout-grid", label: String(localized: "Show work from \(label)")) { open(feed) }
   }
 
   private func open(_ feed: Feed) {
-    let all = MenuList.Option(id: "all", icon: "layout-grid", label: String(localized: "All Macs"), checked: store.selectedMacID == nil) { pick(nil) }
+    let all = MenuList.Option(id: "all", icon: "layout-grid", label: feed.allComputers, checked: store.selectedMacID == nil) { pick(nil) }
     let macs = feed.macs.map { mac in
-      MenuList.Option(id: mac.id.uuidString, icon: mac.icon, label: mac.name, sub: mac.online ? nil : mac.label(),
-                      warns: mac.needsUpdate, checked: store.selectedMacID == mac.id) { pick(mac.id) }
+      MenuList.Option(id: mac.id.uuidString, icon: mac.icon, label: mac.name, sub: mac.isHost ? String(localized: "On your server") : mac.online ? nil : mac.label(),
+                      warns: mac.needsUpdate, checked: store.selectedMacID == mac.id, mark: mac.isHost) { pick(mac.id) }
     }
     overlays.popover(.top, top: menuTop) { MenuList(title: String(localized: "Show work from"), options: [all] + macs) }
   }

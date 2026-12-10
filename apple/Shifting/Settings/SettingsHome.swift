@@ -17,6 +17,8 @@ import SwiftUI
 /// The Settings pages a row opens.
 enum SettingsRoute: Hashable {
   case mac(UUID), pair, account(HostingAccount.Provider), notifications, appearance, voice, recent, icloud, requests, usage
+  /// A task host's: what moves to it, on the way to its first repository or from its page; adding a repository; a private one's risk screen.
+  case whatMoves(UUID, adding: Bool), addRepository(UUID), addPrivate(UUID, repositoryID: Int64)
 }
 
 /// Light or dark for this iPhone's app, or the iPhone's own setting. Kept on this iPhone only.
@@ -97,29 +99,48 @@ struct SettingsHome: View {
             .accessibilityIdentifier("usage")
           }
         }
-        GroupedSection(header: String(localized: "Macs"),
-                       footer: slowMacs ? String(localized: "Local Network is off for Shifting, so your Macs are reached through iCloud and taps take a few seconds. Turn it on in iOS Settings › Shifting › Local Network.") : nil,
-                       big: true)
-        {
-          ForEach(feed.macs) { mac in
-            link(.mac(mac.id)) {
-              HStack(spacing: 12) {
-                MacTile(icon: mac.icon)
-                VStack(alignment: .leading, spacing: 0) {
-                  Text(mac.name).slateText(.ui).foregroundStyle(Slate.foreground)
-                  ReachLine(reach: .of(mac, store: store, facts: facts), denied: facts.isDenied)
+        VStack(alignment: .leading, spacing: 12) {
+          Text("Computers").slateText(.h4).foregroundStyle(Slate.foreground).accessibilityAddTraits(.isHeader)
+          // A task host has its own card above the Macs, one tap from its page.
+          ForEach(feed.macs.filter(\.isHost)) { host in
+            link(.mac(host.id)) {
+              SlateCard {
+                HStack(spacing: 12) {
+                  CloudMark(size: 40)
+                  VStack(alignment: .leading, spacing: 0) {
+                    Text(host.name).slateText(.ui).foregroundStyle(Slate.foreground)
+                    ReachLine(reach: .of(host, store: store, facts: facts), denied: facts.isDenied)
+                  }
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                  DesignIcon("chevron-right", size: 16).foregroundStyle(Slate.mutedForeground)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                DesignIcon("chevron-right", size: 16).foregroundStyle(Slate.mutedForeground)
+                .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 64).contentShape(Rectangle())
+                .accessibilityElement(children: .combine)
               }
-              .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52).contentShape(Rectangle()).rowSeparator()
-              .accessibilityElement(children: .combine)
             }
+            .accessibilityIdentifier("cloudHost")
           }
-          link(.pair) {
-            GroupedRow(title: String(localized: "Pair a Mac"), chevron: true) { IconTile(icon: "plus") }
+          GroupedSection(footer: slowMacs ? String(localized: "Local Network is off for Shifting, so your Macs are reached through iCloud and taps take a few seconds. Turn it on in iOS Settings › Shifting › Local Network.") : nil) {
+            ForEach(feed.macs.filter { !$0.isHost }) { mac in
+              link(.mac(mac.id)) {
+                HStack(spacing: 12) {
+                  MacTile(icon: mac.icon)
+                  VStack(alignment: .leading, spacing: 0) {
+                    Text(mac.name).slateText(.ui).foregroundStyle(Slate.foreground)
+                    ReachLine(reach: .of(mac, store: store, facts: facts), denied: facts.isDenied)
+                  }
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                  DesignIcon("chevron-right", size: 16).foregroundStyle(Slate.mutedForeground)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52).contentShape(Rectangle()).rowSeparator()
+                .accessibilityElement(children: .combine)
+              }
+            }
+            link(.pair) {
+              GroupedRow(title: String(localized: "Pair a Mac"), chevron: true) { IconTile(icon: "plus") }
+            }
+            .accessibilityIdentifier("pairMac")
           }
-          .accessibilityIdentifier("pairMac")
         }
         if slowMacs {
           GroupedSection {
@@ -213,7 +234,10 @@ struct SettingsHome: View {
 
   @ViewBuilder static func page(_ route: SettingsRoute) -> some View {
     switch route {
-    case let .mac(id): MacPage(macID: id)
+    case let .mac(id): ComputerPage(macID: id)
+    case let .whatMoves(id, adding): WhatMovesPage(hostID: id, adding: adding)
+    case let .addRepository(id): AddRepositoryPage(hostID: id)
+    case let .addPrivate(id, repositoryID): AddPrivatePage(hostID: id, repositoryID: repositoryID)
     case .pair: PairPage()
     case let .account(provider): AccountPage(provider: provider)
     case .notifications: NotificationsPage()
@@ -242,6 +266,22 @@ struct SettingsPage<Content: View>: View {
     }
     .background(Slate.background)
     .toolbar(.hidden, for: .navigationBar)
+  }
+}
+
+/// A computer's page, from Settings, a task or a card: the Cloud host's own, or a Mac's.
+private struct ComputerPage: View {
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
+  let macID: UUID
+
+  var body: some View {
+    // From the pairing, which is here before the host's first status.
+    if sync.isHost(macID) || store.isPreview && SampleData.isHost(macID) {
+      HostPage(hostID: macID)
+    } else {
+      MacPage(macID: macID)
+    }
   }
 }
 

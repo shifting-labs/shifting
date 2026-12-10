@@ -1296,6 +1296,11 @@ final class CompanionSyncService {
     grant.accountScope == savedScope || grant.isHost
   }
 
+  /// A task host of the account, which reaches this phone through its server alone.
+  func isHost(_ macID: UUID) -> Bool {
+    paired.first { $0.id == macID }?.grant.isHost == true
+  }
+
   /// Each paired task host's own scope, which its requests, reads and status carry.
   private var hostScopes: Set<String> {
     Set(paired.map(\.grant).filter(\.isHost).map(\.accountScope))

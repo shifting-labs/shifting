@@ -73,7 +73,7 @@ struct LinkFacts {
   }
 }
 
-/// How a Mac is reached, as Settings › Macs, the Mac's page and the Mac picker say it. Asleep and offline keep their own words;
+/// How a Mac is reached, as Settings › Computers, the Mac’s page and the Mac picker say it. Asleep and offline keep their own words;
 /// an awake Mac shows its route.
 enum MacReach: Equatable {
   case needsUpdate
@@ -86,6 +86,10 @@ enum MacReach: Equatable {
       return .needsUpdate
     }
     let route = facts.route(mac.id)
+    // A task host has no iCloud and no Wi-Fi link: it's on its server, or out of reach.
+    if mac.isHost {
+      return route == .server || store.isPreview ? .online(.server) : .offline(lastSeen: mac.lastContact)
+    }
     // A Mac on the link is plainly there, whatever its last status said.
     if route == .link {
       return .online(.link)

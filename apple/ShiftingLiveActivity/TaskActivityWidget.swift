@@ -44,7 +44,7 @@ struct TaskActivityWidget: Widget {
         }
         DynamicIslandExpandedRegion(.bottom) {
           HStack {
-            Detail(macName: context.attributes.macName, state: state)
+            Detail(macName: context.attributes.macName, isHost: context.attributes.isHost, state: state)
             Spacer(minLength: 8)
             Steps(state: state)
           }
@@ -71,7 +71,7 @@ private struct LockScreenView: View {
       PhaseIcon(phase: state.phase).font(.title2)
       VStack(alignment: .leading, spacing: 2) {
         Text(attributes.title).font(.headline).lineLimit(2)
-        Detail(macName: attributes.macName, state: state).font(.subheadline).foregroundStyle(.secondary)
+        Detail(macName: attributes.macName, isHost: attributes.isHost, state: state).font(.subheadline).foregroundStyle(.secondary)
       }
       Spacer(minLength: 8)
       VStack(alignment: .trailing, spacing: 2) {
@@ -83,13 +83,20 @@ private struct LockScreenView: View {
   }
 }
 
-/// "Studio Mac · Working".
+/// "Studio Mac · Working"; a task host's name after its mark, the cloud on a filled tile the app draws for it.
 private struct Detail: View {
   let macName: String
+  let isHost: Bool
   let state: TaskActivityState
 
   var body: some View {
-    Text("\(macName) · \(state.phase.label)").lineLimit(1)
+    HStack(spacing: 6) {
+      if isHost {
+        Image(systemName: "cloud").font(.system(size: 9, weight: .semibold)).foregroundStyle(.black)
+          .frame(width: 16, height: 16).background(.white, in: RoundedRectangle(cornerRadius: 4)).accessibilityHidden(true)
+      }
+      Text("\(macName) · \(state.phase.label)").lineLimit(1)
+    }
   }
 }
 

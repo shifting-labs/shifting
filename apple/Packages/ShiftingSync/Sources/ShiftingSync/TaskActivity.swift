@@ -51,15 +51,18 @@ public struct TaskActivityState: Codable, Hashable, Sendable {
     public let taskID: String
     public let title: String
     public let macName: String
+    /// The task runs on a task host, whose mark goes before its name.
+    public let isHost: Bool
     /// What the phone, its server and the Mac call this activity: an ID of the phone's own making, not ActivityKit's.
     public let activityID: UUID
 
-    public init(macID: UUID, taskID: String, title: String, macName: String, activityID: UUID = UUID()) {
+    public init(macID: UUID, taskID: String, title: String, macName: String, isHost: Bool = false, activityID: UUID = UUID()) {
       self.activityID = activityID
       self.macID = macID
       self.taskID = taskID
       self.title = title
       self.macName = macName
+      self.isHost = isHost
     }
 
     /// What a tap on the activity opens: its task's page.

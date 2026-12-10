@@ -41,7 +41,7 @@ struct PullRequestList: View {
     let macs = feed.macs.map(\.id).filter { store.selectedMacID == nil || $0 == store.selectedMacID }
     let gap = hosted ? sync.hostListGap(searched: searched, macs: macs, store: store) : nil
     VStack(spacing: 0) {
-      SlateHeader(title: String(localized: "Pull requests"), subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) {
+      SlateHeader(title: String(localized: "Pull requests"), subtitle: store.selectedMacID.map { feed.mac($0).name } ?? feed.allComputers) {
         SlateBackButton()
       } trailing: {
         MacFilterButton()

@@ -21,10 +21,20 @@ struct MacHero: View {
   var body: some View {
     let (icon, text, tint) = badge
     VStack(spacing: 8) {
-      DesignIcon(mac.icon, size: 32).foregroundStyle(Slate.foreground).slateTile(64)
+      if mac.isHost {
+        CloudMark(size: 64)
+      } else {
+        DesignIcon(mac.icon, size: 32).foregroundStyle(Slate.foreground).slateTile(64)
+      }
       Text(mac.name).slateText(.h4).foregroundStyle(Slate.foreground).multilineTextAlignment(.center)
-      SlateBadge(text: text, icon: icon, tint: tint)
-        .accessibilityElement(children: .ignore).accessibilityLabel(text)
+      HStack(spacing: 8) {
+        // A task host runs on the person's own server, which the line under its name says.
+        if mac.isHost {
+          Text("On your server").slateText(.muted).foregroundStyle(Slate.mutedForeground)
+        }
+        SlateBadge(text: text, icon: icon, tint: tint)
+          .accessibilityElement(children: .ignore).accessibilityLabel(text)
+      }
     }
     .frame(maxWidth: .infinity)
   }
@@ -48,6 +58,26 @@ struct MacConnection: View {
   let link: LinkFacts
 
   var body: some View {
+    if mac.isHost {
+      hostConnection
+    } else {
+      macConnection
+    }
+  }
+
+  /// A task host has its server alone: no iCloud, no Wi-Fi link, and nothing to check about either.
+  private var hostConnection: some View {
+    GroupedSection(header: String(localized: "Connection")) {
+      if case .online = reach {
+        row(String(localized: "On your server"), String(localized: "Connected now · taps show right away"), tile: ("server", Slate.successText))
+      } else {
+        row(String(localized: "Not reachable"), String(localized: "Last reached \(Feed.clock(mac.lastContact)) · taps wait on your server"),
+            tile: ("wifi-off", Slate.foreground))
+      }
+    }
+  }
+
+  @ViewBuilder private var macConnection: some View {
     let last = Feed.clock(mac.lastContact)
     GroupedSection(header: String(localized: "Connection")) {
       switch reach {

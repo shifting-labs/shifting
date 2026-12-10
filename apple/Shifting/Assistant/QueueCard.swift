@@ -270,7 +270,7 @@ struct QueueCard: View {
       } else if let since = card?.since ?? pick?.since {
         Text(Feed.waited(Date(milliseconds: since))).slateCaption().monospacedDigit().fixedSize()
       }
-      Text(mac.name).slateCaption().lineLimit(1).fixedSize().accessibilityIdentifier("card-mac")
+      ComputerName(mac: mac).slateCaption().fixedSize().accessibilityIdentifier("card-mac")
     }
     .frame(minHeight: 24)
   }

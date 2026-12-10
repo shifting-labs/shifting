@@ -48,6 +48,7 @@ struct ConnectionLine: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
   let macs: [MacBadge]
   var compact = false
 
@@ -57,12 +58,23 @@ struct ConnectionLine: View {
       let unreachable = !store.isPreview && sync.isOffline
       let marks = macs.map { (mac: $0, mark: ConnectionMark.of(.of($0, store: store, facts: facts), unreachable: unreachable)) }
       Button {
-        overlays.sheet { ConnectionSheet(macs: macs) }
+        // A task's line on the Cloud host opens the host's page, its repositories and what it keeps.
+        if compact, macs.count == 1, let host = macs.first, host.isHost {
+          shell.show(SettingsRoute.mac(host.id))
+        } else {
+          overlays.sheet { ConnectionSheet(macs: macs) }
+        }
       } label: {
         HStack(spacing: 4) {
           ForEach(Array(marks.prefix(2).enumerated()), id: \.element.mac.id) { index, item in
-            ConnectionIcon(mark: item.mark).padding(.leading, index > 0 ? 6 : 0)
-            Text(macs.count == 1 && !compact ? "\(item.mac.name) · \(item.mark.route)" : item.mac.name).lineLimit(1)
+            // The Cloud host, always on its server, shows its mark where a Mac shows its route.
+            if item.mac.isHost {
+              CloudMark(size: 16).padding(.leading, index > 0 ? 6 : 0)
+              Text(macs.count == 1 && !compact ? "\(item.mac.name) · \(item.mark.route)" : item.mac.name).lineLimit(1).foregroundStyle(Slate.foreground)
+            } else {
+              ConnectionIcon(mark: item.mark).padding(.leading, index > 0 ? 6 : 0)
+              Text(macs.count == 1 && !compact ? "\(item.mac.name) · \(item.mark.route)" : item.mac.name).lineLimit(1)
+            }
           }
           if macs.count > 2 {
             Text(verbatim: "+\(macs.count - 2)").padding(.leading, 2)

@@ -24,7 +24,11 @@ struct ApprovalSheet: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       HStack(spacing: 12) {
-        DesignIcon(device.kind == .host ? "server" : "laptop", size: 16).foregroundStyle(Slate.foreground).slateTile(32)
+        if device.kind == .host {
+          CloudMark(size: 32)
+        } else {
+          DesignIcon("laptop", size: 16).foregroundStyle(Slate.foreground).slateTile(32)
+        }
         VStack(alignment: .leading, spacing: 0) {
           Text("\(device.name) wants to join your account")
             .slateText(SlateText(size: 18, line: 28, weight: .semibold, relativeTo: .headline)).foregroundStyle(Slate.foreground)

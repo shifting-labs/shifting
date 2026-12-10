@@ -31,7 +31,7 @@ struct TaskList: View {
   var body: some View {
     let feed = Feed(store: store, sync: sync)
     let macs = feed.macs.filter { store.selectedMacID == nil || $0.id == store.selectedMacID }
-    let name = macs.count == 1 ? macs[0].name : String(localized: "your Macs")
+    let name = macs.count == 1 ? macs[0].name : macs.contains(where: \.isHost) ? String(localized: "your computers") : String(localized: "your Macs")
     let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
     let tasks = store.tasks.filter { task in
       macs.contains { $0.id == task.macID } && (words.isEmpty || "\(task.title) \(task.repository)".localizedCaseInsensitiveContains(words))
@@ -49,7 +49,7 @@ struct TaskList: View {
     let gap = store.isPreview ? nil : sync.macListGap(open.addresses)
     let groups = groups(tasks, open: open, feed: feed)
     VStack(spacing: 0) {
-      SlateHeader(title: String(localized: "Tasks"), subtitle: store.selectedMacID.map { feed.mac($0).name } ?? String(localized: "All Macs")) {
+      SlateHeader(title: String(localized: "Tasks"), subtitle: store.selectedMacID.map { feed.mac($0).name } ?? feed.allComputers) {
         SlateBackButton()
       } trailing: {
         SlateIconButton(icon: "plus", label: String(localized: "New task")) { NewTaskSheet.present(overlays: overlays, feed: feed, store: store) }
@@ -121,7 +121,16 @@ struct TaskList: View {
   private func groups(_ tasks: [TaskSummary], open: OpenTaskPages, feed: Feed) -> [Group] {
     let decisions = feed.decisions
     let decision = { (task: TaskSummary) in decisions.first { $0.task?.id == task.id && $0.mac.id == task.macID } }
-    let row = { (task: TaskSummary, view: TaskRow) in Row(id: task.scopedID, route: TaskRoute(macID: task.macID, taskID: task.id), view: view) }
+    // Each row names its computer: the Cloud host always, and a Mac once there is more than one.
+    let named = { (macID: UUID) -> MacBadge? in
+      let mac = feed.mac(macID)
+      return mac.isHost || feed.macs.count > 1 ? mac : nil
+    }
+    let row = { (task: TaskSummary, view: TaskRow) in
+      var view = view
+      view.computer = named(task.macID)
+      return Row(id: task.scopedID, route: TaskRoute(macID: task.macID, taskID: task.id), view: view)
+    }
     let needs = tasks.filter { $0.status == .needsInput }.sorted { (decision($0)?.deadline ?? .distantFuture) < (decision($1)?.deadline ?? .distantFuture) }.map { task in
       let asked = decision(task)
       let line = asked.map { $0.isQuestion ? $0.question?.text ?? String(localized: "Asked you a question") : String(localized: "Waiting for your approval") }
@@ -149,7 +158,8 @@ struct TaskList: View {
     let limit = 5 + 20 * (pages - 1)
     let older = open.rows.prefix(limit).map { item in
       Row(id: "\(item.macID.uuidString)/\(item.task.taskID)", route: TaskRoute(macID: item.macID, taskID: item.task.taskID, task: item.task.summary(macID: item.macID)),
-          view: TaskRow(title: item.task.title, line: item.task.line, icon: "circle-dashed", tint: Slate.mutedForeground, age: .since(Date(milliseconds: item.task.at))))
+          view: TaskRow(title: item.task.title, line: item.task.line, icon: "circle-dashed", tint: Slate.mutedForeground, age: .since(Date(milliseconds: item.task.at)),
+                        computer: named(item.macID)))
     }
     return [Group(title: String(localized: "Needs you"), count: needs.count, rows: needs), Group(title: String(localized: "Running"), count: running.count, rows: running),
             Group(title: String(localized: "Open"), count: open.total, rows: older, left: max(0, open.total - older.count)),
@@ -239,6 +249,8 @@ struct TaskRow: View {
   /// The icon's state color, in a quiet tile.
   let tint: Color
   let age: Age
+  /// Where it runs, named ahead of its line: the Cloud host always, and a Mac once there is more than one computer.
+  var computer: MacBadge?
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
@@ -250,7 +262,14 @@ struct TaskRow: View {
       layout {
         VStack(alignment: .leading, spacing: 0) {
           Text(MarkdownView.title(title)).slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(stacked ? 3 : 1)
-          Text(line).slateCaption().lineLimit(stacked ? 2 : 1)
+          HStack(spacing: 0) {
+            if let computer {
+              ComputerName(mac: computer).fixedSize()
+              Text(verbatim: " · ")
+            }
+            Text(line).lineLimit(stacked ? 2 : 1)
+          }
+          .slateCaption()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         Group {
@@ -476,7 +495,8 @@ struct NewTaskSheet: View {
   var body: some View {
     let repositories = store.repositories.filter { $0.macID == mac }
     let chosen = repositories.first { $0.id == repository } ?? repositories.first
-    let name = macs.first { $0.id == mac }?.name ?? ""
+    let chosenMac = macs.first { $0.id == mac }
+    let name = chosenMac?.name ?? ""
     VStack(alignment: .leading, spacing: 12) {
       SheetTitle(text: String(localized: "New task"))
       FlowRow(spacing: 8, lineSpacing: 8) {
@@ -499,7 +519,7 @@ struct NewTaskSheet: View {
       }
       PromptField(text: $prompt, target: "newtask", subject: chosen?.scopedID) { start(chosen, name: name) }
       Button { start(chosen, name: name) } label: {
-        Label { Text("Start on \(name)") } icon: { DesignIcon("play", size: 16) }
+        Label { Text("Start on \(name)") } icon: { DesignIcon(chosenMac?.isHost == true ? "cloud" : "play", size: 16) }
       }
       .buttonStyle(SlateButtonStyle(wide: true))
       .disabled(chosen == nil || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

@@ -158,6 +158,30 @@ final class Shell {
     }
   }
 
+  /// A page on top of the showing area's stack, Settings' too, as a step that leads to the next one opens it.
+  func push(_ route: some Hashable) {
+    switch area {
+    case .assistant: assistantPath.append(route)
+    case .work: workPath.append(route)
+    case .settings: settingsPath.append(route)
+    }
+  }
+
+  /// The page on top of the showing area's stack, swapped for `route`.
+  func replaceTop(with route: some Hashable) {
+    back(1)
+    push(route)
+  }
+
+  /// Takes up to `count` pages off the showing area's stack, as a finished step returns to where it began.
+  func back(_ count: Int) {
+    switch area {
+    case .assistant: assistantPath.removeLast(min(count, assistantPath.count))
+    case .work: workPath.removeLast(min(count, workPath.count))
+    case .settings: settingsPath.removeLast(min(count, settingsPath.count))
+    }
+  }
+
   /// A tapped alert: the Assistant home at its card, a decision's or a delivered result's; a stopped task's opens Home itself.
   func open(alert: String) {
     area = .assistant

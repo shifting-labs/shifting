@@ -20,6 +20,20 @@ enum SampleData {
   static let studio = UUID(uuidString: "00000000-0000-4000-8000-0000000000a1")!
   static let travel = UUID(uuidString: "00000000-0000-4000-8000-0000000000a2")!
   static let scope = String(repeating: "a", count: 64)
+  /// A task host beside the Macs, for UI fixtures that show the Cloud host (`--ui-host`); the usual sample has none.
+  static let host = UUID(uuidString: "00000000-0000-4000-8000-0000000000a3")!
+
+  static var hostSample: Bool {
+    #if DEBUG
+      ProcessInfo.processInfo.arguments.contains("--ui-host")
+    #else
+      false
+    #endif
+  }
+
+  static func isHost(_ id: UUID) -> Bool {
+    hostSample && id == host
+  }
 
   static func id(_ number: Int) -> String {
     String(format: "00000000-0000-4000-8000-%012d", number)
@@ -41,7 +55,16 @@ enum SampleData {
     var kind = SnapshotProjection.Task.Kind.task
   }
 
-  static let tasks: [SampleTask] = [
+  static let tasks: [SampleTask] = macTasks + (hostSample ? hostTasks : [])
+
+  private static let hostTasks: [SampleTask] = [
+    SampleTask(id: id(91), mac: host, workspace: "website", repo: "owner/website", agent: "Codex", title: "Fix the broken links on the pricing page", status: .running,
+               minutes: 3, line: "Editing pricing.html", request: "Fix the broken links on the pricing page."),
+    SampleTask(id: id(92), mac: host, workspace: "website", repo: "owner/website", agent: "Codex", title: "Run the tests before the release", status: .waiting,
+               minutes: 2, line: "Waiting for your approval", request: "Run npm test before the release and tell me what fails."),
+  ]
+
+  private static let macTasks: [SampleTask] = [
     SampleTask(id: id(1), mac: studio, workspace: "app", repo: "sample/app", agent: "Claude",
                title: "Retry failed webhook deliveries with exponential backoff and keep the existing idempotency key", status: .running, minutes: 12,
                line: "Running the webhook tests", request: "Retry failed webhook deliveries up to five times with exponential backoff. Keep the existing idempotency key.",
@@ -124,7 +147,7 @@ enum SampleData {
     #endif
     let millis = ms(now)
     let finished = [id(4): at(8, 53, now: now), id(5): at(7, 40, now: now)]
-    return [(studio, "Studio Mac"), (travel, travelName)].compactMap { mac, name in
+    return ([(studio, "Studio Mac"), (travel, travelName)] + (hostSample ? [(host, "Cloud host")] : [])).compactMap { mac, name in
       let rows = tasks.filter { $0.mac == mac }.compactMap { task in
         let start = ms((finished[task.id] ?? now).addingTimeInterval(-task.minutes * 60))
         return try? SnapshotProjection.Task(id: task.id, workspaceID: task.workspace, title: task.title, repository: task.repo, kind: task.kind, targetID: task.id,
@@ -135,6 +158,9 @@ enum SampleData {
         attention.append(decision)
       }
       if mac == studio, let decision = decision(id(22), task: id(3), workspace: "docs", left: 285, ask: .question, now: millis) {
+        attention.append(decision)
+      }
+      if mac == host, let decision = decision(id(93), task: id(92), workspace: "website", left: 240, ask: .approval, now: millis) {
         attention.append(decision)
       }
       // The review behind #147's Reviewer stays off Home, which keeps the design's sample results.
@@ -160,7 +186,8 @@ enum SampleData {
                                              expiresAt: deadline + 7 * 86_400_000, deadline: deadline, ask: ask)
   }
 
-  static let facts: [UUID: ReadMacFacts] = [studio: ReadMacFacts(model: "Mac Studio", version: "2.8.0"), travel: ReadMacFacts(model: "MacBook Pro", version: "2.8.0")]
+  static let facts: [UUID: ReadMacFacts] = [studio: ReadMacFacts(model: "Mac Studio", version: "2.8.0"), travel: ReadMacFacts(model: "MacBook Pro", version: "2.8.0"),
+                                            host: ReadMacFacts(model: nil, version: "2.8.0")]
 
   // MARK: Reads
 
@@ -203,7 +230,42 @@ enum SampleData {
         ]))
       }
     }
+    if hostSample {
+      reads += hostReads(now: now)
+    }
     return decoded(reads)
+  }
+
+  /// The Cloud host's repositories, as its page lists them, and what Add finds on GitHub and reads again when one is picked.
+  private static func hostReads(now: Date) -> [(ReadAddress, [String: Any])] {
+    let day: Int64 = 86_400_000
+    let found: [(Int64, String, String, Bool, Int64?)] = [
+      (11, "owner/website", "public", true, 2), (12, "owner/site-notes", "private", true, 0), (13, "example-org/site-docs", "public", false, 5),
+      (14, "example-org/site-api", "private", false, 3), (15, "example-org/site-handbook", "internal", false, 21),
+    ]
+    var reads: [(ReadAddress, [String: Any])] = [
+      (ReadAddress(macID: host, query: .repositories), ["version": 1, "generatedAt": ms(now), "truncated": false, "repositories": [
+        ["workspaceID": "website", "fullName": "owner/website", "owner": "owner", "yours": true, "visibility": "public", "tasks": 2, "running": 0],
+        ["workspaceID": "site-notes", "fullName": "owner/site-notes", "owner": "owner", "yours": true, "visibility": "private", "tasks": 3, "running": 0],
+        ["workspaceID": "site-api", "fullName": "example-org/site-api", "owner": "example-org", "yours": false, "visibility": "private", "tasks": 1, "running": 1],
+      ]]),
+      (ReadAddress(macID: host, query: .repositorySearch(search: "")), ["version": 1, "generatedAt": ms(now), "truncated": false, "search": "",
+                                                                        "repositories": found.map { id, name, visibility, yours, days in
+                                                                          ["repositoryID": id, "fullName": name, "owner": String(name.split(separator: "/")[0]),
+                                                                           "description": NSNull(), "visibility": visibility, "yours": yours,
+                                                                           "workspaceID": id == 11 ? "website" : NSNull(),
+                                                                           "pushedAt": days.map { ms(now) - $0 * day } ?? NSNull()] as [String: Any]
+                                                                        }]),
+    ]
+    for (id, name, visibility, yours, _) in found {
+      let owner = String(name.split(separator: "/")[0])
+      let fork = visibility == "public" && !yours
+      reads.append((ReadAddress(macID: host, query: .repositoryPreview(repositoryID: id)), [
+        "version": 1, "generatedAt": ms(now), "repositoryID": id, "fullName": name, "owner": owner, "visibility": visibility, "yours": yours,
+        "fork": fork ? "owner/\(name.split(separator: "/")[1])" : NSNull(), "forkRequired": fork, "workspaceID": id == 11 ? "website" : NSNull(),
+      ]))
+    }
+    return reads
   }
 
   /// Tasks' Open group: open tasks idle for a day or more, with a real-length title, each with its page's read.
@@ -390,7 +452,11 @@ enum SampleData {
 extension SampleData {
   static let repositories: [WatchedRepository] = [
     repository("app", studio), repository("docs", studio), repository("engine", studio), repository("engine", travel), repository("mobile", travel, gitLab: true),
-  ]
+  ] + (hostSample ? [hosted("website", "owner/website"), hosted("site-notes", "owner/site-notes"), hosted("site-api", "example-org/site-api")] : [])
+
+  private static func hosted(_ id: String, _ name: String) -> WatchedRepository {
+    WatchedRepository(id: id, macID: host, name: name, provider: "GITHUB", accountLabel: "github.com · alex", serverHost: "github.com")
+  }
 
   static let circles: [CircleSummary] = [
     circle("payments", studio, "Payments", ["sam", "riley"], ["sample/app", "sample/engine"]),
