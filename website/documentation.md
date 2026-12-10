@@ -124,11 +124,17 @@ its foot to see every name in a panel over the page;
 pick from it, or move away to close it. Beside it, the work list holds your work.
 At its top, type a few words to narrow every section to the rows that hold
 them; **Esc** clears it. It lists, top to bottom, **Pinned**, **Running** tasks,
-**Focus**, and **Retiring**. Focus is the work you opened, did something on, or that a task
-replied in or others moved, within the last two days, newest first by day;
-whatever you open from ⌘K goes to its top. Work spends its last three hours
-under Retiring, then leaves; pin it to keep it. **Settings → Features →
-Focus window** sets the two days, up to seven. Start a task with **⇧⌘N**. In a
+**Focus**, and **Retiring**. **Pinned** is always first, even with nothing in it.
+Focus is the work you opened, did something on, or that a task replied in or
+others moved, within the last two days, newest first. Today's rows come first;
+a short line starts each earlier day. Point at the line to see the day, and
+click it to fold that day or open it again. Whatever you open from ⌘K goes to
+the top. Work spends its last three hours under Retiring, then leaves; pin it to
+keep it. **Settings → Features → Focus window** sets the two days, up to seven.
+A row shows its time only while you point at it. Point at a row for its **…**
+menu, or right-click it: pin or unpin it, open it on GitHub, copy its link, or
+remove it from the list until something new happens on it. A task's menu
+archives or deletes it instead. Start a task with **⇧⌘N**. In a
 workspace, the work list's header switches to another workspace, and the
 workspace's tabs, **Overview**, **Tasks**, **Pull requests**, **Work items**,
 **Commits**, **Memory** and **Artifacts**, sit over its page. The window's top
@@ -1434,18 +1440,25 @@ work lists the fix under the pull request it unblocks, and Recent names the
 link on each line.
 
 The work list's **Running** section keeps active tasks visible. A row shows the
-task's state and time, then its model and its pull request, issue or Jira
-ticket by number; **Settings → Appearance → Sidebar rows** switches to a single
-line with the title and state only. A task split from another sits under it. Finished tasks stay
-for eight hours after work ends, then move to **Focus** while its window lasts;
+task's state, then its model and its pull request, issue or Jira ticket by
+number, and its time while you point at it; **Settings → Appearance → Sidebar
+rows** switches to a single line with the title and state only. A task split from
+another sits under it. A task or backport that opened a pull request is listed
+as that pull request: its name and state come from the pull request, it opens
+the pull request, and the name shimmers while the task works. Once that task
+finishes, its pull request moves to **Focus**. Other finished tasks stay for
+eight hours after work ends, then move to **Focus** while its window lasts;
 a task and the tasks split from it share that time and move together. Finished tasks under a task
 fold into one line, and the count beside a task folds everything under it.
 They remain available in **Tasks**.
 
-A row's **…** menu pins, renames, folds, marks complete or archives the task.
-The **Running** heading's menu archives every finished task at once. To keep an
-older task in the work list, pin it from its title menu or from **Recent**: a
-pinned task keeps its row, with the tasks split from it, under **Pinned**.
+A row's **…** menu, also on right-click, pins, renames, folds, marks complete,
+archives or deletes the task; deleting asks first and names what goes. A pull
+request row's menu opens the pull request on GitHub, copies its link, or opens
+its task. The **Running** heading's menu archives every finished task at once.
+To keep an older task in the work list, pin it from its menu, its title menu or
+**Recent**: a pinned task keeps its row, with the tasks split from it, under
+**Pinned**.
 
 <a id="delivery-and-ci"></a>
 
