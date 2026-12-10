@@ -352,7 +352,6 @@
 
 /* An open comment: the words that can be posted on the left, the private talk on the right. */
 .comment-desk { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: 16px; }
-.comment-desk__pager { display: inline-flex; flex: none; align-items: center; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .comment-desk__sides { display: flex; min-height: 0; flex: 1 1 0; gap: 24px; }
 .comment-desk__words, .comment-desk__talk { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 10px; }
 /* The 3px on each side keep a focus ring from being cut off. */
@@ -360,26 +359,7 @@
 .comment-desk__words > * { flex: none; }
 .comment-desk__talk { flex: 1 1 0; padding-left: 24px; border-left: 1px solid var(--border); }
 
-.comment-desk__place, .comment-desk__private { display: flex; min-width: 0; min-height: 24px; flex: none; align-items: center; gap: 12px; line-height: 20px; }
-.comment-desk__place :is(code, .comment-desk__file) { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.comment-desk__place > span { flex: none; }
-.comment-desk__toggles { display: inline-flex; gap: 12px; margin-left: auto; }
-.comment-desk__level { flex: none; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
-.comment-desk__level:is(.is-critical, .is-high) { color: var(--destructive); }
-.comment-desk__level.is-medium { color: var(--warning-text); }
-
-.comment-desk__file, .comment-desk__toggle {
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  cursor: pointer;
-}
-
-:is(.comment-desk__file > code, .comment-desk__toggle):hover { color: var(--foreground); }
-.comment-desk__private { gap: 8px; }
+.comment-desk__private { display: flex; min-width: 0; min-height: 24px; flex: none; align-items: center; gap: 8px; line-height: 20px; }
 .comment-desk__private > svg { flex: none; color: var(--muted-foreground); }
 .comment-desk__never { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
 
@@ -548,8 +528,6 @@
   .comment-desk > .home-head { flex-wrap: wrap; }
   .comment-desk__sides { flex-direction: column; gap: 10px; }
   .comment-desk__words { flex: 0 1 auto; }
-  .comment-desk__place { flex-wrap: wrap; gap: 4px 12px; }
-  .comment-desk__place :is(code, .comment-desk__file) { max-width: 100%; }
   .comment-desk__words { --words-room: clamp(44px, var(--desk-height) - 512px, 88px); }
   .comment-desk__words:where(:has(> .comment-thread)) { --words-room: 44px; }
   .comment-desk__talk { min-height: 96px; padding: 10px 0 0; border-top: 1px solid var(--border); border-left: 0; }

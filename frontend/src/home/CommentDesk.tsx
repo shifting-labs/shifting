@@ -16,17 +16,12 @@ import { ChevronLeft, ChevronRight, LoaderCircle, Lock, Sparkles } from 'lucide-
 import { Button } from '@shifting/ui/slate';
 import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
-import { CommentExcerpt } from '../pulls/CodeExcerpt';
 import MarkdownBody, { type SuggestionBase } from '../pulls/MarkdownBody';
-import type { CommentDiff } from '../pulls/commentDiff';
 import type { CommentWordChoice } from '../types';
 import { CardThread, type Answerer, type ThreadMessage } from './askInCard';
 import { CardHead, type CardKind } from './HomeCard';
 import { YOU, whoseWords, type CommentWords } from './commentWords';
 import { showCommentIn } from './askTarget';
-
-/** What an open comment shows besides its words: one at a time, so its words always have room. */
-export type CommentDetail = 'code' | 'evidence' | null;
 
 /**
  * An open comment in the window. What can be posted is on the left, and only its buttons post it. The private talk is on the right, and
@@ -64,37 +59,6 @@ export function CommentDesk({ kind, pager, source, tip, onOpen, include, back, w
 /** Where an open comment shows: right under it, in the card, which grows to hold it. */
 export function DeskSlot() {
   return <div className="home-desk" ref={showCommentIn} />;
-}
-
-/** Where the comment is, with its code or its evidence folded behind a word. */
-export function CommentPlace({ diff, level, onOpen, detail, evidence, onDetail }: {
-  /** Null when it is about the whole change. */
-  diff: CommentDiff | null;
-  level?: ReactNode;
-  onOpen?: () => void;
-  detail: CommentDetail;
-  evidence?: ReactNode;
-  onDetail: (next: CommentDetail) => void;
-}) {
-  const path = diff?.path ?? undefined;
-  const file = path?.slice(path.lastIndexOf('/') + 1);
-  const toggle = (which: 'code' | 'evidence', label: string, title?: string) => (
-    <button type="button" className="comment-desk__toggle" aria-expanded={detail === which} title={title} onClick={() => onDetail(detail === which ? null : which)}>{label}</button>
-  );
-  return <>
-    <div className="comment-desk__place">
-      {file !== undefined && (onOpen === undefined ? <code title={path}>{file}</code>
-        : <button type="button" className="comment-desk__file" title={`${path ?? ''} · View in Changes`} onClick={onOpen}><code>{file}</code></button>)}
-      <span className="comment-desk__range">{diff?.range ?? 'Whole change'}</span>
-      {level}
-      <span className="comment-desk__toggles">
-        {evidence !== undefined && toggle('evidence', detail === 'evidence' ? 'Hide evidence' : 'Evidence', 'How the reviewer got here and what it read. Never posted.')}
-        {diff !== null && toggle('code', detail === 'code' ? 'Hide code' : 'Show code')}
-      </span>
-    </div>
-    {detail === 'evidence' && evidence !== undefined && <div className="comment-desk__evidence" role="group" aria-label="Evidence, never posted" tabIndex={0}>{evidence}</div>}
-    {detail === 'code' && diff !== null && <CommentExcerpt diff={diff} />}
-  </>;
 }
 
 /** The only words that can be posted, whose they are, and every other wording of them. They show as they post until the user writes. */
