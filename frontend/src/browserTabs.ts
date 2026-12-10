@@ -29,7 +29,7 @@ import { markdownLink } from './markdownLink';
 import { writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { signInAddress, withoutSecrets } from './webPageRules';
-import { faviconUrl, host, httpsFirst, normalizeWebAddress, onThisMac } from './webAddress';
+import { changePasswordAddress, faviconUrl, host, httpsFirst, normalizeWebAddress, onThisMac } from './webAddress';
 
 type Tab = {
   state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout;
@@ -608,8 +608,7 @@ export class BrowserTabs {
     const warning = tab.state.passwordWarning;
     tab.state.passwordWarning = null;
     if (warning && choice === 'trust') this.passwords.trust(warning.origin);
-    // The address sites agree on for their change-password page; one without it shows its own not-found page.
-    if (warning && choice === 'change') this.open(new URL('/.well-known/change-password', warning.savedFor).href, tab.state.spaceId);
+    if (warning && choice === 'change') this.open(changePasswordAddress(warning.savedFor), tab.state.spaceId);
     this.emit();
   }
 

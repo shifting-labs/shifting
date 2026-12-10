@@ -45,6 +45,11 @@ export function httpsFirst(url: string): string | null {
   return address.href;
 }
 
+/** The address sites agree on for their change-password page; one without it shows its own not-found page. */
+export function changePasswordAddress(origin: string): string {
+  return new URL('/.well-known/change-password', origin).href;
+}
+
 /** An address's site, as example.com:8080, without its www. when `bare`; text that is no URL comes back as it is. */
 export function host(url: string, bare = false): string {
   try {

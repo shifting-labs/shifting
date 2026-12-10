@@ -26,6 +26,7 @@ import { assert, button, changeInput, element, runScenarios, settle, until } fro
 import { createFixtureRoot } from './reactFixture';
 import '../index.css';
 import '../css/assistant.css';
+import '../css/settings-window.css';
 
 const WORK: BrowserSpace = { id: 'default', name: 'Work' };
 const PERSONAL: BrowserSpace = { id: 'personal', name: 'Personal' };
@@ -235,17 +236,19 @@ async function passwordsSettings() {
     editPassword: async (id, username, password) => { calls.push(`edit ${id} ${username} ${password}`); },
     removePassword: async id => { calls.push(`remove ${id}`); saved = { ...saved, logins: saved.logins.filter(login => login.id !== id) }; },
     removeNeverSite: async origin => { calls.push(`never ${origin}`); saved = { ...saved, never: [] }; },
+    getPasswordCheckUp: async () => ({ marks: {}, leaksCheckedAt: null }),
   } satisfies Partial<Bridge> as unknown as Bridge;
   flushSync(() => fixture.root.render(<PasswordsPage />));
   try {
-    await until(() => document.querySelectorAll('.setw-row').length === 3, 'The page lists sign-ins and sites never saved');
+    await until(() => document.querySelectorAll('.setw-row').length === 4, 'The page has a check-up, and lists sign-ins and sites never saved');
+    assert(document.querySelector('.setw-chip') === null, 'A check-up with nothing found shows no counts');
     button('Show the password for wiki.example.com').click();
     await until(() => document.body.textContent?.includes('hunter2') === true, 'Show reveals the password after Touch ID');
     button('Hide the password for wiki.example.com').click();
     await until(() => !document.body.textContent?.includes('hunter2'), 'Hide covers it again');
     button('Copy the password for sso.example.com').click();
     changeInput(element<HTMLInputElement>('[aria-label="Search passwords"]'), 'ADMIN');
-    await until(() => document.querySelectorAll('.setw-card')[0].querySelectorAll('.setw-row').length === 1, 'Search matches names');
+    await until(() => document.querySelectorAll('.setw-card')[1].querySelectorAll('.setw-row').length === 1, 'Search matches names');
     button('Delete the sign-in for sso.example.com').click();
     await until(() => document.querySelector('.setw-dialog') !== null, 'Delete asks first');
     button('Delete').click();
@@ -253,6 +256,50 @@ async function passwordsSettings() {
     button('Remove').click();
     await until(() => calls.includes('never https://intranet.example.com'), 'A site can be offered again');
     assert(calls.slice(0, 2).join() === 'reveal l1,copy l2', `Show and copy go through main: ${calls.join()}`);
+  }
+  finally { fixture.dispose(); }
+}
+
+async function passwordCheckUp() {
+  const fixture = createFixtureRoot();
+  const calls: string[] = [];
+  const saved = {
+    logins: [{ id: 'l1', origin: 'https://wiki.example.com', username: 'dev', savedAt: '2026-11-30T10:00:00Z', usedAt: null },
+      { id: 'l2', origin: 'https://sso.example.com', username: 'dev', savedAt: '2026-10-12T10:00:00Z', usedAt: null },
+      { id: 'l3', origin: 'https://jira.example.com', username: 'dev', savedAt: '2026-10-12T10:00:00Z', usedAt: null }],
+    never: [], trusted: ['https://github-login.example'], offers: true,
+  };
+  const marks = { l1: { reusedOn: 2, weak: false, leaked: false }, l2: { reusedOn: 2, weak: false, leaked: false }, l3: { reusedOn: 0, weak: true, leaked: false } };
+  window.bridge = {
+    listPasswords: async () => saved,
+    getPasswordCheckUp: async () => ({ marks, leaksCheckedAt: null }),
+    checkPasswordLeaks: async () => { calls.push('check leaks'); return { marks: { ...marks, l3: { ...marks.l3, leaked: true } }, leaksCheckedAt: '2026-12-10T10:00:00Z' }; },
+    openInAppBrowser: async url => { calls.push(`open ${url}`); },
+    removeTrustedSite: async origin => { calls.push(`untrust ${origin}`); },
+  } satisfies Partial<Bridge> as unknown as Bridge;
+  flushSync(() => fixture.root.render(<PasswordsPage />));
+  const chips = () => [...document.querySelectorAll('.setw-chip')].map(chip => chip.textContent);
+  const rows = () => [...document.querySelectorAll('.setw-card')[1].querySelectorAll('.setw-row')].map(row => row.textContent ?? '');
+  try {
+    await until(() => chips().join() === 'Reused 2,Weak 1', 'The check-up counts reused and weak passwords, hiding zeros');
+    assert(rows()[0].includes('dev · Same password on 2 sites'), `A reused password says on how many sites: ${rows()[0]}`);
+    assert(document.querySelectorAll('[aria-label^="Change the password on"]').length === 3, 'Each marked sign-in can be changed');
+    const wide = [...document.querySelectorAll<HTMLElement>('.setw-row')].filter(row => row.scrollWidth > row.clientWidth + 1).map(row => row.textContent);
+    assert(wide.length === 0, `Rows fit without sideways scroll: ${wide.join(' / ')}`);
+    button('Weak 1').click();
+    await until(() => rows().length === 1 && rows()[0].includes('jira.example.com'), 'A count shows just those sign-ins');
+    button('Change the password on jira.example.com').click();
+    await until(() => calls.includes('open https://jira.example.com/.well-known/change-password'), 'Change opens the site\'s change-password page');
+    button('Weak 1').click();
+    await until(() => rows().length === 3, 'Clicking the count again shows every sign-in');
+    assert(document.body.textContent?.includes('first 5 characters of each password\'s hash') === true, 'The check says what it sends before it runs');
+    button('Check for leaks').click();
+    await until(() => chips().join() === 'Reused 2,Weak 1,Leaked 1' && document.body.textContent?.includes('Last checked for leaks') === true,
+      'Checking for leaks adds the leaked count and when it ran');
+    assert(rows().some(row => row.includes('Weak · Leaked')), 'A leaked password says so on its row');
+    assert(document.body.textContent?.includes('Allowed a password from another site') === true, 'Sites allowed by the warning are listed');
+    button('Remove').click();
+    await until(() => calls.includes('untrust https://github-login.example'), 'An allowed site can be removed');
   }
   finally { fixture.dispose(); }
 }
@@ -420,6 +467,7 @@ export const run = () => runScenarios([
   ['The column names an icon at once, and pops all its names out over the page from its foot', peekAndTips],
   ['A space folds to one line, keeps the page in front and remembers the fold', foldSpaces],
   ['Settings lists saved passwords, shows and copies them through main, deletes one and forgets a never-saved site', passwordsSettings],
+  ['The password check-up counts reused, weak and leaked passwords, filters by them, and opens a change-password page', passwordCheckUp],
   ['Settings makes Shifting the default browser, only in the installed app', defaultBrowser],
   ['With two spaces, the rail groups pages by space and keeps a page in its space', spacesInRail],
   ['Settings adds, picks and deletes sign-in spaces', spacesSettings],

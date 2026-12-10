@@ -398,6 +398,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       getDownloadSettings: async () => ({ folder: '/Users/someone/Downloads', ask: false }),
       listSiteSettings: async () => [],
       listPasswords: async () => ({ logins: [], never: [], trusted: [], offers: true }),
+      getPasswordCheckUp: async () => ({ marks: {}, leaksCheckedAt: null }),
       getAppPreferences: async () => ({ theme: 'SYSTEM' as const, taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2 }),
       getModelSettings: async id => scoped(id),
       getWorkspaceSettings: async id => workspaceSettings.get(id) ?? { agents: saved.agents, commitsTarget: { remote: 'origin', branch: 'main', overridden: false } },
