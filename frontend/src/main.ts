@@ -507,6 +507,7 @@ function configureApplication(): void {
         { label: 'Switch task', accelerator: 'Control+Command+T', visible: false, acceleratorWorksWhenHidden: true, click: () => navigate('switch-task') },
         { label: 'Reopen closed page', accelerator: 'Shift+Command+T', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.reopenClosed() },
         { label: 'History', accelerator: 'Command+Y', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.openHistory() },
+        { label: 'Bookmarks', accelerator: 'Alt+Command+B', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.openBookmarks() },
       ] },
       { role: 'windowMenu' },
       { role: 'help', submenu: [{ label: 'Keyboard shortcuts', click: () => navigate('shortcuts') }] },

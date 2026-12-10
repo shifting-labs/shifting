@@ -332,6 +332,17 @@
 .web-history__note { margin: 8px 0 0; color: var(--muted-foreground); font-size: 12px; }
 .web-history__empty { margin: 32px 0; color: var(--muted-foreground); text-align: center; }
 .web-history__day { margin-top: 20px; }
+.web-bookmarks__head-actions { display: flex; gap: 4px; margin-left: auto; }
+.web-bookmarks__path { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-top: 16px; color: var(--muted-foreground); font-size: 13px; }
+.web-bookmarks__path span { display: inline-flex; align-items: center; gap: 2px; }
+.web-bookmarks__path button { padding: 2px 4px; border-radius: var(--radius-sm); }
+.web-bookmarks__path button:hover { background: var(--fill); color: var(--foreground); }
+.web-bookmarks__path button[aria-current="page"] { color: var(--foreground); }
+.web-bookmarks__list { margin-top: 12px; }
+.bookmark-edit { display: flex; flex-direction: column; gap: 10px; min-width: 360px; }
+.bookmark-edit .sh-input { width: 100%; height: 30px; }
+.bookmark-edit__choice { display: flex; align-items: center; gap: 8px; }
+.bookmark-edit__error { margin: 0; color: var(--destructive); font-size: 12px; }
 .web-history__day h2 { margin: 0 0 6px; color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
 .clear-data { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .clear-data__check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }

@@ -99,6 +99,8 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     editBookmark: async (id, changes) => { actions.push(`edit ${id} ${JSON.stringify(changes)}`); },
     removeBookmark: async id => { actions.push(`remove ${id}`); return 1; },
     addBookmarkFolder: async (title, parentId) => { actions.push(`folder ${title} ${parentId}`); return { ...BOOKMARKS.items[0], id: 'f2', title }; },
+    listChromeProfiles: async () => [{ dir: 'Default', name: 'Work' }, { dir: 'Profile 1', name: 'Personal' }],
+    importChromeBookmarks: async dir => { actions.push(`import ${dir}`); return { added: 2 }; },
     getSitePermissions: async () => ({ notifications: 'allow', geolocation: 'ask' }),
     setSitePermission: async (origin, permission, choice) => { actions.push(`site ${origin} ${permission} ${choice}`); },
     onFindResult: listener => { found = listener; return () => { found = () => {}; }; },
@@ -552,6 +554,49 @@ async function bookmarks() {
   finally { browser.dispose(); }
 }
 
+async function bookmarksPage() {
+  const spaces = [{ id: 'default', name: 'Work' }, { id: 'personal', name: 'Personal' }];
+  const browser = mount({ ...page, id: 'marks', url: '', title: 'Bookmarks', bookmarks: true }, [], spaces);
+  const rows = () => [...document.querySelectorAll('.web-bookmarks .item-row')].map(row => row.getAttribute('aria-label'));
+  const dialog = () => element('dialog[open]');
+  try {
+    await until(() => rows().join() === 'Runbooks, folder,Release checklist, wiki.example.com', 'Bookmarks lists folders first, then pages');
+    element('.web-bookmarks .item-row').click();
+    await until(() => rows().join() === 'Release, folder' && element('.web-bookmarks__path').textContent === 'BookmarksRunbooks', 'A folder opens with its path');
+    button('Bookmarks', element('.web-bookmarks__path')).click();
+    changeInput(element<HTMLInputElement>('[aria-label="Search bookmarks"]'), 'checklist');
+    await until(() => rows().join() === 'Release checklist, wiki.example.com', 'Search finds pages in every folder');
+    [...element('.web-bookmarks [aria-label="Open in"]').querySelectorAll('button')].find(choice => choice.textContent?.endsWith('Personal'))?.click();
+    await settle();
+    [...document.querySelectorAll<HTMLElement>('.web-bookmarks .item-row')][0].click();
+    await until(() => browser.actions.includes('open https://wiki.example.com/release in personal'), 'A page opens in the space picked under Open in');
+    button('Edit Release checklist').click();
+    await until(() => document.querySelector('dialog[open] [aria-label="Address"]') !== null, 'Edit shows the name, address and folder');
+    changeInput(element<HTMLInputElement>('[aria-label="Name"]', dialog()), 'Release steps');
+    await settle();
+    button('Save', dialog()).click();
+    await until(() => browser.actions.includes('edit b1 {"title":"Release steps","url":"https://wiki.example.com/release","parentId":null}'), 'Save keeps the edits');
+    changeInput(element<HTMLInputElement>('[aria-label="Search bookmarks"]'), '');
+    await until(() => rows().length === 2, 'Clearing the search shows the top again');
+    button('Delete Runbooks').click();
+    await until(() => document.querySelector('dialog[open]')?.textContent?.includes('The folder is empty.') === true, 'Deleting a folder says what goes with it');
+    button('Delete', dialog()).click();
+    await until(() => browser.actions.includes('remove f1'), 'Delete removes the folder');
+    button('Import from Chrome…').click();
+    await until(() => document.querySelector('dialog[open] input[type="radio"]') !== null, 'Import lists the Chrome profiles');
+    button('Import', dialog()).click();
+    await until(() => browser.actions.includes('import Default') && document.body.textContent?.includes('Added 2 bookmarks to Chrome · Work.') === true,
+      'Import brings a profile over and says how many came');
+    button('New folder').click();
+    await until(() => document.querySelector('dialog[open] [aria-label="Name"]') !== null, 'New folder asks for a name');
+    changeInput(element<HTMLInputElement>('[aria-label="Name"]', dialog()), 'Team');
+    await settle();
+    button('Save', dialog()).click();
+    await until(() => browser.actions.includes('folder Team null'), 'New folder goes where you are');
+  }
+  finally { browser.dispose(); }
+}
+
 async function pageDialogs() {
   const browser = mount({ ...page, url: 'https://accounts.example.com/signin',
     passkeyPick: { site: 'accounts.example.com', space: 'Work', accounts: [{ id: 'k1', name: 'dev@example.com', detail: '' }, { id: 'k2', name: 'release-bot', detail: '' }] } });
@@ -596,6 +641,7 @@ export const run = () => runScenarios([
   ['The passkey picker, a site\'s sign-in box and the certificate warning show in the page area and answer through main', pageDialogs],
   ['A sign-in offers to save it in a bar, a changed one offers Update, and the key fills a saved one', passwords],
   ['The star bookmarks a page at once, and its box renames, moves and removes it', bookmarks],
+  ['The Bookmarks page opens folders, searches, opens in a space, edits, deletes, imports from Chrome and makes folders', bookmarksPage],
   ['A site\'s question is a bar that pushes the page down; the site button shows and changes its answers', sitePermissions],
   ['The downloads button shows progress; its panel opens, cancels, retries, shows and opens files over a picture of the page', downloadsPanel],
   ['The address bar suggests open pages, history and a search, with the page pictured beneath; a loading page offers Stop', suggestions],

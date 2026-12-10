@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Clock, Copy, Download, ExternalLink, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, Search, Settings } from 'lucide-react';
+import { Bookmark, Clock, Copy, Download, ExternalLink, FileText, Minus, PanelsTopLeft, Plus, Printer, RotateCcw, Search, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { SpaceTile } from './BrowserRail';
@@ -78,6 +78,7 @@ export default function PageMenu({ tab, spaces, run, onFind, onDownloads, onSett
     <div className="page-menu__sep" role="separator" />
     <Item icon={<RotateCcw size={14} />} label="Reopen closed page" keys="⇧⌘T" onSelect={pick(() => window.bridge.reopenClosedInAppPage())} />
     <Item icon={<Clock size={14} />} label="History" keys="⌘Y" onSelect={pick(() => window.bridge.openInAppHistory())} />
+    <Item icon={<Bookmark size={14} />} label="Bookmarks" keys="⌥⌘B" onSelect={pick(() => window.bridge.openInAppBookmarks())} />
     <Item icon={<Download size={14} />} label="Downloads" onSelect={() => { onClose(); onDownloads(); }} />
     <Item icon={<Settings size={14} />} label="Browser settings" onSelect={() => { onClose(); onSettings(); }} />
   </div>;

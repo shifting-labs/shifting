@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, Globe, History, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
+import { Bookmark, ChevronDown, ChevronRight, ChevronsLeft, ChevronsRight, Globe, History, Pencil, Pin, Plus, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useRenameDraft } from './renameDraft';
 import type { BrowserSpace, InAppBrowserState, InAppBrowserTab } from './types';
 import { host } from './webAddress';
@@ -60,11 +60,11 @@ export function SpaceTile({ space, spaces }: { space: BrowserSpace; spaces: Brow
   </span>;
 }
 
-export function PageIcon({ tab }: { tab: { favicon: string | null; loading?: boolean; history?: boolean } }) {
+export function PageIcon({ tab }: { tab: { favicon: string | null; loading?: boolean; history?: boolean; bookmarks?: boolean } }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   return (
     <span className="browser-rail__icon" aria-hidden="true">
-      {tab.history ? <History size={16} /> : tab.favicon && tab.favicon !== failedUrl
+      {tab.history ? <History size={16} /> : tab.bookmarks ? <Bookmark size={16} /> : tab.favicon && tab.favicon !== failedUrl
         ? <img src={tab.favicon} alt="" referrerPolicy="no-referrer" onError={() => setFailedUrl(tab.favicon)} />
         : <Globe size={16} />}
       {tab.loading && <span className="browser-rail__loading" />}

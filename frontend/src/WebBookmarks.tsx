@@ -11,10 +11,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Star } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Button } from '@shifting/ui/slate';
+import { ChevronRight, Folder, Pencil, Search, Star, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import type { Bookmark, BookmarkList, InAppBrowserTab } from './types';
+import { PageIcon, SpaceTile } from './BrowserRail';
+import { CardActions, IconButton, ItemRow } from './cards/Card';
+import { ConfirmDialog } from './ConfirmDialog';
+import WebChoices from './WebChoices';
+import type { Bookmark, BookmarkList, BrowserSpace, ChromeProfile, InAppBrowserTab } from './types';
+import { host } from './webAddress';
 
 const TOP = '';
 const NEW_FOLDER = '+new';
@@ -103,4 +109,168 @@ export function BookmarkBox({ tab, run, onClose }: { tab: InAppBrowserTab; run: 
       </div>
     </div>}
   </div>;
+}
+
+function message(cause: unknown): string {
+  return cause instanceof Error ? cause.message : 'Unable to change bookmarks.';
+}
+
+/** Renames a bookmark or folder, changes a page's address, moves either; or names a new folder (`item` null) in `parentId`. */
+function EditBookmark({ item, items, parentId, onDone, onCancel }: {
+  item: Bookmark | null;
+  items: Bookmark[];
+  parentId: string | null;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(item?.title ?? '');
+  const [url, setUrl] = useState(item?.url ?? '');
+  const [folder, setFolder] = useState(item?.parentId ?? TOP);
+  const [error, setError] = useState<string | null>(null);
+  const save = () => {
+    setError(null);
+    const saved = item === null ? window.bridge.addBookmarkFolder(name, parentId)
+      : window.bridge.editBookmark(item.id, { title: name, ...(item.kind === 'page' ? { url } : {}), parentId: folder === TOP ? null : folder });
+    void saved.then(onDone, cause => setError(message(cause)));
+  };
+  return <ConfirmDialog title={item === null ? 'New folder' : item.kind === 'folder' ? 'Edit folder' : 'Edit bookmark'} confirmLabel="Save"
+    confirmDisabled={!name.trim() || (item?.kind === 'page' && !url.trim())} onConfirm={save} onCancel={onCancel}>
+    <div className="bookmark-edit">
+      <label className="bookmark-box__field"><span>Name</span>
+        <input className="sh-input" aria-label="Name" value={name} autoFocus onChange={event => setName(event.target.value)} /></label>
+      {item?.kind === 'page' && <label className="bookmark-box__field"><span>Address</span>
+        <input className="sh-input" aria-label="Address" value={url} onChange={event => setUrl(event.target.value)} /></label>}
+      {item !== null && <label className="bookmark-box__field"><span>Folder</span>
+        <FolderSelect items={items} value={folder} onChange={setFolder} label="Folder" skip={item.kind === 'folder' ? item.id : undefined} /></label>}
+      {error !== null && <p className="bookmark-edit__error" role="alert">{error}</p>}
+    </div>
+  </ConfirmDialog>;
+}
+
+/** Picks a Chrome profile and brings its bookmarks over. */
+function ImportChrome({ onDone, onCancel }: { onDone: (note: string) => void; onCancel: () => void }) {
+  const [profiles, setProfiles] = useState<ChromeProfile[] | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    void window.bridge.listChromeProfiles().then(found => { if (current) { setProfiles(found); setPicked(found[0]?.dir ?? null); } }, () => { if (current) setProfiles([]); });
+    return () => { current = false; };
+  }, []);
+  const importPicked = () => {
+    const profile = profiles?.find(each => each.dir === picked);
+    if (!profile) return;
+    setBusy(true);
+    setError(null);
+    void window.bridge.importChromeBookmarks(profile.dir).then(
+      ({ added }) => onDone(`Added ${added === 1 ? '1 bookmark' : `${added} bookmarks`} to Chrome · ${profile.name}.`),
+      cause => { setBusy(false); setError(message(cause)); });
+  };
+  return <ConfirmDialog title="Import from Chrome" confirmLabel="Import" busy={busy} confirmDisabled={picked === null} onConfirm={importPicked} onCancel={onCancel}>
+    <div className="bookmark-edit">
+      {profiles === null ? <p>Looking for Chrome…</p> : profiles.length === 0 ? <p>No Chrome bookmarks on this Mac.</p> : <>
+        <p>Each Chrome profile comes over as a folder. Importing one again adds only pages you haven't bookmarked.</p>
+        {profiles.map(profile => <label key={profile.dir} className="bookmark-edit__choice">
+          <input type="radio" name="chrome-profile" checked={picked === profile.dir} onChange={() => setPicked(profile.dir)} />{profile.name}</label>)}
+      </>}
+      {error !== null && <p className="bookmark-edit__error" role="alert">{error}</p>}
+    </div>
+  </ConfirmDialog>;
+}
+
+/** The Bookmarks page: folders, then pages; search looks in every folder. A page opens in the space picked under Open in. */
+export default function WebBookmarksPage({ spaces, spaceId, run }: { spaces: BrowserSpace[]; spaceId: string; run: (action: Promise<void>) => void }) {
+  const [list, setList] = useState<BookmarkList | null>(null);
+  const [path, setPath] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [openIn, setOpenIn] = useState(spaceId);
+  const [editing, setEditing] = useState<Bookmark | 'new-folder' | null>(null);
+  const [removing, setRemoving] = useState<Bookmark | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const load = useCallback(() => {
+    let current = true;
+    void window.bridge.listBookmarks().then(next => { if (current) setList(next); }, () => { if (current) setList({ items: [], lastFolder: null }); });
+    return () => { current = false; };
+  }, []);
+  useEffect(load, [load]);
+
+  const items = list?.items ?? [];
+  const byId = new Map(items.map(item => [item.id, item]));
+  const trail = (id: string | null): Bookmark[] => {
+    const folders: Bookmark[] = [];
+    for (let at = id === null ? undefined : byId.get(id); at; at = at.parentId === null ? undefined : byId.get(at.parentId)) folders.unshift(at);
+    return folders;
+  };
+  const here = path !== null && byId.has(path) ? path : null;
+  const words = query.trim().toLowerCase();
+  const shown = words
+    ? items.filter(item => item.kind === 'page' && `${item.title} ${item.url ?? ''}`.toLowerCase().includes(words))
+    : [...items.filter(item => item.parentId === here && item.kind === 'folder'), ...items.filter(item => item.parentId === here && item.kind === 'page')];
+  const inside = (id: string) => items.filter(item => item.parentId === id).length;
+  const pagesUnder = (id: string): number => items.filter(item => item.parentId === id).reduce((sum, item) => sum + (item.kind === 'page' ? 1 : pagesUnder(item.id)), 0);
+  const changed = () => { setEditing(null); load(); };
+  const remove = (item: Bookmark) => run(window.bridge.removeBookmark(item.id).then(() => { setRemoving(null); load(); }));
+
+  return (
+    <div className="web-recent web-history web-bookmarks">
+      <section className="web-recent__content" aria-labelledby="web-bookmarks-title">
+        <div className="web-recent__head">
+          <h1 id="web-bookmarks-title">Bookmarks</h1>
+          <span className="web-bookmarks__head-actions">
+            <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" onClick={() => setEditing('new-folder')}>New folder</Button>
+            <Button variant="ghost" size="sm" type="button" className="sh-button sh-button--ghost" onClick={() => setImporting(true)}>Import from Chrome…</Button>
+          </span>
+        </div>
+        <div className="web-history__tools">
+          <label className="web-history__search">
+            <Search size={14} aria-hidden="true" />
+            <input type="search" className="sh-input" placeholder="Search bookmarks" aria-label="Search bookmarks" value={query} autoFocus
+              onChange={event => setQuery(event.target.value)} />
+          </label>
+          {spaces.length > 1 && <WebChoices label="Open in" value={openIn} onChange={setOpenIn}
+            options={spaces.map(option => ({ value: option.id, label: <><SpaceTile space={option} spaces={spaces} />{option.name}</> }))} />}
+        </div>
+        {note !== null && <p className="web-history__note" role="status">{note}</p>}
+        {!words && here !== null && <nav className="web-bookmarks__path" aria-label="Folder">
+          <button type="button" onClick={() => setPath(null)}>Bookmarks</button>
+          {trail(here).map(folder => <span key={folder.id}><ChevronRight size={12} aria-hidden="true" />
+            <button type="button" aria-current={folder.id === here ? 'page' : undefined} onClick={() => setPath(folder.id)}>{folder.title}</button></span>)}
+        </nav>}
+        {list !== null && shown.length === 0 && <p className="web-history__empty">{items.length === 0
+          ? 'No bookmarks yet. Click the star in the address bar, or press ⌘D, to save a page.' : words ? 'No bookmarks match.' : 'This folder is empty.'}</p>}
+        <div className="item-list web-bookmarks__list" role="list">
+          {shown.map(item => {
+            const actions = <CardActions label={`Actions for ${item.title}`}>
+              <IconButton label={`Edit ${item.title}`} title="Edit" onClick={() => setEditing(item)}><Pencil size={14} aria-hidden="true" /></IconButton>
+              <IconButton label={`Delete ${item.title}`} title="Delete" tone="danger"
+                onClick={() => item.kind === 'folder' ? setRemoving(item) : remove(item)}><Trash2 size={14} aria-hidden="true" /></IconButton>
+            </CardActions>;
+            if (item.kind === 'folder') {
+              const count = inside(item.id);
+              return <div role="listitem" key={item.id}>
+                <ItemRow label={`${item.title}, folder`} onOpen={() => { setPath(item.id); setQuery(''); }} icon={<Folder size={16} aria-hidden="true" />}
+                  title={item.title} meta={<span className="web-recent__host">{count === 1 ? '1 item' : `${count} items`}</span>} actions={actions} age={null} />
+              </div>;
+            }
+            const site = host(item.url ?? '', true);
+            const where = words && item.parentId !== null ? `${trail(item.parentId).map(folder => folder.title).join(' › ')} · ` : '';
+            return <div role="listitem" key={item.id}>
+              <ItemRow label={`${item.title}, ${site}`} onOpen={() => run(window.bridge.openInAppBrowser(item.url ?? '', openIn))}
+                icon={<PageIcon tab={{ favicon: item.favicon ?? null }} />} title={item.title}
+                meta={<span className="web-recent__host" title={item.url}>{where}{site}</span>} actions={actions} age={null} />
+            </div>;
+          })}
+        </div>
+      </section>
+      {editing !== null && <EditBookmark item={editing === 'new-folder' ? null : editing} items={items} parentId={here} onDone={changed}
+        onCancel={() => setEditing(null)} />}
+      {removing !== null && <ConfirmDialog title={`Delete "${removing.title}"?`} confirmLabel="Delete" destructive onConfirm={() => remove(removing)}
+        onCancel={() => setRemoving(null)}>
+        <p>{pagesUnder(removing.id) === 0 ? 'The folder is empty.' : `Its ${pagesUnder(removing.id) === 1 ? 'bookmark goes' : `${pagesUnder(removing.id)} bookmarks go`} with it.`}</p>
+      </ConfirmDialog>}
+      {importing && <ImportChrome onCancel={() => setImporting(false)} onDone={done => { setImporting(false); setNote(done); load(); }} />}
+    </div>
+  );
 }

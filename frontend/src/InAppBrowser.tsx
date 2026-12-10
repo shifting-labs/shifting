@@ -23,7 +23,7 @@ import FindBar from './FindBar';
 import PageMenu from './PageMenu';
 import { PermissionBar, SiteButton, SitePanel } from './SitePanel';
 import { FillList, PasswordBar, PasswordWarningBar } from './WebPasswords';
-import { BookmarkBox } from './WebBookmarks';
+import WebBookmarksPage, { BookmarkBox } from './WebBookmarks';
 import { CertificateWarning, PasskeyPicker, SiteSignIn } from './PageDialogs';
 import AskColumn, { ASK_MIN_WIDTH, PAGE_MIN_WIDTH, clampAskWidth, readAskWidth } from './AskColumn';
 import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads';
@@ -247,7 +247,8 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
         {space && <span className="inapp-browser__space" title={`This page uses the sign-ins of the ${space.name} space`}>
           <SpaceTile space={space} spaces={spaces} />{space.name}
         </span>}
-        <WebAddressForm key={tab.id} url={tab.url} autoFocus={!tab.url && !tab.history} placeholder={tab.history ? 'History' : undefined}
+        <WebAddressForm key={tab.id} url={tab.url} autoFocus={!tab.url && !tab.history && !tab.bookmarks}
+          placeholder={tab.history ? 'History' : tab.bookmarks ? 'Bookmarks' : undefined}
           onNavigate={url => window.bridge.inAppNavigate(tab.id, url)} onSuggesting={setSuggesting}
           pages={{ tabs, currentId: tab.id, onSelect: id => run(window.bridge.selectInAppBrowserTab(id)) }}
           lead={tab.url ? <>
@@ -308,8 +309,9 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
       <div className="inapp-browser__slot" ref={slotRef}>
         {frozen && <img className="inapp-browser__frozen" src={frozen} alt="" />}
-        {!tab.url && !tab.history && <NewWebPage key={tab.id} tabId={tab.id} spaceId={tab.spaceId} spaces={spaces} run={run} />}
+        {!tab.url && !tab.history && !tab.bookmarks && <NewWebPage key={tab.id} tabId={tab.id} spaceId={tab.spaceId} spaces={spaces} run={run} />}
         {tab.history && <WebHistory key={tab.id} spaces={spaces} run={run} />}
+        {tab.bookmarks && <WebBookmarksPage key={tab.id} spaces={spaces} spaceId={tab.spaceId} run={run} />}
         <PasskeyPicker tab={tab} run={run} />
         <SiteSignIn key={tab.loginPrompt?.host ?? ''} tab={tab} run={run} />
         <CertificateWarning tab={tab} run={run} onBack={onBack} />

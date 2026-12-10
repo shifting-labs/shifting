@@ -1042,6 +1042,19 @@ it('opens one History page, which becomes a web page once an address opens in it
   expect(tabs.getState().tabs[0]).toMatchObject({ id: history, url: 'https://example.com/from-history', history: false });
 });
 
+it('opens one Bookmarks page beside History, which becomes a web page once an address opens in it', async () => {
+  tabs.openHistory();
+  tabs.openBookmarks();
+  const bookmarks = tabs.getState().activeTabId as string;
+  expect(tabs.getState().tabs.map(tab => [tab.title, Boolean(tab.history), Boolean(tab.bookmarks)])).toEqual([['History', true, false], ['Bookmarks', false, true]]);
+  tabs.openHistory();
+  tabs.openBookmarks();
+  expect(tabs.getState()).toMatchObject({ activeTabId: bookmarks });
+  expect(tabs.getState().tabs).toHaveLength(2);
+  await tabs.navigate(bookmarks, 'https://example.com/from-bookmarks');
+  expect(tabs.getState().tabs[1]).toMatchObject({ url: 'https://example.com/from-bookmarks', bookmarks: false });
+});
+
 it('keeps each visit with its space and forgets a deleted space\'s history', async () => {
   vi.useFakeTimers();
   tabs.addSpace('Personal');

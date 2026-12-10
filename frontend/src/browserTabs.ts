@@ -768,7 +768,7 @@ export class BrowserTabs {
   bookmarkPage(id: string): Bookmark {
     const tab = this.requireTab(id);
     if (!/^https?:/i.test(tab.state.url)) throw new Error('Only web pages can be bookmarked.');
-    const bookmark = this.bookmarks.addPage(tab.state.url, tab.state.name ?? tab.state.title);
+    const bookmark = this.bookmarks.addPage(tab.state.url, tab.state.name ?? tab.state.title, tab.state.favicon);
     this.emit();
     return bookmark;
   }
@@ -780,12 +780,21 @@ export class BrowserTabs {
 
   /** Shows the History page, reusing an open one. */
   openHistory(): void {
+    this.openOwnPage('history', 'History');
+  }
+
+  /** Shows the Bookmarks page, reusing an open one. */
+  openBookmarks(): void {
+    this.openOwnPage('bookmarks', 'Bookmarks');
+  }
+
+  private openOwnPage(page: 'history' | 'bookmarks', title: string): void {
     this.restore();
-    const open = [...this.tabs.values()].find(tab => tab.state.history);
+    const open = [...this.tabs.values()].find(tab => tab.state[page]);
     if (open) return this.select(open.state.id);
     const id = randomUUID();
-    const tab = this.tab({ id, url: '', title: 'History', name: null, favicon: null, pinned: false, spaceId: this.space(null) });
-    tab.state.history = true;
+    const tab = this.tab({ id, url: '', title, name: null, favicon: null, pinned: false, spaceId: this.space(null) });
+    tab.state[page] = true;
     this.tabs.set(id, tab);
     this.select(id);
   }
@@ -1593,6 +1602,7 @@ export class BrowserTabs {
   private async load(tab: Tab, url: string, history?: Electron.RestoreOptions): Promise<void> {
     const version = ++tab.loadVersion;
     tab.state.history = false;
+    tab.state.bookmarks = false;
     tab.state.error = null;
     tab.state.loading = true;
     tab.state.url = url;
@@ -1657,6 +1667,7 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:data:clear', (event, request: unknown) => { trusted(event); return tabs.clearBrowsingData(request); });
   ipcMain.handle('inapp:site:clear', (event, id: string) => { trusted(event); return tabs.clearSiteData(id); });
   ipcMain.handle('inapp:history', event => { trusted(event); tabs.openHistory(); });
+  ipcMain.handle('inapp:bookmarks', event => { trusted(event); tabs.openBookmarks(); });
   ipcMain.handle('inapp:capture', (event, id: string) => { trusted(event); return tabs.capture(id); });
   ipcMain.handle('inapp:print', (event, id: string) => { trusted(event); tabs.print(id); });
   ipcMain.handle('inapp:zoom', (event, id: string, direction: unknown) => { trusted(event); tabs.setZoom(id, direction); });

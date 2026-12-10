@@ -45,13 +45,13 @@ export class BrowserBookmarks {
   }
 
   /** Saves a page in the folder used last, or returns its bookmark when it is saved already. */
-  addPage(url: unknown, name: unknown): Bookmark {
+  addPage(url: unknown, name: unknown, favicon?: string | null): Bookmark {
     const address = normalizeWebAddress(url);
     const existing = this.find(address);
     if (existing) return existing;
     const { items, lastFolder } = this.read();
     const page: Bookmark = { id: randomUUID(), parentId: this.folder(lastFolder) ? lastFolder : null, kind: 'page',
-      title: typeof name === 'string' && name.trim() ? title(name) : address, url: address, addedAt: new Date().toISOString() };
+      title: typeof name === 'string' && name.trim() ? title(name) : address, url: address, ...(favicon ? { favicon } : {}), addedAt: new Date().toISOString() };
     this.write({ items: [...items, page], lastFolder: page.parentId });
     return page;
   }
@@ -150,10 +150,10 @@ export class BrowserBookmarks {
       const value = JSON.parse(fs.readFileSync(this.file(), 'utf8')) as Record<string, unknown>;
       const items = (Array.isArray(value.items) ? value.items : []).flatMap((entry: unknown): Bookmark[] => {
         const item = entry && typeof entry === 'object' ? entry as Record<string, unknown> : {};
-        const { id, parentId, kind, title: name, url, addedAt } = item;
+        const { id, parentId, kind, title: name, url, favicon, addedAt } = item;
         if (typeof id !== 'string' || (parentId !== null && typeof parentId !== 'string') || (kind !== 'page' && kind !== 'folder')
           || typeof name !== 'string' || typeof addedAt !== 'string' || (kind === 'page' && typeof url !== 'string')) return [];
-        return [{ id, parentId, kind, title: name, ...(kind === 'page' ? { url: url as string } : {}), addedAt }];
+        return [{ id, parentId, kind, title: name, ...(kind === 'page' ? { url: url as string } : {}), ...(typeof favicon === 'string' ? { favicon } : {}), addedAt }];
       });
       this.saved = { items, lastFolder: typeof value.lastFolder === 'string' ? value.lastFolder : null };
     }

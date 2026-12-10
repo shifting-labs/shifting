@@ -724,6 +724,8 @@ export type InAppBrowserTab = InAppNavState & {
   logins?: number;
   /** A sign-in the page just sent, offered for saving; its password stays in main. */
   passwordOffer?: { origin: string; username: string; update: boolean } | null;
+  /** The tab shows the Bookmarks page rather than a website. */
+  bookmarks?: boolean;
   /** The page's address is bookmarked, so its star is filled. */
   bookmarked?: boolean;
   /** The page was just sent a password saved for another site (`savedFor`); shown until answered or the page closes. */
@@ -744,7 +746,7 @@ export type InAppBrowserTab = InAppNavState & {
 export type SavedLogin = { id: string; origin: string; username: string; savedAt: string; usedAt: string | null };
 
 /** A saved page or a folder; a folder's contents name it as their parent, and top-level items have none. */
-export type Bookmark = { id: string; parentId: string | null; kind: 'page' | 'folder'; title: string; url?: string; addedAt: string };
+export type Bookmark = { id: string; parentId: string | null; kind: 'page' | 'folder'; title: string; url?: string; favicon?: string; addedAt: string };
 /** Every bookmark in display order, and the folder used last, where the next one goes. */
 export type BookmarkList = { items: Bookmark[]; lastFolder: string | null };
 /** A Chrome profile with bookmarks: its folder under Chrome's data and the name Chrome shows. */
@@ -2840,6 +2842,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** ⌘D saved the page; its star's box opens to edit the bookmark. */
   onInAppBrowserBookmark: (callback: (id: string) => void) => () => void;
   bookmarkInAppPage: (id: string) => Promise<Bookmark>;
+  openInAppBookmarks: () => Promise<void>;
   listPasswords: () => Promise<{ logins: SavedLogin[]; never: string[]; trusted: string[]; offers: boolean }>;
   getPasswordCheckUp: () => Promise<PasswordCheckUp>;
   listBookmarks: () => Promise<BookmarkList>;

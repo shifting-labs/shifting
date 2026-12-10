@@ -19,6 +19,6 @@ it('keeps browser Find and new-page controls usable', async () => {
     prefix: 'shifting-browser-controls-', entry: 'src/fixtures/inAppBrowserControls.tsx', global: 'BrowserControls',
     styles: true, width: 1100, height: 800,
   });
-  expect(results).toHaveLength(12);
+  expect(results).toHaveLength(13);
   expect(results.filter(result => result.error)).toEqual([]);
 }, deadline(30_000));
