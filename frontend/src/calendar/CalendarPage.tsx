@@ -38,6 +38,7 @@ import Sources from './Sources';
 import { SummarizeChips, SummaryPanel } from './Summary';
 import { WeekView } from './WeekView';
 import '../css/calendar.css';
+import '../css/top-bar.css';
 
 const VIEWS: { view: CalendarView; label: string; icon: LucideIcon }[] = [
   { view: 'day', label: 'Day', icon: Calendar1 },
@@ -197,8 +198,11 @@ export default function CalendarPage({ assistantOn = false }: { assistantOn?: bo
   return <GoogleHostProvider host={host}><CalendarScreen assistantOn={assistantOn} askRef={ask} /></GoogleHostProvider>;
 }
 
+/** What the day's composer suggests; Tab or → types it in, as Home's composer does. */
+const DAY_SUGGESTION = 'move my 2 pm to 4 pm';
+
 const PLACEHOLDERS: Record<Column, string> = {
-  day: 'Ask about your days, or say what to arrange: “move my 2 pm to 4 pm”',
+  day: `Ask about your days, or say what to arrange: “${DAY_SUGGESTION}”`,
   summary: 'Ask about this span, or say what to change in the summary',
   assistant: 'Reply, or ask for something else',
 };
@@ -376,7 +380,7 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
     </>,
     sheet: sheetView, side, folded, foot: (column === 'day' || assistantOn) && <div className="cal-foot">
       {column === 'day' && <SummarizeChips onSummarize={summarize} />}
-      {assistantOn && <CalendarComposer draft={draft} placeholder={PLACEHOLDERS[column]} reach={column === 'day'} busy={shownTarget?.busy === true && talking}
+      {assistantOn && <CalendarComposer draft={draft} placeholder={PLACEHOLDERS[column]} suggestion={column === 'day' ? DAY_SUGGESTION : null} reach={column === 'day'} busy={shownTarget?.busy === true && talking}
         error={askError ?? (talking ? shownTarget.error : null)} inputRef={composer} onDraft={setDraft} onSend={askAssistant} />}
     </div>,
   };

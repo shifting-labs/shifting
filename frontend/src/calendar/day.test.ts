@@ -13,9 +13,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { CalendarDayDto, CalendarMeetingDto, ReminderDto } from '../types';
+import type { CalendarDayDto, CalendarFinishedDto, CalendarMeetingDto, ReminderDto } from '../types';
 import type { Dated } from './model';
-import { coversDay, dayCounts, meetingBlocks, monthItems, nextMeeting, placeMeetings, spanCounts, startsIn } from './day';
+import { HOUR, coversDay, dayCounts, meetingBlocks, monthItems, nextMeeting, placeMeetings, spanCounts, startsIn, workMarkers } from './day';
 
 const meeting = (id: string, start: string, end: string, extra: Partial<CalendarMeetingDto> = {}): CalendarMeetingDto => ({
   calendarKey: 'a1|primary', color: 'blue', profile: 'p1', calendarId: 'primary', id, title: id, start, end, allDay: false, declined: false, invited: false, mine: true, ...extra,
@@ -25,6 +25,17 @@ const reminder = (title: string, time: string): ReminderDto => ({ id: title, tit
   notifyMac: true, notifyPhone: true, snoozedUntil: null, doneAt: null });
 
 describe('the day grid', () => {
+  it('shares a work marker among rows of one kind in the same half hour', () => {
+    const row = (kind: CalendarFinishedDto['kind'], title: string, time: string): CalendarFinishedDto => ({ kind, title, subject: null, repository: null,
+      workspaceId: null, author: null, additions: null, deletions: null, changedLines: null, agent: null, minutes: null, at: `2026-12-09T${time}:00` });
+    const marks = workMarkers([row('merged', 'c', '15:44'), row('merged', 'a', '15:42'), row('merged', 'early', '15:29'), row('opened', 'o', '15:43'),
+      row('merged', 'b', '15:59'), row('merged', 'late', '16:00')]);
+    expect(marks.map(mark => mark.rows.map(each => each.title).join(' '))).toEqual(['early', 'a c b', 'o', 'late']);
+    // Markers too close to the one above move down so each stays whole.
+    const first = (15 + 29 / 60) * HOUR - 12;
+    expect(marks.map(mark => mark.top)).toEqual([first, first + 26, first + 52, first + 78]);
+  });
+
   it('puts overlapping meetings side by side and leaves other days out', () => {
     const placed = placeMeetings([meeting('a', at('10:00'), at('11:00')), meeting('b', at('10:30'), at('11:30')), meeting('c', at('14:00'), at('15:00')),
       meeting('d', new Date('2026-12-10T10:00:00').toISOString(), new Date('2026-12-10T11:00:00').toISOString())], '2026-12-09');

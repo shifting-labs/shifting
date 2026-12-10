@@ -16,7 +16,7 @@ import { useEffect, useState, type RefObject } from 'react';
 import { ArrowUp, ChevronLeft, LoaderCircle, MessageSquare, Sparkles, SquarePen } from 'lucide-react';
 import Composer from '../Composer';
 import { conversationWhen } from '../assistant/HomeComposer';
-import { openAssistant } from '../assistant/model';
+import { openAssistant, takesSuggestion } from '../assistant/model';
 import { showConversationIn, useShownTarget } from '../home/askTarget';
 import type { AssistantSummaryDto } from '../types';
 import '../css/calendar.css';
@@ -83,9 +83,11 @@ export function AssistantColumn({ history, onHistory, onBack }: { history: boole
 }
 
 /** The composer pinned under the Calendar's right column: a new conversation from the day or a summary, or the next words in the one shown. */
-export function CalendarComposer({ draft, placeholder, reach, busy, error, inputRef, onDraft, onSend }: {
+export function CalendarComposer({ draft, placeholder, suggestion, reach, busy, error, inputRef, onDraft, onSend }: {
   draft: string;
   placeholder: string;
+  /** The words in the placeholder that Tab or → types into an empty composer. */
+  suggestion: string | null;
   /** Whether to name what the Assistant reaches from here, as the day's column does. */
   reach: boolean;
   busy: boolean;
@@ -98,7 +100,11 @@ export function CalendarComposer({ draft, placeholder, reach, busy, error, input
   return (
     <div className="cal-ask">
       <Composer inputRef={inputRef} aria-label="Ask the Assistant" placeholder={placeholder} value={draft} rows={2} maxLength={16 * 1024} busy={busy}
-        onChange={event => onDraft(event.target.value)} onSubmit={() => { if (text !== '') onSend(text); }} submitEnabled={text !== '' && !busy}
+        onChange={event => onDraft(event.target.value)} onKeyDown={event => {
+          if (suggestion === null || event.defaultPrevented || !takesSuggestion(event, draft)) return;
+          event.preventDefault();
+          onDraft(suggestion);
+        }} onSubmit={() => { if (text !== '') onSend(text); }} submitEnabled={text !== '' && !busy}
         submitLabel="Send to the Assistant" submitTitle="Send (Enter)" submitContent={<ArrowUp size={14} aria-hidden="true" />}
         notice={error !== null && <p className="assistant-error" role="alert">{error}</p>}>
         {reach && <span className="cal-small cal-muted cal-ask__reach"><Sparkles size={12} className="cal-ai" aria-hidden="true" />Assistant · {REACH}</span>}

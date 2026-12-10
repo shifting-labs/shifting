@@ -14,14 +14,14 @@
 
 import { Button } from '@shifting/ui/slate';
 import { ArrowRight, ArrowUpRight, Check, ChevronRight, RotateCcw, Target, ThumbsDown, ThumbsUp, Undo2, Video, X, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import Avatar from '../Avatar';
 import { areaFolder, pickKey } from '../home/today';
 import { isoDay } from '../recent/model';
 import { openTarget, usePickStep } from '../home/TodayList';
 import type { PickMark, TodayAgenda } from '../home/useTodayAgenda';
 import type { AgendaItemDto, AgendaTargetDto, CalendarEventDto, CalendarFinishedDto, CalendarMeetingDto, CalendarMeetingsDto, ReminderDto } from '../types';
-import { HOUR, clock24, coversDay, dayCounts, hoursOf, meetingBlocks, nextMeeting, placeMeetings, startsIn } from './day';
+import { HOUR, clock24, coversDay, dayCounts, hoursOf, meetingBlocks, nextMeeting, placeMeetings, startsIn, workMarkers } from './day';
 import {
   EVENTS, KINDS, datedVerb, daysAfter, duration, estimate, pickRef, placePicks, planPicks, refShort, shortDate, weekdayDate, type CalendarData, type Dated,
   type Placed, type Tone,
@@ -105,13 +105,44 @@ function datedTarget(dated: Dated): AgendaTargetDto | null {
   return { kind: 'PULL', workspaceId: null, repo: dated.subject.slice(0, hash), number: Number(dated.subject.slice(hash + 1)), id: null, connectionId: null, cloudId: null };
 }
 
-/** The finished rows with a time, as markers down the work lane; a marker too close to the one above moves down so both stay whole. */
-function workMarkers(rows: CalendarFinishedDto[]): { row: CalendarFinishedDto; top: number }[] {
-  let last = -Infinity;
-  return rows.filter(row => row.at !== null).map(row => ({ row, hour: hoursOf(row.at as string) })).sort((a, b) => a.hour - b.hour).map(({ row, hour }) => {
-    last = Math.max(hour * HOUR - 12, last + 26);
-    return { row, top: last };
-  });
+/** One marker down the work lane: a single row opens itself; several of a kind in one half hour show their count and open a list of them. */
+function WorkMark({ rows, top }: { rows: CalendarFinishedDto[]; top: number }) {
+  const menu = useId();
+  const kind = KINDS[rows[0].kind];
+  const verb = kind.verb || 'Merged';
+  const tip = rows.map(row => `${clock24(row.at as string)} · ${verb} · ${row.title}`).join('\n');
+  const icon = <Ink icon={kind.icon} size={14} />;
+  if (rows.length === 1) {
+    const target = finishedTarget(rows[0]);
+    return (
+      <span className="cal-mark__host" style={{ top }}>
+        <button type="button" className={`cal-mark is-${kind.tone}`} title={tip} aria-label={tip} disabled={target === null}
+          onClick={() => { if (target !== null) openTarget(target); }}>{icon}</button>
+      </span>
+    );
+  }
+  return (
+    <span className="cal-mark__host" style={{ top }}>
+      <button type="button" className={`cal-mark is-${kind.tone}`} title={tip} aria-label={`${verb} × ${rows.length}`} aria-haspopup="menu" popoverTarget={menu}>
+        {icon}<span className="cal-mark__n">{rows.length}</span>
+      </button>
+      <div id={menu} popover="auto" role="menu" aria-label={`${verb} × ${rows.length}`} className="tb-menu cal-mark__menu">
+        {rows.map(row => {
+          const target = finishedTarget(row);
+          return (
+            <button key={row.subject ?? row.title} type="button" role="menuitem" aria-disabled={target === null} title={row.title}
+              onClick={click => {
+                if (target === null) return;
+                click.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
+                openTarget(target);
+              }}>
+              <span className="cal-small cal-muted">{clock24(row.at as string)}</span><span className="cal-cut">{row.title}</span>
+            </button>
+          );
+        })}
+      </div>
+    </span>
+  );
 }
 
 export type ColumnProps = Pick<DayViewProps, 'data' | 'now' | 'meetings' | 'showWork' | 'openMeeting' | 'onPickMeeting' | 'reminders' | 'openReminder' | 'onPickReminder'> & {
@@ -274,16 +305,7 @@ function DayGrid({ day, data, now, meetings, problems, showWork, openMeeting, on
           <DayColumn {...column} />
           {markers.length > 0 && (
             <div className="cal-day__lane" aria-label="Work finished">
-              {markers.map(({ row, top }) => {
-                const target = finishedTarget(row);
-                const tip = `${clock24(row.at as string)} · ${KINDS[row.kind].verb || 'Merged'} · ${row.title}`;
-                return (
-                  <button key={`${row.kind}:${row.subject ?? row.title}`} type="button" className={`cal-mark is-${KINDS[row.kind].tone}`} style={{ top }} title={tip} aria-label={tip}
-                    disabled={target === null} onClick={() => { if (target !== null) openTarget(target); }}>
-                    <Ink icon={KINDS[row.kind].icon} size={14} />
-                  </button>
-                );
-              })}
+              {markers.map(({ rows, top }) => <WorkMark key={`${rows[0].kind}:${rows[0].subject ?? rows[0].title}`} rows={rows} top={top} />)}
             </div>
           )}
         </div>

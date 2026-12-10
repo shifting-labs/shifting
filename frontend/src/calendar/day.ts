@@ -16,7 +16,7 @@ import { dayLayout, eventHours } from '@shifting/google/contracts';
 import { plural } from '@shifting/ui/displayText';
 import { Bot, CalendarClock, Eye, GitCommitHorizontal, GitMerge, GitPullRequestArrow, type LucideIcon } from 'lucide-react';
 import { isoDay, shiftDay } from '../recent/model';
-import type { CalendarDayDto, CalendarMeetingDto, ReminderDto } from '../types';
+import type { CalendarDayDto, CalendarFinishedDto, CalendarMeetingDto, ReminderDto } from '../types';
 import { DAY_END, DAY_START, datedVerb, type Block, type Dated, type Tone } from './model';
 
 /** One hour of the day grid, in pixels. */
@@ -55,6 +55,23 @@ export const meetingBlocks = (meetings: CalendarMeetingDto[], day: string): Bloc
   placeMeetings(meetings.filter(meeting => !meeting.declined), day)
     .map(({ start, end }) => ({ s: Math.max(DAY_START, start), e: Math.min(DAY_END, end) }))
     .filter(block => block.e > block.s);
+
+/**
+ * The finished rows with a time, as markers down the work lane: rows of one kind in the same half hour (:00–:29 or :30–:59) share a marker,
+ * and a marker too close to the one above moves down so both stay whole.
+ */
+export function workMarkers(rows: CalendarFinishedDto[]): { rows: CalendarFinishedDto[]; top: number }[] {
+  const slots = new Map<string, CalendarFinishedDto[]>();
+  for (const row of rows.filter(each => each.at !== null).sort((a, b) => hoursOf(a.at as string) - hoursOf(b.at as string))) {
+    const slot = `${row.kind}:${Math.floor(hoursOf(row.at as string) * 2)}`;
+    slots.set(slot, [...slots.get(slot) ?? [], row]);
+  }
+  let last = -Infinity;
+  return [...slots.values()].map(group => {
+    last = Math.max(hoursOf(group[0].at as string) * HOUR - 12, last + 26);
+    return { rows: group, top: last };
+  });
+}
 
 /** Today's next meeting that hasn't started and that the user didn't decline. */
 export function nextMeeting(meetings: CalendarMeetingDto[], now: Date): CalendarMeetingDto | null {

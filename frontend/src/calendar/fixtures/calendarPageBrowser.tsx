@@ -17,7 +17,7 @@ import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { isoDay } from '../../recent/model';
-import type { AgendaDto, AgendaItemDto, AgendaTargetDto, Bridge, ReminderDraft, ReminderDto, ReportSpan, WeeklyReportDto } from '../../types';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, Bridge, CalendarFinishedDto, ReminderDraft, ReminderDto, ReportSpan, WeeklyReportDto } from '../../types';
 import CalendarPage from '../CalendarPage';
 import '../../index.css';
 import { onOpenAssistant, type AssistantRequest } from '../../assistant/model';
@@ -202,7 +202,15 @@ async function asksTheAssistantInTheRightColumn(): Promise<void> {
   const today = isoDay(new Date());
   const previous = window.bridge;
   const hash = window.location.hash;
-  window.bridge = { ...previous, ...CALENDAR, getCalendarDays: async () => ({ today, days: [] }), getWeeklyReportMarks: async () => [],
+  const merged = (number: number, time: string): CalendarFinishedDto => ({ kind: 'merged', title: `Merged change ${number}`, subject: `${REPO}#${number}`, repository: REPO,
+    workspaceId: WORKSPACE, author: 'you', additions: 1, deletions: 1, changedLines: null, agent: null, minutes: null, at: `${today}T${time}:00` });
+  // Three merged within one half hour share a marker; the one at the next half hour has its own.
+  const finished = [merged(1, '09:31'), merged(2, '09:40'), merged(3, '09:59'), merged(4, '10:00')];
+  const opened: ZoomedReference[] = [];
+  const onZoom = (event: Event) => { opened.push((event as CustomEvent<ZoomedReference>).detail); };
+  window.addEventListener(ZOOM_REFERENCE, onZoom);
+  window.bridge = { ...previous, ...CALENDAR, getWeeklyReportMarks: async () => [],
+    getCalendarDays: async () => ({ today, days: [{ day: today, old: false, finished, events: [], recap: null, commits: 0, tasksStarted: 0 }] }),
     listCalendarConversations: async () => [{ id: 'earlier-1', title: 'Move my 2 pm', updatedAt: new Date().toISOString(), running: false, page: null }] } as Bridge;
   window.localStorage.removeItem('shifting.calendar.column-folded');
   const asked: AssistantRequest[] = [];
@@ -223,7 +231,25 @@ async function asksTheAssistantInTheRightColumn(): Promise<void> {
     await until(() => host.querySelector('.cal-col') === null, 'The right column folds away');
     button('Show the right column', host).click();
     await until(() => host.querySelector('.cal-col') !== null, 'It comes back');
-    changeInput(composer() as HTMLTextAreaElement, 'move my 2 pm to 4 pm');
+
+    await until(() => host.querySelectorAll('.cal-mark').length === 2, 'The work lane draws one marker per kind and half hour');
+    const group = host.querySelector<HTMLButtonElement>('.cal-mark[aria-haspopup="menu"]');
+    assert(group?.querySelector('.cal-mark__n')?.textContent === '3' && group.title.split('\n').length === 3, `The shared marker counts its three: ${group?.title}`);
+    group?.click();
+    const menu = host.querySelector<HTMLElement>('.cal-mark__menu');
+    await until(() => menu?.matches(':popover-open') === true, 'Clicking it lists them');
+    const [list, mark] = [menu?.getBoundingClientRect(), group?.getBoundingClientRect()];
+    assert(list !== undefined && mark !== undefined && list.right <= mark.left && list.width > 200 && Math.abs(list.top - mark.top) < 2,
+      `The list opens beside the marker, to its left: ${JSON.stringify(list)} ${JSON.stringify(mark)}`);
+    assert([...(menu?.querySelectorAll('[role="menuitem"]') ?? [])].map(each => each.textContent).join() === '09:31Merged change 1,09:40Merged change 2,09:59Merged change 3',
+      `It lists them by time: ${menu?.textContent}`);
+    menu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[1].click();
+    const last = opened.at(-1);
+    assert(last?.kind === 'pull' && last.number === 2 && menu?.matches(':popover-open') === false, `A row opens its pull request: ${JSON.stringify(opened)}`);
+
+    const input = composer() as HTMLTextAreaElement;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    await until(() => input.value === 'move my 2 pm to 4 pm', '→ in the empty composer types its suggestion');
     await until(() => !button('Send to the Assistant', host).disabled, 'Words can be sent');
     button('Send to the Assistant', host).click();
     await until(() => host.querySelector('section[aria-label="Assistant"] .cal-talk__place') !== null, 'Sending opens the Assistant in the column');
@@ -247,6 +273,7 @@ async function asksTheAssistantInTheRightColumn(): Promise<void> {
   finally {
     stop();
     dispose();
+    window.removeEventListener(ZOOM_REFERENCE, onZoom);
     window.bridge = previous;
     window.location.hash = hash;
   }

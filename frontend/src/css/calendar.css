@@ -265,9 +265,18 @@ button.cal-plan__title:hover { text-decoration: underline; }
 .cal-rem.is-on { box-shadow: 0 0 0 1.5px var(--label-amber); }
 .cal-now { position: absolute; z-index: 2; left: -5px; right: 0; height: 0; border-top: 2px solid var(--destructive); pointer-events: none; }
 .cal-now::before { content: ''; position: absolute; top: -6px; left: 0; width: 10px; height: 10px; border-radius: 9999px; background: var(--destructive); }
-.cal-mark { position: absolute; left: 8px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 9999px;
+.cal-mark__host { position: absolute; left: 8px; anchor-scope: --cal-mark; }
+.cal-mark { position: relative; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 9999px; anchor-name: --cal-mark;
   background: color-mix(in oklab, var(--c, var(--cal-gray)) 12%, var(--cal-bg)); color: var(--c, var(--cal-gray)); cursor: pointer; }
 .cal-mark:disabled { cursor: default; }
+.cal-mark__n { position: absolute; top: -5px; right: -7px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 9999px;
+  background: var(--c); color: var(--cal-bg); font-size: 10px; line-height: 15px; font-weight: 500; text-align: center; }
+/* The lane is the grid's right edge, so a marker's list opens to its left, in the top layer where the scrolling grid cannot cut it off. */
+.cal-mark__menu { position: fixed; inset: auto; width: 320px; margin: 0; position-anchor: --cal-mark; top: anchor(top); right: calc(anchor(left) + 6px);
+  position-try-fallbacks: flip-block; }
+/* .tb-menu's display: flex outranks the browser's rule that hides a closed popover. */
+.cal-mark__menu:not(:popover-open) { display: none; }
+.cal-mark__menu > button { gap: 8px; }
 :is(.cal-mark, .cal-tile).is-purple { --c: var(--cal-purple); }
 :is(.cal-mark, .cal-tile).is-green { --c: var(--cal-green); }
 :is(.cal-mark, .cal-tile).is-yellow { --c: var(--cal-yellow); }
