@@ -89,7 +89,10 @@ final class DefaultManagedProcess
                 .name("shifting-process-descendants-" + payloadPid)
                 .start(this::observeDescendants);
         outputPump.start();
-        launcher.onExit().whenComplete((ignored, failure) -> finish());
+        // Exit work waits on the output consumer and on tree verification, so it runs on its own thread. As a completion
+        // of Process.onExit() it would run in the common pool, or in any pool thread that helps that pool while it waits
+        // on a future, and hold that thread until the consumer returns.
+        Thread.ofVirtual().name("shifting-process-exit-" + payloadPid).start(this::finish);
         if (!spec.maximumRuntime().isZero()) {
             CompletableFuture.delayedExecutor(spec.maximumRuntime().toMillis(), TimeUnit.MILLISECONDS)
                     .execute(() -> {
@@ -274,6 +277,7 @@ final class DefaultManagedProcess
 
     private void finish()
     {
+        awaitLauncherExit();
         stopObservingDescendants();
         sampleSession();
         outputPump.drained().whenComplete((ignored, failure) -> {
@@ -287,6 +291,19 @@ final class DefaultManagedProcess
                     outputPump.stdoutTruncated(),
                     outputPump.stderrTruncated())));
         });
+    }
+
+    private void awaitLauncherExit()
+    {
+        while (true) {
+            try {
+                launcher.waitFor();
+                return;
+            }
+            catch (InterruptedException ignored) {
+                // Nothing else holds this thread, and the exit must still be recorded.
+            }
+        }
     }
 
     /**
