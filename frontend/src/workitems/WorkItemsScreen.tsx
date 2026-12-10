@@ -333,13 +333,11 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
           <LinkedWork work={work} adopt={async () => work} onChanged={onChanged} />
           {remote && (remote.kind === 'ISSUE' || remote.kind === 'JIRA')
             && <CloseRuleCard work={work} source={{ kind: remote.kind, label: remote.label }} adopt={async () => work} onChanged={onChanged} />}
-          <article className="pr-card">
+          {/* Linked pull requests and tasks list themselves above; this card keeps the start, the source, the Epic and what it waits on. */}
+          {(development.length === 0 || remote || epic !== null && progress !== null || blockers.length > 0) && <article className="pr-card">
             <header className="pr-card__header">
               <strong>Development</strong>
-              <span>· {development.length === 0 ? 'not started' : ['TASK', 'PULL_REQUEST'].flatMap(value => {
-                const total = development.filter(link => link.kind === value).length;
-                return total === 0 ? [] : [`${total} ${value === 'TASK' ? 'task' : 'pull request'}${total === 1 ? '' : 's'}`];
-              }).join(' · ')}</span>
+              {development.length === 0 && <span>· not started</span>}
             </header>
             {development.length === 0 && <div className="work-items__dev-row is-empty">
               <span>No task yet. An agent reads this context and can deliver a pull request without creating an issue or ticket.</span>
@@ -363,7 +361,7 @@ function WorkItemDetail({ workspace, item, all, catalog, epic, publishing, onPub
               <Link2 size={16} aria-hidden="true" />
               <span><small>Waiting on</small>{blockers.join(', ')}</span>
             </div>}
-          </article>
+          </article>}
           <details className="work-items__history" open>
             <summary><ChevronRight size={14} aria-hidden="true" />History<span>{work.history.length}</span></summary>
             <div className="pr-timeline">
