@@ -13,7 +13,7 @@
  */
 
 import { Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import type { CSSProperties, MouseEvent } from 'react';
+import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import { shiftDay } from '../recent/model';
 import { settingsRoute } from '../settings/routes';
 import type { CalendarDayDto, CalendarSourcesDto } from '../types';
@@ -26,6 +26,28 @@ const toSettings = (event: MouseEvent<HTMLAnchorElement>) => {
   window.location.hash = settingsRoute('google');
 };
 
+/** A month's weeks from Monday, with steps to the months around it; `day` draws each day. */
+export function MonthGrid({ month, onMonth, day }: { month: string; onMonth: (steps: number) => void; day: (day: string) => ReactNode }) {
+  const { from } = viewSpan('month', month);
+  const cells: string[] = [];
+  for (let each = from; cells.length < 42 && (sameMonth(each, month) || daysAfter(each, month) < 0 || weekday(each) !== 0); each = shiftDay(each, 1)) cells.push(each);
+  return (
+    <>
+      <div className="cal-mini__head">
+        <span>{viewTitle('month', month)}</span>
+        <span className="cal-mini__steps">
+          <button type="button" className="cal-step" aria-label="Previous month" title="Previous month" onClick={() => onMonth(-1)}><ChevronLeft size={14} aria-hidden="true" /></button>
+          <button type="button" className="cal-step" aria-label="Next month" title="Next month" onClick={() => onMonth(1)}><ChevronRight size={14} aria-hidden="true" /></button>
+        </span>
+      </div>
+      <div className="cal-mini__grid">
+        {WEEKDAY_LETTERS.map((letter, index) => <span key={index} className="cal-mini__weekday" aria-hidden="true">{letter}</span>)}
+        {cells.map(day)}
+      </div>
+    </>
+  );
+}
+
 /** The cursor's month, shaded by what each day finished, and every calendar the page can show, each with its box to show or hide it. */
 export default function Sources({ cursor, today, days, sources, onPick, onMonth, onShow }: {
   cursor: string;
@@ -36,34 +58,21 @@ export default function Sources({ cursor, today, days, sources, onPick, onMonth,
   onMonth: (steps: number) => void;
   onShow: (key: string, shown: boolean) => void;
 }) {
-  const { from } = viewSpan('month', cursor);
-  const cells: string[] = [];
-  for (let day = from; cells.length < 42 && (sameMonth(day, cursor) || daysAfter(day, cursor) < 0 || weekday(day) !== 0); day = shiftDay(day, 1)) cells.push(day);
   const work = sources?.work ?? true;
   return (
     <aside className="cal-sources" aria-label="Calendars">
       <section className="cal-mini" aria-label={viewTitle('month', cursor)}>
-        <div className="cal-mini__head">
-          <span>{viewTitle('month', cursor)}</span>
-          <span className="cal-mini__steps">
-            <button type="button" className="cal-step" aria-label="Previous month" title="Previous month" onClick={() => onMonth(-1)}><ChevronLeft size={14} aria-hidden="true" /></button>
-            <button type="button" className="cal-step" aria-label="Next month" title="Next month" onClick={() => onMonth(1)}><ChevronRight size={14} aria-hidden="true" /></button>
-          </span>
-        </div>
-        <div className="cal-mini__grid">
-          {WEEKDAY_LETTERS.map((letter, index) => <span key={index} className="cal-mini__weekday" aria-hidden="true">{letter}</span>)}
-          {cells.map(day => {
-            const count = daysAfter(day, today) > 0 ? 0 : days?.get(day)?.finished.length ?? 0;
-            const level = work ? shade(count) : 0;
-            return (
-              <button key={day} type="button" aria-label={weekdayDate(day)} aria-current={day === cursor ? 'date' : undefined} title={`${weekdayDate(day)} · ${count} finished`}
-                className={`cal-mini__day is-h${level}${day === today ? ' is-today' : ''}${day === cursor ? ' is-cursor' : ''}${sameMonth(day, cursor) ? '' : ' is-outside'}`}
-                onClick={() => onPick(day)}>
-                {Number(day.slice(8))}
-              </button>
-            );
-          })}
-        </div>
+        <MonthGrid month={cursor} onMonth={onMonth} day={day => {
+          const count = daysAfter(day, today) > 0 ? 0 : days?.get(day)?.finished.length ?? 0;
+          const level = work ? shade(count) : 0;
+          return (
+            <button key={day} type="button" aria-label={weekdayDate(day)} aria-current={day === cursor ? 'date' : undefined} title={`${weekdayDate(day)} · ${count} finished`}
+              className={`cal-mini__day is-h${level}${day === today ? ' is-today' : ''}${day === cursor ? ' is-cursor' : ''}${sameMonth(day, cursor) ? '' : ' is-outside'}`}
+              onClick={() => onPick(day)}>
+              {Number(day.slice(8))}
+            </button>
+          );
+        }} />
         <div className="cal-mini__legend" aria-hidden="true">
           <span>Less</span>{[1, 2, 3, 4].map(level => <span key={level} className={`cal-legend__swatch is-h${level}`} />)}<span>More finished</span>
         </div>

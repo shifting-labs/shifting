@@ -305,8 +305,17 @@ button.cal-plan__title:hover { text-decoration: underline; }
 .cal-input:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
 .cal-input.is-note { height: 60px; padding: 8px 12px; line-height: 20px; resize: none; }
 .cal-input.is-mono { font-family: var(--font-mono); }
-/* Chromium's own date and time pickers take the theme's primary colour for what is chosen, not the system blue. */
-.cal-input { accent-color: var(--primary); }
+.cal-drop { position: relative; }
+.cal-drop > .cal-input { width: 100%; }
+.cal-drop__button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; }
+.cal-drop__button > svg { flex: none; color: var(--cal-text2); }
+.cal-drop__pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 2; box-sizing: border-box; border: 1px solid var(--cal-border); border-radius: 10px;
+  background: var(--popover); box-shadow: var(--shadow-md); }
+.cal-drop__pop.is-list { width: 100%; max-height: 216px; margin: 0; padding: 4px; overflow-y: auto; list-style: none; }
+.cal-drop__pop.cal-mini { width: 248px; padding: 10px; }
+.cal-drop__item { padding: 0 8px; border-radius: 6px; font-family: var(--font-mono); font-size: 14px; line-height: 32px; cursor: pointer; }
+.cal-drop__item:hover { background: var(--cal-hover); }
+.cal-drop__item[aria-selected="true"] { background: var(--primary); color: var(--primary-foreground); }
 .cal-linkchip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 6px 0 10px; box-sizing: border-box; align-self: flex-start;
   border: 1px solid var(--cal-border); border-radius: 9999px; font-size: 12px; }
 .cal-linkchip > button { display: grid; place-items: center; padding: 2px; border: 0; border-radius: 9999px; background: transparent; color: var(--cal-text2); cursor: pointer; }

@@ -21,7 +21,7 @@ import type { AgendaDto, AgendaItemDto, AgendaTargetDto, Bridge, ReminderDraft, 
 import CalendarPage from '../CalendarPage';
 import '../../index.css';
 import { onOpenAssistant, type AssistantRequest } from '../../assistant/model';
-import { reportSpan, weekStart } from '../model';
+import { reportSpan, weekStart, weekdayDate } from '../model';
 import { openCalendarDay, openWeekReport } from '../report';
 
 const WORKSPACE = 'workspace-1';
@@ -252,6 +252,16 @@ async function asksTheAssistantInTheRightColumn(): Promise<void> {
   }
 }
 
+/** What `--primary` draws as a background here. */
+function themeColor(host: HTMLElement): string {
+  const probe = document.createElement('span');
+  probe.style.backgroundColor = 'var(--primary)';
+  host.append(probe);
+  const color = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return color;
+}
+
 async function writesAndAnswersAReminder(): Promise<void> {
   const now = new Date();
   const today = isoDay(now);
@@ -294,11 +304,43 @@ async function writesAndAnswersAReminder(): Promise<void> {
     assert(host.querySelector('[aria-label="Notify on this Mac"]')?.getAttribute('aria-checked') === 'true', 'It rings on this Mac unless told otherwise');
     changeInput(field('What') as HTMLInputElement, 'Reply on retry backoff');
     changeInput(field('Note') as HTMLInputElement, 'Does it reset after a partial upload?');
+
+    const theme = themeColor(host);
+    const time = host.querySelector<HTMLInputElement>('#cal-rem-time') as HTMLInputElement;
+    const options = () => [...host.querySelectorAll<HTMLElement>('#cal-rem-time-list [role="option"]')];
+    time.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await until(() => options().some(each => each.getAttribute('aria-selected') === 'true'), 'The time field lists the quarter hours with its time chosen');
+    const chosen = options().find(each => each.getAttribute('aria-selected') === 'true') as HTMLElement;
+    assert(getComputedStyle(chosen).backgroundColor === theme, `The chosen time is drawn in the theme's colour: ${getComputedStyle(chosen).backgroundColor} vs ${theme}`);
+    time.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await until(() => options().length === 0 && host.querySelector('.cal-dialog') !== null, 'Escape closes the list, not the form');
+    time.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await until(() => options().length === 96, 'A click opens the list again');
+    options().find(each => each.textContent === '14:30')?.click();
+    await until(() => time.value === '14:30' && options().length === 0, 'Choosing a time fills the field and closes the list');
+    time.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await until(() => time.value === '14:45', 'Down steps a quarter hour later');
+    time.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    await until(() => time.value === '14:30', 'Up steps a quarter hour earlier');
+
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const pop = () => host.querySelector<HTMLElement>('.cal-drop__pop.cal-mini');
+    host.querySelector<HTMLButtonElement>('#cal-rem-day')?.click();
+    await until(() => pop()?.querySelector('.cal-mini__day.is-cursor') !== null && pop() !== null, 'The day field opens a month with its day chosen');
+    const day = pop()?.querySelector('.cal-mini__day.is-cursor') as HTMLElement;
+    assert(getComputedStyle(day).backgroundColor === theme, `The chosen day is drawn in the theme's colour: ${getComputedStyle(day).backgroundColor}`);
+    button('Next month', pop() as HTMLElement).click();
+    await until(() => pop()?.querySelector('.cal-mini__day.is-cursor') === null, 'Next month steps the month');
+    pop()?.querySelector<HTMLButtonElement>('.cal-mini__day:not(.is-outside)')?.click();
+    await until(() => pop() === null && host.querySelector('#cal-rem-day')?.textContent === `${weekdayDate(isoDay(next))}${next.getFullYear() === now.getFullYear() ? '' : `, ${next.getFullYear()}`}`,
+      'Choosing a day fills the field, with its year when it is not this one, and closes the month');
     await until(() => !button('Save reminder', host).disabled, 'A title is enough to save');
     button('Save reminder', host).click();
     await until(() => host.querySelector('.cal-dialog') === null && pill() !== null, 'Saving closes the form and puts the reminder on the day');
     assert(saved[0]?.draft.title === 'Reply on retry backoff' && saved[0].draft.note === 'Does it reset after a partial upload?' && saved[0].id === undefined
       && saved[0].draft.repeat === 'NEVER' && saved[0].draft.alarmMinutes === 0, `The new reminder is saved as written: ${JSON.stringify(saved[0])}`);
+    const at = new Date(saved[0].draft.at);
+    assert(isoDay(at) === isoDay(next) && at.getHours() === 14 && at.getMinutes() === 30, `The reminder is saved at the chosen day and time: ${saved[0].draft.at}`);
 
     pill()?.click();
     await until(() => host.querySelector('.cal-rempop') !== null, 'A reminder opens its card');

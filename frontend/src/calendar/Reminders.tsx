@@ -13,14 +13,15 @@
  */
 
 import { Button } from '@shifting/ui/slate';
-import { AlarmClock, Bell, Check, Link2, Monitor, Repeat, Smartphone, Trash2, X } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
+import { AlarmClock, Bell, CalendarDays, Check, Link2, Monitor, Repeat, Smartphone, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode } from 'react';
 import { errorMessage } from '../errorMessage';
 import { ringsAt } from '../notices/contracts';
 import { isoDay } from '../recent/model';
 import type { ReminderDraft, ReminderDto, ReminderRepeat } from '../types';
 import { HOUR, clock24, hoursOf } from './day';
-import { weekdayDate } from './model';
+import { sameMonth, stepCursor, weekdayDate } from './model';
+import { MonthGrid } from './Sources';
 
 export const ALARMS: { minutes: number; label: string }[] = [
   { minutes: 0, label: 'At the time' }, { minutes: 5, label: '5 min before' }, { minutes: 10, label: '10 min before' },
@@ -128,7 +129,7 @@ export function ReminderForm({ reminder, day, now, onClose, onSaved }: {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   const at = new Date(`${date}T${time}`);
-  const ready = title.trim() !== '' && !Number.isNaN(at.getTime());
+  const ready = title.trim() !== '' && CLOCK.test(time) && !Number.isNaN(at.getTime());
   const save = (event: FormEvent) => {
     event.preventDefault();
     if (!ready || saving) return;
@@ -161,10 +162,10 @@ export function ReminderForm({ reminder, day, now, onClose, onSaved }: {
           </div>
         )}
         <div className="cal-dialog__grid">
-          <label className="cal-field"><span className="cal-field__label">Day</span>
-            <input className="cal-input" type="date" required value={date} onChange={event => setDate(event.target.value)} /></label>
-          <label className="cal-field"><span className="cal-field__label">Time</span>
-            <input className="cal-input is-mono" type="time" required value={time} onChange={event => setTime(event.target.value)} /></label>
+          <div className="cal-field"><label className="cal-field__label" htmlFor="cal-rem-day">Day</label>
+            <DayField id="cal-rem-day" value={date} today={isoDay(now)} onChange={setDate} /></div>
+          <div className="cal-field"><label className="cal-field__label" htmlFor="cal-rem-time">Time</label>
+            <TimeField id="cal-rem-time" value={time} onChange={setTime} /></div>
           <label className="cal-field"><span className="cal-field__label">Alarm</span>
             <select className="cal-input" value={alarm} onChange={event => setAlarm(Number(event.target.value))}>
               {ALARMS.map(each => <option key={each.minutes} value={each.minutes}>{each.label}</option>)}
@@ -185,6 +186,73 @@ export function ReminderForm({ reminder, day, now, onClose, onSaved }: {
           <Button size="sm" type="submit" disabled={!ready || saving}><Bell size={14} aria-hidden="true" />{saving ? 'Saving…' : 'Save reminder'}</Button>
         </div>
       </form>
+    </div>
+  );
+}
+
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TIMES = Array.from({ length: 96 }, (_, index) => `${String(Math.floor(index / 4)).padStart(2, '0')}:${String(index % 4 * 15).padStart(2, '0')}`);
+
+/** A field's own list closes when focus leaves the field. */
+const leaves = (close: () => void) => (event: FocusEvent<HTMLElement>) => { if (!event.currentTarget.contains(event.relatedTarget)) close(); };
+
+// The system's date and time pickers paint the chosen value blue whatever the page's colours, so the form draws its own.
+function DayField({ id, value, today, onChange }: { id: string; value: string; today: string; onChange: (day: string) => void }) {
+  const [month, setMonth] = useState<string | null>(null);
+  const year = value.slice(0, 4) === today.slice(0, 4) ? '' : `, ${value.slice(0, 4)}`;
+  return (
+    <div className="cal-drop" onBlur={leaves(() => setMonth(null))}
+      onKeyDown={event => { if (event.key === 'Escape' && month !== null) { event.stopPropagation(); setMonth(null); } }}>
+      <button id={id} type="button" className="cal-input cal-drop__button" aria-haspopup="dialog" aria-expanded={month !== null}
+        onClick={() => setMonth(month === null ? value : null)}>
+        {weekdayDate(value)}{year}<CalendarDays size={14} aria-hidden="true" />
+      </button>
+      {month !== null && (
+        <div className="cal-drop__pop cal-mini" role="dialog" aria-label="Choose a day" onMouseDown={event => event.preventDefault()}>
+          <MonthGrid month={month} onMonth={steps => setMonth(stepCursor('month', month, steps))} day={day => (
+            <button key={day} type="button" aria-label={weekdayDate(day)} aria-pressed={day === value}
+              className={`cal-mini__day${day === today ? ' is-today' : ''}${day === value ? ' is-cursor' : ''}${sameMonth(day, month) ? '' : ' is-outside'}`}
+              onClick={() => { onChange(day); setMonth(null); }}>
+              {Number(day.slice(8))}
+            </button>
+          )} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A time to type, or to choose from every quarter hour. */
+function TimeField({ id, value, onChange }: { id: string; value: string; onChange: (time: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const near = TIMES.find(each => each >= value) ?? TIMES[TIMES.length - 1];
+  useEffect(() => {
+    const item = list.current?.querySelector<HTMLElement>(`[data-time="${near}"]`);
+    if (open && list.current && item) list.current.scrollTop = item.offsetTop - (list.current.clientHeight - item.offsetHeight) / 2;
+  }, [open, near]);
+  const key = (event: KeyEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape' && open) {
+      event.stopPropagation();
+      setOpen(false);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = event.key === 'ArrowDown' ? TIMES.find(each => each > value) : TIMES.findLast(each => each < value);
+      if (next !== undefined) onChange(next);
+      setOpen(true);
+    }
+  };
+  return (
+    <div className="cal-drop" onBlur={leaves(() => setOpen(false))}>
+      <input id={id} className="cal-input is-mono" required value={value} maxLength={5} autoComplete="off" role="combobox" aria-expanded={open} aria-controls={`${id}-list`}
+        onFocus={() => setOpen(true)} onMouseDown={() => setOpen(true)} onKeyDown={key} onChange={event => onChange(event.target.value)} />
+      {open && (
+        <ul id={`${id}-list`} ref={list} className="cal-drop__pop is-list" role="listbox" aria-label="Times" onMouseDown={event => event.preventDefault()}>
+          {TIMES.map(each => (
+            <li key={each} role="option" aria-selected={each === value} data-time={each} className="cal-drop__item" onClick={() => { onChange(each); setOpen(false); }}>{each}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
