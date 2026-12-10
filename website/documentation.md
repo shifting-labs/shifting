@@ -99,6 +99,14 @@ on you.
 On app pages, **⌘K** opens Recent search and **⌘[ / ⌘]** goes back or
 forward. **⌘1–6** selects PR list filters; **⌘1–4** selects Circle tabs.
 
+**⌘L** opens your starred pages from anywhere, a web page or the code editor
+included. Star a page with the star next to its title: a pull request, a task,
+a workspace, a circle, or the Gmail, Calendar or Slack page. You can star up to
+8; with 8 starred, the next star asks you to remove one, and the new page takes
+its place. In the box, **1–8** opens a page, the arrow keys move, and **⌫**
+removes the chosen one. Each card shows how long ago you starred it and last
+opened it, and turns gray after a week without a visit.
+
 Choose **Help → Keyboard shortcuts** or **Settings → App → Keyboard
 shortcuts** for the full reference, including search, composers, and the
 editor. **⌘** means Command, **⌥** Option, **⇧** Shift, and **⌃** Control.
