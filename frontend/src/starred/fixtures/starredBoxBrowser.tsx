@@ -116,7 +116,9 @@ async function fullThenUndo() {
 async function starButton() {
   let listener: ((list: StarredList) => void) | null = null;
   const starred: StarCard[] = [];
+  const visits: StarCard[] = [];
   window.bridge = {
+    visitStarredPage: async card => { visits.push(card); },
     listStarredPages: async () => list(),
     onStarredPagesChanged: callback => { listener = callback; return () => { listener = null; }; },
     starPage: async card => { starred.push(card); return { full: starred.length > 1 }; },
@@ -134,6 +136,13 @@ async function starButton() {
     await until(() => starred.length === 1, 'Clicking the star stars the page');
     flushSync(() => listener?.(list(star({ ...card, key: 'page:calendar' }))));
     assert(button('Star').getAttribute('aria-pressed') === 'true' && button('Star').classList.contains('is-starred'), 'A starred page shows a filled star');
+    await until(() => visits.length === 1, 'A starred page on screen counts as a visit');
+    fixture.host.style.display = 'none';
+    await settle();
+    fixture.host.style.display = '';
+    await until(() => visits.length === 2, 'Showing the page again counts another visit');
+    await settle();
+    assert(visits.length === 2 && visits[1].title === 'Calendar', `Each showing counts once: ${visits.length}`);
     flushSync(() => listener?.(list()));
     button('Star').click();
     await until(() => full.length === 1, 'With all eight taken, starring opens the box with the page waiting');
@@ -146,7 +155,7 @@ async function starButton() {
 
 export const run = () => runScenarios([
   ['A ninth star waits for a card to be removed, takes its slot, and Undo puts the card back', fullThenUndo],
-  ['The page star stars and shows the page, and asks for room when all eight are taken', starButton],
+  ['The page star stars the page, counts each showing as a visit, and asks for room when all eight are taken', starButton],
   ['The box keeps slots, opens by number, moves with arrows, removes with Backspace and grays what waits', cardsKeysAndRemoval],
   ['With nothing starred the box says how to star a page', empty],
 ]);

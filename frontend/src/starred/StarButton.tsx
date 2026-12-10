@@ -13,6 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { Star } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { pullRequestState } from '../pulls/PullRequestStateIcon';
 import type { PullRequestDto, StarCard } from '../types';
 import { starKey } from './model';
@@ -39,6 +40,22 @@ export default function StarButton({ card }: { card: StarCard }) {
   const list = useStarredPages();
   const key = starKey(card.target);
   const starred = list?.slots.some(page => page?.key === key) === true;
+  const button = useRef<HTMLButtonElement>(null);
+  const latest = useRef(card);
+  latest.current = card;
+  // The page is shown whenever its title is: each time the star comes into view counts as a visit, and brings the card the page's words.
+  useEffect(() => {
+    const element = button.current;
+    if (!starred || element === null) return;
+    let shown = false;
+    const observer = new IntersectionObserver(entries => {
+      const now = entries.some(entry => entry.isIntersecting);
+      if (now && !shown) void window.bridge?.visitStarredPage?.(latest.current).catch(() => {});
+      shown = now;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [key, starred]);
   const toggle = () => {
     if (starred) {
       void window.bridge.unstarPage(key).catch(() => {});
@@ -49,7 +66,7 @@ export default function StarButton({ card }: { card: StarCard }) {
     }).catch(() => {});
   };
   return (
-    <Button variant="ghost" size="icon-sm" type="button" className={starred ? 'star-button is-starred' : 'star-button'}
+    <Button ref={button} variant="ghost" size="icon-sm" type="button" className={starred ? 'star-button is-starred' : 'star-button'}
       aria-label="Star" aria-pressed={starred} title={starred ? 'Remove from Starred' : 'Star — open it from ⌘L'} onClick={toggle}>
       <Star aria-hidden="true" />
     </Button>
