@@ -959,7 +959,10 @@ class TestDefaultProcessSupervisor
         return fifo;
     }
 
-    /** Opening a FIFO for writing waits until the script reads it, so the write runs off the test thread. */
+    /**
+     * Opening a FIFO for writing waits until the script reads it, so the write runs on a thread of its own. In the
+     * common pool, a test thread waiting on any CompletableFuture could run it inline and wait with no deadline.
+     */
     private static void signal(Path fifo)
             throws Exception
     {
@@ -970,7 +973,7 @@ class TestDefaultProcessSupervisor
             catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
-        }).get(5, TimeUnit.SECONDS);
+        }, Thread::startVirtualThread).get(5, TimeUnit.SECONDS);
     }
 
     private void awaitRecordedDescendant(ManagedProcess process, long childPid)
