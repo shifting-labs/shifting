@@ -312,9 +312,10 @@ public class ServerSocket
         Set<UUID> peers = devices.peers(device.id());
         Connection previous;
         synchronized (presenceLock) {
-            previous = admitted.put(device.id(), connection);
             List<Presence> where = peers.stream().map(this::presence).collect(toImmutableList());
             send(connection, new Welcome(PROTOCOL, ImmutableList.of(), run, devices.sealingKeys(peers), where, device.admin()));
+            // Only now can other threads find it, so nothing, such as the roster each tick shares, reaches it before its Welcome.
+            previous = admitted.put(device.id(), connection);
             present(device.id(), Presence.State.CONNECTED);
         }
         if (previous != null && previous != connection) {
