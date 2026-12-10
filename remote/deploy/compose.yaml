@@ -2,10 +2,9 @@
 #   SHIFTING_SERVER_HOST=shifting.example.com SHIFTING_SERVER_ADMIN=admin@example.com docker compose up -d --build
 #   docker compose logs server    # the setup line for the admin's Mac
 #   docker compose exec server shifting-server requests
-# The task host asks to join as the admin's; its log names the request to approve. Then a phone pairs with it:
+# The task host asks to join as the admin's; its log names the request to approve:
 #   docker compose --profile host up -d --build
 #   docker compose logs host
-#   docker compose exec host shifting-host pair
 services:
   server:
     build:

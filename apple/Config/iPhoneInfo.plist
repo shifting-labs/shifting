@@ -31,17 +31,6 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connects directly to your paired Mac when you’re on the same Wi-Fi, so taps show their result right away.</string>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>io.github.shifting-labs.shifting.links</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>shifting</string>
-			</array>
-		</dict>
-	</array>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>

@@ -26,7 +26,7 @@ import Security
 #endif
 
 /// The server's side of one connection, scripted by the test.
-final class FakeSocket: ServerSocket, @unchecked Sendable {
+private final class FakeSocket: ServerSocket, @unchecked Sendable {
   private let lock = NSLock()
   private var waiting: (@Sendable (Result<String, any Error>) -> Void)?
   private var queued: [Result<String, any Error>] = []
@@ -124,7 +124,7 @@ private final class Sockets: @unchecked Sendable {
   }
 }
 
-func eventually(_ condition: () -> Bool) async throws {
+private func eventually(_ condition: () -> Bool) async throws {
   for _ in 0 ..< 200 where !condition() {
     try await Task.sleep(for: .milliseconds(20))
   }

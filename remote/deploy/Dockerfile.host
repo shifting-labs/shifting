@@ -14,9 +14,9 @@ RUN swift build -c release --static-swift-stdlib --product shifting-host-link --
 
 FROM eclipse-temurin:25-jdk
 # Git and ripgrep for the agents; bubblewrap and socat for Claude's sandbox; jq for the review gates; tini reaps the
-# processes the agents leave, so stopping one can be checked; curl for the health check; qrencode draws a pairing code.
+# processes the agents leave, so stopping one can be checked; curl for the health check.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git ripgrep bubblewrap socat jq tini curl qrencode \
+    && apt-get install -y --no-install-recommends git ripgrep bubblewrap socat jq tini curl \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm

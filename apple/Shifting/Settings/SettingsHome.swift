@@ -17,8 +17,6 @@ import SwiftUI
 /// The Settings pages a row opens.
 enum SettingsRoute: Hashable {
   case mac(UUID), pair, account(HostingAccount.Provider), notifications, appearance, voice, recent, icloud, requests, usage
-  /// A task host's pairing link, opened from its QR code.
-  case pairHost(HostTarget)
 }
 
 /// Light or dark for this iPhone's app, or the iPhone's own setting. Kept on this iPhone only.
@@ -217,7 +215,6 @@ struct SettingsHome: View {
     switch route {
     case let .mac(id): MacPage(macID: id)
     case .pair: PairPage()
-    case let .pairHost(target): PairPage(host: target)
     case let .account(provider): AccountPage(provider: provider)
     case .notifications: NotificationsPage()
     case .appearance: AppearancePage()
@@ -310,10 +307,8 @@ private struct MacPage: View {
   }
 }
 
-/// Pair a Mac: the six-digit code from the Mac, typed on a keypad; it pairs once the sixth digit is in. With `host`, a task host
-/// whose pairing link opened this page, through its server: the owner approves at the host's terminal.
+/// Pair a Mac: the six-digit code from the Mac, typed on a keypad; it pairs once the sixth digit is in.
 struct PairPage: View {
-  var host: HostTarget?
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(\.dismiss) private var dismiss
@@ -332,10 +327,9 @@ struct PairPage: View {
 
   var body: some View {
     let newMac = sync.newlyPaired(since: grantsBefore)
-    // A task host has no Wi-Fi link to explain.
-    let explainer = newMac.flatMap { sync.link.isAsked || $0.grant.isHost ? nil : $0.grant.macName } ?? fixtureExplainer
+    let explainer = newMac.flatMap { sync.link.isAsked ? nil : $0.grant.macName } ?? fixtureExplainer
     VStack(spacing: 0) {
-      SlateHeader(title: explainer.map { String(localized: "Paired with \($0)") } ?? (host == nil ? String(localized: "Pair a Mac") : String(localized: "Pair a Cloud host"))) { SlateBackButton() } trailing: {
+      SlateHeader(title: explainer.map { String(localized: "Paired with \($0)") } ?? String(localized: "Pair a Mac")) { SlateBackButton() } trailing: {
         Color.clear.frame(width: 44, height: 44)
       }
       if let explainer {
@@ -366,7 +360,7 @@ struct PairPage: View {
       } else {
         VStack(spacing: 16) {
           DesignIcon("monitor-smartphone", size: 32).foregroundStyle(Slate.foreground).slateTile(64)
-          Text(host == nil ? "Enter the code shown on your Mac" : "Enter the code shown on the host").slateText(.ui).foregroundStyle(Slate.foreground)
+          Text("Enter the code shown on your Mac").slateText(.ui).foregroundStyle(Slate.foreground)
           HStack(spacing: 8) {
             ForEach(0 ..< 6, id: \.self) { index in
               let character = index < code.count ? String(code[code.index(code.startIndex, offsetBy: index)]) : ""
@@ -382,7 +376,7 @@ struct PairPage: View {
           }
           .accessibilityElement().accessibilityLabel("Six-digit pairing code").accessibilityValue(code.isEmpty ? String(localized: "Empty") : code)
           .accessibilityIdentifier("pairingCode")
-          if host == nil, sync.pairingMacs.count > 1 {
+          if sync.pairingMacs.count > 1 {
             FlowRow(spacing: 8, lineSpacing: 8) {
               ForEach(sync.pairingMacs) { mac in
                 Button(mac.name) { chosen = mac.id }
@@ -393,7 +387,7 @@ struct PairPage: View {
           if sync.isPairing || sync.isDiscoveringMacs {
             HStack(spacing: 8) {
               Spinner(size: 16, color: Slate.mutedForeground)
-              Text(sync.isPairing ? host == nil ? "Pairing…" : "Pairing… Approve this iPhone at the host." : "Finding your Macs…")
+              Text(sync.isPairing ? "Pairing…" : "Finding your Macs…")
             }
             .slateText(.muted).foregroundStyle(Slate.mutedForeground).frame(minHeight: 44)
           } else if let failed = failed ?? sync.pairingDiscoveryFailure {
@@ -413,15 +407,10 @@ struct PairPage: View {
     .toolbar(.hidden, for: .navigationBar)
     .task {
       grantsBefore = Set(sync.paired.map(\.grant.grantID))
-      guard sync.isEnabled, !store.isPreview, host == nil else { return }
+      guard sync.isEnabled, !store.isPreview else { return }
       await sync.discoverPairingMacs(store: store)
     }
-    .onDisappear {
-      pairing?.cancel()
-      if host != nil {
-        Task { await sync.endHostPairing() }
-      }
-    }
+    .onDisappear { pairing?.cancel() }
   }
 
   private var keypad: some View {
@@ -471,18 +460,6 @@ struct PairPage: View {
     code += key
     guard code.count == 6 else { return }
     let entered = code
-    if let host {
-      pairing = Task {
-        // Pairing… lasts until the owner approves at the host: the paired page shows first.
-        if await sync.pairHost(host, code: entered, phoneName: UIDevice.current.name, store: store), sync.newlyPaired(since: grantsBefore) != nil {
-          return
-        }
-        code = ""
-        guard !Task.isCancelled else { return }
-        failed = sync.message ?? String(localized: "That code didn’t work. Check it on the host.")
-      }
-      return
-    }
     pairing = Task {
       // A code made after this screen opened, or an iCloud sign-in since, needs another look for Macs first.
       while sync.isDiscoveringMacs, !Task.isCancelled {

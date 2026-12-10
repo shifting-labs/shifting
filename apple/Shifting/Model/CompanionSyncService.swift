@@ -98,18 +98,6 @@ struct PendingPairing: Codable, Identifiable {
   }
 }
 
-/// A task host to pair with, as its pairing link names it: its server and its ID.
-struct HostTarget: Hashable, Sendable {
-  let server: String
-  let hostID: UUID
-
-  init?(link: URL) {
-    guard let target = HostPairing.target(in: link) else { return nil }
-    server = target.server
-    hostID = target.hostID
-  }
-}
-
 struct PairedMac: Codable, Identifiable {
   var grant: PairingGrant
   var lastPublishedAt: Int64?
@@ -264,9 +252,6 @@ final class CompanionSyncService {
   @ObservationIgnored private var hostedPatches: [String: (at: Date, patches: [String: String?])] = [:]
   @ObservationIgnored private var lastSweepAt = Date.distantPast
   @ObservationIgnored private var cloud: (any CompanionCloud)?
-  @ObservationIgnored private let serverSocket: @Sendable (URL, String?) -> any ServerSocket
-  /// A task host's pairing connection while its pair page is open, with the host's offer for the next try.
-  @ObservationIgnored private var hostPairing: (target: HostTarget, pairing: ServerPairing, offer: CloudDocument)?
 
   /// `viewsDirectory` holds the Mac's saved reads, used only when `cacheDirectory` is given.
   init(isEnabled: Bool = CloudConnectionService.buildEnablesCloudKit, defaults: UserDefaults = .standard, cacheDirectory: URL? = CompanionSnapshotCache.defaultDirectory,
@@ -282,7 +267,6 @@ final class CompanionSyncService {
     self.isEnabled = isEnabled
     link = CompanionLink(clock: clock)
     server = CompanionServer(socket: serverSocket, clock: clock)
-    self.serverSocket = serverSocket
     self.clock = clock
     self.hosting = hosting ?? HostingAccounts(defaults: defaults)
     self.askForSignIn = askForSignIn
@@ -414,75 +398,6 @@ final class CompanionSyncService {
       }
       return false
     }
-  }
-
-  /// Pairs with a task host through its server, from its pairing link: the code against the host's offer, then the owner's
-  /// approval at the host's terminal. The host joins this phone's computers, reached through that server; it has no iCloud.
-  func pairHost(_ target: HostTarget, code: String, phoneName: String, store: AppStore) async -> Bool {
-    guard isEnabled, !store.isPreview, !isPairing else { return false }
-    guard paired.count < 32 else {
-      message = "Remove an old pairing before adding another computer."
-      return false
-    }
-    isPairing = true
-    defer { isPairing = false }
-    cancelRefresh()
-    let current = generation
-    do {
-      let scope = try await connection().accountScope()
-      try checkGeneration(current)
-      adopt(scope: scope, store: store)
-      let phone = try await identity()
-      if hostPairing?.target != target {
-        await endHostPairing()
-        let pairing = try ServerPairing(server: target.server, hostID: target.hostID, socket: serverSocket)
-        guard let offer = try await pairing.open(phone: phone) else {
-          await pairing.close()
-          message = "The host has no code open. Run shifting-host pair on it, then open its link again."
-          return false
-        }
-        hostPairing = (target, pairing, offer)
-      }
-      guard let open = hostPairing else { return false }
-      let grant = try await HostPairing.pair(code: code, offer: open.offer, hostID: target.hostID, phone: phone, phoneName: phoneName,
-                                             through: open.pairing, now: { Int64(Date.now.timeIntervalSince1970 * 1000) })
-      await endHostPairing()
-      try checkGeneration(current)
-      paired.removeAll { $0.id == grant.macID }
-      paired.append(PairedMac(grant: grant))
-      // The host's server, from its link: a host has no iCloud to name it in.
-      serverAddresses[grant.macID] = ServerAddress(macID: grant.macID, host: target.server, pin: nil, issuedAt: Self.now, expiresAt: grant.expiresAt)
-      reads.activate(accountScope: scope, hostScopes: hostScopes)
-      outbox.activate(accountScope: scope, hostScopes: hostScopes)
-      persist()
-      await startLink(store: store)
-      return true
-    } catch let HostPairing.Failure.wrongCode(next) {
-      if let next, let open = hostPairing {
-        hostPairing = (open.target, open.pairing, next)
-      } else {
-        await endHostPairing()
-      }
-      message = "That code didn’t work. Check it on the host."
-      return false
-    } catch HostPairing.Failure.noAnswer {
-      await endHostPairing()
-      message = "The host didn’t answer in time. Run shifting-host pair on it again."
-      return false
-    } catch {
-      await endHostPairing()
-      if generation == current {
-        message = Self.safeMessage(error)
-      }
-      return false
-    }
-  }
-
-  /// The pair page closed: its connection to the host's server goes.
-  func endHostPairing() async {
-    let open = hostPairing
-    hostPairing = nil
-    await open?.pairing.close()
   }
 
   func retry(_ entry: PendingPairing, store: AppStore) async {

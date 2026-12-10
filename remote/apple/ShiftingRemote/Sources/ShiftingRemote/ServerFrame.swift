@@ -72,24 +72,11 @@ public enum ServerFrame: Equatable, Sendable {
   case activityEnded(activityID: UUID)
   /// Mac to server: a Live Activity's new state, which the server pushes to its phone through Apple.
   case activityUpdate(ActivityUpdate)
-  /// Mac or task host to server: a pairing offer that phones the server doesn't let in yet may pair with, until it expires. A newer
-  /// one replaces it, and the phones pairing with it hear the new one.
-  case offer(document: Data, expiresAt: Int64)
-  /// A phone the server doesn't let in yet, to pair with one host: the host's ID, and the key that signed the hello. It may then
-  /// pass pairing documents to that host alone, while the host's offer is open.
-  case pair(hostID: UUID, publicKey: Data, hello: SignedPayload)
-  /// Server to a pairing phone: the host's offer as the host opened it, and again whenever the host replaces it.
-  case offered(hostID: UUID, document: Data)
-  /// A pairing document between a host and a pairing phone, which the server passes on as it is. `deviceID` names the other side:
-  /// to the host, the phone it came from; from the host, the phone it goes to; to the phone, the host.
-  case pairing(deviceID: UUID, document: Data)
   /// A type from a newer server, skipped.
   case unknown(String)
 
   public static let protocolVersion = 1
   public static let maximumEnvelopeBytes = 4 * 1024 * 1024
-  /// A pairing document's bytes at most.
-  public static let maximumPairingBytes = 16 * 1024
 
   /// What one device sealed for another; the server reads only this header. While it waits for its recipient, a newer envelope
   /// from the same sender with the same `collapse` key replaces it, as a Mac's status does.
@@ -202,7 +189,7 @@ public enum ServerFrame: Equatable, Sendable {
 extension ServerFrame: Codable {
   private enum Field: String, CodingKey {
     case type, nonce, signed, setupCode, email, name, publicKey, hello, again, features, run, keys, peers, admin, macID, choice, phoneID, id, from,
-         to, expiresAt, wake, sealed, activityID, document, hostID, deviceID
+         to, expiresAt, wake, sealed, activityID
     case protocolVersion = "protocol"
   }
 
@@ -245,12 +232,6 @@ extension ServerFrame: Codable {
     case "activityToken": self = try .activityToken(ActivityToken(from: decoder))
     case "activityEnded": self = try .activityEnded(activityID: values.decode(UUID.self, forKey: .activityID))
     case "activityUpdate": self = try .activityUpdate(ActivityUpdate(from: decoder))
-    case "offer": self = try .offer(document: values.decode(Data.self, forKey: .document), expiresAt: values.decode(Int64.self, forKey: .expiresAt))
-    case "pair":
-      self = try .pair(hostID: values.decode(UUID.self, forKey: .hostID), publicKey: values.decode(Data.self, forKey: .publicKey),
-                       hello: values.decode(SignedPayload.self, forKey: .hello))
-    case "offered": self = try .offered(hostID: values.decode(UUID.self, forKey: .hostID), document: values.decode(Data.self, forKey: .document))
-    case "pairing": self = try .pairing(deviceID: values.decode(UUID.self, forKey: .deviceID), document: values.decode(Data.self, forKey: .document))
     default: self = .unknown(type)
     }
   }
@@ -333,23 +314,6 @@ extension ServerFrame: Codable {
     case let .activityUpdate(update):
       try values.encode("activityUpdate", forKey: .type)
       try update.encode(to: encoder)
-    case let .offer(document, expiresAt):
-      try values.encode("offer", forKey: .type)
-      try values.encode(document, forKey: .document)
-      try values.encode(expiresAt, forKey: .expiresAt)
-    case let .pair(hostID, publicKey, hello):
-      try values.encode("pair", forKey: .type)
-      try values.encode(hostID, forKey: .hostID)
-      try values.encode(publicKey, forKey: .publicKey)
-      try values.encode(hello, forKey: .hello)
-    case let .offered(hostID, document):
-      try values.encode("offered", forKey: .type)
-      try values.encode(hostID, forKey: .hostID)
-      try values.encode(document, forKey: .document)
-    case let .pairing(deviceID, document):
-      try values.encode("pairing", forKey: .type)
-      try values.encode(deviceID, forKey: .deviceID)
-      try values.encode(document, forKey: .document)
     case let .unknown(type): try values.encode(type, forKey: .type)
     }
   }
