@@ -19,6 +19,8 @@ import type { InAppBrowserState, InAppBrowserTab, PermissionChoice, RecentWebPag
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
 import { BrowserDownloads } from './browserDownloads';
 import { BrowserPasswords, pwnedPasswords, type SavedLogin } from './browserPasswords';
+import { BrowserBookmarks } from './browserBookmarks';
+import { chromeBookmarks, chromeProfiles } from './chromeBookmarks';
 import { importedLogins } from './passwordCsv';
 import { ASKED, BrowserPermissions, originOf } from './browserPermissions';
 import { BrowserZoom, nextZoom } from './browserZoom';
@@ -305,6 +307,7 @@ export class BrowserTabs {
 
   private readonly permissions = new BrowserPermissions(() => path.join(path.dirname(this.storagePath()), 'browser-permissions.json'));
   readonly passwords = new BrowserPasswords(() => path.join(path.dirname(this.storagePath()), 'browser-passwords.json'));
+  readonly bookmarks = new BrowserBookmarks(() => path.join(path.dirname(this.storagePath()), 'browser-bookmarks.json'));
   private readonly passkeyAnswers = new Map<string, (credentialId: string | null) => void>();
   private readonly loginAnswers = new Map<string, (answer: { username?: string; password?: string; save?: boolean; loginId?: string }) => void | Promise<void>>();
   /** Certificates the user chose to trust, by site and fingerprint, until Shifting quits. */
@@ -1676,6 +1679,17 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
     return { logins: tabs.passwords.list(), never: tabs.passwords.never(), trusted: tabs.passwords.trustedSites(), offers: tabs.passwords.offers() };
   });
   ipcMain.handle('passwords:check-up', event => { trusted(event); return tabs.passwords.checkUp(); });
+  ipcMain.handle('bookmarks:list', event => { trusted(event); return tabs.bookmarks.list(); });
+  ipcMain.handle('bookmarks:folder', (event, title: unknown, parentId: unknown) => { trusted(event); return tabs.bookmarks.addFolder(title, parentId); });
+  ipcMain.handle('bookmarks:edit', (event, id: unknown, changes: unknown) => { trusted(event); tabs.bookmarks.edit(id, changes); });
+  ipcMain.handle('bookmarks:remove', (event, id: unknown) => { trusted(event); return tabs.bookmarks.remove(id); });
+  ipcMain.handle('bookmarks:chrome-profiles', event => { trusted(event); return chromeProfiles(); });
+  ipcMain.handle('bookmarks:import-chrome', (event, dir: unknown) => {
+    trusted(event);
+    const profile = chromeProfiles().find(entry => entry.dir === dir);
+    if (!profile) throw new Error('That Chrome profile has no bookmarks.');
+    return tabs.bookmarks.import(`Chrome · ${profile.name}`, chromeBookmarks(profile.dir));
+  });
   ipcMain.handle('passwords:check-leaks', event => { trusted(event); return tabs.passwords.checkLeaks(pwnedPasswords); });
   ipcMain.handle('passwords:trusted:remove', (event, origin: unknown) => { trusted(event); tabs.passwords.untrust(origin); });
   ipcMain.handle('passwords:reveal', (event, id: unknown) => { trusted(event); return tabs.revealPassword(id); });

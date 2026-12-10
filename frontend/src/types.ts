@@ -741,6 +741,13 @@ export type InAppBrowserTab = InAppNavState & {
 /** A saved sign-in as the app sees it: never its password. */
 export type SavedLogin = { id: string; origin: string; username: string; savedAt: string; usedAt: string | null };
 
+/** A saved page or a folder; a folder's contents name it as their parent, and top-level items have none. */
+export type Bookmark = { id: string; parentId: string | null; kind: 'page' | 'folder'; title: string; url?: string; addedAt: string };
+/** Every bookmark in display order, and the folder used last, where the next one goes. */
+export type BookmarkList = { items: Bookmark[]; lastFolder: string | null };
+/** A Chrome profile with bookmarks: its folder under Chrome's data and the name Chrome shows. */
+export type ChromeProfile = { dir: string; name: string };
+
 /** Each saved sign-in's marks, by id: how many sites share its password (0 when none other does), weak, leaked. */
 export type PasswordCheckUp = { marks: Record<string, { reusedOn: number; weak: boolean; leaked: boolean }>; leaksCheckedAt: string | null };
 
@@ -2830,6 +2837,14 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   onInAppBrowserFill: (callback: (id: string) => void) => () => void;
   listPasswords: () => Promise<{ logins: SavedLogin[]; never: string[]; trusted: string[]; offers: boolean }>;
   getPasswordCheckUp: () => Promise<PasswordCheckUp>;
+  listBookmarks: () => Promise<BookmarkList>;
+  addBookmarkFolder: (title: string, parentId: string | null) => Promise<Bookmark>;
+  /** Renames, changes a page's address, or moves an item into another folder (null for the top). */
+  editBookmark: (id: string, changes: { title?: string; url?: string; parentId?: string | null }) => Promise<void>;
+  /** Removes a bookmark or a folder with everything in it; answers how many pages went. */
+  removeBookmark: (id: string) => Promise<number>;
+  listChromeProfiles: () => Promise<ChromeProfile[]>;
+  importChromeBookmarks: (dir: string) => Promise<{ added: number }>;
   /** Sends the first 5 characters of each password's SHA-1 hash to Have I Been Pwned, then marks the leaked ones. */
   checkPasswordLeaks: () => Promise<PasswordCheckUp>;
   removeTrustedSite: (origin: string) => Promise<void>;
