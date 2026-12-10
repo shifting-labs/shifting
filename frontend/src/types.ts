@@ -749,6 +749,20 @@ export type SavedLogin = { id: string; origin: string; username: string; savedAt
 export type Bookmark = { id: string; parentId: string | null; kind: 'page' | 'folder'; title: string; url?: string; favicon?: string; addedAt: string };
 /** Every bookmark in display order, and the folder used last, where the next one goes. */
 export type BookmarkList = { items: Bookmark[]; lastFolder: string | null };
+/** What a star opens: a pull request or task, a workspace or circle, or the Gmail, Calendar or Slack page as a whole. */
+export type StarTarget =
+  | { kind: 'pull'; repo: string; number: number; workspaceId?: string }
+  | { kind: 'task'; workspaceId: string; taskId: string }
+  | { kind: 'workspace'; workspaceId: string }
+  | { kind: 'circle'; accountId: number; circleId: string }
+  | { kind: 'page'; page: 'gmail' | 'calendar' | 'slack' };
+export type PullState = 'open' | 'draft' | 'merged' | 'closed';
+/** A starred page's card as the page last described itself; a pull request adds its author and state. */
+export type StarCard = { target: StarTarget; title: string; meta: string; author?: { login: string; avatarUrl: string | null }; state?: PullState };
+/** A card in its slot: when it was starred and last opened, and whether its page is gone. */
+export type StarredPage = StarCard & { key: string; starredAt: string; openedAt: string; gone?: boolean };
+/** Always eight slots; an empty one is null. */
+export type StarredList = { slots: Array<StarredPage | null> };
 /** A Chrome profile with bookmarks: its folder under Chrome's data and the name Chrome shows. */
 export type ChromeProfile = { dir: string; name: string };
 
@@ -2853,6 +2867,17 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   removeBookmark: (id: string) => Promise<number>;
   listChromeProfiles: () => Promise<ChromeProfile[]>;
   importChromeBookmarks: (dir: string) => Promise<{ added: number }>;
+  listStarredPages: () => Promise<StarredList>;
+  /** Stars a page in the first empty slot; full when all eight are taken, and then nothing changes. */
+  starPage: (card: StarCard) => Promise<{ full: boolean }>;
+  /** Puts a page in this slot in place of the one there; a card that carries its times keeps them. */
+  replaceStarredPage: (slot: number, card: StarCard | StarredPage) => Promise<void>;
+  unstarPage: (key: string) => Promise<void>;
+  /** A starred page was shown: it was opened now, and its card takes what the page shows. */
+  visitStarredPage: (card: StarCard) => Promise<void>;
+  /** What local data says now, without counting a visit. */
+  refreshStarredPage: (key: string, changes: { card?: StarCard; gone?: boolean }) => Promise<void>;
+  onStarredPagesChanged: (callback: (list: StarredList) => void) => () => void;
   /** Sends the first 5 characters of each password's SHA-1 hash to Have I Been Pwned, then marks the leaked ones. */
   checkPasswordLeaks: () => Promise<PasswordCheckUp>;
   removeTrustedSite: (origin: string) => Promise<void>;

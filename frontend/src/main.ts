@@ -116,6 +116,7 @@ import { isLidClosedMode, parseLidClosedStatus } from './settings/lidClosedModel
 import { CompanionHost, hardwareModel, type MacFacts } from './companion/CompanionHost';
 import { PairingApprovalPrompt } from './companion/PairingApprovalPrompt';
 import { registerCompanionIpc } from './companion/ipc';
+import { StarredPages, registerStarredPagesIpc } from './starredPages';
 import { clipboardImagePng, MAX_ATTACHMENT_BYTES } from './agents/clipboardImage';
 import { readSelectedImages } from './agents/imageFiles';
 import type {
@@ -829,6 +830,7 @@ function windowState(): WindowState {
 
 function registerIpc(): void {
   registerCompanionIpc(ipcMain, () => mainWindow, companion);
+  registerStarredPagesIpc(ipcMain, () => mainWindow, new StarredPages(() => path.join(app.getPath('userData'), 'starred-pages.json')));
   ipcMain.handle('window:state', () => windowState());
   ipcMain.handle('window:control', (_event, action: string) => {
     if (!mainWindow) return;
