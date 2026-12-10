@@ -23,6 +23,7 @@ import { SETTINGS_ENTRIES, isWorkspaceSection, settingsRoute } from '../settings
 import type { AgendaTargetDto, AssistantItemDto, AssistantRowDto, MedalKind } from '../types';
 import { inDecision, laneOf, waitsOnUser, type Lane, type ResultDigest } from './results';
 import { workspaceLocationFromRoute, workspaceRoute, type WorkspaceTab } from '../workspaces/model';
+import type { About } from '../ContextChip';
 
 /** The pills under the composer, each a view of the Assistant; the conversation shows while none is open. */
 export const PILLS = ['all', 'decision', 'running', 'finished', 'today', 'mywork'] as const;
@@ -51,6 +52,10 @@ export type AssistantRequest = {
   quiet?: boolean;
   /** Home shows the conversation in place of its cards, so no window opens. */
   inCard?: boolean;
+  /** Words to put in the composer, unsent, such as a question to ask about what `about` names. */
+  draft?: string;
+  /** What the next message is about, as a chip in the composer; its words go in front of the message when it is sent. */
+  about?: About;
 };
 
 const OPEN_EVENT = 'shifting:assistant-open';

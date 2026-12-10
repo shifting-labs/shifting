@@ -72,6 +72,7 @@ import WorkspaceItemLayer from './workspaces/WorkspaceItemLayer';
 import { LayerCovered } from './Zoom';
 import { AGENDA_CHANGED } from './home/useTodayAgenda';
 import type { AppNotice, NoticeSnapshot } from './notices/contracts';
+import type { About } from './ContextChip';
 import {
   workspaceIssueRoute,
   workspaceIssueTaskRoute,
@@ -219,7 +220,7 @@ function AppContent() {
   // A null workspace is every workspace's tasks, from a page outside one.
   const [taskSwitcher, setTaskSwitcher] = useState<{ workspaceId: string | null; activeTaskId: string | null } | null>(null);
   // A task composer opened from elsewhere: Google Workspace's "Ask about this" picks the account's MCP server and names an email or event.
-  const [mcpLaunch, setMcpLaunch] = useState<{ workspaceId: string; serverId: string | null; draft?: string } | null>(null);
+  const [mcpLaunch, setMcpLaunch] = useState<{ workspaceId: string; serverId: string | null; draft?: string; about?: About } | null>(null);
   const [googleWorkspaceIds, setGoogleWorkspaceIds] = useState<string[] | null>(null);
   const takeMcpLaunch = useCallback(() => setMcpLaunch(null), []);
   const [composerFocus, setComposerFocus] = useState<{ route: string; workspaceId?: string } | null>(null);
@@ -683,10 +684,11 @@ function AppContent() {
     if (workspaceId === undefined) return;
     // Without its server the composer still opens with the question; Settings → MCP servers says why the server is missing.
     const server = await window.bridge.getGoogleAgentServer(subject.profile).catch(() => null);
-    const what = subject.kind === 'mail' ? `the email "${subject.title || '(no subject)'}" ${subject.detail} (Gmail message ${subject.id})`
-      : `the event "${subject.title || '(no title)'}", ${subject.detail} (Google Calendar event ${subject.id})`;
+    const name = subject.title || (subject.kind === 'mail' ? '(no subject)' : '(no title)');
+    const what = subject.kind === 'mail' ? `the email "${name}" ${subject.detail} (Gmail message ${subject.id})`
+      : `the event "${name}", ${subject.detail} (Google Calendar event ${subject.id})`;
     const route = workspaceRoute(workspaceId, 'tasks');
-    setMcpLaunch({ workspaceId, serverId: server?.id ?? null, draft: `About ${what}: ` });
+    setMcpLaunch({ workspaceId, serverId: server?.id ?? null, about: { kind: subject.kind, name, detail: subject.detail, words: `About ${what}: ` } });
     navigateTo(route, 'push');
     setComposerFocus({ route, workspaceId });
   }, [navigateTo]);
@@ -957,6 +959,7 @@ function AppContent() {
               initialCherryPickId={initialCherryPickId}
               mcpServerId={mcpLaunch?.workspaceId === workspace.id ? mcpLaunch.serverId ?? undefined : undefined}
               mcpDraft={mcpLaunch?.workspaceId === workspace.id ? mcpLaunch.draft : undefined}
+              mcpAbout={mcpLaunch?.workspaceId === workspace.id ? mcpLaunch.about : undefined}
               onMcpLaunchTaken={takeMcpLaunch}
               browserOpen={browserOpen}
               onSelectPullRequest={selectWorkspacePullRequest}

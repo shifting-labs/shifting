@@ -234,7 +234,8 @@ export function ChannelReader({ open, workspace, now, holds, hold, undo }: {
 
   const messages = [...earlier, ...(read?.messages ?? [])];
   const names = Object.fromEntries(messages.map(message => [message.authorId, message.authorName]));
-  const ask = () => openAssistant({ conversation: crypto.randomUUID(), message: `@slack What's new in #${channel.name} that I should know?` });
+  const ask = () => openAssistant({ conversation: crypto.randomUUID(), draft: 'What’s new here that I should know?',
+    about: { kind: 'slack', name: `#${channel.name}`, detail: workspace ?? 'channel', words: `@slack About the Slack channel #${channel.name}: ` } });
 
   if (thread !== null) {
     const root = messages.find(message => message.ts === thread);

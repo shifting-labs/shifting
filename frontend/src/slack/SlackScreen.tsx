@@ -248,8 +248,10 @@ function Reader({ card, now, holds, hold, undo }: { card: SlackCardDto; now: num
     { id: 'open', label: 'Open in Slack', icon: <ArrowUpRight size={14} aria-hidden="true" />, hint: 'in the browser', run: () => { void window.bridge.openInAppBrowser(link); } },
     { id: 'copy', label: 'Copy link', icon: <Link size={14} aria-hidden="true" />, hint: '', run: () => { void navigator.clipboard.writeText(link); } },
   ];
-  const ask = () => openAssistant({ conversation: crypto.randomUUID(),
-    message: `@slack What does this ${card.kind === 'DM' ? 'conversation' : 'thread'} need from me?${link === undefined ? '' : ` ${link}`}` });
+  const what = card.kind === 'DM' ? 'conversation' : 'thread';
+  const where = slackWhere(card);
+  const ask = () => openAssistant({ conversation: crypto.randomUUID(), draft: `What does this ${what} need from me?`,
+    about: { kind: 'slack', name: where, detail: what, words: `@slack About the Slack ${what} ${link ?? `in ${where}`}: ` } });
   return (
     <>
       <div className="slk-reader__bar">

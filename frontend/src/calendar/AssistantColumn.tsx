@@ -15,6 +15,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { ArrowUp, ChevronLeft, LoaderCircle, MessageSquare, Sparkles, SquarePen } from 'lucide-react';
 import Composer from '../Composer';
+import { AboutChip, type About } from '../ContextChip';
 import { conversationWhen } from '../assistant/HomeComposer';
 import { openAssistant, takesSuggestion } from '../assistant/model';
 import { showConversationIn, useShownTarget } from '../home/askTarget';
@@ -83,8 +84,11 @@ export function AssistantColumn({ history, onHistory, onBack }: { history: boole
 }
 
 /** The composer pinned under the Calendar's right column: a new conversation from the day or a summary, or the next words in the one shown. */
-export function CalendarComposer({ draft, placeholder, suggestion, reach, busy, error, inputRef, onDraft, onSend }: {
+export function CalendarComposer({ draft, about, onLeaveOut, placeholder, suggestion, reach, busy, error, inputRef, onDraft, onSend }: {
   draft: string;
+  /** What the message is about, such as an event's Ask about this, as a chip above the words. */
+  about: About | null;
+  onLeaveOut: () => void;
   placeholder: string;
   /** The words in the placeholder that Tab or → types into an empty composer. */
   suggestion: string | null;
@@ -106,6 +110,7 @@ export function CalendarComposer({ draft, placeholder, suggestion, reach, busy, 
           onDraft(suggestion);
         }} onSubmit={() => { if (text !== '') onSend(text); }} submitEnabled={text !== '' && !busy}
         submitLabel="Send to the Assistant" submitTitle="Send (Enter)" submitContent={<ArrowUp size={14} aria-hidden="true" />}
+        header={<AboutChip about={about} onRemove={onLeaveOut} />}
         notice={error !== null && <p className="assistant-error" role="alert">{error}</p>}>
         {reach && <span className="cal-small cal-muted cal-ask__reach"><Sparkles size={12} className="cal-ai" aria-hidden="true" />Assistant · {REACH}</span>}
         <span className="cal-ask__grow" />

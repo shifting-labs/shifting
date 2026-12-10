@@ -61,6 +61,7 @@ import { TaskItemCard, TaskItemRow, TaskTypeIcon, viewerInitials, type TaskItemH
 import { TASK_TYPES, cherryPickItem, ciFixItem, developmentItem, groupTaskList, latestCiRuns, reviewItem, type TaskListItem, type TaskType } from './taskList';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import { errorMessage } from '../errorMessage';
+import { AboutChip, withAbout, type About } from '../ContextChip';
 
 export type DraftImage = { id: string; name: string; url: string };
 export type TaskModelSelection = { model: string; effort: string | null; serviceTier?: string | null };
@@ -101,8 +102,10 @@ interface AgentTasksViewProps {
   /** A launch chosen before the composer opened; the person may change it until the first message creates a task. */
   launch?: TaskLaunch;
   mcpServerId?: string;
-  /** Words the composer opens with, from Google Workspace's "Ask about this". */
+  /** Words the composer opens with, such as a task a web page's Ask suggested. */
   mcpDraft?: string;
+  /** What the first message is about, from Google Workspace's "Ask about this", shown as a chip above the words. */
+  mcpAbout?: About;
   onMcpLaunchTaken?: () => void;
   /** An instruction prepared for the source issue, which the person reviews before sending. */
   initialDraft?: string;
@@ -204,6 +207,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
   const [selection, setSelection] = useState<TaskModelSelection | null>(null);
   const [draft, setDraft] = useState(initialDraft ?? (sourceJira === null ? '' : `Implement ${sourceJira.key}: ${sourceJira.title}`));
   const [reference, setReference] = useState<ComposerReference | null>(null);
+  const [about, setAbout] = useState<About | null>(null);
   const changeDraft = useCallback((value: string) => {
     setDraft(value);
     setReference(current => referenceDraft(value, current) === null ? null : current);
@@ -427,8 +431,8 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
   }, [bridge]);
 
   const create = useCallback(async () => {
-    const message = draft.trim();
-    if (busyRef.current || selection === null || automation === null || blocker !== null || message === '') return;
+    if (busyRef.current || selection === null || automation === null || blocker !== null || draft.trim() === '') return;
+    const message = withAbout(about, draft.trim());
     const scope = creationScope.current;
     const isCurrent = () => mountedRef.current && creationScope.current === scope;
     busyRef.current = true;
@@ -468,6 +472,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
       if (task.workspaceId === workspaceId) setTasks((current) => [task, ...current.filter((existing) => existing.id !== task.id)]);
       setDraft('');
       setReference(null);
+      setAbout(null);
       // A choice made for one task does not carry over to the next.
       setAutomation(savedAutomation);
       setMcpServerIds([]);
@@ -515,7 +520,7 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
         setOperation(null);
       }
     }
-  }, [blocker, bridge, clearImages, draft, images, issue, sourceJira, laneId, onOpenCreatedTask, onOpenTask, replaces, savedAutomation, selection, submissions, automation,
+  }, [about, blocker, bridge, clearImages, draft, images, issue, sourceJira, laneId, onOpenCreatedTask, onOpenTask, replaces, savedAutomation, selection, submissions, automation,
     setTasks, workItemId, workspaceId, mcpServerIds]);
 
   // A decided start reaches the composer that opens for it, or one already open on the same work; saying it was taken keeps a composer
@@ -545,6 +550,8 @@ export function useAgentTaskCreation({ workspaceId, initialLaunch, bridge, onOpe
       draft,
       reference,
       onReferenceChange: setReference,
+      about,
+      onAboutChange: setAbout,
       blocker,
       busy,
       attaching: operation === 'attachment',
@@ -739,7 +746,7 @@ export default function AgentTasksView({
   taskAttention = NO_TASK_ATTENTION,
   onOpenSettings,
   launch,
-  mcpServerId, mcpDraft, onMcpLaunchTaken,
+  mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken,
   initialDraft,
   replaces,
   workItemId,
@@ -751,13 +758,14 @@ export default function AgentTasksView({
   const live = useCallback((): AgentBridgePort => explicitBridge ?? window.bridge, [explicitBridge]);
   const creation = useAgentTaskCreation({ workspaceId, initialLaunch: launch, bridge: live, onOpenTask, sourceIssueNumber, onOpenCreatedTask, initialDraft, replaces,
     workItemId, autoStart, onAutoStart, taskAttention, active });
-  const { onSelectMcpServers, onDraftChange } = creation.composer;
+  const { onSelectMcpServers, onDraftChange, onAboutChange } = creation.composer;
   useEffect(() => {
-    if (active === false || (!mcpServerId && !mcpDraft) || autoStart || sourceIssueNumber != null) return;
+    if (active === false || (!mcpServerId && !mcpDraft && !mcpAbout) || autoStart || sourceIssueNumber != null) return;
     if (mcpServerId) onSelectMcpServers(ids => ids.includes(mcpServerId) ? ids : [...ids, mcpServerId]);
     if (mcpDraft) onDraftChange(mcpDraft);
+    if (mcpAbout) onAboutChange(mcpAbout);
     onMcpLaunchTaken?.();
-  }, [active, autoStart, sourceIssueNumber, mcpServerId, mcpDraft, onMcpLaunchTaken, onSelectMcpServers, onDraftChange]);
+  }, [active, autoStart, sourceIssueNumber, mcpServerId, mcpDraft, mcpAbout, onMcpLaunchTaken, onSelectMcpServers, onDraftChange, onAboutChange]);
   const { tasks, setTasks } = creation;
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
@@ -867,6 +875,9 @@ export type TaskComposerProps = {
   draft: string;
   reference?: ComposerReference | null;
   onReferenceChange?: (reference: ComposerReference | null) => void;
+  /** What the first message is about, as a chip; its words go in front of the message when it is sent. */
+  about?: About | null;
+  onAboutChange?: (about: About | null) => void;
   /** Why creation is unavailable; null when the task can be created. */
   blocker: string | null;
   laneId: string;
@@ -900,7 +911,7 @@ export function artifactsQuestion(draft: string): string | null {
 export function TaskComposer({
   draft, blocker, laneId, providers, models, selection, onDraftChange, onSelectProvider, onSelectModel, onCreate, onOpenSettings, workspaceId,
   mcpServerIds = [], onSelectMcpServers, images = [], busy = false, attaching = false, onAttach, onPasteImages, onRemoveImage, automation, issueAttachment, onAskArtifacts,
-  backport = false, reference = null, onReferenceChange,
+  backport = false, reference = null, onReferenceChange, about = null, onAboutChange,
 }: TaskComposerProps & { backport?: boolean }): React.JSX.Element {
   const availability = useAgentAvailability(workspaceId);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -982,6 +993,7 @@ export function TaskComposer({
         submitLabel={question !== null ? 'Ask in Artifacts' : 'Send — creates the task'}
         submitTitle={question !== null ? 'Starts an Artifacts conversation with this question' : 'Sends the first message, which creates the task'}
         header={<>
+          <AboutChip about={about} onRemove={() => onAboutChange?.(null)} />
           <ComposerAttachments items={images.map(image => ({ ...image, preview: <ImageAttachment url={image.url} name={image.name} compact /> }))}
             disabled={busy} onRemove={onRemoveImage} />
           {question !== null && <div className="agt-backport-hint" role="status">

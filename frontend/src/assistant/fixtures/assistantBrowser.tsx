@@ -13,7 +13,7 @@
  */
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { createFixtureRoot } from '../../fixtures/reactFixture';
+import { controlClock, createFixtureRoot } from '../../fixtures/reactFixture';
 import UpFront, { FinishedList, showDecide } from '../../home/UpFront';
 import { AskProvider } from '../../home/askInCard';
 import { NEW_ASK, keepDraft } from '../../home/askTarget';
@@ -543,6 +543,17 @@ async function sendsWithWhatIsShown(): Promise<void> {
     assert(view.calls.sent[2][3] === null && view.calls.sent[2][4] !== first[4], `A removed chip sends no screen, with a new key: ${JSON.stringify(view.calls.sent[2])}`);
     assert(JSON.stringify(view.calls.sent[2][2]) === '[]' && view.calls.sent[2][0] === first[0], 'With the agenda showing, no card is on screen; the conversation goes on');
     assert(view.host.querySelector('.assistant-chip') !== null, 'The chip comes back for the next message');
+    // Slack's Ask about this opens with what it is about as a chip and its question typed, unsent.
+    const words = '@slack About the Slack thread https://acme.slack.com/archives/C1/p2: ';
+    view.render(true, { conversation: 'slack-ask', draft: 'What does this thread need from me?', about: { kind: 'slack', name: '#builds', detail: 'thread', words } });
+    await settle();
+    const about = view.host.querySelector('.assistant-float .ctx-chip');
+    assert(about?.textContent === '#buildsthread' && about.querySelector('svg') !== null && String(input.value) === 'What does this thread need from me?' && view.calls.sent.length === 3,
+      `The chip names it and the question waits in the box: ${about?.textContent} "${input.value}"`);
+    enter(input);
+    await settle();
+    assert(view.calls.sent[3][0] === 'slack-ask' && view.calls.sent[3][1] === `${words}What does this thread need from me?`
+      && view.host.querySelector('.assistant-float .ctx-chip') === null, `Sending puts the chip's words in front, once: ${JSON.stringify(view.calls.sent[3])}`);
     press(input, 'Escape');
     assert(Number(view.calls.closed) === 1, 'Escape closes the Assistant');
   }
@@ -1899,6 +1910,7 @@ async function showsWhatATaskReportsWhileOpen(): Promise<void> {
   Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'visible' });
   let reported = false;
   const ready = report('k5', 'RESULT_READY', 'finished:turn-5', '“Expose snapshot id in metadata” is ready', 't9');
+  const clock = controlClock(Date.now(), 5000);
   const view = mount(VIEW, 0, [], [], undefined, undefined,
     { getAssistantConversation: async (id: string) => ({ ...VIEW, id, items: reported ? [...VIEW.items, ready] : VIEW.items }) });
   try {
@@ -1907,12 +1919,14 @@ async function showsWhatATaskReportsWhileOpen(): Promise<void> {
     await settle();
     assert(view.host.querySelector('.assistant-talk')?.textContent?.includes('is ready') === false, 'Nothing is reported yet');
     reported = true;
-    await new Promise(resolve => setTimeout(resolve, 5500));
-    assert(view.host.querySelector('.assistant-talk')?.textContent?.includes('“Expose snapshot id in metadata” is ready') === true,
+    assert(clock.count() > 0, 'The open Assistant polls for task reports every five seconds');
+    clock.tick(5000);
+    await until(() => view.host.querySelector('.assistant-talk')?.textContent?.includes('“Expose snapshot id in metadata” is ready') === true,
       'A task’s report shows while the panel stays open, with no focus or message');
   }
   finally {
     view.dispose();
+    clock.restore();
     if (visibility !== undefined) Object.defineProperty(Document.prototype, 'visibilityState', visibility);
   }
 }

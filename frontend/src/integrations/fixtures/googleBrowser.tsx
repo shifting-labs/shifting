@@ -466,7 +466,11 @@ export async function run() {
       eventButton('Design review').click(); await settle(); await settle();
       button('Ask about this').click(); await settle(); await settle();
       const composer = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Ask the Assistant"]');
-      assert(composer?.value.startsWith('About the event "Design review", ') === true && document.activeElement === composer, `Ask names the event: ${composer?.value}`);
+      const chip = document.querySelector('.cal-ask .ctx-chip');
+      assert(composer?.value === '' && chip?.textContent?.startsWith('Design review') === true && document.activeElement === composer,
+        `Ask names the event as a chip in the Assistant's composer: ${chip?.textContent} "${composer?.value}"`);
+      button(`Leave out Design review`).click(); await settle();
+      assert(document.querySelector('.cal-ask .ctx-chip') === null, '× leaves the event out');
     },
     async 'confirms before removing an account and removes only that one'() {
       await mount(ready([account(ONE, 'jamie@example.com'), account(TWO, 'jamie.lee@example.org')]));

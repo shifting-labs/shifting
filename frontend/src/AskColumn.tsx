@@ -22,6 +22,7 @@ import { openTarget } from './home/TodayList';
 import { settingsRoute } from './settings/routes';
 import { host } from './webAddress';
 import { signInAddress } from './webPageRules';
+import { ContextChip } from './ContextChip';
 import type { AgendaTargetDto, AssistantAskDto, AssistantItemDto, AssistantPageDto, AssistantSummaryDto, BrowserSpace, InAppBrowserTab,
   WebPageRead } from './types';
 
@@ -277,14 +278,11 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
                 <button type="button" className="ask-x" aria-label="Remove the selected text" title="Remove the selected text" onClick={() => setQuote(null)}>
                   <X size={14} aria-hidden="true" /></button></div>}
               <div className="ask-compose">
-                {(front !== null || added.length > 0) && <div className="ask-chips">
-                  {front !== null && thisPage && <span className="ask-chip" title={front.url}><PageIcon tab={front} /><span>This page</span>
-                    <span className="ask-muted ask-cut">{host(front.url, true)}</span>
-                    <button type="button" className="ask-x" aria-label="Remove this page" title="Remove this page. Only the address goes." onClick={() => setThisPage(false)}>
-                      <X size={12} aria-hidden="true" /></button></span>}
-                  {added.map(each => <span key={each.id} className="ask-chip" title={each.url}><PageIcon tab={each} /><span className="ask-cut">{pageName(each)}</span>
-                    <button type="button" className="ask-x" aria-label={`Remove ${pageName(each)}`} title={`Remove ${pageName(each)}`}
-                      onClick={() => setExtras(current => current.filter(id => id !== each.id))}><X size={12} aria-hidden="true" /></button></span>)}
+                {(front !== null || added.length > 0) && <div className="ctx-chips">
+                  {front !== null && thisPage && <ContextChip icon={<PageIcon tab={front} />} name="This page" detail={host(front.url, true)} title={front.url}
+                    removeLabel="Remove this page" onRemove={() => setThisPage(false)} />}
+                  {added.map(each => <ContextChip key={each.id} icon={<PageIcon tab={each} />} name={pageName(each)} title={each.url} removeLabel={`Remove ${pageName(each)}`}
+                    onRemove={() => setExtras(current => current.filter(id => id !== each.id))} />)}
                 </div>}
                 {note !== null && <div className="ask-note" role="note">{thisPage ? <Lock size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
                   <span className="ask-grow">{note}</span>

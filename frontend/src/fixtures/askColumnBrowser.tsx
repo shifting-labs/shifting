@@ -135,13 +135,13 @@ async function asksAboutPages() {
   const browser = mount();
   try {
     button('Ask about this page').click();
-    await until(() => document.querySelector('.ask-chip')?.textContent?.includes('This page') === true, 'This page is a chip in the question');
+    await until(() => document.querySelector('.ctx-chip')?.textContent?.includes('This page') === true, 'This page is a chip in the question');
     changeInput(question(), 'Can we tag today? @nig');
     await until(() => document.querySelector('[role="dialog"][aria-label="Add pages"]') !== null, '@ opens the page picker');
     const rows = () => [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
     assert(rows().length === 1 && rows()[0].textContent?.includes('Nightly build') === true, 'The picker filters by what follows @');
     press(question(), 'Enter');
-    await until(() => [...document.querySelectorAll('.ask-chip')].some(chip => chip.textContent?.includes('Nightly build')), 'Enter adds the page as a chip');
+    await until(() => [...document.querySelectorAll('.ctx-chip')].some(chip => chip.textContent?.includes('Nightly build')), 'Enter adds the page as a chip');
     assert(question().value === 'Can we tag today? ', `The @ and its words leave the question: ${question().value}`);
     button('Add pages').click();
     await until(() => rows().length === 2, 'Add pages lists the other open pages');
@@ -157,7 +157,7 @@ async function asksAboutPages() {
     assert(JSON.stringify(browser.reads) === JSON.stringify([[DOCS.id, true], [CI.id, true]]), `Both pages are read when sent: ${JSON.stringify(browser.reads)}`);
     assert(ask?.pages.map(each => each.url).join(' ') === `${DOCS.url} ${CI.url}` && ask.quote === QUOTE, `The question carries its pages and quote: ${JSON.stringify(ask)}`);
     await until(() => document.querySelector('.ask-quote') === null && question().value === '', 'Sending clears the question and the quote');
-    assert([...document.querySelectorAll('.ask-chip')].length === 2, 'The chips stay for a follow-up');
+    assert([...document.querySelectorAll('.ctx-chip')].length === 2, 'The chips stay for a follow-up');
     await until(() => document.body.textContent?.includes('Writing the answer') === true && document.body.textContent.includes('Read this page'), 'The reply shows what it reads');
     button('Stop').click();
     await until(() => browser.actions.includes('stop'), 'Stop stops the reply');
@@ -176,7 +176,7 @@ async function leavesThePageOut() {
   const browser = mount();
   try {
     button('Ask about this page').click();
-    await until(() => document.querySelector('.ask-chip') !== null, 'Ask opens');
+    await until(() => document.querySelector('.ctx-chip') !== null, 'Ask opens');
     button('Remove this page').click();
     await until(() => document.querySelector('.ask-note')?.textContent?.includes('Only this page’s address goes.') === true, 'Without This page, only the address goes');
     changeInput(question(), 'What does it say about rollbacks?');
@@ -192,7 +192,7 @@ async function leavesThePageOut() {
     button('Ask about this page').click();
     await until(() => column() !== null, 'Ask opens on a New page');
     const summarize = [...document.querySelectorAll<HTMLButtonElement>('.ask-starter')].find(starter => starter.textContent?.startsWith('Summarize this page'));
-    assert(document.querySelector('.ask-chip') === null && summarize?.disabled === true, 'With no page there is nothing to summarize');
+    assert(document.querySelector('.ctx-chip') === null && summarize?.disabled === true, 'With no page there is nothing to summarize');
     assert(document.body.textContent?.includes('Open a web page first') === true, 'It says why');
   }
   finally { blank.dispose(); }

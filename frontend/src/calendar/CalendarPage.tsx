@@ -26,6 +26,7 @@ import { openAssistant } from '../assistant/model';
 import { useTodayAgenda, type PickMark } from '../home/useTodayAgenda';
 import { isoDay } from '../recent/model';
 import type { CalendarMeetingDto, CalendarMeetingsDto, CalendarRangeDto, CalendarSourcesDto, ReminderDto, ReportSpan, WeeklyReportDto } from '../types';
+import { withAbout, type About } from '../ContextChip';
 import { DayView, usePickPopover, type DayViewProps } from './DayView';
 import { datedDays, reportSpan, spanLabel, stepCursor, storySubjects, viewSpan, viewTitle, type CalendarData, type CalendarView } from './model';
 import { ReminderForm, ReminderPopover, reminderKey } from './Reminders';
@@ -217,6 +218,7 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
   const [column, setColumn] = useState<Column>(() => calendarAsk()?.report === true ? 'summary' : 'day');
   const summary = column === 'summary';
   const [draft, setDraft] = useState('');
+  const [about, setAbout] = useState<About | null>(null);
   const [folded, setFolded] = useStoredFold();
   const [history, setHistory] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
@@ -333,22 +335,28 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
   const talking = column === 'assistant' && shownTarget !== null && shownTarget.id.startsWith('conversation:');
   const askAssistant = (text: string) => {
     setAskError(null);
+    const message = withAbout(about, text);
     if (talking) {
       setHistory(false);
-      void shownTarget.onSend(text, []).then(taken => { if (taken) setDraft(current => current.trim() === text ? '' : current); },
-        (failure: unknown) => setAskError(errorMessage(failure)));
+      void shownTarget.onSend(message, []).then(taken => {
+        if (!taken) return;
+        setDraft(current => current.trim() === text ? '' : current);
+        setAbout(null);
+      }, (failure: unknown) => setAskError(errorMessage(failure)));
       return;
     }
-    openAssistant({ message: text, conversation: crypto.randomUUID(), inCard: true });
+    openAssistant({ message, conversation: crypto.randomUUID(), inCard: true });
     setColumn('assistant');
     setHistory(false);
     setSheet(false);
     setDraft('');
+    setAbout(null);
   };
   useEffect(() => {
     askRef.current = subject => {
       setFolded(false);
-      setDraft(`About the event "${subject.title || '(no title)'}", ${subject.detail}: `);
+      const name = subject.title || '(no title)';
+      setAbout({ kind: 'event', name, detail: subject.detail, words: `About the event "${name}", ${subject.detail}: ` });
       window.setTimeout(() => composer.current?.focus());
     };
   }, [askRef, setFolded]);
@@ -380,7 +388,7 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
     </>,
     sheet: sheetView, side, folded, foot: (column === 'day' || assistantOn) && <div className="cal-foot">
       {column === 'day' && <SummarizeChips onSummarize={summarize} />}
-      {assistantOn && <CalendarComposer draft={draft} placeholder={PLACEHOLDERS[column]} suggestion={column === 'day' ? DAY_SUGGESTION : null} reach={column === 'day'} busy={shownTarget?.busy === true && talking}
+      {assistantOn && <CalendarComposer draft={draft} about={about} onLeaveOut={() => setAbout(null)} placeholder={PLACEHOLDERS[column]} suggestion={column === 'day' ? DAY_SUGGESTION : null} reach={column === 'day'} busy={shownTarget?.busy === true && talking}
         error={askError ?? (talking ? shownTarget.error : null)} inputRef={composer} onDraft={setDraft} onSend={askAssistant} />}
     </div>,
   };

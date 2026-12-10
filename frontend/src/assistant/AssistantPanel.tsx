@@ -55,6 +55,7 @@ import RuleOfferCard from './RuleOfferCard';
 import SlackSendCard from './SlackSendCard';
 import CalendarOfferCard from './CalendarOfferCard';
 import { openSummary } from '../calendar/report';
+import { AboutChip, withAbout, type About } from '../ContextChip';
 import StandardsOfferCard from './StandardsOfferCard';
 import { DurableReportCard, ResultCard, ResultGroups, type CardHost } from './ResultCards';
 import { inDecision, laneOf, type ResultDigest } from './results';
@@ -161,6 +162,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   const carded = place !== null && !zoomed && (docked || !open);
   const { view: chat, conversations, error, sending, busy, send, stop, retry, refresh } = useAssistant(open || zoomed || carded, conversation);
   const [draft, setDraft] = useState('');
+  const [about, setAbout] = useState<About | null>(null);
   const [hiddenScreen, setHiddenScreen] = useState<string | null>(null);
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
   const [failure, setFailure] = useState<string | null>(null);
@@ -248,6 +250,11 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     setMedal(request.medal ?? null);
     setCard(request.card ?? null);
     if (request.message !== undefined && request.message.trim() !== '') setOutgoing({ text: request.message.trim(), inCard: request.inCard === true });
+    if (request.about !== undefined) setAbout(request.about);
+    if (request.draft !== undefined) {
+      setDraft(request.draft);
+      window.setTimeout(() => input.current?.focus());
+    }
     onRequestDone?.();
   }, [request, onRequestDone, docked]);
 
@@ -301,9 +308,10 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   useEffect(() => { if (marked > 0) void reloadHandled().catch(() => {}); }, [marked]);
 
   // Sent at once, even while a reply is written, with the cards and page on screen now; the backend answers it in turn.
-  const submitText = (text: string, inCard = false) => {
+  /** Sends words; `chip` is what the composer's chip names, which only the composer's own Send carries. */
+  const submitText = (text: string, inCard = false, chip: About | null = null) => {
     if (!chatEnabled || text === '') return;
-    void send(text, visible.current, screen).then(sent => {
+    void send(withAbout(chip, text), visible.current, screen).then(sent => {
       if (!sent) {
         // Home's composer is the one in sight then. It has the words back where the user is, in the conversation or as a new one's, unless
         // something new was typed there.
@@ -314,6 +322,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
       setHistory(false);
       if (!docked) setView('conversation');
       setDraft(current => current.trim() === text ? '' : current);
+      if (chip !== null) setAbout(null);
       setHiddenScreen(null);
     });
   };
@@ -553,7 +562,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   } : null);
   const composer = chatEnabled ? (
     <Composer {...suggestions.inputProps} inputRef={input} aria-label={docked ? 'Reply to the Assistant' : 'Message the Assistant'} placeholder={docked ? 'Reply…' : SUGGESTION}
-      value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} busy={sending} onSubmit={() => submitText(draft.trim())}
+      value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} busy={sending} onSubmit={() => submitText(draft.trim(), false, about)}
       onKeyDown={event => {
         if (picks.keyDown(event)) return;
         suggestions.inputProps.onKeyDown?.(event);
@@ -571,6 +580,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
         pills.focus();
       }}
       header={<>
+        <AboutChip about={about} onRemove={() => setAbout(null)} />
         {suggestions.list}
         {waits}
       </>}

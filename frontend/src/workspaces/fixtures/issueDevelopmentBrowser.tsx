@@ -342,16 +342,20 @@ async function askedFromGoogle(): Promise<void> {
   const bridge = window.bridge as Partial<Bridge> | undefined;
   window.bridge = { ...bridge, getMcpServers: async () => [] } as Bridge;
   let taken = 0;
-  const draft = 'About the email "Release sync" from Riley Park, Sun, Dec 6 (Gmail message m1): ';
+  const words = 'About the email "Release sync" from Riley Park, Sun, Dec 6 (Gmail message m1): ';
+  const about = { kind: 'mail', name: 'Release sync', detail: 'from Riley Park, Sun, Dec 6', words } as const;
   try {
-    flushSync(() => root.render(<AgentTasksView workspaceId={f.workspaceId} bridge={f.bridge} mcpServerId="google-one" mcpDraft={draft}
+    flushSync(() => root.render(<AgentTasksView workspaceId={f.workspaceId} bridge={f.bridge} mcpServerId="google-one" mcpAbout={about}
       onMcpLaunchTaken={() => { taken += 1; }} onOpenTask={() => {}} onOpenReview={() => {}} />));
     await settle(); await settle();
-    assert(element<HTMLTextAreaElement>('textarea', host).value === draft, 'Ask about this opens the composer with the email named');
+    const chip = host.querySelector('.ctx-chip');
+    assert(element<HTMLTextAreaElement>('textarea', host).value === '' && chip?.textContent === 'Release syncfrom Riley Park, Sun, Dec 6' && chip.querySelector('svg') !== null,
+      `Ask about this names the email as a chip, not words in the box: ${chip?.textContent}`);
     assert(taken === 1, 'The composer takes the launch once');
-    changeInput(element<HTMLTextAreaElement>('textarea', host), `${draft}what do they need from me?`); await settle();
+    changeInput(element<HTMLTextAreaElement>('textarea', host), 'what do they need from me?'); await settle();
     findButton('Send — creates the task', host).click(); await settle();
     assert(f.created.at(-1)?.defaults?.mcpServerIds?.includes('google-one') === true, 'The task picks the account’s Google Workspace server');
+    assert(f.created.at(-1)?.message === `${words}what do they need from me?`, `The chip's words go in front of the message: ${f.created.at(-1)?.message}`);
   } finally {
     root.unmount(); host.remove();
     window.bridge = bridge as Bridge;

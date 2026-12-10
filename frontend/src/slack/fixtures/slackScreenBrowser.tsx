@@ -19,6 +19,7 @@ import { NO_AGENT_CAPABILITIES } from '../../agents/capabilities';
 import { publishSlackView } from '../slackWorkspaces';
 import { saveHandled } from '../../home/attention';
 import { SlackScreen } from '../SlackScreen';
+import { onOpenAssistant, type AssistantRequest } from '../../assistant/model';
 import '../../index.css';
 
 const AGENT: SlackAgentDto = { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true };
@@ -137,6 +138,13 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       calls.marks.length = 0;
       await until(() => host.querySelector('.slk-reader textarea') !== null, 'The picked card has its reply box');
       assert(host.querySelector('.slk-reader')?.textContent?.includes('can you confirm the connectors fix made the') === true, 'The reader shows the message');
+      const asked: AssistantRequest[] = [];
+      const stop = onOpenAssistant(request => asked.push(request));
+      button('Ask about this', element('.slk-reader', host)).click();
+      stop();
+      assert(asked.length === 1 && asked[0].message === undefined && asked[0].draft === 'What does this thread need from me?' && asked[0].about?.kind === 'slack'
+        && asked[0].about.name.startsWith('#') && asked[0].about.words.startsWith('@slack About the Slack thread https://example.slack.com/archives/'),
+      `Ask about this opens the Assistant with the thread as a chip and its question unsent: ${JSON.stringify(asked)}`);
       button('Done', element('.slk-reader', host)).click();
       await until(() => host.querySelector('.slk-held')?.textContent?.includes('Marking done') === true, 'Done waits with Undo');
       button('Undo 5', host).click();
