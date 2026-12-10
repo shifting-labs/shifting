@@ -21,9 +21,8 @@ import { AlarmClock, Calendar1, CalendarDays, CalendarRange, ChevronLeft, Chevro
 import { openArtifact } from '../artifacts/ArtifactsPage';
 import { errorMessage } from '../errorMessage';
 import { googleHost, type AskAboutGoogle } from '../integrations/google';
-import { useShownTarget } from '../home/askTarget';
 import { useHandled } from '../home/useHandled';
-import { openAssistant } from '../assistant/model';
+import { useAssistant } from '../assistant/useAssistant';
 import { useTodayAgenda, type PickMark } from '../home/useTodayAgenda';
 import { isoDay } from '../recent/model';
 import type { CalendarMeetingDto, CalendarMeetingsDto, CalendarRangeDto, CalendarSourcesDto, ReminderDto, ReportSpan, WeeklyReportDto } from '../types';
@@ -224,7 +223,11 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
   const [history, setHistory] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
-  const shownTarget = useShownTarget();
+  // The conversation the right column shows, and a message waiting for the column to switch to the conversation it begins.
+  const [conversation, setConversation] = useState<string | null>(null);
+  const [outgoing, setOutgoing] = useState<{ conversation: string; text: string } | null>(null);
+  // A conversation nobody wrote in yet, read in place of one while none is shown.
+  const [blank] = useState(() => crypto.randomUUID());
   // The span's report, open over the grid.
   const [sheet, setSheet] = useState(false);
   // The reminder being written: a new one, or one opened for Edit.
@@ -332,21 +335,26 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
     <ReportSheet key={`${shownReport.span}:${shownReport.start}:${shownReport.draftedAt}:${shownReport.drafting}`} report={shownReport} onClose={() => setSheet(false)}
       onWriteAgain={() => reports.write(shownReport.span, shownReport.start).then(() => undefined)} onSaved={reports.keep} />
   );
-  // The Assistant's conversation shown in the column takes the composer's words; anything else starts a new one there.
-  const talking = column === 'assistant' && shownTarget !== null && shownTarget.id.startsWith('conversation:');
+  // What the Calendar shows goes with a message sent from it, so the Assistant knows the view and the day.
+  const screen = `calendar:${view}:${cursor}`;
+  const assistant = useAssistant(column === 'assistant' && conversation !== null, conversation ?? blank);
+  // The conversation shown in the column takes the composer's words; anything else starts a new one there.
+  const talking = column === 'assistant' && conversation !== null;
   const askAssistant = (text: string) => {
     setAskError(null);
     const message = withAbout(about, text);
     if (talking) {
       setHistory(false);
-      void shownTarget.onSend(message, []).then(taken => {
+      void assistant.send(message, [], screen).then(taken => {
         if (!taken) return;
         setDraft(current => current.trim() === text ? '' : current);
         setAbout(null);
-      }, (failure: unknown) => setAskError(errorMessage(failure)));
+      });
       return;
     }
-    openAssistant({ message, conversation: crypto.randomUUID(), inCard: true });
+    const begun = crypto.randomUUID();
+    setConversation(begun);
+    setOutgoing({ conversation: begun, text: message });
     setColumn('assistant');
     setHistory(false);
     setSheet(false);
@@ -362,7 +370,14 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
     };
   }, [askRef, setFolded]);
   // What the Calendar shows goes with a message sent from it, so the Assistant knows the view and the day.
-  useEffect(() => setCalendarScreen(`calendar:${view}:${cursor}`), [view, cursor]);
+  useEffect(() => setCalendarScreen(screen), [screen]);
+  // A new conversation's first message goes once the column reads that conversation.
+  const send = assistant.send;
+  useEffect(() => {
+    if (outgoing === null || outgoing.conversation !== conversation) return;
+    setOutgoing(null);
+    void send(outgoing.text, [], screen);
+  }, [outgoing, conversation, send, screen]);
   useEffect(() => () => setCalendarScreen(null), []);
   // An event the Assistant offered opens in the editor here, filled in.
   const latestLayer = useRef(layer);
@@ -371,7 +386,8 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
     setEventEditor((values, saved) => latestLayer.current.createFrom(values, saved));
     return () => setEventEditor(null);
   }, []);
-  const side = column === 'assistant' ? <AssistantColumn history={history} onHistory={setHistory} onBack={() => { setColumn('day'); setHistory(false); }} /> : summary && data !== null ? (
+  const side = column === 'assistant' ? <AssistantColumn conversation={conversation} chat={assistant.view} sending={assistant.sending} history={history} onHistory={setHistory}
+    onOpen={setConversation} onBack={() => { setColumn('day'); setHistory(false); }} onRetry={assistant.retry} onRefresh={assistant.refresh} /> : summary && data !== null ? (
     <SummaryPanel span={view} from={span.from} to={span.to} label={spanLabel(view, cursor)} today={today} now={now} report={reports.report} days={spanDays}
       meetings={meetings.meetings ?? []} reminders={shownReminders} subjects={subjects} making={making} onBack={() => { setColumn('day'); setSheet(false); }}
       onSpan={which => move({ view: which })} onWrite={() => write(view, span.from)} onOpenReport={() => setSheet(true)} onMakeStory={makeStory} />
@@ -389,8 +405,8 @@ function CalendarScreen({ assistantOn, askRef }: { assistantOn: boolean; askRef:
     </>,
     sheet: sheetView, side, folded, foot: (column === 'day' || assistantOn) && <div className="cal-foot">
       {column === 'day' && <SummarizeChips onSummarize={summarize} />}
-      {assistantOn && <CalendarComposer draft={draft} about={about} onLeaveOut={() => setAbout(null)} placeholder={PLACEHOLDERS[column]} suggestion={column === 'day' ? DAY_SUGGESTION : null} reach={column === 'day'} busy={shownTarget?.busy === true && talking}
-        error={askError ?? (talking ? shownTarget.error : null)} inputRef={composer} onDraft={setDraft} onSend={askAssistant} />}
+      {assistantOn && <CalendarComposer draft={draft} about={about} onLeaveOut={() => setAbout(null)} placeholder={PLACEHOLDERS[column]} suggestion={column === 'day' ? DAY_SUGGESTION : null} reach={column === 'day'} busy={talking && (assistant.sending || assistant.busy)}
+        error={askError ?? (talking ? assistant.error : null)} inputRef={composer} onDraft={setDraft} onSend={askAssistant} />}
     </div>,
   };
   return (

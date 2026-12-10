@@ -17,13 +17,13 @@ import { relativeTime } from '@shifting/ui/relativeTime';
 import Composer from '../Composer';
 import { useRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
-import { openSummary } from '../calendar/report';
 import { IconButton } from '../cards/Card';
 import { openTarget } from '../home/TodayList';
 import type { AppNotice } from '../notices/contracts';
 import { settingsRoute } from '../settings/routes';
-import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantSummaryDto } from '../types';
-import { CONVERSATIONS_ROUTE, conversationFromRoute, conversationRoute, localDay, newShortcut, receiptPlace } from './model';
+import type { AgendaTargetDto, AssistantItemDto, AssistantSummaryDto } from '../types';
+import { CONVERSATIONS_ROUTE, conversationFromRoute, conversationRoute, localDay, newShortcut } from './model';
+import { openReceipt } from './openReceipt';
 import Transcript from './Transcript';
 import { useAssistant } from './useAssistant';
 import '../css/assistant.css';
@@ -82,13 +82,6 @@ function ConversationPage({ id, notices, chatEnabled }: { id: string; notices: A
   const act = (action: Promise<void>, message: string) => {
     setFailure(null);
     void action.catch(() => setFailure(message));
-  };
-  const openReceipt = (receipt: AssistantReceiptDto) => {
-    const place = receiptPlace(receipt);
-    if (place === null) return;
-    if ('summary' in place) openSummary(...place.summary);
-    else if ('hash' in place) window.location.hash = place.hash;
-    else openTarget(place.target);
   };
   const submit = () => {
     const text = draft.trim();

@@ -12,14 +12,17 @@
  * limitations under the License.
  */
 
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowUp, ChevronLeft, LoaderCircle, MessageSquare, Sparkles, SquarePen } from 'lucide-react';
 import Composer from '../Composer';
 import { AboutChip, type About } from '../ContextChip';
 import { conversationWhen } from '../assistant/HomeComposer';
-import { openAssistant, takesSuggestion } from '../assistant/model';
-import { showConversationIn, useShownTarget } from '../home/askTarget';
-import type { AssistantSummaryDto } from '../types';
+import { takesSuggestion } from '../assistant/model';
+import { openReceipt } from '../assistant/openReceipt';
+import Transcript from '../assistant/Transcript';
+import { openTarget } from '../home/TodayList';
+import { settingsRoute } from '../settings/routes';
+import type { AssistantSummaryDto, AssistantViewDto } from '../types';
 import '../css/calendar.css';
 
 const REACH = 'Calendar, Gmail, your work';
@@ -37,16 +40,38 @@ function useCalendarConversations(open: boolean): AssistantSummaryDto[] | null {
 }
 
 /**
- * The Assistant in the Calendar's right column: its conversation, which the Assistant panel draws into the place below, the same
- * conversation and cards as everywhere; or the history of the conversations begun here this last week.
+ * The Assistant in the Calendar's right column: the conversation begun here, drawn as everywhere else with its cards and receipts, or
+ * the history of the conversations begun here this last week.
  */
-export function AssistantColumn({ history, onHistory, onBack }: { history: boolean; onHistory: (open: boolean) => void; onBack: () => void }) {
-  const shown = useShownTarget();
-  const current = shown?.id.startsWith('conversation:') === true ? shown.id.slice('conversation:'.length) : null;
+export function AssistantColumn({ conversation, chat, sending, history, onHistory, onOpen, onBack, onRetry, onRefresh }: {
+  /** The conversation shown, until one is begun or picked. */
+  conversation: string | null;
+  chat: AssistantViewDto | null;
+  sending: boolean;
+  history: boolean;
+  onHistory: (open: boolean) => void;
+  /** Shows a conversation from the history, or a new one. */
+  onOpen: (conversation: string) => void;
+  onBack: () => void;
+  onRetry: () => void;
+  onRefresh: () => void;
+}) {
   const conversations = useCalendarConversations(history);
-  const open = (conversation: string) => {
-    openAssistant({ conversation, inCard: true });
+  const scroller = useRef<HTMLDivElement>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const items = chat?.items ?? [];
+  // The conversation reads from its end, where the reply is written.
+  useLayoutEffect(() => {
+    const node = scroller.current;
+    if (node !== null) node.scrollTop = node.scrollHeight;
+  }, [conversation, items.length, chat?.running]);
+  const open = (id: string) => {
+    onOpen(id);
     onHistory(false);
+  };
+  const act = (action: Promise<void>, message: string) => {
+    setFailure(null);
+    void action.catch(() => setFailure(message));
   };
   return (
     <section className="cal-sum cal-talk" aria-label="Assistant">
@@ -63,17 +88,28 @@ export function AssistantColumn({ history, onHistory, onBack }: { history: boole
           <SquarePen size={16} aria-hidden="true" />
         </button>
       </div>
-      {/* Kept while the history shows, so the conversation stays drawn and keeps its place. */}
-      <div className="cal-talk__place" ref={showConversationIn} style={history ? { display: 'none' } : undefined} />
+      {/* Kept while the history shows, so the conversation keeps its place. */}
+      <div className="cal-talk__place" style={history ? { display: 'none' } : undefined}>
+        <div ref={scroller} className="home-chat" role="log" aria-label="Conversation" tabIndex={0}>
+          {conversation !== null && items.length > 0 && (
+            <Transcript conversation={conversation} chat={chat} notices={[]} chatEnabled turns typing onShow={openTarget} onOpenReceipt={openReceipt}
+              onSettings={section => { window.location.hash = settingsRoute(section); }} onRetry={onRetry} onRefresh={onRefresh} onAnswered={onRefresh}
+              onOpenNotice={id => act(window.bridge.openAppNotice(id), 'Unable to open this task.')}
+              onClearNotice={id => act(window.bridge.removeAppNotice(id), 'Unable to clear this notice.')} onFailure={setFailure} />
+          )}
+          {items.length === 0 && sending && <span className="assistant-typing" role="status" aria-label="Sending"><span /><span /><span /></span>}
+          {failure !== null && <p className="assistant-error" role="alert">{failure}</p>}
+        </div>
+      </div>
       {history && (
         <div className="cal-history" role="list" aria-label="Conversations this week">
           {conversations === null ? null : conversations.length === 0 ? <p className="cal-side__empty">No conversations from the Calendar this last week.</p>
-            : conversations.map(conversation => (
-              <button key={conversation.id} type="button" role="listitem" className="cal-history__row" aria-current={conversation.id === current ? 'true' : undefined}
-                onClick={() => open(conversation.id)}>
-                {conversation.running ? <LoaderCircle size={14} className="cal-history__spin" aria-label="Working" /> : <MessageSquare size={14} aria-hidden="true" />}
-                <span className="cal-cut">{conversation.title}</span>
-                <span className="cal-small cal-muted">{conversationWhen(conversation.updatedAt)}</span>
+            : conversations.map(each => (
+              <button key={each.id} type="button" role="listitem" className="cal-history__row" aria-current={each.id === conversation ? 'true' : undefined}
+                onClick={() => open(each.id)}>
+                {each.running ? <LoaderCircle size={14} className="cal-history__spin" aria-label="Working" /> : <MessageSquare size={14} aria-hidden="true" />}
+                <span className="cal-cut">{each.title}</span>
+                <span className="cal-small cal-muted">{conversationWhen(each.updatedAt)}</span>
               </button>
             ))}
           <p className="cal-history__note">Conversations from the Calendar are kept for 7 days.</p>

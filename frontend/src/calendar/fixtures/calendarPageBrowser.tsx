@@ -17,10 +17,9 @@ import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../../githubReference';
 import { runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { isoDay } from '../../recent/model';
-import type { AgendaDto, AgendaItemDto, AgendaTargetDto, Bridge, CalendarFinishedDto, ReminderDraft, ReminderDto, ReportSpan, WeeklyReportDto } from '../../types';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AssistantItemDto, Bridge, CalendarFinishedDto, ReminderDraft, ReminderDto, ReportSpan, WeeklyReportDto } from '../../types';
 import CalendarPage from '../CalendarPage';
 import '../../index.css';
-import { onOpenAssistant, type AssistantRequest } from '../../assistant/model';
 import { reportSpan, weekStart, weekdayDate } from '../model';
 import { openCalendarDay, openWeekReport } from '../report';
 
@@ -208,14 +207,26 @@ async function asksTheAssistantInTheRightColumn(): Promise<void> {
   // Three merged within one half hour share a marker; the one at the next half hour has its own.
   const finished = [merged(1, '09:31'), merged(2, '09:40'), merged(3, '09:59'), merged(4, '10:00')];
   const opened: ZoomedReference[] = [];
+  const sent: { conversation: string; text: string; onScreen: string | null }[] = [];
+  const read: string[] = [];
+  const talks: Record<string, AssistantItemDto[]> = {};
   const onZoom = (event: Event) => { opened.push((event as CustomEvent<ZoomedReference>).detail); };
   window.addEventListener(ZOOM_REFERENCE, onZoom);
   window.bridge = { ...previous, ...CALENDAR, getWeeklyReportMarks: async () => [],
     getCalendarDays: async () => ({ today, days: [{ day: today, old: false, finished, events: [], recap: null, commits: 0, tasksStarted: 0 }] }),
-    listCalendarConversations: async () => [{ id: 'earlier-1', title: 'Move my 2 pm', updatedAt: new Date().toISOString(), running: false, page: null }] } as Bridge;
+    listCalendarConversations: async () => [{ id: 'earlier-1', title: 'Move my 2 pm', updatedAt: new Date().toISOString(), running: false, page: null }],
+    listAssistantConversations: async () => [],
+    getAssistantConversation: async (id: string) => {
+      read.push(id);
+      return { id, model: null, running: false, waiting: [], items: talks[id] ?? [], rows: {}, assessing: 0 };
+    },
+    sendAssistantMessage: async (conversation: string, text: string, _visible: string[], onScreen: string | null) => {
+      sent.push({ conversation, text, onScreen });
+      talks[conversation] = [...talks[conversation] ?? [], { id: crypto.randomUUID(), conversationId: conversation, at: new Date().toISOString(), kind: 'USER', text,
+        targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null }];
+      return { itemId: 'u1' };
+    } } as Bridge;
   window.localStorage.removeItem('shifting.calendar.column-folded');
-  const asked: AssistantRequest[] = [];
-  const stop = onOpenAssistant(request => asked.push(request));
   const { host, root, dispose } = createFixtureRoot();
   const composer = () => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Ask the Assistant"]');
   try {
@@ -254,25 +265,26 @@ async function asksTheAssistantInTheRightColumn(): Promise<void> {
     await until(() => !button('Send to the Assistant', host).disabled, 'Words can be sent');
     button('Send to the Assistant', host).click();
     await until(() => host.querySelector('section[aria-label="Assistant"] .cal-talk__place') !== null, 'Sending opens the Assistant in the column');
-    assert(asked.length === 1 && asked[0].message === 'move my 2 pm to 4 pm' && asked[0].inCard === true && asked[0].conversation !== undefined,
-      `It starts a conversation shown in place: ${JSON.stringify(asked)}`);
+    await until(() => sent.length === 1, 'The words go to the Assistant');
+    assert(sent[0].text === 'move my 2 pm to 4 pm' && sent[0].onScreen === `calendar:day:${today}`, `It begins a conversation about the day shown: ${JSON.stringify(sent)}`);
+    await until(() => host.querySelector('section[aria-label="Assistant"] .cal-talk__place')?.textContent?.includes('move my 2 pm to 4 pm') === true,
+      'The conversation shows in the column');
     assert(composer()?.value === '' && composer()?.placeholder === 'Reply, or ask for something else' && host.querySelector('.cal-summarize') === null,
       'The composer goes on with the conversation');
     button('History', host).click();
     await until(() => host.querySelector('.cal-history')?.textContent?.includes('Move my 2 pm') === true, 'History lists the week’s conversations');
     host.querySelector<HTMLButtonElement>('.cal-history__row')?.click();
     await until(() => host.querySelector('.cal-history') === null, 'Picking one goes back to the chat');
-    assert(asked.at(-1)?.conversation === 'earlier-1' && asked.at(-1)?.inCard === true, `It opens that conversation in place: ${JSON.stringify(asked.at(-1))}`);
+    await until(() => read.includes('earlier-1'), `The column reads that conversation: ${JSON.stringify(read)}`);
     button('New conversation', host).click();
-    const fresh = asked.at(2);
-    assert(fresh !== undefined && fresh.conversation !== 'earlier-1' && fresh.message === undefined, 'New conversation starts an empty one');
+    await until(() => read.some(id => id !== 'earlier-1' && id !== sent[0].conversation), 'New conversation reads an empty one');
+    assert(sent.length === 1, 'New conversation sends nothing');
     button('Back', host).click();
     await until(() => host.querySelector('section[aria-label="Assistant"]') === null && host.querySelector('.cal-summarize') !== null, 'Back shows the day again');
     flushSync(() => root.render(<CalendarPage />));
     await until(() => composer() === null && host.querySelector('.cal-summarize') !== null, 'With the Assistant off, only Summarize shows');
   }
   finally {
-    stop();
     dispose();
     window.removeEventListener(ZOOM_REFERENCE, onZoom);
     window.bridge = previous;
