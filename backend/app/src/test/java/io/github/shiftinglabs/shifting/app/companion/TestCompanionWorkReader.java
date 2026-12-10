@@ -170,6 +170,6 @@ class TestCompanionWorkReader
     {
         return new WorkItem(id, workspace, "Work", WorkItem.Kind.DEVELOP, "private acceptance criteria", WorkItem.CompletionRule.ACCEPTED_RESULT,
                 WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0,
-                ImmutableList.of());
+                ImmutableList.of(), Optional.empty());
     }
 }

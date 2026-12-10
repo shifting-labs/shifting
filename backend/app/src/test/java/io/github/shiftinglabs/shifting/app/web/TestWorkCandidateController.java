@@ -18,10 +18,13 @@ import io.github.shiftinglabs.shifting.app.workitem.GoalActivity;
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemState;
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
 import io.github.shiftinglabs.shifting.app.workitem.GoalReferenceReader;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.hamcrest.Matchers.nullValue;
@@ -40,14 +43,18 @@ class TestWorkCandidateController
     {
         GoalReferenceReader references = mock(GoalReferenceReader.class);
         Instant now = Instant.parse("2026-09-28T10:00:00Z");
-        when(references.candidates("workspace", "retry")).thenReturn(ImmutableList.of(new GoalItemView(GoalItemKind.PULL_REQUEST, "owner/repository#30702", "#30702",
+        List<GoalItemView> found = ImmutableList.of(new GoalItemView(GoalItemKind.PULL_REQUEST, "owner/repository#30702", "#30702",
                 "Retry Warehouse commits", GoalItemState.MERGED, "Merged", false, Optional.of("https://github.com/owner/repository/pull/30702"),
-                Optional.of(new GoalActivity("#30702 merged", now)), Optional.empty(), Optional.empty())));
-
-        standaloneSetup(new WorkCandidateController(references)).build()
-                .perform(get("/api/workspaces/workspace/goals/candidates").param("q", "retry"))
+                Optional.of(new GoalActivity("#30702 merged", now)), Optional.empty(), Optional.empty()));
+        when(references.candidates("workspace", "retry")).thenReturn(found);
+        when(references.linkCandidates("retry")).thenReturn(found);
+        MockMvc mvc = standaloneSetup(new WorkCandidateController(references, mock(WorkItemCloser.class))).build();
+        mvc.perform(get("/api/workspaces/workspace/goals/candidates").param("q", "retry"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].key").value("owner/repository#30702"))
                 .andExpect(jsonPath("$[0].addedAt").value(nullValue()));
+        mvc.perform(get("/api/work-items/link-candidates").param("q", "retry"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].key").value("owner/repository#30702"));
     }
 }

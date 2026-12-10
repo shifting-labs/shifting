@@ -28,10 +28,13 @@ import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
 import io.github.shiftinglabs.shifting.app.story.StoryDrafter;
 import io.github.shiftinglabs.shifting.app.story.StoryLinks;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
+import io.github.shiftinglabs.shifting.app.workspace.WorkspaceIssueService;
+import io.github.shiftinglabs.shifting.core.domain.CloseRule;
 import io.github.shiftinglabs.shifting.core.domain.Epic;
 import io.github.shiftinglabs.shifting.core.domain.GoalItem;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemContextLink;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemEvent;
@@ -40,6 +43,8 @@ import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
+import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
+import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -61,11 +66,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -74,6 +82,7 @@ class TestWorkItemService
     private static final Instant NOW = Instant.EPOCH;
     private static final String EPIC = "ISSUE:github.com:1";
     private static final String OTHER_EPIC = "JIRA:5:cloud:10";
+    private static final String TASK_KEY = UUID.randomUUID().toString();
     private final InMemoryWorkItemStore store = new InMemoryWorkItemStore();
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final GoalReferenceReader references = mock(GoalReferenceReader.class);
@@ -88,6 +97,8 @@ class TestWorkItemService
     private final EpicSources epics = mock(EpicSources.class);
     private final InMemoryEpicStore epicRecords = new InMemoryEpicStore();
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
+    private final JiraService jira = mock(JiraService.class);
+    private final WorkspaceIssueService issues = mock(WorkspaceIssueService.class);
     private final WorkItemService service = new WorkItemService(store, workspaces, references, epics, epicRecords, tasks, transactions, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -163,6 +174,115 @@ class TestWorkItemService
         assertThat(service.link("workspace", other.id(), shared.revision(), GoalItemKind.TASK, backport.reference().key()).links()).hasSize(2);
         assertThatThrownBy(() -> service.link("workspace", item.id(), unlinked.revision(), GoalItemKind.ISSUE, "org/repo#5"))
                 .hasMessageContaining("Only a pull request or a task");
+    }
+
+    @Test
+    void aCloseRuleWaitsForTheWorkAndItsRunningTasksAndAFailureWaitsForTheRuleAgain()
+    {
+        WorkItemLink ticket = ticket();
+        WorkItemView item = service.adopt("workspace", GoalItemKind.JIRA, ticket.reference().key());
+        assertThat(service.adopt("workspace", GoalItemKind.JIRA, ticket.reference().key()).id()).isEqualTo(item.id());
+        assertThat(item.closing()).isEmpty();
+
+        WorkItemView asking = service.setCloseRule("workspace", item.id(), item.revision(), Optional.of(new CloseRule(CloseRule.Mode.ASK, Optional.empty(), true)));
+        assertThat(asking.closing()).map(WorkItemClosing::detail).contains("Waiting until the work is done.");
+        assertThat(asking.history().getLast().detail()).isEqualTo("Asks before closing DEMO-412 once the work is done");
+
+        WorkItemLink backport = task("Backport the fix", GoalItemState.WORKING);
+        WorkItemView linked = service.link("workspace", item.id(), asking.revision(), GoalItemKind.TASK, backport.reference().key());
+        WorkItemView done = service.change("workspace", item.id(), decision(linked, WorkItemCommand.Action.FINISH, ""));
+        assertThat(done.closing()).map(WorkItemClosing::detail).contains("Waiting on the task Backport the fix.");
+        task("Backport the fix", GoalItemState.IDLE);
+        assertThat(find(item.id()).closing()).map(WorkItemClosing::stage).as("an idle task has finished its turn").contains(WorkItemClosing.Stage.READY);
+
+        service.receipt("workspace", item.id(), WorkItemService.CLOSE_FAILED + "1", "Could not close DEMO-412: Jira needs a status choice");
+        assertThat(find(item.id()).closing()).map(WorkItemClosing::stage).contains(WorkItemClosing.Stage.FAILED);
+        WorkItemView auto = service.setCloseRule("workspace", item.id(), find(item.id()).revision(),
+                Optional.of(new CloseRule(CloseRule.Mode.AUTO, Optional.of("Done"), false)));
+        assertThat(auto.closing()).map(WorkItemClosing::stage).as("setting the rule again tries again").contains(WorkItemClosing.Stage.READY);
+        service.receipt("workspace", item.id(), WorkItemService.CLOSED + ticket.identity(), "Moved DEMO-412 to Done");
+        assertThat(find(item.id()).closing()).map(WorkItemClosing::detail).contains("Moved DEMO-412 to Done");
+
+        WorkItemView local = service.create("workspace", UUID.randomUUID().toString(), "Local only", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.ACCEPTED_RESULT);
+        assertThatThrownBy(() -> service.setCloseRule("workspace", local.id(), local.revision(), Optional.of(new CloseRule(CloseRule.Mode.ASK, Optional.empty(), false))))
+                .hasMessageContaining("Only work with an issue or ticket can close it");
+    }
+
+    @Test
+    void askingFirstNeverWritesAndAFailedCloseWaitsForTheUsersClick()
+    {
+        WorkItemCloser closer = closer();
+        WorkItemLink ticket = ticket();
+        WorkItemView item = service.adopt("workspace", GoalItemKind.JIRA, ticket.reference().key());
+        item = service.setCloseRule("workspace", item.id(), item.revision(), Optional.of(new CloseRule(CloseRule.Mode.ASK, Optional.empty(), true)));
+        String id = service.change("workspace", item.id(), decision(item, WorkItemCommand.Action.FINISH, "")).id();
+        assertThat(closer.waiting()).extracting(WorkItemView::id).containsExactly(id);
+        closer.closeReady();
+        verifyNoInteractions(jira);
+
+        JiraIssue moved = mock(JiraIssue.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(moved.status()).thenReturn(new JiraDtos.Status("5", "Done", "done"));
+        when(jira.closeWork(eq(ticket.jiraSource().orElseThrow()), eq(Optional.empty()), eq(Optional.of("The work is done:")), anyString()))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Jira needs a status choice or required fields. Move DEMO-412 to Done in Jira."))
+                .thenReturn(moved);
+        assertThatThrownBy(() -> closer.close("workspace", id)).hasMessageContaining("Move DEMO-412 to Done in Jira");
+        assertThat(find(id).closing()).map(WorkItemClosing::stage).contains(WorkItemClosing.Stage.FAILED);
+        assertThat(closer.waiting()).hasSize(1);
+
+        assertThat(closer.close("workspace", id).closing()).map(WorkItemClosing::detail).contains("Moved DEMO-412 to Done");
+        assertThat(closer.waiting()).isEmpty();
+        closer.close("workspace", id);
+        verify(jira, times(2)).closeWork(any(), any(), any(), anyString());
+    }
+
+    @Test
+    void closingByItselfTriesOnceAndCommentsOnAnIssueOnlyOnce()
+    {
+        WorkItemCloser closer = closer();
+        WorkItemLink issue = GoalReferenceReader.issueLink(new HostedIssueSource("github.com", 43, "org/repo", 7, "https://github.com/org/repo/issues/7",
+                "Flaky storage format test", "", NOW), NOW);
+        when(references.requireLink("workspace", GoalItemKind.ISSUE, issue.reference().key())).thenReturn(issue);
+        WorkItemView item = service.adopt("workspace", GoalItemKind.ISSUE, issue.reference().key());
+        item = service.setCloseRule("workspace", item.id(), item.revision(), Optional.of(new CloseRule(CloseRule.Mode.AUTO, Optional.empty(), true)));
+        String id = service.change("workspace", item.id(), decision(item, WorkItemCommand.Action.FINISH, "")).id();
+        doThrow(new IllegalStateException("GitHub is unavailable")).doNothing().when(issues).close("workspace", 7);
+
+        closer.closeReady();
+        closer.closeReady();
+        verify(issues, times(1)).close("workspace", 7);
+        assertThat(closer.waiting()).extracting(WorkItemView::id).containsExactly(id);
+        closer.dismiss("workspace", id);
+        assertThat(closer.waiting()).isEmpty();
+
+        assertThat(closer.close("workspace", id).closing()).map(WorkItemClosing::detail).contains("Closed #7");
+        verify(issues, times(2)).close("workspace", 7);
+        verify(issues, times(1)).comment(eq("workspace"), eq(7), anyString());
+    }
+
+    private WorkItemCloser closer()
+    {
+        Workspace workspace = workspaces.findById("workspace").orElseThrow();
+        when(workspace.id()).thenReturn("workspace");
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace));
+        return new WorkItemCloser(service, workspaces, jira, issues);
+    }
+
+    private WorkItemLink ticket()
+    {
+        WorkItemLink ticket = GoalReferenceReader.jiraLink(new JiraIssueSource("connection", "cloud", "10", "DEMO-412", "https://example.atlassian.net/browse/DEMO-412",
+                "Timestamp filter fails", "", NOW), NOW);
+        when(references.requireLink("workspace", GoalItemKind.JIRA, ticket.reference().key())).thenReturn(ticket);
+        return ticket;
+    }
+
+    /** A task link whose view reads in {@code state}; the same key each call, so a test can change its state. */
+    private WorkItemLink task(String title, GoalItemState state)
+    {
+        WorkItemLink link = link(GoalItemKind.TASK, TASK_KEY, "TASK:" + TASK_KEY);
+        when(references.requireLink("workspace", GoalItemKind.TASK, TASK_KEY)).thenReturn(link);
+        when(references.view("workspace", link.reference())).thenReturn(new GoalItemView(GoalItemKind.TASK, TASK_KEY, "Task", title, state,
+                state == GoalItemState.WORKING ? "Running" : "Idle", false, Optional.empty(), Optional.empty(), Optional.of(NOW), Optional.empty()));
+        return link;
     }
 
     @Test

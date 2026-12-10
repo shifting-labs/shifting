@@ -15,6 +15,8 @@ package io.github.shiftinglabs.shifting.app.web;
 
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
 import io.github.shiftinglabs.shifting.app.workitem.GoalReferenceReader;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -24,15 +26,17 @@ import java.util.List;
 
 import static java.util.Objects.requireNonNull;
 
-/** Searches for existing work: what an Epic can add, and the pull requests and tasks of every workspace a work item can link. */
+/** Work across workspaces: what an Epic can add, what a work item can link, and the issues and tickets ready to close. */
 @RestController
 public class WorkCandidateController
 {
     private final GoalReferenceReader references;
+    private final WorkItemCloser closer;
 
-    public WorkCandidateController(GoalReferenceReader references)
+    public WorkCandidateController(GoalReferenceReader references, WorkItemCloser closer)
     {
         this.references = requireNonNull(references, "references is null");
+        this.closer = requireNonNull(closer, "closer is null");
     }
 
     @GetMapping("/api/workspaces/{workspaceId}/goals/candidates")
@@ -45,5 +49,11 @@ public class WorkCandidateController
     public List<GoalItemView> linkCandidates(@RequestParam(defaultValue = "") String q)
     {
         return references.linkCandidates(q);
+    }
+
+    @GetMapping("/api/work-items/ready-to-close")
+    public List<WorkItemView> readyToClose()
+    {
+        return closer.waiting();
     }
 }

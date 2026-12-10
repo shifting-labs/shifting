@@ -126,6 +126,38 @@ public class JiraService
         });
     }
 
+    /**
+     * Moves a ticket into its workflow's done status for its finished work, after the comment if there is one. The status named wins among done
+     * statuses; with none named there must be exactly one. A ticket already done is left as it is.
+     */
+    public JiraIssue closeWork(JiraIssueSource source, Optional<String> status, Optional<String> comment, String operationId)
+    {
+        return JiraIssueLocks.withLock(source.cloudId(), source.issueId(), () -> {
+            JiraDtos.Detail detail = detail(source.connectionId(), source.cloudId(), source.issueId(), true);
+            if (detail.error().isPresent()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Jira could not be refreshed. Try again once " + source.key() + " opens in Jira.");
+            }
+            if ("done".equalsIgnoreCase(detail.issue().status().category())) {
+                return detail.issue();
+            }
+            comment.ifPresent(body -> client.comment(source.connectionId(), source.cloudId(), source.issueId(), body, ImmutableMap.of(), operationId, Optional.empty()));
+            List<JiraDtos.Transition> done = detail.transitions().stream()
+                    .filter(transition -> "done".equalsIgnoreCase(transition.to().category())).collect(ImmutableList.toImmutableList());
+            List<JiraDtos.Transition> named = done.stream()
+                    .filter(transition -> status.filter(name -> name.equalsIgnoreCase(transition.to().name())).isPresent()).collect(ImmutableList.toImmutableList());
+            List<JiraDtos.Transition> candidates = named.isEmpty() ? done : named;
+            if (candidates.size() != 1 || candidates.getFirst().fields().stream().anyMatch(JiraDtos.Field::required)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Jira needs a status choice or required fields. Move " + source.key() + " to Done in Jira.");
+            }
+            JiraDtos.Detail moved = client.transition(source.connectionId(), source.cloudId(), source.issueId(), detail.issue().updatedAt(), candidates.getFirst().id(),
+                    ImmutableMap.of(), () -> {});
+            if (moved.error().isPresent() || !"done".equalsIgnoreCase(moved.issue().status().category())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Jira's status change could not be confirmed. Refresh " + source.key() + " and check it.");
+            }
+            return moved.issue();
+        });
+    }
+
     /** Uses only published PR text; detached attempts retain context but can no longer write to the ticket. */
     public void pullRequestPublished(String taskId, String url, Supplier<String> description)
     {

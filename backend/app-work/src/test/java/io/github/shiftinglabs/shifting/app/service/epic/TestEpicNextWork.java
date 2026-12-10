@@ -135,6 +135,6 @@ class TestEpicNextWork
     private static WorkItemView work(String id, String epic, WorkItem.State state, ImmutableList<String> blockedBy, GoalItemView... links)
     {
         return new WorkItemView(id, "workspace", id + " title", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY, state, 1, ImmutableList.copyOf(links),
-                ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, blockedBy, Optional.of(epic), 0, false, ImmutableList.of());
+                ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, blockedBy, Optional.of(epic), 0, false, ImmutableList.of(), Optional.empty());
     }
 }

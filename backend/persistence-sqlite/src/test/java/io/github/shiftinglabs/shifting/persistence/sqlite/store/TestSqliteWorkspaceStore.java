@@ -296,7 +296,7 @@ class TestSqliteWorkspaceStore
             entities.persist(metadata);
             entities.persist(RemoteSourceEntity.fromDomain(new RemoteSource(id, "extra", "https://github.com/extra/project.git", Optional.empty(), Optional.empty())));
             entities.persist(new WorkItemEntity(new WorkItem(id + ":work", id, "Work", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.ACCEPTED_RESULT, WorkItem.State.PLANNED,
-                    0, ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of())));
+                    0, ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty())));
             entities.persist(new EpicEntity(Epic.of(id + ":epic", id)));
             entities.persist(new WorkItemIdentityEntity(id + ":source", id + ":work"));
             entities.persist(new MemoryEntity(new Memory(workspace == removed ? "m1" : "m2", id, Memory.Kind.RULE, "Rule", "Rule", ImmutableList.of(),

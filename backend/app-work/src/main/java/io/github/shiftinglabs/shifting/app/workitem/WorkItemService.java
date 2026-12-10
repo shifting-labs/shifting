@@ -20,6 +20,8 @@ import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentUnitOfWork;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicSources;
+import io.github.shiftinglabs.shifting.core.domain.CloseRule;
+import io.github.shiftinglabs.shifting.core.domain.GoalItem;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemContextLink;
@@ -57,6 +59,12 @@ import static java.util.stream.Collectors.joining;
 @Service
 public class WorkItemService
 {
+    /** History markers of the close rule: the rule set, and receipts of a close done, failed or put off. */
+    static final String CLOSE_RULE = "CLOSE_RULE";
+    static final String CLOSED = "closed:";
+    static final String CLOSE_FAILED = "close-failed:";
+    static final String CLOSE_DISMISSED = "close-dismissed:";
+
     private final WorkItemStore items;
     private final WorkspaceStore workspaces;
     private final GoalReferenceReader references;
@@ -123,7 +131,7 @@ public class WorkItemService
             WorkItem item = new WorkItem(id, workspaceId, name, kind, criteria, rule, WorkItem.State.PLANNED, 0, ImmutableList.of(),
                     ImmutableList.of(new WorkItemEvent(id, fingerprint, "CREATED",
                             "Work item accepted: " + name + "\nSuccess: " + criteria + "\nCompletion: " + completionText(rule), now)), now, now,
-                    WorkItem.Priority.NORMAL, ImmutableList.of(), epicId, nextEpicRank(workspaceId, epicId), ImmutableList.of());
+                    WorkItem.Priority.NORMAL, ImmutableList.of(), epicId, nextEpicRank(workspaceId, epicId), ImmutableList.of(), Optional.empty());
             items.insert(item);
             return view(item);
         });
@@ -523,7 +531,7 @@ public class WorkItemService
         WorkItem item = new WorkItem(id, workspaceId, source.reference().title(), WorkItem.Kind.DEVELOP, "",
                 WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 0, ImmutableList.of(source),
                 ImmutableList.of(new WorkItemEvent(id, source.identity(), "CREATED", "Accepted work from " + source.reference().label(), now)), now, now,
-                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
         items.insert(item);
         return item;
     }
@@ -691,7 +699,88 @@ public class WorkItemService
         List<GoalItemView> links = item.links().stream().map(link -> references.view(item.workspaceId(), link.reference())).collect(toImmutableList());
         return new WorkItemView(item.id(), item.workspaceId(), item.title(), item.kind(), item.acceptanceCriteria(), item.completionRule(), item.state(),
                 item.revision(), links, item.history(), item.createdAt(), item.updatedAt(), item.priority(), item.blockedBy(), item.epicId(), item.epicRank(),
-                isLocalEpic(item), item.contextLinks());
+                isLocalEpic(item), item.contextLinks(), closing(item, links));
+    }
+
+    /**
+     * Where the close rule stands. The work must be done and none of its linked tasks running; a failure or a Not now counts until the rule is set
+     * again, and a ticket already in a done status needs nothing.
+     */
+    private static Optional<WorkItemClosing> closing(WorkItem item, List<GoalItemView> links)
+    {
+        Optional<WorkItemLink> source = source(item);
+        if (item.closeRule().isEmpty() || source.isEmpty() || item.state() == WorkItem.State.DROPPED) {
+            return Optional.empty();
+        }
+        CloseRule rule = item.closeRule().orElseThrow();
+        String label = source.orElseThrow().reference().label();
+        Optional<WorkItemEvent> closed = item.history().reversed().stream().filter(event -> event.operationId().startsWith(CLOSED)).findFirst();
+        if (closed.isPresent()) {
+            return Optional.of(new WorkItemClosing(rule, label, WorkItemClosing.Stage.CLOSED, closed.orElseThrow().detail(), false));
+        }
+        List<WorkItemEvent> sinceRule = item.history().reversed().stream().takeWhile(event -> !event.action().equals(CLOSE_RULE)).collect(toImmutableList());
+        boolean dismissed = sinceRule.stream().anyMatch(event -> event.operationId().startsWith(CLOSE_DISMISSED));
+        Optional<WorkItemEvent> failed = sinceRule.stream().filter(event -> event.operationId().startsWith(CLOSE_FAILED)).findFirst();
+        if (failed.isPresent()) {
+            return Optional.of(new WorkItemClosing(rule, label, WorkItemClosing.Stage.FAILED, failed.orElseThrow().detail(), dismissed));
+        }
+        GoalItem reference = source.orElseThrow().reference();
+        if (links.stream().anyMatch(link -> link.kind() == GoalItemKind.JIRA && link.key().equals(reference.key()) && link.state() == GoalItemState.ENDED)) {
+            return Optional.of(new WorkItemClosing(rule, label, WorkItemClosing.Stage.CLOSED, label + " is already done", false));
+        }
+        List<String> waiting = links.stream()
+                .filter(link -> link.kind() == GoalItemKind.PULL_REQUEST && link.state() == GoalItemState.WORKING
+                        || link.kind() == GoalItemKind.TASK && link.state() == GoalItemState.WORKING)
+                .map(link -> link.kind() == GoalItemKind.PULL_REQUEST ? link.key() : "the task " + link.title()).collect(toImmutableList());
+        if (!waiting.isEmpty()) {
+            return Optional.of(new WorkItemClosing(rule, label, WorkItemClosing.Stage.WAITING, "Waiting on " + words(waiting) + ".", dismissed));
+        }
+        if (item.state() != WorkItem.State.DONE) {
+            return Optional.of(new WorkItemClosing(rule, label, WorkItemClosing.Stage.WAITING, "Waiting until the work is done.", dismissed));
+        }
+        return Optional.of(new WorkItemClosing(rule, label, WorkItemClosing.Stage.READY, "All linked work is done.", dismissed));
+    }
+
+    private static String words(List<String> parts)
+    {
+        return parts.size() == 1 ? parts.getFirst() : String.join(", ", parts.subList(0, parts.size() - 1)) + " and " + parts.getLast();
+    }
+
+    /** The issue or ticket the work comes from, if it has one. */
+    static Optional<WorkItemLink> source(WorkItem item)
+    {
+        return item.links().stream().filter(link -> link.reference().kind() == GoalItemKind.ISSUE || link.reference().kind() == GoalItemKind.JIRA).findFirst();
+    }
+
+    /** Sets or removes what happens to the work's issue or ticket once the work is done. */
+    public WorkItemView setCloseRule(String workspaceId, String id, long expectedRevision, Optional<CloseRule> rule)
+    {
+        return unitOfWork.execute(() -> {
+            WorkItem item = requireItem(workspaceId, id);
+            if (item.closeRule().equals(rule)) {
+                return view(item);
+            }
+            requireRevision(item, expectedRevision);
+            String label = source(item).orElseThrow(() -> new IllegalArgumentException("Only work with an issue or ticket can close it")).reference().label();
+            String detail = rule.map(value -> value.mode() == CloseRule.Mode.AUTO ? "Closes " + label + " by itself once the work is done"
+                    : "Asks before closing " + label + " once the work is done").orElse("No longer closes " + label);
+            Instant now = clock.instant();
+            WorkItem next = item.withCloseRule(rule).revised(now, new WorkItemEvent(UUID.randomUUID().toString(), "", CLOSE_RULE, detail, now));
+            update(next, item.revision());
+            return view(next);
+        });
+    }
+
+    /** The work an issue or ticket's links and close rule live in, made on first use with the source's title. */
+    public WorkItemView adopt(String workspaceId, GoalItemKind kind, String key)
+    {
+        checkArgument(kind == GoalItemKind.ISSUE || kind == GoalItemKind.JIRA, "Only an issue or a ticket becomes work this way");
+        WorkItemLink source = references.requireLink(workspaceId, kind, key);
+        return unitOfWork.execute(() -> {
+            WorkItem item = items.findByIdentity(source.identity()).orElseGet(() -> newLinked(workspaceId, source));
+            requireItemWorkspace(item, workspaceId);
+            return view(item);
+        });
     }
 
     private boolean isLocalEpic(WorkItem item)

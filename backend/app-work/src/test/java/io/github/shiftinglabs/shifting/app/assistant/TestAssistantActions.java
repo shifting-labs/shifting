@@ -856,7 +856,7 @@ class TestAssistantActions
     {
         when(workItems.find("w22")).thenReturn(Optional.of(new WorkItem("w22", "ws1", "Expose snapshot id in metadata", WorkItem.Kind.DEVELOP, "",
                 WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.HIGH,
-                ImmutableList.of(), Optional.empty(), 0, ImmutableList.of())));
+                ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty())));
         act(message("start the snapshot id one with codex", ImmutableList.of()), ImmutableMap.of("work:w22", SERVED),
                 "{\"op\":\"start_task\",\"from\":\"work:w22\",\"agent\":\"codex\",\"words\":\"start the snapshot id one\"}");
         InteractiveTaskStart work = started();
@@ -1384,7 +1384,7 @@ class TestAssistantActions
         WorkItem published = new WorkItem("w9", "ws1", "Warehouse snapshot ids", WorkItem.Kind.DEVELOP, "Track the snapshot work.",
                 WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 2, ImmutableList.of(new WorkItemLink("ISSUE:github.com:901",
                         new GoalItem(GoalItemKind.ISSUE, "owner/repository#123", "#123", "Warehouse snapshot ids", NOW), Optional.empty(), Optional.empty())),
-                ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
         when(workItems.find("w9")).thenReturn(Optional.of(published));
         AssistantItem receipt = work.drafted(draft, CONVERSATION, NOW);
 
@@ -1512,13 +1512,14 @@ class TestAssistantActions
     {
         return new WorkItem(id, "ws1", "Expose snapshot id in metadata", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.HIGH, ImmutableList.of(), Optional.empty(), 0,
-                ImmutableList.of());
+                ImmutableList.of(), Optional.empty());
     }
 
     private static WorkItemView view(String id, String title)
     {
         return new WorkItemView(id, "ws1", title, WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 1,
-                ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.of("LOCAL:w1"), 0, false, ImmutableList.of());
+                ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.of("LOCAL:w1"), 0, false, ImmutableList.of(),
+                Optional.empty());
     }
 
     private static ModelSettingsService.Provider provider(String id, String label, AgentProviderStatus.Readiness readiness, String model, String effort)

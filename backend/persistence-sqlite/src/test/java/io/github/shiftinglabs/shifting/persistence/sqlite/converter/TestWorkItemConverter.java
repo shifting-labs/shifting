@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.persistence.sqlite.converter;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.core.domain.CloseRule;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemContextLink;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemEvent;
@@ -49,10 +50,21 @@ class TestWorkItemConverter
         WorkItem original = item(WorkItem.Priority.NORMAL, 0, ImmutableList.of(), Optional.empty(), 0);
         WorkItem linked = new WorkItem(original.id(), original.workspaceId(), original.title(), original.kind(), original.acceptanceCriteria(),
                 original.completionRule(), original.state(), original.revision(), original.links(), original.history(), NOW, NOW, original.priority(),
-                original.blockedBy(), original.epicId(), original.epicRank(), ImmutableList.of(new WorkItemContextLink("ISSUE:github.com:42", "Related issue")));
+                original.blockedBy(), original.epicId(), original.epicRank(), ImmutableList.of(new WorkItemContextLink("ISSUE:github.com:42", "Related issue")), Optional.empty());
         assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(linked))).isEqualTo(linked);
         String older = converter.convertToDatabaseColumn(original).replace(",\"contextLinks\":[]", "");
         assertThat(older).doesNotContain("contextLinks");
+        assertThat(converter.convertToEntityAttribute(older)).isEqualTo(original);
+    }
+
+    @Test
+    void keepsTheCloseRuleAndReadsWorkSavedBeforeItAsHavingNone()
+    {
+        WorkItem original = item(WorkItem.Priority.NORMAL, 0, ImmutableList.of(), Optional.empty(), 0);
+        WorkItem ruled = original.withCloseRule(Optional.of(new CloseRule(CloseRule.Mode.AUTO, Optional.of("Done"), true)));
+        assertThat(converter.convertToEntityAttribute(converter.convertToDatabaseColumn(ruled))).isEqualTo(ruled);
+        String older = converter.convertToDatabaseColumn(original).replace(",\"closeRule\":null", "");
+        assertThat(older).doesNotContain("closeRule");
         assertThat(converter.convertToEntityAttribute(older)).isEqualTo(original);
     }
 
@@ -60,6 +72,6 @@ class TestWorkItemConverter
     {
         return new WorkItem("work-1", "workspace", "Fix", WorkItem.Kind.DEVELOP, "Covers the bug", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(new WorkItemEvent("op", "input", "CREATED", "Accepted", NOW)), NOW, NOW,
-                priority, blockedBy, epicId, epicRank, ImmutableList.of());
+                priority, blockedBy, epicId, epicRank, ImmutableList.of(), Optional.empty());
     }
 }

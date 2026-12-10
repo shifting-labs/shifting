@@ -17,11 +17,13 @@ import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.workitem.SpecWorkItems;
 import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItem;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCatalog;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCommand;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemContextView;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemPublicationService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
+import io.github.shiftinglabs.shifting.core.domain.CloseRule;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
@@ -50,14 +52,17 @@ public class WorkItemController
     private final WorkItemPublicationService publications;
     private final JiraService jira;
     private final SpecWorkItems specs;
+    private final WorkItemCloser closer;
 
-    public WorkItemController(WorkItemService items, WorkItemCatalog catalog, WorkItemPublicationService publications, JiraService jira, SpecWorkItems specs)
+    public WorkItemController(WorkItemService items, WorkItemCatalog catalog, WorkItemPublicationService publications, JiraService jira, SpecWorkItems specs,
+            WorkItemCloser closer)
     {
         this.items = requireNonNull(items, "items is null");
         this.catalog = requireNonNull(catalog, "catalog is null");
         this.publications = requireNonNull(publications, "publications is null");
         this.jira = requireNonNull(jira, "jira is null");
         this.specs = requireNonNull(specs, "specs is null");
+        this.closer = requireNonNull(closer, "closer is null");
     }
 
     @PostMapping("/spec")
@@ -185,6 +190,47 @@ public class WorkItemController
     public WorkItemView unlink(@PathVariable String workspaceId, @PathVariable String itemId, @RequestBody Link request)
     {
         return items.unlink(workspaceId, itemId, request.expectedRevision(), request.kind(), request.key());
+    }
+
+    @PutMapping("/{itemId}/close-rule")
+    public WorkItemView closeRule(@PathVariable String workspaceId, @PathVariable String itemId, @RequestBody SetCloseRule request)
+    {
+        return items.setCloseRule(workspaceId, itemId, request.expectedRevision(), request.rule());
+    }
+
+    @PostMapping("/{itemId}/close")
+    public WorkItemView close(@PathVariable String workspaceId, @PathVariable String itemId)
+    {
+        return closer.close(workspaceId, itemId);
+    }
+
+    @PostMapping("/{itemId}/close/dismiss")
+    public WorkItemView dismissClose(@PathVariable String workspaceId, @PathVariable String itemId)
+    {
+        return closer.dismiss(workspaceId, itemId);
+    }
+
+    @PostMapping("/adopt")
+    public WorkItemView adopt(@PathVariable String workspaceId, @RequestBody Adopt request)
+    {
+        return items.adopt(workspaceId, request.kind(), request.key());
+    }
+
+    public record SetCloseRule(long expectedRevision, Optional<CloseRule> rule)
+    {
+        public SetCloseRule
+        {
+            rule = rule == null ? Optional.empty() : rule;
+        }
+    }
+
+    public record Adopt(GoalItemKind kind, String key)
+    {
+        public Adopt
+        {
+            checkArgument(kind != null, "Kind is required");
+            checkArgument(key != null && !key.isBlank(), "Key is required");
+        }
     }
 
     public record Link(long expectedRevision, GoalItemKind kind, String key)

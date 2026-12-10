@@ -132,7 +132,7 @@ class TestDoneService
     private static WorkItem work(String id, WorkItem.State state, List<WorkItemLink> links, Instant at)
     {
         return new WorkItem(id, "ws1", "Work " + id, WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY, state, 0,
-                links, ImmutableList.of(), at("08:00"), at, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                links, ImmutableList.of(), at("08:00"), at, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
     }
 
     // The span follows the wall clock, so the times are local and the test fails on a machine away from UTC if that regresses.

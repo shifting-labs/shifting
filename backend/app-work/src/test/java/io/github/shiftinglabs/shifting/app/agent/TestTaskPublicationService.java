@@ -959,7 +959,8 @@ class TestTaskPublicationService
     private static WorkItem workItem(long revision)
     {
         return new WorkItem("item", "workspace", "Lost null", WorkItem.Kind.DEVELOP, "Steps", WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, revision,
-                ImmutableList.of(), ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                ImmutableList.of(), ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0,
+                ImmutableList.of(), Optional.empty());
     }
 
     private void userSaid(TaskLogStore logs, String text)

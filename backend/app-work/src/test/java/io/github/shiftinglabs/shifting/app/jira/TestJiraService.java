@@ -185,6 +185,35 @@ class TestJiraService
     }
 
     @Test
+    void closingWorkMovesTheTicketToTheNamedDoneStatusOnly()
+            throws Exception
+    {
+        JiraIssueSource source = new JiraIssueSource("connection", "cloud", "1001", "ENG-7", ticketIssue("connection").url(), "A ticket", "", UPDATED);
+        doReturn(json("""
+                {"transitions":[
+                  {"id":"11","name":"Start work","to":{"id":"3","name":"In Progress","statusCategory":{"key":"indeterminate"}},"fields":{}},
+                  {"id":"31","name":"Finish","to":{"id":"5","name":"Done","statusCategory":{"key":"done"}},"fields":{}},
+                  {"id":"41","name":"Drop","to":{"id":"6","name":"Won't do","statusCategory":{"key":"done"}},"fields":{}}
+                ]}
+                """)).when(remote).request(eq("connection"), eq("cloud"), startsWith("/rest/api/3/issue/1001/transitions"), eq("GET"), any());
+        assertThatThrownBy(() -> jira.closeWork(source, Optional.empty(), Optional.empty(), "close-operation-0001")).hasMessageContaining("Move ENG-7 to Done in Jira");
+        verify(remote, never()).request(anyString(), anyString(), anyString(), eq("POST"), any());
+        doAnswer(ignored -> {
+            JsonNode done = ticket();
+            ((ObjectNode) done.path("fields").path("status")).put("name", "Done");
+            ((ObjectNode) done.path("fields").path("status").path("statusCategory")).put("key", "done");
+            doReturn(done).when(remote).request(eq("connection"), eq("cloud"), startsWith("/rest/api/3/issue/1001?"), eq("GET"), any());
+            return json("{}");
+        }).when(remote).request(eq("connection"), eq("cloud"), eq("/rest/api/3/issue/1001/transitions"), eq("POST"), any());
+
+        assertThat(jira.closeWork(source, Optional.of("done"), Optional.empty(), "close-operation-0001").status().name()).isEqualTo("Done");
+        verify(remote).request("connection", "cloud", "/rest/api/3/issue/1001/transitions", "POST",
+                Optional.of(ImmutableMap.of("transition", ImmutableMap.of("id", "31"), "fields", ImmutableMap.of())));
+        jira.closeWork(source, Optional.of("Done"), Optional.empty(), "close-operation-0001");
+        verify(remote, times(1)).request(anyString(), anyString(), anyString(), eq("POST"), any());
+    }
+
+    @Test
     void unavailableOrRequiredTransitionDoesNotWriteToJira()
             throws Exception
     {
@@ -321,7 +350,7 @@ class TestJiraService
         when(workspaces.findById("other-workspace")).thenReturn(Optional.of(workspace("other-workspace", "Other")));
         WorkItem owner = new WorkItem("work", "workspace", issue.title(), WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), UPDATED, UPDATED, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0,
-                ImmutableList.of());
+                ImmutableList.of(), Optional.empty());
         when(workItems.findByIdentity(WorkItemLink.jiraIdentity("cloud", "1001"))).thenReturn(Optional.of(owner));
         assertThat(jira.assignedWorkspace("cloud", "1001")).contains("workspace");
         // Publication already binds the workspace; no separate ticket assignment is needed.

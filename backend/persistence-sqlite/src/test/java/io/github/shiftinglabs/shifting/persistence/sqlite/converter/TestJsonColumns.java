@@ -85,7 +85,7 @@ class TestJsonColumns
         Epic epic = epic(new EpicProposal("proposal-1", "Tune the cache", "Reads are faster", "", Optional.empty(), Optional.empty(), Optional.empty()));
         WorkItem item = new WorkItem("work-1", "workspace", "Fix", WorkItem.Kind.DEVELOP, "Covers the bug", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(new WorkItemEvent("op", "input", "CREATED", "Accepted", now)), now, now,
-                WorkItem.Priority.NORMAL, ImmutableList.of("work-2"), Optional.of("epic"), 0, ImmutableList.of(new WorkItemContextLink("work-3", "Related")));
+                WorkItem.Priority.NORMAL, ImmutableList.of("work-2"), Optional.of("epic"), 0, ImmutableList.of(new WorkItemContextLink("work-3", "Related")), Optional.empty());
         AreaNaming naming = new AreaNaming(LocalDate.parse("2026-09-21"), now, Optional.empty(), ImmutableMap.of("area", "Area"),
                 ImmutableList.of(new AreaNaming.Explore("acme/warehouse:plugin/storage", "Next to your storage work")));
         ReviewCoverage coverage = new ReviewCoverage(true, ImmutableList.of(), ImmutableList.of("No local build"), now);

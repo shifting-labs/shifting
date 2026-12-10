@@ -65,7 +65,7 @@ class TestSqliteWorkItemStore
         assertThat(store.findByIdentity(sourceIdentity)).contains(original);
         WorkItem updated = new WorkItem(original.id(), original.workspaceId(), original.title(), original.kind(), "New scope",
                 original.completionRule(), WorkItem.State.WORKING, 1, original.links(), original.history(), NOW, NOW.plusSeconds(1), WorkItem.Priority.HIGH,
-                ImmutableList.of("blocker"), Optional.empty(), 0, original.contextLinks());
+                ImmutableList.of("blocker"), Optional.empty(), 0, original.contextLinks(), Optional.empty());
         assertThat(store.update(updated, 0)).isTrue();
         assertThat(store.update(updated, 0)).isFalse();
         assertThat(store.find("work")).contains(updated);
@@ -80,7 +80,7 @@ class TestSqliteWorkItemStore
         for (int index = 0; index < 4; index++) {
             store.insert(new WorkItem("recent-" + index, workspace, "Work " + index, WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.ACCEPTED_RESULT,
                     WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW.plusSeconds(index), WorkItem.Priority.NORMAL,
-                    ImmutableList.of(), Optional.empty(), 0, ImmutableList.of()));
+                    ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty()));
         }
         assertThat(store.recent(workspace, 2)).extracting(WorkItem::id).containsExactly("recent-3", "recent-2");
         assertThat(store.recent("absent-workspace", 2)).isEmpty();
@@ -125,11 +125,11 @@ class TestSqliteWorkItemStore
         WorkItem first = linked("first", "workspace", WorkItem.State.WORKING, GoalItemKind.TASK, "task-" + UUID.randomUUID());
         store.insert(first);
         WorkItem unlinked = new WorkItem(first.id(), first.workspaceId(), first.title(), first.kind(), first.acceptanceCriteria(), first.completionRule(),
-                first.state(), 1, ImmutableList.of(), first.history(), NOW, NOW, first.priority(), first.blockedBy(), first.epicId(), 0, first.contextLinks());
+                first.state(), 1, ImmutableList.of(), first.history(), NOW, NOW, first.priority(), first.blockedBy(), first.epicId(), 0, first.contextLinks(), Optional.empty());
         assertThat(store.update(unlinked, 0)).isTrue();
 
         WorkItem second = new WorkItem("second", "other", "Work", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.WORKING, 0,
-                first.links(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                first.links(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
         store.insert(second);
         assertThat(store.findByIdentity(first.links().getFirst().identity())).contains(second);
     }
@@ -138,7 +138,7 @@ class TestSqliteWorkItemStore
     {
         WorkItemLink link = new WorkItemLink(kind + ":" + key, new GoalItem(kind, key, key, "Delivery", NOW));
         return new WorkItem(id, workspace, "Work", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY, state, 0,
-                ImmutableList.of(link), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                ImmutableList.of(link), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
     }
 
     @Test
@@ -158,7 +158,7 @@ class TestSqliteWorkItemStore
         store.insert(owner);
         WorkItem referencing = new WorkItem("referencing", "workspace", "Related investigation", WorkItem.Kind.DEVELOP, "Understand the issue",
                 WorkItem.CompletionRule.ACCEPTED_RESULT, WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW,
-                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(new WorkItemContextLink(sourceIdentity, "Related issue")));
+                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(new WorkItemContextLink(sourceIdentity, "Related issue")), Optional.empty());
 
         store.insert(referencing);
 
@@ -173,7 +173,7 @@ class TestSqliteWorkItemStore
         WorkItem item = item("member", "workspace");
         store.insert(new WorkItem(item.id(), item.workspaceId(), item.title(), item.kind(), item.acceptanceCriteria(), item.completionRule(), item.state(),
                 item.revision(), item.links(), item.history(), item.createdAt(), item.updatedAt(), item.priority(), item.blockedBy(),
-                Optional.of("ISSUE:host:77"), 0, item.contextLinks()));
+                Optional.of("ISSUE:host:77"), 0, item.contextLinks(), Optional.empty()));
         assertThat(store.hasEpicMember("workspace", "ISSUE:host:77")).isTrue();
         assertThat(store.hasEpicMember("other", "ISSUE:host:77")).isFalse();
         assertThat(store.hasEpicMember("workspace", "ISSUE:host:7")).isFalse();
@@ -203,6 +203,6 @@ class TestSqliteWorkItemStore
         WorkItemLink source = new WorkItemLink(sourceIdentity, new GoalItem(GoalItemKind.ISSUE, "org/repo#1", "#1", "Fix", NOW));
         return new WorkItem(id, workspaceId, "Fix", WorkItem.Kind.DEVELOP, "Covers the bug", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.PLANNED, 0, ImmutableList.of(source), ImmutableList.of(new WorkItemEvent("op", "input", "CREATED", "User accepted this item", NOW)), NOW, NOW,
-                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
     }
 }

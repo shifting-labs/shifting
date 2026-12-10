@@ -71,17 +71,18 @@ public class GoalDeliveries
     private final PullRequestStore pullRequests;
     private final PrDetailStore details;
     private final ObjectProvider<EpicNextWork> next;
+    private final ObjectProvider<WorkItemCloser> closer;
     private final Executor executor;
 
     @Autowired
     public GoalDeliveries(WorkspaceStore workspaces, ObjectProvider<WorkItemService> work, ObjectProvider<PullRequestRefreshService> refresh, PullRequestStore pullRequests,
-            PrDetailStore details, ObjectProvider<EpicNextWork> next)
+            PrDetailStore details, ObjectProvider<EpicNextWork> next, ObjectProvider<WorkItemCloser> closer)
     {
-        this(workspaces, work, refresh, pullRequests, details, next, Executors.newSingleThreadExecutor(Thread.ofVirtual().name("goal-deliveries-", 0).factory()));
+        this(workspaces, work, refresh, pullRequests, details, next, closer, Executors.newSingleThreadExecutor(Thread.ofVirtual().name("goal-deliveries-", 0).factory()));
     }
 
     GoalDeliveries(WorkspaceStore workspaces, ObjectProvider<WorkItemService> work, ObjectProvider<PullRequestRefreshService> refresh, PullRequestStore pullRequests,
-            PrDetailStore details, ObjectProvider<EpicNextWork> next, Executor executor)
+            PrDetailStore details, ObjectProvider<EpicNextWork> next, ObjectProvider<WorkItemCloser> closer, Executor executor)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.work = requireNonNull(work, "work is null");
@@ -89,6 +90,7 @@ public class GoalDeliveries
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.details = requireNonNull(details, "details is null");
         this.next = requireNonNull(next, "next is null");
+        this.closer = requireNonNull(closer, "closer is null");
         this.executor = requireNonNull(executor, "executor is null");
     }
 
@@ -131,6 +133,8 @@ public class GoalDeliveries
             }
         }
         record(Optional.empty());
+        // Done work may have waited for a linked task to finish before its source could close.
+        closer.getObject().closeReady();
     }
 
     /**
@@ -198,6 +202,7 @@ public class GoalDeliveries
     {
         try {
             work.getObject().deliver(item.workspaceId(), item.id());
+            closer.getObject().closeIfReady(item.workspaceId(), item.id());
         }
         catch (RuntimeException failure) {
             log.warn("Work {} was not concluded on its merge", item.id(), failure);

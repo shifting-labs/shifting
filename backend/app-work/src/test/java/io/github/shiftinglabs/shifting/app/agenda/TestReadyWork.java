@@ -59,6 +59,6 @@ class TestReadyWork
     {
         return new WorkItemView(id, "ws1", id, WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY, state, 1, ImmutableList.of(),
                 ImmutableList.of(), CREATED.plusSeconds(place), CREATED.plusSeconds(place), priority, ImmutableList.copyOf(blockedBy), Optional.of("epic"), place, false,
-                ImmutableList.of());
+                ImmutableList.of(), Optional.empty());
     }
 }

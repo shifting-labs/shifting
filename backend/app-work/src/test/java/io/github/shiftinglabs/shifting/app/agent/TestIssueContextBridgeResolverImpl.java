@@ -300,7 +300,7 @@ class TestIssueContextBridgeResolverImpl
         when(sources.findByTaskId(taskId.toString())).thenReturn(Optional.empty());
         WorkItem item = new WorkItem("local", "workspace", "Private repair", WorkItem.Kind.DEVELOP, "Reproduction and full acceptance criteria",
                 WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.WORKING, 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW,
-                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
         when(workItems.findByIdentity(WorkItemLink.taskIdentity(taskId.toString()))).thenReturn(Optional.of(item));
         IssueContextBridge bridge = resolver.resolve(taskId.toString()).orElseThrow();
         assertThat(bridge.instruction()).isEqualTo(IssueContextBridge.WORK_INSTRUCTION + "\n" + IssueContextBridge.PRIVACY_INSTRUCTION);
@@ -319,7 +319,7 @@ class TestIssueContextBridgeResolverImpl
         String epicId = "LOCAL:parent";
         WorkItem parent = new WorkItem("parent", "workspace", "Private Epic", WorkItem.Kind.DEVELOP, "Full parent context and acceptance criteria",
                 WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW,
-                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
         WorkItem sibling = work("sibling", "First connector", WorkItem.State.DONE, 0, epicId, "First connector verified", ImmutableList.of(), ImmutableList.of());
         WorkItem current = work("current", "Second connector", WorkItem.State.WORKING, 1, epicId, "Second connector verified", ImmutableList.of("sibling"), ImmutableList.of());
         when(workItems.find("parent")).thenReturn(Optional.of(parent));
@@ -343,7 +343,8 @@ class TestIssueContextBridgeResolverImpl
         assertThat(context.at("/epic/currentWork/waitsOn/0").asText()).isEqualTo(sibling.title());
 
         WorkItem otherWorkspace = new WorkItem("parent", "other", "Private elsewhere", parent.kind(), "Other workspace context", parent.completionRule(),
-                parent.state(), 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW, parent.priority(), ImmutableList.of(), Optional.empty(), 0, parent.contextLinks());
+                parent.state(), 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW, parent.priority(), ImmutableList.of(), Optional.empty(), 0, parent.contextLinks(),
+                Optional.empty());
         when(workItems.find("parent")).thenReturn(Optional.of(otherWorkspace));
         JsonNode excluded = mapper.readTree(bridge.read().get());
         assertThat(excluded.at("/epic/status").asText()).isEqualTo("missing");
@@ -356,7 +357,7 @@ class TestIssueContextBridgeResolverImpl
     private static WorkItem work(String id, String title, WorkItem.State state, long epicRank, String epicId, String criteria, List<String> blockedBy, List<WorkItemLink> links)
     {
         return new WorkItem(id, "workspace", title, WorkItem.Kind.DEVELOP, criteria, WorkItem.CompletionRule.MERGED_DELIVERY, state, 0, links,
-                ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, blockedBy, Optional.of(epicId), epicRank, ImmutableList.of());
+                ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, blockedBy, Optional.of(epicId), epicRank, ImmutableList.of(), Optional.empty());
     }
 
     @Test
@@ -366,7 +367,7 @@ class TestIssueContextBridgeResolverImpl
         String targetId = "ISSUE:github.com:900";
         WorkItem item = new WorkItem("local", "workspace", "Private repair", WorkItem.Kind.DEVELOP, "Retained task criteria",
                 WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.WORKING, 0, ImmutableList.of(), ImmutableList.of(), NOW, NOW,
-                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(new WorkItemContextLink(targetId, "Linked background")));
+                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(new WorkItemContextLink(targetId, "Linked background")), Optional.empty());
         when(workItems.findByIdentity(WorkItemLink.taskIdentity(taskId.toString()))).thenReturn(Optional.of(item));
         when(catalog.contextLinks("workspace", "local")).thenReturn(ImmutableList.of(
                 new WorkItemContextView(targetId, "resolved-local", UnifiedWorkItem.Source.ISSUE, "Linked background", "Open", true, Optional.empty())));

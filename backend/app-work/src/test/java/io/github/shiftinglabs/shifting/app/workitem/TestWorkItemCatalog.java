@@ -92,7 +92,7 @@ class TestWorkItemCatalog
         WorkItem elsewhere = new WorkItem("elsewhere", "other-workspace", "Timestamp filter fails", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.WORKING, 0, ImmutableList.of(new WorkItemLink("PULL_REQUEST:github.com:org/repo#9",
                         new GoalItem(GoalItemKind.PULL_REQUEST, "org/repo#9", "#9", "Fix it here too", Instant.EPOCH))),
-                ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
         when(fixture.store.linkingRepository("org/repo")).thenReturn(ImmutableList.of(elsewhere, local("owner", ImmutableList.of())));
 
         assertThat(fixture.catalog.list("workspace", true)).extracting(UnifiedWorkItem::id).containsExactlyInAnyOrder("owner", "target", "elsewhere");
@@ -105,7 +105,8 @@ class TestWorkItemCatalog
         WorkItem item = local("owner", ImmutableList.of());
         String epicId = WorkItemLink.jiraIdentity("cloud", "workspace");
         WorkItem inEpic = new WorkItem(item.id(), item.workspaceId(), item.title(), item.kind(), item.acceptanceCriteria(), item.completionRule(), item.state(),
-                item.revision(), item.links(), item.history(), item.createdAt(), item.updatedAt(), item.priority(), item.blockedBy(), Optional.of(epicId), 0, item.contextLinks());
+                item.revision(), item.links(), item.history(), item.createdAt(), item.updatedAt(), item.priority(), item.blockedBy(), Optional.of(epicId), 0,
+                item.contextLinks(), Optional.empty());
         when(fixture.store.list("workspace")).thenReturn(ImmutableList.of(inEpic));
         when(fixture.jira.cachedIssue("cloud", "workspace")).thenReturn(Optional.of(ticket("workspace")));
 
@@ -191,10 +192,10 @@ class TestWorkItemCatalog
         WorkItemService work = mock(WorkItemService.class);
         WorkItem local = new WorkItem("local", "workspace", "Private request", WorkItem.Kind.DEVELOP, "Private context",
                 WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), now, now,
-                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
         WorkItemView view = new WorkItemView(local.id(), local.workspaceId(), local.title(), local.kind(), local.acceptanceCriteria(),
                 local.completionRule(), local.state(), local.revision(), ImmutableList.of(), local.history(), now, now, local.priority(), ImmutableList.of(),
-                Optional.empty(), 0, false, ImmutableList.of());
+                Optional.empty(), 0, false, ImmutableList.of(), Optional.empty());
         when(store.list("workspace")).thenReturn(ImmutableList.of(local));
         when(store.find("local")).thenReturn(Optional.of(local));
         when(work.view(local)).thenReturn(view);
@@ -209,7 +210,7 @@ class TestWorkItemCatalog
         WorkItemLink link = GoalReferenceReader.issueLink(new HostedIssueSource("github.com", 10, "org/repo", 1, issue.htmlUrl(), issue.title(), issue.body(), now), now);
         WorkItem published = new WorkItem(local.id(), local.workspaceId(), local.title(), local.kind(), local.acceptanceCriteria(),
                 local.completionRule(), local.state(), 1, ImmutableList.of(link), local.history(), now, now, local.priority(),
-                ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
         when(store.list("workspace")).thenReturn(ImmutableList.of(published));
         when(store.find("local")).thenReturn(Optional.of(published));
         when(work.view(published)).thenReturn(view);
@@ -297,7 +298,7 @@ class TestWorkItemCatalog
         ContextFixture fixture = new ContextFixture();
         WorkItem foreign = new WorkItem("private", "other-workspace", "Private title", WorkItem.Kind.DEVELOP, "Private body",
                 WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), Instant.EPOCH, Instant.EPOCH,
-                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
         when(fixture.store.findByIdentity("ISSUE:github.com:10")).thenReturn(Optional.of(foreign));
         fixture.owner(ImmutableList.of(new WorkItemContextLink("ISSUE:github.com:10", "Saved title")));
         UnifiedWorkItem target = fixture.catalog.read("workspace", "ISSUE:github.com:10");
@@ -315,10 +316,10 @@ class TestWorkItemCatalog
         WorkItem owner = local("owner", ImmutableList.of());
         WorkItem inEpic = new WorkItem("in-epic", "workspace", "In Epic", WorkItem.Kind.DEVELOP, "Context", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL,
-                ImmutableList.of(), Optional.of("ISSUE:github.com:77"), 0, ImmutableList.of());
+                ImmutableList.of(), Optional.of("ISSUE:github.com:77"), 0, ImmutableList.of(), Optional.empty());
         WorkItem elsewhere = new WorkItem("elsewhere", "workspace", "Elsewhere", WorkItem.Kind.DEVELOP, "Context", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL,
-                ImmutableList.of(), Optional.of("ISSUE:github.com:88"), 0, ImmutableList.of());
+                ImmutableList.of(), Optional.of("ISSUE:github.com:88"), 0, ImmutableList.of(), Optional.empty());
         when(fixture.store.list("workspace")).thenReturn(ImmutableList.of(owner, inEpic, elsewhere));
         when(fixture.store.hasEpicMember("workspace", "ISSUE:github.com:77")).thenReturn(true);
         when(fixture.markers.findEpic("github.com", 77)).thenReturn(Optional.of(new IssueEpic("github.com", 77, "org/repo", 5, true, Instant.EPOCH)));
@@ -418,7 +419,7 @@ class TestWorkItemCatalog
         WorkItem member = local("member", ImmutableList.of());
         WorkItem inEpic = new WorkItem(member.id(), member.workspaceId(), member.title(), member.kind(), member.acceptanceCriteria(), member.completionRule(),
                 member.state(), member.revision(), member.links(), member.history(), member.createdAt(), member.updatedAt(), member.priority(), member.blockedBy(),
-                Optional.of(stored), 0, member.contextLinks());
+                Optional.of(stored), 0, member.contextLinks(), Optional.empty());
         when(fixture.store.list("workspace")).thenReturn(ImmutableList.of(inEpic));
         when(fixture.store.hasEpicMember("workspace", stored)).thenReturn(true);
         when(fixture.markers.findEpic("github.com", 10)).thenReturn(Optional.of(new IssueEpic("github.com", 10, "org/repo", 1, true, Instant.EPOCH)));
@@ -443,21 +444,21 @@ class TestWorkItemCatalog
     {
         return new WorkItemView(local.id(), local.workspaceId(), local.title(), local.kind(), local.acceptanceCriteria(), local.completionRule(), local.state(),
                 local.revision(), links, local.history(), local.createdAt(), local.updatedAt(), local.priority(), local.blockedBy(), local.epicId(), local.epicRank(),
-                false, local.contextLinks());
+                false, local.contextLinks(), Optional.empty());
     }
 
     private static WorkItem local(String id, List<WorkItemContextLink> links)
     {
         return new WorkItem(id, "workspace", id, WorkItem.Kind.DEVELOP, "Context", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.PLANNED, 0, ImmutableList.of(), ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL,
-                ImmutableList.of(), Optional.empty(), 0, links);
+                ImmutableList.of(), Optional.empty(), 0, links, Optional.empty());
     }
 
     private static WorkItem linked(String id, WorkItemLink... links)
     {
         return new WorkItem(id, "workspace", id, WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.PLANNED, 0, ImmutableList.copyOf(links), ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL,
-                ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
     }
 
     private static final class ContextFixture

@@ -250,7 +250,7 @@ class TestComposerItems
     private static WorkItem work(String id, String title)
     {
         return new WorkItem(id, "ws1", title, WorkItem.Kind.DEVELOP, "Merged with a test", WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 0,
-                ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of());
+                ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
     }
 
     private static JiraIssue ticket(String id, String key, String title, Optional<String> workspaceId)

@@ -33,6 +33,7 @@ import static java.util.Objects.requireNonNullElse;
  * @param blockedBy the work of the same Epic it waits on
  * @param epicId the canonical identity of the issue or ticket marked as the Epic the work belongs to
  * @param epicRank its place in its Epic's order, lowest first; equal places keep creation order
+ * @param closeRule what happens to its issue or ticket once the work is done
  */
 @Builder(builderClassName = "Draft", builderMethodName = "", toBuilder = true, access = AccessLevel.PRIVATE)
 public record WorkItem(
@@ -52,7 +53,8 @@ public record WorkItem(
         List<String> blockedBy,
         Optional<String> epicId,
         long epicRank,
-        List<WorkItemContextLink> contextLinks)
+        List<WorkItemContextLink> contextLinks,
+        Optional<CloseRule> closeRule)
 {
     public WorkItem
     {
@@ -81,6 +83,8 @@ public record WorkItem(
         contextLinks = ImmutableList.copyOf(contextLinks);
         checkArgument(contextLinks.stream().map(WorkItemContextLink::targetId).distinct().count() == contextLinks.size(), "duplicate contextual work item link");
         checkArgument(contextLinks.stream().noneMatch(link -> link.targetId().equals(id)), "work cannot link to itself");
+        // Work saved before close rules has none.
+        closeRule = requireNonNullElse(closeRule, Optional.empty());
     }
 
     /** The next revision, changed at {@code at}. */
@@ -128,6 +132,11 @@ public record WorkItem(
     public WorkItem withContextLinks(List<WorkItemContextLink> newContextLinks)
     {
         return toBuilder().contextLinks(newContextLinks).build();
+    }
+
+    public WorkItem withCloseRule(Optional<CloseRule> newCloseRule)
+    {
+        return toBuilder().closeRule(newCloseRule).build();
     }
 
     public enum Kind { LEARN, INVESTIGATE, DEVELOP }

@@ -197,7 +197,7 @@ class TestCompanionWorkItemReader
     {
         return new WorkItem("work", "workspace", "Work", WorkItem.Kind.DEVELOP, criteria, WorkItem.CompletionRule.MERGED_DELIVERY, state, 7, links,
                 ImmutableList.of(new WorkItemEvent("operation", "fingerprint", "EDIT", "private history", NOW)), NOW, NOW, WorkItem.Priority.NORMAL,
-                blocked, Optional.empty(), 0, context);
+                blocked, Optional.empty(), 0, context, Optional.empty());
     }
 
     static WorkItemLink link(GoalItemKind kind, String key, String identity)

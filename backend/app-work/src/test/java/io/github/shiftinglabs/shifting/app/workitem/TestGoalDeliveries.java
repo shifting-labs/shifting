@@ -59,9 +59,11 @@ class TestGoalDeliveries
     private final PullRequestStore pullRequests = mock(PullRequestStore.class);
     private final PrDetailStore details = mock(PrDetailStore.class);
     private final EpicNextWork next = mock(EpicNextWork.class);
+    private final WorkItemCloser closer = mock(WorkItemCloser.class);
     private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
     private final GoalDeliveries deliveries = new GoalDeliveries(workspaces, beans.getBeanProvider(WorkItemService.class),
-            beans.getBeanProvider(PullRequestRefreshService.class), pullRequests, details, beans.getBeanProvider(EpicNextWork.class), Runnable::run);
+            beans.getBeanProvider(PullRequestRefreshService.class), pullRequests, details, beans.getBeanProvider(EpicNextWork.class),
+            beans.getBeanProvider(WorkItemCloser.class), Runnable::run);
 
     @BeforeEach
     void setUp()
@@ -69,6 +71,7 @@ class TestGoalDeliveries
         beans.registerSingleton("workItemService", work);
         beans.registerSingleton("pullRequestRefreshService", refresh);
         beans.registerSingleton("epicNextWork", next);
+        beans.registerSingleton("workItemCloser", closer);
         Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
         when(workspace.id()).thenReturn("workspace");
         when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace));
@@ -87,6 +90,7 @@ class TestGoalDeliveries
         verify(work).receipt("workspace", "work-1", "merged:owner/repository#31260", "Pull request #31260 merged: Key actions by path and deletion vector");
         verify(next).merged(any(WorkItemView.class), eq("#31260"));
         verify(work).deliver("workspace", "work-1");
+        verify(closer).closeIfReady("workspace", "work-1");
 
         WorkItemEvent recorded = new WorkItemEvent("merged:owner/repository#31260", "", "RECEIPT", "Pull request #31260 merged", NOW);
         when(work.list("workspace")).thenReturn(ImmutableList.of(item(EPIC, WorkItem.State.WORKING, ImmutableList.of(recorded),
@@ -215,7 +219,7 @@ class TestGoalDeliveries
     private static WorkItemView item(String id, Optional<String> epicId, WorkItem.State state, List<WorkItemEvent> history, GoalItemView... links)
     {
         return new WorkItemView(id, "workspace", "Fix #31252", WorkItem.Kind.DEVELOP, "Rows survive a checkpoint", WorkItem.CompletionRule.MERGED_DELIVERY,
-                state, 3, ImmutableList.copyOf(links), history, NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), epicId, 0, false, ImmutableList.of());
+                state, 3, ImmutableList.copyOf(links), history, NOW, NOW, WorkItem.Priority.NORMAL, ImmutableList.of(), epicId, 0, false, ImmutableList.of(), Optional.empty());
     }
 
     private static PrReviewState review(long id, String login, String state, int minutesAgo, String body)

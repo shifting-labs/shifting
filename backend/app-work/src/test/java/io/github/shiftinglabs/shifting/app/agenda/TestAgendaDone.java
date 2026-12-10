@@ -153,7 +153,7 @@ class TestAgendaDone
 
         WorkItem started = new WorkItem("w22", "ws1", "Expose snapshot id", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY,
                 WorkItem.State.WORKING, 2, ImmutableList.of(), ImmutableList.of(), MADE, later, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.of("epic"), 0,
-                ImmutableList.of());
+                ImmutableList.of(), Optional.empty());
         when(workItems.find("w22")).thenReturn(Optional.of(started));
         AgendaItem start = item("work:w22", AgendaItem.Action.START, AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w22"));
         assertThat(status(day(start, ImmutableMap.of()), start).text()).contains("Started");

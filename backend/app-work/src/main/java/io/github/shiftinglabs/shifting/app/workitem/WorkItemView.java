@@ -41,7 +41,8 @@ public record WorkItemView(
         Optional<String> epicId,
         long epicRank,
         boolean isEpic,
-        List<WorkItemContextLink> contextLinks)
+        List<WorkItemContextLink> contextLinks,
+        Optional<WorkItemClosing> closing)
 {
     public WorkItemView
     {
@@ -49,5 +50,6 @@ public record WorkItemView(
         history = ImmutableList.copyOf(history);
         blockedBy = ImmutableList.copyOf(blockedBy);
         contextLinks = contextLinks == null ? ImmutableList.of() : ImmutableList.copyOf(contextLinks);
+        closing = closing == null ? Optional.empty() : closing;
     }
 }

@@ -784,7 +784,7 @@ class TestAgentTaskHttpApi
         String id = UUID.randomUUID().toString();
         workItems.insert(new WorkItem(id, workspaceId, "Profile the reader", WorkItem.Kind.DEVELOP, "", WorkItem.CompletionRule.MERGED_DELIVERY, state, 0,
                 ImmutableList.of(), ImmutableList.of(new WorkItemEvent("planned", "", "CREATED", "Planned", now)), now, now, WorkItem.Priority.NORMAL, ImmutableList.of(),
-                Optional.empty(), 0, ImmutableList.of()));
+                Optional.empty(), 0, ImmutableList.of(), Optional.empty()));
         return id;
     }
 
@@ -794,7 +794,7 @@ class TestAgentTaskHttpApi
         WorkItemEvent planned = new WorkItemEvent("planned", "", "CREATED", "Planned", now);
         workItems.insert(new WorkItem(UUID.randomUUID().toString(), ownerWorkspaceId, source.reference().title(), WorkItem.Kind.DEVELOP, "",
                 WorkItem.CompletionRule.MERGED_DELIVERY, state, 0, ImmutableList.of(source), ImmutableList.of(planned), now, now, WorkItem.Priority.NORMAL,
-                ImmutableList.of(), Optional.empty(), 0, ImmutableList.of()));
+                ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty()));
     }
 
     private ResponseEntity<JsonNode> patch(String path, Object body)

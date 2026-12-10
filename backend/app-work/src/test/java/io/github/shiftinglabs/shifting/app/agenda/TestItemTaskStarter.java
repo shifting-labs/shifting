@@ -66,7 +66,7 @@ class TestItemTaskStarter
         WorkItemStore workItems = mock(WorkItemStore.class);
         when(workItems.find("work")).thenReturn(Optional.of(new WorkItem("work", "ws1", "Show delivery dates", WorkItem.Kind.DEVELOP, "",
                 WorkItem.CompletionRule.MERGED_DELIVERY, WorkItem.State.PLANNED, 2, ImmutableList.of(), ImmutableList.of(), NOW, NOW, WorkItem.Priority.NORMAL,
-                ImmutableList.of(), Optional.empty(), 0, ImmutableList.of())));
+                ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty())));
         Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
         when(workspaces.findById("ws1")).thenReturn(Optional.of(workspace));
         when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.of("ws1")))
