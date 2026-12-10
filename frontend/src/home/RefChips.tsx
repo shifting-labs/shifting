@@ -12,8 +12,9 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
+import { plural } from '@shifting/ui/displayText';
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Bot, Check, CircleDot, FileCode2, GitBranch, GitPullRequest, LoaderCircle, Maximize2, NotebookPen, X, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Bot, Check, CircleDot, FileCode2, GitBranch, GitCommitHorizontal, GitPullRequest, LoaderCircle, Maximize2, MessageSquare, NotebookPen, X, type LucideIcon } from 'lucide-react';
 import Avatar from '../Avatar';
 import { SourceIcon } from '../cards/Card';
 import { zoomReference } from '../githubReference';
@@ -171,11 +172,14 @@ function PullChip({ item, repo, number, onOpen }: { item: RefItem; repo: string;
   );
 }
 
-/** What a pull request's card says of it at a glance, as icons and counts with their words on hover: files, lines, checks and branch. */
-export function PullFacts({ target }: { target: AgendaTargetDto }) {
+/**
+ * What a pull request's card says of it at a glance, as icons and counts with their words on hover: files, lines, commits, checks with their
+ * state in words, comments and branch.
+ */
+export function PullFacts({ target, comments }: { target: AgendaTargetDto; comments: number }) {
   const { repo, number } = target;
   if (target.kind !== 'PULL' || repo === null || number === null) return null;
-  return <StoredFacts repo={repo} number={number} workspaceId={target.workspaceId ?? undefined} accountId={target.accountId ?? undefined} />;
+  return <StoredFacts repo={repo} number={number} workspaceId={target.workspaceId ?? undefined} accountId={target.accountId ?? undefined} comments={comments} />;
 }
 
 const CHECKS = {
@@ -184,7 +188,7 @@ const CHECKS = {
   PENDING: { icon: LoaderCircle, words: 'Checks are running', tone: '' },
 } as const;
 
-function StoredFacts({ repo, number, workspaceId, accountId }: { repo: string; number: number; workspaceId?: string; accountId?: number }) {
+function StoredFacts({ repo, number, workspaceId, accountId, comments }: { repo: string; number: number; workspaceId?: string; accountId?: number; comments: number }) {
   const pull = useStoredPullRequest(repo, number, workspaceId, accountId);
   const brief = useStoredBrief(repo, number, workspaceId, accountId, pull?.updatedAt);
   const files = brief?.changedFiles ?? null;
@@ -193,16 +197,17 @@ function StoredFacts({ repo, number, workspaceId, accountId }: { repo: string; n
   const lines = pull !== null && pull.additions + pull.deletions > 0 ? pull : null;
   const checks = pull?.ciStatus != null && pull.ciStatus !== 'NONE' ? CHECKS[pull.ciStatus] : null;
   const branch = pull?.headRef ?? null;
-  if (files === null && lines === null && checks === null && branch === null) return null;
+  if (files === null && lines === null && commits === null && checks === null && comments === 0 && branch === null) return null;
   const CheckIcon = checks?.icon;
   return (
     <div className="home-facts" role="list" aria-label="The change at a glance">
       {files !== null && files > 0 && <span role="listitem" title={`${files} ${files === 1 ? 'file' : 'files'} changed`}><FileCode2 size={16} aria-hidden="true" />{files}</span>}
       {lines !== null && <span role="listitem" title={`${lines.additions} lines added, ${lines.deletions} removed`}>
         <span className="is-add">+{lines.additions}</span><span className="is-del">−{lines.deletions}</span></span>}
-      {checks !== null && CheckIcon !== undefined && <span role="listitem" className={checks.tone} title={checks.words}><CheckIcon size={16} aria-hidden="true" />
-        <span className="home-facts__words">{checks.words}</span></span>}
-      {branch !== null && <span role="listitem" className="home-facts__branch" title={commits === null ? branch : `${commits} ${commits === 1 ? 'commit' : 'commits'} on ${branch}`}>
+      {commits !== null && commits > 0 && <span role="listitem" title={plural(commits, 'commit')}><GitCommitHorizontal size={16} aria-hidden="true" />{commits}</span>}
+      {checks !== null && CheckIcon !== undefined && <span role="listitem" className={checks.tone}><CheckIcon size={16} aria-hidden="true" />{checks.words}</span>}
+      {comments > 0 && <span role="listitem" title={plural(comments, 'comment')}><MessageSquare size={16} aria-hidden="true" />{comments}</span>}
+      {branch !== null && <span role="listitem" className="home-facts__branch" title={branch}>
         <GitBranch size={16} aria-hidden="true" /><code>{branch}</code></span>}
     </div>
   );

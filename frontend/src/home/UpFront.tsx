@@ -41,8 +41,7 @@ import { AskBack, useAsk, useCardAsk } from './askInCard';
 import { NEW_ASK, focusComposer, showConversationIn, useOpenComment } from './askTarget';
 import { CommentExcerpt } from '../pulls/CodeExcerpt';
 import { threadDiff } from '../pulls/commentDiff';
-import { answeredIn, requireThreadSeen, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredThreads, type StoredThread } from './storedThreads';
-import { setFold } from './foldState';
+import { answeredIn, requireThreadSeen, saysSomething, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredComments, useStoredThreads, type StoredThread } from './storedThreads';
 import { AI_DRAFT, YOU, dropWords, keepWords, useCommentWords, whoseWords, withWording } from './commentWords';
 import { ThreadDesk } from './ThreadDesk';
 import { cardAgents } from './cardAgents';
@@ -59,7 +58,7 @@ import PicksSheet from './PicksSheet';
 import { DayRecap } from './Recaps';
 import { PullFacts, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
 import { Fold } from './Folds';
-import { PullFolds } from './PullFolds';
+import { DeskThread, PullFolds } from './PullFolds';
 import { ItemKey, ItemLine, ItemState } from './ItemKey';
 import { dayText, pickKey, waitedText } from './today';
 import { SlackDecideCard, slackKind, slackVerdict } from './SlackDecideCard';
@@ -1330,8 +1329,9 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
     avatarUrl: said.actor === row?.author ? row.authorAvatarUrl : null, where: said.path == null ? null : said.line == null ? said.path : `${said.path}:${said.line}` } : null;
   // A reply in a review thread answers that thread, wherever the newest words are, so it quotes only that thread, over its code. Until
   // the thread is found, the card says why it is here instead: other words over this reply would be answered by mistake.
-  // Its Comments fold counts the threads too, so a pull request's card always reads them; they are stored, never read from the host.
+  // Its facts count the threads too, so a pull request's card always reads them; they are stored, never read from the host.
   const { threads, head, reread } = useStoredThreads(item.target, item.target.kind === 'PULL' || replyIn !== null || newest?.where != null, read?.newest ?? row?.updatedAt);
+  const comments = useStoredComments(item.target, item.target.kind === 'PULL' && card.group === 'people', read?.newest ?? row?.updatedAt);
   const thread = replyIn !== null ? threadOfComment(threads, replyIn) : said !== null && newest !== null ? threadOfWords(threads, said) : null;
   // A thread that waits for the user's answer opens in full: the one a reply was drafted for, or the one a person asks them in.
   const answering = thread !== null && (draft !== null ? replyIn !== null : card.group === 'people' && item.action !== 'review' && item.action !== 're_review') ? thread : null;
@@ -1340,7 +1340,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
   const replyKey = `reply:${card.key}:${replyTo ?? 'pull'}`;
   const words = useCommentWords(replyKey, draft === null ? { by: YOU, text: '' } : { by: AI_DRAFT, text: draft }, null, true);
   const { by, text: reply } = words.versions[words.at];
-  // Any review thread opens its desk right under it, in the Comments fold: the words to post, and the private talk about them.
+  // The thread a reply answers opens in the card with its desk at its end: the words to post, and the private talk about them.
   const deskPrefix = `${card.key}:thread:`;
   const deskStart = askId?.startsWith(deskPrefix) === true ? Number(askId.slice(deskPrefix.length)) : null;
   const deskThread = deskStart === null ? null : threads.find(each => threadStart(each) === deskStart) ?? null;
@@ -1350,7 +1350,6 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
   const openDesk = (to: StoredThread, how: 'reply' | 'ask') => {
     const start = threadStart(to);
     if (start === null) return;
-    setFold(item.ref, 'comments', true);
     enter(`${deskPrefix}${start}`);
     if (how === 'ask') focusComposer();
   };
@@ -1415,7 +1414,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
       : card.group === 'people' ? <>
         {item.action === 'review' || item.action === 're_review' ? summary : quote || summary}
         {item.action === 're_review' && <SinceReview commits={row?.commitsSinceReview?.length ?? 0} threads={threads} viewer={viewer?.login} />}
-        <PullFacts target={item.target} />{reason}
+        <PullFacts target={item.target} comments={threads.length + comments.filter(saysSomething).length} />{reason}
       </>
         : item.action === 'rerun' ? <><CommitsAndChecks commits={row?.commitsSinceReview ?? []} checks={row?.failingChecks ?? []} onAsk={ask.quote} />{reason}</>
           : item.action === 'merge' ? <><StoredMergeFacts target={item.target} checks={checks} />{reason}</>
@@ -1452,8 +1451,9 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
       <div className="upfront-pick__main" hidden={ask.active}>
         {body}
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
-        {!card.fyi && item.target.kind === 'PULL' ? <PullFolds item={item.ref} target={item.target} threads={threads} talk={ask.talk} onAsk={ask.quote}
-          desk={deskThread === null ? null : deskStart} onDesk={openDesk} /> : <>{item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}{ask.line}</>}
+        {deskThread !== null && <DeskThread target={item.target} thread={deskThread} onDesk={how => openDesk(deskThread, how)} />}
+        {!card.fyi && item.target.kind === 'PULL' ? <PullFolds item={item.ref} target={item.target} talk={ask.talk} onAsk={ask.quote} />
+          : <>{item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}{ask.line}</>}
       </div>
       {/* What Send reply posts sits over the buttons, which stay in view; the conversation goes under it. An open desk on the same thread
           holds these words already. */}

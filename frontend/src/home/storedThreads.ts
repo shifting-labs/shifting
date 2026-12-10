@@ -38,6 +38,9 @@ export const answeredIn = (thread: StoredThread, viewer: string | undefined): Pu
   thread.payload.comments.findLast(each => each.actor !== null && each.body !== null && each.body.trim() !== ''
     && each.actor.toLowerCase() !== viewer?.toLowerCase()) ?? null;
 
+/** Whether a comment says something: a review that only started threads heads them and says nothing of its own. */
+export const saysSomething = (comment: StoredThread): boolean => comment.eventType !== 'reviewed' || (comment.body?.trim() ?? '') !== '';
+
 /** The comment a thread started with: replying there and resolving it both name it. */
 export const threadStart = (thread: StoredThread): number | null => thread.payload.comments[0]?.remoteId ?? thread.remoteId;
 
@@ -86,9 +89,12 @@ export function useStoredThreads({ repo, number, workspaceId, accountId }: PullT
   return key !== null && read.key === key ? { threads: read.threads, head: read.head, reread } : { threads: NO_THREADS, head: null, reread };
 }
 
-/** The comments and worded reviews on the pull request itself, as stored; read again when `version` changes, never from the host. */
-export function useStoredComments({ repo, number, workspaceId, accountId }: PullTarget, version: string | undefined): StoredThread[] {
-  const key = repo === null || number === null ? null : JSON.stringify([repo, number, workspaceId, accountId]);
+/**
+ * The comments and worded reviews on the pull request itself, as stored, while a card needs them; read again when `version` changes, never
+ * from the host.
+ */
+export function useStoredComments({ repo, number, workspaceId, accountId }: PullTarget, needed: boolean, version: string | undefined): StoredThread[] {
+  const key = !needed || repo === null || number === null ? null : JSON.stringify([repo, number, workspaceId, accountId]);
   const [read, setRead] = useState<{ key: string | null; comments: StoredThread[] }>({ key: null, comments: NO_THREADS });
   useEffect(() => {
     if (key === null || repo === null || number === null) return;
