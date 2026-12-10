@@ -27,5 +27,7 @@ public interface SlackMessageJpaRepository
 
     void deleteByFirstSeenBefore(Instant before);
 
+    void deleteByServerId(String serverId);
+
     Optional<SlackMessageEntity> findFirstByChannelIdOrderByFirstSeenAscTsAsc(String channelId);
 }

@@ -1844,8 +1844,9 @@ site logo; mail from a personal address shows a plain person mark.
 
 ## Answer Slack messages
 
-1. In **Settings → Integrations → Slack**, choose **Sign in** and finish signing
-   in to Slack in Shifting's browser; Slack's page asks for your workspace's
+1. Slack stays out of Shifting until you add it. In **Settings → Integrations →
+   Slack**, choose **Add Slack** and finish signing in to Slack in Shifting's
+   browser; Slack's page asks for your workspace's
    address, such as `acme.slack.com`. Slack works with Claude only: Messages in
    **Settings → Agents → Models** must use a Claude model.
 2. To get messages from another Slack workspace too, choose **Add Slack
@@ -1877,7 +1878,8 @@ Shifting checks Slack every five minutes while it's open, so a card shows up a
 few minutes after the message. Each check is a short Claude turn on your
 subscription, a little longer for each workspace. Slack adds “Sent using
 Claude” under every message sent from Shifting, and each workspace's admin must
-allow Claude's Slack app. Done and
+allow Claude's Slack app. **Turn off Slack** in Settings signs out of every
+workspace and forgets the messages Shifting kept; Slack keeps everything. Done and
 Later stay in Shifting; Slack's own unread marks are left alone. A hand-off is a
 full development task on your subscription. Its brief tells it to read and
 reproduce on this Mac only, to ask before starting containers or touching

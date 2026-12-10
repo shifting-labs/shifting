@@ -1080,9 +1080,10 @@ server picked.
 
 Slack is read and written through Slack's own MCP server, signed in by the
 Messages model's Claude account with Claude Code's approved Slack client, so
-Shifting registers no Slack app and holds no Slack token. Each Slack workspace
-the user signs in to is its own server in the MCP server list, for no
-repository: Slack, Slack 2 and on, at most five. A server keeps the name it was
+Shifting registers no Slack app and holds no Slack token. There is no Slack
+server until the user adds Slack; then each Slack workspace the user adds is its
+own server in the MCP server list, for no repository: Slack, Slack 2 and on, at
+most five. Removing one drops what Shifting kept for it. A server keeps the name it was
 made with, because Claude keeps each sign-in under the server's name. The user's
 profile, group handles and the reader's cursors are kept per server. Every Slack
 turn is tools-only on the Messages model with only the Slack servers it needs,

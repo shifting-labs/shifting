@@ -2967,8 +2967,12 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getSlack: () => Promise<SlackViewDto>;
   /** Reads who the user is in one Slack workspace through the agent's sign-in, and keeps it. */
   readSlackProfile: (serverId: string) => Promise<SlackViewDto>;
-  /** Signs the agent out of one Slack workspace and forgets the profile; any but the last workspace goes away. */
+  /** Signs the agent out of one Slack workspace and forgets the profile; the workspace stays to sign in to again. */
   signOutSlack: (serverId: string) => Promise<SlackViewDto>;
+  /** Drops one Slack workspace and what Shifting kept for it. */
+  removeSlackWorkspace: (serverId: string) => Promise<SlackViewDto>;
+  /** Removes every Slack workspace, taking Slack out of Shifting. */
+  turnOffSlack: () => Promise<SlackViewDto>;
   saveSlackGroups: (serverId: string, groups: string[]) => Promise<SlackViewDto>;
   /** Adds a Slack workspace to sign in to. */
   addSlackWorkspace: () => Promise<SlackViewDto>;

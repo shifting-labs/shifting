@@ -15,18 +15,37 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { SlackViewDto } from '../types';
 
-// ponytail: read once per window; a Slack workspace added in Settings shows here once Shifting reopens. Refresh on a change event if that matters.
+// Read once per window; Settings → Slack publishes every change it makes, so nothing here goes stale.
 let read: Promise<SlackViewDto | null> | null = null;
+let latest: SlackViewDto | null = null;
+const listeners = new Set<(view: SlackViewDto) => void>();
 
-function useSlackView(): SlackViewDto | null {
-  const [view, setView] = useState<SlackViewDto | null>(null);
+/** Tells everything in this window that shows Slack what Settings → Slack changed. */
+export function publishSlackView(view: SlackViewDto): void {
+  latest = view;
+  read = Promise.resolve(view);
+  listeners.forEach(listener => listener(view));
+}
+
+export function useSlackView(): SlackViewDto | null {
+  const [view, setView] = useState<SlackViewDto | null>(latest);
   useEffect(() => {
     let live = true;
-    read ??= window.bridge.getSlack().catch(() => null);
-    void read.then(found => { if (live) setView(found); });
-    return () => { live = false; };
+    listeners.add(setView);
+    // A window whose bridge has no Slack (a test's, say) shows none.
+    read ??= Promise.resolve().then(() => window.bridge.getSlack()).catch(() => null);
+    void read.then(found => { if (live && found !== null) setView(current => current ?? found); });
+    return () => {
+      live = false;
+      listeners.delete(setView);
+    };
   }, []);
   return view;
+}
+
+/** Whether the user added Slack: until then Shifting shows no Slack anywhere but Settings. */
+export function useSlackAdded(): boolean {
+  return (useSlackView()?.workspaces.length ?? 0) > 0;
 }
 
 /** The user's own Slack user ID in one Slack workspace, as Settings → Slack read it. */

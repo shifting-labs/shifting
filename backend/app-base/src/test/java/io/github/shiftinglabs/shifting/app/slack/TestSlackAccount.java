@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
+import io.github.shiftinglabs.shifting.core.store.SlackMessageStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -50,7 +51,8 @@ class TestSlackAccount
     private final McpLanes mcpLanes = mock(McpLanes.class);
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
-    private final SlackAccount account = new SlackAccount(server, turns, mcpLanes, models, settings);
+    private final SlackMessageStore messages = mock(SlackMessageStore.class);
+    private final SlackAccount account = new SlackAccount(server, turns, mcpLanes, models, settings, messages);
 
     @BeforeEach
     void setUp()
@@ -68,16 +70,20 @@ class TestSlackAccount
     }
 
     @Test
-    void keepsTheProfileItReadAndForgetsItOnSignOut()
+    void keepsTheProfileItReadAndForgetsItOnSignOutButKeepsTheWorkspace()
     {
         profileReads("slack-1", "U0DEMO7", "Platform Co");
+        account.saveGroups("slack-1", ImmutableList.of("@platform-team"));
+        settings.put(SlackReader.cursorsKey("slack-1"), "{\"searches\":{\"mention\":1796725200}}");
 
         assertThat(account.readProfile("slack-1").workspaces().getFirst().profile()).contains(SAM);
         assertThat(account.view().workspaces().getFirst().profile()).contains(SAM);
 
-        assertThat(account.signOut("slack-1").workspaces()).containsExactly(new SlackView.Workspace("slack-1", Optional.empty(), ImmutableList.of()));
+        assertThat(account.signOut("slack-1").workspaces()).containsExactly(new SlackView.Workspace("slack-1", Optional.empty(), ImmutableList.of("@platform-team")));
         verify(mcpLanes).signOut("slack-1", CLAUDE);
         verify(server, never()).remove(any());
+        verify(messages, never()).deleteServer(any());
+        assertThat(settings.get(SlackReader.cursorsKey("slack-1"))).isEmpty();
     }
 
     @Test
@@ -98,7 +104,7 @@ class TestSlackAccount
     }
 
     @Test
-    void signingOutOfOneOfSeveralWorkspacesRemovesItAndWhatWasKeptForIt()
+    void removingAWorkspaceDropsItAndWhatWasKeptForIt()
     {
         when(server.ids()).thenReturn(ImmutableList.of("slack-1", "slack-2"));
         profileReads("slack-2", "U0OTHER", "Partner Co");
@@ -106,13 +112,27 @@ class TestSlackAccount
         account.saveGroups("slack-2", ImmutableList.of("@partner-team"));
         settings.put(SlackReader.cursorsKey("slack-2"), "{\"searches\":{\"mention\":1796725200}}");
 
-        account.signOut("slack-2");
+        account.remove("slack-2");
 
         verify(mcpLanes).signOutEverywhere("slack-2");
         verify(server).remove("slack-2");
+        verify(messages).deleteServer("slack-2");
         assertThat(account.profile("slack-2")).isEmpty();
         assertThat(account.groups("slack-2")).isEmpty();
         assertThat(settings.get(SlackReader.cursorsKey("slack-2"))).isEmpty();
+    }
+
+    @Test
+    void turningSlackOffRemovesEveryWorkspace()
+    {
+        when(server.ids()).thenReturn(ImmutableList.of("slack-1", "slack-2"));
+
+        account.turnOff();
+
+        verify(server).remove("slack-1");
+        verify(server).remove("slack-2");
+        verify(messages).deleteServer("slack-1");
+        verify(messages).deleteServer("slack-2");
     }
 
     @Test
@@ -149,6 +169,7 @@ class TestSlackAccount
     {
         assertThatThrownBy(() -> account.readProfile("docs-1")).hasMessageContaining("Unknown Slack workspace");
         assertThatThrownBy(() -> account.signOut("docs-1")).hasMessageContaining("Unknown Slack workspace");
+        assertThatThrownBy(() -> account.remove("docs-1")).hasMessageContaining("Unknown Slack workspace");
         assertThatThrownBy(() -> account.saveGroups("docs-1", ImmutableList.of())).hasMessageContaining("Unknown Slack workspace");
     }
 

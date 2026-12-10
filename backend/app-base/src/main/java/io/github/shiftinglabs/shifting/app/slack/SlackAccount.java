@@ -25,6 +25,7 @@ import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
+import io.github.shiftinglabs.shifting.core.store.SlackMessageStore;
 import io.github.shiftinglabs.shifting.support.JsonContracts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,14 +62,16 @@ public class SlackAccount
     private final McpLanes mcpLanes;
     private final ModelSettingsService models;
     private final AppSettingsStore settings;
+    private final SlackMessageStore messages;
 
-    public SlackAccount(SlackServer server, SlackTurns turns, McpLanes mcpLanes, ModelSettingsService models, AppSettingsStore settings)
+    public SlackAccount(SlackServer server, SlackTurns turns, McpLanes mcpLanes, ModelSettingsService models, AppSettingsStore settings, SlackMessageStore messages)
     {
         this.server = requireNonNull(server, "server is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.mcpLanes = requireNonNull(mcpLanes, "mcpLanes is null");
         this.models = requireNonNull(models, "models is null");
         this.settings = requireNonNull(settings, "settings is null");
+        this.messages = requireNonNull(messages, "messages is null");
     }
 
     public SlackView view()
@@ -135,21 +138,34 @@ public class SlackAccount
 
     /**
      * Signs the agent out of one Slack workspace and forgets who the user was there, so Settings shows it signed out rather than expired.
-     * Any but the last workspace goes away with its groups and what the reader saw there; the last one stays to sign in to again.
+     * The workspace stays with its groups, to sign in to again; the reader starts over there.
      */
     public SlackView signOut(String serverId)
     {
         checkWorkspace(serverId);
-        if (server.ids().size() > 1) {
-            mcpLanes.signOutEverywhere(serverId);
-            server.remove(serverId);
-            settings.delete(GROUPS_KEY + serverId);
-            settings.delete(SlackReader.cursorsKey(serverId));
-        }
-        else {
-            mcpLanes.signOut(serverId, turns.lane());
-        }
+        mcpLanes.signOut(serverId, turns.lane());
         settings.delete(PROFILE_KEY + serverId);
+        settings.delete(SlackReader.cursorsKey(serverId));
+        return view();
+    }
+
+    /** Signs out of one Slack workspace and drops it with everything kept for it: who the user is there, its groups, and its messages. */
+    public SlackView remove(String serverId)
+    {
+        checkWorkspace(serverId);
+        mcpLanes.signOutEverywhere(serverId);
+        server.remove(serverId);
+        settings.delete(PROFILE_KEY + serverId);
+        settings.delete(GROUPS_KEY + serverId);
+        settings.delete(SlackReader.cursorsKey(serverId));
+        messages.deleteServer(serverId);
+        return view();
+    }
+
+    /** Removes every Slack workspace, which takes Slack out of Shifting until the user adds it again. */
+    public SlackView turnOff()
+    {
+        server.ids().forEach(this::remove);
         return view();
     }
 

@@ -70,6 +70,13 @@ public class SqliteSlackMessageStore
     }
 
     @Override
+    @Transactional
+    public void deleteServer(String serverId)
+    {
+        messages.deleteByServerId(serverId);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<String> serverId(String channelId)
     {

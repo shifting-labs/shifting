@@ -26,7 +26,7 @@ function lane(state: McpLaneState, detail: string | null = null): McpLaneDto {
 describe('slackAccountRow', () => {
   it('offers a sign-in before the account ever signed in', () => {
     expect(slackAccountRow(VIEW, WORKSPACE, lane('SIGN_IN_NEEDED'), false)).toEqual({
-      title: 'Not signed in', sub: 'Sign in through Claude to get Slack messages that need you on Home.', tile: 'slack', actions: ['Sign in'], signedIn: false,
+      title: 'Not signed in', sub: 'Sign in through Claude to get Slack messages that need you on Home.', tile: 'slack', actions: ['Sign in', 'Remove'], signedIn: false,
     });
   });
 
@@ -41,12 +41,6 @@ describe('slackAccountRow', () => {
       .toMatchObject({ title: 'Signed in as Sam Rivera', sub: 'Platform Co · with Claude', tile: 'slack', actions: ['Reconnect', 'Sign out'] });
   });
 
-  it('lets an added Slack workspace that never signed in go away', () => {
-    const two = { ...VIEW, workspaces: [WORKSPACE, { serverId: 'slack-2', profile: null, groups: [] }] };
-    expect(slackAccountRow(two, WORKSPACE, lane('SIGN_IN_NEEDED'), false)).toMatchObject({ title: 'Not signed in', actions: ['Sign in', 'Remove'] });
-    expect(slackAccountRow(VIEW, WORKSPACE, lane('SIGN_IN_NEEDED'), false)).toMatchObject({ actions: ['Sign in'] });
-  });
-
   it('waits, fails and checks in words', () => {
     expect(slackAccountRow(VIEW, WORKSPACE, lane('WAITING'), false)).toMatchObject({ title: 'Waiting for the browser', actions: ['Cancel'] });
     expect(slackAccountRow(VIEW, WORKSPACE, lane('FAILED', 'connection refused'), false)).toMatchObject({ sub: 'connection refused', actions: ['Try again'] });
@@ -57,7 +51,6 @@ describe('slackAccountRow', () => {
   it('asks for a Claude model before anything else', () => {
     expect(slackAccountRow({ ...VIEW, laneId: 'codex', laneLabel: 'Codex', claude: false }, WORKSPACE, undefined, false))
       .toMatchObject({ title: 'Slack needs a Claude model', sub: 'Messages uses Codex. Slack works with Claude only.', actions: ['Open Models'] });
-    expect(slackAccountRow({ ...VIEW, workspaces: [] }, null, undefined, false)).toMatchObject({ title: 'Slack is missing', actions: [] });
     expect(slackAccountRow(VIEW, WORKSPACE, { ...lane('UNKNOWN'), unavailable: 'Claude is not signed in' }, false))
       .toMatchObject({ title: 'Claude is not ready', sub: 'Claude is not signed in' });
   });

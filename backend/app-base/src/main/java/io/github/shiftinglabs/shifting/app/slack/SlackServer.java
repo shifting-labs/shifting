@@ -17,16 +17,13 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerView;
 import io.github.shiftinglabs.shifting.core.domain.McpServerConfig;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -34,16 +31,15 @@ import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Slack's own MCP server, one for each Slack workspace the user signs in to, kept in the MCP server list so Claude can sign in to it.
- * Shifting registers no Slack app and holds no Slack token: Claude signs in as its own approved Slack client and keeps each sign-in in its
- * profile under the server's name, so a server keeps the name it was made with.
+ * Slack's own MCP server, one for each Slack workspace the user adds, kept in the MCP server list so Claude can sign in to it. There is
+ * none until the user adds Slack. Shifting registers no Slack app and holds no Slack token: Claude signs in as its own approved Slack
+ * client and keeps each sign-in in its profile under the server's name, so a server keeps the name it was made with.
  */
 @Service
 public class SlackServer
 {
     static final int MAX_WORKSPACES = 5;
 
-    private static final Logger log = LoggerFactory.getLogger(SlackServer.class);
     private static final String URL = "https://mcp.slack.com/mcp";
     // Claude Code's Slack client. Slack signs in only clients it approved, and returns only to this client's registered port.
     private static final String CLIENT_ID = "1601185624273.8899143856786";
@@ -57,41 +53,25 @@ public class SlackServer
         this.registry = requireNonNull(registry, "registry is null");
     }
 
-    /** Adds the first server once; it is offered to no repository's tasks, since other agents would sign in with a client not their own. */
-    @EventListener(ApplicationReadyEvent.class)
-    public synchronized void register()
-    {
-        if (!ids().isEmpty()) {
-            return;
-        }
-        try {
-            save(NAME);
-        }
-        catch (IllegalArgumentException failure) {
-            // A server the user made under the same name stays theirs.
-            log.warn("The Slack server was not added: {}", failure.getMessage());
-        }
-    }
-
-    /** Adds a server for one more Slack workspace, named Slack 2, Slack 3 and on, and returns its id. */
+    /**
+     * Adds a server for one more Slack workspace and returns its id: Slack, then Slack 2, Slack 3 and on, skipping names already taken. It
+     * is offered to no repository's tasks, since other agents would sign in with a client not their own.
+     */
     public synchronized String add()
     {
         checkArgument(ids().size() < MAX_WORKSPACES, "Add at most %s Slack workspaces", MAX_WORKSPACES);
         Set<String> taken = registry.list(Optional.empty()).stream().map(server -> McpServerRegistry.slug(server.name())).collect(toImmutableSet());
-        String name = IntStream.iterate(2, number -> number + 1)
-                .mapToObj(number -> NAME + " " + number)
+        String name = Stream.concat(Stream.of(NAME), IntStream.iterate(2, number -> number + 1).mapToObj(number -> NAME + " " + number))
                 .filter(candidate -> !taken.contains(McpServerRegistry.slug(candidate)))
                 .findFirst()
                 .orElseThrow();
         return save(name).stream().filter(server -> server.name().equals(name)).findFirst().orElseThrow().id();
     }
 
-    /** Removes one Slack workspace's server; the last one stays, so Slack can be signed in to again. */
+    /** Removes one Slack workspace's server; once the last one goes, Slack is off. */
     public synchronized void remove(String id)
     {
-        List<String> ids = ids();
-        checkArgument(ids.contains(id), "Unknown Slack workspace");
-        checkArgument(ids.size() > 1, "The last Slack workspace stays");
+        checkArgument(ids().contains(id), "Unknown Slack workspace");
         registry.remove(id);
     }
 

@@ -441,6 +441,8 @@ const bridge: Bridge = {
   signOutSlack: invoke('slack:sign-out'),
   saveSlackGroups: invoke('slack:groups'),
   addSlackWorkspace: invoke('slack:add'),
+  removeSlackWorkspace: invoke('slack:remove'),
+  turnOffSlack: invoke('slack:turn-off'),
   getSlackCards: invoke('slack:cards'),
   getSlackThread: invoke('slack:thread'),
   polishSlackReply: invoke('slack:polish'),

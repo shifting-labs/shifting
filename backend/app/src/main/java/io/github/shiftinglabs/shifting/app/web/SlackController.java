@@ -146,6 +146,18 @@ public class SlackController
         return account.signOut(serverId);
     }
 
+    @PostMapping("/workspaces/{serverId}/remove")
+    public SlackView remove(@PathVariable String serverId)
+    {
+        return account.remove(serverId);
+    }
+
+    @PostMapping("/turn-off")
+    public SlackView turnOff()
+    {
+        return account.turnOff();
+    }
+
     @PutMapping("/workspaces/{serverId}/groups")
     public SlackView saveGroups(@PathVariable String serverId, @RequestBody GroupsRequest request)
     {

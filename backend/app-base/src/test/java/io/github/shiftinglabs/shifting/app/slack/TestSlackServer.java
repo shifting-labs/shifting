@@ -37,35 +37,25 @@ class TestSlackServer
     private final SlackServer server = new SlackServer(registry);
 
     @Test
-    void addsSlackOnceAsClaudesOwnClientForNoRepository()
+    void addsNothingUntilTheUserAddsSlackThenNamesItSlackAsClaudesOwnClient()
     {
         when(registry.list(Optional.empty())).thenReturn(ImmutableList.of());
-
-        server.register();
-
-        verify(registry).save(Optional.empty(), slack("Slack"), Optional.empty(), Optional.empty());
-    }
-
-    @Test
-    void keepsTheServerThatAlreadyReachesSlack()
-    {
-        when(registry.list(Optional.empty())).thenReturn(ImmutableList.of(view("slack-1", "Work Slack", URL)));
-
-        server.register();
-
-        verify(registry, never()).save(any(), any(), any(), any());
-        assertThat(server.ids()).containsExactly("slack-1");
-    }
-
-    @Test
-    void leavesAUsersServerOfTheSameNameAlone()
-    {
-        when(registry.list(Optional.empty())).thenReturn(ImmutableList.of());
-        when(registry.save(any(), any(), any(), any())).thenThrow(new IllegalArgumentException("An MCP server with this name already exists"));
-
-        server.register();
-
         assertThat(server.ids()).isEmpty();
+        verify(registry, never()).save(any(), any(), any(), any());
+
+        when(registry.save(Optional.empty(), slack("Slack"), Optional.empty(), Optional.empty())).thenReturn(ImmutableList.of(view("slack-1", "Slack", URL)));
+
+        assertThat(server.add()).isEqualTo("slack-1");
+    }
+
+    @Test
+    void leavesAUsersServerNamedSlackAlone()
+    {
+        McpServerView docs = view("docs-1", "Slack", "https://docs.example.com/mcp");
+        when(registry.list(Optional.empty())).thenReturn(ImmutableList.of(docs));
+        when(registry.save(Optional.empty(), slack("Slack 2"), Optional.empty(), Optional.empty())).thenReturn(ImmutableList.of(docs, view("slack-2", "Slack 2", URL)));
+
+        assertThat(server.add()).isEqualTo("slack-2");
     }
 
     @Test
@@ -82,7 +72,7 @@ class TestSlackServer
     }
 
     @Test
-    void holdsAtMostFiveWorkspacesAndKeepsTheLast()
+    void holdsAtMostFiveWorkspacesAndRemovesAnyOfThem()
     {
         when(registry.list(Optional.empty())).thenReturn(ImmutableList.of(view("slack-1", "Slack", URL), view("slack-2", "Slack 2", URL), view("slack-3", "Slack 3", URL),
                 view("slack-4", "Slack 4", URL), view("slack-5", "Slack 5", URL)));
@@ -92,7 +82,8 @@ class TestSlackServer
         verify(registry).remove("slack-2");
 
         when(registry.list(Optional.empty())).thenReturn(ImmutableList.of(view("slack-1", "Slack", URL)));
-        assertThatThrownBy(() -> server.remove("slack-1")).hasMessageContaining("last Slack workspace");
+        server.remove("slack-1");
+        verify(registry).remove("slack-1");
         assertThatThrownBy(() -> server.remove("docs-1")).hasMessageContaining("Unknown Slack workspace");
     }
 

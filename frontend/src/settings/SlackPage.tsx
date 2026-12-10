@@ -15,8 +15,10 @@ import { Button } from '@shifting/ui/slate';
 import { AlertTriangle, Check, LoaderCircle, LogOut, X } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { McpLaneDto, SlackViewDto, SlackWorkspaceDto } from '../types';
+import { ConfirmDialog } from '../ConfirmDialog';
 import { errorMessage } from '../errorMessage';
 import { SlackMark } from '../slack/SlackMark';
+import { publishSlackView } from '../slack/slackWorkspaces';
 import { SettingsCard } from './primitives';
 import { settingsRoute } from './routes';
 import { useMcpLanes } from './mcpLanes';
@@ -36,11 +38,10 @@ export type SlackAccountRow = {
   actions: SlackAction[];
 };
 
-/** What a Slack workspace's account row says for the Messages account's sign-in, before anything was checked too; no workspace when Slack is missing. */
-export function slackAccountRow(view: SlackViewDto, workspace: SlackWorkspaceDto | null, lane: McpLaneDto | undefined, checking: boolean): SlackAccountRow {
+/** What a Slack workspace's account row says for the Messages account's sign-in, before anything was checked too. */
+export function slackAccountRow(view: SlackViewDto, workspace: SlackWorkspaceDto, lane: McpLaneDto | undefined, checking: boolean): SlackAccountRow {
   const row = (title: string, sub: string, tile: SlackAccountRow['tile'], actions: SlackAction[] = [], signedIn = false) => ({ title, sub, tile, actions, signedIn });
   if (!view.claude) return row('Slack needs a Claude model', `Messages uses ${view.laneLabel}. Slack works with Claude only.`, 'warn', ['Open Models']);
-  if (workspace === null) return row('Slack is missing', 'One of your MCP servers already uses the name Slack. Rename it in MCP servers.', 'warn');
   const found = lane?.servers.find(server => server.serverId === workspace.serverId);
   if (lane?.unavailable != null) return row(`${view.laneLabel} is not ready`, lane.unavailable, 'warn', ['Try again']);
   if (checking || found === undefined) return row('Checking Slack', `With ${view.laneLabel}`, 'busy');
@@ -54,8 +55,7 @@ export function slackAccountRow(view: SlackViewDto, workspace: SlackWorkspaceDto
           ['Reconnect', 'Sign out'], true);
     case 'SIGN_IN_NEEDED':
       return who === null
-        ? row('Not signed in', `Sign in through ${view.laneLabel} to get Slack messages that need you on Home.`, 'slack',
-          view.workspaces.length > 1 ? ['Sign in', 'Remove'] : ['Sign in'])
+        ? row('Not signed in', `Sign in through ${view.laneLabel} to get Slack messages that need you on Home.`, 'slack', ['Sign in', 'Remove'])
         : row('Sign-in expired', who, 'warn', ['Reconnect', 'Sign out']);
     case 'WAITING': return row('Waiting for the browser', 'Finish signing in to Slack on the page that opened.', 'busy', ['Cancel']);
     case 'FAILED': return row('Slack could not be reached', found.detail ?? 'Try again in a moment.', 'warn', ['Try again']);
@@ -64,9 +64,14 @@ export function slackAccountRow(view: SlackViewDto, workspace: SlackWorkspaceDto
 }
 
 export default function SlackPage() {
-  const [view, setView] = useState<SlackViewDto | null>(null);
+  const [view, setShown] = useState<SlackViewDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [turningOff, setTurningOff] = useState(false);
+  const setView = (next: SlackViewDto) => {
+    setShown(next);
+    publishSlackView(next);
+  };
   const serverIds = view === null || !view.claude || view.workspaces.length === 0 ? null : view.workspaces.map(workspace => workspace.serverId);
   const { lanes, error: laneError, act, recheck, isChecking } = useMcpLanes(serverIds, view?.laneId);
   const reading = useRef(new Set<string>());
@@ -100,11 +105,10 @@ export default function SlackPage() {
     if (serverId === null) return;
     setBusy(true);
     try {
-      if (action === 'Sign out' || action === 'Remove') {
-        const next = await window.bridge.signOutSlack(serverId);
-        setView(next);
-        // Any but the last Slack workspace is gone once signed out.
-        if (next.workspaces.some(workspace => workspace.serverId === serverId)) await recheck([serverId], view.laneId);
+      if (action === 'Remove') setView(await window.bridge.removeSlackWorkspace(serverId));
+      else if (action === 'Sign out') {
+        setView(await window.bridge.signOutSlack(serverId));
+        await recheck([serverId], view.laneId);
       }
       else if (action === 'Try again') await recheck([serverId], view.laneId);
       else await act(serverId, view.laneId, action === 'Cancel' ? 'Cancel' : 'Sign in');
@@ -135,6 +139,21 @@ export default function SlackPage() {
     }
   };
 
+  const turnOff = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      setView(await window.bridge.turnOffSlack());
+      setTurningOff(false);
+    }
+    catch (failure) {
+      setError(errorMessage(failure));
+    }
+    finally {
+      setBusy(false);
+    }
+  };
+
   const saveGroups = async (serverId: string, groups: string[]) => {
     setError(null);
     try {
@@ -146,20 +165,36 @@ export default function SlackPage() {
   };
 
   const shown = error ?? laneError;
-  const workspaces: (SlackWorkspaceDto | null)[] = view.workspaces.length === 0 ? [null] : view.workspaces;
   return (
     <div className="setw-page slack-settings">
       <h1>Slack</h1>
       {shown !== null && <div className="setw-error" role="alert">{shown}</div>}
 
-      {workspaces.map((workspace, index) => {
-        const serverId = workspace?.serverId ?? null;
-        const row = slackAccountRow(view, workspace, lane, serverId !== null && isChecking(serverId, view.laneId));
+      {view.workspaces.length === 0 && (
+        <SettingsCard>
+          <div className="setw-row">
+            <span className="slack-tile"><SlackMark /></span>
+            <div className="setw-row-main">
+              <div className="setw-row-title">Slack is off</div>
+              <div className="setw-row-sub">Add Slack to get messages that mention you and your DMs on Home, and a Slack page in the left column.</div>
+            </div>
+            <div className="setw-row-controls">
+              {view.claude
+                ? <Button type="button" size="sm" className="setw-btn" disabled={busy} onClick={() => void add()}>Add Slack</Button>
+                : <Button type="button" size="sm" variant="outline" className="setw-btn" onClick={() => void run('Open Models', null)}>Open Models</Button>}
+            </div>
+          </div>
+        </SettingsCard>
+      )}
+
+      {view.workspaces.map((workspace, index) => {
+        const serverId = workspace.serverId;
+        const row = slackAccountRow(view, workspace, lane, isChecking(serverId, view.laneId));
         // Each Slack workspace goes by its own name once there are two.
-        const name = view.workspaces.length < 2 ? null : workspace?.profile?.workspace || 'New Slack workspace';
-        const canAdd = index === 0 && view.claude && view.workspaces.length > 0 && view.workspaces.length < MAX_WORKSPACES;
+        const name = view.workspaces.length < 2 ? null : workspace.profile?.workspace || 'New Slack workspace';
+        const canAdd = index === 0 && view.claude && view.workspaces.length < MAX_WORKSPACES;
         return (
-          <Fragment key={serverId ?? 'missing'}>
+          <Fragment key={serverId}>
             <div className="setw-section">
               <span className="setw-section-title">{name ?? 'Account'}</span>
               {canAdd && <Button type="button" size="sm" variant="outline" className="setw-btn" disabled={busy} onClick={() => void add()}>Add Slack workspace</Button>}
@@ -187,20 +222,36 @@ export default function SlackPage() {
               </div>
             </SettingsCard>
 
-            {workspace !== null && (
-              <>
-                <div className="setw-section"><span className="setw-section-title">{name === null ? 'Groups that mean me' : `Groups that mean me in ${name}`}</span></div>
-                <SettingsCard>
-                  <div className="setw-row">
-                    <GroupHandles groups={workspace.groups} onChange={groups => void saveGroups(workspace.serverId, groups)} />
-                  </div>
-                </SettingsCard>
-              </>
-            )}
+            <div className="setw-section"><span className="setw-section-title">{name === null ? 'Groups that mean me' : `Groups that mean me in ${name}`}</span></div>
+            <SettingsCard>
+              <div className="setw-row">
+                <GroupHandles groups={workspace.groups} onChange={groups => void saveGroups(workspace.serverId, groups)} />
+              </div>
+            </SettingsCard>
           </Fragment>
         );
       })}
-      <p className="setw-footnote">Slack doesn’t tell Shifting which groups you’re in, so type their handles here. A message that mentions one becomes a card.</p>
+      {view.workspaces.length > 0 && (
+        <>
+          <p className="setw-footnote">Slack doesn’t tell Shifting which groups you’re in, so type their handles here. A message that mentions one becomes a card.</p>
+          <SettingsCard>
+            <div className="setw-row">
+              <div className="setw-row-main">
+                <div className="setw-row-title">Turn off Slack</div>
+                <div className="setw-row-sub">Signs out of every Slack workspace and takes Slack out of Shifting, with the messages it kept.</div>
+              </div>
+              <div className="setw-row-controls">
+                <Button type="button" size="sm" variant="outline" className="setw-btn" disabled={busy} onClick={() => setTurningOff(true)}>Turn off</Button>
+              </div>
+            </div>
+          </SettingsCard>
+        </>
+      )}
+      {turningOff && (
+        <ConfirmDialog title="Turn off Slack?" confirmLabel="Turn off" destructive busy={busy} onConfirm={() => void turnOff()} onCancel={() => setTurningOff(false)}>
+          Shifting signs out of every Slack workspace and forgets its Slack messages and group handles. Slack itself keeps everything.
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

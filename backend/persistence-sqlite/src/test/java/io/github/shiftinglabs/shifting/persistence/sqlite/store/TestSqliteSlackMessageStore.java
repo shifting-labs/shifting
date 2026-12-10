@@ -58,6 +58,10 @@ class TestSqliteSlackMessageStore
 
         assertThat(store.serverId("C0SHARED")).contains("slack-2");
         assertThat(store.serverId("C0ELSEWHERE")).isEmpty();
+
+        store.deleteServer("slack-2");
+        assertThat(store.since(Instant.EPOCH)).extracting(SlackMessage::serverId).containsExactly("slack-1");
+        assertThat(store.serverId("C0SHARED")).contains("slack-1");
     }
 
     private static SlackMessage message(String channel, String ts, Optional<String> threadTs, SlackMessage.Kind kind, Optional<String> group, Instant seen)

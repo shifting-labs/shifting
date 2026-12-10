@@ -29,6 +29,9 @@ public interface SlackMessageStore
 
     void deleteBefore(Instant firstSeen);
 
+    /** Drops every message one Slack workspace's server found, when that workspace is removed. */
+    void deleteServer(String serverId);
+
     /** The Slack workspace's server that first found a message kept from the channel, which its replies go through. */
     Optional<String> serverId(String channelId);
 }
