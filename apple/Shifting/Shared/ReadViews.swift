@@ -232,6 +232,7 @@ struct ICloudNotice: View {
         case .pairing:
           shell.area = .settings
           shell.settingsPath = NavigationPath([SettingsRoute.pair])
+        case .update: shell.openOutside(SyncNotice.appStore)
         default: Task { _ = await sync.refresh(store: store, asked: true) }
         }
       } close: {
@@ -318,6 +319,8 @@ enum SyncNotice: Equatable {
     case .notSent: ("circle-alert", .red, String(localized: "Retry"))
     case .refresh: ("cloud-off", .amber, String(localized: "Retry"))
     case .signIn: ("user-x", .amber, String(localized: "Open Settings"))
+    // Only this iPhone's own update has a fix here; an older Mac updates from its own sidebar.
+    case .update(mac: nil): ("circle-arrow-down", .blue, String(localized: "Open App Store"))
     case .update: ("circle-arrow-down", .blue, nil)
     case .wait: ("clock", .amber, nil)
     case .full: ("hard-drive", .red, String(localized: "Manage Storage"))
@@ -327,6 +330,9 @@ enum SyncNotice: Equatable {
     case .locked: ("lock", .grey, nil)
     }
   }
+
+  /// The app's App Store page, which iOS opens in the App Store app.
+  static let appStore = URL(string: "https://apps.apple.com/app/id6834653549")!
 
   /// How a Mac that no longer confirms this iPhone is named in its note.
   private static let unconfirmed = " isn't confirming this iPhone"

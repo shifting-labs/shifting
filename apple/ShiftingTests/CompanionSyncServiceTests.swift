@@ -651,6 +651,7 @@ struct CompanionSyncServiceTests {
     #expect(SyncNotice(CompanionSyncService.versionNote(CompanionProtocol.version + 1, macName: "Studio Mac") ?? "") == .update(mac: nil))
     let older = SyncNotice(CompanionSyncService.versionNote(CompanionProtocol.version - 1, macName: "Studio Mac") ?? "")
     #expect(older == .update(mac: "Studio Mac") && older.title == "Update Shifting on Studio Mac")
+    #expect(SyncNotice.update(mac: nil).look.action == "Open App Store" && older.look.action == nil)
     #expect(SyncNotice(PairingError.revoked.localizedDescription) == .pairing(mac: nil))
     #expect(SyncNotice("Studio Mac isn't confirming this iPhone. If its iPhone access settings don't list this iPhone, forget that Mac here and pair again.")
       == .pairing(mac: "Studio Mac"))
