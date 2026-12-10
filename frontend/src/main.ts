@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 // First: a window onto a Cloud host sets its own data folder before anything reads it.
-import { guardClientCalls, isClient } from './clientMode';
+import { clientHost, guardClientCalls, isClient } from './clientMode';
 import { backendJson, backendJsonIfChanged, sharedRead } from './backendJson';
 import type { JiraLocation } from './jira/contracts';
 import { registerJiraIpc } from '@shifting/jira/main';
@@ -46,6 +46,7 @@ import { isAssistantShortcut, isNextTaskShortcut, isStarredShortcut } from './as
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
 import { registerGoogleIpc } from '@shifting/google/main';
 import { RemoteInvites, registerRemoteIpc } from '@shifting/remote/main';
+import { CloudHostWindows } from './cloudHostWindow';
 import { BrowserTabs, browserPreferences, limitBrowserPermissions, registerBrowserTabIpc, turnOnPasskeys, userActivation } from './browserTabs';
 import { openInOtherBrowser, openOutside, otherBrowsers } from './otherBrowsers';
 import { registerFocusBreakBackground } from './focusBreakBackground';
@@ -611,9 +612,13 @@ async function createWindow(): Promise<void> {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      additionalArguments: isClient ? ['--shifting-client'] : [],
+      // A window onto a Cloud host tells its pages whose window it is.
+      additionalArguments: clientHost === null ? [] : ['--shifting-client', `--shifting-client-host=${encodeURIComponent(JSON.stringify(clientHost))}`],
     },
+    ...(clientHost === null ? {} : { title: clientHost.name }),
   });
+  // Its name, not the page's, names a Cloud host's window in the Window menu and Mission Control.
+  if (clientHost !== null) mainWindow.on('page-title-updated', event => event.preventDefault());
   if (process.platform === 'darwin') mainWindow.setWindowButtonVisibility(false);
   const refreshIdeVisibility = () => ideViews.refreshVisibility();
   mainWindow.on('show', refreshIdeVisibility);
@@ -794,6 +799,9 @@ const pairingApproval = new PairingApprovalPrompt(async () => {
 }, (invitationID, claimID) => companion.approve(invitationID, claimID));
 companionHelper.onCloudChange = () => companion.cloudHint();
 companionHelper.onLinkChange = () => companion.linkHint();
+// A task host's own windows, each calling the host's backend through this Mac's helper.
+const cloudHostWindows = new CloudHostWindows((operation, payload) => companionHelper.request(operation, payload));
+companionHelper.onCallsChange = () => cloudHostWindows.hint();
 
 const agentSubscriptions = new AgentSubscriptions((taskId, after, signal) => fetch(
   taskUrl(taskId, '/stream')
@@ -2378,7 +2386,8 @@ function registerIpc(): void {
     },
   });
   registerJiraIpc({ ipc: ipcMain, backend: (path, init) => backendJson(`${backendBase()}${path}`, init) });
-  registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites, helper: (operation, payload) => companionHelper.request(operation, payload) });
+  registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites, helper: (operation, payload) => companionHelper.request(operation, payload),
+    openHost: host => cloudHostWindows.show(host) });
   ipcMain.handle('jira:issue:local-child', (_event, location: JiraLocation, id: string, title: string, description: string) => {
     const path = `/api/jira/connections/${encodeURIComponent(location.connectionId)}/sites/${encodeURIComponent(location.cloudId)}/issues/${encodeURIComponent(location.issueId)}/local-children`;
     return backendJson(`${backendBase()}${path}`, jsonInit('POST', { id, title, description })).then(parseWorkItem);
@@ -2741,7 +2750,8 @@ app.on('web-contents-created', (_event, contents) => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  // A Cloud host's window is the whole of its process, so closing it ends the process too.
+  if (process.platform !== 'darwin' || isClient) app.quit();
 });
 /** Marks a file from mail as downloaded, so macOS checks it before it opens, as it does a browser download. */
 function quarantine(file: string): Promise<void> {
@@ -2769,6 +2779,7 @@ app.on('before-quit', () => {
   stopDesktopServices();
   ideViews.dispose();
   killBackend();
+  cloudHostWindows.close();
 });
 app.on('activate', () => {
   companion.refreshHint();

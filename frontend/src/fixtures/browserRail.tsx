@@ -22,6 +22,7 @@ import { PasswordsPage } from '../settings/PasswordsPages';
 import { UpdateAction } from '../updates/UpdateButton';
 import type { AppUpdateState } from '../updates/contracts';
 import type { Bridge, BrowserSpace, InAppBrowserState, InAppBrowserTab } from '../types';
+import type { RemoteServerStatus } from '@shifting/remote/contracts';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
 import '../index.css';
@@ -495,6 +496,62 @@ async function peekAndTips() {
   finally { fixture.dispose(); }
 }
 
+async function cloudHost() {
+  const HOST = 'A3A3A3A3-0000-4000-8000-000000000001';
+  const opened: string[] = [];
+  let asked = 0;
+  const status = (host: { online: boolean } | null): RemoteServerStatus => ({ host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac',
+    joining: null, state: 'connected', admin: false, account: { email: 'jane@example.com', admin: false, waiting: [], devices: [
+      { deviceID: '16FD2706-8BAF-433B-82EB-8C7FADA847DA', name: 'Studio Mac', kind: 'mac', joinedAt: 1, thisDevice: true, online: true },
+      ...host === null ? [] : [{ deviceID: HOST, name: 'Cloud host', kind: 'host' as const, joinedAt: 2, thisDevice: false, online: host.online }]] } });
+  const show = async (server: RemoteServerStatus, window: Partial<Pick<Bridge, 'client' | 'clientHost'>> = {}, expanded = true) => {
+    globalThis.window.bridge = {
+      getRemoteServer: async () => { asked++; return server; },
+      openRemoteHost: async deviceID => { opened.push(deviceID); },
+      client: false, clientHost: null, ...window,
+    } satisfies Partial<Bridge> as unknown as Bridge;
+    const fixture = createFixtureRoot();
+    flushSync(() => fixture.root.render(<div className={`browser-rail${expanded ? ' is-expanded' : ''}`}>
+      <RailPlaces current="pulls" onNavigate={() => {}} githubConnected jiraConnected={false} googleConnected={false} />
+    </div>));
+    await settle();
+    return fixture;
+  };
+  let fixture = await show(status({ online: true }));
+  try {
+    await until(() => document.querySelector('.browser-rail__label')?.textContent === 'On your server', 'The Mac names what is on its server');
+    const row = button('Cloud host');
+    assert(row.querySelector('.cloud-mark') !== null && element('.app-sidebar__meta', row).textContent === 'Online' && !row.disabled,
+      'The Cloud host shows with its cloud mark, online');
+    row.click();
+    await until(() => opened.join() === HOST, 'Its row opens its own window');
+    fixture.dispose();
+
+    fixture = await show(status({ online: false }));
+    await until(() => element('.app-sidebar__meta', button('Cloud host')).textContent === 'Offline', 'An offline host says so');
+    assert(button('Cloud host').disabled, 'Its window can not open while it is away');
+    fixture.dispose();
+
+    fixture = await show(status(null));
+    await until(() => asked === 3, 'The rail asks the server again');
+    assert(document.querySelector('.browser-rail__label') === null && document.querySelector('.cloud-mark') === null, 'Without a host, nothing shows');
+    fixture.dispose();
+
+    fixture = await show(status({ online: true }), { client: true, clientHost: { name: 'Cloud host', server: 'shifting.example.com' } });
+    const card = element('.cloud-host-card');
+    assert(card === document.querySelector('.browser-rail__places')?.firstElementChild, 'The host’s own window says whose it is at the top');
+    assert(element('.cloud-host-card__name', card).textContent === 'Cloud host' && element('.cloud-host-card__server', card).textContent === 'shifting.example.com'
+      && card.querySelector('.cloud-mark.is-32') !== null, 'The card shows the mark, the host and its server');
+    assert(asked === 3 && document.querySelector('.browser-rail__label') === null, 'A host’s window does not list the host again');
+    fixture.dispose();
+
+    fixture = await show(status({ online: true }), {}, false);
+    await until(() => document.querySelector('[aria-label="Cloud host"]') !== null, 'The folded column lists the host too');
+    assert(getComputedStyle(element('.app-sidebar__meta', button('Cloud host'))).display === 'none', 'Folded, the host shows its mark alone');
+  }
+  finally { fixture.dispose(); }
+}
+
 export const run = () => runScenarios([
   ['The window row keeps its buttons in one place, and a page\'s own bar moves up beside them when the list is hidden', windowRow],
   ['The column names an icon at once, and pops all its names out over the page from its foot', peekAndTips],
@@ -510,4 +567,5 @@ export const run = () => runScenarios([
   ['A page playing sound shows a speaker that mutes it', soundMark],
   ['A sleeping page is faded and says so in its tooltip', sleepingPage],
   ['Private pages sit in their own group at the end, with a count and Close all', privateGroup],
+  ['The Mac lists its Cloud host under its server and opens the host’s own window; that window names the host at the top', cloudHost],
 ]);

@@ -22,6 +22,8 @@ const address = process.env.SHIFTING_CLIENT_BACKEND ?? '';
 /** The forwarder's address on this Mac, when this process is a window onto a Cloud host. */
 export const clientBackend: string | null = /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(address) ? address : null;
 export const isClient = clientBackend !== null;
+/** Whose window this is, as the Mac app that opened it names the host and its server. */
+export const clientHost = isClient ? { name: process.env.SHIFTING_CLIENT_NAME?.trim() || 'Cloud host', server: process.env.SHIFTING_CLIENT_SERVER?.trim() ?? '' } : null;
 
 // Beside the Mac app's own, so the two never share a lock, a profile or a window's saved state.
 if (isClient) app.setPath('userData', path.join(app.getPath('userData'), 'Cloud host'));

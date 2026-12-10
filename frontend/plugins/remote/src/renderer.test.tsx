@@ -25,7 +25,8 @@ const invoke = vi.fn();
 const host: RemoteHost = {
   bridge: createRemoteBridge({ invoke, subscribe: () => () => undefined }), macName: vi.fn(), openIPhoneAccess: vi.fn(), openExternal: vi.fn(), Dialog: () => null,
 };
-const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), check: vi.fn(), compare: vi.fn(), confirm: vi.fn(), decide: vi.fn(), manage: vi.fn() };
+const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), check: vi.fn(), compare: vi.fn(), confirm: vi.fn(), decide: vi.fn(), manage: vi.fn(),
+  openHost: vi.fn() };
 const now = Date.UTC(2026, 11, 10, 12);
 const at = (day: number) => Date.UTC(2026, 11, day, 12);
 const base: RemoteServerStatus = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac', state: 'paused' };
@@ -119,8 +120,8 @@ it('lets you approve your own next devices, once the digits show and the device 
     email: 'jane@example.com', admin: false,
     waiting: [{ deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', askedAt: now - 60_000, expiresAt: now + 86_000_000, digits: '482913', confirmed: true }],
     devices: [
-      { deviceID: '7C9E6679-7425-40DE-944B-E07FC1F90AE7', name: 'Jane’s iPhone', kind: 'phone', joinedAt: at(9), approvedBy: 'Studio Mac', thisDevice: false },
-      { deviceID: '16FD2706-8BAF-433B-82EB-8C7FADA847DA', name: 'Studio Mac', kind: 'mac', joinedAt: at(8), thisDevice: true },
+      { deviceID: '7C9E6679-7425-40DE-944B-E07FC1F90AE7', name: 'Jane’s iPhone', kind: 'phone', joinedAt: at(9), approvedBy: 'Studio Mac', thisDevice: false, online: false },
+      { deviceID: '16FD2706-8BAF-433B-82EB-8C7FADA847DA', name: 'Studio Mac', kind: 'mac', joinedAt: at(8), thisDevice: true, online: true },
     ],
   };
   const member: RemoteServerStatus = { ...base, joining: null, state: 'connected', admin: false, account };
@@ -164,7 +165,7 @@ it('shows an admin the people, their devices and the open invites', () => {
     { email: 'lee@example.com', madeAt: at(1), expiresAt: at(8) },
   ];
   const account: RemoteAccount = { email: 'admin@example.com', admin: true, waiting: [],
-    devices: [{ ...studio, thisDevice: true }, { ...iphone, approvedBy: 'Studio Mac', thisDevice: false }] };
+    devices: [{ ...studio, thisDevice: true, online: true }, { ...iphone, approvedBy: 'Studio Mac', thisDevice: false, online: false }] };
   const admin: RemoteServerStatus = { ...base, email: 'admin@example.com', state: 'connected', admin: true, account, people: { people: [you, sam, jane], invites } };
   const people = page(admin);
   expect(people).toContain('shifting.example.com Connected as admin@example.com · you’re an admin Remove');
@@ -184,4 +185,16 @@ it('shows an admin the people, their devices and the open invites', () => {
   expect(alone).not.toContain('Step down');
   // A member sees no People, even if the helper still has them.
   expect(page({ ...admin, admin: false, account: { ...account, admin: false } })).not.toContain('People');
+});
+
+it('marks a task host with the cloud and opens its own window while it’s on the server', () => {
+  const host = { deviceID: 'A3A3A3A3-0000-4000-8000-000000000001', name: 'Cloud host', kind: 'host' as const, joinedAt: at(9), approvedBy: 'Studio Mac', thisDevice: false };
+  const status = (online: boolean): RemoteServerStatus => ({ ...base, joining: null, state: 'connected', admin: false, account: { email: 'jane@example.com', admin: false,
+    waiting: [], devices: [{ deviceID: '16FD2706-8BAF-433B-82EB-8C7FADA847DA', name: 'Studio Mac', kind: 'mac', joinedAt: at(8), thisDevice: true, online: true },
+      { ...host, online }] } });
+  expect(page(status(true))).toContain('Cloud host On your server · online · runs tasks while your Macs sleep Open window Remove');
+  expect(markup(<RemoteServerContents status={status(true)} now={now} macName="Studio Mac" busy={false} retrying={false} act={act} />)).toContain('cloud-mark is-32');
+  expect(buttons(status(true))).toEqual(['Remove', 'Open window', 'Remove']);
+  expect(page(status(false))).toContain('Cloud host On your server · offline');
+  expect(buttons(status(false))).toEqual(['Remove', 'Open window (off)', 'Remove']);
 });

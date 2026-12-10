@@ -27,6 +27,7 @@ import AgentSetup from './AgentSetup';
 import FeaturePreview from './FeaturePreview';
 import { SETUP_CHANGED, SETUP_STEPS } from './setup';
 import { errorMessage } from '../errorMessage';
+import { keptOn } from '../clientWindow';
 import '../css/settings-window.css';
 import './setup.css';
 
@@ -134,7 +135,7 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
       <ol aria-label="Setup progress">{SETUP_STEPS.map((item, position) => <li key={item.id} aria-current={item.id === step ? 'step' : undefined}>
         <span>{position < index ? <Check size={14} /> : position + 1}</span>{item.label}
       </li>)}</ol>
-      <p>Saved on this Mac.<br />Once finished, setup stays out of your way.</p>
+      <p>Saved on {keptOn()}.<br />Once finished, setup stays out of your way.</p>
     </aside>
     <main className="setup-main">
       <header><span className="setup-eyebrow">SET UP YOUR WORKSPACE · {index + 1} OF {SETUP_STEPS.length}</span>

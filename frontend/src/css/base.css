@@ -899,6 +899,20 @@ samp {
 .work-toggle { position: relative; }
 .work-toggle__dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px var(--sidebar); }
 .app-sidebar__meta { flex: none; margin-left: auto; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+/* A task host's mark: a cloud on a filled tile, wherever the app names the host. */
+.cloud-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; background: var(--primary); color: var(--primary-foreground); }
+.cloud-mark.is-16 { width: 16px; height: 16px; border-radius: 4px; }
+.cloud-mark.is-32 { width: 32px; height: 32px; border-radius: var(--radius-md); }
+/* A Cloud host's window says whose it is at the top of its column; folded, the mark alone. */
+.cloud-host-card { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 8px; border: var(--divider-width) solid var(--border); border-radius: var(--radius-lg); background: var(--background); }
+.cloud-host-card__text { display: flex; flex-direction: column; min-width: 0; }
+.cloud-host-card__name { font-size: 14px; line-height: 20px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cloud-host-card__server { font-size: 12px; line-height: 16px; color: var(--muted-foreground); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.browser-rail:not(.is-expanded) .cloud-host-card { padding: 0; border: 0; background: none; justify-content: center; }
+.browser-rail:not(.is-expanded) .cloud-host-card__text { display: none; }
+/* What's on your server, under a short label the folded column leaves out. */
+.browser-rail__label { padding: 8px 10px 2px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted-foreground); }
+.browser-rail:not(.is-expanded) .browser-rail__label { display: none; }
 /*
  * A work-list row with a ⋯ menu. Its time and ⋯ show at its end only under the pointer, with keyboard focus, or while
  * its menu is open, so the list reads as names; the row keeps its highlight while the pointer is on ⋯.

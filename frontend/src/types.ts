@@ -2540,6 +2540,8 @@ export type WindowState = { fullScreen: boolean; focused: boolean };
 export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge & ArtifactBridge & VoiceBridge & CompanionBridge & {
   /** A window onto a Cloud host: it has no backend, editor, terminal or iPhone access of its own. */
   client: boolean;
+  /** The host whose window this is: its name and the server it's on. */
+  clientHost: { name: string; server: string } | null;
   readAppUpdate: () => Promise<import('./updates/contracts').AppUpdateState>;
   installAppUpdate: () => Promise<void>;
   onAppUpdate: (callback: (state: import('./updates/contracts').AppUpdateState) => void) => () => void;

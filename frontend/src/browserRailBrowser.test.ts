@@ -19,6 +19,6 @@ it('moves, pins and mutes pages, groups them by space, names icons and pops the 
     prefix: 'shifting-browser-rail-', entry: 'src/fixtures/browserRail.tsx', global: 'BrowserRail',
     styles: true, width: 900, height: 700,
   });
-  expect(results).toHaveLength(14);
+  expect(results).toHaveLength(15);
   expect(results.filter(result => result.error)).toEqual([]);
 }, deadline(30_000));

@@ -54,9 +54,21 @@ function streamSubscriber(prefix: 'agent' | 'review'): Bridge['subscribeAgentTas
 
 const invoke = (channel: string) => (...args: unknown[]) => ipcInvoke(channel, ...args);
 
+/** The host whose window this is, as main named it: its name and the server it's on. */
+function clientHost(): { name: string; server: string } | null {
+  const flag = process.argv.find(argument => argument.startsWith('--shifting-client-host='));
+  if (flag === undefined) return null;
+  try {
+    const host = JSON.parse(decodeURIComponent(flag.slice('--shifting-client-host='.length))) as { name?: unknown; server?: unknown };
+    return typeof host.name === 'string' && typeof host.server === 'string' ? { name: host.name, server: host.server } : null;
+  }
+  catch { return null; }
+}
+
 const bridge: Bridge = {
-  // A window onto a Cloud host, which the Mac app opened with this flag.
+  // A window onto a Cloud host, which the Mac app opened with these flags.
   client: process.argv.includes('--shifting-client'),
+  clientHost: clientHost(),
   readCompanion: invoke('companion:read'),
   checkCompanion: invoke('companion:check'),
   enableCompanion: invoke('companion:enable'),

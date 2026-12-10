@@ -24,14 +24,15 @@ function connect() {
   const helper = vi.fn<Parameters<RemoteMainHost['helper']>, ReturnType<RemoteMainHost['helper']>>(
     async () => ({ server: { host: 'shifting.example.com', state: 'connecting' } }));
   const invites = new RemoteInvites();
-  registerRemoteIpc({ ipc: { handle: (channel, handler) => { handlers.set(channel, handler); } }, invites, helper });
+  const openHost = vi.fn<Parameters<RemoteMainHost['openHost']>, ReturnType<RemoteMainHost['openHost']>>(async () => undefined);
+  registerRemoteIpc({ ipc: { handle: (channel, handler) => { handlers.set(channel, handler); } }, invites, helper, openHost });
   const heard = new Map<string, () => void>();
   const bridge = createRemoteBridge({ invoke: async (channel, ...args: unknown[]) => {
     const handler = handlers.get(channel);
     if (!handler) throw new Error(`Unregistered Remote channel: ${channel}`);
     return handler({} as IpcMainInvokeEvent, ...args);
   }, subscribe: (channel, callback) => { heard.set(channel, callback); return () => heard.delete(channel); } });
-  return { bridge, helper, invites, heard };
+  return { bridge, helper, invites, heard, openHost };
 }
 
 it('keeps the newest invite link clicked in another app until the page takes it', async () => {
@@ -114,4 +115,21 @@ it('refuses anything else before it reaches the helper', async () => {
   for (const action of ['ban', ['invite'], undefined]) await refused(bridge.manageRemotePerson(action as never, 'jane@example.com'), action);
   for (const email of ['jane', '', ['jane@example.com']]) await refused(bridge.manageRemotePerson('invite', email as never), email);
   expect(helper).not.toHaveBeenCalled();
+});
+
+it('opens a window only onto a task host of this Mac’s account, and only while it’s on the server', async () => {
+  const { bridge, helper, openHost } = connect();
+  const devices = [
+    { deviceID: DEVICE, name: 'Cloud host', kind: 'host', joinedAt: 1, thisDevice: false, online: true },
+    { deviceID: 'A1B2C3D4-0000-4000-8000-000000000002', name: 'Studio Mac', kind: 'mac', joinedAt: 1, thisDevice: true, online: true },
+    { deviceID: 'A1B2C3D4-0000-4000-8000-000000000003', name: 'Other host', kind: 'host', joinedAt: 1, thisDevice: false, online: false },
+  ];
+  helper.mockResolvedValue({ server: { host: 'shifting.example.com', state: 'connected', account: { email: 'jane@example.com', admin: false, waiting: [], devices } } });
+  await bridge.openRemoteHost(DEVICE.toLowerCase());
+  expect(openHost).toHaveBeenCalledWith({ deviceID: DEVICE, name: 'Cloud host', server: 'shifting.example.com' });
+  await expect(bridge.openRemoteHost('A1B2C3D4-0000-4000-8000-000000000003')).rejects.toThrow('Other host isn’t on shifting.example.com now.');
+  for (const other of ['A1B2C3D4-0000-4000-8000-000000000002', 'A1B2C3D4-0000-4000-8000-000000000009', 'not-a-device']) {
+    await expect(bridge.openRemoteHost(other), other).rejects.toThrow('Invalid Remote server request.');
+  }
+  expect(openHost).toHaveBeenCalledOnce();
 });

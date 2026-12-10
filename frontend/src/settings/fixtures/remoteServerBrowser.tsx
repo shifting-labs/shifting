@@ -185,23 +185,23 @@ export async function run() {
       await until(() => text().includes('Now approve it on Studio Mac.') && !text().includes('They match'), 'Saying they match leaves only the approval');
       assert(calls.includes('confirm 482913'), 'It confirms the digits it shows');
       status = connected({ email: 'jane@example.com', admin: false, waiting: [], devices: [
-        { deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', joinedAt: Date.now(), approvedBy: 'Studio Mac', thisDevice: true },
-        { deviceID: STUDIO, name: 'Studio Mac', kind: 'mac', joinedAt: Date.now() - DAY, thisDevice: false }] }, { name: 'Travel Mac' });
+        { deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', joinedAt: Date.now(), approvedBy: 'Studio Mac', thisDevice: true, online: true },
+        { deviceID: STUDIO, name: 'Studio Mac', kind: 'mac', joinedAt: Date.now() - DAY, thisDevice: false, online: true }] }, { name: 'Travel Mac' });
       await until(() => text().includes('Connected as jane@example.com') && !text().includes('482 913'), 'The page moves on by itself once approved');
       assert(text().includes('Travel Mac This Mac · joined') && text().includes('Studio Mac First device · joined'), 'It lists your devices, this Mac first');
     },
     async 'approves its own next device once it says the digits match, and asks before removing'() {
       const account: RemoteAccount = { email: 'jane@example.com', admin: false,
         waiting: [{ deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', askedAt: Date.now() - 60_000, expiresAt: Date.now() + DAY, confirmed: false }],
-        devices: [{ deviceID: STUDIO, name: 'Studio Mac', kind: 'mac', joinedAt: Date.now() - 2 * DAY, thisDevice: true },
-          { deviceID: PHONE, name: 'Jane’s iPhone', kind: 'phone', joinedAt: Date.now() - DAY, approvedBy: 'Studio Mac', thisDevice: false }] };
+        devices: [{ deviceID: STUDIO, name: 'Studio Mac', kind: 'mac', joinedAt: Date.now() - 2 * DAY, thisDevice: true, online: true },
+          { deviceID: PHONE, name: 'Jane’s iPhone', kind: 'phone', joinedAt: Date.now() - DAY, approvedBy: 'Studio Mac', thisDevice: false, online: false }] };
       await mount(connected(account), {
         decide: (deviceID, choice) => {
           const mine = status?.account;
           if (mine === undefined) return;
           const asking = mine.waiting.find(device => device.deviceID === deviceID);
           mine.waiting = mine.waiting.filter(device => device.deviceID !== deviceID);
-          if (choice === 'approve' && asking !== undefined) mine.devices.push({ deviceID, name: asking.name, kind: 'mac', joinedAt: Date.now(), approvedBy: 'Studio Mac', thisDevice: false });
+          if (choice === 'approve' && asking !== undefined) mine.devices.push({ deviceID, name: asking.name, kind: 'mac', joinedAt: Date.now(), approvedBy: 'Studio Mac', thisDevice: false, online: true });
           if (choice === 'remove') mine.devices = mine.devices.filter(device => device.deviceID !== deviceID);
         },
       });
@@ -244,7 +244,8 @@ export async function run() {
         return current;
       };
       await mount(connected({ email: 'admin@example.com', admin: true, waiting: [], devices: [
-        { ...device(STUDIO, 'Studio Mac', 'mac', 9), thisDevice: true }, { ...device(PHONE, 'iPhone 15', 'phone', 8), approvedBy: 'Studio Mac', thisDevice: false }] },
+        { ...device(STUDIO, 'Studio Mac', 'mac', 9), thisDevice: true, online: true },
+        { ...device(PHONE, 'iPhone 15', 'phone', 8), approvedBy: 'Studio Mac', thisDevice: false, online: false }] },
       { host: '10.0.4.20', fingerprint: '7F3A-91C2', people }), {
         manage: (action, email) => {
           const current = ofPeople();
@@ -325,7 +326,7 @@ export async function run() {
       const name = 'Jane Alexandra Montgomery-Smithson’s MacBook Pro (16-inch, 2026)';
       await mount(connected({ email: long, admin: true,
         waiting: [{ deviceID: TRAVEL, name, kind: 'mac', askedAt: Date.now(), expiresAt: Date.now() + DAY, digits: '482913', confirmed: true }],
-        devices: [{ deviceID: STUDIO, name, kind: 'mac', joinedAt: Date.now(), thisDevice: true }] },
+        devices: [{ deviceID: STUDIO, name, kind: 'mac', joinedAt: Date.now(), thisDevice: true, online: true }] },
       { host: 'shifting.engineering-infrastructure.example-company.com', people: {
         people: [{ email: long, admin: true, joinedAt: Date.now(), devices: [{ deviceID: STUDIO, name, kind: 'mac', joinedAt: Date.now() }] },
           { email: `sam.${long}`, admin: false, joinedAt: Date.now(), devices: [{ deviceID: SAM_MAC, name: `Sam’s ${name}`, kind: 'mac', joinedAt: Date.now() }] }],

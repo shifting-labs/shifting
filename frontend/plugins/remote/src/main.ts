@@ -46,7 +46,12 @@ export type RemoteMainHost = {
   invites: RemoteInvites;
   /** One operation on this Mac's iPhone connection helper, which keeps the server connection. */
   helper: (operation: RemoteOperation, payload?: object) => Promise<{ server?: unknown; serverInvitation?: unknown }>;
+  /** Opens the window onto a task host of this Mac's account, or brings it forward. */
+  openHost: (host: RemoteHostWindow) => Promise<void>;
 };
+
+/** A task host whose own window opens on this Mac: its device, its name and the server it's on. */
+export type RemoteHostWindow = { deviceID: string; name: string; server: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalid = () => new Error('Invalid Remote server request.');
@@ -80,7 +85,7 @@ function checkedDevice(deviceID: unknown): string {
   return deviceID as string;
 }
 
-export function registerRemoteIpc({ ipc, invites, helper }: RemoteMainHost): void {
+export function registerRemoteIpc({ ipc, invites, helper, openHost }: RemoteMainHost): void {
   const status = async (operation: RemoteOperation, payload?: object) => ((await helper(operation, payload)).server ?? null) as RemoteServerStatus | null;
   ipc.handle('remote:status', () => status('serverStatus'));
   ipc.handle('remote:set', (_event, join: unknown) => status('configureServer', checkedJoin(join) ?? {}));
@@ -100,5 +105,14 @@ export function registerRemoteIpc({ ipc, invites, helper }: RemoteMainHost): voi
   ipc.handle('remote:manage', (_event, action: unknown, email: unknown) => {
     if (!oneOf(action, ['invite', 'uninvite', 'admin', 'member', 'remove']) || !text(email, EMAIL, 254)) throw invalid();
     return status('serverManage', { action, email });
+  });
+  // Only onto a task host of this Mac's own account, as the server lists it, and only while it's there.
+  ipc.handle('remote:open-host', async (_event, deviceID: unknown) => {
+    const id = checkedDevice(deviceID).toLowerCase();
+    const current = await status('serverStatus');
+    const host = current?.account?.devices.find(device => device.kind === 'host' && device.deviceID.toLowerCase() === id);
+    if (current === null || host === undefined) throw invalid();
+    if (!host.online) throw new Error(`${host.name} isn’t on ${current.host} now. Its window opens once it’s back.`);
+    await openHost({ deviceID: host.deviceID, name: host.name, server: current.host });
   });
 }

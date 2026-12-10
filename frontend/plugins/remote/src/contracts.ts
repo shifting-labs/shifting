@@ -23,7 +23,7 @@ export type RemoteAccount = {
   admin: boolean;
   /** `confirmed` once the asking device's person says the digits match; only then may this Mac approve it. */
   waiting: { deviceID: string; name: string; kind: RemoteDeviceKind; askedAt: number; expiresAt: number; address?: string; digits?: string; confirmed: boolean }[];
-  devices: { deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number; approvedBy?: string; thisDevice: boolean }[];
+  devices: { deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number; approvedBy?: string; thisDevice: boolean; online: boolean }[];
 };
 
 /** What an admin's Mac sees: everyone with an account and their devices, and the invites. */
@@ -92,6 +92,8 @@ export type RemoteBridge = {
   confirmRemoteDigits: (digits: string) => Promise<RemoteServerStatus | null>;
   decideRemoteDevice: (deviceID: string, choice: RemoteChoice) => Promise<RemoteServerStatus | null>;
   manageRemotePerson: (action: RemotePeopleAction, email: string) => Promise<RemoteServerStatus | null>;
+  /** Opens the Cloud host's own window, or brings it forward; fails while the host isn't on the server. */
+  openRemoteHost: (deviceID: string) => Promise<void>;
 };
 
 export const HOST = /^[a-z0-9.-]+(:[0-9]{1,5})?$/;

@@ -15,6 +15,7 @@ import CopyLinkButton from '@shifting/ui/CopyLinkButton';
 import { useEffect, useState } from 'react';
 import LogoLoading from './LogoLoading';
 import { errorMessage } from './errorMessage';
+import { isClientWindow, keptOn } from './clientWindow';
 
 type Props = {
   /** Called once auth successfully stores a token, so App
@@ -32,6 +33,8 @@ const FINE_GRAINED_PREFIX = 'github_pat_';
  * First-run onboarding through an existing GitHub CLI login or a PAT.
  */
 export default function OnboardingScreen({ onSaved, embedded = false }: Props) {
+  // In a Cloud host's window the token goes to the host, which signs in to GitHub on the server.
+  const client = isClientWindow();
   const [token, setToken] = useState('');
   const [patState, setPatState] = useState<'idle' | 'saving' | 'error'>('idle');
   const [patError, setPatError] = useState<string | null>(null);
@@ -140,7 +143,7 @@ export default function OnboardingScreen({ onSaved, embedded = false }: Props) {
           </div>
         )}
 
-        {ghAvailable === false && (
+        {!client && ghAvailable === false && (
           <div className="onboarding__oauth">
             <p className="onboarding__hint">
               Shifting can reuse a GitHub CLI login instead of a token — install it
@@ -172,8 +175,13 @@ export default function OnboardingScreen({ onSaved, embedded = false }: Props) {
           />
           <p className="onboarding__hint">
             Required scopes (classic PAT): <code>repo</code>, <code>read:user</code>.
-            Stored encrypted on this Mac.
+            Stored encrypted on {keptOn()}.
           </p>
+          {client && (
+            <p className="onboarding__hint">
+              Or on your server: <code>docker compose exec host shifting-host sign-in github</code>
+            </p>
+          )}
           {token.trim().startsWith(FINE_GRAINED_PREFIX) && (
             <p className="onboarding__hint onboarding__hint--warn">
               That's a fine-grained token. It can only reach the repositories it was

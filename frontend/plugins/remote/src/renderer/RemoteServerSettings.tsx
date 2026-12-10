@@ -14,7 +14,7 @@
 
 import { SettingsCard, SettingsRow } from '@shifting/ui/settings';
 import { Button } from '@shifting/ui/slate';
-import { ArrowUpRight, ChevronDown, CircleAlert, CircleX, Clock, Copy, Laptop, LoaderCircle, Mail, Pause, Server, Smartphone, TriangleAlert, User, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, CircleAlert, CircleX, Clock, Cloud, Copy, Laptop, LoaderCircle, Mail, Pause, Server, Smartphone, TriangleAlert, User, X } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   EMAIL, addressText, parseAddress, type RemoteChoice, type RemoteDeviceKind, type RemoteInvitation, type RemotePeople, type RemotePeopleAction,
@@ -38,6 +38,8 @@ export type RemoteActions = {
   confirm: (digits: string) => Promise<boolean>;
   decide: (deviceID: string, choice: RemoteChoice) => Promise<boolean>;
   manage: (action: RemotePeopleAction, email: string) => Promise<boolean>;
+  /** Opens a task host's own window; what went wrong shows above the page. */
+  openHost: (deviceID: string) => Promise<void>;
 };
 
 /** A code the server took, and what joining with it makes this Mac. */
@@ -105,8 +107,10 @@ function Section({ children }: { children: ReactNode }) {
   return <div className="setw-section"><span className="setw-section-title">{children}</span></div>;
 }
 
-function DeviceIcon({ kind }: { kind: RemoteDeviceKind }) {
-  return kind === 'phone' ? <Smartphone {...icon} /> : kind === 'host' ? <Server {...icon} /> : <Laptop {...icon} />;
+/** A device's tile; a task host's is the cloud mark, a cloud on a filled tile, as everywhere the app names it. */
+function DeviceTile({ kind }: { kind: RemoteDeviceKind }) {
+  if (kind === 'host') return <span className="cloud-mark is-32" aria-hidden="true"><Cloud size={16} /></span>;
+  return <Tile>{kind === 'phone' ? <Smartphone {...icon} /> : <Laptop {...icon} />}</Tile>;
 }
 
 /** "just now", "2 min ago", "3 h ago", then the day. */
@@ -187,7 +191,7 @@ function People({ people, you, now, busy, act, ask, newLink }: {
               <Outline disabled={busy} onClick={() => ask({ kind: 'person', email: person.email, devices: person.devices.length })}>Remove</Outline>
             </>}
           </TileRow>
-          {open && person.devices.map(device => <TileRow key={device.deviceID} indent tile={<Tile><DeviceIcon kind={device.kind} /></Tile>} title={device.name}
+          {open && person.devices.map(device => <TileRow key={device.deviceID} indent tile={<DeviceTile kind={device.kind} />} title={device.name}
             sub={`Joined ${day(device.joinedAt)}`}>
             <Outline disabled={busy} onClick={() => ask({ kind: 'device', deviceID: device.deviceID, name: device.name })}>Remove</Outline>
           </TileRow>)}
@@ -462,7 +466,7 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
       {waiting.length > 0 && <>
         <Section>Waiting for you</Section>
         {/* A host has nothing to tap: its person types these digits into it. */}
-        <SettingsCard>{waiting.map(device => <TileRow key={device.deviceID} tile={<Tile><DeviceIcon kind={device.kind} /></Tile>} title={`${device.name} wants to join your account`}
+        <SettingsCard>{waiting.map(device => <TileRow key={device.deviceID} tile={<DeviceTile kind={device.kind} />} title={`${device.name} wants to join your account`}
           sub={device.kind === 'host' && device.digits !== undefined && !device.confirmed
             ? <>On the host, run <code>docker compose exec host shifting-host confirm {device.digits}</code></>
             : `${device.confirmed ? `${device.name} says` : `Approve once ${device.name} says`} these digits match · asked ${ago(device.askedAt, now)}`}>
@@ -475,9 +479,11 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
         <Section>Your devices</Section>
         <SettingsCard footer={<Foot><span>Every device here reaches every computer in your account. Removing one cuts it off at once.</span></Foot>}>
           {[...account.devices].sort((a, b) => Number(b.thisDevice) - Number(a.thisDevice)).map(device =>
-            <TileRow key={device.deviceID} tile={<Tile><DeviceIcon kind={device.kind} /></Tile>} title={device.name}
-              sub={device.thisDevice ? `This Mac · ${device.approvedBy === undefined ? 'first device' : `joined ${day(device.joinedAt)}`}`
+            <TileRow key={device.deviceID} tile={<DeviceTile kind={device.kind} />} title={device.name}
+              sub={device.kind === 'host' ? `On your server · ${device.online ? 'online' : 'offline'} · runs tasks while your Macs sleep`
+                : device.thisDevice ? `This Mac · ${device.approvedBy === undefined ? 'first device' : `joined ${day(device.joinedAt)}`}`
                 : `${device.approvedBy === undefined ? 'First device' : `Approved by ${device.approvedBy}`} · joined ${day(device.joinedAt)}`}>
+              {device.kind === 'host' && <Outline disabled={busy || !device.online} onClick={() => void act.openHost(device.deviceID)}>Open window</Outline>}
               {device.thisDevice ? undefined : <Outline disabled={busy} onClick={() => setAsking({ kind: 'device', deviceID: device.deviceID, name: device.name })}>Remove</Outline>}
             </TileRow>)}
         </SettingsCard>
@@ -572,6 +578,10 @@ export default function RemoteServerSettings() {
     confirm: digits => run(() => bridge.confirmRemoteDigits(digits)),
     decide: (deviceID, choice) => run(() => bridge.decideRemoteDevice(deviceID, choice)),
     manage: (action, email) => run(() => bridge.manageRemotePerson(action, email)),
+    openHost: deviceID => {
+      setActionError(null);
+      return bridge.openRemoteHost(deviceID).catch(failure => setActionError(failureText(failure)));
+    },
   };
   // An invite link clicked in another app goes to the join form; a Mac with a server says so until it's removed.
   const [invite, setInvite] = useState<string | null>(null);
