@@ -129,6 +129,17 @@ enum AvatarImages {
   }
 }
 
+/// The host's mark in a row tile, as the desktop's settings show it: GitHub's in the text colour, GitLab's in its orange.
+struct HostTile: View {
+  let provider: HostingAccount.Provider
+  @ScaledMetric private var scale: CGFloat = 1
+
+  var body: some View {
+    Image("Host-\(provider.rawValue.lowercased())").resizable().scaledToFit().frame(width: 16 * min(scale, 1.6), height: 16 * min(scale, 1.6))
+      .foregroundStyle(Slate.foreground).accessibilityHidden(true).slateTile(32)
+  }
+}
+
 /// The agent's company mark, as the desktop shows it beside Claude, Codex or DeepSeek; nothing for an agent it doesn't know.
 struct AgentMark: View {
   let agent: String

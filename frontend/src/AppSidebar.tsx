@@ -13,7 +13,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
-  Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, CircleUser, Globe, KeyRound,
+  Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, Globe, KeyRound,
   Keyboard, LayoutGrid, ListChecks, ListFilter, PanelLeft, ScrollText, Search, Settings, SquareCheck,
   Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, X,
 } from 'lucide-react';
@@ -62,8 +62,8 @@ const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
   jira: <JiraIcon size={16} />,
   slack: <SlackMark size={16} />,
   google: <GoogleMark size={16} />,
-  gitlab: <CircleUser size={16} aria-hidden="true" />,
-  github: <CircleUser size={16} aria-hidden="true" />,
+  gitlab: <HostMark gitlab size={16} />,
+  github: <HostMark gitlab={false} size={16} />,
   'ws-repository': <Tags size={16} aria-hidden="true" />,
   'ws-agents': <Bot size={16} aria-hidden="true" />,
   'ws-account': <KeyRound size={16} aria-hidden="true" />,

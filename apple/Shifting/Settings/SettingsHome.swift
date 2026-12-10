@@ -137,7 +137,7 @@ struct SettingsHome: View {
             let login = store.isPreview ? (provider == .github ? "alex" : nil) : sync.hosting.accounts.first { $0.provider == provider }?.login
             link(.account(provider)) {
               GroupedRow(title: provider.title, value: login ?? String(localized: "Sign in"), valueColor: login == nil ? Slate.brandText : Slate.mutedForeground,
-                         chevron: true) { IconTile(icon: "key-round") }
+                         chevron: true) { HostTile(provider: provider) }
             }
           }
           link(.notifications) {
