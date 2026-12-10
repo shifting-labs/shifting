@@ -3090,6 +3090,9 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
 
     // Reply makes it what the composer asks: privately, only the reviewer, with nothing that could post or start anything else.
     await view.reply(1);
+    const dock = comment(1).nextElementSibling;
+    assert(dock?.classList.contains('private-dock') === true && dock.querySelector('.assistant-home textarea') === askInput(view.host),
+      'Reply moves the composer to just under the comment');
     const composer = element<HTMLElement>('.assistant-home', view.host, 'Home has its composer');
     const chip = element<HTMLElement>('.private-chip', composer, 'The composer names the comment');
     assert(askInput(view.host).placeholder === 'Ask the reviewer, or say how to change the words' && composer.querySelector('.home-ask__private')?.textContent === 'Private'
@@ -3134,6 +3137,7 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
     press(askInput(view.host), 'Escape');
     await until(() => view.host.querySelector('.private-comment.is-here') === null, 'Esc goes back to the whole review');
     await settle();
+    assert(view.host.querySelector('.private-dock') === null && askInput(view.host).closest('.private-comments') === null, 'The composer moves back to the bottom');
     assert(words(1).startsWith('Can we drop it after commit() returns?') && comment(1).querySelector('.private-comment__fold.is-talk .private-comments__dim')?.textContent === '2'
       && askAbout(view.host) === 'About #42', `Its box has the words as they are now, and its talk folds to a line: ${comment(1).textContent}`);
 
@@ -3144,6 +3148,13 @@ async function keepsAPrivateTalkPrivate(): Promise<void> {
       && comment(1).querySelector('.private-comment__talks')?.textContent === '2', `The thin card has its first words and its talk count: ${comment(1).textContent}`);
     buttonIn(view.host, 'Fold all')?.click();
     await until(() => view.boxes().every(each => each.classList.contains('is-thin')) && buttonIn(view.host, 'Unfold all') !== undefined, 'Fold all folds every comment');
+    element<HTMLButtonElement>('[aria-label^="Reply to comment"]', comment(2), 'A thin card has Reply').click();
+    await until(() => !comment(2).classList.contains('is-thin') && comment(2).nextElementSibling?.classList.contains('private-dock') === true,
+      'Reply on a thin card opens it, with the composer under it');
+    element<HTMLButtonElement>('.private-chip [aria-label="Back to the whole review"]', view.host, 'The chip goes back to the whole review').click();
+    await until(() => view.host.querySelector('.private-dock') === null, 'The composer moves back');
+    buttonIn(view.host, 'Fold all')?.click();
+    await until(() => buttonIn(view.host, 'Unfold all') !== undefined, 'All fold again');
     buttonIn(view.host, 'Unfold all')?.click();
     await until(() => view.boxes().every(each => !each.classList.contains('is-thin')), 'Unfold all opens them again');
     await new Promise(resolve => setTimeout(resolve, 700));

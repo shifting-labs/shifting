@@ -22,7 +22,7 @@ import { plainLine } from '../assistant/Cards';
 import { errorMessage } from '../errorMessage';
 import { pollVisible } from '../ide/pollVisible';
 import type { AssistantItemDto, AssistantViewDto, CardTalkDto } from '../types';
-import { NEW_ASK, focusComposer, keepDraft, useAskTarget } from './askTarget';
+import { NEW_ASK, focusComposer, keepDraft, moveComposer, useAskTarget } from './askTarget';
 import { suggestedWords, withCodeKept } from './commentWords';
 
 /**
@@ -108,7 +108,7 @@ export function AskProvider({ enabled = true, viewer, children }: { enabled?: bo
     const back = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[role="dialog"][aria-modal="true"], .zoom-card') !== null) return;
       event.preventDefault();
-      actions.leave();
+      moveComposer(actions.leave);
     };
     window.addEventListener('keydown', back);
     return () => window.removeEventListener('keydown', back);

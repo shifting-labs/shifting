@@ -12,11 +12,12 @@
  * limitations under the License.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowUp, CornerDownRight, History, LoaderCircle, Lock, MessageSquare, Plus, Rocket, SlidersHorizontal, SquarePen, X } from 'lucide-react';
 import { SharePanel, ShareButton, sharedIds } from '../agents/SharedTalk';
 import Composer from '../Composer';
 import { ASSISTANT, askText, namedFirst, talkAgentOf, useAsk, withoutName } from '../home/askInCard';
-import { NEW_ASK, askDraft, focusComposer, keepDraft, returnWords, useAskDraft, useShownTarget, type AskTarget } from '../home/askTarget';
+import { NEW_ASK, askDraft, focusComposer, keepDraft, returnWords, slideMoved, useAskDraft, useShownPlace, useShownTarget, type AskTarget } from '../home/askTarget';
 import { usePickedDraft } from '../agents/usePickedDraft';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { settingsRoute } from '../settings/routes';
@@ -77,15 +78,18 @@ export default function HomeComposer() {
   const conversations = useConversations();
   // Home unmounts when left, so its composer takes the caret on every return to Home.
   const caret = useRef(true);
+  // Under the comment it asks about, when the comment has a place for it; else at the bottom of Home.
+  const dock = useShownPlace('composer');
   if (!enabled && target?.comment === undefined) return null;
   const id = target?.id ?? NEW_ASK;
   // Each card, comment and conversation has a box of its own, so words still being typed or spoken can never end up in another's.
-  return <AskBox key={id} id={id} target={target} left={target === null ? shown : null} caret={caret} conversations={conversations}
+  const box = <AskBox key={id} id={id} target={target} left={target === null ? shown : null} caret={caret} conversations={conversations}
     background={background} onBackground={() => setBackground(value => {
       try { window.localStorage.setItem(ASYNC_KEY, String(!value)); }
       catch { /* The switch still works for this visit. */ }
       return !value;
     })} />;
+  return dock === null || target?.comment === undefined ? box : createPortal(box, dock);
 }
 
 function AskBox({ id, target, left, caret, conversations, background, onBackground }: {
@@ -111,6 +115,8 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
   const input = useRef<HTMLTextAreaElement>(null);
   // A card's buttons on Home stop just above this box, however tall its words make it.
   const root = useRef<HTMLDivElement>(null);
+  // A box that lands somewhere new, such as under the comment Reply was clicked on, slides there from where the last one was.
+  useLayoutEffect(() => slideMoved(root.current), []);
   useEffect(() => {
     const box = root.current;
     const column = box?.parentElement;

@@ -56,9 +56,12 @@ export const conversationAsk = (conversation: string): string => `conversation:$
 
 // A comment being asked about comes before its card, which is there again once the comment is not.
 const targets: { card: AskTarget | null; comment: AskTarget | null } = { card: null, comment: null };
-/** Where Home shows a conversation, or an open comment, in place of its cards; whoever has it draws it there. */
-export type ShownPart = 'conversation' | 'comment';
-const places: Record<ShownPart, HTMLElement | null> = { conversation: null, comment: null };
+/**
+ * Where Home shows a conversation, or an open comment, in place of its cards, and where its composer sits under the comment it asks
+ * about; whoever has the place draws it there.
+ */
+export type ShownPart = 'conversation' | 'comment' | 'composer';
+const places: Record<ShownPart, HTMLElement | null> = { conversation: null, comment: null, composer: null };
 const drafts = new Map<string, AskDraft>();
 const listeners = new Set<() => void>();
 
@@ -125,5 +128,47 @@ const shower = (part: ShownPart) => (element: HTMLElement | null): void => {
 
 export const showConversationIn = shower('conversation');
 export const showCommentIn = shower('comment');
+export const showComposerIn = shower('composer');
+
+/** Where Home's composer and the blocks of the card it moves in were before it moved, so each slides from there to where it lands. */
+let moved: { composer: DOMRect | null; root: number | null; blocks: Map<Element, number> } | null = null;
+
+const MOVE = { duration: 360, easing: 'cubic-bezier(0.2, 0, 0, 1)' };
+
+/** Runs a change that moves Home's composer, such as Reply on a comment, or back to the bottom of Home. */
+export function moveComposer(change: () => void): void {
+  moved = {
+    composer: document.querySelector('.assistant-home')?.getBoundingClientRect() ?? null,
+    root: document.querySelector('[data-moves-root]')?.getBoundingClientRect().top ?? null,
+    blocks: new Map([...document.querySelectorAll('[data-moves]')].map(block => [block, block.getBoundingClientRect().top])),
+  };
+  change();
+}
+
+/**
+ * Slides the composer that just landed from where it was, over the blocks it passes, and those blocks to where they were pushed. With
+ * Reduce motion on, the composer fades in where it lands and nothing travels.
+ */
+export function slideMoved(composer: HTMLElement | null): void {
+  const was = moved;
+  moved = null;
+  if (was === null || composer === null) return;
+  composer.scrollIntoView({ block: 'nearest' });
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const top = composer.getBoundingClientRect().top;
+  if (was.composer !== null && Math.abs(was.composer.top - top) >= 2) {
+    composer.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: `translateY(${was.composer.top - top}px)` }, { transform: 'none' }],
+      still ? { duration: 120, easing: 'ease-out' } : MOVE);
+  }
+  if (still) return;
+  // Scrolling the composer into view moves everything alike: only what the move itself pushed slides.
+  const root = document.querySelector('[data-moves-root]')?.getBoundingClientRect().top ?? null;
+  const scrolled = was.root === null || root === null ? 0 : was.root - root;
+  for (const [block, before] of was.blocks) {
+    if (!block.isConnected) continue;
+    const pushed = before - block.getBoundingClientRect().top - scrolled;
+    if (Math.abs(pushed) >= 2) block.animate([{ transform: `translateY(${pushed}px)` }, { transform: 'none' }], MOVE);
+  }
+}
 
 export const useShownPlace = (part: ShownPart): HTMLElement | null => useSyncExternalStore(subscribe, () => places[part], () => null);

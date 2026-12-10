@@ -36,7 +36,7 @@ import { severityOf } from '../pulls/agent-review/parts';
 import type { FindingActions } from '../pulls/agent-review/ReviewFindingCard';
 import { useFindingActions } from '../pulls/agent-review/useFindingActions';
 import { CardThread, DEV, REVIEWER, namedFirst, useAsk, withoutName, type Answerer, type CardAgent, type ThreadMessage } from './askInCard';
-import { focusComposer, returnWords, useAskTarget } from './askTarget';
+import { focusComposer, moveComposer, returnWords, showComposerIn, useAskTarget } from './askTarget';
 import { WordsBox, useBetterWords } from './CommentDesk';
 import { AI_DRAFT, YOU, keepWords, pickedWording, useCommentWords, useWordsRevision, withWording, withWordsNow } from './commentWords';
 import { boxText, findingStanding, settleEdit, useSavedEdits, wordsKey, type EditProblem } from './findingWords';
@@ -214,21 +214,22 @@ export function PrivateComments({ cardKey, review, findings, onReview, mine: own
     about: source,
     comment: { label: diff === null ? 'Whole change' : diff.range },
     header: <ComposerChip number={commentNumber(asked)} file={diff?.path ?? null} range={diff === null ? 'Whole change' : diff.range}
-      talk={messagesFor(review, asked.id).length} step={stepWord(replyOf(asked))} onBack={ask.leave} />,
+      talk={messagesFor(review, asked.id).length} step={stepWord(replyOf(asked))} onBack={() => moveComposer(ask.leave)} />,
     answerer: REVIEWER, agents, quick: [], busy: false, error: refused?.finding === asked.id ? refused.why : null,
     onStop: replyOf(asked).step === null || replyOf(asked).step?.kind === 'waiting' ? undefined : () => stop(asked),
     onSend: text => askAgent(asked, text),
   }, 'comment');
+  // Reply moves the composer itself to just under the comment, with the comment's chip already in it.
   const reply = (finding: ReviewFindingDto) => {
     setFold(foldItem(review, finding), 'thin', false);
-    ask.enter(idOf(finding));
+    if (asked?.id !== finding.id) moveComposer(() => ask.enter(idOf(finding)));
     focusComposer();
   };
   const items = shown.map(finding => foldItem(review, finding));
   const allThin = useAllOpen(items, 'thin');
   const mine = shown.filter(finding => findingStanding(review, finding).included).length;
   return (
-    <section className="private-comments" aria-label="Private comments">
+    <section className="private-comments" aria-label="Private comments" data-moves-root="">
       <div className="private-comments__head">
         <Lock size={16} aria-hidden="true" />
         <span>Private comments</span>
@@ -243,7 +244,7 @@ export function PrivateComments({ cardKey, review, findings, onReview, mine: own
           problem={edits.problem?.finding.id === finding.id ? edits.problem : null} retry={edits.retry}
           onReply={() => reply(finding)}
           onAsk={question => { void askAgent(finding, question).then(sent => { if (!sent) returnWords(idOf(finding), question); }); }} />
-      ))}
+      )).flatMap((box, index) => shown[index].id === asked?.id ? [box, <div key="dock" className="private-dock" ref={showComposerIn} />] : [box])}
       <ReviewTalk review={review} turns={turns} now={now} />
     </section>
   );
@@ -395,7 +396,7 @@ function PrivateComment({ review, finding, actions, busy, here, reply, now, prob
 
   if (closing) {
     return (
-      <div className="private-comment is-thin" data-finding-id={finding.id} role="status" aria-label={`Comment ${number}, resolving`}>
+      <div className="private-comment is-thin" data-finding-id={finding.id} data-moves="" role="status" aria-label={`Comment ${number}, resolving`}>
         <CircleCheck size={16} className="private-comment__resolved" aria-hidden="true" />
         <span className="private-comment__number">{number}</span>
         <span className="private-comment__first">{resolving?.phase === 'held' ? 'Resolving' : 'Resolved'}{reason === '' ? '' : ` · ${reason}`}</span>
@@ -405,7 +406,7 @@ function PrivateComment({ review, finding, actions, busy, here, reply, now, prob
   }
   if (thin && !here) {
     return (
-      <div className="private-comment is-thin" data-finding-id={finding.id} aria-label={`Comment ${number}, folded`}>
+      <div className="private-comment is-thin" data-finding-id={finding.id} data-moves="" aria-label={`Comment ${number}, folded`}>
         <button type="button" className="private-comment__open" aria-expanded="false" title={`Unfold comment ${number}`} onClick={() => setThin(false)}>
           <ChevronRight size={16} aria-hidden="true" />
           <span className="private-comment__number">{number}</span>
@@ -422,7 +423,7 @@ function PrivateComment({ review, finding, actions, busy, here, reply, now, prob
     );
   }
   return (
-    <article className={`private-comment${here ? ' is-here' : ''}`} data-finding-id={finding.id} aria-label={`Comment ${number}`}>
+    <article className={`private-comment${here ? ' is-here' : ''}`} data-finding-id={finding.id} data-moves="" aria-label={`Comment ${number}`}>
       <div className="private-comment__head">
         <IconButton label={`Fold comment ${number}`} title="Fold into one line" onClick={() => setThin(true)}><ChevronDown size={16} aria-hidden="true" /></IconButton>
         <span className="private-comment__number">{number}</span>
@@ -566,7 +567,7 @@ function ReviewTalk({ review, turns, now }: { review: AgentReviewDto; turns: rea
   if (last === undefined) return null;
   if (!open && step === null) {
     return (
-      <button type="button" className="private-comment__fold is-review" aria-expanded="false" onClick={() => setOpen(true)}>
+      <button type="button" className="private-comment__fold is-review" data-moves="" aria-expanded="false" onClick={() => setOpen(true)}>
         <ChevronRight size={16} aria-hidden="true" /><Lock size={16} aria-hidden="true" /><span className="private-comment__fold-name">Talk about this review</span>
         <span className="private-comments__dim">{messages.length}</span>
         <span className="private-comment__last">{last.author === 'USER' ? `You: ${firstLine(last.body)}` : `${REVIEWER.name}: ${firstLine(last.body)}`}</span>
@@ -575,7 +576,7 @@ function ReviewTalk({ review, turns, now }: { review: AgentReviewDto; turns: rea
     );
   }
   return (
-    <section className="private-comment__talk is-review" aria-label="Talk about this review">
+    <section className="private-comment__talk is-review" data-moves="" aria-label="Talk about this review">
       <div className="private-comment__talk-head">
         <IconButton label="Fold the talk about this review" title="Fold the talk about this review" onClick={() => setOpen(false)}><ChevronDown size={16} aria-hidden="true" /></IconButton>
         <Lock size={16} aria-hidden="true" /><span>Talk about this review</span>
