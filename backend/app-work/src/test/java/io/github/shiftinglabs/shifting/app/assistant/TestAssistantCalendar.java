@@ -96,8 +96,7 @@ class TestAssistantCalendar
     {
         assertThat(AssistantCalendar.asked(ImmutableList.of(message))).isTrue();
         assertThat(AssistantCalendar.asked(ImmutableList.of(AssistantItem.user(C1, NOW, "@Calendar what's on Friday?", ImmutableList.of(), Optional.empty(), "k")))).isTrue();
-        assertThat(AssistantCalendar.asked(ImmutableList.of(AssistantItem.user(C1, NOW, "what's on my calendar?", ImmutableList.of(), Optional.of("pr:o/r#1"), "k"))))
-                .isFalse();
+        assertThat(AssistantCalendar.asked(ImmutableList.of(AssistantItem.user(C1, NOW, "what's on my calendar?", ImmutableList.of(), Optional.of("pr:o/r#1"), "k")))).isFalse();
     }
 
     @Test
@@ -131,8 +130,7 @@ class TestAssistantCalendar
         assertThat(offered.kind()).isEqualTo(AssistantCalendarOffer.Kind.EVENT);
         assertThat(offered.calendarId()).contains("team@acme.dev");
         // Soonest first; Dana is free at 10:30 and busy at 15:30, and Robin's calendar can't be read.
-        assertThat(offered.times()).extracting(AssistantCalendarOffer.Time::start)
-                .containsExactly(Instant.parse("2026-12-10T02:30:00Z"), Instant.parse("2026-12-10T07:30:00Z"));
+        assertThat(offered.times()).extracting(AssistantCalendarOffer.Time::start).containsExactly(Instant.parse("2026-12-10T02:30:00Z"), Instant.parse("2026-12-10T07:30:00Z"));
         assertThat(offered.guests().getFirst().free()).contains(ImmutableList.of(true, false));
         assertThat(offered.guests().getLast().free()).isEmpty();
         assertThat(offered.meet()).isTrue();
@@ -172,8 +170,7 @@ class TestAssistantCalendar
     {
         when(reminders.create(any())).thenAnswer(invocation -> {
             ReminderService.Draft draft = invocation.getArgument(0);
-            return new Reminder("r1", draft.title(), draft.note(), draft.link(), draft.at(), draft.alarmMinutes(), draft.repeat(), true, true, Optional.empty(),
-                    Optional.empty());
+            return new Reminder("r1", draft.title(), draft.note(), draft.link(), draft.at(), draft.alarmMinutes(), draft.repeat(), true, true, Optional.empty(), Optional.empty());
         });
         assertThat(call("{\"op\":\"remind\",\"title\":\"Cut release notes\",\"at\":\"2026-12-10T17:00:00+08:00\",\"alarm\":10}").path("outcome").asText()).isEqualTo("done");
         AssistantItem receipt = added.getFirst();
@@ -220,8 +217,7 @@ class TestAssistantCalendar
 
         // A move Google refuses sends no email.
         doThrow(new IllegalStateException("Forbidden")).when(calendars).move(anyString(), anyString(), anyString(), any(), any());
-        assertThatThrownBy(() -> calendar.send(move, new AssistantCalendar.Answer(true, 0, false, Optional.empty(), Optional.empty(), false)))
-                .hasMessage("Forbidden");
+        assertThatThrownBy(() -> calendar.send(move, new AssistantCalendar.Answer(true, 0, false, Optional.empty(), Optional.empty(), false))).hasMessage("Forbidden");
         verify(mailbox, times(2)).send(anyString(), any());
         verify(reminders, never()).delete(anyString());
     }

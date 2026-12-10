@@ -230,8 +230,7 @@ public class CalendarMeetings
      */
     public Meetings meetings(LocalDate first, LocalDate last, boolean fresh)
     {
-        checkArgument(!last.isBefore(first) && first.plusDays(CalendarService.MAXIMUM_DAYS).isAfter(last), "Choose up to %s days, from before to",
-                CalendarService.MAXIMUM_DAYS);
+        checkArgument(!last.isBefore(first) && first.plusDays(CalendarService.MAXIMUM_DAYS).isAfter(last), "Choose up to %s days, from before to", CalendarService.MAXIMUM_DAYS);
         ZoneId zone = ZoneId.systemDefault();
         Instant from = first.atStartOfDay(zone).toInstant();
         Instant to = last.plusDays(1).atStartOfDay(zone).toInstant();

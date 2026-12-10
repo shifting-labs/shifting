@@ -91,8 +91,7 @@ class TestSchedulingConfig
             return ImmutableList.of();
         });
         CommitHistorySyncJob commits = new CommitHistorySyncJob(repositories, mock(CommitHistoryService.class), settings, Clock.systemUTC());
-        PullRequestSyncJob job = new PullRequestSyncJob(refresh, mock(WorkspaceMetadataService.class), mock(WorkspaceStore.class),
-                credentials, settings, Clock.systemUTC());
+        PullRequestSyncJob job = new PullRequestSyncJob(refresh, mock(WorkspaceMetadataService.class), mock(WorkspaceStore.class), credentials, settings, Clock.systemUTC());
 
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.register(SchedulingConfig.class);

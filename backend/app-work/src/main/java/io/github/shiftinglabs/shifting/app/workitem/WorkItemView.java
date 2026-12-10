@@ -22,6 +22,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import static java.util.Objects.requireNonNull;
+
 /** One progress card, with its source and attempt activity shown as supporting links. */
 public record WorkItemView(
         String id,
@@ -50,6 +52,6 @@ public record WorkItemView(
         history = ImmutableList.copyOf(history);
         blockedBy = ImmutableList.copyOf(blockedBy);
         contextLinks = contextLinks == null ? ImmutableList.of() : ImmutableList.copyOf(contextLinks);
-        closing = closing == null ? Optional.empty() : closing;
+        requireNonNull(closing, "closing is null");
     }
 }

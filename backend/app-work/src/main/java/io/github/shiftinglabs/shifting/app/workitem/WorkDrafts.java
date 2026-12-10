@@ -190,11 +190,6 @@ public class WorkDrafts
             destination = requireNonNullElse(destination, Optional.empty());
             repositories = ImmutableList.copyOf(requireNonNullElse(repositories, ImmutableList.of()));
         }
-
-        public Draft(String title, String description, String context)
-        {
-            this(title, description, context, Optional.empty(), ImmutableList.of());
-        }
     }
 
     /**
@@ -339,21 +334,7 @@ public class WorkDrafts
     private static String prompt(Workspace workspace, List<Message> conversation, List<Search> searches)
     {
         Map<String, String> place = ImmutableMap.of("workspace", workspace.name(), "repository", workspace.monitoredRepository().fullName());
-        StringBuilder prompt = new StringBuilder(INSTRUCTIONS);
-        try {
-            prompt.append("\n<workspace>\n").append(MAPPER.writeValueAsString(place)).append("\n</workspace>\n")
-                    .append("\n<conversation>\n").append(MAPPER.writeValueAsString(conversation)).append("\n</conversation>\n");
-            for (Search search : searches) {
-                prompt.append("\n<search>\n").append(MAPPER.writeValueAsString(search)).append("\n</search>\n");
-            }
-        }
-        catch (JsonProcessingException failure) {
-            throw new IllegalStateException("Cannot encode the conversation", failure);
-        }
-        if (searches.size() == MAX_SEARCHES) {
-            prompt.append("\nYou have searched as often as one reply allows: reply to the developer now, without searching.\n");
-        }
-        return prompt.toString();
+        return conversed(new StringBuilder(INSTRUCTIONS).append("\n<workspace>\n").append(json(place)).append("\n</workspace>\n"), conversation, searches);
     }
 
     private static String workPrompt(List<Workspace> places, Destination preferred, List<Message> conversation, List<Search> searches)
@@ -361,22 +342,30 @@ public class WorkDrafts
         List<Map<String, String>> repositories = places.stream()
                 .map(place -> ImmutableMap.<String, String>of("workspace", place.name(), "repository", place.monitoredRepository().fullName().toLowerCase(Locale.ROOT)))
                 .collect(toImmutableList());
-        StringBuilder prompt = new StringBuilder(WORK_INSTRUCTIONS);
-        try {
-            prompt.append("\n<workspaces>\n").append(MAPPER.writeValueAsString(repositories)).append("\n</workspaces>\n")
-                    .append("\n<destination>").append(preferred).append("</destination>\n")
-                    .append("\n<conversation>\n").append(MAPPER.writeValueAsString(conversation)).append("\n</conversation>\n");
-            for (Search search : searches) {
-                prompt.append("\n<search>\n").append(MAPPER.writeValueAsString(search)).append("\n</search>\n");
-            }
-        }
-        catch (JsonProcessingException failure) {
-            throw new IllegalStateException("Cannot encode the conversation", failure);
-        }
+        StringBuilder prompt = new StringBuilder(WORK_INSTRUCTIONS).append("\n<workspaces>\n").append(json(repositories)).append("\n</workspaces>\n")
+                .append("\n<destination>").append(preferred).append("</destination>\n");
+        return conversed(prompt, conversation, searches);
+    }
+
+    /** The prompt so far, then the conversation and the searches, and a stop once the searches are used up. */
+    private static String conversed(StringBuilder prompt, List<Message> conversation, List<Search> searches)
+    {
+        prompt.append("\n<conversation>\n").append(json(conversation)).append("\n</conversation>\n");
+        searches.forEach(search -> prompt.append("\n<search>\n").append(json(search)).append("\n</search>\n"));
         if (searches.size() == MAX_SEARCHES) {
             prompt.append("\nYou have searched as often as one reply allows: reply to the developer now, without searching.\n");
         }
         return prompt.toString();
+    }
+
+    private static String json(Object value)
+    {
+        try {
+            return MAPPER.writeValueAsString(value);
+        }
+        catch (JsonProcessingException failure) {
+            throw new IllegalStateException("Cannot encode the conversation", failure);
+        }
     }
 
     static Answer parse(String answer)

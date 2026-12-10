@@ -175,10 +175,8 @@ class TestGoalReferenceReader
         when(tasks.getInteractive("workspace-2", backportId)).thenReturn(backport);
         when(tasks.list("workspace-2", 100)).thenReturn(ImmutableList.of(backport));
 
-        assertThat(reader.view(WORKSPACE, new GoalItem(GoalItemKind.PULL_REQUEST, "internal/console#219", "#219", "Saved", NOW)).state())
-                .isEqualTo(GoalItemState.WORKING);
-        assertThat(reader.requireLink(WORKSPACE, GoalItemKind.PULL_REQUEST, "Internal/Console#219").identity())
-                .isEqualTo("PULL_REQUEST:gitlab.example.com:internal/console#219");
+        assertThat(reader.view(WORKSPACE, new GoalItem(GoalItemKind.PULL_REQUEST, "internal/console#219", "#219", "Saved", NOW)).state()).isEqualTo(GoalItemState.WORKING);
+        assertThat(reader.requireLink(WORKSPACE, GoalItemKind.PULL_REQUEST, "Internal/Console#219").identity()).isEqualTo("PULL_REQUEST:gitlab.example.com:internal/console#219");
         assertThat(reader.view(WORKSPACE, new GoalItem(GoalItemKind.TASK, backportId.toString(), "Task", "Saved", NOW)).title()).isEqualTo("Backport the fix");
         assertThat(reader.linkCandidates("")).extracting(GoalItemView::key)
                 .containsExactly("owner/repository#31264", TASK.toString(), "internal/console#219", backportId.toString());

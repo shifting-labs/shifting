@@ -16,6 +16,8 @@ package io.github.shiftinglabs.shifting.integration.google.impl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import io.github.shiftinglabs.shifting.integration.google.GoogleAccountsListener;
 import io.github.shiftinglabs.shifting.integration.google.GoogleCalendar;
@@ -31,7 +33,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -154,10 +155,10 @@ class TestDefaultGoogleCalendars
         // A new guest sends the list, with the room and the user still on it.
         calendars.update(profile, "new", new GoogleEventDraft("primary", "Design review", "2026-12-10T06:00:00.000Z", "2026-12-10T06:45:00.000Z", false,
                 ImmutableList.of("riley@example.com", "sam@example.com"), "Walk through"));
-        verify(session).call(eq("calendar_updateEvent"), argThat(args -> List.of("riley@example.com", "sam@example.com", "you@example.com",
+        verify(session).call(eq("calendar_updateEvent"), argThat(args -> ImmutableList.of("riley@example.com", "sam@example.com", "you@example.com",
                 "room-4b@resource.calendar.google.com").equals(args.get("attendees"))));
         calendars.create(profile, new GoogleEventDraft("primary", "Focus", "2026-12-11", "2026-12-12", true, ImmutableList.of(), ""));
-        verify(session).call(eq("calendar_createEvent"), argThat(args -> Map.of("date", "2026-12-11").equals(args.get("start")) && "none".equals(args.get("sendUpdates"))
+        verify(session).call(eq("calendar_createEvent"), argThat(args -> ImmutableMap.of("date", "2026-12-11").equals(args.get("start")) && "none".equals(args.get("sendUpdates"))
                 && !args.containsKey("addGoogleMeet")));
         calendars.create(profile, new GoogleEventDraft("primary", "Retry backoff", "2026-12-10T02:30:00Z", "2026-12-10T03:00:00Z", false, ImmutableList.of(), "", true));
         verify(session).call(eq("calendar_createEvent"), argThat(args -> "Retry backoff".equals(args.get("summary")) && Boolean.TRUE.equals(args.get("addGoogleMeet"))));
@@ -169,8 +170,8 @@ class TestDefaultGoogleCalendars
     {
         when(session.call(eq("calendar_updateEvent"), anyMap())).thenReturn(json("{\"id\":\"e1\"}"));
         calendars.move(profile, "primary", "e1", Instant.parse("2026-12-10T08:00:00Z"), Instant.parse("2026-12-10T09:00:00Z"));
-        verify(session).call(eq("calendar_updateEvent"), argThat(args -> args.keySet().equals(Set.of("calendarId", "eventId", "start", "end"))
-                && Map.of("dateTime", "2026-12-10T08:00:00Z").equals(args.get("start"))));
+        verify(session).call(eq("calendar_updateEvent"), argThat(args -> args.keySet().equals(ImmutableSet.of("calendarId", "eventId", "start", "end"))
+                && ImmutableMap.of("dateTime", "2026-12-10T08:00:00Z").equals(args.get("start"))));
         assertThatThrownBy(() -> calendars.move(profile, "primary", "e1", Instant.parse("2026-12-10T09:00:00Z"), Instant.parse("2026-12-10T08:00:00Z")))
                 .hasMessage("End the event after it starts.");
     }

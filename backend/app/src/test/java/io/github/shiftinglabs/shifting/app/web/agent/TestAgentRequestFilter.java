@@ -108,8 +108,7 @@ class TestAgentRequestFilter
 
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest allowed = request(path, SESSION, null);
-        new AgentRequestFilter(properties(SESSION), MAPPER, readyAgentServingGate())
-                .doFilter(allowed, new MockHttpServletResponse(), chain);
+        new AgentRequestFilter(properties(SESSION), MAPPER, readyAgentServingGate()).doFilter(allowed, new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isSameAs(allowed);
     }
 
@@ -139,8 +138,7 @@ class TestAgentRequestFilter
     {
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
-        new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate())
-                .doFilter(request(method, path, SESSION, null), response, chain);
+        new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate()).doFilter(request(method, path, SESSION, null), response, chain);
 
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(chain.getRequest()).isNull();
@@ -158,8 +156,7 @@ class TestAgentRequestFilter
 
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest request = request(path, SESSION, null);
-        new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate())
-                .doFilter(request, new MockHttpServletResponse(), chain);
+        new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate()).doFilter(request, new MockHttpServletResponse(), chain);
 
         assertThat(chain.getRequest()).isSameAs(request);
     }
@@ -233,8 +230,7 @@ class TestAgentRequestFilter
 
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest allowed = request(method, path, SESSION, null);
-        new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate())
-                .doFilter(allowed, new MockHttpServletResponse(), chain);
+        new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate()).doFilter(allowed, new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isSameAs(allowed);
     }
 
@@ -294,8 +290,7 @@ class TestAgentRequestFilter
 
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest allowed = request(method, path, SESSION, null);
-        new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate())
-                .doFilter(allowed, new MockHttpServletResponse(), chain);
+        new AgentRequestFilter(properties(SESSION), MAPPER, new AgentServingGate()).doFilter(allowed, new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isSameAs(allowed);
     }
 
@@ -309,8 +304,7 @@ class TestAgentRequestFilter
     {
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest request = request(method, path, null, null);
-        new AgentRequestFilter(properties(""), MAPPER, new AgentServingGate())
-                .doFilter(request, new MockHttpServletResponse(), chain);
+        new AgentRequestFilter(properties(""), MAPPER, new AgentServingGate()).doFilter(request, new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isSameAs(request);
     }
 
@@ -326,8 +320,7 @@ class TestAgentRequestFilter
         MockFilterChain chain = new MockFilterChain();
         MockHttpServletRequest loopback = request(path, SESSION, null);
         loopback.setServerName("127.0.0.1");
-        new AgentRequestFilter(properties(SESSION), MAPPER, readyAgentServingGate())
-                .doFilter(loopback, new MockHttpServletResponse(), chain);
+        new AgentRequestFilter(properties(SESSION), MAPPER, readyAgentServingGate()).doFilter(loopback, new MockHttpServletResponse(), chain);
         assertThat(chain.getRequest()).isSameAs(loopback);
     }
 
@@ -336,8 +329,7 @@ class TestAgentRequestFilter
     {
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
-        new AgentRequestFilter(properties(configuredToken), MAPPER, readyAgentServingGate())
-                .doFilter(request, response, chain);
+        new AgentRequestFilter(properties(configuredToken), MAPPER, readyAgentServingGate()).doFilter(request, response, chain);
         assertThat(chain.getRequest()).isNull();
         return response;
     }

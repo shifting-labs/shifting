@@ -30,11 +30,11 @@ import java.util.function.Function;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 import static io.github.shiftinglabs.shifting.agent.spi.ToolSchemas.object;
+import static io.github.shiftinglabs.shifting.app.utils.ContextText.PAGE_CHARACTERS;
 
 /** Pages captured reference text without exposing the main review's findings, evidence store or write tools. */
 final class ReviewContextPages
 {
-    private static final int PAGE_CHARACTERS = 12_000;
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private ReviewContextPages() {}

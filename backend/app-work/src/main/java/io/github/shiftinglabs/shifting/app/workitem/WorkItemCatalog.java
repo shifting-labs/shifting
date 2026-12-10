@@ -166,8 +166,7 @@ public class WorkItemCatalog
 
     private static UnifiedWorkItem local(Workspace owner, WorkItem item, Optional<WorkItemView> view)
     {
-        Optional<WorkItemLink> source = item.links().stream().filter(link -> link.reference().kind() == GoalItemKind.ISSUE
-                || link.reference().kind() == GoalItemKind.JIRA).findFirst();
+        Optional<WorkItemLink> source = WorkItemService.source(item);
         String body = source.flatMap(link -> link.issueSource().map(HostedIssueSource::body)
                 .or(() -> link.jiraSource().map(JiraIssueSource::body))).orElse(item.acceptanceCriteria());
         UnifiedWorkItem.Source kind = source.map(link -> type(link.reference().kind())).orElse(UnifiedWorkItem.Source.LOCAL);

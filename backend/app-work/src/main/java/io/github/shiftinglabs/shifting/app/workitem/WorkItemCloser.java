@@ -143,8 +143,7 @@ public class WorkItemCloser
     /** Not now: no card asks again until the rule is set again; the work's own page still offers to close it. */
     public WorkItemView dismiss(String workspaceId, String id)
     {
-        WorkItemClosing closing = work.view(work.requireItem(workspaceId, id)).closing()
-                .orElseThrow(() -> new IllegalArgumentException("This work has no close rule"));
+        WorkItemClosing closing = work.view(work.requireItem(workspaceId, id)).closing().orElseThrow(() -> new IllegalArgumentException("This work has no close rule"));
         work.receipt(workspaceId, id, WorkItemService.CLOSE_DISMISSED + UUID.randomUUID(), "Not now: " + closing.source() + " stays open");
         return work.view(work.requireItem(workspaceId, id));
     }

@@ -290,8 +290,7 @@ public class AssistantCalendar
         List<String> emails = strings(body, "emails");
         checkArgument(!emails.isEmpty() && emails.size() <= GUESTS, "Name one to %s addresses", GUESTS);
         Map<String, Object> guests = new LinkedHashMap<>();
-        emails.forEach(email -> guests.put(email, busy(email, start, end).<Object>map(times -> times.stream().map(this::time).collect(toImmutableList()))
-                .orElse("unknown")));
+        emails.forEach(email -> guests.put(email, busy(email, start, end).<Object>map(times -> times.stream().map(this::time).collect(toImmutableList())).orElse("unknown")));
         return mapper.writeValueAsString(ImmutableMap.of("you", mine(start, end).stream().map(this::time).collect(toImmutableList()), "guests", guests));
     }
 
@@ -357,8 +356,7 @@ public class AssistantCalendar
         to.forEach(email -> checkArgument(email.contains("@") && email.length() <= 320, "%s is not an email address", email));
         String subject = text(body, "subject");
         String words = text(body, "body");
-        checkArgument(!subject.isBlank() && subject.length() <= 300 && !words.isBlank() && words.length() <= BODY, "An email has a subject and a body under %s characters",
-                BODY);
+        checkArgument(!subject.isBlank() && subject.length() <= 300 && !words.isBlank() && words.length() <= BODY, "An email has a subject and a body under %s characters", BODY);
         return new AssistantCalendarOffer(AssistantCalendarOffer.Kind.MAIL, place.profile(), place.email(), Optional.empty(), Optional.empty(), Optional.empty(),
                 subject.strip(), ImmutableList.of(), Optional.empty(), ImmutableList.of(), "", false, Optional.empty(), Optional.empty(),
                 Optional.of(new AssistantCalendarOffer.Mail(to, subject.strip(), words)));
@@ -429,8 +427,7 @@ public class AssistantCalendar
                 }
                 try {
                     mail(offer, answer);
-                    yield new Sent(moved + " · emailed " + guests(offer.mail().orElseThrow().to().size()), AssistantReceipt.Operation.MOVE_EVENT,
-                            AssistantReceipt.Outcome.DONE);
+                    yield new Sent(moved + " · emailed " + guests(offer.mail().orElseThrow().to().size()), AssistantReceipt.Operation.MOVE_EVENT, AssistantReceipt.Outcome.DONE);
                 }
                 catch (RuntimeException failure) {
                     yield new Sent(moved + ", but the email didn't go: " + Optional.ofNullable(failure.getMessage()).orElse("Gmail refused it"),

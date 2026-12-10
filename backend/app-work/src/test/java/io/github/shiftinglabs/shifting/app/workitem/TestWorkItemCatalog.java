@@ -116,8 +116,7 @@ class TestWorkItemCatalog
 
         List<UnifiedWorkItem> rows = fixture.catalog.listEverywhere();
 
-        assertThat(rows).extracting(UnifiedWorkItem::id)
-                .containsExactlyInAnyOrder("owner", "target", WorkItemLink.jiraIdentity("cloud", "other"));
+        assertThat(rows).extracting(UnifiedWorkItem::id).containsExactlyInAnyOrder("owner", "target", WorkItemLink.jiraIdentity("cloud", "other"));
         assertThat(rows).filteredOn(row -> row.source() == UnifiedWorkItem.Source.JIRA).singleElement().satisfies(row -> {
             assertThat(row.workspaceId()).isEmpty();
             assertThat(row.repositories()).isEmpty();

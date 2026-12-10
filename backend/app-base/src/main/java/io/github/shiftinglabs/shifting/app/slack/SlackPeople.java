@@ -167,7 +167,7 @@ public class SlackPeople
     {
         Book
         {
-            pictures = ImmutableMap.copyOf(requireNonNull(pictures, "pictures is null"));
+            pictures = ImmutableMap.copyOf(pictures);
         }
     }
 }

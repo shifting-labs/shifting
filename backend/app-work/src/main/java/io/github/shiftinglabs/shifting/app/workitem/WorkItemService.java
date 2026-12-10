@@ -205,8 +205,7 @@ public class WorkItemService
         requireLinkable(kind);
         return unitOfWork.execute(() -> {
             WorkItem item = requireItem(workspaceId, id);
-            Optional<WorkItemLink> removed = item.links().stream()
-                    .filter(link -> link.reference().kind() == kind && link.reference().key().equalsIgnoreCase(key)).findFirst();
+            Optional<WorkItemLink> removed = item.links().stream().filter(link -> link.reference().kind() == kind && link.reference().key().equalsIgnoreCase(key)).findFirst();
             if (removed.isEmpty()) {
                 return view(item);
             }
@@ -729,8 +728,7 @@ public class WorkItemService
             return Optional.of(new WorkItemClosing(rule, label, WorkItemClosing.Stage.CLOSED, label + " is already done", false));
         }
         List<String> waiting = links.stream()
-                .filter(link -> link.kind() == GoalItemKind.PULL_REQUEST && link.state() == GoalItemState.WORKING
-                        || link.kind() == GoalItemKind.TASK && link.state() == GoalItemState.WORKING)
+                .filter(link -> link.state() == GoalItemState.WORKING && (link.kind() == GoalItemKind.PULL_REQUEST || link.kind() == GoalItemKind.TASK))
                 .map(link -> link.kind() == GoalItemKind.PULL_REQUEST ? link.key() : "the task " + link.title()).collect(toImmutableList());
         if (!waiting.isEmpty()) {
             return Optional.of(new WorkItemClosing(rule, label, WorkItemClosing.Stage.WAITING, "Waiting on " + words(waiting) + ".", dismissed));

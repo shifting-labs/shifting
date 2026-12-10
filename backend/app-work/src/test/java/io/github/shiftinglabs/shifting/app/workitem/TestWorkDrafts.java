@@ -99,7 +99,7 @@ class TestWorkDrafts
     @Test
     void theModelReadsTheWholeConversationWithTheDraftItShowed()
     {
-        Draft shown = new Draft("Cache catalog metadata", "Cache table metadata per catalog.", "");
+        Draft shown = new Draft("Cache catalog metadata", "Cache table metadata per catalog.", "", Optional.empty(), ImmutableList.of());
         when(helper.answer(any(), anyString(), eq(""), anyString(), any(Duration.class), startsWith("epic-draft:"))).thenReturn("""
                 ```json
                 {"message": " Creating it now. ", "draft": {"title": " Cache catalog metadata ", "description": "Cache table metadata per catalog.", "context": null},

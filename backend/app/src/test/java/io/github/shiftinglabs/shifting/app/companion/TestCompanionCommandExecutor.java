@@ -99,7 +99,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
-import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -548,7 +547,7 @@ class TestCompanionCommandExecutor
         Workspace added = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
         when(added.id()).thenReturn("workspace-7");
         when(repositories.watch(any())).thenReturn(added);
-        for (Optional<String> confirm : List.of(Optional.<String>empty(), Optional.of("owner/other"))) {
+        for (Optional<String> confirm : ImmutableList.of(Optional.<String>empty(), Optional.of("owner/other"))) {
             CompanionRequestsFixture test = new CompanionRequestsFixture();
             Request unconfirmed = request(new AddRepository(7, "owner/site-notes", confirm, false));
             test.service.accept(CompanionRequestsFixture.signed(unconfirmed));
@@ -596,8 +595,7 @@ class TestCompanionCommandExecutor
         test.service.accept(CompanionRequestsFixture.signed(remove));
         doThrow(new AgentConflictException("Stop the workspace's running tasks and resolve their process cleanup before deleting it."))
                 .doNothing().when(deletion).delete("workspace", true, "owner/site-notes");
-        assertThatThrownBy(() -> executor(test).execute(remove, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
-                .hasMessageContaining("running tasks");
+        assertThatThrownBy(() -> executor(test).execute(remove, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class).hasMessageContaining("running tasks");
 
         CompanionRequest.Result result = executor(test).execute(remove, test.rows.get(ID)).result();
         assertThat(result.kind()).isEqualTo("repository");

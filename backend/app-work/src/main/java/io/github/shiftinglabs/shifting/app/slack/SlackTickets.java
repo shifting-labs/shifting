@@ -165,8 +165,7 @@ public class SlackTickets
             catch (RuntimeException failure) {
                 // The ticket exists; only its labels or assignee are missing, which the user can set in Jira.
                 log.info("Created {} without its labels or assignee: {}", created.key(), failure.getMessage());
-                warning = Optional.of("Created " + created.key() + " without its labels or assignee: "
-                        + Optional.ofNullable(failure.getMessage()).orElse("Jira refused them"));
+                warning = Optional.of("Created " + created.key() + " without its labels or assignee: " + Optional.ofNullable(failure.getMessage()).orElse("Jira refused them"));
             }
         }
         return new Created(ticket, created.url(), warning);
@@ -181,8 +180,7 @@ public class SlackTickets
     /** The link Slack gave the card's first message, while the card is on Home. */
     private Optional<String> permalink(String card)
     {
-        return cards.cards().stream().filter(found -> found.key().equals(card)).findFirst().flatMap(found -> found.posts().stream().findFirst())
-                .map(SlackCards.Post::permalink);
+        return cards.cards().stream().filter(found -> found.key().equals(card)).findFirst().flatMap(found -> found.posts().stream().findFirst()).map(SlackCards.Post::permalink);
     }
 
     private Optional<Destination> last()
@@ -204,7 +202,7 @@ public class SlackTickets
             }
         }
         catch (JsonProcessingException _) {
-            // Read as plain text below.
+            // Not a ticket: refused below.
         }
         throw new AgentUnavailableException("The ticket could not be drafted. Try again.");
     }

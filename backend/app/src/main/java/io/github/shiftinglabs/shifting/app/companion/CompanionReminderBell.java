@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.companion;
 
+import com.google.common.collect.ImmutableList;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -33,7 +34,7 @@ public class CompanionReminderBell
 
     private final CompanionSnapshotService snapshots;
     private final CompanionChanges changes;
-    private List<CompanionHttpContract.Ringing> rang = List.of();
+    private List<CompanionHttpContract.Ringing> rang = ImmutableList.of();
 
     public CompanionReminderBell(CompanionSnapshotService snapshots, CompanionChanges changes)
     {

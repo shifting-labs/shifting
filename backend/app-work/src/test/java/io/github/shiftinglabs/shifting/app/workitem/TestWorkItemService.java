@@ -154,8 +154,7 @@ class TestWorkItemService
         linked = service.link("workspace", item.id(), linked.revision(), GoalItemKind.PULL_REQUEST, console.reference().key());
         linked = service.link("workspace", item.id(), linked.revision(), GoalItemKind.TASK, backport.reference().key());
 
-        assertThat(linked.links()).extracting(GoalItemView::key)
-                .containsExactly(engine.reference().key(), console.reference().key(), backport.reference().key());
+        assertThat(linked.links()).extracting(GoalItemView::key).containsExactly(engine.reference().key(), console.reference().key(), backport.reference().key());
         assertThat(linked.state()).as("a linked task starts the work").isEqualTo(WorkItem.State.WORKING);
         assertThat(service.link("workspace", item.id(), item.revision(), GoalItemKind.PULL_REQUEST, engine.reference().key())).isEqualTo(linked);
         assertThat(store.linkingRepository("Internal/Console")).extracting(WorkItem::id).containsExactly(item.id());
@@ -172,8 +171,7 @@ class TestWorkItemService
         assertThat(unlinked.history().getLast().action()).isEqualTo("UNLINKED");
         assertThat(service.unlink("workspace", item.id(), linked.revision(), GoalItemKind.TASK, backport.reference().key())).isEqualTo(unlinked);
         assertThat(service.link("workspace", other.id(), shared.revision(), GoalItemKind.TASK, backport.reference().key()).links()).hasSize(2);
-        assertThatThrownBy(() -> service.link("workspace", item.id(), unlinked.revision(), GoalItemKind.ISSUE, "org/repo#5"))
-                .hasMessageContaining("Only a pull request or a task");
+        assertThatThrownBy(() -> service.link("workspace", item.id(), unlinked.revision(), GoalItemKind.ISSUE, "org/repo#5")).hasMessageContaining("Only a pull request or a task");
     }
 
     @Test
@@ -198,8 +196,7 @@ class TestWorkItemService
 
         service.receipt("workspace", item.id(), WorkItemService.CLOSE_FAILED + "1", "Could not close DEMO-412: Jira needs a status choice");
         assertThat(find(item.id()).closing()).map(WorkItemClosing::stage).contains(WorkItemClosing.Stage.FAILED);
-        WorkItemView auto = service.setCloseRule("workspace", item.id(), find(item.id()).revision(),
-                Optional.of(new CloseRule(CloseRule.Mode.AUTO, Optional.of("Done"), false)));
+        WorkItemView auto = service.setCloseRule("workspace", item.id(), find(item.id()).revision(), Optional.of(new CloseRule(CloseRule.Mode.AUTO, Optional.of("Done"), false)));
         assertThat(auto.closing()).map(WorkItemClosing::stage).as("setting the rule again tries again").contains(WorkItemClosing.Stage.READY);
         service.receipt("workspace", item.id(), WorkItemService.CLOSED + ticket.identity(), "Moved DEMO-412 to Done");
         assertThat(find(item.id()).closing()).map(WorkItemClosing::detail).contains("Moved DEMO-412 to Done");

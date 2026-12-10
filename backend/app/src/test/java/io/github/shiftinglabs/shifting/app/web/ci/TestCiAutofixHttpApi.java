@@ -167,12 +167,10 @@ class TestCiAutofixHttpApi
                     .andExpect(status().isBadRequest());
 
             when(service.list(201)).thenThrow(new IllegalArgumentException("limit must be between 1 and 200"));
-            mvc.perform(get("/api/ci-autofix/runs?limit=201"))
-                    .andExpect(status().isBadRequest());
+            mvc.perform(get("/api/ci-autofix/runs?limit=201")).andExpect(status().isBadRequest());
 
             when(service.get(run.id())).thenThrow(new CiAutofixNotFoundException(run.id()));
-            mvc.perform(get("/api/ci-autofix/runs/{runId}", run.id()))
-                    .andExpect(status().isNotFound());
+            mvc.perform(get("/api/ci-autofix/runs/{runId}", run.id())).andExpect(status().isNotFound());
 
             when(service.sendMessage(any())).thenThrow(new CiAutofixConflictException("version changed"));
             mvc.perform(post("/api/ci-autofix/runs/{runId}/messages", run.id())

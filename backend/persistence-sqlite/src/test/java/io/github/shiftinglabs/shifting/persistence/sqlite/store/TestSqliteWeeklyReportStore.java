@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.persistence.sqlite.store;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.domain.WeeklyReport;
+import io.github.shiftinglabs.shifting.persistence.sqlite.NativeSql;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,7 +76,7 @@ class TestSqliteWeeklyReportStore
         assertThat(store.between(LocalDate.parse("2026-11-01"), LocalDate.parse("2026-11-30"))).containsExactly(week);
 
         // A week's report saved before reports had spans names none, and reads as the week it is.
-        assertThat(entities.createNativeQuery("UPDATE weekly_report SET report = json_remove(report, '$.span') WHERE week = '2026-11-16'").executeUpdate()).isEqualTo(1);
+        assertThat(NativeSql.update(entities, "UPDATE weekly_report SET report = json_remove(report, '$.span') WHERE week = '2026-11-16'")).isEqualTo(1);
         entities.clear();
         assertThat(store.find(WeeklyReport.Span.WEEK, monday)).contains(week);
     }

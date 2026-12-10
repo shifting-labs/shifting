@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.companion;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
@@ -100,14 +101,14 @@ class TestCompanionRepositoryReader
     {
         Workspace website = workspace("workspace-1", 11, "owner", "website");
         Workspace api = workspace("workspace-2", 12, "example-org", "site-api");
-        when(workspaces.findAll()).thenReturn(List.of(website, api));
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(website, api));
         when(workspaces.isWatched("workspace-1")).thenReturn(true);
         when(workspaces.isWatched("workspace-2")).thenReturn(true);
         AgentTask running = task();
-        List<AgentTask> apiTasks = List.of(running, task(), task());
+        List<AgentTask> apiTasks = ImmutableList.of(running, task(), task());
         when(tasks.listByWorkspace("workspace-2")).thenReturn(apiTasks);
         when(turns.findActive(running.id())).thenReturn(Optional.of(mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE))));
-        when(repositories.searchRepositories("owner/website", 1)).thenReturn(List.of(found(11, "owner", "public", Optional.of("workspace-1"))));
+        when(repositories.searchRepositories("owner/website", 1)).thenReturn(ImmutableList.of(found(11, "owner", "public", Optional.of("workspace-1"))));
         when(repositories.searchRepositories("example-org/site-api", 1)).thenThrow(new IllegalStateException("GitHub is down"));
 
         List<HostRepository> first = reader(5).repositories().repositories();

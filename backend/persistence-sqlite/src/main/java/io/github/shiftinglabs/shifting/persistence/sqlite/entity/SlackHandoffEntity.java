@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.persistence.sqlite.entity;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.domain.SlackHandoff;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -20,7 +21,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 
 @Entity
@@ -89,7 +89,7 @@ public class SlackHandoffEntity
 
     public SlackHandoff toDomain()
     {
-        return new SlackHandoff(card, taskId, Optional.ofNullable(branch), List.of(questions.split("\n")), plan, Optional.ofNullable(letThemKnow), createdAt,
+        return new SlackHandoff(card, taskId, Optional.ofNullable(branch), ImmutableList.copyOf(questions.split("\n")), plan, Optional.ofNullable(letThemKnow), createdAt,
                 Optional.ofNullable(ticketKey).map(key -> new SlackHandoff.Ticket(ticketConnection, ticketCloud, ticketIssue, key, ticketTitle)));
     }
 }

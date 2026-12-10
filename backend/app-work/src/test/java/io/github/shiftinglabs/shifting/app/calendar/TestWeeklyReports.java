@@ -185,8 +185,7 @@ class TestWeeklyReports
         // In progress and Next stand as they do now, whichever week the report is for.
         assertThat(reports(MoreExecutors.newDirectExecutorService(), Instant.parse("2026-12-08T12:00:00Z")).write(Span.WEEK, LocalDate.parse("2026-11-30")).text())
                 .startsWith("# Week of 30 Nov – 4 Dec\n\n## In progress\n- Checks failing: ");
-        assertThatThrownBy(() -> reports.write(Span.WEEK, LocalDate.parse("2026-11-23"))).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("That week hasn't started yet");
+        assertThatThrownBy(() -> reports.write(Span.WEEK, LocalDate.parse("2026-11-23"))).isInstanceOf(IllegalArgumentException.class).hasMessage("That week hasn't started yet");
         assertThatThrownBy(() -> reports.write(Span.WEEK, THURSDAY)).isInstanceOf(IllegalArgumentException.class).hasMessage("That isn't the first day of a week");
     }
 

@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.calendar;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.domain.Reminder;
 import io.github.shiftinglabs.shifting.core.store.ReminderStore;
 import org.junit.jupiter.api.Test;
@@ -128,7 +129,7 @@ class TestReminderService
         @Override
         public List<Reminder> all()
         {
-            return List.copyOf(saved.values());
+            return ImmutableList.copyOf(saved.values());
         }
 
         @Override
