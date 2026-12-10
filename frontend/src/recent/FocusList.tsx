@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Archive, ChevronDown, ChevronRight, Pin, Trash2 } from 'lucide-react';
+import { Archive, ChevronDown, ChevronRight, Pin, Trash2, X } from 'lucide-react';
 import { useAllRunningTasks } from '../agents/RunningTasks';
 import { useDeleteTask } from '../agents/DeleteTasksDialog';
 import { errorMessage } from '../errorMessage';
@@ -26,6 +26,7 @@ import { clock } from '@shifting/ui/displayText';
 import { DAY, DEFAULT_FOCUS_DAYS, dayLabel, focusRows, leftLabel, onOpened, openedRows, taskIdOf, type FocusRow } from './focus';
 import { isoDay, TYPE_ICON } from './model';
 import { recentItemTarget } from './routes';
+import { removeFromList, useRemovedRows } from './removedRows';
 import { archiveTask, markTaskGone, useTaskFacts } from './taskFacts';
 
 // ponytail: a light poll of local reads; a pushed "recent changed" event would replace it if one appears.
@@ -89,8 +90,9 @@ export function useFocusRows(workspaceId: string | null, hide: (row: RecentRowDt
     return taskId === undefined || row.workspaceId === null ? []
       : [{ taskId, workspaceId: row.workspaceId, activeAt: Math.max(Date.parse(row.touchedAt), replies.get(taskId) ?? 0) }];
   }));
+  const removed = useRemovedRows();
   if (current === null) return { focus: [], retiring: [], now };
-  return { ...focusRows({ rows: current.rows, opens, tasks, moved: current.moved, facts, days: current.days, now, hide }), now };
+  return { ...focusRows({ rows: current.rows, opens, tasks, moved: current.moved, facts, removed, days: current.days, now, hide }), now };
 }
 
 /** Pins what a Focus row names, keyed as the rest of the app keys it, so pinning the same thing twice keeps one pin. */
@@ -107,7 +109,10 @@ async function pinRow(row: RecentRowDto): Promise<void> {
   else if (target.kind === 'pull' || target.kind === 'issue') setPinned({ key: `${target.repo}#${target.number}`, title: row.title, reference: `#${target.number}`, target }, true);
 }
 
-/** A Focus or Retiring row's menu: pin it and reach it on its host, or for a task, archive or delete it. Pinned rows show above, never here. */
+/**
+ * A Focus or Retiring row's menu: pin it, reach it on its host, or take it off the list until something new happens on it.
+ * A task archives or deletes instead. Pinned rows show above, never here.
+ */
 function focusMenu(row: RecentRowDto, onArchive: (taskId: string, workspaceId: string) => void, onDelete: (taskId: string, workspaceId: string) => void): RowMenuItem[] {
   const pin: RowMenuItem = { label: 'Pin', icon: <Pin aria-hidden="true" />, run: () => { void pinRow(row); } };
   const taskId = taskIdOf(row);
@@ -119,7 +124,8 @@ function focusMenu(row: RecentRowDto, onArchive: (taskId: string, workspaceId: s
   }
   const url = row.htmlUrl;
   const links = url === null ? [] : linkItems(row.type === 'JIRA' ? 'Jira' : hostOf(url), () => Promise.resolve(url));
-  return row.type === 'COMMIT' ? links : [pin, ...links];
+  const remove: RowMenuItem = { label: 'Remove from list', icon: <X aria-hidden="true" />, run: () => removeFromList(row.itemKey) };
+  return [...row.type === 'COMMIT' ? [] : [pin], ...links, 'separator', remove];
 }
 
 /** Focus, grouped by day, or Retiring, each row saying how long it has left. */

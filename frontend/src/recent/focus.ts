@@ -62,7 +62,7 @@ export function shownAbove(row: RecentRowDto, pinned: PinnedItem[], runningTaskI
 }
 
 /** Focus and Retiring: work you touched, opened, or that moved or replied, inside the window, newest first. */
-export function focusRows({ rows, opens, tasks, moved, facts = new Map(), days, now, hide }: {
+export function focusRows({ rows, opens, tasks, moved, facts = new Map(), removed = new Map(), days, now, hide }: {
   rows: RecentRowDto[];
   opens: { row: RecentRowDto; at: number }[];
   tasks: RunningTask[];
@@ -70,6 +70,8 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), days, 
   moved: ReadonlyMap<string, number>;
   /** What is known of the tasks behind task rows: an archived or deleted one leaves the list. */
   facts?: ReadonlyMap<string, TaskFacts>;
+  /** When each row was removed from the list; it comes back once something newer happens on it. */
+  removed?: ReadonlyMap<string, number>;
   days: number;
   now: number;
   hide: (row: RecentRowDto) => boolean;
@@ -87,7 +89,7 @@ export function focusRows({ rows, opens, tasks, moved, facts = new Map(), days, 
   for (const { row, at } of opens) add(row, at);
   const gone = (row: RecentRowDto) => facts.get(taskIdOf(row) ?? '')?.gone === true;
   const window = [...items.values()]
-    .filter(item => !hide(item.row) && !gone(item.row) && (item.moved || item.leavesAt > now))
+    .filter(item => !hide(item.row) && !gone(item.row) && item.activeAt > (removed.get(item.row.itemKey) ?? 0) && (item.moved || item.leavesAt > now))
     .toSorted((a, b) => b.activeAt - a.activeAt);
   return {
     focus: window.filter(item => item.moved || item.leavesAt - now > RETIRING_MS),

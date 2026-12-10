@@ -139,6 +139,7 @@ async function rowMenus() {
   bridge(async () => page([
     row('p1', 1, 'a', { title: 'Cache Parquet footers', htmlUrl: 'https://github.com/acme/lakehouse/pull/1' }),
     row('t2', 2, 'a', { type: 'TASK', itemKey: 'task:t2', title: 'Summarize open review comments' }),
+    row('b3', 3, 'a', { title: 'Reject invalid table properties', number: 3 }),
   ]), {
     getAgentTask: async (id: string) => ({ id, version: 4, archivedAt: null, pullRequest: null }) as unknown as AgentTaskDto,
     findStoredPullRequest: async () => null,
@@ -150,10 +151,10 @@ async function rowMenus() {
   const rowOf = (name: string) => element(`[aria-label="Focus navigation"] .nav-row:has([aria-label="${name}"])`);
   const items = (name: string) => [...rowOf(name).querySelectorAll('[role="menuitem"]')].map(item => item.textContent).join('|');
   try {
-    await until(() => titles('Focus').length === 2, 'Focus lists both rows');
+    await until(() => titles('Focus').length === 3, 'Focus lists the rows');
     assert(element('.app-sidebar__pinned-empty').textContent === 'Pin a row from its menu to keep it here.', 'Pinned shows with nothing in it');
     button('More for Cache Parquet footers').click(); await settle();
-    assert(items('Cache Parquet footers') === 'Pin|Open on GitHub|Copy link', `A pull request's menu: ${items('Cache Parquet footers')}`);
+    assert(items('Cache Parquet footers') === 'Pin|Open on GitHub|Copy link|Remove from list', `A pull request's menu: ${items('Cache Parquet footers')}`);
     assert(getComputedStyle(element('.app-sidebar__meta', rowOf('Cache Parquet footers'))).display !== 'none', 'An open menu shows its row\'s time');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
     rowOf('Summarize open review comments').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await settle();
@@ -167,10 +168,15 @@ async function rowMenus() {
     await until(() => document.querySelector('[aria-label="Pinned navigation"] [aria-label="Cache Parquet footers"]') !== null, 'Pin moves the row to Pinned');
     assert(!titles('Focus').includes('Cache Parquet footers') && document.querySelector('.app-sidebar__pinned-empty') === null,
       'A pinned row leaves Focus, and Pinned drops its hint');
+    button('More for Reject invalid table properties').click(); await settle();
+    textButton('Remove from list', rowOf('Reject invalid table properties')).click();
+    await until(() => !titles('Focus').includes('Reject invalid table properties'), 'Remove from list takes the row off Focus');
+    assert(window.localStorage.getItem('shifting:focus-removed')?.includes('pr:b3') === true, 'The removal is kept across restarts');
   }
   finally {
     fixture.dispose();
     window.localStorage.removeItem('shifting.attention.pinned.v1');
+    window.localStorage.removeItem('shifting:focus-removed');
   }
 }
 

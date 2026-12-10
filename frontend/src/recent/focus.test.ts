@@ -55,6 +55,18 @@ describe('the work list\'s Focus', () => {
     expect(run([row('b2', 47)], { moved: new Map([['pr:b2', now - HOUR]]), opens: [{ row: opened, at: now }] })).toEqual({ focus: ['o9', 'b2'], retiring: [] });
   });
 
+  it('leaves out a removed row until something newer happens on it', () => {
+    const removed = new Map([['pr:a1', now - HOUR]]);
+    expect(run([row('a1', 2), row('b2', 3)], { removed })).toEqual({ focus: ['b2'], retiring: [] });
+    expect(run([row('a1', 0.5), row('b2', 3)], { removed })).toEqual({ focus: ['a1', 'b2'], retiring: [] });
+    expect(run([row('a1', 2)], { removed, opens: [{ row: row('a1', 2), at: now }] })).toEqual({ focus: ['a1'], retiring: [] });
+  });
+
+  it('leaves out a task once it is archived or deleted', () => {
+    const taskRow = row('t1', 1, { type: 'TASK', itemKey: 'task:t1' });
+    expect(run([taskRow, row('a1', 2)], { facts: new Map([['t1', { gone: true, pullRequest: null }]]) })).toEqual({ focus: ['a1'], retiring: [] });
+  });
+
   it('leaves out what Pinned and Running already show', () => {
     const pinned = [{ key: 'acme/lakehouse#2', title: 'b2', target: { kind: 'pull' as const, repo: 'ACME/lakehouse', number: 2 } }];
     const taskRow = row('t1', 1, { type: 'TASK', itemKey: 'task:t1' });
