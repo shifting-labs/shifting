@@ -977,6 +977,9 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
     assert(askAbout(home.host) === null && askPeople(home.host).length === 1 && askWho(home.host) === 'Reviewer'
       && askInput(home.host).placeholder === 'Ask the reviewer, or say how to change the words' && document.activeElement === askInput(home.host),
       `Home's composer asks its reviewer about it: ${home.host.querySelector('.assistant-home')?.textContent} "${askInput(home.host).placeholder}"`);
+    press(askInput(home.host), 'ArrowRight');
+    await settle();
+    assert(askInput(home.host).value === 'Ask the reviewer, or say how to change the words', `→ types any composer's hint: "${askInput(home.host).value}"`);
     changeInput(askInput(home.host), 'Are you sure about this one?');
     enter(askInput(home.host));
     await until(() => home.host.querySelector('.assistant-home [role="alert"]')?.textContent === 'The reviewer is not running', 'The composer says why it was not taken');

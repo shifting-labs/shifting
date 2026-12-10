@@ -572,6 +572,9 @@ the box can run new conversations in the background, and opens **Rules** and
 the Assistant's settings. Commands such as `/contribute` are offered in a new
 conversation.
 
+In any message box, **→** in an empty box types the grey hint, so you can
+send it or go on from it.
+
 With the Assistant off, you can still ask about comments and threads privately.
 
 <a id="share-a-talk"></a>

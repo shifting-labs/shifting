@@ -118,6 +118,15 @@ export default function Composer({
         onKeyDown={event => {
           if (event.nativeEvent.isComposing || composing.current || event.keyCode === 229) return;
           onKeyDown?.(event);
+          const field = event.currentTarget;
+          if (!event.defaultPrevented && event.key === 'ArrowRight' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+            && !field.readOnly && field.placeholder !== '' && field.value.trim() === '') {
+            // As a shell takes its suggestion: → in an empty field types the hint; inserting as typing keeps the host's onChange and undo.
+            event.preventDefault();
+            field.select();
+            field.ownerDocument.execCommand('insertText', false, field.placeholder.replace(/…$/, ''));
+            return;
+          }
           if (event.defaultPrevented || event.key !== 'Enter' || event.shiftKey
             || (submitShortcut === 'mod-enter' && !event.metaKey && !event.ctrlKey)) return;
           event.preventDefault();
