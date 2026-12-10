@@ -17,7 +17,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { SavedLogin } from '../types';
 import { Dialog, SettingsCard, SettingsRow, Toggle } from './primitives';
 
-export const PASSWORDS_ROUTE = '#/settings/personal/browser/passwords';
+export const PASSWORDS_ROUTE = '#/settings/app/browser/passwords';
 type Saved = { logins: SavedLogin[]; never: string[]; offers: boolean };
 
 function message(cause: unknown): string {
@@ -91,7 +91,7 @@ export function PasswordsPage() {
   const words = query.trim().toLowerCase();
   const logins = (saved?.logins ?? []).filter(login => !words || `${login.origin} ${login.username}`.toLowerCase().includes(words));
   return <div className="setw-page">
-    <div className="setw-crumbs"><a href="#/settings/personal/browser">Browser</a><ChevronRight size={12} aria-hidden="true" /><span>Passwords</span></div>
+    <div className="setw-crumbs"><a href="#/settings/app/browser">Browser</a><ChevronRight size={12} aria-hidden="true" /><span>Passwords</span></div>
     <h1>Passwords</h1>
     <label className="setw-search-field"><Search size={14} aria-hidden="true" />
       <input type="search" placeholder="Search sites and usernames" aria-label="Search passwords" value={query} onChange={event => setQuery(event.target.value)} /></label>

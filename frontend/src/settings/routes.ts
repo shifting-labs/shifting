@@ -35,7 +35,7 @@ export type SettingsSection =
   | 'ws-account'
   | 'ws-advanced';
 
-export type SettingsGroup = 'Personal' | 'Agents' | 'Integrations' | 'Workspace';
+export type SettingsGroup = 'App' | 'Agents' | 'Integrations' | 'Workspace';
 
 export type SettingsEntry = {
   section: SettingsSection;
@@ -48,7 +48,7 @@ export type SettingsEntry = {
 };
 
 const GROUP_SLUGS: Record<SettingsGroup, string> = {
-  Personal: 'personal',
+  App: 'app',
   Agents: 'agents',
   Integrations: 'integrations',
   Workspace: 'workspace',
@@ -61,17 +61,17 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     'Assistant can change Epics and work items', 'Assistant can acknowledge and snooze items', 'Assistant can change pull requests', 'Focus window'] },
   {
     section: 'general',
-    group: 'Personal',
+    group: 'App',
     label: 'General',
     slug: 'general',
     rows: ['Setup guide', 'Focus breaks', 'Break reminders', 'Break companion', 'Chubby orange cat', 'Windows update', 'Focus time', 'Break time', 'Background refresh', 'Quiet hours',
       'Keep detailed task runtime', 'Lid closed', 'When you close the lid', 'Sleep permission', 'Keep what you touched', 'Clear history', 'Recent'],
   },
-  { section: 'appearance', group: 'Personal', label: 'Appearance', slug: 'appearance', rows: ['Theme'] },
-  { section: 'remote-access', group: 'Personal', label: 'iPhone access', slug: 'iphone', rows: ['Remote access', 'iCloud', 'Pair an iPhone', 'Paired iPhones', 'Mac name'] },
+  { section: 'appearance', group: 'App', label: 'Appearance', slug: 'appearance', rows: ['Theme'] },
+  { section: 'remote-access', group: 'App', label: 'iPhone access', slug: 'iphone', rows: ['Remote access', 'iCloud', 'Pair an iPhone', 'Paired iPhones', 'Mac name'] },
   // Remote server ('remote-server') stays out of the list until its live check passes.
-  { section: 'browser', group: 'Personal', label: 'Browser', slug: 'browser', rows: ['Default web browser', 'Sign-in spaces', 'Links open in', 'Saved passwords', 'Offer to save passwords', 'Import passwords', 'Passkeys', 'Site permissions', 'Save files to', 'Ask where to save each file', 'History', 'Clear browsing data', 'Full screen behavior', 'Page zoom'] },
-  { section: 'shortcuts', group: 'Personal', label: 'Keyboard shortcuts', slug: 'shortcuts', rows: ['Navigation', 'Home', 'Workspaces', 'Circles', 'Recent', 'Pull requests', 'Assistant', 'Find', 'Task overview', 'Editor', 'Jira', 'Mail'] },
+  { section: 'browser', group: 'App', label: 'Browser', slug: 'browser', rows: ['Default web browser', 'Sign-in spaces', 'Links open in', 'Saved passwords', 'Offer to save passwords', 'Import passwords', 'Passkeys', 'Site permissions', 'Save files to', 'Ask where to save each file', 'History', 'Clear browsing data', 'Full screen behavior', 'Page zoom'] },
+  { section: 'shortcuts', group: 'App', label: 'Keyboard shortcuts', slug: 'shortcuts', rows: ['Navigation', 'Home', 'Workspaces', 'Circles', 'Recent', 'Pull requests', 'Assistant', 'Find', 'Task overview', 'Editor', 'Jira', 'Mail'] },
   {
     section: 'models',
     group: 'Agents',
@@ -108,7 +108,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     slug: 'agents',
     rows: ['Development', 'Review', 'Providers'],
   },
-  { section: 'ws-account', group: 'Workspace', label: 'Account', slug: 'account', rows: ['GitHub account', 'GitLab account'] },
+  { section: 'ws-account', group: 'Workspace', label: 'Sign-in', slug: 'sign-in', rows: ['GitHub account', 'GitLab account'] },
   {
     section: 'ws-advanced',
     group: 'Workspace',
@@ -118,7 +118,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   },
 ];
 
-export const SETTINGS_GROUPS: SettingsGroup[] = ['Personal', 'Agents', 'Integrations', 'Workspace'];
+export const SETTINGS_GROUPS: SettingsGroup[] = ['App', 'Agents', 'Integrations', 'Workspace'];
 
 export function isWorkspaceSection(section: SettingsSection): boolean {
   return section.startsWith('ws-');

@@ -113,7 +113,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
   const closeFill = useCallback(() => setFillOpen(false), []);
   const closeSite = useCallback(() => setSiteOpen(false), []);
   const closeDownloads = useCallback(() => setDownloadsOpen(false), []);
-  const browserSettings = () => { onBack(); window.location.hash = '#/settings/personal/browser'; };
+  const browserSettings = () => { onBack(); window.location.hash = '#/settings/app/browser'; };
   const closeMenu = useCallback(() => setMenu(false), []);
   useEffect(() => { closeMenu(); closeSite(); closeFill(); }, [tabId, closeMenu, closeSite, closeFill]);
   useEffect(() => window.bridge.onInAppBrowserAsk(ask => {
@@ -257,7 +257,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
           {(tab.logins ?? 0) > 0 && <span className="web-address__fill">
             <button type="button" className={`web-address__tool${fillOpen ? ' is-open' : ''}`} aria-label="Fill a saved password" aria-expanded={fillOpen}
               title="Fill a saved password (⌥⌘\\)" onClick={() => setFillOpen(open => !open)}><KeyRound size={14} /></button>
-            {fillOpen && <FillList tab={tab} run={run} onClose={closeFill} onManage={() => { onBack(); window.location.hash = '#/settings/personal/browser/passwords'; }} />}
+            {fillOpen && <FillList tab={tab} run={run} onClose={closeFill} onManage={() => { onBack(); window.location.hash = '#/settings/app/browser/passwords'; }} />}
           </span>}
           {tab.url && <CopyLink url={tab.url} />}
         </WebAddressForm>

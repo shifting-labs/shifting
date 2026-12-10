@@ -120,7 +120,7 @@ export async function run() {
     async 'opens iPhone access while paused and fits real-length names'() {
       await mount({ ...member, host: 'shifting.engineering-infrastructure.example-company.com', state: 'paused' });
       button('Open iPhone access').click(); await settle();
-      assert(window.location.hash === '#/settings/personal/iphone', 'Open iPhone access goes to its settings');
+      assert(window.location.hash === '#/settings/app/iphone', 'Open iPhone access goes to its settings');
       await mount({ ...member, email: 'jane.alexandra.montgomery-smithson@engineering.example-company.com', state: 'connected', admin: true, roster: {
         requests: [{ macID: JANE, name: 'Jane Alexandra Montgomery-Smithson’s MacBook Pro (16-inch, 2026)', email: 'jane.alexandra.montgomery-smithson@engineering.example-company.com',
           code: '482913', askedAt: Date.now(), expiresAt: Date.now() + 86_000_000 }],

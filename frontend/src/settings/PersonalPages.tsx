@@ -191,7 +191,7 @@ export function BrowserPage() {
     void window.bridge.getDefaultPageZoom().then(level => { if (current) setZoom(level); }, () => {});
     return () => { current = false; };
   }, []);
-  // Passwords is a page under Browser: #/settings/personal/browser/passwords.
+  // Passwords is a page under Browser: #/settings/app/browser/passwords.
   const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
     const changed = () => setHash(window.location.hash);

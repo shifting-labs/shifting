@@ -29,15 +29,15 @@ describe('settings routes', () => {
     }
   });
 
-  it('exposes browser behavior under Personal and finds it by its setting name', () => {
-    expect(settingsRoute('browser')).toBe('#/settings/personal/browser');
-    expect(entryFor('browser').group).toBe('Personal');
+  it('exposes browser behavior under App and finds it by its setting name', () => {
+    expect(settingsRoute('browser')).toBe('#/settings/app/browser');
+    expect(entryFor('browser').group).toBe('App');
     expect(matchesSearch(entryFor('browser'), 'full screen behavior')).toBe(true);
   });
 
-  it('finds the keyboard reference under Personal by shortcut or navigation', () => {
-    expect(settingsRoute('shortcuts')).toBe('#/settings/personal/shortcuts');
-    expect(entryFor('shortcuts').group).toBe('Personal');
+  it('finds the keyboard reference under App by shortcut or navigation', () => {
+    expect(settingsRoute('shortcuts')).toBe('#/settings/app/shortcuts');
+    expect(entryFor('shortcuts').group).toBe('App');
     expect(matchesSearch(entryFor('shortcuts'), 'shortcut')).toBe(true);
     expect(matchesSearch(entryFor('shortcuts'), 'navigation')).toBe(true);
   });
@@ -74,7 +74,7 @@ describe('settings routes', () => {
   });
 
   it('escapes a workspace id that would otherwise split the path', () => {
-    expect(settingsRoute('ws-account', 'a/b')).toBe('#/settings/workspace/a%2Fb/account');
+    expect(settingsRoute('ws-account', 'a/b')).toBe('#/settings/workspace/a%2Fb/sign-in');
     expect(settingsLocationFromRoute(settingsRoute('ws-account', 'a/b')))
       .toEqual({ section: 'ws-account', workspaceId: 'a/b' });
   });
