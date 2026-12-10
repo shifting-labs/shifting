@@ -28,6 +28,7 @@ import { LinkStatus } from './linkStatus';
 import { openInOtherBrowser, otherBrowsers } from './otherBrowsers';
 import { contextMenuEntries, type MenuEntry } from './pageContextMenu';
 import { markdownLink } from './markdownLink';
+import { DEFAULT_SLEEP_MINUTES, SLEEP_MINUTES } from './pageSleep';
 import { writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { signInAddress, withoutSecrets } from './webPageRules';
@@ -40,6 +41,14 @@ type Tab = {
   fullScreen?: boolean;
   /** Opened to show GitHub's own page, so its pull request links stay web pages. */
   githubWeb?: boolean;
+  /** When the page was last in front. */
+  usedAt: number;
+  /** Typed, pasted or filled in since the page last loaded a new document, so sleeping could lose text not sent yet. */
+  typed?: boolean;
+  /** Sign-in windows the page opened that are still open. */
+  popups?: number;
+  /** A sleeping page's history, loaded again when it is picked. */
+  asleep?: Electron.RestoreOptions | null;
 };
 
 /**
@@ -105,6 +114,7 @@ const CLOSED_PAGES = 10;
 
 /** How long a page stays open before it counts as visited. */
 const VISIT_MS = 2_000;
+const SLEEP_CHECK_MS = 60_000;
 /** How long an https address tried in place of an http one may take to answer before the page loads the http one. */
 const HTTPS_WAIT_MS = 3_000;
 
@@ -194,6 +204,13 @@ export function limitBrowserPermissions(session: Session): void {
 // one window or page within 5 seconds.
 const ACTIVATION_MS = 5_000;
 const ACTIVATING = new Set(['mouseDown', 'rawKeyDown', 'keyDown', 'touchStart', 'gestureTap']);
+
+/** A key that types into the page, or ⌘V; a shortcut key such as j or k counts too, which only keeps a page awake longer. */
+function typing(input: Electron.InputEvent): boolean {
+  const command = input.modifiers?.some(key => key === 'meta' || key === 'command' || key === 'cmd' || key === 'control' || key === 'ctrl') ?? false;
+  if (input.type === 'char') return !command;
+  return input.type === 'rawKeyDown' && command && (input as Electron.KeyboardInputEvent).keyCode?.toLowerCase() === 'v';
+}
 
 /** Whether the page was just clicked or typed in; asking uses that input up. */
 export function userActivation(contents: WebContents): () => boolean {
@@ -289,6 +306,7 @@ export class BrowserTabs {
     return [...this.tabs.values()].flatMap(tab => tab.view && !tab.view.webContents.isDestroyed() ? [tab.view.webContents.getOSProcessId()] : []);
   }
   private restored = false;
+  private sleepMinutes: number | null | undefined;
   private activeTabId: string | null = null;
   private surface: { id: string; bounds: Rectangle; allowFocusRestore: boolean } | null = null;
   private attached: WebContentsView | null = null;
@@ -331,6 +349,70 @@ export class BrowserTabs {
       request: (contents, permission, origin) => this.requestPermission(contents, permission, origin),
       pickPasskey: (contents, details, callback) => this.pickPasskey(contents, details, callback),
     };
+    setInterval(() => this.sleepUnused(), SLEEP_CHECK_MS).unref();
+  }
+
+  /** Minutes a page may stay out of view before it sleeps; null never. */
+  sleepAfter(): number | null {
+    if (this.sleepMinutes !== undefined) return this.sleepMinutes;
+    try {
+      const saved: unknown = (JSON.parse(fs.readFileSync(this.sleepFile(), 'utf8')) as Record<string, unknown>).sleepAfterMinutes;
+      this.sleepMinutes = saved === null || SLEEP_MINUTES.includes(saved as number) ? saved as number | null : DEFAULT_SLEEP_MINUTES;
+    }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to read when pages sleep', error);
+      this.sleepMinutes = DEFAULT_SLEEP_MINUTES;
+    }
+    return this.sleepMinutes;
+  }
+
+  setSleepAfter(minutes: unknown): void {
+    if (minutes !== null && !SLEEP_MINUTES.includes(minutes as number)) throw new Error('Pick one of the times.');
+    writePrivateJson(this.sleepFile(), { sleepAfterMinutes: minutes });
+    this.sleepMinutes = minutes as number | null;
+  }
+
+  private sleepFile(): string {
+    return path.join(path.dirname(this.storagePath()), 'browser-pages.json');
+  }
+
+  /** Pages out of view past the chosen time free their process; picking one loads it again where it was. */
+  sleepUnused(now = Date.now()): void {
+    const minutes = this.sleepAfter();
+    if (minutes === null) return;
+    let slept = false;
+    for (const tab of this.tabs.values()) {
+      if (tab.state.id === this.activeTabId) tab.usedAt = now;
+      else if (now - tab.usedAt >= minutes * 60_000 && this.maySleep(tab)) {
+        this.sleep(tab);
+        slept = true;
+      }
+    }
+    if (slept) this.emit();
+  }
+
+  /** Sleeping would lose sound, notifications, text not sent yet, an open question or a sign-in window's opener. */
+  private maySleep(tab: Tab): boolean {
+    const contents = tab.view?.webContents;
+    if (!contents || contents.isDestroyed() || tab.closing || tab.fullScreen || tab.typed || (tab.popups ?? 0) > 0) return false;
+    if (tab.state.audible || contents.isLoadingMainFrame() || tab.state.passwordWarning) return false;
+    const id = tab.state.id;
+    if (this.asking.has(id) || this.offers.has(id) || this.passkeyAnswers.has(id) || this.loginAnswers.has(id)) return false;
+    const origin = originOf(contents.getURL());
+    return origin === null || !this.permitted(contents, 'notifications', origin);
+  }
+
+  private sleep(tab: Tab): void {
+    const contents = tab.view?.webContents;
+    if (!contents) return;
+    const page = this.closedPage(tab);
+    tab.asleep = page && { entries: page.entries, index: page.index };
+    // Without its view the tab isn't the page's any more, so its destroyed handler doesn't read this as the page closing itself.
+    tab.view = null;
+    clearTimeout(tab.visit);
+    tab.visit = undefined;
+    this.answered(contents.id);
+    contents.close();
   }
 
   /** A site with several Touch ID passkeys in this space: the user picks one in Shifting's picker. */
@@ -485,7 +567,8 @@ export class BrowserTabs {
   getState(): InAppBrowserState {
     this.restore();
     const saved = new Set(this.bookmarks.list().items.flatMap(item => item.url ? [item.url] : []));
-    return { tabs: [...this.tabs.values()].map(tab => ({ ...tab.state, bookmarked: saved.has(tab.state.url) })), activeTabId: this.activeTabId,
+    return { tabs: [...this.tabs.values()].map(tab => ({ ...tab.state, bookmarked: saved.has(tab.state.url), asleep: /^https?:/i.test(tab.state.url) && !tab.view })),
+      activeTabId: this.activeTabId,
       spaces: this.spaces.list(), linksSpace: this.spaces.linksSpace() };
   }
 
@@ -634,6 +717,7 @@ export class BrowserTabs {
     await this.touchId(`fill your password for ${new URL(login.origin).host}`, false);
     if (contents.isDestroyed() || originOf(contents.getURL()) !== login.origin) return;
     contents.send('browser:fill', { username: login.username, password: this.passwords.password(login.id) });
+    tab.typed = true;
     this.passwords.used(login.id);
   }
 
@@ -739,11 +823,12 @@ export class BrowserTabs {
     if (tab.state.error || tab.state.certError) return { ...page, read: 'NOT_LOADED' };
     let contents = tab.view?.webContents;
     if (!contents || contents.isDestroyed()) {
+      const history = tab.asleep ?? undefined;
       this.createView(tab);
       contents = tab.view?.webContents;
       if (!contents) return { ...page, read: 'NOT_LOADED' };
       const loading = loaded(contents, PAGE_LOAD_MS);
-      void this.load(tab, address);
+      void this.load(tab, address, history);
       if (!await loading) return { ...page, read: 'NOT_LOADED' };
     }
     else if (contents.isLoading() && !await loaded(contents, PAGE_LOAD_MS)) {
@@ -901,11 +986,14 @@ export class BrowserTabs {
     this.restore();
     const tab = this.requireTab(id);
     if (this.activeTabId !== id) this.unmountSurface();
+    this.leaveFront();
     this.activeTabId = id;
+    tab.usedAt = Date.now();
     this.lastSpaceId = tab.state.spaceId;
     if (tab.state.url && (!tab.view || tab.view.webContents.isDestroyed())) {
+      const history = tab.asleep ?? undefined;
       this.createView(tab);
-      void this.load(tab, tab.state.url);
+      void this.load(tab, tab.state.url, history);
     }
     this.visit(tab);
     this.emit();
@@ -1017,16 +1105,23 @@ export class BrowserTabs {
     const { title, name, favicon, spaceId } = tab.state;
     const url = tab.committedUrl || tab.state.url;
     const history = tab.view && !tab.view.webContents.isDestroyed() ? tab.view.webContents.navigationHistory : null;
-    const entries = history?.getAllEntries() ?? [];
-    const index = history?.getActiveIndex() ?? -1;
+    const entries = history?.getAllEntries() ?? tab.asleep?.entries ?? [];
+    const index = history?.getActiveIndex() ?? tab.asleep?.index ?? -1;
     if (/^https?:/i.test(entries[index]?.url ?? '')) return { title, name, favicon, spaceId, entries, index };
     return url ? { title, name, favicon, spaceId, entries: [{ url, title }], index: 0 } : null;
   }
 
   hide(): void {
     this.unmountSurface();
+    this.leaveFront();
     this.activeTabId = null;
     this.emit();
+  }
+
+  /** The page in front starts its time out of view. */
+  private leaveFront(): void {
+    const tab = this.activeTabId ? this.tabs.get(this.activeTabId) : undefined;
+    if (tab) tab.usedAt = Date.now();
   }
 
   mount(id: string, target: unknown, allowFocusRestore: unknown = true): void {
@@ -1202,8 +1297,8 @@ export class BrowserTabs {
       case 'save-image': return this.saveAs(contents, on.srcURL);
       case 'copy-image-address': return void clipboard.writeText(on.srcURL);
       case 'copy': return contents.copy();
-      case 'cut': return contents.cut();
-      case 'paste': return contents.paste();
+      case 'cut': tab.typed = true; return contents.cut();
+      case 'paste': tab.typed = true; return contents.paste();
       case 'search': return this.addTab(search, false, tab.state.spaceId);
       case 'look-up': return contents.showDefinitionForSelection();
       case 'ask':
@@ -1260,7 +1355,7 @@ export class BrowserTabs {
   private tab(saved: SavedTab): Tab {
     return {
       state: { ...saved, loading: false, canGoBack: false, canGoForward: false, error: null, audible: false, muted: false, history: false, zoom: 1 },
-      view: null, loadVersion: 0, committedUrl: saved.url, closing: false,
+      view: null, loadVersion: 0, committedUrl: saved.url, closing: false, usedAt: Date.now(),
     };
   }
 
@@ -1356,6 +1451,8 @@ export class BrowserTabs {
   private createView(tab: Tab): void {
     const view = new WebContentsView({ webPreferences: browserPreferences(partitionOf(tab.state.spaceId)) });
     tab.view = view;
+    tab.asleep = null;
+    tab.typed = false;
     view.setVisible(false);
     view.setBackgroundColor('#00000000');
     const contents = view.webContents;
@@ -1411,6 +1508,8 @@ export class BrowserTabs {
       update();
     };
     contents.on('did-navigate', committed);
+    contents.on('did-navigate', () => { if (current()) tab.typed = false; });
+    contents.on('input-event', (_event, input) => { if (current() && typing(input)) tab.typed = true; });
     contents.on('did-navigate', () => this.answered(contents.id));
     // A new load is never the hook's own redirect, so it ends the try; otherwise its timer could load the old address over it.
     contents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
@@ -1585,6 +1684,8 @@ export class BrowserTabs {
 
   /** A sign-in window's own links: a new window again, or a page in the rail in its opener's space. */
   private watchPopup(popup: BrowserWindow, tab: Tab): void {
+    tab.popups = (tab.popups ?? 0) + 1;
+    popup.once('closed', () => { tab.popups = (tab.popups ?? 1) - 1; });
     // A sign-in window has no address bar, so its title bar names the site; the page's own title could name any site.
     const showSite = () => { if (!popup.isDestroyed()) popup.setTitle(siteTitle(popup.webContents.mainFrame.origin)); };
     popup.on('page-title-updated', event => { event.preventDefault(); showSite(); });
@@ -1685,6 +1786,8 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:popup:open', (event, id: string) => { trusted(event); tabs.openBlockedPopup(id); });
   ipcMain.handle('inapp:zoom:default', event => { trusted(event); return tabs.defaultZoom(); });
   ipcMain.handle('inapp:zoom:default:set', (event, level: unknown) => { trusted(event); tabs.setDefaultZoom(level); });
+  ipcMain.handle('inapp:sleep', event => { trusted(event); return tabs.sleepAfter(); });
+  ipcMain.handle('inapp:sleep:set', (event, minutes: unknown) => { trusted(event); tabs.setSleepAfter(minutes); });
   ipcMain.handle('inapp:open', (event, url: unknown, space: unknown, web: unknown) => { trusted(event); tabs.open(url, space, web); });
   ipcMain.handle('inapp:new', (event, space: unknown) => { trusted(event); tabs.newPage(space); });
   ipcMain.handle('inapp:space', (event, id: string, space: unknown) => { trusted(event); tabs.setTabSpace(id, space); });

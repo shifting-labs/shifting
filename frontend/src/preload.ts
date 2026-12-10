@@ -373,6 +373,8 @@ const bridge: Bridge = {
   openBlockedPopup: invoke('inapp:popup:open'),
   getDefaultPageZoom: invoke('inapp:zoom:default'),
   setDefaultPageZoom: invoke('inapp:zoom:default:set'),
+  getPageSleep: invoke('inapp:sleep'),
+  setPageSleep: invoke('inapp:sleep:set'),
   selectInAppBrowserTab: invoke('inapp:select'),
   pinInAppBrowserTab: invoke('inapp:pin'),
   renameInAppBrowserTab: invoke('inapp:rename'),

@@ -329,7 +329,34 @@ it('protects real page drafts, searches native page content and creates empty pa
           await tabs.removeSpace(personal);
           assert.equal(other.isDestroyed(), true);
           assert.deepEqual(tabs.getState().spaces.map(space => space.id), ['default']);
-          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, recent: true, reopen: true, spaces: true }) + '\\n');
+          // A page out of view sleeps: its process goes, and picking it brings back its history and scroll position.
+          const area = { x: 0, y: 80, width: 900, height: 600 };
+          tabs.open('https://fixture.test/one');
+          const sleepy = tabs.getState().activeTabId;
+          tabs.mount(sleepy, area);
+          await shown('https://fixture.test/one');
+          await tabs.navigate(sleepy, 'https://fixture.test/long');
+          const long = await shown('https://fixture.test/long');
+          const stateBefore = long.navigationHistory.getEntryAtIndex(1).pageState;
+          await long.executeJavaScript('window.scrollTo(0, 3000)');
+          await until(() => long.navigationHistory.getEntryAtIndex(1).pageState !== stateBefore, 'the scroll position in the page state');
+          tabs.hide();
+          tabs.sleepUnused(Date.now() + 2 * 60 * 60_000);
+          await until(() => long.isDestroyed(), 'the page to sleep');
+          assert.equal(tabs.getState().tabs.find(tab => tab.id === sleepy).asleep, true);
+          tabs.select(sleepy);
+          tabs.mount(sleepy, area);
+          const woken = await shown('https://fixture.test/long');
+          await until(async () => await woken.executeJavaScript('window.scrollY') > 2000, 'the scroll position back');
+          assert.deepEqual(woken.navigationHistory.getAllEntries().map(entry => entry.url), ['https://fixture.test/one', 'https://fixture.test/long']);
+          assert.equal(woken.navigationHistory.canGoBack(), true);
+          // Typing in a page keeps it awake until it loads a new page.
+          woken.sendInputEvent({ type: 'char', keyCode: 'a' });
+          tabs.hide();
+          tabs.sleepUnused(Date.now() + 2 * 60 * 60_000);
+          await new Promise(resolve => setTimeout(resolve, 300));
+          assert.equal(woken.isDestroyed(), false);
+          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, recent: true, reopen: true, sleep: true, spaces: true }) + '\\n');
           tabs.releaseWindow();
           app.exit(0);
         }
@@ -342,7 +369,7 @@ it('protects real page drafts, searches native page content and creates empty pa
     const command = process.platform === 'linux' && !process.env.DISPLAY ? 'xvfb-run' : executable;
     const args = command === executable ? [script] : ['-a', executable, script];
     const result = await promisify(execFile)(command, args, { env: environment, timeout, killSignal: 'SIGKILL' });
-    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, recent: true, reopen: true, spaces: true });
+    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, recent: true, reopen: true, sleep: true, spaces: true });
   }
   finally { await rm(directory, { recursive: true, force: true }); }
 }, deadline(70_000));

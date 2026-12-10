@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { BrowserWindow } from 'electron';
-import type { EventEmitter } from 'node:events';
+import { EventEmitter } from 'node:events';
 import { BrowserTabs, browserBounds, cutPageText, pageKey, pullRequestLink, registerBrowserTabIpc, siteTitle, turnOnPasskeys } from './browserTabs';
 
 const electron = vi.hoisted(() => ({
@@ -704,6 +704,67 @@ it('reopens the last closed page with its back history, newest first', async () 
   expect(tabs.getState().tabs.find(tab => tab.id === tabs.getState().activeTabId)?.url).toBe('https://example.com/one/next');
   tabs.reopenClosed();
   expect(electron.views).toHaveLength(4);
+});
+
+it('lets a page out of view sleep after the chosen time and brings it back where it was when picked', async () => {
+  const id = open('https://example.com/one');
+  await tabs.navigate(id, 'https://example.com/one/next');
+  const front = open('https://example.com/front');
+  const start = Date.now();
+  tabs.sleepUnused(start + 59 * 60_000);
+  expect(view(0).webContents.destroyed).toBe(false);
+  tabs.sleepUnused(start + 61 * 60_000);
+  expect(view(0).webContents.destroyed).toBe(true);
+  expect(tabs.getState().tabs.map(tab => [tab.id, tab.asleep])).toEqual([[id, true], [front, false]]);
+  tabs.select(id);
+  await vi.waitFor(() => expect(view(2).webContents.navigationHistory.restore).toHaveBeenCalledWith({
+    index: 1, entries: [{ url: 'https://example.com/one', title: '' }, { url: 'https://example.com/one/next', title: '' }],
+  }));
+  expect(tabs.getState().tabs[0]).toMatchObject({ url: 'https://example.com/one/next', asleep: false });
+  tabs.sleepUnused(Date.now() + 10 * 60 * 60_000);
+  expect([view(1).webContents.destroyed, view(2).webContents.destroyed]).toEqual([true, false]);
+  tabs.close(front);
+  tabs.reopenClosed();
+  await vi.waitFor(() => expect(view(3).webContents.navigationHistory.restore).toHaveBeenCalledWith({ index: 0, entries: [{ url: 'https://example.com/front', title: '' }] }));
+});
+
+it('keeps a page awake while it plays sound, may notify, was typed in or has a sign-in window open', async () => {
+  const later = () => Date.now() + 2 * 60 * 60_000;
+  open('https://example.com/sound');
+  view(0).webContents.emit('audio-state-changed', { audible: true });
+  open('https://example.com/form');
+  view(1).webContents.emit('input-event', {}, { type: 'char', modifiers: [] });
+  open('https://example.com/copied');
+  view(2).webContents.emit('input-event', {}, { type: 'char', modifiers: ['meta'] });
+  open('https://example.com/sign-in');
+  const popup = Object.assign(new EventEmitter(), {
+    webContents: Object.assign(new EventEmitter(), { mainFrame: { origin: 'https://accounts.example.com' }, setWindowOpenHandler: vi.fn() }),
+    isDestroyed: () => false, setTitle: vi.fn(),
+  });
+  view(3).webContents.emit('did-create-window', popup);
+  const chat = open('https://chat.example.com/');
+  const request = view(4).webContents.session.setPermissionRequestHandler.mock.calls[0][0];
+  const asked = new Promise<boolean>(resolve => request(view(4).webContents, 'notifications', resolve, { requestingUrl: 'https://chat.example.com/' }));
+  tabs.answerPermission(chat, 'allow');
+  expect(await asked).toBe(true);
+  open('https://example.com/front');
+  tabs.sleepUnused(later());
+  expect([0, 1, 2, 3, 4].map(index => view(index).webContents.destroyed)).toEqual([false, false, true, false, false]);
+  view(1).webContents.emit('did-navigate');
+  popup.emit('closed');
+  tabs.sleepUnused(later());
+  expect([1, 3].map(index => view(index).webContents.destroyed)).toEqual([true, true]);
+});
+
+it('keeps the sleep choice and refuses other times', () => {
+  expect(tabs.sleepAfter()).toBe(60);
+  tabs.setSleepAfter(null);
+  expect(() => tabs.setSleepAfter(5)).toThrow('Pick one of the times.');
+  expect(new BrowserTabs(() => window, () => file).sleepAfter()).toBeNull();
+  open('https://example.com/kept');
+  open('https://example.com/front');
+  tabs.sleepUnused(Date.now() + 24 * 60 * 60_000);
+  expect(view(0).webContents.destroyed).toBe(false);
 });
 
 it('never counts a pinned page as closed', () => {

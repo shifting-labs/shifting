@@ -728,6 +728,8 @@ export type InAppBrowserTab = InAppNavState & {
   bookmarks?: boolean;
   /** The page's address is bookmarked, so its star is filled. */
   bookmarked?: boolean;
+  /** The page has an address and no page process: it slept, or hasn't loaded since launch. Picking it loads it. */
+  asleep?: boolean;
   /** The page was just sent a password saved for another site (`savedFor`); shown until answered or the page closes. */
   passwordWarning?: { origin: string; savedFor: string } | null;
   /** The site has several Touch ID passkeys in this space; the user picks one. `space` is named when there are several. */
@@ -2912,6 +2914,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   openBlockedPopup: (id: string) => Promise<void>;
   getDefaultPageZoom: () => Promise<number>;
   setDefaultPageZoom: (level: number) => Promise<void>;
+  /** Minutes a web page may stay out of view before it sleeps; null never. */
+  getPageSleep: () => Promise<number | null>;
+  setPageSleep: (minutes: number | null) => Promise<void>;
   /** Clears visits since a time (all time when null) in one space (every space when null). */
   clearRecentWebPages: (range: { since: string | null; spaceId: string | null }) => Promise<void>;
   onInAppBrowserState: (callback: (state: InAppBrowserState) => void) => () => void;
