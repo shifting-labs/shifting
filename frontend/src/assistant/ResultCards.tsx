@@ -55,7 +55,7 @@ import {
 } from './results';
 import { settledToday, useSettled } from './settled';
 import { useHoldScope } from '../home/hold';
-import { ReviewFindings, useFullReview } from '../home/ReviewFindings';
+import { PrivateComments, useFullReview } from '../home/PrivateComments';
 import { useAsk } from '../home/askInCard';
 
 /** Where a card's links go: an item's detail, the notice's own task or review page, or a web page in the app's browser. */
@@ -383,11 +383,11 @@ function ReviewResultCard({ notice, lane, digest, host, children }: CardProps) {
         {was !== '' && <span className="assistant-dim">Was {was}</span>}
       </> : <ReviewChips review={review} pull={pull} listed={liveFindings && shownReview !== null && open.length > 0} />}
       actions={<ActionBar primary={primary} secondary={secondary} asking={asking !== null} onClear={() => clearCard(notice)}
-        onAsk={askAbout === null ? undefined : () => setAsking(current => current === null ? askSuggestions(digest) : null)} />}>
+        onAsk={askAbout === null || liveFindings ? undefined : () => setAsking(current => current === null ? askSuggestions(digest) : null)} />}>
       {children}
       <RuleReceipt notice={notice} />
       {!moved && open.length > 0 && notice.reviewId !== null && (liveFindings && shownReview !== null
-        ? <ReviewFindings cardKey={notice.id} review={shownReview} findings={open} onReview={setFull} mine={digest?.pull?.mine === true} />
+        ? <PrivateComments cardKey={notice.id} review={shownReview} findings={open} onReview={setFull} mine={digest?.pull?.mine === true} />
         : <Findings notice={notice} review={shownReview} onReview={setFull} findings={open} own={own} host={host}
           onAsk={askAbout === null ? undefined : suggestions => setAsking(suggestions)} />)}
       {manualComments}

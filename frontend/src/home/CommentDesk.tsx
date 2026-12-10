@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { Check, ChevronLeft, ChevronRight, LoaderCircle, Lock, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LoaderCircle, Lock, Sparkles } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import { IconButton } from '../cards/Card';
 import { errorMessage } from '../errorMessage';
@@ -178,7 +178,7 @@ export function useBetterWords({ text, locked, load, onPick }: {
   locked: boolean;
   load: (text: string) => Promise<CommentWordChoice[]>;
   onPick: (words: string) => void;
-}): { button: ReactNode; choices: ReactNode; choosing: boolean; close: () => void } {
+}): { button: ReactNode; choices: ReactNode; choosing: boolean; close: () => void; start: () => void } {
   const [asked, setAsked] = useState<{ text: string; choices: CommentWordChoice[] | null; error: string | null } | null>(null);
   const request = useRef(0);
   const list = useRef<HTMLDivElement>(null);
@@ -199,6 +199,7 @@ export function useBetterWords({ text, locked, load, onPick }: {
   return {
     choosing,
     close,
+    start: ask,
     button: (
       <Button variant="ghost" size="sm" type="button" aria-expanded={choosing} disabled={locked || working || text.trim() === ''}
         title="Other ways to say it, one of them the way you write here. Nothing is posted." onClick={choosing ? close : ask}>
@@ -244,22 +245,4 @@ export function PrivateTalk({ tip, with: agent, messages, waiting, starters, dis
     ) : <CardThread messages={messages} waiting={waiting} only={agent} label="Private talk" use={use} />}
     {note !== undefined && <div className="comment-desk__note" role="status">{note}</div>}
   </>;
-}
-
-/** A box to tick: whether a comment goes out with the user's review. */
-export function ReviewTick({ on, disabled, title, label, onToggle, children }: {
-  on: boolean;
-  disabled: boolean;
-  title: string;
-  /** Its name where no words show. */
-  label?: string;
-  onToggle: () => void;
-  children?: ReactNode;
-}) {
-  return (
-    <Button variant="ghost" size={children === undefined ? 'icon-sm' : 'sm'} type="button" className="review-tick" aria-pressed={on} aria-label={label} disabled={disabled} title={title}
-      onClick={onToggle}>
-      <span className="review-tick__box" aria-hidden="true">{on && <Check size={12} />}</span>{children}
-    </Button>
-  );
 }

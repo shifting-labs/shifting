@@ -42,5 +42,11 @@ export function useFold(item: string, name: string): [boolean, (open: boolean) =
   return [open, (next: boolean) => setFold(item, name, next)];
 }
 
+/** Whether every one of the items has this fold open, as Fold all reads it. */
+export function useAllOpen(items: readonly string[], name: string): boolean {
+  const all = () => items.length > 0 && items.every(item => openFolds(item).includes(name));
+  return useSyncExternalStore(folds.subscribe, all, () => false);
+}
+
 /** For tests: forget what was read from storage. */
 export const resetFolds = folds.reset;

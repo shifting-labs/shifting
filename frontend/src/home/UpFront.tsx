@@ -865,9 +865,13 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting }: {
   const pullKey = pull?.target.repo != null && pull.target.number !== null ? `${pull.target.repo}#${pull.target.number}` : undefined;
   const onScreen = pullKey === undefined ? `task:${notice.taskId}` : `pr:${pullKey.toLowerCase()}`;
   const pullRef = pullKey === undefined ? undefined : `pr:${notice.workspaceId ? `${notice.workspaceId}:` : ''}${pullKey}`;
+  const reviewId = card.lane !== undefined ? notice.reviewId : null;
   const ask = useCardAsk({ id: card.key, itemRef: onScreen, visible: notice.id,
     // A task's pull request is the user's own; a review's may be anyone's, as its digest says.
     agents: cardAgents(onScreen, notice.reviewId === null || card.digest?.pull?.mine === true),
+    // The whole review has no revisions, so the number sent is not checked.
+    reviewer: reviewId === null ? undefined
+      : words => window.bridge.askAgentReview(reviewId, null, 1, words, `review-ask:${crypto.randomUUID()}`).then(() => true, () => false),
     about: { label: pull?.target.number != null ? `#${pull.target.number}` : notice.kind === 'QUESTION' ? 'this question' : notice.kind === 'APPROVAL' ? 'this approval' : 'this task',
       tip: [pull?.key ?? notice.repository.slice(notice.repository.lastIndexOf('/') + 1), notice.pullRequestTitle ?? notice.title].join(' · ') } });
   const hold = onHold(card, refs);

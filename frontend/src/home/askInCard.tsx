@@ -343,7 +343,7 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
   only?: Answerer;
   label?: string;
   /** Offers the words an agent suggests for the comment in the box, which holds `text`. Nothing is posted. */
-  use?: { text: string; locked: boolean; onUse: (words: string, by: string) => void };
+  use?: { text: string; locked: boolean; label?: string; onUse: (words: string, by: string) => void };
 }) {
   const log = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -370,7 +370,7 @@ export function CardThread({ messages, waiting, only, label = 'Conversation', us
                 <div key={index} className="card-thread__words">
                   <p>{each}</p>
                   <Button variant="ghost" size="sm" type="button" disabled={use.locked || used} title={`Puts these words in the box${next === each ? '' : ' and keeps its code'}. Nothing is posted.`}
-                    onClick={() => use.onUse(next, who.name)}>{used ? 'Used' : 'Use'}</Button>
+                    onClick={() => use.onUse(next, who.name)}>{used ? 'Used' : use.label ?? 'Use'}</Button>
                 </div>
               );
             })}
@@ -404,7 +404,7 @@ export type CardAsk = {
 };
 
 /** Makes a card on screen what Home's composer asks about. Every card about `itemRef` shows its one conversation. */
-export function useCardAsk({ id, itemRef, about, agents, visible, quick = false }: {
+export function useCardAsk({ id, itemRef, about, agents, visible, quick = false, reviewer }: {
   id: string;
   itemRef: string;
   about: { label: string; tip: string };
@@ -412,13 +412,16 @@ export function useCardAsk({ id, itemRef, about, agents, visible, quick = false 
   /** The card as the Assistant knows it. */
   visible: string;
   quick?: boolean;
+  /** A review's card: words for the reviewer go to the review itself, and its answer lands in the card's talk about the review. */
+  reviewer?: (words: string) => Promise<boolean>;
 }): CardAsk {
   const ask = useAsk();
   const active = ask.id === id;
   const thread = useCardThread(itemRef, active);
   useAskTarget({ id, about, answerer: ASSISTANT, agents, quick: quick ? pickQuestions(thread) : [], busy: thread.running,
     sharing: agents.length > 1 ? thread.sharing : undefined,
-    error: thread.error, onSend: (text, shared) => thread.send(text, [visible], itemRef, shared) });
+    error: thread.error, onSend: (text, shared) => reviewer !== undefined && namedFirst(text) === 'reviewer' ? reviewer(withoutName(text).trim())
+      : thread.send(text, [visible], itemRef, shared) });
   return {
     active,
     line: active ? null : <ThreadLine id={id} messages={thread.messages} waiting={thread.waiting} />,
