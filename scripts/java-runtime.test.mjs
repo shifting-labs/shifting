@@ -13,7 +13,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -41,7 +41,7 @@ if (process.env.FAIL_JLINK) process.exit(1);
 const output = process.argv[process.argv.indexOf('--output') + 1];
 fs.mkdirSync(path.join(output, 'bin'), { recursive: true });
 fs.mkdirSync(path.join(output, 'legal', 'java.base'), { recursive: true });
-fs.writeFileSync(path.join(output, 'legal', 'java.base', 'LICENSE'), 'OpenJDK license');
+fs.writeFileSync(path.join(output, 'legal', 'java.base', 'LICENSE'), 'OpenJDK license', { mode: 0o444 });
 fs.writeFileSync(path.join(output, 'bin', 'java'), '#!${process.execPath}\\n', { mode: 0o755 });
 `, { mode: 0o755 });
   const release = (version, arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64') =>
@@ -58,6 +58,8 @@ test('builds with licenses, reuses the runtime, and refreshes it after a JDK upd
   const built = run();
   assert.equal(built.status, 0, built.stderr);
   assert.equal(await readFile(join(target, 'legal', 'java.base', 'LICENSE'), 'utf8'), 'OpenJDK license');
+  // jlink's notices are read-only, and Squirrel can't install an update that has a read-only file.
+  assert.ok((await stat(join(target, 'legal', 'java.base', 'LICENSE'))).mode & 0o200, 'The runtime ships writable files');
   const originalMarker = await readFile(join(target, '.manifest'), 'utf8');
   const cached = run();
   assert.equal(cached.status, 0, cached.stderr);

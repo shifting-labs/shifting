@@ -39,7 +39,8 @@ const modules = execFileSync(join(javaHome, 'bin', 'java'), ['--list-modules'], 
   .filter(module => !omitted.has(module)).join(',');
 // Keep reflective and service-loaded modules available to Spring, Hibernate, and provider helpers.
 const options = ['--add-modules', modules, '--compress', 'zip-6', '--strip-debug', '--no-header-files', '--no-man-pages'];
-const marker = createHash('sha256').update(JSON.stringify({ platform, release, options })).digest('hex');
+// `writable` rebuilds runtimes linked before their files were made writable.
+const marker = createHash('sha256').update(JSON.stringify({ platform, release, options, writable: true })).digest('hex');
 const vendor = join(dirname(fileURLToPath(import.meta.url)), '..', 'frontend', 'vendor');
 const target = join(vendor, 'jre');
 const current = await readFile(join(target, '.manifest'), 'utf8').catch(error => {
@@ -55,6 +56,9 @@ const staging = await mkdtemp(join(vendor, '.jre-'));
 try {
   const image = join(staging, 'jre');
   execFileSync(join(javaHome, 'bin', 'jlink'), [...options, '--output', image], { stdio: 'inherit' });
+  // jlink makes the legal notices read-only, and an in-app update fails on them: Squirrel's installer must clear the
+  // quarantine flag from every file, which a read-only file refuses, so it gives up and reopens the old version.
+  execFileSync('chmod', ['-R', 'u+w', image]);
   execFileSync(join(image, 'bin', 'java'), ['-version'], { stdio: 'inherit' });
   // jlink carries the JDK's license and third-party notices in its legal directory.
   await access(join(image, 'legal', 'java.base', 'LICENSE'));

@@ -62,6 +62,12 @@ verify_passkeys() {
 }
 
 verify_app() {
+  # An in-app update can't clear the quarantine flag from a read-only file, so it would never install this release.
+  readonly_files=$(find "$1" ! -type l ! -perm -u+w)
+  if [ -n "$readonly_files" ]; then
+    printf 'Read-only files block in-app updates:\n%s\n' "$readonly_files" >&2
+    return 1
+  fi
   codesign --verify --deep --strict --verbose=2 "$1"
   details=$(codesign --display --verbose=4 "$1" 2>&1)
   printf '%s\n' "$details" | grep -Fx "TeamIdentifier=$APPLE_TEAM_ID"
