@@ -4707,7 +4707,7 @@ function storedQueue(): { fixture: Parameters<typeof upFrontFixture>[0] & { wait
 /**
  * Each kind of queue card shows its own facts, all of them stored. Reading a pull request's detail would mark it viewed, and could ask
  * GitHub, so going through every card reads none. A review request counts its commits and comments and says how its checks went, with
- * no fold for the comments themselves.
+ * no fold for the comments themselves, and so does a pull request at the head of Today.
  */
 async function fillsItsCardsFromStoredFacts(): Promise<void> {
   const { fixture, reads } = storedQueue();
@@ -4721,7 +4721,10 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
   ];
   window.bridge = { ...base, ...reads, findStoredComments: async () => comments,
     fetchPullRequestDetailByRef: never('fetchPullRequestDetailByRef'), refreshPullRequestDetailByRef: never('refreshPullRequestDetailByRef') } as unknown as Bridge;
-  const view = upFrontFixture(fixture);
+  const facts = (card: HTMLElement) => [...card.querySelectorAll('.home-facts > [role="listitem"]')].map(each => each.getAttribute('title') ?? each.textContent).join(' | ');
+  const counted = '14 files changed | 612 lines added, 88 removed | 2 commits | Checks pass | 1 comment';
+  const commentsFold = (card: HTMLElement) => [...card.querySelectorAll('.home-fold__row')].some(row => row.textContent?.startsWith('Comments'));
+  let view = upFrontFixture(fixture);
   const seen = new Map<string, string>();
   try {
     await settle();
@@ -4731,11 +4734,8 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
       const card = element<HTMLElement>('.upfront-pick', view.host, 'Decide shows a card');
       const kind = card.querySelector('.home-head__kind')?.textContent ?? '';
       if (kind === 'Review request') {
-        const facts = () => [...card.querySelectorAll('.home-facts > [role="listitem"]')].map(each => each.getAttribute('title') ?? each.textContent).join(' | ');
-        await until(() => card.textContent?.includes('Files14') === true && facts().includes('1 comment'), `The stored facts arrive: ${facts()}`);
-        assert(facts() === '14 files changed | 612 lines added, 88 removed | 2 commits | Checks pass | 1 comment'
-          && ![...card.querySelectorAll('.home-fold__row')].some(row => row.textContent?.startsWith('Comments')),
-          `It counts the commits and comments and says how the checks went, with no Comments fold: ${facts()}`);
+        await until(() => card.textContent?.includes('Files14') === true && facts(card).includes('1 comment'), `The stored facts arrive: ${facts(card)}`);
+        assert(facts(card) === counted && !commentsFold(card), `It counts the commits and comments and says how the checks went, with no Comments fold: ${facts(card)}`);
       }
       if (kind === 'Ready to merge') await until(() => card.textContent?.includes('No conflicts') === true, 'The stored merge facts arrive');
       seen.set(kind, [...card.querySelectorAll('.upfront-pick__main, .home-reply')].map(part => part.textContent).join(' '));
@@ -4755,6 +4755,13 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
     has('Check failed', '3f9c2e1', 'Count from the last read', 'catalog-tests', 'catalog-tests-slow');
     has('Ready to merge', 'Approved', 'No conflicts');
     assert(read.length === 0, `Going through the cards reads no pull request's detail: ${read.join(', ')}`);
+    view.dispose();
+    view = upFrontFixture({ question: false, items: [AGENDA.items[1]] });
+    await settle();
+    element<HTMLButtonElement>('.upfront__tab.is-today', view.host, 'The window has a Today tab').click();
+    const head = () => element<HTMLElement>('.home-today', view.host, 'Today shows its head pick');
+    await until(() => head().textContent?.includes('Files14') === true && facts(head()).includes('1 comment'), `Today's facts arrive: ${facts(head())}`);
+    assert(facts(head()) === counted && !commentsFold(head()), `Today's pick counts them the same, with no Comments fold: ${facts(head())}`);
   }
   finally { view.dispose(); window.bridge = base; }
 }

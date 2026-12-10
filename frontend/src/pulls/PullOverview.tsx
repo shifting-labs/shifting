@@ -67,13 +67,9 @@ import { usePrCommentCommand } from './usePrCommentCommand';
 
 type Activity = PullRequestDetailDto['recentActivity'][number];
 
-/**
- * Home's cards: Reply and Ask privately on a thread open its desk, which posts and resolves with Undo and shows at the thread's end; a
- * comment carries Home's own ask.
- */
+/** Home's cards: Reply and Ask privately on a thread open its desk, which posts and resolves with Undo and shows at the thread's end. */
 export const HomeCardActions = createContext<{
   desk?: (thread: Activity) => { onOpen: (how: 'reply' | 'ask') => void; slot: ReactNode };
-  ask?: (comment: Activity) => ReactNode;
 } | null>(null);
 const STATE_BADGES = { Open: 'open', Draft: 'draft', Merged: 'merged', Closed: 'closed' } as const;
 // A long branch name clips at its start, set in pulls.css, so its distinctive end stays in view.
@@ -598,7 +594,6 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
   onDetailUpdate: PullDetailUpdater;
   onQuote?: (body: string) => void;
 }) {
-  const home = useContext(HomeCardActions);
   const actor = displayActor(activity.actor || 'github');
   const body = activity.body?.trim() ? activity.body : null;
   const [editDraft, setEditDraft] = useState<string | null>(null);
@@ -643,7 +638,6 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
         menu={<>{reaction && <ReactionPicker action={reaction} />}
           {privateThreads !== undefined && threadKey !== null && <PrivateThreadControls threads={privateThreads} threadKey={threadKey}
             own={isViewerComment(activity.actor, viewerLogin)} comment={{ author: actor, body, url: activity.payload.htmlUrl ?? pr.htmlUrl, location: null }} />}
-          {home?.ask?.(activity)}
           <CardActionsMenu actions={{ link: activity.payload.htmlUrl ?? pr.htmlUrl, markdown: body,
             onQuote: onQuote && (() => onQuote(body)), onEdit: canEdit ? () => setEditDraft(body) : undefined }} />
         </>}

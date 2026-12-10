@@ -1130,6 +1130,7 @@ function PickHead({ item, number, today, hold, holding, cardHead, plan, heldRow,
   const state = step.working ? <StatePill text={step.state} spinning /> : running !== null && <span title={running}><StatePill text="Running" tone="accent" spinning /></span>;
   const pull = item.target.kind === 'PULL';
   const { threads } = useStoredThreads(item.target, pull, undefined);
+  const comments = useStoredComments(item.target, pull, undefined);
   return (
     <article className={`home-today${ask.active ? ' is-asking' : ''}`} aria-label="Today">
       {cardHead(ask.active ? ask.back : undefined, <RuleSource history={pickHistory(item, read)} />)}
@@ -1142,11 +1143,12 @@ function PickHead({ item, number, today, hold, holding, cardHead, plan, heldRow,
           <ItemLine target={item.target} text={key} onOpen={() => openTarget(item.target)} />
         </div>
         <h2 className="home-today__title"><button type="button" className="pick-open" title={`${key} · Open it here`} onClick={() => openTarget(item.target)}>{item.title}</button></h2>
+        {pull && <PullFacts target={item.target} comments={threads.length + comments.filter(saysSomething).length} />}
         {why !== '' && <p className="home-today__why">{why}</p>}
         {(state !== false || item.note != null) && <div className="home-today__state">{state}{item.note != null && <PickNote note={item.note} />}</div>}
       </div>
       {ask.active ? <div className="home-today__talk">{ask.thread}</div> : <>
-        {pull ? <PullFolds item={item.ref} target={item.target} threads={threads} talk={ask.talk} onAsk={ask.quote} />
+        {pull ? <PullFolds item={item.ref} target={item.target} talk={ask.talk} />
           : <>{item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}{ask.line}</>}
       </>}
       {holding !== undefined ? <HoldStatus {...holding} /> : (
@@ -1464,7 +1466,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
         {body}
         {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
         {deskThread !== null && <DeskThread target={item.target} thread={deskThread} onDesk={how => openDesk(deskThread, how)} />}
-        {!card.fyi && item.target.kind === 'PULL' ? <PullFolds item={item.ref} target={item.target} talk={ask.talk} onAsk={ask.quote} />
+        {!card.fyi && item.target.kind === 'PULL' ? <PullFolds item={item.ref} target={item.target} talk={ask.talk} />
           : <>{item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}{ask.line}</>}
       </div>
       {/* What Send reply posts sits over the buttons, which stay in view; the conversation goes under it. An open desk on the same thread

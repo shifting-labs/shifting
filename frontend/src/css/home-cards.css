@@ -705,14 +705,9 @@
 /* Opened in a card, a comment's code shows whole; the card grows instead of the box scrolling. */
 .home-fold .comment-excerpt { max-height: none; }
 
-/* Comments, newest first, in the pull request page's own cards, with a line between one review or comment and the next. */
-.home-comments { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
-.home-comments__group + .home-comments__group { padding-top: 16px; border-top: 1px solid var(--border); }
-/* No timeline runs down a card, so its cards and a review's mark start at the edge instead of beside one. */
-.home-comments :is(.lrc, .pr-review-group__marker) { margin-left: 0; }
-/* Nor a line to cover: a review's mark and picture sit on the card's own colour. */
-:root .home-comments .pr-review-group__marker { background: none; box-shadow: none; }
-.home-comments .pr-review-group__summary > .user-avatar-trigger { background: none; }
+/* The thread a reply answers, in the pull request page's own card. No timeline runs down a card, so it starts at the edge, not beside one. */
+.home-thread { display: flex; min-width: 0; flex-direction: column; }
+.home-thread .lrc { margin-left: 0; }
 
 /* The changed files, a line each: the path wraps rather than scroll sideways. */
 .home-files { display: flex; min-width: 0; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }

@@ -14,20 +14,17 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@shifting/ui/slate';
 import MarkdownBody, { markdownBlocks } from '../pulls/MarkdownBody';
-import { CardHeader, groupTimelineActivities, HomeCardActions, TimelineItem, useViewer } from '../pulls/PullOverview';
+import { CardHeader, HomeCardActions, TimelineItem, useViewer } from '../pulls/PullOverview';
 import type { PullDetailUpdater } from '../pulls/pullDetail';
 import { useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import { AccountPullRequestScope, WorkspacePullRequestScope } from '../pulls/PullRequestWorkspace';
-import type { AgendaTargetDto, DiffFileDto, PullRequestDetailDto, PullRequestDto } from '../types';
+import type { AgendaTargetDto, DiffFileDto, PullRequestDetailDto } from '../types';
 import { Fold, FoldEnd, Folds } from './Folds';
-import { AskLine } from './HomeCard';
 import { routeOf, useStoredBrief } from './RefChips';
-import { saysSomething, useStoredComments, type StoredThread } from './storedThreads';
+import type { StoredThread } from './storedThreads';
 import { DeskSlot } from './CommentDesk';
 import { useFold } from './foldState';
 
-/** How many of a pull request's newest comments show before the rest fold. */
-const SHOWN_COMMENTS = 4;
 /** How many changed files show before the rest fold. */
 const SHOWN_FILES = 3;
 
@@ -46,49 +43,26 @@ const whereOf = (target: AgendaTargetDto): Where | null => target.kind !== 'PULL
   : { repo: target.repo, number: target.number, workspaceId: target.workspaceId ?? undefined, accountId: target.accountId ?? undefined };
 
 /**
- * A pull request's long parts on its card, each a fold that opens in place: its description, its comments when the card has its threads,
- * the user's private conversations about it, and its changed files. All of it is what a detail read stored; nothing here reaches the host.
+ * A pull request's long parts on its card, each a fold that opens in place: its description, the user's private conversations about it,
+ * and its changed files. All of it is what a detail read stored; nothing here reaches the host.
  */
-export function PullFolds({ item, target, threads, talk, onAsk }: {
-  item: string;
-  target: AgendaTargetDto;
-  /** The review threads the card already read; without them the card has no Comments fold. */
-  threads?: readonly StoredThread[];
-  talk: Talk | null;
-  onAsk?: (line: string) => void;
-}) {
+export function PullFolds({ item, target, talk }: { item: string; target: AgendaTargetDto; talk: Talk | null }) {
   const where = whereOf(target);
-  if (where === null) return null;
-  return <StoredFolds item={item} where={where} target={target} threads={threads} talk={talk} onAsk={onAsk} />;
+  return where === null ? null : <StoredFolds item={item} where={where} talk={talk} />;
 }
 
-function StoredFolds({ item, where, target, threads, talk, onAsk }: {
-  item: string;
-  where: Where;
-  target: AgendaTargetDto;
-  threads?: readonly StoredThread[];
-  talk: Talk | null;
-  onAsk?: (line: string) => void;
-}) {
+function StoredFolds({ item, where, talk }: { item: string; where: Where; talk: Talk | null }) {
   const pull = useStoredPullRequest(where.repo, where.number, where.workspaceId, where.accountId);
   const brief = useStoredBrief(where.repo, where.number, where.workspaceId, where.accountId, pull?.updatedAt);
-  const comments = useStoredComments(target, threads !== undefined, pull?.updatedAt);
-  const said = comments.filter(saysSomething).length;
   const body = brief?.body.trim() ?? '';
-  const onCode = threads?.filter(thread => thread.payload.resolved !== true && thread.payload.outdated !== true).length ?? 0;
   const files = brief?.changedFiles ?? null;
   const lines = pull !== null && pull.additions + pull.deletions > 0 ? pull : null;
-  if (body === '' && (threads?.length ?? 0) + said === 0 && (talk?.count ?? 0) === 0 && (files ?? 0) === 0) return null;
+  if (body === '' && (talk?.count ?? 0) === 0 && (files ?? 0) === 0) return null;
   return (
     <Folds>
       {body !== '' && (
         <Fold item={item} name="description" label="Description" hint={describe(body)}>
           {() => <Description item={item} where={where} body={body} author={pull?.author ?? null} avatarUrl={pull?.authorAvatarUrl ?? null} createdAt={pull?.createdAt ?? null} />}
-        </Fold>
-      )}
-      {threads !== undefined && (
-        <Fold item={item} name="comments" label="Comments" count={threads.length + said} hint={onCode > 0 ? `${onCode} on code` : undefined}>
-          {() => <Scoped where={where}><Comments item={item} where={where} pull={pull} threads={threads} comments={comments} onAsk={onAsk} /></Scoped>}
         </Fold>
       )}
       {talk !== null && (
@@ -152,15 +126,6 @@ function Description({ item, where, body, author, avatarUrl, createdAt }: {
   );
 }
 
-const atOf = (value: string | null | undefined): number => {
-  const at = value == null ? NaN : Date.parse(value);
-  return Number.isFinite(at) ? at : 0;
-};
-
-/** When something last happened in a group: a thread's newest reply counts, not only when it started. */
-const latest = (group: readonly StoredThread[]): number =>
-  Math.max(...group.map(each => atOf(each.eventType === 'review_thread' ? each.payload.comments.at(-1)?.timestamp ?? each.timestamp : each.timestamp)));
-
 /**
  * The PR page patches its whole detail after a write; a card holds only the stored threads, so a write patches those until they are read
  * again.
@@ -174,55 +139,6 @@ function usePatchedThreads(threads: readonly StoredThread[]): [readonly StoredTh
     return { from: threads, threads: next.filter(each => each.eventType === 'review_thread') };
   });
   return [patched?.from === threads ? patched.threads : threads, update];
-}
-
-/**
- * Newest first, grouped and drawn as the pull request's page draws them: a review with the threads it started, a thread, a comment.
- * Resolved and outdated threads fold apart.
- */
-function Comments({ item, where, pull, threads: stored, comments, onAsk }: {
-  item: string;
-  where: Where;
-  pull: PullRequestDto | null;
-  threads: readonly StoredThread[];
-  comments: readonly StoredThread[];
-  onAsk?: (line: string) => void;
-}) {
-  const [threads, onDetailUpdate] = usePatchedThreads(stored);
-  const viewer = useViewer(true);
-  const resolved = threads.filter(thread => thread.payload.resolved === true);
-  const outdated = threads.filter(thread => thread.payload.resolved !== true && thread.payload.outdated === true);
-  const current = groupTimelineActivities([...comments, ...threads.filter(thread => thread.payload.resolved !== true && thread.payload.outdated !== true)])
-    .toSorted((one, other) => latest(other) - latest(one));
-  if (pull === null) return null;
-  const actions = { ask: onAsk && ((comment: StoredThread) => <AskLine label="Ask about this comment" onAsk={() => onAsk(`${comment.actor}: ${comment.body ?? ''}`)} />) };
-  const draw = (group: StoredThread[]) => (
-    <div key={`${group[0].eventType}:${group[0].remoteId}`} className="home-comments__group">
-      <TimelineItem activities={group} pr={pull} viewerLogin={viewer?.login} headRef={pull.headRef} workspaceId={where.workspaceId} onDetailUpdate={onDetailUpdate} />
-    </div>
-  );
-  return (
-    <HomeCardActions.Provider value={actions}>
-      <div className="home-comments">
-        {current.slice(0, SHOWN_COMMENTS).map(draw)}
-        {current.length > SHOWN_COMMENTS && (
-          <Fold item={item} name="comments:earlier" label={`${current.length - SHOWN_COMMENTS} earlier ${current.length - SHOWN_COMMENTS === 1 ? 'comment' : 'comments'}`}>
-            {() => current.slice(SHOWN_COMMENTS).map(draw)}
-          </Fold>
-        )}
-        {resolved.length > 0 && (
-          <Fold item={item} name="comments:resolved" label="Resolved" count={resolved.length}>
-            {() => resolved.map(thread => draw([thread]))}
-          </Fold>
-        )}
-        {outdated.length > 0 && (
-          <Fold item={item} name="comments:outdated" label="Outdated" count={outdated.length} hint="on lines that changed since">
-            {() => outdated.map(thread => draw([thread]))}
-          </Fold>
-        )}
-      </div>
-    </HomeCardActions.Provider>
-  );
 }
 
 /**
@@ -242,7 +158,7 @@ function StoredDeskThread({ where, thread, onDesk }: { where: Where; thread: Sto
   return (
     <HomeCardActions.Provider value={{ desk: () => ({ onOpen: onDesk, slot: <DeskSlot /> }) }}>
       <Scoped where={where}>
-        <div className="home-comments">
+        <div className="home-thread">
           <TimelineItem activities={[...threads]} pr={pull} viewerLogin={viewer?.login} headRef={pull.headRef} workspaceId={where.workspaceId} onDetailUpdate={onDetailUpdate} />
         </div>
       </Scoped>
