@@ -16,16 +16,21 @@ package io.github.shiftinglabs.shifting.app.web;
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
 import io.github.shiftinglabs.shifting.app.workitem.GoalReferenceReader;
 import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItem;
+import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCatalog;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Optional;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /** Work across workspaces: what an Epic can add, what a work item can link, and the issues and tickets ready to close. */
@@ -35,12 +40,14 @@ public class WorkCandidateController
     private final GoalReferenceReader references;
     private final WorkItemCloser closer;
     private final WorkItemCatalog catalog;
+    private final WorkDrafts drafts;
 
-    public WorkCandidateController(GoalReferenceReader references, WorkItemCloser closer, WorkItemCatalog catalog)
+    public WorkCandidateController(GoalReferenceReader references, WorkItemCloser closer, WorkItemCatalog catalog, WorkDrafts drafts)
     {
         this.references = requireNonNull(references, "references is null");
         this.closer = requireNonNull(closer, "closer is null");
         this.catalog = requireNonNull(catalog, "catalog is null");
+        this.drafts = requireNonNull(drafts, "drafts is null");
     }
 
     @GetMapping("/api/workspaces/{workspaceId}/goals/candidates")
@@ -59,6 +66,22 @@ public class WorkCandidateController
     public List<UnifiedWorkItem> catalog()
     {
         return catalog.listEverywhere();
+    }
+
+    @PostMapping("/api/work-items/draft")
+    public WorkDrafts.Reply draft(@RequestBody DraftWork request)
+    {
+        return drafts.answerWork(request.workspaceId(), request.destination(), request.messages());
+    }
+
+    public record DraftWork(Optional<String> workspaceId, WorkDrafts.Destination destination, List<WorkDrafts.Message> messages)
+    {
+        public DraftWork
+        {
+            workspaceId = workspaceId == null ? Optional.empty() : workspaceId;
+            checkArgument(destination != null, "Destination is required");
+            checkArgument(messages != null, "Messages are required");
+        }
     }
 
     @GetMapping("/api/work-items/ready-to-close")

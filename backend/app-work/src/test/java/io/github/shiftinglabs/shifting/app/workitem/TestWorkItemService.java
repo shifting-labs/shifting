@@ -183,6 +183,7 @@ class TestWorkItemService
         WorkItemView item = service.adopt("workspace", GoalItemKind.JIRA, ticket.reference().key());
         assertThat(service.adopt("workspace", GoalItemKind.JIRA, ticket.reference().key()).id()).isEqualTo(item.id());
         assertThat(item.closing()).isEmpty();
+        verify(references, times(2)).claimTicket("workspace", ticket.reference().key());
 
         WorkItemView asking = service.setCloseRule("workspace", item.id(), item.revision(), Optional.of(new CloseRule(CloseRule.Mode.ASK, Optional.empty(), true)));
         assertThat(asking.closing()).map(WorkItemClosing::detail).contains("Waiting until the work is done.");

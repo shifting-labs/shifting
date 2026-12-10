@@ -24,6 +24,7 @@ import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Answer;
+import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Destination;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Draft;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Message;
 import io.github.shiftinglabs.shifting.app.workitem.WorkDrafts.Reply;
@@ -142,6 +143,37 @@ class TestWorkDrafts
 
         assertThatThrownBy(() -> drafts.answer("workspace", ImmutableList.of(ASK))).isInstanceOf(AgentUnavailableException.class).hasMessageContaining("kept searching");
         assertThat(prompts(WorkDrafts.MAX_SEARCHES + 1).getLast()).contains("reply to the developer now");
+    }
+
+    @Test
+    void workDraftsSearchEveryRepositoryAndKeepOnlyKnownOnesInTheDraft()
+    {
+        RepoRef console = RepoRef.of("internal", "console");
+        Workspace other = new Workspace("other", "console", 2, console, Optional.empty(), Optional.empty(), 2, console, Workspace.Topology.DIRECT, "main",
+                "https://github.com/internal/console.git", Optional.empty(), Optional.empty(), "/managed/console", Optional.empty(), Optional.empty(), 1, NOW, NOW,
+                HostingServer.GITHUB_COM);
+        when(workspaces.findAll()).thenReturn(ImmutableList.of(WORKSPACE, other));
+        when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty()))
+                .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, LANE.value(), "Codex", "model", "Model", Optional.empty()));
+        when(issues.findPage(any(WorkspaceStore.class), eq(other), anyInt(), anyInt())).thenReturn(new RepositoryIssuePage(2, console, ImmutableList.of(
+                issue(7, "Partition filter errors are hidden", "", "alice")), 0, 500, 1, false, Optional.empty()));
+        when(issues.findPage(any(WorkspaceStore.class), eq(WORKSPACE), anyInt(), anyInt()))
+                .thenReturn(new RepositoryIssuePage(1, REPOSITORY, ImmutableList.of(), 0, 500, 0, false, Optional.empty()));
+        when(helper.answer(any(), anyString(), eq(""), anyString(), any(Duration.class), startsWith("work-draft:"))).thenReturn("{\"search\": \"partition filter\"}", """
+                {"message": "Drafted a ticket for both repositories.", "draft": {"title": "Timestamp filter fails", "description": "Fix it.",
+                 "repositories": ["Internal/Console", "owner/repository", "someone/else"]}}
+                """);
+
+        Reply reply = drafts.answerWork(Optional.empty(), Destination.JIRA, ImmutableList.of(new Message(Role.USER, "Track the timestamp filter bug", Optional.empty())));
+
+        assertThat(reply.create()).isFalse();
+        assertThat(reply.draft()).hasValueSatisfying(draft -> {
+            assertThat(draft.destination()).contains(Destination.JIRA);
+            assertThat(draft.repositories()).containsExactly("internal/console", "owner/repository");
+        });
+        List<String> prompts = prompts(2);
+        assertThat(prompts.getFirst()).contains("<destination>JIRA</destination>", "\"repository\":\"internal/console\"", "\"repository\":\"owner/repository\"");
+        assertThat(prompts.getLast()).contains("Partition filter errors are hidden");
     }
 
     @Test

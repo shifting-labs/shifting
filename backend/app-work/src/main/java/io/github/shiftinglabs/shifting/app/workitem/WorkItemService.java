@@ -775,6 +775,10 @@ public class WorkItemService
     public WorkItemView adopt(String workspaceId, GoalItemKind kind, String key)
     {
         checkArgument(kind == GoalItemKind.ISSUE || kind == GoalItemKind.JIRA, "Only an issue or a ticket becomes work this way");
+        if (kind == GoalItemKind.JIRA) {
+            // A ticket support filed has no repository yet; its work lives in the workspace the user first links it from.
+            references.claimTicket(workspaceId, key);
+        }
         WorkItemLink source = references.requireLink(workspaceId, kind, key);
         return unitOfWork.execute(() -> {
             WorkItem item = items.findByIdentity(source.identity()).orElseGet(() -> newLinked(workspaceId, source));
