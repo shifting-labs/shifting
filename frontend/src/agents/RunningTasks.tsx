@@ -13,20 +13,21 @@
  */
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { Archive, CheckCircle2, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleDot, CirclePause, CircleX, GitPullRequest, Hourglass,
-  LoaderCircle, Pencil, Pin, PinOff, Trash2, TriangleAlert } from 'lucide-react';
+  LoaderCircle, Pencil, Pin, PinOff, SquareCheck, Trash2, TriangleAlert } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { loadPinned, PINNED_CHANGED, setPinned, usePinnedItems, type PinnedItem } from '../home/pinned';
 import { useRenameDraft } from '../renameDraft';
 import { errorMessage } from '../errorMessage';
 import { workspaceAgentTaskRoute, workspaceCherryPickRoute, workspacePullRequestRoute, workspaceReviewTaskRoute } from '../workspaces/model';
-import { descendants, isLive, rollup, RUNNING_TASK_LABELS, settledBranch, taskTree, visibleRunningTasks, workingTaskType, type RunningTask,
-  type TaskNode } from './runningTaskModel';
+import { descendants, isLive, rollup, runningBranches, RUNNING_TASK_LABELS, settledBranch, standsForPullRequest, taskTree, visibleRunningTasks,
+  workingTaskType, type RunningTask, type TaskNode } from './runningTaskModel';
+import { PullRequestStateIcon, useStoredPullRequest } from '../pulls/PullRequestStateIcon';
 import { TaskTypeIcon } from './TaskListCards';
 import { useSidebarRowStyle, type SidebarRowStyle } from './sidebarRowStyle';
 import { TASK_TYPES } from './taskList';
 import { useDeleteTask } from './DeleteTasksDialog';
-import { linkItems, RowMenu, storedPullUrl, useRowMenu, type RowMenuItem } from '../WorkRowMenu';
+import { hostOf, linkItems, RowMenu, storedPullUrl, useRowMenu, type RowMenuItem } from '../WorkRowMenu';
 import '../css/top-bar.css';
 import '../css/running-tasks.css';
 
@@ -149,7 +150,7 @@ const NO_PINS: ReadonlySet<string> = new Set();
  */
 export function RunningTaskList({ tasks, pinnedTaskIds: pinned = NO_PINS }: { tasks: RunningTask[]; pinnedTaskIds?: ReadonlySet<string> }) {
   const [expanded, setExpanded] = useState(true);
-  const roots = taskTree(tasks).filter(node => !pinned.has(node.task.id));
+  const roots = runningBranches(taskTree(tasks)).filter(node => !pinned.has(node.task.id));
   if (roots.length === 0) return null;
   return <section className="app-sidebar__running" aria-label="Running tasks">
     <div className="task-section-head">
@@ -225,15 +226,20 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
   const [error, setError] = useState<string | null>(null);
   const act = (work: () => Promise<void>) => { setError(null); work().catch((failure: unknown) => setError(errorMessage(failure))); };
   const rename = useRenameDraft(task.title, title => act(() => renameTask(task, title)));
-  const menu = useRowMenu();
-  const pin = pinOf(task);
-  const pinned = usePinnedItems().some(item => item.key === pin?.key);
-  const deletion = useDeleteTask(() => refreshRunningTasks());
-  const items = taskMenuItems(node, { pin, pinned, folded, onFold, onRename: rename.start, act, onDelete: () => deletion.request(task.targetId, task.workspaceId) });
   const label = RUNNING_TASK_LABELS[task.status];
   const type = workingTaskType(task.kind);
+  // A task that opened a pull request is drawn as it, named and coloured by its stored row; it never asks the host.
+  const pull = standsForPullRequest(task) ? task.pullRequestNumber : null;
+  const pr = useStoredPullRequest(task.repository, pull, task.workspaceId);
   // The eye icon already says "Review".
-  const name = type === 'review' ? task.title.replace(/^Review:? /, '') : task.title;
+  const name = pull !== null ? pr?.title ?? task.title : type === 'review' ? task.title.replace(/^Review:? /, '') : task.title;
+  const menu = useRowMenu();
+  const pin = pull === null ? pinOf(task) : pullPin(task.repository, pull, name, task.workspaceId);
+  const pinned = usePinnedItems().some(item => item.key === pin?.key);
+  const deletion = useDeleteTask(() => refreshRunningTasks());
+  const url = pr?.htmlUrl ?? null;
+  const items = taskMenuItems(node, { pin, pinned, folded, onFold, onRename: rename.start, act, onDelete: () => deletion.request(task.targetId, task.workspaceId),
+    pull: pull === null ? null : { host: hostOf(url), url: url === null ? storedPullUrl(task.repository, pull, task.workspaceId) : () => Promise.resolve(url) } });
   const Icon = task.status === 'COMPLETED' ? CheckCircle2 : task.status === 'FAILED' ? CircleX : task.status === 'STOPPED' ? CirclePause : TriangleAlert;
   // Running: how long it has run. Otherwise: how long since it last changed.
   const since = task.status === 'RUNNING' ? task.startedAt : task.endedAt ?? task.startedAt;
@@ -252,9 +258,10 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
   return <div className={`task-row${sum !== null ? ' has-fold' : ''}${compact ? ' is-compact' : ''}`} style={depthStyle(depth)} {...menu.rowProps}>
     {rename.editing ? <input className="task-row__rename" {...rename.inputProps} />
       : <button type="button" className={`app-sidebar__item app-sidebar__running-item is-${task.status.toLowerCase()}`}
-        aria-label={`${name}, ${TASK_TYPES[type].label}, ${label}, ${task.repository}`} title={`${task.title} · ${task.repository} · ${label}`}
-        onClick={() => { window.location.hash = runningTaskRoute(task); }}>
-        <span aria-hidden="true"><TaskTypeIcon type={type} size={16} /></span>
+        aria-label={`${name}, ${pull === null ? TASK_TYPES[type].label : `pull request #${pull}`}, ${label}, ${task.repository}`}
+        title={`${name} · ${task.repository} · ${label}`}
+        onClick={() => { window.location.hash = pull === null ? runningTaskRoute(task) : workspacePullRequestRoute(task.workspaceId, pull); }}>
+        <span aria-hidden="true">{pull === null ? <TaskTypeIcon type={type} size={16} /> : <PullRequestStateIcon pullRequest={pr} size={16} />}</span>
         <span className="task-row__body">
           <span className="task-row__l1">
             {task.status === 'RUNNING' ? <WorkingLabel text={name} /> : <span className="app-sidebar__label">{name}</span>}
@@ -315,6 +322,11 @@ function pinOf(task: RunningTask): PinnedItem | null {
   return null;
 }
 
+/** A pull request's pin, keyed as Needs attention and the rest of the app key it. */
+function pullPin(repo: string, number: number, title: string, workspaceId: string): PinnedItem {
+  return { key: `${repo}#${number}`, title, reference: `#${number}`, target: { kind: 'pull', repo, number, workspaceId } };
+}
+
 /** Pin or Unpin, for every row a pin can hold. */
 export function pinItems(pin: PinnedItem | null, pinned: boolean): RowMenuItem[] {
   if (pin === null) return [];
@@ -327,7 +339,7 @@ export function pinItems(pin: PinnedItem | null, pinned: boolean): RowMenuItem[]
  * A Running row's menu. A development task can be renamed, folded, completed, archived and deleted; a review, backport or
  * CI fix leaves with its own work, so its menu only pins it and reaches its pull request.
  */
-function taskMenuItems(node: TaskNode, { pin, pinned, folded, onFold, onRename, act, onDelete }: {
+function taskMenuItems(node: TaskNode, { pin, pinned, folded, onFold, onRename, act, onDelete, pull }: {
   pin: PinnedItem | null;
   pinned: boolean;
   folded: boolean;
@@ -335,22 +347,35 @@ function taskMenuItems(node: TaskNode, { pin, pinned, folded, onFold, onRename, 
   onRename: () => void;
   act: (work: () => Promise<void>) => void;
   onDelete: () => void;
+  /** Set when the row stands for the pull request the task opened: where it lives, and how to find its address. */
+  pull: { host: 'GitHub' | 'GitLab'; url: () => Promise<string | null> } | null;
 }): RowMenuItem[] {
   const { task } = node;
+  const under = descendants(node);
+  const liveUnder = under.filter(isLive).length;
+  const working = isLive(task) ? 'It is still working' : undefined;
+  const archiveReason = working ?? (liveUnder > 0 ? `${liveUnder} ${liveUnder === 1 ? 'task' : 'tasks'} under it ${liveUnder === 1 ? 'is' : 'are'} still working` : undefined);
+  const fold: RowMenuItem[] = node.children.length > 0 ? [{ label: folded ? 'Show nested tasks' : 'Fold nested tasks', run: onFold,
+    icon: folded ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" /> }] : [];
+  if (pull !== null) {
+    return [
+      ...pinItems(pin, pinned),
+      ...linkItems(pull.host, pull.url),
+      { label: 'Open its task', icon: <SquareCheck aria-hidden="true" />, run: () => { window.location.hash = runningTaskRoute(task); } },
+      ...fold,
+      ...task.kind === 'TASK' ? ['separator' as const, { label: under.length > 0 ? `Archive the task with the ${under.length} under it` : 'Archive the task',
+        icon: <Archive aria-hidden="true" />, disabled: archiveReason, run: () => act(() => archiveTasks([task, ...under.filter(each => each.kind === 'TASK')])) }] : [],
+    ];
+  }
   if (task.kind !== 'TASK') {
     return [...pinItems(pin, pinned),
       ...task.pullRequestNumber === null ? [] : linkItems('GitHub', storedPullUrl(task.repository, task.pullRequestNumber, task.workspaceId))];
   }
-  const under = descendants(node);
-  const liveUnder = under.filter(isLive).length;
   const finishedUnder = archivable(node.children.filter(settledBranch));
-  const working = isLive(task) ? 'It is still working' : undefined;
-  const archiveReason = working ?? (liveUnder > 0 ? `${liveUnder} ${liveUnder === 1 ? 'task' : 'tasks'} under it ${liveUnder === 1 ? 'is' : 'are'} still working` : undefined);
   return [
     ...pinItems(pin, pinned),
     { label: 'Rename', icon: <Pencil aria-hidden="true" />, run: onRename },
-    ...node.children.length > 0 ? [{ label: folded ? 'Show nested tasks' : 'Fold nested tasks', run: onFold,
-      icon: folded ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" /> }] : [],
+    ...fold,
     { label: 'Mark complete', icon: <CheckCircle2 aria-hidden="true" />, disabled: working, run: () => act(() => completeTask(task)) },
     'separator',
     ...finishedUnder.length > 0 ? [{ label: `Archive ${finishedUnder.length} finished under it`, icon: <Archive aria-hidden="true" />,

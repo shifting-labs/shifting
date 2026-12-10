@@ -102,12 +102,14 @@ export async function run() {
   // A finished task split from another folds under it into one line; the row menu archives the branch and it leaves the sidebar.
   const archived: string[] = [];
   const parent: RunningTask = { ...task, id: 'parent', targetId: 'parent', title: 'Add date filters to export', status: 'COMPLETED',
-    expiresAt: new Date(now + eightHours).toISOString(), endedAt: new Date(now - 120_000).toISOString(), model: 'Opus 5.5', pullRequestNumber: 812, issueNumber: 31 };
+    expiresAt: new Date(now + eightHours).toISOString(), endedAt: new Date(now - 120_000).toISOString(), model: 'Opus 5.5', pullRequestNumber: null, issueNumber: 31 };
   const child: RunningTask = { ...parent, id: 'child', targetId: 'child', title: 'Fix time-zone parsing', parentId: 'parent', model: 'GPT-5.6 Codex',
     pullRequestNumber: 915, issueNumber: null, jiraKey: 'DEMO-7' };
   snapshot = [parent, child];
   Object.assign(window, { bridge: {
     listRunningTasks: () => Promise.resolve(snapshot),
+    findStoredPullRequest: () => Promise.resolve(null),
+    onPullRequestsSynced: () => () => {},
     getAgentTask: (id: string) => Promise.resolve({ id, version: 3, archivedAt: null }),
     archiveAgentTask: (id: string, _workspaceId: string, version: number, value: boolean) => {
       archived.push(`${id}@${version}:${String(value)}`);
@@ -123,7 +125,7 @@ export async function run() {
   assert(rows().length === 2 && rows()[1].classList.contains('task-finished') && rows()[1].textContent === '1 finished',
     `A finished task under its source folds into one line (${rows().map(each => each.textContent).join(' / ')})`);
   const time = (row: Element) => element('.task-row__time', row);
-  assert(facts(rows()[0]) === 'Opus 5.5|812|31' && time(rows()[0]).textContent === '2m' && getComputedStyle(time(rows()[0])).display === 'none',
+  assert(facts(rows()[0]) === 'Opus 5.5|31' && time(rows()[0]).textContent === '2m' && getComputedStyle(time(rows()[0])).display === 'none',
     `Line 2 names the model, pull request and issue; line 1 keeps the time since it changed out of sight (${facts(rows()[0])})`);
   rows()[1].querySelector('button')?.click(); await settle();
   assert(rows()[1].style.getPropertyValue('--task-depth') === '1' && facts(rows()[1]) === 'GPT-5.6 Codex|915|DEMO-7', 'The finished line opens the task in place, one step in');
@@ -131,7 +133,7 @@ export async function run() {
   assert(rows().every(row => row.querySelector('.task-row__l2') === null && getComputedStyle(time(row)).display === 'none')
     && rows()[0].classList.contains('is-compact'), 'Single line drops the second line at once, and its time also waits for the pointer');
   saveSidebarRowStyle('full'); await settle();
-  assert(facts(rows()[0]) === 'Opus 5.5|812|31', 'Full brings the second line back');
+  assert(facts(rows()[0]) === 'Opus 5.5|31', 'Full brings the second line back');
   const fold = rows()[0].querySelector<HTMLButtonElement>('.task-row__fold');
   assert(fold?.textContent === '1' && fold.getAttribute('aria-expanded') === 'true', 'A task with tasks under it shows their count');
   fold.click(); await settle();
@@ -177,6 +179,34 @@ export async function run() {
   assert(deleted.join() === 'solo@ws-2', `Confirming deletes the task (${deleted.join()})`);
   assert(window.localStorage.getItem('shifting.attention.pinned.v1') === '[]', 'A deleted task loses its pin');
   deleting.unmount();
+
+  // A task that opened a pull request is drawn as it, from the stored row, until it finishes.
+  const opened: RunningTask = { ...task, id: 'codec', targetId: 'codec', title: 'Fix the codec', pullRequestNumber: 3152, startedAt: new Date(now).toISOString() };
+  snapshot = [opened];
+  Object.assign(window, { bridge: {
+    listRunningTasks: () => Promise.resolve(snapshot),
+    findStoredPullRequest: () => Promise.resolve({ repo: 'owner/repo', number: 3152, title: 'Fix JSON codecs of abstract handle types', state: 'OPEN', draft: false,
+      htmlUrl: 'https://github.com/owner/repo/pull/3152' }),
+    onPullRequestsSynced: () => () => {},
+  } });
+  // Read fresh: an earlier assert narrowed location.hash to the route it checked.
+  const hash = (): string => window.location.hash;
+  const pulls = createRoot(host);
+  pulls.render(<RunningTasks />);
+  await settle(); await settle();
+  assert(row()?.getAttribute('aria-label') === 'Fix JSON codecs of abstract handle types, pull request #3152, Running, owner/repo'
+    && row()?.querySelector('.agt-pr-icon.is-open') !== null, `The row is the pull request (${row()?.getAttribute('aria-label')})`);
+  row()?.click();
+  assert(hash() === '#/workspaces/ws-2/prs/3152', `It opens the pull request (${hash()})`);
+  element('.task-row__menu', rows()[0]).click(); await settle();
+  const pullItems = [...rows()[0].querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  assert(pullItems.map(item => item.textContent).join('|') === 'Pin|Open on GitHub|Copy link|Open its task|Archive the task'
+    && pullItems.at(-1)?.getAttribute('aria-disabled') === 'true', `Its menu reaches the pull request and the task (${pullItems.map(item => item.textContent).join('|')})`);
+  pullItems.find(item => item.textContent === 'Open its task')?.click(); await settle();
+  assert(hash() === '#/workspaces/ws-2/tasks/agent/codec', `Open its task goes to the task (${hash()})`);
+  snapshot = [{ ...opened, status: 'COMPLETED', endedAt: new Date(now).toISOString(), expiresAt: new Date(now + eightHours).toISOString() }]; await refresh();
+  assert(host.textContent === '', 'Finished, it leaves Running at once: its pull request is under Focus');
+  pulls.unmount();
   window.setTimeout = originalTimeout;
   window.clearTimeout = originalClear;
   return true;

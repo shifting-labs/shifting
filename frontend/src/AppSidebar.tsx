@@ -23,7 +23,8 @@ import { SlackMark } from './slack/SlackMark';
 import RepoAvatar, { HostMark, shortWorkspaceName } from './RepoAvatar';
 import type { RecentRowDto, WorkspaceDto } from './types';
 import { FocusSection, useFocusRows } from './recent/FocusList';
-import { matchesFilter, shownAbove } from './recent/focus';
+import { matchesFilter, pullKey, shownAbove } from './recent/focus';
+import { runningBranches, standsForPullRequest, taskTree, type RunningTask } from './agents/runningTaskModel';
 import { StoredPullRequestIcon } from './pulls/PullRequestStateIcon';
 import {
   SETTINGS_ENTRIES,
@@ -145,14 +146,22 @@ export default function AppSidebar({
   const pinnedItems = usePinnedItems();
   const runningTasks = useRunningTasks();
   const allRunningTasks = useAllRunningTasks();
-  const pinnedTaskIds = useMemo(() => new Set(pinnedItems.flatMap(item => item.target.kind === 'task' ? [item.target.taskId] : [])), [pinnedItems]);
+  // A pinned task, or a task listed as a pinned pull request, shows under Pinned rather than under Running too.
+  const pinnedTaskIds = useMemo(() => {
+    const pulls = new Set(pinnedItems.flatMap(item => item.target.kind === 'pull' ? [pullKey(item.target.repo, item.target.number)] : []));
+    return new Set([...pinnedItems.flatMap(item => item.target.kind === 'task' ? [item.target.taskId] : []),
+      ...runningTasks.filter(task => standsForPullRequest(task) && pulls.has(pullKey(task.repository, task.pullRequestNumber))).map(task => task.id)]);
+  }, [pinnedItems, runningTasks]);
   // Typing narrows every section to rows that hold each word, in their title, number or repository.
   const [filter, setFilter] = useState('');
   const shownPins = pinnedItems.filter(item => matchesFilter(filter, item.title, item.reference, 'repo' in item.target ? item.target.repo : null));
   const shownTasks = runningTasks.filter(task => matchesFilter(filter, task.title, task.repository, task.pullRequestNumber));
-  const runningIds = new Set(runningTasks.map(task => task.id));
+  // What Running lists, so Focus leaves it out: a finished task's pull request is Focus's to show.
+  const listed = runningBranches(taskTree(runningTasks)).flatMap(function all(node): RunningTask[] { return [node.task, ...node.children.flatMap(all)]; });
+  const runningIds = new Set(listed.map(task => task.id));
+  const runningPulls = new Set(listed.filter(standsForPullRequest).map(task => pullKey(task.repository, task.pullRequestNumber)));
   const { focus, retiring, now } = useFocusRows(workspace?.id ?? null,
-    row => shownAbove(row, pinnedItems, runningIds) || !matchesFilter(filter, row.title, row.number, row.repo));
+    row => shownAbove(row, pinnedItems, runningIds, runningPulls) || !matchesFilter(filter, row.title, row.number, row.repo));
   const found = shownPins.length + shownTasks.filter(task => !pinnedTaskIds.has(task.id)).length + focus.length + retiring.length;
   const pickerMenu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {

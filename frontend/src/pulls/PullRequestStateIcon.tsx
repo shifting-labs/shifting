@@ -38,10 +38,11 @@ export function PullRequestStateIcon({ pullRequest, size, className }: {
   </Icon>;
 }
 
-/** A pull request's stored row alone, kept current as syncs and attention updates land; it never asks GitHub. */
-export function useStoredPullRequest(repo: string, number: number, workspaceId?: string, accountId?: number): PullRequestDto | null {
+/** A pull request's stored row alone, kept current as syncs and attention updates land; it never asks GitHub. No number reads nothing. */
+export function useStoredPullRequest(repo: string, number: number | null, workspaceId?: string, accountId?: number): PullRequestDto | null {
   const [pullRequest, setPullRequest] = useState<PullRequestDto | null>(null);
   useEffect(() => {
+    if (number === null) return;
     let version = 0;
     const reload = () => {
       const request = ++version;
@@ -65,7 +66,7 @@ export function useStoredPullRequest(repo: string, number: number, workspaceId?:
       window.removeEventListener('shifting:pr-attention-updated', updated);
     };
   }, [repo, number, workspaceId, accountId]);
-  return pullRequest;
+  return number === null ? null : pullRequest;
 }
 
 /** A pull request's state icon from its stored row alone. */

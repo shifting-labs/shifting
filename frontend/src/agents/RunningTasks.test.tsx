@@ -73,6 +73,17 @@ describe('Working sidebar', () => {
     expect(renderToStaticMarkup(<RunningTaskList tasks={[parent, live]} pinnedTaskIds={new Set(['parent'])} />)).toBe('');
   });
 
+  it('lists a task that opened a pull request as that pull request until it finishes', () => {
+    const opened: RunningTask = { ...task, pullRequestNumber: 812 };
+    expect(renderToStaticMarkup(<RunningTaskList tasks={[opened]} />)).toContain('aria-label="Fix the connector, pull request #812, Running, owner/repo"');
+    expect(renderToStaticMarkup(<RunningTaskList tasks={[{ ...opened, status: 'FAILED' }]} />)).toContain('pull request #812, Failed');
+    // Finished, its pull request is under Focus, so the row leaves Running at once.
+    expect(renderToStaticMarkup(<RunningTaskList tasks={[{ ...opened, status: 'COMPLETED' }]} />)).toBe('');
+    // A review's pull request is someone else's, so the review keeps its own row.
+    const review: RunningTask = { ...task, kind: 'REVIEW', pullRequestNumber: 7, status: 'COMPLETED' };
+    expect(renderToStaticMarkup(<RunningTaskList tasks={[review]} />)).toContain('Review, Finished');
+  });
+
   it('draws a pinned task past its eight hours with the tasks split from it under it', () => {
     const pinned: RunningTask = { ...task, id: 'pinned', targetId: 'pinned', status: 'COMPLETED', expiresAt: new Date(now - 60_000).toISOString() };
     const fix: RunningTask = { ...task, id: 'fix', targetId: 'fix', title: 'Fix time-zone parsing', parentId: 'pinned' };

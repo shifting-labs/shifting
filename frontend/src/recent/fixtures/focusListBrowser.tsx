@@ -211,7 +211,36 @@ async function dayLines() {
   }
 }
 
+async function tasksAsPulls() {
+  const running = { id: 't6', workspaceId: 'a', title: 'Plan wide joins', repository: 'acme/lakehouse', kind: 'TASK', targetId: 't6', status: 'RUNNING', startedAt: ago(1),
+    expiresAt: null, pullRequestNumber: 77, branch: null, parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false } satisfies RunningTask;
+  const pulls: Record<string, { number: number; title: string }> = { t5: { number: 3152, title: 'Fix JSON codecs' }, t6: { number: 77, title: 'Speed up planning for wide joins' } };
+  bridge(async () => page([
+    row('t5', 2, 'a', { type: 'TASK', itemKey: 'task:t5', title: 'Fix the codec' }),
+    row('t6', 1, 'a', { type: 'TASK', itemKey: 'task:t6', title: 'Plan wide joins' }),
+    row('p77', 1, 'a', { title: 'Speed up planning for wide joins', number: 77 }),
+  ]), {
+    listRunningTasks: async () => [running],
+    getAgentTask: async (id: string) => ({ id, version: 1, archivedAt: null,
+      pullRequest: pulls[id] === undefined ? null : { ...pulls[id], state: 'OPEN', draft: false } }) as unknown as AgentTaskDto,
+    findStoredPullRequest: async () => null,
+    onPullRequestsSynced: () => () => {},
+  });
+  const fixture = createFixtureRoot();
+  flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
+  try {
+    await until(() => titles('Focus').includes('Fix JSON codecs'), 'A task that opened a pull request shows as that pull request');
+    assert(JSON.stringify(titles('Focus')) === '["Fix JSON codecs"]', `Focus leaves out task rows and the pull request Running lists: ${titles('Focus').join()}`);
+    assert(document.querySelector('[aria-label="Running tasks"] [aria-label^="Plan wide joins, pull request #77"]') !== null, 'Running lists the working task as its pull request');
+    button('More for Fix JSON codecs').click(); await settle();
+    const items = [...element('[aria-label="Focus navigation"]').querySelectorAll('[role="menuitem"]')].map(item => item.textContent).join('|');
+    assert(items === 'Pin|Open on GitHub|Copy link|Open its task|Remove from list', `Its menu reaches the task too: ${items}`);
+  }
+  finally { fixture.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['A task that opened a pull request is listed as it, once', tasksAsPulls],
   ['Earlier days start with a short line that folds and keeps its fold', dayLines],
   ['Every row has one menu, from ⋯ or right-click, to pin, archive or reach it', rowMenus],
   ['A workspace change reads its own items even while the window is hidden', hiddenScopeChange],

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Archive, ChevronDown, ChevronRight, Pin, Trash2, X } from 'lucide-react';
+import { Archive, ChevronDown, ChevronRight, Pin, SquareCheck, Trash2, X } from 'lucide-react';
 import { useAllRunningTasks } from '../agents/RunningTasks';
 import { useDeleteTask } from '../agents/DeleteTasksDialog';
 import { errorMessage } from '../errorMessage';
@@ -21,7 +21,8 @@ import type { JiraConnection } from '../jira/contracts';
 import { NavRow } from '../NavRow';
 import { PullRequestStateIcon } from '../pulls/PullRequestStateIcon';
 import type { RecentRowDto } from '../types';
-import { hostOf, linkItems, type RowMenuItem } from '../WorkRowMenu';
+import { hostOf, linkItems, storedPullUrl, type RowMenuItem } from '../WorkRowMenu';
+import { workspaceAgentTaskRoute } from '../workspaces/model';
 import { clock } from '@shifting/ui/displayText';
 import { DAY, DEFAULT_FOCUS_DAYS, focusDays, focusRows, leftLabel, onOpened, openedRows, taskIdOf, type FocusRow } from './focus';
 import { isoDay, TYPE_ICON } from './model';
@@ -113,7 +114,8 @@ async function pinRow(row: RecentRowDto): Promise<void> {
  * A Focus or Retiring row's menu: pin it, reach it on its host, or take it off the list until something new happens on it.
  * A task archives or deletes instead. Pinned rows show above, never here.
  */
-function focusMenu(row: RecentRowDto, onArchive: (taskId: string, workspaceId: string) => void, onDelete: (taskId: string, workspaceId: string) => void): RowMenuItem[] {
+function focusMenu({ row, taskId: madeBy }: FocusRow, onArchive: (taskId: string, workspaceId: string) => void,
+  onDelete: (taskId: string, workspaceId: string) => void): RowMenuItem[] {
   const pin: RowMenuItem = { label: 'Pin', icon: <Pin aria-hidden="true" />, run: () => { void pinRow(row); } };
   const taskId = taskIdOf(row);
   const workspaceId = row.workspaceId;
@@ -123,9 +125,13 @@ function focusMenu(row: RecentRowDto, onArchive: (taskId: string, workspaceId: s
       { label: 'Delete task…', icon: <Trash2 aria-hidden="true" />, destructive: true, run: () => onDelete(taskId, workspaceId) }];
   }
   const url = row.htmlUrl;
-  const links = url === null ? [] : linkItems(row.type === 'JIRA' ? 'Jira' : hostOf(url), () => Promise.resolve(url));
+  // A pull request a task opened may have no address in Recent yet; its stored row has one.
+  const links = url !== null ? linkItems(row.type === 'JIRA' ? 'Jira' : hostOf(url), () => Promise.resolve(url))
+    : row.type === 'PULL_REQUEST' && row.repo !== null && row.number !== null ? linkItems('GitHub', storedPullUrl(row.repo, row.number, row.workspaceId ?? undefined)) : [];
   const remove: RowMenuItem = { label: 'Remove from list', icon: <X aria-hidden="true" />, run: () => removeFromList(row.itemKey) };
-  return [...row.type === 'COMMIT' ? [] : [pin], ...links, 'separator', remove];
+  const task: RowMenuItem[] = madeBy === undefined || workspaceId === null ? []
+    : [{ label: 'Open its task', icon: <SquareCheck aria-hidden="true" />, run: () => { window.location.hash = workspaceAgentTaskRoute(workspaceId, madeBy); } }];
+  return [...row.type === 'COMMIT' ? [] : [pin], ...links, ...task, 'separator', remove];
 }
 
 const FOLDED_DAYS_KEY = 'shifting:focus-folded-days';
@@ -190,12 +196,13 @@ export function FocusSection({ label, items, now, filtering = false, onOpenRow }
   const retiring = label === 'Retiring';
   if (items.length === 0) return null;
   const id = `work-${label.toLowerCase()}`;
-  const focusRow = ({ row, moved, activeAt, leavesAt }: FocusRow) => {
+  const focusRow = (item: FocusRow) => {
+    const { row, moved, activeAt, leavesAt } = item;
     const Icon = TYPE_ICON[row.type];
     return <NavRow key={row.itemKey} label={row.title} active={false} title={moved ? `${row.title}: moved since you looked` : `${row.reasonLabel}: ${row.title}`}
       meta={retiring ? leftLabel(leavesAt - now) : clock(activeAt)}
       icon={row.type === 'PULL_REQUEST' ? <PullRequestStateIcon pullRequest={row.pullRequest} size={16} /> : <Icon size={16} aria-hidden="true" />}
-      menu={focusMenu(row, archive, deletion.request)} onClick={() => onOpenRow(row)} />;
+      menu={focusMenu(item, archive, deletion.request)} onClick={() => onOpenRow(row)} />;
   };
   return (
     <section className={`app-sidebar__focus${retiring ? ' is-retiring' : ''}`} aria-label={label}>

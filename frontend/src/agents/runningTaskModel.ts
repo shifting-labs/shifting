@@ -99,6 +99,16 @@ export function descendants(node: TaskNode): RunningTask[] {
   return node.children.flatMap(child => [child.task, ...descendants(child)]);
 }
 
+/** A development task or backport that opened a pull request is listed as that pull request. */
+export function standsForPullRequest(task: RunningTask): task is RunningTask & { pullRequestNumber: number } {
+  return (task.kind === 'TASK' || task.kind === 'CHERRY_PICK') && task.pullRequestNumber !== null;
+}
+
+/** The branches Running shows: a finished one led by a pull request leaves at once, since Focus lists that pull request. */
+export function runningBranches(nodes: TaskNode[]): TaskNode[] {
+  return nodes.filter(node => !(standsForPullRequest(node.task) && node.task.status === 'COMPLETED' && !node.task.waiting && settledBranch(node)));
+}
+
 /** Settled, with nothing under it still live: what folds into a branch's "N finished" line and what archive takes. */
 export function settledBranch(node: TaskNode): boolean {
   return !isLive(node.task) && !descendants(node).some(isLive);
