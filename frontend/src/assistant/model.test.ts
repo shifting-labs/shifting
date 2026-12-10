@@ -19,7 +19,7 @@ import { workspaceAgentTaskRoute, workspaceIssueRoute, workspacePullRequestRoute
 import { settingsRoute } from '../settings/routes';
 import {
   CONVERSATIONS_ROUTE, answeredOffers, arrivedOpen, conversationFromRoute, conversationRoute, createdDrafts, dayLabel, decisionOrder, endedTurns, inAnswerOrder, intentChoices,
-  linkRefs, localDay, matchingConversations,
+  linkRefs, localDay, matchingConversations, taskPills,
   pageRoute, receiptPlace, reportActivity, refFromHref, refLabel, rowState, rowTitle, screenRef, takesSuggestion, timelineDays, waitingCards,
 } from './model';
 
@@ -296,6 +296,27 @@ describe('answeredOffers', () => {
     expect([...answeredOffers([item('o1', 'RULE', null), item('r1', 'RECEIPT', 'rule-offer:o1'), item('u1', 'USER', 'rule-offer:o2'), item('r2', 'RECEIPT', 'other'),
       item('p1', 'PREFERENCE', null), item('r3', 'RECEIPT', 'preference-offer:p1'), item('s1', 'SLACK', null), item('r4', 'RECEIPT', 'slack-offer:s1')])])
       .toEqual(['o1', 'p1', 's1']);
+  });
+});
+
+describe('task pills', () => {
+  const notice = (id: string, kind: AppNotice['kind'], taskId: string, minute: number): AppNotice => ({
+    delivery: 'INTERRUPT', deliveryReason: 'A decision needs your attention.', report: null,
+    id, kind, taskId, workspaceId: 'ws', turnId: null, reviewId: null, title: id, pullRequest: null, pullRequestTitle: null, changes: null,
+    message: '', repository: 'owner/repository', laneId: 'claude', occurredAt: `2026-10-17T09:${String(minute).padStart(2, '0')}:00Z`,
+  });
+  const task = (id: string, status: RunningTask['status']): RunningTask => ({
+    id, workspaceId: 'ws', title: id, repository: 'owner/repository', kind: 'TASK', targetId: id, status, startedAt: '2026-10-17T09:00:00Z',
+    expiresAt: null, pullRequestNumber: null, branch: null, parentId: null, endedAt: null, model: null, issueNumber: null, jiraKey: null, waiting: false,
+  });
+
+  it('shows work and what waits on the user, and an ended task only while its report is unread', () => {
+    const pills = taskPills([task('t1', 'RUNNING'), task('t2', 'RUNNING'), task('t3', 'WAITING'), task('t4', 'COMPLETED'), task('t5', 'COMPLETED'), task('t6', 'FAILED')],
+      [notice('approval:a', 'APPROVAL', 't2', 10), notice('finished:old', 'TURN_FINISHED', 't2', 5), notice('finished:t4', 'TURN_FINISHED', 't4', 20),
+        notice('failed:t6', 'FAILURE', 't6', 30)]);
+    expect(pills.map(pill => [pill.task.id, pill.state, pill.notice?.id ?? null])).toEqual([
+      ['t1', 'working', null], ['t2', 'waiting', 'approval:a'], ['t3', 'waiting', null], ['t4', 'done', 'finished:t4'], ['t6', 'failed', 'failed:t6'],
+    ]);
   });
 });
 

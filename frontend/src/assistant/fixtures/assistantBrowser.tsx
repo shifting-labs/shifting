@@ -44,7 +44,7 @@ import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import { saveHandled, type AttentionItem } from '../../home/attention';
 import type { WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
-import RunningLog from '../RunningLog';
+import TaskPills from '../TaskPills';
 import { dayLabel, localDay, openAssistant, type AssistantRequest } from '../model';
 import type { DigestPull, DigestRequest, DigestReview, ResultDigest } from '../results';
 
@@ -239,8 +239,10 @@ function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, 
   flushSync(() => root.render(
     <div className="browser-workspace">
       <div className="app-surfaces"><main style={{ height: '100vh', padding: 24, color: 'var(--muted-foreground)' }}>The page under the Assistant</main></div>
-      <AskBar chatEnabled={chatEnabled} notices={notices} onScreen="pr:owner/repository#31377" onLeaveWebPage={() => {}}
-        onPage={hash => { pages.push(hash); window.location.hash = hash; }} onOpened={() => { calls.left++; }} onActive={() => {}} />
+      <div className="ask-dock">
+        <AskBar chatEnabled={chatEnabled} notices={notices} onScreen="pr:owner/repository#31377" onLeaveWebPage={() => {}}
+          onPage={hash => { pages.push(hash); window.location.hash = hash; }} onOpened={() => { calls.left++; }} onActive={() => {}} />
+      </div>
     </div>,
   ));
   const render = (open: boolean, request?: AssistantRequest) => {
@@ -400,6 +402,86 @@ async function offersWhatEnterDoes(): Promise<void> {
     assert(sent(3)[7] === 'ANSWER', `⌘↵ is always Just answer: ${JSON.stringify(sent(3))}`);
   }
   finally { view.dispose(); }
+}
+
+/** The fixture window is hidden, which pauses the shared reads and polls; on screen the page is visible. Gives back the real values. */
+function showPage(): () => void {
+  const saved = (['hidden', 'visibilityState'] as const).map(name => [name, Object.getOwnPropertyDescriptor(Document.prototype, name)] as const);
+  Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get: () => false });
+  Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'visible' });
+  return () => saved.forEach(([name, descriptor]) => { if (descriptor !== undefined) Object.defineProperty(Document.prototype, name, descriptor); });
+}
+
+/**
+ * Tasks show beside the bar: at work, waiting on the user, and ended with a report not read yet. A narrow window folds them into one count
+ * that lists them; a wide one shows each as a pill. Each opens its task under it.
+ */
+async function followsTasksFromPills(): Promise<void> {
+  const later = new Date(Date.now() + 3_600_000).toISOString();
+  const tasks: RunningTask[] = [{ ...RUNNING, kind: 'TASK' }, { ...RUNNING, id: 'task-1', title: 'Metadata cache' },
+    { ...RUNNING, id: 'task-2', title: 'Retry commit on conflict', status: 'COMPLETED', expiresAt: later },
+    { ...RUNNING, id: 'task-3', title: 'Drop the old cache key', status: 'COMPLETED', expiresAt: later }];
+  const words: unknown[][] = [];
+  const hide = showPage();
+  const media = window.matchMedia;
+  const view = mount(VIEW, 0, NOTICES, tasks, undefined, undefined, { sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; } });
+  const dock = createFixtureRoot();
+  const draw = () => flushSync(() => dock.root.render(<div className="browser-workspace"><div className="ask-dock"><TaskPills notices={NOTICES} onActive={() => {}} /></div></div>));
+  const pills = () => [...dock.host.querySelectorAll<HTMLButtonElement>('.task-pill')];
+  const popover = () => dock.host.querySelector<HTMLElement>('.task-pop');
+  try {
+    // The fixture window is under 1800 px, so the tasks fold into one count.
+    draw();
+    await until(() => pills()[0]?.textContent === '3 tasks', `The tasks fold into one count: ${pills().map(pill => pill.textContent).join(' | ')}`);
+    assert(pills().length === 1 && pills()[0].classList.contains('is-waiting'), 'The count turns amber while one waits on the user');
+    pills()[0].click();
+    await settle();
+    const rows = [...dock.host.querySelectorAll<HTMLButtonElement>('.task-pop__row')];
+    assert(JSON.stringify(rows.map(row => row.querySelector('.task-pop__title')?.textContent)) === '["Expose snapshot id in metadata","Metadata cache","Retry commit on conflict"]',
+      `It lists work, what waits on the user, and an unread report, in Running's order; a read one is not listed: ${JSON.stringify(rows.map(row => row.textContent))}`);
+    rows[0].click();
+    await until(() => popover()?.querySelector('.task-pop__steps li') != null, 'The working task opens to its newest steps');
+    assert(popover()?.querySelector('.task-pop__meta')?.textContent?.startsWith('owner/repository · Working · ') === true,
+      `Its line says where and how long: ${popover()?.querySelector('.task-pop__meta')?.textContent}`);
+    const reply = element<HTMLTextAreaElement>('.assistant-reply-to textarea', dock.host, 'It has a box for its next turn');
+    changeInput(reply, 'cover the empty case too');
+    enter(reply);
+    await until(() => words.length === 1, 'The words go to the task');
+    assert(words[0][0] === 'run-1' && words[0][1] === 'cover the empty case too', `To its next turn: ${JSON.stringify(words[0])}`);
+    press(element('.task-pop', dock.host, 'The popover shows'), 'Escape');
+    await settle();
+    assert(popover() === null, 'Esc puts it away');
+
+    // A wide window shows each task as a pill.
+    window.matchMedia = (query: string) => query === '(min-width: 1800px)'
+      ? { matches: true, addEventListener: () => {}, removeEventListener: () => {} } as unknown as MediaQueryList : media.call(window, query);
+    draw();
+    await until(() => pills().length === 3, `Each task has its pill: ${pills().map(pill => pill.textContent).join(' | ')}`);
+    assert(JSON.stringify(pills().map(pill => pill.className)) === '["task-pill is-working","task-pill is-waiting","task-pill is-done"]'
+      && pills()[2].querySelector('.task-pill__dot') !== null && pills()[0].querySelector('.task-pill__dot') === null,
+    `Working, waiting in amber, and done with a dot for the unread report: ${JSON.stringify(pills().map(pill => pill.className))}`);
+    pills()[2].click();
+    await until(() => popover()?.getAttribute('aria-label') === 'Retry commit on conflict', 'A pill opens its own task');
+    assert(popover()?.querySelector('.assistant-card') !== null, 'An ended task shows its report as a card');
+    pills()[1].click();
+    await until(() => popover()?.querySelector('[data-card^="approval:"]') != null, 'A task waiting on the user shows what it asks');
+    pills()[0].click();
+    await until(() => popover()?.getAttribute('aria-label') === 'Expose snapshot id in metadata', 'The working task opens again');
+    const opened: unknown[] = [];
+    const listener = (event: Event) => { opened.push((event as CustomEvent).detail); };
+    window.addEventListener('shifting:zoom-reference', listener);
+    try { element<HTMLButtonElement>('button[aria-label="Open the task"]', dock.host, 'It opens the whole task').click(); }
+    finally { window.removeEventListener('shifting:zoom-reference', listener); }
+    await settle();
+    assert(JSON.stringify(opened) === '[{"kind":"task","taskId":"run-1","workspaceId":"ws1"}]' && popover() === null,
+      `Open the task shows it over the page and puts the popover away: ${JSON.stringify(opened)}`);
+  }
+  finally {
+    window.matchMedia = media;
+    dock.dispose();
+    view.dispose();
+    hide();
+  }
 }
 
 /** With the Assistant off, the bar is the way to turn it on. */
@@ -4159,7 +4241,8 @@ async function foldsFinishedIntoUpdates(): Promise<void> {
 
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([
-    ['asks from the bar', asksFromTheBar], ['offers what Enter does', offersWhatEnterDoes], ['offers set-up with chat off', offersSetUpWithChatOff],
+    ['asks from the bar', asksFromTheBar], ['offers what Enter does', offersWhatEnterDoes], ['follows tasks from pills', followsTasksFromPills],
+    ['offers set-up with chat off', offersSetUpWithChatOff],
     ['sends words to a repository', sendsWordsToARepository], ['picks stored items', picksStoredItems],
     ['waits in line while it answers', waitsInLineWhileItAnswers],
     ['stops a running reply', stopsARunningReply], ['shows a list as rows, cards or a timeline', showsAListAsRowsCardsOrATimeline],
@@ -4581,33 +4664,21 @@ export async function showViewPreview(name: 'landing' | 'medal' | 'running' | 'u
     return;
   }
   if (name === 'running') {
-    const { root, dispose } = createFixtureRoot();
-    // The work under the composer: the task at work as a line, opened to its steps; the requests behind it, answered or failed, fill the history.
-    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
-    const said = (id: string, kind: AssistantItemDto['kind'], text: string, ms: number, more: Partial<AssistantItemDto> = {}): AssistantItemDto =>
-      ({ id, conversationId: '', at: ago(ms), kind, text, targets: {}, notReady: false, receipt: null, list: null, draft: null, report: null, ...more });
-    const startedTask = (id: string, turnId: string, ms: number) => said(`s-${id}`, 'RECEIPT', 'Started a task', ms, { receipt: { operation: 'START_TASK', outcome: 'DONE', detail: null,
-      page: null, turnId, fix: null, words: null, target: { kind: 'TASK', workspaceId: 'ws1', repo: 'owner/repository', number: null, id, connectionId: null, cloudId: null } } });
-    const talks: Record<string, AssistantItemDto[]> = {
-      h1: [said('u', 'USER', '@repo-repository review #31377', 95_000), startedTask(RUNNING.id, 'turn-run-1', 92_000)],
-      h2: [said('u', 'USER', 'Run the catalog tests on the snapshot change and push it to the PR branch', 312_000), startedTask('task-1', 'turn-task-1', 300_000)],
-      h3: [said('u', 'USER', 'Check whether the CI checks on PR #11245 have passed', 900_000),
-        said('a', 'REPLY', '1 failure, unrelated to the change. flink-1.18 IT timed out, which is known to be flaky on master; the other 41 checks passed.', 780_000)],
-      h4: [said('u', 'USER', '/contribute @repo-repository bug', 1_500_000), said('f', 'FAILURE', 'The model is not ready. Check Settings → Models.', 1_440_000)],
-    };
-    window.bridge = { ...window.bridge,
-      listAssistantConversations: async () => Object.entries(talks).map(([id, said]) => ({ id, title: said[0].text, updatedAt: said.at(-1)?.at ?? '', running: false })),
-      getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running: false, waiting: [], items: talks[id] ?? [], rows: {} }),
-      getAgentTask: async (id: string) => id === RUNNING.id ? { title: 'Review snapshot id', titleSource: 'AGENT', issueSource: null,
-        pullRequest: { number: 31377, title: 'Expose snapshot id in metadata', state: 'open', draft: false } }
-        : { title: 'Run catalog tests and push', titleSource: 'AGENT', issueSource: null, pullRequest: null },
-      listRunningTasks: async () => [RUNNING, { ...RUNNING, id: 'task-1', kind: 'TASK', status: 'WAITING', pullRequestNumber: null }],
-    } as unknown as Bridge;
-    flushSync(() => root.render(<main className="home-main" style={{ padding: 28, maxWidth: 760 }}><div className="mw-home"><RunningLog /></div></main>));
-    preview = { dispose };
-    await new Promise(resolve => setTimeout(resolve, 600));
-    document.querySelector<HTMLButtonElement>('.run-log__line')?.click();
-    await new Promise(resolve => setTimeout(resolve, 200));
+    // A working task's pill opened to its newest steps, beside a pill waiting on the user and one with a report not read yet.
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    const hide = showPage();
+    const media = window.matchMedia;
+    window.matchMedia = (query: string) => query === '(min-width: 1800px)'
+      ? { matches: true, addEventListener: () => {}, removeEventListener: () => {} } as unknown as MediaQueryList : media.call(window, query);
+    const view = mount(VIEW, 0, NOTICES, [{ ...RUNNING, kind: 'TASK' }, { ...RUNNING, id: 'task-1', title: 'Metadata cache' },
+      { ...RUNNING, id: 'task-2', title: 'Retry commit on conflict', status: 'COMPLETED', expiresAt: later }]);
+    const dock = createFixtureRoot();
+    flushSync(() => dock.root.render(<div className="browser-workspace"><div className="ask-dock" style={{ right: 330 }}>
+      <TaskPills notices={NOTICES} onActive={() => {}} /></div></div>));
+    preview = { dispose: () => { dock.dispose(); view.dispose(); window.matchMedia = media; hide(); } };
+    await new Promise(resolve => setTimeout(resolve, 800));
+    dock.host.querySelector<HTMLButtonElement>('.task-pill')?.click();
+    await new Promise(resolve => setTimeout(resolve, 500));
     return;
   }
   // The bar with the caret, over a page, before anything is asked.

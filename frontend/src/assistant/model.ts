@@ -172,6 +172,25 @@ export function localDay(at: string | number): string {
   return isoDay(new Date(at));
 }
 
+/** How a task shows beside the bar: at work, waiting on the user, or ended with a report not read yet. */
+export type PillState = 'working' | 'waiting' | 'done' | 'failed';
+export type TaskPill = { task: RunningTask; state: PillState; notice: AppNotice | null };
+
+/**
+ * The tasks shown as pills, in Running's order: those at work or waiting on the user, and those that ended with a report the user has not
+ * read, which is the task's notice while it lasts. A task's decision comes before its other notices, then its newest.
+ */
+export function taskPills(tasks: RunningTask[], notices: AppNotice[]): TaskPill[] {
+  return tasks.flatMap((task): TaskPill[] => {
+    const own = notices.filter(notice => notice.taskId === task.id).toSorted((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt));
+    const notice = own.find(isDecision) ?? own[0] ?? null;
+    if (task.status === 'WAITING' || task.status === 'BLOCKED' || (notice !== null && isDecision(notice))) return [{ task, state: 'waiting', notice }];
+    if (task.status === 'RUNNING') return [{ task, state: 'working', notice }];
+    if (notice === null) return [];
+    return [{ task, state: task.status === 'FAILED' || notice.kind === 'FAILURE' ? 'failed' : 'done', notice }];
+  });
+}
+
 // Words that open a question, so ↵ answers them instead of starting work.
 const QUESTION = /^(?:what|why|how|when|where|who|which|whose|is|are|was|were|am|can|could|should|would|will|do|does|did|has|have|had)\b/i;
 

@@ -88,9 +88,9 @@ export async function run(): Promise<boolean> {
   assert(getComputedStyle(taskHeader).getPropertyValue('-webkit-app-region') === 'drag', 'A full task header must retain its window handle');
 
   // The Assistant's bar sits in the window row, so its own words, chips and answer take clicks instead of dragging the window.
-  const bar = document.createElement('div');
-  bar.className = 'ask-bar';
-  document.body.append(bar);
-  assert(getComputedStyle(bar).getPropertyValue('-webkit-app-region') === 'no-drag', 'The Assistant\'s bar must take clicks, not drag the window');
+  const dock = document.createElement('div');
+  dock.className = 'ask-dock';
+  document.body.append(dock);
+  assert(getComputedStyle(dock).getPropertyValue('-webkit-app-region') === 'no-drag', 'The Assistant\'s bar and task pills must take clicks, not drag the window');
   return true;
 }

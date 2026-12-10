@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import AppSidebar, { WindowBar, type AppPage } from './AppSidebar';
 import AssistantPage from './assistant/AssistantPage';
 import AskBar, { focusAskBar } from './assistant/AskBar';
+import TaskPills from './assistant/TaskPills';
 import { conversationFromRoute, screenRef } from './assistant/model';
 import BrowserRail from './BrowserRail';
 import { useResizablePane } from './useResizablePane';
@@ -220,8 +221,9 @@ function AppContent() {
   const takeMcpLaunch = useCallback(() => setMcpLaunch(null), []);
   const [composerFocus, setComposerFocus] = useState<{ route: string; workspaceId?: string } | null>(null);
   const [pageComposerFocus, setPageComposerFocus] = useState(false);
-  // The Assistant's bar with the caret or an answer is drawn above every page and layer, so their modals give way while it is.
+  // The Assistant's bar with the caret or an answer, or a task pill's popover, is drawn above every page and layer, so their modals give way.
   const [askActive, setAskActive] = useState(false);
+  const [pillsActive, setPillsActive] = useState(false);
   const workspaceRef = useRef(workspace);
   const [navigation, setNavigation] = useState({ canGoBack: false, canGoForward: false });
   const [windowState, setWindowState] = useState<WindowState>({ fullScreen: false, focused: true });
@@ -882,7 +884,7 @@ function AppContent() {
         onMove={(id, before, pinned) => browserAction(window.bridge.moveInAppBrowserTab(id, before, pinned))}
         onMute={(id, muted) => browserAction(window.bridge.muteInAppBrowserTab(id, muted))} />}
       <div className="app-surfaces">
-    <LayerCovered.Provider value={appCovered || askActive || layers.length > 0}>
+    <LayerCovered.Provider value={appCovered || askActive || pillsActive || layers.length > 0}>
     <div className="app-shell" inert={layers.length > 0}>
         {/* A web page over the app sits beside the work list; a row picked there brings the app back first. */}
         {!listHidden && <div style={{ display: 'contents' }} onClickCapture={event => {
@@ -977,7 +979,7 @@ function AppContent() {
         const key = layerKey(layer);
         const covered = index < layers.length - 1;
         return (
-          <LayerCovered.Provider key={key} value={appCovered || askActive || covered}>
+          <LayerCovered.Provider key={key} value={appCovered || askActive || pillsActive || covered}>
             <div style={{ display: 'contents' }} inert={covered || appCovered}>
               {layer.kind === 'pull' && (
                 <AccountPullRequestScope accountId={layer.workspaceId === undefined ? layer.accountId : undefined}>
@@ -1031,8 +1033,13 @@ function AppContent() {
       </div>
       <WindowBar fullScreen={windowState.fullScreen} settings={inSettings} folded={listHidden} onToggleWorkList={toggleList} canGoBack={navigation.canGoBack} canGoForward={navigation.canGoForward}
         onBack={() => window.history.back()} onForward={() => window.history.forward()} />
-      {status === 'ready' && !inSettings && <AskBar chatEnabled={assistantAvailable} onScreen={onScreen} notices={notices} onLeaveWebPage={backToApp}
-        onPage={openPage} onOpened={() => setPageComposerFocus(true)} onActive={setAskActive} />}
+      {status === 'ready' && !inSettings && (
+        <div className="ask-dock">
+          <AskBar chatEnabled={assistantAvailable} onScreen={onScreen} notices={notices} onLeaveWebPage={backToApp} onPage={openPage}
+            onOpened={() => setPageComposerFocus(true)} onActive={setAskActive} />
+          <TaskPills notices={notices} onActive={setPillsActive} />
+        </div>
+      )}
       {besideShown && <BesideEdge width={pageBesideWidth} room={room} onWidth={setWantedBesideWidth} />}
       {browserTab && <InAppBrowser tab={browserTab} tabs={browser.tabs} spaces={browser.spaces} railPeek={railPeek && !inSettings} beside={besideShown}
         besideFits={besideFits(room)} onBeside={on => { setBeside(on); saveBeside(on); }}

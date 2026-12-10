@@ -16,6 +16,7 @@ import { createFixtureRoot } from '../../fixtures/reactFixture';
 import '../../index.css';
 import AppSidebar from '../../AppSidebar';
 import HomePage from '../HomePage';
+import TaskPills from '../../assistant/TaskPills';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { DigestRequest, ResultDigest } from '../../assistant/results';
 import type { AppNotice } from '../../notices/contracts';
@@ -161,6 +162,7 @@ function render() {
           </main>
         </div>
       </div>
+      <div className="ask-dock"><TaskPills notices={notices} onActive={() => {}} /></div>
     </div>,
   ));
 }
@@ -249,7 +251,8 @@ async function* home(): AsyncGenerator<number> {
   await wait(300);
   yield 2400;
 
-  yield* act('Start', () => host.querySelector('.run-log')?.textContent?.includes(START.title) === true, 'The started work runs under the composer');
+  // The movie's window is under 1800 px, where the tasks beside the bar fold into one count that names them.
+  yield* act('Start', () => host.querySelector('.task-pill')?.getAttribute('title')?.includes(START.title) === true, 'The started work shows beside the bar');
   assert(sent[3] === START.ref, `Start started the pick: ${sent.join(', ')}`);
   yield 3200;
 }

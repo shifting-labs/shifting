@@ -14,7 +14,6 @@
 import { jiraIssueLocation } from '../jira/contracts';
 import { useMemo, useState } from 'react';
 import HomeComposer from '../assistant/HomeComposer';
-import RunningLog from '../assistant/RunningLog';
 import { useMedalMoment } from '../assistant/Growth';
 import { useGrowth } from '../assistant/useGrowth';
 import { useRecap } from '../assistant/useRecap';
@@ -100,7 +99,6 @@ function HomePage({
             if (item.workspaceId !== null) onStartIssue?.(item.workspaceId, item.number);
           }} />
         <HomeComposer />
-        {assistantChat && <RunningLog />}
       </div>
       </AskProvider>
 

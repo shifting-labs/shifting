@@ -1,8 +1,7 @@
-/* The Assistant's colours, shared by its bar, its conversation page, Home's composer and running log, and Today wherever it shows. */
-.ask-bar,
+/* The Assistant's colours, shared by its bar and task pills, its conversation page, Home's composer, and Today wherever it shows. */
+.ask-dock,
 .assistant-page,
 .assistant-home,
-.run-log,
 .medal-moment,
 .today,
 .upfront {
@@ -1624,43 +1623,6 @@
 .assistant-rule__why { margin: 10px 12px 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .assistant-draft__body.assistant-rule__text { min-height: 150px; max-height: 50vh; field-sizing: content; font: 12px/1.6 var(--font-mono); }
 
-/* The tasks at work under Home's composer: a line each, which opens to its newest steps. */
-.run-log { display: flex; min-width: 0; flex-direction: column; margin-top: 16px; font-size: 14px; line-height: 20px; }
-.run-log__line {
-  display: flex;
-  width: 100%;
-  height: 40px;
-  min-width: 0;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 10px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--foreground);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.run-log__line:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); }
-.run-log__line > svg { flex: none; color: var(--muted-foreground); }
-.run-log__spin { animation: sh-spin 1s linear infinite; }
-.run-log__title, .run-log__now, .run-log__steps > li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.run-log__title { flex: 0 1 auto; }
-.run-log__now { flex: 1 1 0; color: var(--muted-foreground); }
-.run-log__clock { flex: none; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
-.run-log__open { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; padding: 2px 36px 10px; }
-.run-log__steps { display: flex; width: 100%; min-width: 0; flex-direction: column; gap: 6px; margin: 0; padding: 0; color: var(--muted-foreground); list-style: none; }
-.run-log__steps > li { display: flex; min-width: 0; align-items: center; gap: 10px; }
-.run-log__steps > li > svg { flex: none; }
-.run-log__steps > li.is-live { color: var(--foreground); }
-.run-log__more { margin-left: -10px; }
-
-@media (prefers-reduced-motion: reduce) {
-  .run-log__spin { animation: none; }
-}
-
 @keyframes assistant-zoom-fade { from { opacity: 0; } }
 @keyframes assistant-zoom-in { from { opacity: 0; transform: scale(0.97); } }
 
@@ -1698,7 +1660,6 @@
    line taller. A conversation's words keep 20px, as the design writes them. */
 .assistant-page,
 .assistant-home,
-.run-log,
 .medal-moment { line-height: normal; }
 
 .assistant-talk { line-height: 20px; }
@@ -1951,23 +1912,31 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   .assistant-page .is-spinning { animation: none; }
 }
 
-/* The Assistant's bar, at the window's top right over every page and layer: it rests 300 px wide in the window row and grows to 600 px
-   over the page's own top bar while it has the caret or its answer shows. A page's top bar ends before the room it rests in. */
-.browser-workspace { --ask-bar-room: 324px; }
-.browser-workspace :is(.home-top, .cal-top, .slk-head, .gw-head, .jira-header, .ws-bar, .pulls-toolbar, .assistant-page__head, .rc-head,
-  .inapp-browser__toolbar, .agt-panel .tb-panel) { padding-right: var(--ask-bar-room); }
-.ask-bar {
+/* The Assistant's bar and its task pills, at the window's top right over every page and layer: the bar rests 300 px wide in the window row
+   and grows to 600 px over the page's own top bar while it has the caret or its answer shows. A page's top bar ends before the room they
+   rest in, which the pills measure for themselves. */
+.browser-workspace { --ask-bar-room: calc(324px + var(--ask-pills-width, 0px)); }
+.browser-workspace :is(.cal-top, .slk-head, .gw-head, .jira-header, .ws-bar, .pulls-toolbar, .assistant-page__head, .rc-head, .inapp-browser__toolbar),
+.browser-workspace .agt-panel .tb-panel,
+/* Home's row sets its own padding as specifically, so it names itself in full. */
+.browser-workspace .home-main.is-window > .home-top { padding-right: var(--ask-bar-room); }
+.ask-dock {
   position: fixed;
   top: 4px;
   right: 12px;
   z-index: 1102;
   display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: normal;
+  -webkit-app-region: no-drag;
+}
+.ask-bar {
+  display: flex;
   width: 300px;
   max-height: calc(100vh - 16px);
   flex-direction: column;
   gap: 8px;
-  line-height: normal;
-  -webkit-app-region: no-drag;
 }
 .ask-bar.is-focused { width: min(600px, calc(100vw - 24px)); }
 .ask-bar__field {
@@ -2124,9 +2093,82 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   box-shadow: var(--shadow-lg); }
 .ask-bar__foot { flex: none; color: var(--muted-foreground); font-size: 12px; }
 .ask-bar .assistant-waiting-line, .ask-bar .assistant-error { flex: none; margin: 0; }
+/* The tasks beside the bar: at work, waiting on the user in amber, or ended with a report not read yet, which a dot marks. */
+.task-pills { position: relative; display: flex; height: 32px; align-items: center; gap: 6px; }
+.task-pill {
+  display: inline-flex;
+  max-width: 160px;
+  height: 28px;
+  flex: none;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.task-pill:hover, .task-pill[aria-expanded="true"] { background: var(--accent); }
+.task-pill > svg { flex: none; color: var(--muted-foreground); }
+.task-pill__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.task-pill.is-waiting { border-color: color-mix(in oklab, var(--warning) 35%, transparent); background: color-mix(in oklab, var(--warning) 14%, var(--background));
+  color: var(--warning-text); }
+.task-pill.is-waiting > svg { color: var(--warning-text); }
+.task-pill.is-done > svg { color: var(--success-text); }
+.task-pill.is-failed > svg { color: var(--destructive); }
+.task-pill__dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--foreground); }
+/* A pill's task under it: what it reported or asks, its newest steps, Stop, and a box for its next turn. */
+.task-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  width: 470px;
+  max-height: calc(100vh - 64px);
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding: 14px 14px 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--popover);
+  box-shadow: var(--shadow-xl);
+  color: var(--foreground);
+  font-size: 14px;
+}
+.task-pop.is-list { width: 360px; gap: 2px; padding: 6px; }
+.task-pop__head { display: flex; align-items: center; gap: 10px; }
+.task-pop__head .card-iconbtn { width: 28px; height: 28px; flex: none; }
+.task-pop__tile { display: flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: var(--radius-md);
+  background: var(--muted); color: var(--muted-foreground); }
+.task-pop__tile.is-waiting { background: var(--warning-subtle); color: var(--warning-text); }
+.task-pop__tile.is-done { background: color-mix(in oklab, var(--success) 16%, transparent); color: var(--success-text); }
+.task-pop__tile.is-failed { background: color-mix(in oklab, var(--destructive) 14%, transparent); color: var(--destructive); }
+.task-pop__name { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+:is(.task-pop__title, .task-pop__meta) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-pop__meta { color: var(--muted-foreground); font-size: 12px; line-height: 18px; }
+.task-pop__row { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: var(--radius-md); background: transparent;
+  color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.task-pop__row:hover { background: color-mix(in oklab, var(--muted) 70%, transparent); }
+.task-pop__steps ol { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 0; padding: 0 0 0 4px; color: var(--muted-foreground); font-size: 13px;
+  list-style: none; }
+.task-pop__steps li { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.task-pop__steps li > svg { flex: none; }
+.task-pop__steps li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-pop__steps li.is-live { color: var(--foreground); }
+.task-pop__fold { display: inline-flex; align-items: center; gap: 4px; margin-left: -6px; padding: 2px 6px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--muted-foreground); font: inherit; font-size: 13px; cursor: pointer; }
+.task-pop__fold:hover { background: var(--accent); color: var(--foreground); }
+
 /* A narrow window keeps the page's own bar whole: the bar rests as its mark alone. */
 @media (max-width: 1279px) {
-  .browser-workspace { --ask-bar-room: 56px; }
+  .browser-workspace { --ask-bar-room: calc(56px + var(--ask-pills-width, 0px)); }
   .ask-bar:not(.is-focused) { width: 32px; }
   .ask-bar:not(.is-focused) .ask-bar__field { justify-content: center; padding: 0; }
   .ask-bar:not(.is-focused) :is(.ask-bar__hint, kbd) { display: none; }
