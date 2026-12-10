@@ -23,7 +23,7 @@ import { useModalDialog } from '../useModalDialog';
 import { settingsRoute } from '../settings/routes';
 import { SlackDecideCard, slackKind, slackWhere } from '../home/SlackDecideCard';
 import { SLACK_CARDS_CHANGED, useSlackCards } from '../home/useSlackCards';
-import { MoreMenu } from '../home/UpFront';
+import { MoreMenu } from '../home/MoreMenu';
 import { undoSeconds, useHolds, type Held } from '../home/hold';
 import { HANDLED_CHANGED, loadHandled, saveHandled } from '../home/attention';
 import { openAssistant } from '../assistant/model';

@@ -30,7 +30,8 @@ import { focusComposer, returnWords, useAskTarget, useShownPlace } from './askTa
 import { DeskSlot, ReviewTick } from './CommentDesk';
 import { useHoldScope } from './hold';
 import { keepWords, keptWords, useWordsRevision, withWordsNow } from './commentWords';
-import { FindingDesk, boxText, findingStanding, listedText, useSavedEdits, wordsKey } from './FindingDesk';
+import { FindingDesk } from './FindingDesk';
+import { boxText, findingStanding, listedText, useSavedEdits, wordsKey } from './findingWords';
 
 /** Follow the review's saved finding and discussion changes while the card shows them. */
 export function useFullReview(reviewId: string | null): [AgentReviewDto | null, (review: AgentReviewDto) => void] {

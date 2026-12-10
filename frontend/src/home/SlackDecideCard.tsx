@@ -30,7 +30,7 @@ import { handoffLive, SlackHandoffTalk } from './SlackHandoffTalk';
 import { SlackTicketForm, SlackTicketRow } from './SlackTicket';
 import { mentionAt, mentionPeople, offersAssistant, peopleIn, withMentions, type SlackPerson } from './slackMention';
 import { SLACK_CARDS_CHANGED } from './useSlackCards';
-import type { MoreChoice } from './UpFront';
+import type { MoreChoice } from './MoreMenu';
 import { useSentUsingClaude, useSlackMe, useSlackWorkspaceNames } from '../slack/slackWorkspaces';
 import '../css/slack-card.css';
 import { SlackFace } from '../slack/SlackFace';

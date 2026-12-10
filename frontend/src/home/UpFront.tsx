@@ -16,7 +16,7 @@ import Avatar from '../Avatar';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlarmClock, ArrowUpRight, AtSign, Bell, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, CircleDot, CircleMinus, CircleX, Clock, Ellipsis, Eye,
+  AlarmClock, ArrowUpRight, AtSign, Bell, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, CircleDot, CircleMinus, CircleX, Clock, Eye,
   EyeOff, FileDiff, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Hourglass, Info, Link, LoaderCircle, MessageSquareReply, MessagesSquare, RefreshCw, Scale, Send, Sparkles, SquareKanban, Sun, Undo2, Wrench,
   type LucideIcon,
 } from 'lucide-react';
@@ -68,6 +68,7 @@ import { CloseDecideCard, closeVerb, useReadyToClose } from './CloseDecideCard';
 import type { WorkItemDto } from '../workitems/contracts';
 import { openTarget, pullTask, usePickStep, workState } from './TodayList';
 import { ChoiceMenu } from './AttentionList';
+import { MoreMenu } from './MoreMenu';
 import type { TodayAgenda } from './useTodayAgenda';
 import '../css/upfront.css';
 
@@ -1293,19 +1294,6 @@ function QueueHold({ itemRef, pullRef, canPush, checks, today, hold, buttonClass
 }
 
 /** One thing a card can do behind its "…". */
-export type MoreChoice = { id: string; label: string; icon: ReactNode; hint: string; run: () => void };
-
-/** What else a card can do, behind its "…", such as a queue card's Not interested, which keeps it out for a year. */
-export function MoreMenu({ options }: { options: MoreChoice[] }) {
-  const [menu, setMenu] = useState<DOMRect | null>(null);
-  return <>
-    <Button variant="ghost" size="icon-sm" type="button" className="upfront-button is-icon" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={menu !== null}
-      onClick={event => setMenu(event.currentTarget.getBoundingClientRect())}><Ellipsis size={16} aria-hidden="true" /></Button>
-    {menu !== null && <ChoiceMenu anchor={menu} label="MORE" options={options} hint={option => option.hint}
-      onPick={option => { setMenu(null); option.run(); }} onClose={() => setMenu(null)} />}
-  </>;
-}
-
 /**
  * A person's ask, or the user's own pull request, at the head of Decide: each kind shows its own facts, all of them already stored, over its
  * step, Later and, for an ask, Dismiss. Each action waits five seconds with Undo, as every action here does.
