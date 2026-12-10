@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-export type RemoteDeviceKind = 'mac' | 'phone';
+export type RemoteDeviceKind = 'mac' | 'host' | 'phone';
 
 /**
  * This Mac's account: the devices asking to join it, with the six digits once this Mac compares with one, and its devices. Times are
@@ -22,7 +22,7 @@ export type RemoteAccount = {
   email: string;
   admin: boolean;
   /** `confirmed` once the asking device's person says the digits match; only then may this Mac approve it. */
-  waiting: { deviceID: string; name: string; askedAt: number; expiresAt: number; address?: string; digits?: string; confirmed: boolean }[];
+  waiting: { deviceID: string; name: string; kind: RemoteDeviceKind; askedAt: number; expiresAt: number; address?: string; digits?: string; confirmed: boolean }[];
   devices: { deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number; approvedBy?: string; thisDevice: boolean }[];
 };
 

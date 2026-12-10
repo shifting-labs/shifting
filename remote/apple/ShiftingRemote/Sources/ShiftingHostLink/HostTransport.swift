@@ -32,8 +32,10 @@ actor HostTransport {
   private var delivered: [UUID: Data] = [:]
   /// Which alerts each status raises.
   private var alerts = PhoneAlerts.Raiser()
+  /// The grant each phone was last handed, by its lease and the connection it came on.
+  private var handedOut: [UUID: String] = [:]
   private let endpoint: URL?
-  private lazy var server = ServerPath(endpoint: endpoint, load: { [settingsFile] in
+  private lazy var server = ServerPath(kind: .host, endpoint: endpoint, load: { [settingsFile] in
     (try? Data(contentsOf: settingsFile)).flatMap { try? JSONDecoder().decode(ServerPath.Settings.self, from: $0) }
   }, save: { [settingsFile] in
     if let bytes = try? $0.map({ try JSONEncoder().encode($0) }) {
@@ -164,6 +166,9 @@ actor HostTransport {
       case let .serverManage(action, email):
         guard server.manage(action, email: email) else { throw HelperError.invalidRequest }
         response.server = server.status()
+      // None until the account's first device is known, so a host that hasn't joined revokes nothing.
+      case .accountPhones:
+        response.accountPhones = accountPhones()
       // A phone pairs with a host through the server, not by an invitation an iCloud record carries.
       case .createInvitation:
         throw HelperError.invalidRequest
@@ -190,11 +195,35 @@ actor HostTransport {
     state.enabled && state.grants.contains { $0.status == .active }
   }
 
-  /// Keeps the server path running while phone access is on, trusting the phones the active grants name.
+  /// Keeps the server path running while phone access is on, trusting the phones the active grants name, and hands each its grant.
   private func serve(_ state: HelperState, identity: DeviceIdentity) async {
     server.trust(state.grants, now: milliseconds())
     guard server.settings != nil, let keys = try? await identities.sealingKeys() else { return }
     server.serve(identity: identity, keys: keys)
+    handOut(state.grants, identity: identity)
+  }
+
+  /// The phones of this host's account, as its list says once checked back to the account's first device.
+  private func accountPhones() -> [HelperAccountPhone]? {
+    guard let link = server.link, let root = link.currentRoot, let account = link.currentAccount else { return nil }
+    return AccountList.verify(rootID: root.id, rootKey: root.publicKey, entries: account.entries, now: milliseconds()).values
+      .filter { $0.kind == .phone }.sorted { $0.id.uuidString < $1.id.uuidString }
+      .map { HelperAccountPhone(phoneID: $0.id, phoneName: $0.name, phonePublicKey: $0.publicKey) }
+  }
+
+  /// Hands each phone its grant, signed, when it comes online and whenever the grant's lease renews: a phone of the account has no
+  /// pairing to get one from. The phone checks it against its account's list before it trusts this host.
+  private func handOut(_ grants: [PairingGrant], identity: DeviceIdentity) {
+    guard let link = server.link else { return }
+    let online = link.currentPresence.filter { $0.value.state == .connected }
+    for grant in grants where grant.status == .active {
+      guard let seen = online[grant.phoneID] else { continue }
+      let handing = "\(grant.grantID) \(grant.issuedAt) \(seen.since)"
+      guard handedOut[grant.phoneID] != handing, let payload = try? grant.encoded(),
+            let signed = try? identity.sign(payload: payload, purpose: .pairingGrant),
+            let document = try? HostGrant(grant: signed).document(), link.exchange(document, with: grant.phoneID) else { continue }
+      handedOut[grant.phoneID] = handing
+    }
   }
 
   private func serverChanged() {

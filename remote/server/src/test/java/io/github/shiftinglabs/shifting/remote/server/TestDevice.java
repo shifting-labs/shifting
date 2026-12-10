@@ -81,6 +81,8 @@ final class TestDevice
     private final StringBuilder partial = new StringBuilder();
     private WebSocket socket;
     private byte[] nonce;
+    /** What it asks to join as. */
+    private Account.Device.Kind kind = Account.Device.Kind.MAC;
 
     TestDevice()
             throws Exception
@@ -174,7 +176,14 @@ final class TestDevice
     void asks(String email, boolean again, String server)
             throws Exception
     {
-        send(new Ask(email, name(email), keys.getPublic().getEncoded(), hello(server), again));
+        send(new Ask(email, name(email), kind, keys.getPublic().getEncoded(), hello(server), again));
+    }
+
+    /** It asks to join as a task host. */
+    TestDevice asHost()
+    {
+        kind = Account.Device.Kind.HOST;
+        return this;
     }
 
     /** The name a device asking with this email gives. */

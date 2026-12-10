@@ -178,7 +178,7 @@ actor CompanionTransport {
           presence(&response, authorized: true)
         }
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage:
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .accountPhones:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {

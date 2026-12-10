@@ -62,6 +62,8 @@ public struct HelperRequest: Decodable, Sendable {
     case serverDecide(deviceID: UUID, choice: String)
     /// An admin invites someone or cancels their invite, makes them an admin or a member, or removes them.
     case serverManage(action: String, email: String)
+    /// A task host's phones: the phones of its owner's account, as its list says once checked back to the account's first device.
+    case accountPhones
 
     public var isControl: Bool {
       switch self {
@@ -75,7 +77,7 @@ public struct HelperRequest: Decodable, Sendable {
     public var isLink: Bool {
       switch self {
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage: true
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .accountPhones: true
       default: false
       }
     }
@@ -114,7 +116,9 @@ public struct HelperRequest: Decodable, Sendable {
     guard Set(root.allKeys.map(\.stringValue)).isSubset(of: ["id", "operation", "payload"]) else { throw HelperError.invalidRequest }
     id = try root.decode(UUID.self, forKey: Field("id"))
     let name = try root.decode(String.self, forKey: Field("operation"))
-    if let bare = ["checkConnection": Operation.checkConnection, "serverStatus": .serverStatus, "serverRetry": .serverRetry][name] {
+    if let bare = ["checkConnection": Operation.checkConnection, "serverStatus": .serverStatus, "serverRetry": .serverRetry,
+                   "accountPhones": .accountPhones][name]
+    {
       guard !root.contains(Field("payload")) else { throw HelperError.invalidRequest }
       operation = bare
       return
@@ -404,6 +408,8 @@ public struct HelperResponse: Encodable, Sendable {
   public var server: HelperServerStatus?
   /// What a server's code checked is for.
   public var serverInvitation: ServerInvitation?
+  /// A task host's phones, once its account's list is checked; each gets a grant from the host's backend.
+  public var accountPhones: [HelperAccountPhone]?
 
   public enum Status: String, Encodable, Sendable { case ok, error, unavailable, invalidRequest, requestTooLarge }
 
@@ -495,6 +501,7 @@ public struct HelperServerAccount: Encodable, Equatable, Sendable {
   public struct Waiting: Encodable, Equatable, Sendable {
     public let deviceID: UUID
     public let name: String
+    public let kind: ServerAccount.Device.Kind
     public let askedAt: Int64
     public let expiresAt: Int64
     public let address: String?
@@ -502,9 +509,12 @@ public struct HelperServerAccount: Encodable, Equatable, Sendable {
     /// The asking device's person said the digits match.
     public let confirmed: Bool
 
-    public init(deviceID: UUID, name: String, askedAt: Int64, expiresAt: Int64, address: String?, digits: String?, confirmed: Bool) {
+    public init(deviceID: UUID, name: String, kind: ServerAccount.Device.Kind, askedAt: Int64, expiresAt: Int64, address: String?, digits: String?,
+                confirmed: Bool)
+    {
       self.deviceID = deviceID
       self.name = name
+      self.kind = kind
       self.askedAt = askedAt
       self.expiresAt = expiresAt
       self.address = address
@@ -583,14 +593,16 @@ public struct ServerAccount: Codable, Equatable, Sendable {
   public struct Waiting: Codable, Equatable, Sendable {
     public let deviceID: UUID
     public let name: String
+    public let kind: Device.Kind
     public let publicKey: Data
     public let askedAt: Int64
     public let expiresAt: Int64
     public let address: String?
 
-    public init(deviceID: UUID, name: String, publicKey: Data, askedAt: Int64, expiresAt: Int64, address: String? = nil) {
+    public init(deviceID: UUID, name: String, kind: Device.Kind, publicKey: Data, askedAt: Int64, expiresAt: Int64, address: String? = nil) {
       self.deviceID = deviceID
       self.name = name
+      self.kind = kind
       self.publicKey = publicKey
       self.askedAt = askedAt
       self.expiresAt = expiresAt
@@ -599,9 +611,9 @@ public struct ServerAccount: Codable, Equatable, Sendable {
   }
 
   public struct Device: Codable, Equatable, Sendable {
-    /// A Mac or a task host, which run work; or a phone, which a Mac's note lets in.
+    /// A Mac or a task host, which run work; or a phone, which a Mac's or a host's note lets in.
     public enum Kind: String, Codable, Sendable {
-      case mac, phone
+      case mac, host, phone
     }
 
     public let deviceID: UUID
@@ -672,5 +684,18 @@ public struct ServerPeople: Codable, Equatable, Sendable {
   public init(people: [Person], invites: [Invite]) {
     self.people = people
     self.invites = invites
+  }
+}
+
+/// A phone of a task host's account, which the host's backend gives a grant as a Mac gives one to a phone it paired.
+public struct HelperAccountPhone: Encodable, Equatable, Sendable {
+  public let phoneID: UUID
+  public let phoneName: String
+  public let phonePublicKey: Data
+
+  public init(phoneID: UUID, phoneName: String, phonePublicKey: Data) {
+    self.phoneID = phoneID
+    self.phoneName = phoneName
+    self.phonePublicKey = phonePublicKey
   }
 }

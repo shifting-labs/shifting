@@ -117,7 +117,7 @@ it('draws the states that stay as they were', () => {
 it('lets you approve your own next devices, once the digits show and the device says they match', () => {
   const account: RemoteAccount = {
     email: 'jane@example.com', admin: false,
-    waiting: [{ deviceID: TRAVEL, name: 'Travel Mac', askedAt: now - 60_000, expiresAt: now + 86_000_000, digits: '482913', confirmed: true }],
+    waiting: [{ deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', askedAt: now - 60_000, expiresAt: now + 86_000_000, digits: '482913', confirmed: true }],
     devices: [
       { deviceID: '7C9E6679-7425-40DE-944B-E07FC1F90AE7', name: 'Jane’s iPhone', kind: 'phone', joinedAt: at(9), approvedBy: 'Studio Mac', thisDevice: false },
       { deviceID: '16FD2706-8BAF-433B-82EB-8C7FADA847DA', name: 'Studio Mac', kind: 'mac', joinedAt: at(8), thisDevice: true },
@@ -138,6 +138,12 @@ it('lets you approve your own next devices, once the digits show and the device 
   const unconfirmed = { ...member, account: { ...account, waiting: [{ ...account.waiting[0], confirmed: false }] } };
   expect(page(unconfirmed)).toContain('Approve once Travel Mac says these digits match · asked 1 min ago 482 913 Decline Approve');
   expect(buttons(unconfirmed)).toEqual(['Remove', 'Decline', 'Approve (off)', 'Remove']);
+  // A host has nothing to tap, so its person types the digits into it.
+  const host = { ...member, account: { ...account, waiting: [{ ...account.waiting[0], name: 'Cloud host', kind: 'host' as const, digits: '731204', confirmed: false }] } };
+  expect(page(host)).toContain('Cloud host wants to join your account On the host, run docker compose exec host shifting-host confirm 731204 731 204 Decline Approve');
+  expect(buttons(host)).toEqual(['Remove', 'Decline', 'Approve (off)', 'Remove']);
+  expect(page({ ...host, account: { ...host.account, waiting: [{ ...host.account.waiting[0], confirmed: true }] } }))
+    .toContain('Cloud host says these digits match · asked 1 min ago 731 204 Decline Approve');
   const settled = page({ ...member, account: { ...account, waiting: [], devices: [{ ...account.devices[1], approvedBy: 'Jane’s iPhone' }, account.devices[0]] } });
   expect(settled).not.toContain('Waiting for you');
   expect(settled).toContain('Your devices Studio Mac This Mac · joined Dec 8');

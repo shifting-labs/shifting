@@ -108,6 +108,7 @@ private actor Answers {
     case .checkServerCode("shifting.example.com", nil, "WXYZ-2345-6789-ABCD") =
     try operation("checkServerCode", #"{"host":"shifting.example.com","code":"WXYZ-2345-6789-ABCD"}"#),
     case .serverStatus = try operation("serverStatus"), case .serverRetry = try operation("serverRetry"),
+    case .accountPhones = try operation("accountPhones"),
     case .serverCompare(device) = try operation("serverCompare", #"{"deviceID":"\#(device)"}"#),
     case .serverConfirm("482913") = try operation("serverConfirm", #"{"digits":"482913"}"#),
     case .serverDecide(device, "remove") = try operation("serverDecide", #"{"deviceID":"\#(device)","choice":"remove"}"#),
@@ -122,7 +123,7 @@ private actor Answers {
   {
     #expect(throws: (any Error).self) { try operation("configureServer", payload) }
   }
-  for (name, payload) in [("serverStatus", "{}"), ("serverRetry", "{}"), ("serverDecide", #"{"deviceID":"\#(device)","choice":"ban"}"#),
+  for (name, payload) in [("serverStatus", "{}"), ("serverRetry", "{}"), ("accountPhones", "{}"), ("serverDecide", #"{"deviceID":"\#(device)","choice":"ban"}"#),
                           ("serverDecide", #"{"deviceID":"\#(device)"}"#), ("serverDecide", #"{"deviceID":"\#(device)","choice":"approve","more":1}"#),
                           ("serverDecide", #"{"macID":"\#(device)","choice":"approve"}"#), ("serverCompare", #"{"deviceID":"me"}"#), ("serverConfirm", #"{"digits":"48291"}"#), ("serverConfirm", #"{"digits":"482 913"}"#),
                           ("serverManage", #"{"action":"promote","email":"jane@example.com"}"#), ("serverManage", #"{"action":"admin","email":"jane"}"#),

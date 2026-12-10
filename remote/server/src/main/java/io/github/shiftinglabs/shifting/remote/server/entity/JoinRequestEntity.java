@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.remote.server.entity;
 
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -57,6 +58,11 @@ public class JoinRequestEntity
     @Column(nullable = false)
     private String name;
 
+    /** A Mac or a task host; a phone never asks. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Account.Device.Kind kind;
+
     @Column(name = "asked_at", nullable = false)
     private long askedAt;
 
@@ -72,33 +78,36 @@ public class JoinRequestEntity
 
     protected JoinRequestEntity() {}
 
-    private JoinRequestEntity(UUID deviceId, byte[] publicKey, String email, String name, long askedAt, long expiresAt, Request.State state, Optional<String> address)
+    private JoinRequestEntity(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, long askedAt, long expiresAt, Request.State state,
+            Optional<String> address)
     {
         this.deviceId = deviceId.toString();
         this.publicKey = requireNonNull(publicKey, "publicKey is null").clone();
         this.email = AccountEntity.normalized(email);
         this.name = requireNonNull(name, "name is null");
+        this.kind = requireNonNull(kind, "kind is null");
         this.askedAt = askedAt;
         this.expiresAt = expiresAt;
         this.state = requireNonNull(state, "state is null");
         this.address = address.orElse(null);
     }
 
-    public static JoinRequestEntity waiting(UUID deviceId, byte[] publicKey, String email, String name, long askedAt, long expiresAt, Optional<String> address)
+    public static JoinRequestEntity waiting(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, long askedAt, long expiresAt,
+            Optional<String> address)
     {
-        return new JoinRequestEntity(deviceId, publicKey, email, name, askedAt, expiresAt, Request.State.WAITING, address);
+        return new JoinRequestEntity(deviceId, publicKey, email, name, kind, askedAt, expiresAt, Request.State.WAITING, address);
     }
 
     /** What a removed Mac or host hears when it comes back. */
     public static JoinRequestEntity removed(MacEntity mac, String email, long now)
     {
-        return removed(UUID.fromString(mac.getId()), mac.getPublicKey(), email, mac.getName(), now);
+        return removed(UUID.fromString(mac.getId()), mac.getPublicKey(), email, mac.getName(), mac.getKind(), now);
     }
 
     /** A device removed from the account with this email: a Mac or host hears so when it comes back, and a phone's Macs stop noting it. */
-    public static JoinRequestEntity removed(UUID deviceId, byte[] publicKey, String email, String name, long now)
+    public static JoinRequestEntity removed(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, long now)
     {
-        return new JoinRequestEntity(deviceId, publicKey, email, name, now, now, Request.State.REMOVED, Optional.empty());
+        return new JoinRequestEntity(deviceId, publicKey, email, name, kind, now, now, Request.State.REMOVED, Optional.empty());
     }
 
     /** Where it asked from, when the server sits behind its proxy. */

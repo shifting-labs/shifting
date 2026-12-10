@@ -29,9 +29,10 @@ public enum ServerFrame: Equatable, Sendable {
   case invitation(ServerInvitation)
   /// A device that joins with a code, which it uses up, as its account's first device: its name and the key that signed the hello.
   case join(code: String, name: String, publicKey: Data, hello: SignedPayload)
-  /// A person's next device: the email of the account it asks to join, its name and the key that signed the hello. It waits on the
-  /// same connection until a device of that account approves it; `again` starts a new request where the last one was answered.
-  case ask(email: String, name: String, publicKey: Data, hello: SignedPayload, again: Bool)
+  /// A person's next device, a Mac or a task host: the email of the account it asks to join, its name and the key that signed the
+  /// hello. It waits on the same connection until a device of that account approves it; `again` starts a new request where the last
+  /// one was answered.
+  case ask(email: String, name: String, kind: ServerAccount.Device.Kind, publicKey: Data, hello: SignedPayload, again: Bool)
   /// Server to an asking device: its request waits until its expiry, or how it was answered.
   case request(Request)
   /// Device to server: stop asking, or leave its account.
@@ -206,7 +207,7 @@ public enum ServerFrame: Equatable, Sendable {
 
 extension ServerFrame: Codable {
   private enum Field: String, CodingKey {
-    case type, nonce, signed, code, email, name, publicKey, hello, again, features, run, keys, peers, admin, deviceID, document, choice, entry, action,
+    case type, nonce, signed, code, email, name, kind, publicKey, hello, again, features, run, keys, peers, admin, deviceID, document, choice, entry, action,
          phoneID, id, from, to, expiresAt, wake, sealed, activityID
     case protocolVersion = "protocol"
   }
@@ -224,8 +225,8 @@ extension ServerFrame: Codable {
                        publicKey: values.decode(Data.self, forKey: .publicKey), hello: values.decode(SignedPayload.self, forKey: .hello))
     case "ask":
       self = try .ask(email: values.decode(String.self, forKey: .email), name: values.decode(String.self, forKey: .name),
-                      publicKey: values.decode(Data.self, forKey: .publicKey), hello: values.decode(SignedPayload.self, forKey: .hello),
-                      again: values.decode(Bool.self, forKey: .again))
+                      kind: values.decode(ServerAccount.Device.Kind.self, forKey: .kind), publicKey: values.decode(Data.self, forKey: .publicKey),
+                      hello: values.decode(SignedPayload.self, forKey: .hello), again: values.decode(Bool.self, forKey: .again))
     case "request": self = try .request(Request(from: decoder))
     case "leave": self = .leave
     case "exchange": self = try .exchange(deviceID: values.decode(UUID.self, forKey: .deviceID), document: values.decode(Data.self, forKey: .document))
@@ -284,10 +285,11 @@ extension ServerFrame: Codable {
       try values.encode(name, forKey: .name)
       try values.encode(publicKey, forKey: .publicKey)
       try values.encode(hello, forKey: .hello)
-    case let .ask(email, name, publicKey, hello, again):
+    case let .ask(email, name, kind, publicKey, hello, again):
       try values.encode("ask", forKey: .type)
       try values.encode(email, forKey: .email)
       try values.encode(name, forKey: .name)
+      try values.encode(kind, forKey: .kind)
       try values.encode(publicKey, forKey: .publicKey)
       try values.encode(hello, forKey: .hello)
       try values.encode(again, forKey: .again)

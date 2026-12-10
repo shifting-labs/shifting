@@ -18,10 +18,11 @@ import { companionID } from './contracts';
 export const FRAME_BYTES = 512 * 1024;
 export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishStatus' | 'publishReceipts' | 'publishReadResult'
   | 'publishSources' | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult' | 'linkStatus' | 'activityUpdates'
-  | 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide' | 'serverManage';
+  | 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide' | 'serverManage'
+  | 'accountPhones';
 // The same-Wi-Fi link and the Remote server never call iCloud, so an iCloud cooldown doesn't hold them.
 const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult', 'linkStatus', 'activityUpdates', 'configureServer', 'checkServerCode',
-  'serverStatus', 'serverRetry', 'serverCompare', 'serverConfirm', 'serverDecide', 'serverManage'];
+  'serverStatus', 'serverRetry', 'serverCompare', 'serverConfirm', 'serverDecide', 'serverManage', 'accountPhones'];
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean;
@@ -37,7 +38,9 @@ export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' |
   /** The Remote server this Mac uses, as `@shifting/remote` reads it. */
   server?: unknown;
   /** What a Remote server's setup line or invite code is for, before joining with it. */
-  serverInvitation?: unknown };
+  serverInvitation?: unknown;
+  /** A task host's phones, once its account's list is checked. */
+  accountPhones?: unknown };
 
 export class HelperFailure extends Error {
   constructor(message: string, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }

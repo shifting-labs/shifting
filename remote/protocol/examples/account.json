@@ -32,6 +32,7 @@
       "askedAt" : 2000000000000,
       "deviceID" : "DB959967-1528-4349-ABC3-2E18300CF96E",
       "expiresAt" : 2000086400000,
+      "kind" : "mac",
       "name" : "Travel Mac",
       "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdlm/1Qf/OO/mDET/mOIxu4yMvfE7YL2+ZkRXT3KWSJZawfEhxwF5hPQhrgwfGZiKypB497KrjdWAlRsJr5ktUw=="
     }

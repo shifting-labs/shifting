@@ -15,6 +15,8 @@ package io.github.shiftinglabs.shifting.app.companion;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.AccountPhone;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.AccountPhones;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Approval;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Claim;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.ClaimEnvelope;
@@ -42,6 +44,7 @@ import java.security.Signature;
 import java.security.spec.ECGenParameterSpec;
 import java.time.Clock;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -347,6 +350,36 @@ class TestCompanionPairingService
         }
         test.service.disable();
         assertThatThrownBy(() -> test.service.rename(new Rename("Desk Mac"))).hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void aTaskHostGivesEachPhoneOfItsAccountAGrantAndRevokesOnesNoLongerListed()
+            throws Exception
+    {
+        Harness test = new Harness();
+        AccountPhone phone = new AccountPhone(PHONE_ID.toUpperCase(Locale.ROOT), "iPhone", encoded(PHONE));
+        assertThatThrownBy(() -> test.service.accountPhones(new AccountPhones(ImmutableList.of(phone)))).hasFieldOrPropertyWithValue("statusCode", HttpStatus.CONFLICT);
+        test.enable();
+        State granted = test.service.accountPhones(new AccountPhones(ImmutableList.of(phone)));
+        Grant grant = granted.grants().getFirst();
+        assertThat(granted.grants()).hasSize(1);
+        assertThat(grant.phoneId()).isEqualTo(PHONE_ID);
+        assertThat(grant.phoneName()).isEqualTo("iPhone");
+        assertThat(grant.phonePublicKey()).isEqualTo(encoded(PHONE));
+        assertThat(grant.status()).isEqualTo(Grant.Status.ACTIVE);
+        // Its requests check out as a paired phone's do, and the same list again writes nothing.
+        assertThat(test.service.authorized(grant.grantId(), Grant::phoneId)).isEqualTo(PHONE_ID);
+        int writes = test.writes.get();
+        assertThat(test.service.accountPhones(new AccountPhones(ImmutableList.of(phone)))).isEqualTo(granted);
+        assertThat(test.writes.get()).isEqualTo(writes);
+        // Listed with another key, the phone gets a new grant; no longer listed, it has none.
+        State rekeyed = test.service.accountPhones(new AccountPhones(ImmutableList.of(new AccountPhone(PHONE_ID, "iPhone", encoded(MAC)))));
+        assertThat(rekeyed.grants()).extracting(Grant::status).containsExactly(Grant.Status.REVOKED, Grant.Status.ACTIVE);
+        assertThat(rekeyed.grants().getLast().phonePublicKey()).isEqualTo(encoded(MAC));
+        assertThat(test.service.accountPhones(new AccountPhones(ImmutableList.of())).grants()).allMatch(each -> each.status() == Grant.Status.REVOKED);
+        assertThatThrownBy(test.service::snapshot).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> new AccountPhone("phone", "iPhone", encoded(PHONE))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AccountPhone(PHONE_ID, "iPhone\n", encoded(PHONE))).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

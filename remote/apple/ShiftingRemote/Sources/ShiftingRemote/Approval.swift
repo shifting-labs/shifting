@@ -94,6 +94,8 @@ public struct AccountRoot: Codable, Equatable, Sendable {
 public enum AccountList {
   public struct Member: Equatable, Sendable {
     public let id: UUID
+    /// As the device that let it in named it; empty for the first device, whose name no entry carries.
+    public let name: String
     public let publicKey: Data
     public let kind: ServerAccount.Device.Kind
     /// The device that let it in; none for the first device.
@@ -101,7 +103,7 @@ public enum AccountList {
   }
 
   public static func verify(rootID: UUID, rootKey: Data, entries: [SignedPayload], now: Int64) -> [UUID: Member] {
-    var members = [rootID: Member(id: rootID, publicKey: rootKey, kind: .mac, approvedBy: nil)]
+    var members = [rootID: Member(id: rootID, name: "", publicKey: rootKey, kind: .mac, approvedBy: nil)]
     var left = entries
     var grew = true
     while grew, !left.isEmpty {
@@ -110,14 +112,14 @@ public enum AccountList {
         if let claimed = try? PairingCodec.decode(AccountEntry.self, from: signed.payload), let approver = members[claimed.approvedBy] {
           guard let entry = try? AccountEntry.open(signed, approverKey: approver.publicKey), entry.rootID == rootID,
                 members[entry.deviceID] == nil else { return true }
-          members[entry.deviceID] = Member(id: entry.deviceID, publicKey: entry.publicKey, kind: .mac, approvedBy: entry.approvedBy)
+          members[entry.deviceID] = Member(id: entry.deviceID, name: entry.name, publicKey: entry.publicKey, kind: .mac, approvedBy: entry.approvedBy)
           grew = true
           return true
         }
         if let claimed = try? PairingCodec.decode(ServerMember.self, from: signed.payload), let mac = members[claimed.macID], mac.kind == .mac {
           guard let note = try? ServerMember.open(signed, macPublicKey: mac.publicKey), note.expiresAt > now,
                 members[note.phoneID] == nil else { return true }
-          members[note.phoneID] = Member(id: note.phoneID, publicKey: note.phonePublicKey, kind: .phone, approvedBy: note.macID)
+          members[note.phoneID] = Member(id: note.phoneID, name: note.phoneName, publicKey: note.phonePublicKey, kind: .phone, approvedBy: note.macID)
           grew = true
           return true
         }
@@ -208,5 +210,23 @@ public enum ApprovalStep: Codable, Equatable, Sendable {
     let code = Data(HMAC<SHA256>.authenticationCode(for: message, using: SymmetricKey(data: approverNonce + askerNonce)))
     let value = code.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) } % 1_000_000
     return String(format: "%06d", value)
+  }
+}
+
+/// A task host's grant to a phone of its account, passed in an exchange: what a paired Mac's grant is to its phone. The phone takes
+/// it only from a host its account's list lets in.
+public struct HostGrant: Codable, Equatable, Sendable {
+  public let grant: SignedPayload
+
+  public init(grant: SignedPayload) {
+    self.grant = grant
+  }
+
+  public func document() throws -> Data {
+    try JSONEncoder().encode(self)
+  }
+
+  public static func read(_ document: Data) -> HostGrant? {
+    try? JSONDecoder().decode(Self.self, from: document)
   }
 }

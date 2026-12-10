@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.companion;
 
 import io.github.shiftinglabs.shifting.app.companion.CompanionChanges.Changes;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.AccountPhones;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Approval;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.ClaimEnvelope;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Identity;
@@ -98,6 +99,13 @@ public class CompanionController
     public State revoke(@RequestBody Revocation revocation)
     {
         return pairing.revoke(revocation);
+    }
+
+    /** A task host's phones, as its link helper checked its account's list: each gets a grant; any other is revoked. */
+    @PostMapping("/account-phones")
+    public State accountPhones(@RequestBody AccountPhones phones)
+    {
+        return pairing.accountPhones(phones);
     }
 
     @GetMapping("/phones")

@@ -204,6 +204,26 @@ public final class CompanionHttpContract
         }
     }
 
+    /** A task host's phones: the phones of its owner's account, as its link helper checked that account's list. */
+    public record AccountPhones(List<AccountPhone> phones)
+    {
+        public AccountPhones
+        {
+            phones = ImmutableList.copyOf(phones);
+            checkArgument(phones.size() <= MAX_GRANTS, "Too many phones");
+        }
+    }
+
+    public record AccountPhone(@JsonProperty("phoneID") String phoneId, String phoneName, String phonePublicKey)
+    {
+        public AccountPhone
+        {
+            phoneId = uuid(phoneId);
+            name(phoneName);
+            base64(phonePublicKey, 256);
+        }
+    }
+
     /**
      * When this Mac paired a phone and last heard from it, by iCloud or the link, and the name the user gave it here; none of these
      * is part of the signed grant. iOS reports most phones as "iPhone", so the grant's own name rarely tells them apart.

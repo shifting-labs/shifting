@@ -150,16 +150,18 @@ public sealed interface ServerFrame
     }
 
     /**
-     * A person's next device: the email of the account it asks to join, its name and the key that signed the hello. It waits on
-     * the same connection until a device of that account approves it; {@code again} starts a new request where the last one was answered.
+     * A person's next device, a Mac or a task host: the email of the account it asks to join, its name and the key that signed the
+     * hello. It waits on the same connection until a device of that account approves it; {@code again} starts a new request where
+     * the last one was answered.
      */
-    record Ask(String email, String name, byte[] publicKey, SignedPayload hello, boolean again)
+    record Ask(String email, String name, Account.Device.Kind kind, byte[] publicKey, SignedPayload hello, boolean again)
             implements ServerFrame
     {
         public Ask
         {
             checkEmail(email);
             checkName(name);
+            checkArgument(requireNonNull(kind, "kind is null") != Account.Device.Kind.PHONE, "A phone joins by its Mac's note");
             pairingKey(requireNonNull(publicKey, "publicKey is null"));
             requireNonNull(hello, "hello is null");
         }
@@ -243,12 +245,14 @@ public sealed interface ServerFrame
 
         /** A device asking to join, the key it asked with, and the address it asked from. */
         @JsonInclude(JsonInclude.Include.NON_ABSENT)
-        public record Waiting(@JsonProperty("deviceID") UUID deviceId, String name, byte[] publicKey, long askedAt, long expiresAt, Optional<String> address)
+        public record Waiting(@JsonProperty("deviceID") UUID deviceId, String name, Device.Kind kind, byte[] publicKey, long askedAt, long expiresAt,
+                Optional<String> address)
         {
             public Waiting
             {
                 requireNonNull(deviceId, "deviceId is null");
                 checkName(name);
+                requireNonNull(kind, "kind is null");
                 pairingKey(requireNonNull(publicKey, "publicKey is null"));
                 requireNonNull(address, "address is null");
             }
@@ -263,10 +267,11 @@ public sealed interface ServerFrame
                 requireNonNull(kind, "kind is null");
             }
 
-            /** A Mac or a task host, which run work; or a phone, which a Mac's note lets in. */
+            /** A Mac or a task host, which run work; or a phone, which a Mac's or a host's note lets in. */
             public enum Kind
             {
                 @JsonProperty("mac") MAC,
+                @JsonProperty("host") HOST,
                 @JsonProperty("phone") PHONE
             }
         }

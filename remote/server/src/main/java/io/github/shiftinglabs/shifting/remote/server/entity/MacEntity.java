@@ -13,8 +13,11 @@
  */
 package io.github.shiftinglabs.shifting.remote.server.entity;
 
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
@@ -39,6 +42,11 @@ public class MacEntity
     @Column(nullable = false)
     private String name;
 
+    /** A Mac or a task host. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Account.Device.Kind kind;
+
     @Column(name = "account_id", nullable = false)
     private String accountId;
 
@@ -47,11 +55,12 @@ public class MacEntity
 
     protected MacEntity() {}
 
-    public MacEntity(UUID id, byte[] publicKey, String name, String accountId, long joinedAt)
+    public MacEntity(UUID id, byte[] publicKey, String name, Account.Device.Kind kind, String accountId, long joinedAt)
     {
         this.id = id.toString();
         this.publicKey = requireNonNull(publicKey, "publicKey is null").clone();
         this.name = requireNonNull(name, "name is null");
+        this.kind = requireNonNull(kind, "kind is null");
         this.accountId = requireNonNull(accountId, "accountId is null");
         this.joinedAt = joinedAt;
     }

@@ -11,13 +11,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { rmSync } from 'node:fs';
+import { createConnection, createServer } from 'node:net';
 import { backendJson } from '../../../src/backendJson';
 import { CompanionHost } from '../../../src/companion/CompanionHost';
 import { HelperClient } from '../../../src/companion/HelperClient';
 import packageInfo from '../package.json';
 
 // A task host's phone part: the desktop's own CompanionHost in plain Node, with the host's link helper in place of the Mac's and the
-// backend on 127.0.0.1. shifting-host starts it once the backend answers, with what it needs in the environment.
+// backend on 127.0.0.1. shifting-host starts it once the backend answers, with what it needs in the environment. `confirm` instead
+// tells the running phone part the six digits its owner's device shows, through a socket in the data folder only this user reaches.
 
 function setting(name: string): string {
   const value = process.env[name]?.trim();
@@ -25,56 +28,129 @@ function setting(name: string): string {
   return value;
 }
 
-const backend = `http://127.0.0.1:${process.env.SERVER_PORT ?? '9527'}/agent/companion`;
-const name = process.env.SHIFTING_HOST_NAME?.trim() || 'Cloud host';
-const server = { host: setting('SHIFTING_SERVER_HOST'), email: setting('SHIFTING_HOST_EMAIL'), name };
-const helper = new HelperClient(setting('SHIFTING_HOST_LINK'), undefined, undefined, undefined,
-  { SHIFTING_HOST_LINK_DIR: setting('SHIFTING_HOST_LINK_DIR'), SHIFTING_SERVER_URL: setting('SHIFTING_SERVER_URL') });
-let message: string | null = null;
-const companion = new CompanionHost({
-  helper,
-  backend: (suffix, body) => backendJson(`${backend}${suffix}`, body === undefined ? undefined
-    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-  changed: view => {
-    if (view.message !== message && view.message !== null) console.log(view.message);
-    message = view.message;
-  },
-  mac: () => Promise.resolve({ model: null, version: packageInfo.version }),
-  // A host has no screen to bring a task up on.
-  openTask: () => undefined,
-});
-helper.onCloudChange = () => companion.cloudHint();
-helper.onLinkChange = () => companion.linkHint();
+type JoinStatus = { state?: string; digits?: string; approver?: string; confirmed?: boolean };
 
-/** Where joining the server stands, said once each time it changes, so its owner sees the digits their device compares. */
-let said = '';
-async function sayServerState(): Promise<void> {
-  const status = (await helper.request('serverStatus')).server as { state?: string; digits?: string } | undefined;
-  const line = status?.state === 'waiting' ? `Asked to join ${server.host} as ${server.email}. ` + (status.digits === undefined
-    ? 'Open Settings → Remote server on one of your devices.' : `Approve it there only if it shows ${status.digits.slice(0, 3)} ${status.digits.slice(3)}.`)
-    : status?.state === 'connected' ? `Connected to ${server.host}.` : `Joining ${server.host}: ${status?.state ?? 'not set'}.`;
-  if (line !== said) console.log(line);
-  said = line;
+/** What joining the server needs next, said once each time it changes. The digits are never printed: the owner types the ones their device shows. */
+function joinLine(status: JoinStatus | undefined, server: { host: string; email: string }): string {
+  if (status?.state === 'connected') return `Connected to ${server.host}.`;
+  if (status?.state !== 'waiting') return `Joining ${server.host}: ${status?.state ?? 'not set'}.`;
+  if (status.digits === undefined) return `Asked to join ${server.host} as ${server.email}. Open Settings → Remote server on one of your devices.`;
+  if (status.confirmed !== true) return `${status.approver ?? 'Your device'} shows six digits. Type them here: docker compose exec host shifting-host confirm <digits>`;
+  return `Now approve it on ${status.approver ?? 'your device'}.`;
 }
 
-async function main(): Promise<void> {
+/** The answer `shifting-host confirm` prints for the digits its owner typed. */
+async function confirmDigits(helper: HelperClient, typed: unknown): Promise<{ line: string; ok: boolean }> {
+  const digits = typeof typed === 'string' ? typed.replace(/\s/g, '') : '';
+  if (!/^[0-9]{6}$/.test(digits)) return { line: 'Type the six digits your device shows, like: shifting-host confirm 482913', ok: false };
+  const status = (await helper.request('serverStatus')).server as JoinStatus | undefined;
+  if (status?.state !== 'waiting') return { line: 'This host isn’t asking to join now.', ok: false };
+  if (status.digits === undefined) return { line: 'No device is comparing digits with this host yet. Open Settings → Remote server on one of your devices.', ok: false };
+  const approver = status.approver ?? 'your device';
+  try {
+    await helper.request('serverConfirm', { digits });
+  }
+  catch {
+    return { line: `Those aren’t this host’s digits. Check them on ${approver} and try again.`, ok: false };
+  }
+  return { line: `The digits match. Now approve it on ${approver}.`, ok: true };
+}
+
+async function serve(): Promise<void> {
+  const backend = `http://127.0.0.1:${process.env.SERVER_PORT ?? '9527'}/agent/companion`;
+  const name = process.env.SHIFTING_HOST_NAME?.trim() || 'Cloud host';
+  const server = { host: setting('SHIFTING_SERVER_HOST'), email: setting('SHIFTING_HOST_EMAIL'), name };
+  const control = setting('SHIFTING_HOST_CONTROL');
+  const helper = new HelperClient(setting('SHIFTING_HOST_LINK'), undefined, undefined, undefined,
+    { SHIFTING_HOST_LINK_DIR: setting('SHIFTING_HOST_LINK_DIR'), SHIFTING_SERVER_URL: setting('SHIFTING_SERVER_URL') });
+  let message: string | null = null;
+  const companion = new CompanionHost({
+    helper,
+    backend: (suffix, body) => backendJson(`${backend}${suffix}`, body === undefined ? undefined
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    changed: view => {
+      if (view.message !== message && view.message !== null) console.log(view.message);
+      message = view.message;
+    },
+    mac: () => Promise.resolve({ model: null, version: packageInfo.version }),
+    // A host has no screen to bring a task up on.
+    openTask: () => undefined,
+  });
+  helper.onCloudChange = () => companion.cloudHint();
+  helper.onLinkChange = () => companion.linkHint();
+
+  let said = '';
+  let phones = '';
+  /** Says what joining needs next, and gives the account's phones grants once the host is in: they have no pairing of their own. */
+  const look = async (): Promise<void> => {
+    const line = joinLine((await helper.request('serverStatus')).server as JoinStatus | undefined, server);
+    if (line !== said) console.log(line);
+    said = line;
+    const listed = (await helper.request('accountPhones')).accountPhones;
+    if (listed === undefined || JSON.stringify(listed) === phones) return;
+    await companion.accountPhones(listed);
+    phones = JSON.stringify(listed);
+  };
+
+  rmSync(control, { force: true });
+  createServer(socket => {
+    let held = '';
+    socket.on('data', chunk => {
+      held += chunk.toString('utf8');
+      if (held.length > 256) return void socket.destroy();
+      const newline = held.indexOf('\n');
+      if (newline < 0) return;
+      let typed: unknown;
+      try { typed = (JSON.parse(held.slice(0, newline)) as { confirm?: unknown }).confirm; }
+      catch { return void socket.destroy(); }
+      void confirmDigits(helper, typed).catch(failure => ({ line: failure instanceof Error ? failure.message : String(failure), ok: false }))
+        .then(answer => socket.end(`${JSON.stringify(answer)}\n`));
+    });
+    socket.on('error', () => undefined);
+  }).listen(control);
+
   const view = await companion.read();
   if (!view.enabled) await companion.enable(name);
   else if (view.macName !== name) await companion.rename(name);
   const current = (await helper.request('serverStatus')).server as { host?: string; email?: string } | undefined;
   if (current?.host !== server.host || current.email !== server.email) await helper.request('configureServer', server);
   await companion.start();
-  setInterval(() => void sayServerState().catch(() => undefined), 5_000);
-  await sayServerState();
+  setInterval(() => void look().catch(() => undefined), 5_000);
+  await look();
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.on(signal, () => {
+      companion.stop();
+      process.exit(0);
+    });
+  }
 }
 
-for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-  process.on(signal, () => {
-    companion.stop();
-    process.exit(0);
+/** `shifting-host confirm <digits>`: hands the running host the digits its owner's device shows, and prints its answer. */
+function confirm(typed: string): void {
+  const socket = createConnection(setting('SHIFTING_HOST_CONTROL'));
+  let held = '';
+  const finish = (line: string, ok: boolean) => {
+    console.log(line);
+    socket.destroy();
+    process.exit(ok ? 0 : 1);
+  };
+  socket.on('error', () => finish('The host’s phone part isn’t running.', false));
+  socket.on('data', chunk => {
+    held += chunk.toString('utf8');
+    const newline = held.indexOf('\n');
+    if (newline < 0) return;
+    const answer = JSON.parse(held.slice(0, newline)) as { line: string; ok: boolean };
+    finish(answer.line, answer.ok);
+  });
+  socket.write(`${JSON.stringify({ confirm: typed })}\n`);
+}
+
+if (process.argv[2] === 'confirm') {
+  confirm(process.argv.slice(3).join(''));
+}
+else {
+  serve().catch(failure => {
+    console.error(`The host's phone part could not start: ${failure instanceof Error ? failure.message : String(failure)}`);
+    process.exit(1);
   });
 }
-main().catch(failure => {
-  console.error(`The host's phone part could not start: ${failure instanceof Error ? failure.message : String(failure)}`);
-  process.exit(1);
-});

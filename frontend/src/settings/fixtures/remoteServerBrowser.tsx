@@ -171,7 +171,7 @@ export async function run() {
     },
     async 'approves its own next device once it says the digits match, and asks before removing'() {
       const account: RemoteAccount = { email: 'jane@example.com', admin: false,
-        waiting: [{ deviceID: TRAVEL, name: 'Travel Mac', askedAt: Date.now() - 60_000, expiresAt: Date.now() + DAY, confirmed: false }],
+        waiting: [{ deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', askedAt: Date.now() - 60_000, expiresAt: Date.now() + DAY, confirmed: false }],
         devices: [{ deviceID: STUDIO, name: 'Studio Mac', kind: 'mac', joinedAt: Date.now() - 2 * DAY, thisDevice: true },
           { deviceID: PHONE, name: 'Jane’s iPhone', kind: 'phone', joinedAt: Date.now() - DAY, approvedBy: 'Studio Mac', thisDevice: false }] };
       await mount(connected(account), {
@@ -303,7 +303,7 @@ export async function run() {
       const long = 'jane.alexandra.montgomery-smithson@engineering.example-company.com';
       const name = 'Jane Alexandra Montgomery-Smithson’s MacBook Pro (16-inch, 2026)';
       await mount(connected({ email: long, admin: true,
-        waiting: [{ deviceID: TRAVEL, name, askedAt: Date.now(), expiresAt: Date.now() + DAY, digits: '482913', confirmed: true }],
+        waiting: [{ deviceID: TRAVEL, name, kind: 'mac', askedAt: Date.now(), expiresAt: Date.now() + DAY, digits: '482913', confirmed: true }],
         devices: [{ deviceID: STUDIO, name, kind: 'mac', joinedAt: Date.now(), thisDevice: true }] },
       { host: 'shifting.engineering-infrastructure.example-company.com', people: {
         people: [{ email: long, admin: true, joinedAt: Date.now(), devices: [{ deviceID: STUDIO, name, kind: 'mac', joinedAt: Date.now() }] },

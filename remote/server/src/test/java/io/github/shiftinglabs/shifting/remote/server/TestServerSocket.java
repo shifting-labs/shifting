@@ -702,13 +702,14 @@ class TestServerSocket
     {
         long now = System.currentTimeMillis();
         TestDevice admin = admin();
-        TestDevice host = new TestDevice().connect(port, "203.0.113.7");
+        TestDevice host = new TestDevice().asHost().connect(port, "203.0.113.7");
         Request waiting = (Request) host.ask(ADMIN, true, HOST);
         assertThat(waiting.state()).isEqualTo(Request.State.WAITING);
         assertThat(waiting.expiresAt().orElseThrow()).isGreaterThan(clock.millis() + Devices.REQUEST_LIFETIME - 60_000);
         assertThat(admin.account(account -> !account.waiting().isEmpty()).waiting()).singleElement().satisfies(asking -> {
             assertThat(asking.deviceId()).isEqualTo(host.id);
             assertThat(asking.name()).isEqualTo(TestDevice.name(ADMIN));
+            assertThat(asking.kind()).isEqualTo(Account.Device.Kind.HOST);
             assertThat(asking.publicKey()).isEqualTo(host.keys.getPublic().getEncoded());
             assertThat(asking.address()).contains("203.0.113.7");
         });
@@ -734,6 +735,7 @@ class TestServerSocket
         assertThat(((Welcome) host.next()).admin()).isTrue();
         Account approved = admin.account(account -> account.devices().size() == 2);
         assertThat(approved.waiting()).isEmpty();
+        assertThat(approved.devices()).extracting(Account.Device::kind).containsExactly(Account.Device.Kind.MAC, Account.Device.Kind.HOST);
         assertThat(approved.entries()).singleElement()
                 .satisfies(entry -> assertThat(AccountEntry.open(entry, pairingKey(admin.keys.getPublic().getEncoded())).deviceId()).isEqualTo(host.id));
         assertThat(host.account(any -> true).rootId()).isEqualTo(admin.id);

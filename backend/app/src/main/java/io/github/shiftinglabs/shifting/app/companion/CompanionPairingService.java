@@ -20,6 +20,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.AccountPhone;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.AccountPhones;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Approval;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Claim;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.ClaimEnvelope;
@@ -43,9 +45,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.interfaces.ECPublicKey;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -216,6 +220,49 @@ public class CompanionPairingService
         State saved = save(copy(old, true, revision, Optional.empty(), Optional.empty(), grants.build()));
         updatePhone(claim.invitationId(), phone -> new Phone(phone.grantId(), Optional.of(now), phone.reachedAt(), phone.name()));
         return saved;
+    }
+
+    /**
+     * A task host's phones: the phones of its owner's account, as its link helper checked that account's list. Each gets a grant of its
+     * own, as a phone a Mac paired with has, and a grant for a phone no longer listed, or listed with another key, is revoked. A Mac
+     * pairs its phones instead.
+     */
+    public synchronized State accountPhones(AccountPhones listed)
+    {
+        requireNonNull(listed, "listed is null");
+        State old = enabled();
+        Map<String, AccountPhone> phones = listed.phones().stream().collect(ImmutableMap.toImmutableMap(AccountPhone::phoneId, phone -> phone, (first, second) -> first));
+        long now = clock.millis();
+        long revision = next(old);
+        ImmutableList.Builder<Grant> grants = ImmutableList.builder();
+        Map<String, Grant> active = new HashMap<>();
+        boolean changed = false;
+        for (Grant grant : retained(old)) {
+            AccountPhone phone = phones.get(grant.phoneId());
+            if (grant.status() == Grant.Status.ACTIVE && (phone == null || !phone.phonePublicKey().equals(grant.phonePublicKey()))) {
+                grants.add(grant.revoke(now, revision));
+                changed = true;
+                continue;
+            }
+            grants.add(grant);
+            if (grant.status() == Grant.Status.ACTIVE) {
+                active.put(grant.phoneId(), grant);
+            }
+        }
+        for (AccountPhone phone : phones.values()) {
+            if (!active.containsKey(phone.phoneId())) {
+                grants.add(new Grant(1, UUID.randomUUID().toString(), UUID.randomUUID().toString(), old.macId().orElseThrow(), old.accountScope().orElseThrow(),
+                        old.macName().orElseThrow(), old.macPublicKey().orElseThrow(), phone.phoneId(), phone.phoneName(), phone.phonePublicKey(),
+                        now, Math.addExact(now, GRANT_LIFETIME), revision, Grant.Status.ACTIVE));
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return leased(old);
+        }
+        List<Grant> built = grants.build();
+        checkArgument(built.size() <= MAX_GRANTS, "Pairing capacity is full");
+        return save(copy(old, true, revision, old.invitation(), old.pendingClaim(), built));
     }
 
     /** Each active phone with when it was paired and last reached this Mac, where known. */

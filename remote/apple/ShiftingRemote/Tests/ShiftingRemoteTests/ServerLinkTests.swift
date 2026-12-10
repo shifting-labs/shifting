@@ -347,14 +347,14 @@ private struct Connected {
   try await eventually { sockets.all.count == 1 }
   try sockets.all[0].deliver(.challenge(nonce: nonce))
   try await eventually { !sockets.all[0].sent.isEmpty }
-  guard case .ask("jane@example.com", "Studio Mac", _, _, true) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
+  guard case .ask("jane@example.com", "Studio Mac", .mac, _, _, true) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
 
   // After a drop it waits on the same request.
   sockets.all[0].end(code: 1006)
   try await eventually { sockets.all.count == 2 }
   try sockets.all[1].deliver(.challenge(nonce: nonce))
   try await eventually { !sockets.all[1].sent.isEmpty }
-  guard case .ask(_, _, _, _, false) = sockets.all[1].sent[0] else { throw PairingError.invalidData }
+  guard case .ask(_, _, _, _, _, false) = sockets.all[1].sent[0] else { throw PairingError.invalidData }
 }
 
 /// A Mac asking with an email, and the server's request frames in reply.
@@ -460,7 +460,7 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
   try await eventually { asker.currentState == .waiting(expiresAt: 2_000_086_400_000) }
 
   let account = ServerAccount(email: "admin@example.com", admin: true, rootID: studio.id,
-                              waiting: [.init(deviceID: travel.id, name: "Travel Mac", publicKey: travelKey, askedAt: 1, expiresAt: 2)],
+                              waiting: [.init(deviceID: travel.id, name: "Travel Mac", kind: .mac, publicKey: travelKey, askedAt: 1, expiresAt: 2)],
                               devices: [.init(deviceID: studio.id, name: "Studio Mac", kind: .mac, joinedAt: 1)], entries: [], removed: [])
   try studioSocket.deliver(.account(account))
   try await eventually { approver.currentAccount == account }
@@ -514,6 +514,35 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
   #expect(approver.manage(.invite, email: "sam@example.com"))
   try await eventually { studioSocket.sent.last == .manage(action: .invite, email: "sam@example.com") }
   #expect(try await !Connected().link.manage(.invite, email: "sam@example.com"))
+}
+
+/// A task host hands a phone of its account its grant through the server: the phone hears it, a Mac ignores it, and nothing goes
+/// when the host isn't connected.
+@Test func aPhoneHearsAHostsGrantAndOnlyAConnectedDeviceHandsOne() async throws {
+  let hostIdentity = DeviceIdentity()
+  let grant = try HostGrant(grant: hostIdentity.sign(payload: Data("{}".utf8), purpose: .pairingGrant))
+  let document = try grant.document()
+  let lock = NSLock()
+  nonisolated(unsafe) var heard: [(UUID, SignedPayload)] = []
+  for isMac in [false, true] {
+    let sockets = Sockets()
+    let link = ServerLink(host: host, identity: DeviceIdentity(), isMac: isMac, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                          socket: { sockets.make($0, $1) }, onGrant: { from, signed in lock.withLock { heard.append((from, signed)) } })
+    #expect(!link.exchange(document, with: hostIdentity.id))
+    // A phone connects while it has a computer to reach: here, a Mac it paired with.
+    try link.trust([ServerLink.Peer(id: UUID(), name: "Studio Mac", publicKey: DeviceIdentity().publicIdentity.publicKey, grants: [UUID()], expiresAt: Int64.max)])
+    link.start()
+    try await eventually { sockets.all.count == 1 }
+    try sockets.all[0].deliver(.challenge(nonce: nonce))
+    try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
+    try await eventually { link.currentState == .connected(admin: false) }
+    try sockets.all[0].deliver(.exchange(deviceID: hostIdentity.id, document: document))
+    #expect(link.exchange(document, with: hostIdentity.id))
+    try await eventually { sockets.all[0].sent.contains(.exchange(deviceID: hostIdentity.id, document: document)) }
+    try await Task.sleep(for: .milliseconds(100))
+  }
+  let all = lock.withLock { heard }
+  #expect(all.count == 1 && all.first?.0 == hostIdentity.id && all.first?.1 == grant.grant)
 }
 
 /// The account's list counts only entries that lead back to its first device, and phones a Mac in it notes.

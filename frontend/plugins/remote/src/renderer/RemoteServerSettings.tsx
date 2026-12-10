@@ -106,7 +106,7 @@ function Section({ children }: { children: ReactNode }) {
 }
 
 function DeviceIcon({ kind }: { kind: RemoteDeviceKind }) {
-  return kind === 'phone' ? <Smartphone {...icon} /> : <Laptop {...icon} />;
+  return kind === 'phone' ? <Smartphone {...icon} /> : kind === 'host' ? <Server {...icon} /> : <Laptop {...icon} />;
 }
 
 /** "just now", "2 min ago", "3 h ago", then the day. */
@@ -448,8 +448,11 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
       </SettingsCard>
       {waiting.length > 0 && <>
         <Section>Waiting for you</Section>
-        <SettingsCard>{waiting.map(device => <TileRow key={device.deviceID} tile={<Tile><Laptop {...icon} /></Tile>} title={`${device.name} wants to join your account`}
-          sub={`${device.confirmed ? `${device.name} says` : `Approve once ${device.name} says`} these digits match · asked ${ago(device.askedAt, now)}`}>
+        {/* A host has nothing to tap: its person types these digits into it. */}
+        <SettingsCard>{waiting.map(device => <TileRow key={device.deviceID} tile={<Tile><DeviceIcon kind={device.kind} /></Tile>} title={`${device.name} wants to join your account`}
+          sub={device.kind === 'host' && device.digits !== undefined && !device.confirmed
+            ? <>On the host, run <code>docker compose exec host shifting-host confirm {device.digits}</code></>
+            : `${device.confirmed ? `${device.name} says` : `Approve once ${device.name} says`} these digits match · asked ${ago(device.askedAt, now)}`}>
           {device.digits !== undefined && <output aria-label="Code" className="remote-code">{spaced(device.digits)}</output>}
           <Outline disabled={busy} onClick={() => void act.decide(device.deviceID, 'decline')}>Decline</Outline>
           <Primary disabled={busy || device.digits === undefined || !device.confirmed} onClick={() => void act.decide(device.deviceID, 'approve')}>Approve</Primary>

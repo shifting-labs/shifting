@@ -101,6 +101,8 @@ public final class ServerLink: @unchecked Sendable {
   public let host: String
   /// This device's name, as a device asking to join hears it when this one starts comparing digits.
   private let name: String
+  /// What this computer asks to join as: a Mac or a task host.
+  private let kind: ServerAccount.Device.Kind
   /// Where to connect, when not at the host's own address: a task host reaches its server inside Docker's network, while its
   /// hello still names the host.
   private let endpoint: URL?
@@ -118,6 +120,8 @@ public final class ServerLink: @unchecked Sendable {
   private let onAlertKinds: @Sendable ([SignedPayload]) -> Void
   /// On a Mac: every Live Activity following its tasks as its phone signed it, after each change, for keeping across restarts.
   private let onFollows: @Sendable ([SignedPayload]) -> Void
+  /// On a phone: a task host of its account handed it a grant, which it checks against the account's list.
+  private let onGrant: @Sendable (UUID, SignedPayload) -> Void
   private let queue = DispatchQueue(label: "io.github.shifting-labs.shifting.remote.server")
   private var join: Join?
   /// The server's key hash in hex: the address's fingerprint at first, the whole hash once the server answered on it.
@@ -166,7 +170,7 @@ public final class ServerLink: @unchecked Sendable {
   /// On a Mac: the Live Activities its phones started for its tasks, by activity, and as each phone signed it.
   private var follows: [UUID: (follow: ActivityFollow, signed: SignedPayload)] = [:]
 
-  public init(host: String, name: String = "", endpoint: URL? = nil, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil,
+  public init(host: String, name: String = "", kind: ServerAccount.Device.Kind = .mac, endpoint: URL? = nil, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil,
               pin: String? = nil, root: Root? = nil,
               socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
               onInput: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (State) -> Void = { _ in },
@@ -174,10 +178,12 @@ public final class ServerLink: @unchecked Sendable {
               onPresence: @escaping @Sendable ([UUID: ServerFrame.Presence]) -> Void = { _ in },
               onCaughtUp: @escaping @Sendable (_ lost: Bool) -> Void = { _ in },
               onAlertKinds: @escaping @Sendable ([SignedPayload]) -> Void = { _ in },
-              onFollows: @escaping @Sendable ([SignedPayload]) -> Void = { _ in })
+              onFollows: @escaping @Sendable ([SignedPayload]) -> Void = { _ in },
+              onGrant: @escaping @Sendable (UUID, SignedPayload) -> Void = { _, _ in })
   {
     self.host = host
     self.name = name
+    self.kind = kind
     self.endpoint = endpoint
     self.identity = identity
     self.isMac = isMac
@@ -194,6 +200,7 @@ public final class ServerLink: @unchecked Sendable {
     self.onCaughtUp = onCaughtUp
     self.onAlertKinds = onAlertKinds
     self.onFollows = onFollows
+    self.onGrant = onGrant
   }
 
   public func start() {
@@ -411,6 +418,15 @@ public final class ServerLink: @unchecked Sendable {
             let document = try? ApprovalStep.start(publicKey: publicKey, name: name).document() else { return false }
       comparing[asking] = Comparing(other: asking, otherKey: waiting.publicKey, otherName: waiting.name, nonce: ApprovalStep.nonce())
       write(.exchange(deviceID: asking, document: document))
+      return true
+    }
+  }
+
+  /// Passes a document to another device of this account, through the server, which keeps none for later; false unless connected.
+  public func exchange(_ document: Data, with deviceID: UUID) -> Bool {
+    queue.sync {
+      guard isConnected, document.count <= ServerFrame.maximumExchangeBytes else { return false }
+      write(.exchange(deviceID: deviceID, document: document))
       return true
     }
   }
@@ -658,7 +674,7 @@ public final class ServerLink: @unchecked Sendable {
       switch join {
       case let .code(code, name): write(.join(code: code, name: name, publicKey: publicKey, hello: hello))
       case let .ask(email, name, again):
-        write(.ask(email: email, name: name, publicKey: publicKey, hello: hello, again: again))
+        write(.ask(email: email, name: name, kind: kind, publicKey: publicKey, hello: hello, again: again))
         // Only the first ask may start a new request; asking again after a drop waits on the same one.
         join = .ask(email: email, name: name, again: false)
       case nil: write(.hello(hello))
@@ -672,6 +688,8 @@ public final class ServerLink: @unchecked Sendable {
     case let .exchange(from, document):
       if let step = ApprovalStep.read(document) {
         take(step, from: from)
+      } else if !isMac, let handed = HostGrant.read(document) {
+        onGrant(from, handed.grant)
       }
     case let .account(current):
       account = current

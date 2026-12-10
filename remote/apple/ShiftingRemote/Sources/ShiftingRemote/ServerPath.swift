@@ -40,6 +40,8 @@ public final class ServerPath {
   private var sealingCreatedAt: Date?
   /// Where the connection goes, when not at the server's own address.
   public let endpoint: URL?
+  /// A Mac or a task host.
+  private let kind: ServerAccount.Device.Kind
   private let load: @Sendable () -> Settings?
   private let save: @Sendable (Settings?) -> Void
   private let signed: SignedFiles
@@ -50,9 +52,10 @@ public final class ServerPath {
   /// `load` and `save` keep the settings; `signed` keeps what phones signed. `onInput` hears that work or a phone arrived,
   /// `onServerLost` that the server restarted and lost what waited, and `onChange` that the connection's state changed, after
   /// which the owner calls `changed()`. `endpoint` is where a task host reaches its server inside Docker's network.
-  public init(endpoint: URL? = nil, load: @escaping @Sendable () -> Settings?, save: @escaping @Sendable (Settings?) -> Void, signed: SignedFiles,
+  public init(kind: ServerAccount.Device.Kind = .mac, endpoint: URL? = nil, load: @escaping @Sendable () -> Settings?, save: @escaping @Sendable (Settings?) -> Void, signed: SignedFiles,
               onInput: @escaping @Sendable () -> Void, onServerLost: @escaping @Sendable () -> Void, onChange: @escaping @Sendable () -> Void)
   {
+    self.kind = kind
     self.endpoint = endpoint
     self.load = load
     self.save = save
@@ -131,7 +134,7 @@ public final class ServerPath {
   }
 
   public func start(_ settings: Settings, identity: DeviceIdentity, keys: [SealingKeyPair]) {
-    let started = ServerLink(host: settings.host, name: settings.name, endpoint: endpoint, identity: identity, isMac: true, sealing: keys, join: settings.join,
+    let started = ServerLink(host: settings.host, name: settings.name, kind: kind, endpoint: endpoint, identity: identity, isMac: true, sealing: keys, join: settings.join,
                              pin: settings.pin, root: settings.root,
                              onInput: onInput, onState: { [onChange] _ in onChange() },
                              // The owner learns a phone is on the server, and sends it each change while it is.
@@ -232,8 +235,8 @@ public final class ServerPath {
     return HelperServerAccount(email: account.email, admin: account.admin,
                                waiting: account.waiting.map {
                                  let compared = link.compared($0.deviceID)
-                                 return .init(deviceID: $0.deviceID, name: $0.name, askedAt: $0.askedAt, expiresAt: $0.expiresAt, address: $0.address,
-                                              digits: compared?.digits, confirmed: compared?.confirmed ?? false)
+                                 return .init(deviceID: $0.deviceID, name: $0.name, kind: $0.kind, askedAt: $0.askedAt, expiresAt: $0.expiresAt,
+                                              address: $0.address, digits: compared?.digits, confirmed: compared?.confirmed ?? false)
                                },
                                devices: account.devices.map {
                                  .init(deviceID: $0.deviceID, name: $0.name, kind: $0.kind, joinedAt: $0.joinedAt,

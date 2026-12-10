@@ -820,6 +820,20 @@ export class CompanionHost {
     }, true);
   }
 
+  /**
+   * A task host's phones: the phones of its owner's account, as its link helper checked that account's list. The backend gives each a
+   * grant, as a Mac gives one to a phone it paired with, and revokes any other.
+   */
+  async accountPhones(phones: unknown): Promise<CompanionView> {
+    if (!Array.isArray(phones) || phones.length > 32) throw new Error('Invalid account phones.');
+    const listed = phones.map(phone => {
+      const value = object(phone);
+      if (typeof value.phoneName !== 'string' || typeof value.phonePublicKey !== 'string') throw new Error('Invalid account phone.');
+      return { phoneID: companionID(value.phoneID), phoneName: value.phoneName, phonePublicKey: value.phonePublicKey };
+    });
+    return this.saveState('/account-phones', { phones: listed });
+  }
+
   revoke(grantID: unknown): Promise<CompanionView> {
     const revocation = { grantID: companionID(grantID) };
     this.generation += 1;

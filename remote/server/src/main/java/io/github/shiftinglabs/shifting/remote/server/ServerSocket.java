@@ -400,7 +400,7 @@ public class ServerSocket
         if (devices.joining(hello.deviceId()).filter(joining -> !Arrays.equals(joining.key().getEncoded(), ask.publicKey())).isPresent()) {
             throw new Refused(CloseCode.NOT_ADMITTED);
         }
-        Request request = devices.ask(hello.deviceId(), ask.publicKey(), ask.email(), ask.name(), ask.again(), connection.address)
+        Request request = devices.ask(hello.deviceId(), ask.publicKey(), ask.email(), ask.name(), ask.kind(), ask.again(), connection.address)
                 .orElseThrow(() -> new Refused(CloseCode.TOO_MANY_REQUESTS));
         send(connection, request);
         if (request.state() != Request.State.WAITING) {

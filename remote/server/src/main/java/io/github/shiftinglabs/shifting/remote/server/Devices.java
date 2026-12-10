@@ -61,6 +61,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -245,7 +246,7 @@ public class Devices
         invite.ifPresent(used -> used.use(now));
         accounts.save(joined);
         joins.deleteById(deviceId.toString());
-        macs.save(new MacEntity(deviceId, publicKey, name, joined.getId(), now));
+        macs.save(new MacEntity(deviceId, publicKey, name, Account.Device.Kind.MAC, joined.getId(), now));
         return admitted(deviceId);
     }
 
@@ -255,7 +256,7 @@ public class Devices
      * when it asks with another key than its request's, or too often: 20 waiting at most, 5 for one account, 5 an hour from one address.
      */
     @Transactional
-    public Optional<Request> ask(UUID deviceId, byte[] publicKey, String email, String name, boolean again, Optional<String> address)
+    public Optional<Request> ask(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, boolean again, Optional<String> address)
     {
         long now = clock.millis();
         Optional<JoinRequestEntity> last = joins.findById(deviceId.toString());
@@ -274,7 +275,7 @@ public class Devices
             return Optional.empty();
         }
         pairingKey(publicKey);
-        return Optional.of(request(joins.save(JoinRequestEntity.waiting(deviceId, publicKey, email, name, now, now + REQUEST_LIFETIME, address)), now));
+        return Optional.of(request(joins.save(JoinRequestEntity.waiting(deviceId, publicKey, email, name, kind, now, now + REQUEST_LIFETIME, address)), now));
     }
 
     /** How a device's request stands, with the key it asked with; empty when it has none. */
@@ -316,7 +317,7 @@ public class Devices
                 || !entry.approvedBy().equals(approver.id()) || !entry.rootId().toString().equals(account.get().getRootId())) {
             return false;
         }
-        macs.save(new MacEntity(deviceId, join.getPublicKey(), join.getName(), account.get().getId(), clock.millis()));
+        macs.save(new MacEntity(deviceId, join.getPublicKey(), join.getName(), join.getKind(), account.get().getId(), clock.millis()));
         entries.save(new AccountEntryEntity(deviceId, account.get().getId(), signed));
         joins.delete(join);
         return true;
@@ -366,7 +367,8 @@ public class Devices
             members.findByPhoneIdAndExpiresAtGreaterThan(deviceId.toString(), now).stream()
                     .max(Comparator.comparingLong(MemberEntity::getExpiresAt))
                     .ifPresent(note -> macs.findById(note.getMacId()).flatMap(noting -> email(noting.getAccountId()))
-                            .ifPresent(email -> joins.save(JoinRequestEntity.removed(deviceId, note.getPhonePublicKey(), email, note.getPhoneName(), now))));
+                            .ifPresent(email -> joins.save(JoinRequestEntity.removed(deviceId, note.getPhonePublicKey(), email, note.getPhoneName(),
+                                    Account.Device.Kind.PHONE, now))));
         }
         return forget(deviceId);
     }
@@ -399,7 +401,8 @@ public class Devices
                 UUID.fromString(account.get().getRootId()),
                 joins.findByEmailAndStateAndExpiresAtGreaterThanOrderByAskedAt(account.get().getEmail(), Request.State.WAITING, now).stream()
                         .map(join -> new Account.Waiting(
-                                UUID.fromString(join.getDeviceId()), join.getName(), join.getPublicKey(), join.getAskedAt(), join.getExpiresAt(), join.getAddress()))
+                                UUID.fromString(join.getDeviceId()), join.getName(), join.getKind(), join.getPublicKey(), join.getAskedAt(), join.getExpiresAt(),
+                                join.getAddress()))
                         .collect(toImmutableList()),
                 devices(account.get(), notes),
                 Stream.concat(
@@ -655,7 +658,7 @@ public class Devices
         for (People.Person person : people().people()) {
             lines.add(person.email() + (person.admin() ? "  admin" : "") + "  joined " + Instant.ofEpochMilli(person.joinedAt()));
             for (Account.Device device : person.devices()) {
-                lines.add("  " + (device.kind() == Account.Device.Kind.MAC ? "mac   " : "phone ") + device.deviceId() + "  " + device.name());
+                lines.add("  " + "%-6s".formatted(device.kind().name().toLowerCase(Locale.ROOT)) + device.deviceId() + "  " + device.name());
             }
         }
         return lines.build();
@@ -666,7 +669,7 @@ public class Devices
     {
         Map<UUID, Account.Device> devices = new LinkedHashMap<>();
         for (MacEntity mac : macs.findByAccountIdOrderByJoinedAt(account.getId())) {
-            devices.put(UUID.fromString(mac.getId()), new Account.Device(UUID.fromString(mac.getId()), mac.getName(), Account.Device.Kind.MAC, mac.getJoinedAt()));
+            devices.put(UUID.fromString(mac.getId()), new Account.Device(UUID.fromString(mac.getId()), mac.getName(), mac.getKind(), mac.getJoinedAt()));
         }
         for (MemberEntity note : notes) {
             UUID phoneId = UUID.fromString(note.getPhoneId());

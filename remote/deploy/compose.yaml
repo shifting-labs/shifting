@@ -1,10 +1,11 @@
 # One server on a domain: the server, and Caddy in front for HTTPS; with --profile host, a task host beside them too.
 #   SHIFTING_SERVER_HOST=shifting.example.com SHIFTING_SERVER_ADMIN=admin@example.com docker compose up -d --build
-#   docker compose logs server    # the setup line for the admin's Mac
-#   docker compose exec server shifting-server requests
-# The task host asks to join as the admin's; its log names the request to approve:
+#   docker compose logs server    # the setup line for the first admin's Mac
+#   docker compose exec server shifting-server people
+# The task host asks to join the admin's account. Type the six digits the admin's Mac shows into it, then approve it there:
 #   docker compose --profile host up -d --build
 #   docker compose logs host
+#   docker compose exec host shifting-host confirm 482913
 services:
   server:
     build:
@@ -64,4 +65,6 @@ services:
 volumes:
   server-data:
   caddy-data:
+  # Named, so deleting the host is `docker compose rm -sf host` and `docker volume rm shifting-host-data`, which leaves the server's.
   host-data:
+    name: shifting-host-data

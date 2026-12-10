@@ -5,6 +5,7 @@
     "payload" : "eyJkZXZpY2VJRCI6IkRCOTU5OTY3LTE1MjgtNDM0OS1BQkMzLTJFMTgzMDBDRjk2RSIsImZlYXR1cmVzIjpbXSwibm9uY2UiOiJBQUVDQXdRRkJnY0lDUW9MREEwT0R4QVJFaE1VRlJZWEdCa2FHeHdkSGg4PSIsInByb3RvY29sIjoxLCJzZXJ2ZXIiOiJzaGlmdGluZy5leGFtcGxlLmNvbSIsInZlcnNpb24iOjF9",
     "signature" : "MEQCIAJRH91XLDF0BGz1osJGZnudeKkfK9vYUks4hzLKL2NSAiBjgRwFPlnAeZza61vy71wc7zNAh9JGok0mMUSUH8bpTw=="
   },
+  "kind" : "mac",
   "name" : "Travel Mac",
   "publicKey" : "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdlm/1Qf/OO/mDET/mOIxu4yMvfE7YL2+ZkRXT3KWSJZawfEhxwF5hPQhrgwfGZiKypB497KrjdWAlRsJr5ktUw==",
   "type" : "ask"
