@@ -883,8 +883,15 @@ samp {
 .work-filter__count { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
 .work-filter__clear { display: inline-flex; flex: none; padding: 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); }
 .work-filter__clear:hover { color: var(--foreground); background: var(--sidebar-accent); }
-/* Focus groups its rows by day; Retiring's rows are on their way out. */
-.app-sidebar__day { padding: 6px 16px 2px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+/* Focus starts each earlier day with a short line; the day's name shows under the pointer, with keyboard focus, or while folded. */
+.focus-day { display: flex; align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 8px 0 9px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; line-height: 16px; text-align: left; cursor: pointer; }
+.focus-day__line { flex: none; width: 18px; height: 1px; background: var(--border); }
+.focus-day__label { display: none; align-items: center; gap: 4px; }
+.focus-day:is(:hover, :focus-visible, .is-folded) .focus-day__label { display: inline-flex; }
+.focus-day:is(:hover, :focus-visible, .is-folded) .focus-day__line { background: var(--muted-foreground); }
+.focus-day:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.focus-day__count { font-variant-numeric: tabular-nums; }
+/* Retiring's rows are on their way out. */
 .app-sidebar__focus.is-retiring .app-sidebar__item { color: var(--muted-foreground); }
 .app-sidebar__focus.is-retiring .app-sidebar__meta { color: var(--warning-text); }
 .app-sidebar__head > .app-sidebar__switcher { min-width: 0; flex: 1; }

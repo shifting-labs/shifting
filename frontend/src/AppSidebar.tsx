@@ -306,7 +306,7 @@ export default function AppSidebar({
         </nav>}
       </section>}
       <RunningTaskList tasks={shownTasks} pinnedTaskIds={pinnedTaskIds} />
-      <FocusSection label="Focus" items={focus} now={now} onOpenRow={onOpenRecent} />
+      <FocusSection label="Focus" items={focus} now={now} filtering={filter !== ''} onOpenRow={onOpenRecent} />
       <FocusSection label="Retiring" items={retiring} now={now} onOpenRow={onOpenRecent} />
       {filter !== '' && found === 0 && <div className="app-sidebar__empty">Nothing matches “{filter}”.</div>}
       </div>

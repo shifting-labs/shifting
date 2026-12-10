@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Archive, ChevronDown, ChevronRight, Pin, Trash2, X } from 'lucide-react';
 import { useAllRunningTasks } from '../agents/RunningTasks';
 import { useDeleteTask } from '../agents/DeleteTasksDialog';
@@ -23,7 +23,7 @@ import { PullRequestStateIcon } from '../pulls/PullRequestStateIcon';
 import type { RecentRowDto } from '../types';
 import { hostOf, linkItems, type RowMenuItem } from '../WorkRowMenu';
 import { clock } from '@shifting/ui/displayText';
-import { DAY, DEFAULT_FOCUS_DAYS, dayLabel, focusRows, leftLabel, onOpened, openedRows, taskIdOf, type FocusRow } from './focus';
+import { DAY, DEFAULT_FOCUS_DAYS, focusDays, focusRows, leftLabel, onOpened, openedRows, taskIdOf, type FocusRow } from './focus';
 import { isoDay, TYPE_ICON } from './model';
 import { recentItemTarget } from './routes';
 import { removeFromList, useRemovedRows } from './removedRows';
@@ -128,14 +128,59 @@ function focusMenu(row: RecentRowDto, onArchive: (taskId: string, workspaceId: s
   return [...row.type === 'COMMIT' ? [] : [pin], ...links, 'separator', remove];
 }
 
-/** Focus, grouped by day, or Retiring, each row saying how long it has left. */
-export function FocusSection({ label, items, now, onOpenRow }: {
+const FOLDED_DAYS_KEY = 'shifting:focus-folded-days';
+// The longest Focus window: a fold older than that has no rows left to hide.
+const KEEP_FOLDS_MS = 7 * DAY;
+const foldListeners = new Set<() => void>();
+let foldedDays: ReadonlyMap<string, number> = readFoldedDays();
+
+function readFoldedDays(): ReadonlyMap<string, number> {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(FOLDED_DAYS_KEY) ?? '{}');
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return new Map();
+    return new Map(Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === 'number'));
+  }
+  catch { return new Map(); }
+}
+
+/** Which days of Focus are folded, kept across restarts until the day is older than any window. */
+function useFoldedDays(): [ReadonlyMap<string, number>, (day: string, at: number, fold: boolean) => void] {
+  const value = useSyncExternalStore(listener => { foldListeners.add(listener); return () => { foldListeners.delete(listener); }; },
+    () => foldedDays, () => foldedDays);
+  return [value, (day, at, fold) => {
+    const next = new Map([...foldedDays].filter(([, dayAt]) => Date.now() - dayAt < KEEP_FOLDS_MS));
+    if (fold) next.set(day, at);
+    else next.delete(day);
+    foldedDays = next;
+    try { window.localStorage.setItem(FOLDED_DAYS_KEY, JSON.stringify(Object.fromEntries(next))); }
+    catch { /* A full store keeps folds for this session. */ }
+    for (const listener of foldListeners) listener();
+  }];
+}
+
+/** An earlier day's start in Focus: a short line, with the day's name under the pointer, with keyboard focus, or while folded. */
+function DayLine({ label, count, folded, onToggle }: { label: string; count: number; folded: boolean; onToggle: () => void }) {
+  return <button type="button" className={`focus-day${folded ? ' is-folded' : ''}`} aria-expanded={!folded}
+    aria-label={folded ? `${label}, ${count} hidden` : label} onClick={onToggle}>
+    <span className="focus-day__line" />
+    <span className="focus-day__label">
+      {label}{folded && <span className="focus-day__count"> · {count}</span>}
+      {folded ? <ChevronRight size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
+    </span>
+  </button>;
+}
+
+/** Focus, its earlier days each under a short line that folds, or Retiring, each row saying how long it has left. */
+export function FocusSection({ label, items, now, filtering = false, onOpenRow }: {
   label: 'Focus' | 'Retiring';
   items: FocusRow[];
   now: number;
+  /** While the filter has text every day shows, so a match is never folded away. */
+  filtering?: boolean;
   onOpenRow: (row: RecentRowDto) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
+  const [folds, setFold] = useFoldedDays();
   const [error, setError] = useState<string | null>(null);
   const deletion = useDeleteTask(markTaskGone);
   const archive = (taskId: string, workspaceId: string) => {
@@ -145,6 +190,13 @@ export function FocusSection({ label, items, now, onOpenRow }: {
   const retiring = label === 'Retiring';
   if (items.length === 0) return null;
   const id = `work-${label.toLowerCase()}`;
+  const focusRow = ({ row, moved, activeAt, leavesAt }: FocusRow) => {
+    const Icon = TYPE_ICON[row.type];
+    return <NavRow key={row.itemKey} label={row.title} active={false} title={moved ? `${row.title}: moved since you looked` : `${row.reasonLabel}: ${row.title}`}
+      meta={retiring ? leftLabel(leavesAt - now) : clock(activeAt)}
+      icon={row.type === 'PULL_REQUEST' ? <PullRequestStateIcon pullRequest={row.pullRequest} size={16} /> : <Icon size={16} aria-hidden="true" />}
+      menu={focusMenu(row, archive, deletion.request)} onClick={() => onOpenRow(row)} />;
+  };
   return (
     <section className={`app-sidebar__focus${retiring ? ' is-retiring' : ''}`} aria-label={label}>
       <button type="button" className="app-sidebar__pinned-heading" aria-label={`${label} items`} aria-expanded={expanded}
@@ -153,16 +205,12 @@ export function FocusSection({ label, items, now, onOpenRow }: {
         {expanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
       </button>
       {expanded && <nav id={id} className="app-sidebar__nav" aria-label={`${label} navigation`}>
-        {items.map((item, index) => {
-          const { row } = item;
-          const Icon = TYPE_ICON[row.type];
-          const day = dayLabel(item.activeAt, now);
-          return <Fragment key={row.itemKey}>
-            {!retiring && (index === 0 || dayLabel(items[index - 1].activeAt, now) !== day) && <div className="app-sidebar__day">{day}</div>}
-            <NavRow label={row.title} active={false} title={item.moved ? `${row.title}: moved since you looked` : `${row.reasonLabel}: ${row.title}`}
-              meta={retiring ? leftLabel(item.leavesAt - now) : clock(item.activeAt)}
-              icon={row.type === 'PULL_REQUEST' ? <PullRequestStateIcon pullRequest={row.pullRequest} size={16} /> : <Icon size={16} aria-hidden="true" />}
-              menu={focusMenu(row, archive, deletion.request)} onClick={() => onOpenRow(row)} />
+        {retiring ? items.map(item => focusRow(item)) : focusDays(items, now).map(day => {
+          const folded = !day.today && !filtering && folds.has(day.key);
+          return <Fragment key={day.key}>
+            {!day.today && <DayLine label={day.label} count={day.items.length} folded={folded}
+              onToggle={() => setFold(day.key, day.items[0].activeAt, !folded)} />}
+            {!folded && day.items.map(item => focusRow(item))}
           </Fragment>;
         })}
       </nav>}

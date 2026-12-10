@@ -14,7 +14,7 @@
 import { flushSync } from 'react-dom';
 import AppSidebar from '../../AppSidebar';
 import { FocusSection, useFocusRows } from '../FocusList';
-import { noteOpened } from '../focus';
+import { dayLabel, noteOpened } from '../focus';
 import type { AgentTaskDto, Bridge, RecentFilterQuery, RecentRowDto } from '../../types';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import { assert, button, changeInput, element, runScenarios, settle, textButton, until } from '../../fixtures/harness';
@@ -91,7 +91,7 @@ async function windowAndRetiring() {
       `Focus reads day by day back to the window's start: ${JSON.stringify(queries)}`);
     assert(JSON.stringify(titles('Focus')) === '["Row m3","Row a1"]', `What others moved comes first, then the newest: ${titles('Focus').join()}`);
     assert(element('[aria-label="Retiring navigation"] .app-sidebar__meta').textContent === '2h left', 'A retiring row says how long it has');
-    assert(element('[aria-label="Focus navigation"] .app-sidebar__day').textContent === 'Today', 'Focus groups its rows by day');
+    assert(element('[aria-label="Focus navigation"]').firstElementChild?.classList.contains('nav-row') === true, 'Today\'s rows need no line above them');
     noteOpened(row('z9', 80, 'a', { title: 'Row z9' }));
     await until(() => titles('Focus')[0] === 'Row z9', 'What you just opened from ⌘K tops Focus at once');
     button('Row b2').click();
@@ -180,7 +180,39 @@ async function rowMenus() {
   }
 }
 
+async function dayLines() {
+  window.localStorage.removeItem('shifting:focus-folded-days');
+  bridge(async () => page([row('n1', 0, 'a', { title: 'Retry flaky catalog lookups', number: 11 }),
+    row('d1', 26, 'a', { title: 'Reduce memory of the delete filter', number: 12 }), row('d2', 26, 'a', { title: 'Show split counts', number: 13 })]));
+  const fixture = createFixtureRoot();
+  flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
+  const day = dayLabel(Date.now() - 26 * HOUR, Date.now());
+  const line = () => element<HTMLButtonElement>('[aria-label="Focus navigation"] .focus-day');
+  try {
+    await until(() => titles('Focus').length === 3, 'Focus lists today and an earlier day');
+    assert(document.querySelectorAll('.focus-day').length === 1 && line().getAttribute('aria-label') === day
+      && getComputedStyle(element('.focus-day__label', line())).display === 'none', 'An earlier day starts with a short line whose name waits for the pointer');
+    line().click(); await settle();
+    assert(JSON.stringify(titles('Focus')) === '["Retry flaky catalog lookups"]' && line().getAttribute('aria-label') === `${day}, 2 hidden`
+      && element('.focus-day__label', line()).textContent === `${day} · 2` && getComputedStyle(element('.focus-day__label', line())).display !== 'none',
+      `A folded day shows its name and count: ${line().textContent}`);
+    assert(window.localStorage.getItem('shifting:focus-folded-days')?.includes(new Date(Date.now() - 26 * HOUR).toDateString()) === true, 'The fold is kept across restarts');
+    const filter = element<HTMLInputElement>('[aria-label="Filter your work"]');
+    changeInput(filter, 'split'); await settle();
+    assert(JSON.stringify(titles('Focus')) === '["Show split counts"]', `A filter opens folded days so matches show: ${titles('Focus').join()}`);
+    changeInput(filter, ''); await settle();
+    assert(titles('Focus').length === 1, 'Clearing the filter folds the day again');
+    line().click(); await settle();
+    assert(titles('Focus').length === 3 && line().getAttribute('aria-expanded') === 'true', 'Clicking the line opens the day');
+  }
+  finally {
+    fixture.dispose();
+    window.localStorage.removeItem('shifting:focus-folded-days');
+  }
+}
+
 export const run = () => runScenarios([
+  ['Earlier days start with a short line that folds and keeps its fold', dayLines],
   ['Every row has one menu, from ⋯ or right-click, to pin, archive or reach it', rowMenus],
   ['A workspace change reads its own items even while the window is hidden', hiddenScopeChange],
   ['The work list starts with its filter, which narrows every section', filterAndRunning],

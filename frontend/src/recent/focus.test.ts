@@ -14,7 +14,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RunningTask } from '../agents/runningTaskModel';
 import type { RecentRowDto } from '../types';
-import { focusRows, leftLabel, matchesFilter, shownAbove } from './focus';
+import { DAY, focusDays, focusRows, leftLabel, matchesFilter, shownAbove, type FocusRow } from './focus';
 
 const HOUR = 3_600_000;
 const now = Date.parse('2026-12-09T12:00:00Z');
@@ -71,6 +71,18 @@ describe('the work list\'s Focus', () => {
     const pinned = [{ key: 'acme/lakehouse#2', title: 'b2', target: { kind: 'pull' as const, repo: 'ACME/lakehouse', number: 2 } }];
     const taskRow = row('t1', 1, { type: 'TASK', itemKey: 'task:t1' });
     expect(run([row('a1', 1), row('b2', 1), taskRow], { hide: each => shownAbove(each, pinned, new Set(['t1'])) })).toEqual({ focus: ['a1'], retiring: [] });
+  });
+
+  it('groups rows by local day, newest first, and only today needs no line', () => {
+    const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime();
+    const item = (id: string, activeAt: number) => ({ row: row(id, 0), activeAt, moved: false, leavesAt: activeAt + 2 * DAY }) as FocusRow;
+    const days = focusDays([item('a1', at(9, 11)), item('b2', at(9, 1)), item('c3', at(8, 23)), item('d4', at(7, 9))], at(9, 12));
+    expect(days.map(day => [day.label, day.today, day.items.map(each => each.row.id)])).toEqual([
+      ['Today', true, ['a1', 'b2']],
+      ['Yesterday', false, ['c3']],
+      [new Date(at(7, 9)).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), false, ['d4']],
+    ]);
+    expect(focusDays([item('c3', at(8, 23))], at(9, 12))[0].today).toBe(false);
   });
 
   it('filters by every word typed, across title, number and repository', () => {

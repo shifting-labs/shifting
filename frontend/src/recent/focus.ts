@@ -105,6 +105,18 @@ export function matchesFilter(filter: string, ...fields: (string | number | null
   return words.every(word => text.includes(word));
 }
 
+/** Focus's rows by the day of their latest activity, newest day first; only today's rows need no line above them. */
+export function focusDays(items: FocusRow[], now: number): { key: string; label: string; today: boolean; items: FocusRow[] }[] {
+  const days: { key: string; label: string; today: boolean; items: FocusRow[] }[] = [];
+  for (const item of items) {
+    const key = new Date(item.activeAt).toDateString();
+    const last = days.at(-1);
+    if (last?.key === key) last.items.push(item);
+    else days.push({ key, label: dayLabel(item.activeAt, now), today: key === new Date(now).toDateString(), items: [item] });
+  }
+  return days;
+}
+
 export function dayLabel(at: number, now: number): string {
   const day = (value: number) => new Date(value).toDateString();
   if (day(at) === day(now)) return 'Today';
