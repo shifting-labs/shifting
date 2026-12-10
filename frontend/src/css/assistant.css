@@ -2078,24 +2078,6 @@
 :root.is-resizing-dock { cursor: ew-resize; user-select: none; }
 :root.is-resizing-dock :is(.app-shell, .assistant-float) { pointer-events: none; }
 
-/* Run in the background, in the options of Home's composer. */
-.assistant-async__track { position: relative; width: 22px; height: 12px; flex: none; border-radius: 9999px; background: var(--muted-foreground); transition: background 120ms ease; }
-.assistant-async[aria-checked="true"] .assistant-async__track { background: var(--info); }
-
-.assistant-async__track > span {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--background);
-  transition: left 120ms ease;
-}
-
-.assistant-async[aria-checked="true"] .assistant-async__track > span { left: 12px; }
-
-
 /* The tasks at work under Home's composer: a line each, which opens to its newest steps. */
 .run-log { display: flex; min-width: 0; flex-direction: column; margin-top: 16px; font-size: 14px; line-height: 20px; }
 .run-log__line {

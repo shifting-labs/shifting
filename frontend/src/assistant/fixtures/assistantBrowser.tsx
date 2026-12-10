@@ -5161,8 +5161,9 @@ function HomeWithAssistant({ notices }: { notices: AppNotice[] }) {
 }
 
 /**
- * Without a card, Home's composer starts a conversation, which takes the cards' place: the Assistant draws it there, so its replies keep
- * their links and buttons, and Home's composer goes on with it. Words it could not send come back to that box.
+ * Without a card and out of the background, Home's composer starts a conversation in the Assistant's window. Chosen from the history, a
+ * conversation takes the cards' place: the Assistant draws it there, so its replies keep their links and buttons, and Home's composer goes
+ * on with it. Words it could not send come back to the box in sight.
  */
 async function showsAConversationInPlaceOfTheCards(): Promise<void> {
   const base = window.bridge;
@@ -5182,10 +5183,12 @@ async function showsAConversationInPlaceOfTheCards(): Promise<void> {
     sent.push(args);
     items.set(conversation, [...items.get(conversation) ?? [], said(conversation, `u${sent.length}`, 'USER', text), said(conversation, `a${sent.length}`, 'REPLY', `Answer ${sent.length}`)]);
     return `u${sent.length}`;
-  }, getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running, waiting: [], items: items.get(id) ?? [], rows: {} }) } as unknown as Bridge;
+  }, getAssistantConversation: async (id: string) => ({ id, assessing: 0, model: null, running, waiting: [], items: items.get(id) ?? [], rows: {} }),
+  listAssistantConversations: async () => [...items.keys()].map(id => ({ id, title: 'What can merge today?', updatedAt: new Date().toISOString(), running: false })) } as unknown as Bridge;
   const chat = () => fixture.host.querySelector('.upfront-chat');
+  const zoomed = () => fixture.host.querySelector('.assistant-zoom__card');
   try {
-    window.localStorage.removeItem('shifting.assistant.async');
+    window.localStorage.setItem('shifting.assistant.async', 'false');
     flushSync(() => fixture.root.render(<HomeWithAssistant notices={[question]} />));
     await settle();
     await settle();
@@ -5194,7 +5197,16 @@ async function showsAConversationInPlaceOfTheCards(): Promise<void> {
     await settle();
     changeInput(askInput(fixture.host), 'What can merge today?');
     enter(askInput(fixture.host));
-    await until(() => chat()?.textContent?.includes('Answer 1') === true, 'The conversation shows in place of the cards');
+    await until(() => zoomed()?.textContent?.includes('Answer 1') === true, 'The conversation opens in the Assistant’s window');
+    assert(chat() === null && fixture.host.querySelector('.upfront .assistant-card') !== null && askInput(fixture.host).value === '',
+      `Home keeps its cards under the window, with an empty box: ${chat()?.textContent} "${askInput(fixture.host).value}"`);
+    press(element<HTMLElement>('.assistant-zoom__foot textarea', fixture.host, 'The window has its reply box'), 'Escape');
+    await settle();
+    assert(zoomed() === null, 'Esc closes the window');
+    element<HTMLButtonElement>('button[aria-label="Conversations"]', fixture.host, 'The history is one click away').click();
+    await settle();
+    element<HTMLButtonElement>('.assistant-home__history [role="group"] .assistant-home__item', fixture.host, 'The history lists the conversation').click();
+    await until(() => chat()?.textContent?.includes('Answer 1') === true, 'Chosen from the history, the conversation shows in place of the cards');
     assert(chat()?.querySelector('.agt-user__bubble')?.textContent?.includes('What can merge today?') === true && fixture.host.querySelector('.assistant-zoom') === null
       && fixture.host.querySelector('.upfront .assistant-card') === null && fixture.host.querySelector('[aria-label="Next card"]') === null,
       `It shows both sides, with no window and no card: ${chat()?.textContent}`);
@@ -5240,23 +5252,27 @@ async function showsAConversationInPlaceOfTheCards(): Promise<void> {
       `The card and its own words are back: ${askAbout(fixture.host)} "${askInput(fixture.host).value}"`);
     changeInput(askInput(fixture.host), '');
 
-    // The first words of a conversation that could not start come back too, wherever the user is by then.
+    // The first words of a conversation that could not start come back in the window it opened.
     refuse = true;
     element<HTMLButtonElement>('button.home-ask__about', fixture.host, 'The question can be left out').click();
     await settle();
     changeInput(askInput(fixture.host), 'Never sent');
     enter(askInput(fixture.host));
-    await until(() => why().includes('not answering'), 'The composer says why a conversation could not start');
-    assert(askInput(fixture.host).value === 'Never sent', `Its first words come back: "${askInput(fixture.host).value}"`);
-    changeInput(askInput(fixture.host), '');
+    await until(() => zoomed()?.querySelector('[role="alert"]')?.textContent?.includes('not answering') === true, 'The window says why a conversation could not start');
+    const reply = element<HTMLTextAreaElement>('.assistant-zoom__foot textarea', fixture.host, 'The window has its reply box');
+    assert(reply.value === 'Never sent' && askInput(fixture.host).value === '', `Its first words come back there: "${reply.value}"`);
   }
   finally {
+    window.localStorage.removeItem('shifting.assistant.async');
     fixture.dispose();
     window.bridge = base;
   }
 }
 
-/** In the background, Home's composer sends without opening the conversation; the running tasks show under the composer, a line each. */
+/**
+ * By default Home's composer sends a new conversation to the background without opening it, shown by its pressed icon; the running tasks
+ * show under the composer, a line each. With the icon off, Send opens the conversation in the Assistant.
+ */
 async function sendsAsyncFromHome(): Promise<void> {
   const fixture = createFixtureRoot();
   const question = notice('question:home-layout', 'QUESTION', 'home-layout', 'Choose the retry setting');
@@ -5299,23 +5315,19 @@ async function sendsAsyncFromHome(): Promise<void> {
     window.localStorage.removeItem('shifting.assistant.async');
     flushSync(() => fixture.root.render(<HomePage assistantChat notices={[question]} onSelectRepo={() => {}} />));
     await settle();
-    const background = async () => {
-      element<HTMLButtonElement>('.assistant-home [aria-label="Options"]', fixture.host, 'Home’s composer has its options').click();
-      await settle();
-      const options = [...fixture.host.querySelectorAll('.home-ask__options > button')].map(option => option.textContent);
-      assert(JSON.stringify(options) === '["Run in the background","Rules","Assistant settings"]', `They run in the background, or open the rules and settings: ${JSON.stringify(options)}`);
-      element<HTMLButtonElement>('.home-ask__options [role="switch"]', fixture.host, 'One runs new conversations in the background').click();
-      await settle();
-      const on = fixture.host.querySelector('.home-ask__options [role="switch"]')?.getAttribute('aria-checked');
-      press(askInput(fixture.host), 'Escape');
-      await settle();
-      assert(fixture.host.querySelector('.home-ask__options') === null, 'Esc closes them');
-      return on;
-    };
-    assert(askAbout(fixture.host) === 'About this question', `The composer is about the question first: ${askAbout(fixture.host)}`);
-    assert(await background() === 'true', 'Run in the background turns on');
+    const icon = () => fixture.host.querySelector<HTMLButtonElement>('.assistant-home [aria-label="Run in the background"]');
+    element<HTMLButtonElement>('.assistant-home [aria-label="Options"]', fixture.host, 'Home’s composer has its options').click();
+    await settle();
+    const options = [...fixture.host.querySelectorAll('.home-ask__options > button')].map(option => option.textContent);
+    assert(JSON.stringify(options) === '["Rules","Assistant settings"]', `They open the rules and settings: ${JSON.stringify(options)}`);
+    press(askInput(fixture.host), 'Escape');
+    await settle();
+    assert(fixture.host.querySelector('.home-ask__options') === null, 'Esc closes them');
+    assert(askAbout(fixture.host) === 'About this question' && icon() === null,
+      `The composer is about the question first, which goes to its own agent, so the background has no say: ${askAbout(fixture.host)}`);
     element<HTMLButtonElement>('button.home-ask__about', fixture.host, 'The question can be left out').click();
     await settle();
+    assert(icon()?.getAttribute('aria-pressed') === 'true', `A new conversation runs in the background by default: ${icon()?.outerHTML}`);
     let input = askInput(fixture.host);
     changeInput(input, 'Summarize the review on #31377');
     enter(input);
@@ -5323,8 +5335,7 @@ async function sendsAsyncFromHome(): Promise<void> {
     const sent = requests[0];
     assert(requests.length === 1 && sent.quiet === true && sent.message === 'Summarize the review on #31377' && typeof sent.conversation === 'string',
       `In the background, Send starts its own conversation without opening it: ${JSON.stringify(requests)}`);
-    assert(input.placeholder === 'Describe work to run in the background…' && fixture.host.querySelector('.upfront-chat') === null,
-      `The box says what Send will do, and the cards stay: ${input.placeholder}`);
+    assert(input.value === '' && fixture.host.querySelector('.upfront-chat') === null, `The box empties and the cards stay: "${input.value}"`);
     // The task at work shows as a line under the composer; the Assistant's latest conversations fill the history.
     window.dispatchEvent(new CustomEvent(CONVERSATIONS_EVENT, { detail: [
       { id: 'c9', title: 'What needs my attention first?', updatedAt: at(100_000), running: false },
@@ -5372,22 +5383,21 @@ async function sendsAsyncFromHome(): Promise<void> {
       'Choosing one shows it in place of the cards and closes the list');
     buttonIn(fixture.host, 'Back to the cards')?.click();
     await settle();
-    assert(await background() === 'false', 'Run in the background turns off');
     if (fixture.host.querySelector('button.home-ask__about:not(.is-off)') !== null) {
       element<HTMLButtonElement>('button.home-ask__about', fixture.host, 'The question can be left out').click();
       await settle();
     }
+    icon()?.click();
+    await settle();
+    assert(icon()?.getAttribute('aria-pressed') === 'false' && window.localStorage.getItem('shifting.assistant.async') === 'false', 'The icon turns the background off, and it stays off');
     input = askInput(fixture.host);
     changeInput(input, 'What needs my attention first?');
     enter(input);
     await settle();
     const last = requests.at(-1);
-    assert(last?.quiet === false && last.inCard === true && last.message === 'What needs my attention first?' && typeof last.conversation === 'string'
-      && last.conversation !== sent.conversation && fixture.host.querySelector('.upfront-chat') !== null,
-      `Otherwise each send shows its own new conversation in place of the cards: ${JSON.stringify(last)}`);
-    press(askInput(fixture.host), 'Escape');
-    await settle();
-    assert(fixture.host.querySelector('.upfront-chat') === null && askAbout(fixture.host) === 'About this question', `Esc goes back to the cards: ${askAbout(fixture.host)}`);
+    assert(last?.quiet === false && last.inCard === undefined && last.message === 'What needs my attention first?' && typeof last.conversation === 'string'
+      && last.conversation !== sent.conversation && fixture.host.querySelector('.upfront-chat') === null,
+      `Otherwise each send opens its own new conversation in the Assistant, not in place of the cards: ${JSON.stringify(last)}`);
   }
   finally {
     window.removeEventListener('shifting:assistant-open', listen);

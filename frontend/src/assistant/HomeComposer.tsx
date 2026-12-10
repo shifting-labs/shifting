@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowUp, CornerDownRight, History, LoaderCircle, Lock, MessageSquare, Plus, SlidersHorizontal, SquarePen, X } from 'lucide-react';
+import { ArrowUp, CornerDownRight, History, LoaderCircle, Lock, MessageSquare, Plus, Rocket, SlidersHorizontal, SquarePen, X } from 'lucide-react';
 import { SharePanel, ShareButton, sharedIds } from '../agents/SharedTalk';
 import Composer from '../Composer';
 import { ASSISTANT, askText, namedFirst, talkAgentOf, useAsk, withoutName } from '../home/askInCard';
@@ -29,9 +29,10 @@ import '../css/assistant.css';
 const ASYNC_KEY = 'shifting.assistant.async';
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** New conversations run in the background unless the user turned that off. */
 function storedAsync(): boolean {
-  try { return window.localStorage.getItem(ASYNC_KEY) === 'true'; }
-  catch { return false; }
+  try { return window.localStorage.getItem(ASYNC_KEY) !== 'false'; }
+  catch { return true; }
 }
 
 /** When a conversation last moved: the time today, the weekday this week, the date before that. */
@@ -65,7 +66,7 @@ function ConversationIcon({ conversation }: { conversation: AssistantSummaryDto 
 
 /**
  * Home's one composer. It asks about the card on screen until its About tag is removed; without one, each send starts a conversation,
- * which shows in place of the cards, or runs in the background. In a conversation shown there, it goes on with it.
+ * which runs in the background or opens in the Assistant's window. In a conversation shown in place of the cards, it goes on with it.
  */
 export default function HomeComposer() {
   const { enabled, alone } = useAsk();
@@ -161,8 +162,7 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
     if (target === null) {
       const conversation = crypto.randomUUID();
       keepDraft(id, { text: '' });
-      openAssistant({ message: words, conversation, quiet: background, inCard: !background });
-      if (!background) ask.chat();
+      openAssistant({ message: words, conversation, quiet: background });
       return;
     }
     // The card, the words and who they go to are settled here: nothing that changes meanwhile sends them elsewhere.
@@ -186,7 +186,7 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
     focusComposer();
   };
   const settings = (section: 'rules' | 'features') => { window.location.hash = settingsRoute(section); };
-  const placeholder = target === null ? background ? 'Describe work to run in the background…' : SUGGESTION
+  const placeholder = target === null ? SUGGESTION
     : about === null ? 'Continue this conversation'
       : `Ask the ${who === ASSISTANT ? who.name : who.name.toLowerCase()}${target.comment === undefined ? ` about ${about.label}` : ', or say how to change the words'}`;
   const today = localDay(Date.now());
@@ -239,7 +239,7 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
           onKeyDown={event => {
             if (picks.keyDown(event)) return;
             suggestions.inputProps.onKeyDown?.(event);
-            if (event.defaultPrevented || target !== null || background || !takesSuggestion(event, draft.text)) return;
+            if (event.defaultPrevented || target !== null || !takesSuggestion(event, draft.text)) return;
             event.preventDefault();
             keepDraft(id, { text: SUGGESTION });
           }}
@@ -249,6 +249,11 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
           </button>}>
           {enabled && !secret && <IconButton label="Options" title="Options" tone={open === 'options' ? 'selected' : undefined} pressed={open === 'options'}
             onClick={() => setOpen(now => now === 'options' ? null : 'options')}><SlidersHorizontal size={16} aria-hidden="true" /></IconButton>}
+          {enabled && target === null && <IconButton label="Run in the background" tone={background ? 'active' : undefined} pressed={background} onClick={onBackground}
+            title={background ? 'In the background: Send starts the work and you stay here. Questions arrive in Decide, finished work in Finished'
+              : 'Send opens the conversation in the Assistant. Click to run new conversations in the background'}>
+            <Rocket size={16} aria-hidden="true" />
+          </IconButton>}
           <div className="home-ask__people" role="group" aria-label="Who to ask">
             {people.map(({ mention, who: person, detail }) => (
               <button key={person.name} type="button" className={`home-ask__person is-${person.tone}${person === who ? ' is-on' : ''}`} aria-pressed={person === who} title={detail}
@@ -278,10 +283,6 @@ function AskBox({ id, target, left, caret, conversations, background, onBackgrou
         {open !== null && <button type="button" className="assistant-home__away" tabIndex={-1} aria-label="Close" onClick={() => setOpen(null)} />}
         {open === 'options' && (
           <div ref={reveal} className="assistant-home__history home-ask__options" role="dialog" aria-label="Options">
-            <button type="button" role="switch" aria-checked={background} className="assistant-home__item assistant-async" onClick={onBackground}
-              title="For a new conversation: Send starts the work and you stay here. Questions arrive in Decide, finished work in Finished.">
-              <span className="assistant-home__item-title">Run in the background</span><span className="assistant-async__track" aria-hidden="true"><span /></span>
-            </button>
             <button type="button" className="assistant-home__item" onClick={() => settings('rules')}><span className="assistant-home__item-title">Rules</span></button>
             <button type="button" className="assistant-home__item" onClick={() => settings('features')}><span className="assistant-home__item-title">Assistant settings</span></button>
           </div>

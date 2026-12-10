@@ -565,12 +565,14 @@ sent come back to their own card with the reason. A card stays while its
 message box holds words or takes dictation.
 
 To start a conversation that isn't about the card, click the **×** on its
-**About** tag, or press **⌘N**. The conversation takes the cards' place:
-**Back to the cards** or **Esc** leaves it, **Open** shows it in a window, and
-the clock button goes back to an earlier one. The options button at the left of
-the box can run new conversations in the background, and opens **Rules** and
-the Assistant's settings. Commands such as `/contribute` are offered in a new
-conversation.
+**About** tag, or press **⌘N**. A new conversation runs in the background, and
+the rocket button beside the options shows it: questions arrive in **Decide**
+and finished work in **Finished**. Turn the rocket off and **Send** opens the
+conversation in the Assistant's window instead. The clock button lists earlier
+conversations; one chosen there takes the cards' place, where **Back to the
+cards** or **Esc** leaves it and **Open** shows it in a window. The options
+button at the left of the box opens **Rules** and the Assistant's settings.
+Commands such as `/contribute` are offered in a new conversation.
 
 In any message box, **→** in an empty box types the grey hint, so you can
 send it or go on from it.
