@@ -30,6 +30,7 @@ import { SLEEP_MINUTES, sleepLabel } from '../pageSleep';
 import { Segmented, SelectPill, SettingsCard, SettingsRow, TimePill, Toggle } from './primitives';
 import { SidebarRowPreview } from '../agents/RunningTasks';
 import { saveSidebarRowStyle, useSidebarRowStyle, type SidebarRowStyle } from '../agents/sidebarRowStyle';
+import { isClientWindow } from '../clientWindow';
 
 const ROW_STYLES: { value: SidebarRowStyle; label: string }[] = [{ value: 'full', label: 'Full' }, { value: 'compact', label: 'Single line' }];
 
@@ -107,7 +108,7 @@ export function GeneralPage({ preferences, quietHours, quietHoursBusy, version, 
         </SettingsRow>
       </SettingsCard>
 
-      <LidClosedCard onError={setLidError} />
+      {!isClientWindow() && <LidClosedCard onError={setLidError} />}
 
       <div className="setw-section">
         <span className="setw-section-title">Recent</span>

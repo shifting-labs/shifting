@@ -55,6 +55,8 @@ function streamSubscriber(prefix: 'agent' | 'review'): Bridge['subscribeAgentTas
 const invoke = (channel: string) => (...args: unknown[]) => ipcInvoke(channel, ...args);
 
 const bridge: Bridge = {
+  // A window onto a Cloud host, which the Mac app opened with this flag.
+  client: process.argv.includes('--shifting-client'),
   readCompanion: invoke('companion:read'),
   checkCompanion: invoke('companion:check'),
   enableCompanion: invoke('companion:enable'),

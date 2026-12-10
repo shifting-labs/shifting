@@ -25,6 +25,7 @@ import type { CodeCommentsOptions } from './useCodeComments';
 import { reviewForCodeHost } from './codeModel';
 import { shortSha } from '@shifting/ui/displayText';
 import '../../css/code-tests.css';
+import { isClientWindow } from '../../clientWindow';
 
 export type CodeTestsBridge = Pick<Bridge,
   | 'listCodeFiles'
@@ -94,7 +95,8 @@ export default function CodeTestsTab({
   }, [active, ownReviewStream, reviewId, bridge]);
 
   if (taskHost !== null) {
-    const TaskCopy = taskHost.task.state === 'OPEN' && taskHost.task.interactive !== false ? IdeWorkingCopy : ArchivedCode;
+    // A window onto a Cloud host has no editor of its own: it shows the code as an ended task's.
+    const TaskCopy = taskHost.task.state === 'OPEN' && taskHost.task.interactive !== false && !isClientWindow() ? IdeWorkingCopy : ArchivedCode;
     return (
       <TaskCopy
         key={`task:${taskHost.task.id}`}
@@ -115,7 +117,7 @@ export default function CodeTestsTab({
     }} onOpenEnded={setEndedReview} />;
   }
   if (shown === null) return null;
-  const ReviewCopy = shown.state === 'OPEN' ? IdeWorkingCopy : ArchivedCode;
+  const ReviewCopy = shown.state === 'OPEN' && !isClientWindow() ? IdeWorkingCopy : ArchivedCode;
   return (
     <ReviewCopy
       key={`review:${shown.id}`}

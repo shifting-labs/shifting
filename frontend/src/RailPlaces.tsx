@@ -21,6 +21,7 @@ import { AccountButton } from './AccountMenu';
 import UpdateButton from './updates/UpdateButton';
 import { SlackMark } from './slack/SlackMark';
 import { useSlackAdded } from './slack/slackWorkspaces';
+import { isClientWindow } from './clientWindow';
 
 const icon = (Icon: typeof House) => <Icon size={16} aria-hidden="true" />;
 
@@ -66,7 +67,7 @@ export function RailPlaces(props: PlaceProps & {
 export function RailTools({ onNavigate, githubConnected }: PlaceProps & { githubConnected: boolean }) {
   return (
     <nav className="app-sidebar__nav browser-rail__tools" aria-label="Tools">
-      <UpdateButton />
+      {!isClientWindow() && <UpdateButton />}
       <AccountButton github={githubConnected} onSettings={() => onNavigate('settings')} />
     </nav>
   );

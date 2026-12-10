@@ -25,6 +25,7 @@ import { ProviderIcon, providerBrand } from '../agents/ProviderIcon';
 import type { CompanionView } from '../companion/contracts';
 import type { AgentModelSettingDto, HostingConnectionDto, ModelProviderDto, SlackViewDto, UserProfileDto } from '../types';
 import { settingsRoute, type SettingsSection } from './routes';
+import { isClientWindow } from '../clientWindow';
 
 /** The person GitHub says is signed in; null while unknown, or with no GitHub sign-in. */
 export function useUserProfile(enabled = true): UserProfileDto | null {
@@ -170,14 +171,14 @@ export function ProfileView({ profile, reads, now }: { profile: UserProfileDto |
               row.problem === null ? row.accounts : <span className="profile-warn">{row.problem}</span>, row.problem !== null))}
         </div>
       </section>
-      <section aria-label="Devices">
+      {!isClientWindow() && <section aria-label="Devices">
         <div className="setw-section"><span className="setw-section-title">Devices</span></div>
         <div className="setw-card">
           {link('mac', 'remote-access', <Laptop size={16} />, reads?.companion?.macName ?? 'This Mac', 'This Mac')}
           {phones.map(phone => link(phone.grantID, 'remote-access', <Smartphone size={16} />, phone.name,
             phone.reachedAt === null ? 'Paired' : `Paired · seen ${seen(phone.reachedAt, now)}`))}
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

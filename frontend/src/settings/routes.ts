@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { isClientWindow } from '../clientWindow';
 
 /** Every page of the settings window, in sidebar order. */
 export type SettingsSection =
@@ -59,7 +60,7 @@ const GROUP_SLUGS: Record<SettingsGroup, string> = {
   Workspace: 'workspace',
 };
 
-export const SETTINGS_ENTRIES: SettingsEntry[] = [
+const ALL_SETTINGS_ENTRIES: SettingsEntry[] = [
   { section: 'profile', group: 'Account', label: 'Profile', slug: 'profile', rows: ['Name', 'Photo', 'Signed in as you', 'GitHub', 'GitLab',
     'Google', 'Slack', 'Jira', 'Claude', 'Codex', 'Devices', 'iPhone'] },
   { section: 'usage', group: 'Account', label: 'Usage', slug: 'usage', rows: ['Plan limits', 'Tokens', 'Balance'] },
@@ -127,6 +128,11 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     rows: ['Unwatch workspace', 'Delete local data'],
   },
 ];
+
+/** A window onto a Cloud host leaves iPhone access and the Remote server to the Mac app, and has no disk or load of its own to show. */
+const CLIENT_HIDDEN: ReadonlySet<SettingsSection> = new Set(['remote-access', 'remote-server', 'resources']);
+
+export const SETTINGS_ENTRIES: SettingsEntry[] = isClientWindow() ? ALL_SETTINGS_ENTRIES.filter(entry => !CLIENT_HIDDEN.has(entry.section)) : ALL_SETTINGS_ENTRIES;
 
 export const SETTINGS_GROUPS: SettingsGroup[] = ['Account', 'App', 'Agents', 'Integrations', 'Workspace'];
 

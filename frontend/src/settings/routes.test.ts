@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   SETTINGS_ENTRIES,
   entryFor,
@@ -116,5 +116,20 @@ describe('settings routes', () => {
     expect(matchesSearch(github, 'GitHub')).toBe(true);
     expect(matchesSearch(github, 'worktree')).toBe(false);
     expect(matchesSearch(github, '  ')).toBe(true);
+  });
+
+  it('leaves iPhone access, the Remote server and Resources to the Mac app in a window onto a Cloud host', async () => {
+    const mac = SETTINGS_ENTRIES.map(entry => entry.section);
+    expect(mac).toEqual(expect.arrayContaining(['remote-access', 'remote-server', 'resources']));
+    vi.stubGlobal('window', { bridge: { client: true } });
+    vi.resetModules();
+    try {
+      const client = (await import('./routes')).SETTINGS_ENTRIES.map(entry => entry.section);
+      expect(client).toEqual(mac.filter(section => !['remote-access', 'remote-server', 'resources'].includes(section)));
+    }
+    finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 });

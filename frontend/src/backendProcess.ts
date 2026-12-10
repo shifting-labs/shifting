@@ -18,6 +18,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { sessionToken } from './backendSession';
+import { clientBackend, isClient } from './clientMode';
 import { errorMessage } from './errorMessage';
 
 declare const __SHIFTING_JIRA_AUTH_URL__: string;
@@ -30,7 +31,8 @@ let readinessFailure: string | null = null;
 let reported = false;
 let stderrTail = '';
 let stopping = false;
-let backendUrl: string | null = app.isPackaged ? null : portUrl(process.env.SHIFTING_BACKEND_PORT ?? '9527');
+// A window onto a Cloud host calls the host's backend through the Mac app's forwarder; development calls the one dev.sh started.
+let backendUrl: string | null = clientBackend ?? (app.isPackaged ? null : portUrl(process.env.SHIFTING_BACKEND_PORT ?? '9527'));
 
 function portUrl(value: string): string {
   const port = Number(value);
@@ -100,7 +102,7 @@ export function mergedPath(shellPath: string | null, currentPath: string | undef
  * `process.resourcesPath` resolves there at runtime.
  */
 export function spawnBackend(): void {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || isClient) return;
   if (child) return;
 
   // The backend inherits this PATH, and so does every CLI it spawns. Dev runs

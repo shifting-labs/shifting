@@ -2538,6 +2538,8 @@ export type CommentWordChoice = { style: 'LIKE_YOU' | 'SHORTER' | 'CLEARER'; tex
 export type WindowState = { fullScreen: boolean; focused: boolean };
 
 export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge & ArtifactBridge & VoiceBridge & CompanionBridge & {
+  /** A window onto a Cloud host: it has no backend, editor, terminal or iPhone access of its own. */
+  client: boolean;
   readAppUpdate: () => Promise<import('./updates/contracts').AppUpdateState>;
   installAppUpdate: () => Promise<void>;
   onAppUpdate: (callback: (state: import('./updates/contracts').AppUpdateState) => void) => () => void;

@@ -11,6 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// First: a window onto a Cloud host sets its own data folder before anything reads it.
+import { guardClientCalls, isClient } from './clientMode';
 import { backendJson, backendJsonIfChanged, sharedRead } from './backendJson';
 import type { JiraLocation } from './jira/contracts';
 import { registerJiraIpc } from '@shifting/jira/main';
@@ -161,6 +163,9 @@ import {
 } from './backendProcess';
 import { sessionToken } from './backendSession';
 import { refuseLaunchOptions } from './launchOptions';
+
+// A window onto a Cloud host answers the calls it can't make with why, before main or a plugin registers one.
+guardClientCalls(ipcMain);
 
 declare const __SHIFTING_PASSKEY_KEYCHAIN_GROUP__: string;
 
@@ -606,6 +611,7 @@ async function createWindow(): Promise<void> {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      additionalArguments: isClient ? ['--shifting-client'] : [],
     },
   });
   if (process.platform === 'darwin') mainWindow.setWindowButtonVisibility(false);
@@ -742,7 +748,8 @@ function enabledCompanionHelper(): string | null {
   }
   catch { return null; }
 }
-const companionHelper = new HelperClient(enabledCompanionHelper());
+// A window onto a Cloud host leaves this Mac's helper to the Mac app, which forwards the window's calls through it.
+const companionHelper = new HelperClient(isClient ? null : enabledCompanionHelper());
 
 function saveLidClosedMode(mode: unknown): Promise<LidClosedStatus> {
   if (!isLidClosedMode(mode)) return Promise.reject(new Error('Invalid lid setting'));
@@ -2654,7 +2661,7 @@ function registerIpc(): void {
   appNotices.register();
   // ⌥Space from any app opens the ⌘J Assistant, bringing Shifting forward first; while Shifting is in front it is ⌘J. It stays off while
   // another app, such as another assistant, holds the key.
-  if (!globalShortcut.register('Alt+Space', () => { void openAssistantAnywhere(); })) console.warn('Another app holds Alt+Space; it opens no Assistant');
+  if (!isClient && !globalShortcut.register('Alt+Space', () => { void openAssistantAnywhere(); })) console.warn('Another app holds Alt+Space; it opens no Assistant');
   ideViews.register();
   artifactView.register();
   ipcMain.handle('inapp:popout', (_event, id: string) => {
@@ -2666,7 +2673,7 @@ function registerIpc(): void {
 function startBackendServices(): void {
   if (backendServicesStarted || quitting) return;
   backendServicesStarted = true;
-  void companion.start();
+  if (!isClient) void companion.start();
   ideViews.startQueries();
   appNotices.start();
   refreshDashboardInBackground();
@@ -2711,7 +2718,7 @@ app.on('ready', async () => {
   startupComplete = true;
   await ensureWindow();
   void openPendingLinks();
-  appUpdater.start();
+  if (!isClient) appUpdater.start();
   if (backendReady) startBackendServices();
   else backendRecoveryTimer = setTimeout(() => { void recoverBackend(); }, 5_000);
 });
