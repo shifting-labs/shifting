@@ -23,7 +23,7 @@ import { notifyJiraChanged, type JiraIssue } from '../jira/contracts';
 import { JiraSourceAttachment } from '../jira/JiraSourceAttachment';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArchiveRestore, Check, Circle, Link2, LoaderCircle, Trash2 } from 'lucide-react';
-import { ConfirmDialog } from '../ConfirmDialog';
+import { DeleteTasksDialog } from './DeleteTasksDialog';
 import { Chevron } from '../Chevron';
 import RepoAvatar from '../RepoAvatar';
 import { INTERACTIVE_LANE_ID, developmentDefaults, displayModelName, isDeepSeekKeyLane, laneDefaults, laneLabel, providerAvailable } from '../settings/model';
@@ -1340,37 +1340,7 @@ export function AgentTaskList({
           onDismiss={() => setToast(null)}
         />
       )}
-      {confirm !== null && (
-        <ConfirmDialog
-          title={confirm.length === 1 ? 'Delete this task?' : `Delete ${confirm.length} tasks?`}
-          confirmLabel={deleting ? 'Deleting…' : confirm.length === 1 ? 'Delete task' : `Delete ${confirm.length} tasks`}
-          busy={deleting}
-          destructive
-          onConfirm={confirmDelete}
-          onCancel={() => setConfirm(null)}
-        >
-          <p>
-            This permanently removes everything Shifting stored for {confirm.length === 1 ? `“${confirm[0].title}”` : 'these tasks'}.
-            Remote branches and pull requests are not touched.
-          </p>
-          <ul className="agt-del-list">
-            <li>Transcript, events, approvals and queued inputs</li>
-            <li>Image attachments and runtime logs</li>
-            {confirm.map(task => task.generatedBranch === null ? null : (
-              <li key={task.id}>Generated branch <code>{task.generatedBranch}</code> and its worktree</li>
-            ))}
-          </ul>
-          {confirm.some(task => task.developmentCi != null) && <>
-            <p>Linked CI tasks and their local worktrees are also removed after their agents stop. These remote results are kept:</p>
-            <ul className="agt-del-list">
-              {confirm.map(task => task.developmentCi == null ? null : <li key={task.id}>
-                <a href={task.developmentCi.pullRequestUrl}>PR #{task.developmentCi.pullRequestNumber}</a>{' · '}
-                branch <code>{task.developmentCi.headRef}</code>
-              </li>)}
-            </ul>
-          </>}
-        </ConfirmDialog>
-      )}
+      {confirm !== null && <DeleteTasksDialog tasks={confirm} busy={deleting} onConfirm={confirmDelete} onCancel={() => setConfirm(null)} />}
     </div>
   );
 }

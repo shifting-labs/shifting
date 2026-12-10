@@ -13,6 +13,7 @@
  */
 import type { ReactNode } from 'react';
 import { WorkingLabel } from './agents/RunningTasks';
+import { RowMenu, useRowMenu, type RowMenuItem } from './WorkRowMenu';
 
 export type NavRowProps = {
   label: string;
@@ -25,11 +26,25 @@ export type NavRowProps = {
   badge?: { count: number; label: string };
   /** A short fact at the row's end, such as a time. */
   meta?: string;
+  /** The work list's rows have a ⋯ menu, which right-click and Shift+F10 also open. */
+  menu?: RowMenuItem[];
   onClick: () => void;
 };
 
 /** Every left-nav row, in the sidebar and in the column beside it, so they share size and markup. */
-export function NavRow({ label, icon, active, disabled, working, title, badge, meta, onClick }: NavRowProps) {
+export function NavRow({ menu, ...props }: NavRowProps) {
+  return menu === undefined ? <RowButton {...props} /> : <MenuRow {...props} menu={menu} />;
+}
+
+function MenuRow({ menu, ...props }: Omit<NavRowProps, 'menu'> & { menu: RowMenuItem[] }) {
+  const { open, setOpen, rowProps } = useRowMenu();
+  return <div className="nav-row" {...rowProps}>
+    <RowButton {...props} />
+    <RowMenu label={props.label} items={menu} open={open} onOpenChange={setOpen} />
+  </div>;
+}
+
+function RowButton({ label, icon, active, disabled, working, title, badge, meta, onClick }: Omit<NavRowProps, 'menu'>) {
   return (
     <button
       type="button"

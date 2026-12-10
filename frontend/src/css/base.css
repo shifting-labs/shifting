@@ -892,9 +892,17 @@ samp {
 .work-toggle { position: relative; }
 .work-toggle__dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); box-shadow: 0 0 0 2px var(--sidebar); }
 .app-sidebar__meta { flex: none; margin-left: auto; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
-/* In the work list a row's time shows only under the pointer or keyboard focus, so the list reads as names. */
-.app-sidebar__task-sections .app-sidebar__meta { display: none; }
-.app-sidebar__task-sections .app-sidebar__item:is(:hover, :focus-visible) .app-sidebar__meta { display: inline; }
+/*
+ * A work-list row with a ⋯ menu. Its time and ⋯ show at its end only under the pointer, with keyboard focus, or while
+ * its menu is open, so the list reads as names; the row keeps its highlight while the pointer is on ⋯.
+ */
+.nav-row { position: relative; min-width: 0; }
+.nav-row > .app-sidebar__item { min-width: 0; }
+.nav-row > .task-row__menu-host { top: 50%; transform: translateY(-50%); }
+.nav-row .app-sidebar__meta { display: none; }
+.nav-row:is(:hover, :has(:focus-visible), :has(.task-row__menu[aria-expanded="true"])) .app-sidebar__meta { display: inline; }
+.nav-row:is(:hover, :has(:focus-visible), :has(.task-row__menu[aria-expanded="true"])) > .app-sidebar__item { padding-right: 34px; background: var(--sidebar-accent); }
+.nav-row:is(:hover, :has(:focus-visible)) .task-row__menu { opacity: 1; }
 .app-sidebar__pinned-heading {
   display: flex;
   align-items: center;
@@ -909,12 +917,7 @@ samp {
 }
 .app-sidebar__pinned-heading > svg:first-child { display: none; }
 .app-sidebar__pinned-heading:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.app-sidebar__pinned-row { display: flex; align-items: center; min-width: 0; }
-.app-sidebar__pinned-row > .app-sidebar__item { min-width: 0; flex: 1; }
-.app-sidebar__pinned-row .app-sidebar__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-sidebar__pinned-row > .pin-button { opacity: 0; pointer-events: none; }
-.app-sidebar__pinned-row:hover > .pin-button,
-.app-sidebar__pinned-row:focus-within > .pin-button { opacity: 1; pointer-events: auto; }
+.app-sidebar__pinned-empty { margin: 0; padding: 2px 8px 6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
 .pin-button {
   display: inline-flex;
   align-items: center;

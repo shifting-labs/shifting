@@ -54,6 +54,11 @@
 .task-row__popup { position: fixed; inset: auto; margin: 0; position-anchor: --task-menu; top: calc(anchor(bottom) + 2px); right: anchor(right); position-try-fallbacks: flip-block; }
 /* .tb-menu's display: flex outranks the browser's rule that hides a closed popover. */
 .task-row__popup:not(:popover-open) { display: none; }
+.task-row__popup > button { gap: 8px; }
+.task-row__popup > button > svg { flex: none; width: 14px; height: 14px; color: var(--muted-foreground); }
+.task-row__popup > button.is-destructive:not([aria-disabled="true"]), .task-row__popup > button.is-destructive:not([aria-disabled="true"]) > svg { color: var(--destructive-text); }
+/* The row keeps its highlight while the pointer is on ⋯ or its menu is open. */
+.task-row:is(:hover, :has(.task-row__menu[aria-expanded="true"])) > .app-sidebar__item { background: var(--sidebar-accent); }
 .task-row__error { display: block; padding: 0 8px 4px calc(33px + var(--task-depth, 0) * 14px); color: var(--destructive); font-size: 12px; }
 .task-row__rename { box-sizing: border-box; width: calc(100% - 8px - var(--task-depth, 0) * 14px); height: 30px; margin: 2px 4px 2px calc(4px + var(--task-depth, 0) * 14px); padding: 0 8px; border: 1px solid var(--ring); border-radius: var(--radius-sm); background: var(--background); color: var(--foreground); font: inherit; font-size: 14px; }
 /* A task's finished nested tasks, folded into one quiet line. */

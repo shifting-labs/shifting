@@ -32,10 +32,10 @@ import {
   matchesSearch,
 } from './settings/routes';
 import { workspaceRoute } from './workspaces/model';
-import PinButton from './home/PinButton';
 import { openPinned, usePinnedItems } from './home/pinned';
-import { PinnedTaskBranch, pinIsWorking, RunningTaskList, useAllRunningTasks, useRunningTasks } from './agents/RunningTasks';
+import { PinnedTaskBranch, pinIsWorking, pinItems, RunningTaskList, useAllRunningTasks, useRunningTasks } from './agents/RunningTasks';
 import { NavRow, type NavRowProps } from './NavRow';
+import { linkItems, storedPullUrl } from './WorkRowMenu';
 import Avatar from './Avatar';
 import { useUserProfile } from './settings/ProfilePage';
 
@@ -276,7 +276,8 @@ export default function AppSidebar({
         </>}
       </div>
       <div className="app-sidebar__task-sections">
-      {shownPins.length > 0 && <section className="app-sidebar__pinned" aria-label="Pinned">
+      {/* Pinned always heads the list, so there is a known place for pins; a filter hides it when no pin matches. */}
+      {(shownPins.length > 0 || filter === '') && <section className="app-sidebar__pinned" aria-label="Pinned">
         <button type="button" className="app-sidebar__pinned-heading" aria-label="Pinned items"
           aria-expanded={pinsExpanded} aria-controls="pinned-items" onClick={() => setPinsExpanded(value => !value)}>
           <Pin size={14} aria-hidden="true" />
@@ -284,23 +285,23 @@ export default function AppSidebar({
           {pinsExpanded ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
         </button>
         {pinsExpanded && <nav id="pinned-items" className="app-sidebar__nav app-sidebar__pinned-list" aria-label="Pinned navigation">
+          {pinnedItems.length === 0 && <p className="app-sidebar__pinned-empty">Pin a row from its menu to keep it here.</p>}
           {shownPins.map(item => {
             // A pinned task the read knows draws as a Working row, with the tasks split from it under it.
             const facts = item.target.kind === 'task' ? allRunningTasks.find(task => item.target.kind === 'task' && task.id === item.target.taskId) : undefined;
             if (facts !== undefined) return <PinnedTaskBranch key={item.key} pinned={facts} tasks={runningTasks} />;
-            return <div key={item.key} className="app-sidebar__pinned-row">
-            {row({
+            const { target } = item;
+            return row({
               key: item.key,
               label: item.title,
               title: item.reference ? `${item.reference} · ${item.title}` : item.title,
-              icon: item.target.kind === 'pull' ? <StoredPullRequestIcon repo={item.target.repo} number={item.target.number} workspaceId={item.target.workspaceId} size={16} /> : item.target.kind === 'jira' ? <JiraIcon size={16} />
-                : item.target.kind === 'task' || item.target.kind === 'review' ? <SquareCheck size={16} /> : <CircleDot size={16} />,
+              icon: target.kind === 'pull' ? <StoredPullRequestIcon repo={target.repo} number={target.number} workspaceId={target.workspaceId} size={16} /> : target.kind === 'jira' ? <JiraIcon size={16} />
+                : target.kind === 'task' || target.kind === 'review' ? <SquareCheck size={16} /> : <CircleDot size={16} />,
               active: false,
-              working: pinIsWorking(item.target, runningTasks),
+              working: pinIsWorking(target, runningTasks),
+              menu: [...pinItems(item, true), ...target.kind === 'pull' ? linkItems('GitHub', storedPullUrl(target.repo, target.number, target.workspaceId)) : []],
               onClick: () => openPinned(item),
-            })}
-            <PinButton item={item} />
-          </div>;
+            });
           })}
         </nav>}
       </section>}

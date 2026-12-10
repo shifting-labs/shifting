@@ -228,13 +228,20 @@ describe('global pinned items', () => {
     expect(dispatchEvent.mock.calls.at(-1)?.[0].type).toBe(PINNED_CHANGED);
     expect(setPrAttentionPinned).toHaveBeenLastCalledWith([pull.key, task.key]);
     for (const markup of [render(null), render(WORKSPACE), render({ ...WORKSPACE, id: 'ws-2' })]) {
-      expect(navLabels(markup, 'Pinned navigation')).toEqual([pull.title, `Unpin ${pull.title}`, task.title, `Unpin ${task.title}`]);
+      expect(navLabels(markup, 'Pinned navigation')).toEqual([pull.title, `More for ${pull.title}`, task.title, `More for ${task.title}`]);
       expect(markup).toContain('aria-label="Pinned items" aria-expanded="true"');
-      expect(markup).toContain('aria-pressed="true"');
+      expect(markup).not.toContain('app-sidebar__pinned-empty');
     }
     setPinned(pull, false);
     expect(loadPinned()).toEqual([task]);
     expect(render(null)).not.toContain(pull.title);
+  });
+
+  it('heads the work list even with nothing pinned, saying how to pin', () => {
+    storage();
+    const markup = render(null);
+    expect(markup).toContain('aria-label="Pinned items" aria-expanded="true"');
+    expect(markup).toContain('Pin a row from its menu to keep it here.');
   });
 
   it('opens stored references, including tasks, over the current page', () => {

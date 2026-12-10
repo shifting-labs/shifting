@@ -141,16 +141,42 @@ export async function run() {
   rows()[0].querySelector<HTMLButtonElement>('.task-row__menu')?.click(); await settle();
   assert(getComputedStyle(time(rows()[0])).display !== 'none', 'An open menu shows its row\'s time, as the pointer does');
   const items = [...rows()[0].querySelectorAll<HTMLButtonElement>('.task-row__popup [role="menuitem"]')];
-  assert(items.map(item => item.textContent).join('|') === 'Pin|Rename|Fold nested tasks|Mark complete|Archive 1 finished under it|Archive with the 1 under it',
+  assert(items.map(item => item.textContent).join('|') === 'Pin|Rename|Fold nested tasks|Mark complete|Archive 1 finished under it|Archive with the 1 under it|Delete task…',
     `Row menu (${items.map(item => item.textContent).join('|')})`);
   const popup = element('.task-row__popup:popover-open', rows()[0], 'The row menu opens in the top layer').getBoundingClientRect();
   const trigger = element('.task-row__menu', rows()[0]).getBoundingClientRect();
   assert(Math.round(popup.top - trigger.bottom) === 2
     && Math.round(popup.right) === Math.round(trigger.right), `The row menu opens under its button (${popup.top},${popup.right} vs ${trigger.bottom},${trigger.right})`);
-  items.at(-1)?.click(); await settle(); await settle();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
+  assert(element('.task-row__menu', rows()[0]).getAttribute('aria-expanded') === 'false', 'Escape closes the menu');
+  rows()[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await settle();
+  assert(element('.task-row__menu', rows()[0]).getAttribute('aria-expanded') === 'true', 'Right-click on the row opens the same menu');
+  items.find(item => item.textContent === 'Archive with the 1 under it')?.click(); await settle(); await settle();
   assert(archived.join() === 'parent@3:true,child@3:true', `Archive takes the task and the one under it (${archived.join()})`);
   assert(host.textContent === '', 'Archived tasks leave the sidebar at once');
   nested.unmount();
+
+  // Delete asks first, naming what goes, then takes the task and its pin.
+  const deleted: string[] = [];
+  const solo: RunningTask = { ...parent, id: 'solo', targetId: 'solo', title: 'Export query history as CSV', pullRequestNumber: null, issueNumber: null };
+  snapshot = [solo];
+  window.localStorage.setItem('shifting.attention.pinned.v1', JSON.stringify([{ key: 'task:solo', title: solo.title, target: { kind: 'task', workspaceId: 'ws-2', taskId: 'solo' } }]));
+  Object.assign(window, { bridge: {
+    listRunningTasks: () => Promise.resolve(snapshot),
+    getAgentTask: (id: string) => Promise.resolve({ id, version: 3, archivedAt: null, title: solo.title, generatedBranch: 'shifting/export-csv', developmentCi: null }),
+    deleteAgentTask: (id: string, workspaceId: string) => { deleted.push(`${id}@${workspaceId}`); snapshot = []; return Promise.resolve(); },
+  } });
+  const deleting = createRoot(host);
+  deleting.render(<RunningTasks />);
+  await settle();
+  element('.task-row__menu', rows()[0]).click(); await settle();
+  [...rows()[0].querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(item => item.textContent === 'Delete task…')?.click(); await settle(); await settle();
+  const dialog = element('[role="dialog"], dialog', document, 'Delete asks first');
+  assert(dialog.textContent?.includes('Delete this task?') === true && dialog.textContent.includes('shifting/export-csv'), `The dialog names what goes (${dialog.textContent})`);
+  [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(each => each.textContent === 'Delete task')?.click(); await settle(); await settle();
+  assert(deleted.join() === 'solo@ws-2', `Confirming deletes the task (${deleted.join()})`);
+  assert(window.localStorage.getItem('shifting.attention.pinned.v1') === '[]', 'A deleted task loses its pin');
+  deleting.unmount();
   window.setTimeout = originalTimeout;
   window.clearTimeout = originalClear;
   return true;

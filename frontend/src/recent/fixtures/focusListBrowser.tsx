@@ -15,9 +15,9 @@ import { flushSync } from 'react-dom';
 import AppSidebar from '../../AppSidebar';
 import { FocusSection, useFocusRows } from '../FocusList';
 import { noteOpened } from '../focus';
-import type { Bridge, RecentFilterQuery, RecentRowDto } from '../../types';
+import type { AgentTaskDto, Bridge, RecentFilterQuery, RecentRowDto } from '../../types';
 import type { RunningTask } from '../../agents/runningTaskModel';
-import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
+import { assert, button, changeInput, element, runScenarios, settle, textButton, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import '../../index.css';
 
@@ -36,6 +36,7 @@ function bridge(fetchRecent: (query: RecentFilterQuery) => Promise<ReturnType<ty
     fetchRecentChanges: async () => [],
     getAppPreferences: async () => ({ theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2 }),
     listRunningTasks: async () => [],
+    getAgentTask: async (id: string) => ({ id, version: 1, archivedAt: null, pullRequest: null }) as unknown as AgentTaskDto,
     ...extra,
   } satisfies Partial<Bridge> as unknown as Bridge;
 }
@@ -132,7 +133,49 @@ async function filterAndRunning() {
   finally { fixture.dispose(); }
 }
 
+async function rowMenus() {
+  const archived: string[] = [];
+  window.localStorage.removeItem('shifting.attention.pinned.v1');
+  bridge(async () => page([
+    row('p1', 1, 'a', { title: 'Cache Parquet footers', htmlUrl: 'https://github.com/acme/lakehouse/pull/1' }),
+    row('t2', 2, 'a', { type: 'TASK', itemKey: 'task:t2', title: 'Summarize open review comments' }),
+  ]), {
+    getAgentTask: async (id: string) => ({ id, version: 4, archivedAt: null, pullRequest: null }) as unknown as AgentTaskDto,
+    findStoredPullRequest: async () => null,
+    onPullRequestsSynced: () => () => {},
+    archiveAgentTask: async (id: string, _workspaceId: string, version: number) => { archived.push(`${id}@${version}`); return {} as AgentTaskDto; },
+  });
+  const fixture = createFixtureRoot();
+  flushSync(() => fixture.root.render(<AppSidebar workspace={null} onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} />));
+  const rowOf = (name: string) => element(`[aria-label="Focus navigation"] .nav-row:has([aria-label="${name}"])`);
+  const items = (name: string) => [...rowOf(name).querySelectorAll('[role="menuitem"]')].map(item => item.textContent).join('|');
+  try {
+    await until(() => titles('Focus').length === 2, 'Focus lists both rows');
+    assert(element('.app-sidebar__pinned-empty').textContent === 'Pin a row from its menu to keep it here.', 'Pinned shows with nothing in it');
+    button('More for Cache Parquet footers').click(); await settle();
+    assert(items('Cache Parquet footers') === 'Pin|Open on GitHub|Copy link', `A pull request's menu: ${items('Cache Parquet footers')}`);
+    assert(getComputedStyle(element('.app-sidebar__meta', rowOf('Cache Parquet footers'))).display !== 'none', 'An open menu shows its row\'s time');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await settle();
+    rowOf('Summarize open review comments').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await settle();
+    assert(button('More for Summarize open review comments').getAttribute('aria-expanded') === 'true', 'Right-click opens the row\'s menu');
+    assert(items('Summarize open review comments') === 'Pin|Archive|Delete task…', `A task's menu: ${items('Summarize open review comments')}`);
+    textButton('Archive', rowOf('Summarize open review comments')).click();
+    await until(() => !titles('Focus').includes('Summarize open review comments'), 'An archived task leaves Focus');
+    assert(archived.join() === 't2@4', `Archive sends the task's version: ${archived.join()}`);
+    button('More for Cache Parquet footers').click(); await settle();
+    textButton('Pin', rowOf('Cache Parquet footers')).click();
+    await until(() => document.querySelector('[aria-label="Pinned navigation"] [aria-label="Cache Parquet footers"]') !== null, 'Pin moves the row to Pinned');
+    assert(!titles('Focus').includes('Cache Parquet footers') && document.querySelector('.app-sidebar__pinned-empty') === null,
+      'A pinned row leaves Focus, and Pinned drops its hint');
+  }
+  finally {
+    fixture.dispose();
+    window.localStorage.removeItem('shifting.attention.pinned.v1');
+  }
+}
+
 export const run = () => runScenarios([
+  ['Every row has one menu, from ⋯ or right-click, to pin, archive or reach it', rowMenus],
   ['A workspace change reads its own items even while the window is hidden', hiddenScopeChange],
   ['The work list starts with its filter, which narrows every section', filterAndRunning],
   // Last: what it opens stays noted for the rest of the page's life.

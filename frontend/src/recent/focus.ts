@@ -14,6 +14,7 @@
 import type { RunningTask } from '../agents/runningTaskModel';
 import type { PinnedItem } from '../home/pinned';
 import type { RecentRowDto } from '../types';
+import type { TaskFacts } from './taskFacts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -49,7 +50,7 @@ export function openedRows(): { row: RecentRowDto; at: number }[] {
   return [...opened.values()];
 }
 
-const taskIdOf = (row: RecentRowDto): string | undefined => row.type === 'TASK' ? /^task:(.+)$/.exec(row.itemKey)?.[1] : undefined;
+export const taskIdOf = (row: Pick<RecentRowDto, 'type' | 'itemKey'>): string | undefined => row.type === 'TASK' ? /^task:(.+)$/.exec(row.itemKey)?.[1] : undefined;
 
 /** Pinned rows and running tasks already show above Focus. */
 export function shownAbove(row: RecentRowDto, pinned: PinnedItem[], runningTaskIds: ReadonlySet<string>): boolean {
@@ -61,12 +62,14 @@ export function shownAbove(row: RecentRowDto, pinned: PinnedItem[], runningTaskI
 }
 
 /** Focus and Retiring: work you touched, opened, or that moved or replied, inside the window, newest first. */
-export function focusRows({ rows, opens, tasks, moved, days, now, hide }: {
+export function focusRows({ rows, opens, tasks, moved, facts = new Map(), days, now, hide }: {
   rows: RecentRowDto[];
   opens: { row: RecentRowDto; at: number }[];
   tasks: RunningTask[];
   /** When the list first saw each item moved by others since you read it. */
   moved: ReadonlyMap<string, number>;
+  /** What is known of the tasks behind task rows: an archived or deleted one leaves the list. */
+  facts?: ReadonlyMap<string, TaskFacts>;
   days: number;
   now: number;
   hide: (row: RecentRowDto) => boolean;
@@ -82,8 +85,9 @@ export function focusRows({ rows, opens, tasks, moved, days, now, hide }: {
   };
   for (const row of rows) add(row, Date.parse(row.touchedAt));
   for (const { row, at } of opens) add(row, at);
+  const gone = (row: RecentRowDto) => facts.get(taskIdOf(row) ?? '')?.gone === true;
   const window = [...items.values()]
-    .filter(item => !hide(item.row) && (item.moved || item.leavesAt > now))
+    .filter(item => !hide(item.row) && !gone(item.row) && (item.moved || item.leavesAt > now))
     .toSorted((a, b) => b.activeAt - a.activeAt);
   return {
     focus: window.filter(item => item.moved || item.leavesAt - now > RETIRING_MS),

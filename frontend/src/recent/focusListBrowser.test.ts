@@ -19,5 +19,5 @@ it('reads Focus for the open workspace, retires its last hours, and filters the 
     prefix: 'shifting-focus-list-', entry: 'src/recent/fixtures/focusListBrowser.tsx', global: 'FocusListTests', styles: true,
   });
   expect(results.filter(result => result.error)).toEqual([]);
-  expect(results).toHaveLength(3);
+  expect(results).toHaveLength(4);
 }, deadline(30_000));

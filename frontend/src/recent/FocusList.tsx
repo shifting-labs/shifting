@@ -12,14 +12,21 @@
  * limitations under the License.
  */
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { Archive, ChevronDown, ChevronRight, Pin, Trash2 } from 'lucide-react';
 import { useAllRunningTasks } from '../agents/RunningTasks';
+import { useDeleteTask } from '../agents/DeleteTasksDialog';
+import { errorMessage } from '../errorMessage';
+import { setPinned } from '../home/pinned';
+import type { JiraConnection } from '../jira/contracts';
 import { NavRow } from '../NavRow';
 import { PullRequestStateIcon } from '../pulls/PullRequestStateIcon';
 import type { RecentRowDto } from '../types';
+import { hostOf, linkItems, type RowMenuItem } from '../WorkRowMenu';
 import { clock } from '@shifting/ui/displayText';
-import { DAY, DEFAULT_FOCUS_DAYS, dayLabel, focusRows, leftLabel, onOpened, openedRows, type FocusRow } from './focus';
+import { DAY, DEFAULT_FOCUS_DAYS, dayLabel, focusRows, leftLabel, onOpened, openedRows, taskIdOf, type FocusRow } from './focus';
 import { isoDay, TYPE_ICON } from './model';
+import { recentItemTarget } from './routes';
+import { archiveTask, markTaskGone, useTaskFacts } from './taskFacts';
 
 // ponytail: a light poll of local reads; a pushed "recent changed" event would replace it if one appears.
 const REFRESH_MS = 60_000;
@@ -73,9 +80,46 @@ export function useFocusRows(workspaceId: string | null, hide: (row: RecentRowDt
     };
   }, [workspaceId]);
   const now = Date.now();
-  if (read === null || read.workspaceId !== workspaceId) return { focus: [], retiring: [], now };
-  const opens = openedRows().filter(open => workspaceId === null || open.row.workspaceId === workspaceId);
-  return { ...focusRows({ rows: read.rows, opens, tasks, moved: read.moved, days: read.days, now, hide }), now };
+  const current = read !== null && read.workspaceId === workspaceId ? read : null;
+  const opens = current === null ? [] : openedRows().filter(open => workspaceId === null || open.row.workspaceId === workspaceId);
+  // A task's reply counts as activity, so a task that opened a pull request in its last turn is read again.
+  const replies = new Map(tasks.flatMap(task => task.endedAt === null ? [] : [[task.id, Date.parse(task.endedAt)] as const]));
+  const facts = useTaskFacts([...current?.rows ?? [], ...opens.map(open => open.row)].flatMap(row => {
+    const taskId = taskIdOf(row);
+    return taskId === undefined || row.workspaceId === null ? []
+      : [{ taskId, workspaceId: row.workspaceId, activeAt: Math.max(Date.parse(row.touchedAt), replies.get(taskId) ?? 0) }];
+  }));
+  if (current === null) return { focus: [], retiring: [], now };
+  return { ...focusRows({ rows: current.rows, opens, tasks, moved: current.moved, facts, days: current.days, now, hide }), now };
+}
+
+/** Pins what a Focus row names, keyed as the rest of the app keys it, so pinning the same thing twice keeps one pin. */
+async function pinRow(row: RecentRowDto): Promise<void> {
+  const taskId = taskIdOf(row);
+  if (taskId !== undefined) {
+    if (row.workspaceId !== null) setPinned({ key: `task:${taskId}`, title: row.title, reference: 'Task', target: { kind: 'task', workspaceId: row.workspaceId, taskId } }, true);
+    return;
+  }
+  const connections = row.type === 'JIRA' ? await window.bridge.listJiraConnections().catch((): JiraConnection[] => []) : [];
+  const target = recentItemTarget(row, connections);
+  if (target === null || typeof target === 'string') return;
+  if (target.kind === 'jira') setPinned({ key: `jira:${target.cloudId}:${target.issueId}`, title: row.title, target }, true);
+  else if (target.kind === 'pull' || target.kind === 'issue') setPinned({ key: `${target.repo}#${target.number}`, title: row.title, reference: `#${target.number}`, target }, true);
+}
+
+/** A Focus or Retiring row's menu: pin it and reach it on its host, or for a task, archive or delete it. Pinned rows show above, never here. */
+function focusMenu(row: RecentRowDto, onArchive: (taskId: string, workspaceId: string) => void, onDelete: (taskId: string, workspaceId: string) => void): RowMenuItem[] {
+  const pin: RowMenuItem = { label: 'Pin', icon: <Pin aria-hidden="true" />, run: () => { void pinRow(row); } };
+  const taskId = taskIdOf(row);
+  const workspaceId = row.workspaceId;
+  if (taskId !== undefined) {
+    return workspaceId === null ? [pin] : [pin, 'separator',
+      { label: 'Archive', icon: <Archive aria-hidden="true" />, run: () => onArchive(taskId, workspaceId) },
+      { label: 'Delete task…', icon: <Trash2 aria-hidden="true" />, destructive: true, run: () => onDelete(taskId, workspaceId) }];
+  }
+  const url = row.htmlUrl;
+  const links = url === null ? [] : linkItems(row.type === 'JIRA' ? 'Jira' : hostOf(url), () => Promise.resolve(url));
+  return row.type === 'COMMIT' ? links : [pin, ...links];
 }
 
 /** Focus, grouped by day, or Retiring, each row saying how long it has left. */
@@ -86,6 +130,12 @@ export function FocusSection({ label, items, now, onOpenRow }: {
   onOpenRow: (row: RecentRowDto) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const deletion = useDeleteTask(markTaskGone);
+  const archive = (taskId: string, workspaceId: string) => {
+    setError(null);
+    archiveTask(taskId, workspaceId).catch((failure: unknown) => setError(errorMessage(failure)));
+  };
   const retiring = label === 'Retiring';
   if (items.length === 0) return null;
   const id = `work-${label.toLowerCase()}`;
@@ -106,10 +156,12 @@ export function FocusSection({ label, items, now, onOpenRow }: {
             <NavRow label={row.title} active={false} title={item.moved ? `${row.title}: moved since you looked` : `${row.reasonLabel}: ${row.title}`}
               meta={retiring ? leftLabel(item.leavesAt - now) : clock(item.activeAt)}
               icon={row.type === 'PULL_REQUEST' ? <PullRequestStateIcon pullRequest={row.pullRequest} size={16} /> : <Icon size={16} aria-hidden="true" />}
-              onClick={() => onOpenRow(row)} />
+              menu={focusMenu(row, archive, deletion.request)} onClick={() => onOpenRow(row)} />
           </Fragment>;
         })}
       </nav>}
+      {(error ?? deletion.error) !== null && <span role="alert" className="task-row__error">{error ?? deletion.error}</span>}
+      {deletion.dialog}
     </section>
   );
 }

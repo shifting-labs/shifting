@@ -11,11 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react';
-import { Archive, CheckCircle2, ChevronDown, ChevronRight, CircleDot, CirclePause, CircleX, Ellipsis, GitPullRequest, Hourglass, LoaderCircle,
-  TriangleAlert } from 'lucide-react';
+import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { Archive, CheckCircle2, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleDot, CirclePause, CircleX, GitPullRequest, Hourglass,
+  LoaderCircle, Pencil, Pin, PinOff, Trash2, TriangleAlert } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
-import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { loadPinned, PINNED_CHANGED, setPinned, usePinnedItems, type PinnedItem } from '../home/pinned';
 import { useRenameDraft } from '../renameDraft';
@@ -26,6 +25,8 @@ import { descendants, isLive, rollup, RUNNING_TASK_LABELS, settledBranch, taskTr
 import { TaskTypeIcon } from './TaskListCards';
 import { useSidebarRowStyle, type SidebarRowStyle } from './sidebarRowStyle';
 import { TASK_TYPES } from './taskList';
+import { useDeleteTask } from './DeleteTasksDialog';
+import { linkItems, RowMenu, storedPullUrl, useRowMenu, type RowMenuItem } from '../WorkRowMenu';
 import '../css/top-bar.css';
 import '../css/running-tasks.css';
 
@@ -224,6 +225,11 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
   const [error, setError] = useState<string | null>(null);
   const act = (work: () => Promise<void>) => { setError(null); work().catch((failure: unknown) => setError(errorMessage(failure))); };
   const rename = useRenameDraft(task.title, title => act(() => renameTask(task, title)));
+  const menu = useRowMenu();
+  const pin = pinOf(task);
+  const pinned = usePinnedItems().some(item => item.key === pin?.key);
+  const deletion = useDeleteTask(() => refreshRunningTasks());
+  const items = taskMenuItems(node, { pin, pinned, folded, onFold, onRename: rename.start, act, onDelete: () => deletion.request(task.targetId, task.workspaceId) });
   const label = RUNNING_TASK_LABELS[task.status];
   const type = workingTaskType(task.kind);
   // The eye icon already says "Review".
@@ -243,7 +249,7 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
     folded && sum !== null && sum.needsYou > 0 && <span key="needs" className="task-row__fact is-waiting" title={`${sum.needsYou} need you`}>
       <TriangleAlert aria-hidden="true" />{sum.needsYou}</span>,
   ].filter(Boolean);
-  return <div className={`task-row${sum !== null ? ' has-fold' : ''}${compact ? ' is-compact' : ''}`} style={depthStyle(depth)}>
+  return <div className={`task-row${sum !== null ? ' has-fold' : ''}${compact ? ' is-compact' : ''}`} style={depthStyle(depth)} {...menu.rowProps}>
     {rename.editing ? <input className="task-row__rename" {...rename.inputProps} />
       : <button type="button" className={`app-sidebar__item app-sidebar__running-item is-${task.status.toLowerCase()}`}
         aria-label={`${name}, ${TASK_TYPES[type].label}, ${label}, ${task.repository}`} title={`${task.title} · ${task.repository} · ${label}`}
@@ -264,9 +270,10 @@ function TaskRow({ node, depth, folded, onFold }: { node: TaskNode; depth: numbe
         aria-label={`${folded ? 'Show' : 'Fold'} ${sum.total} ${sum.total === 1 ? 'task' : 'tasks'} under it`} onClick={onFold}>
         {folded ? <ChevronRight aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}{sum.total}
       </button>}
-      {task.kind === 'TASK' && <TaskRowMenu node={node} folded={folded} onFold={onFold} onRename={rename.start} act={act} />}
+      <RowMenu label={task.title} items={items} open={menu.open} onOpenChange={menu.setOpen} />
     </span>
-    {error !== null && <span role="alert" className="task-row__error">{error}</span>}
+    {(error ?? deletion.error) !== null && <span role="alert" className="task-row__error">{error ?? deletion.error}</span>}
+    {deletion.dialog}
   </div>;
 }
 
@@ -301,75 +308,78 @@ export function SidebarRowPreview({ rowStyle }: { rowStyle: SidebarRowStyle }) {
   </span>;
 }
 
-/** Fewer choices than a task's title menu: pin, rename, fold, complete, and archive what is finished. */
-function TaskRowMenu({ node, folded, onFold, onRename, act }: {
-  node: TaskNode;
+/** What pins a Running row: a development task, or a review's conversation. Backports and CI fixes have no pin of their own. */
+function pinOf(task: RunningTask): PinnedItem | null {
+  if (task.kind === 'TASK') return { key: `task:${task.id}`, title: task.title, reference: 'Task', target: { kind: 'task', workspaceId: task.workspaceId, taskId: task.id } };
+  if (task.kind === 'REVIEW') return { key: `review:${task.targetId}`, title: task.title, reference: 'Review', target: { kind: 'review', workspaceId: task.workspaceId, reviewId: task.targetId } };
+  return null;
+}
+
+/** Pin or Unpin, for every row a pin can hold. */
+export function pinItems(pin: PinnedItem | null, pinned: boolean): RowMenuItem[] {
+  if (pin === null) return [];
+  return [pinned
+    ? { label: 'Unpin', icon: <PinOff aria-hidden="true" />, run: () => setPinned(pin, false) }
+    : { label: 'Pin', icon: <Pin aria-hidden="true" />, run: () => setPinned(pin, true) }];
+}
+
+/**
+ * A Running row's menu. A development task can be renamed, folded, completed, archived and deleted; a review, backport or
+ * CI fix leaves with its own work, so its menu only pins it and reaches its pull request.
+ */
+function taskMenuItems(node: TaskNode, { pin, pinned, folded, onFold, onRename, act, onDelete }: {
+  pin: PinnedItem | null;
+  pinned: boolean;
   folded: boolean;
   onFold: () => void;
   onRename: () => void;
   act: (work: () => Promise<void>) => void;
-}) {
+  onDelete: () => void;
+}): RowMenuItem[] {
   const { task } = node;
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const menu = usePopoverDismiss<HTMLDivElement>(close, true, open);
-  useTopLayer(menu, open);
-  const pin: PinnedItem = { key: `task:${task.id}`, title: task.title, reference: 'Task', target: { kind: 'task', workspaceId: task.workspaceId, taskId: task.id } };
-  const pinned = usePinnedItems().some(item => item.key === pin.key);
+  if (task.kind !== 'TASK') {
+    return [...pinItems(pin, pinned),
+      ...task.pullRequestNumber === null ? [] : linkItems('GitHub', storedPullUrl(task.repository, task.pullRequestNumber, task.workspaceId))];
+  }
   const under = descendants(node);
   const liveUnder = under.filter(isLive).length;
   const finishedUnder = archivable(node.children.filter(settledBranch));
-  const run = (action: () => void) => () => { setOpen(false); action(); };
-  const archiveReason = isLive(task) ? 'It is still working' : liveUnder > 0 ? `${liveUnder} ${liveUnder === 1 ? 'task' : 'tasks'} under it ${liveUnder === 1 ? 'is' : 'are'} still working` : undefined;
-  return <span className="task-row__menu-host">
-    <button type="button" className="task-row__menu" aria-haspopup="menu" aria-expanded={open} aria-label={`More for ${task.title}`} title="More"
-      onClick={() => setOpen(value => !value)}><Ellipsis aria-hidden="true" /></button>
-    <div ref={menu} className="tb-menu task-row__popup" role="menu" aria-label={task.title} popover="manual">
-      <button type="button" role="menuitem" onClick={run(() => setPinned(pin, !pinned))}>{pinned ? 'Unpin' : 'Pin'}</button>
-      <button type="button" role="menuitem" onClick={run(onRename)}>Rename</button>
-      {node.children.length > 0 && <button type="button" role="menuitem" onClick={run(onFold)}>{folded ? 'Show nested tasks' : 'Fold nested tasks'}</button>}
-      <button type="button" role="menuitem" aria-disabled={isLive(task)} title={isLive(task) ? 'It is still working' : undefined}
-        onClick={isLive(task) ? undefined : run(() => act(() => completeTask(task)))}>Mark complete</button>
-      <hr />
-      {finishedUnder.length > 0 && <button type="button" role="menuitem" onClick={run(() => act(() => archiveTasks(finishedUnder)))}>
-        Archive {finishedUnder.length} finished under it</button>}
-      <button type="button" role="menuitem" aria-disabled={archiveReason !== undefined} title={archiveReason}
-        onClick={archiveReason !== undefined ? undefined : run(() => act(() => archiveTasks([task, ...under.filter(each => each.kind === 'TASK')])))}>
-        {under.length > 0 ? `Archive with the ${under.length} under it` : 'Archive'}</button>
-    </div>
-  </span>;
+  const working = isLive(task) ? 'It is still working' : undefined;
+  const archiveReason = working ?? (liveUnder > 0 ? `${liveUnder} ${liveUnder === 1 ? 'task' : 'tasks'} under it ${liveUnder === 1 ? 'is' : 'are'} still working` : undefined);
+  return [
+    ...pinItems(pin, pinned),
+    { label: 'Rename', icon: <Pencil aria-hidden="true" />, run: onRename },
+    ...node.children.length > 0 ? [{ label: folded ? 'Show nested tasks' : 'Fold nested tasks', run: onFold,
+      icon: folded ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" /> }] : [],
+    { label: 'Mark complete', icon: <CheckCircle2 aria-hidden="true" />, disabled: working, run: () => act(() => completeTask(task)) },
+    'separator',
+    ...finishedUnder.length > 0 ? [{ label: `Archive ${finishedUnder.length} finished under it`, icon: <Archive aria-hidden="true" />,
+      run: () => act(() => archiveTasks(finishedUnder)) }] : [],
+    { label: under.length > 0 ? `Archive with the ${under.length} under it` : 'Archive', icon: <Archive aria-hidden="true" />, disabled: archiveReason,
+      run: () => act(() => archiveTasks([task, ...under.filter(each => each.kind === 'TASK')])) },
+    { label: 'Delete task…', icon: <Trash2 aria-hidden="true" />, destructive: true, disabled: working, run: onDelete },
+  ];
 }
 
-/** The Working heading's menu: archive everything finished, or fold every branch. */
+/** The Running heading's menu: archive everything finished, or fold every branch. */
 function WorkingMenu({ roots }: { roots: TaskNode[] }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [foldedIds, setFolded] = useFoldedTasks();
-  const close = useCallback(() => setOpen(false), []);
-  const menu = usePopoverDismiss<HTMLDivElement>(close, true, open);
-  useTopLayer(menu, open);
   const nodes = roots.flatMap(function all(node): TaskNode[] { return [node, ...node.children.flatMap(all)]; });
   const finished = nodes.filter(node => node.task.kind === 'TASK' && settledBranch(node)).map(node => node.task);
   const branches = nodes.filter(node => node.children.length > 0).map(node => node.task.id);
   const allFolded = branches.length > 0 && branches.every(id => foldedIds.has(id));
-  const run = (action: () => void) => () => { setOpen(false); action(); };
-  return <span className="task-row__menu-host task-section-head__menu">
-    <button type="button" className="task-row__menu" aria-haspopup="menu" aria-expanded={open} aria-label="More for Running" title="More"
-      onClick={() => setOpen(value => !value)}><Ellipsis aria-hidden="true" /></button>
-    <div ref={menu} className="tb-menu task-row__popup" role="menu" aria-label="Running menu" popover="manual">
-      <button type="button" role="menuitem" aria-disabled={finished.length === 0}
-        onClick={finished.length === 0 ? undefined : run(() => { setError(null); archiveTasks(finished).catch((failure: unknown) => setError(errorMessage(failure))); })}>
-        Archive finished ({finished.length})</button>
-      <button type="button" role="menuitem" aria-disabled={branches.length === 0}
-        onClick={branches.length === 0 ? undefined : run(() => setFolded(branches, !allFolded))}>{allFolded ? 'Unfold all' : 'Fold all'}</button>
-    </div>
+  const items: RowMenuItem[] = [
+    { label: `Archive finished (${finished.length})`, icon: <Archive aria-hidden="true" />, disabled: finished.length === 0 ? 'Nothing has finished' : undefined,
+      run: () => { setError(null); archiveTasks(finished).catch((failure: unknown) => setError(errorMessage(failure))); } },
+    { label: allFolded ? 'Unfold all' : 'Fold all', icon: allFolded ? <ChevronsUpDown aria-hidden="true" /> : <ChevronsDownUp aria-hidden="true" />,
+      disabled: branches.length === 0 ? 'No task has tasks under it' : undefined, run: () => setFolded(branches, !allFolded) },
+  ];
+  return <>
+    <RowMenu label="Running" items={items} open={open} onOpenChange={setOpen} className="task-section-head__menu" />
     {error !== null && <span role="alert" className="task-row__error">{error}</span>}
-  </span>;
-}
-
-/** Lifts an open menu into the top layer, where the sidebar's scrolling list cannot cut it off. */
-function useTopLayer(menu: RefObject<HTMLElement | null>, open: boolean) {
-  useEffect(() => { menu.current?.togglePopover(open); }, [menu, open]);
+  </>;
 }
 
 /** Only agent tasks archive here; a review or cherry-pick row leaves with its own work. */
