@@ -189,8 +189,8 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   comes last. On a review request, **Review** or **Re-review** starts
   Shifting's review. On a question, click an answer, then **Send answer** or
   press **⌘↵**. An agent's card shows the agent's logo.
-  A review's card lists its comments, a row each. Tick a comment to send it
-  with your review, or click it to read it, change it or talk about it. See
+  A finished review's card lists its private comments, a box each. **Reply**
+  on one moves the message box under it to talk about it. See
   [Work on a review comment](#work-on-a-review-comment).
   To ask about a card, type in the box under it. See
   [Ask about a card](#ask-about-a-card).
@@ -506,37 +506,52 @@ card at a time, and each action there waits five seconds with **Undo**.
 
 ### Work on a review comment
 
-Click a comment on a review's card, or **Read one by one**, to open it right
-under its row. The rest of the card stays as it was. **All comments** or
-**Esc** closes it.
+A finished review's card lists its private comments, a box each: the words
+that would be posted, the file and lines, how severe it is, its **Code**, and
+its own private talk. Only you see them until you submit your review. The
+arrow on a comment folds it into one line, and **Fold all** folds every one.
+Shifting keeps your folds on this Mac.
 
-- **The left side is what can be posted.** It shows the code, **Evidence** for
-  how the reviewer got there, and the comment itself. Change its words there.
-  The arrows below go back to every earlier version, yours and the reviewer's.
-  Shifting keeps them on this Mac for the last 100 comments you edited.
-- **The right side is your private talk with the reviewer.** It is never
-  posted. Ask in the message box as often as you like. Talking never changes
-  the words on the left. If the reviewer rewords the comment, that becomes one
-  more version. On your own pull request, you can ask the **Dev agent** there
-  too. Both agents read the whole talk.
+**Reply** moves the message box to just under the comment, with the comment's
+number and place in it, and puts the cursor there. Ask the reviewer anything:
+your words and its answer join that comment's talk, which is never posted. The
+reviewer gets the comment, its code and its whole talk with your words. On your
+own pull request you can ask the **Dev agent** too, and both read the same
+talk. **×** beside the comment's name, or **Esc**, moves the box back to the
+bottom of Home, where it asks about the whole review. Those answers go to
+**Talk about this review**, under the comments.
 
-**Better words** offers other ways to say it: **Like you**, based on review
-comments you typed in this repository, **Shorter**, and **Clearer**. Click one
-to put it in the box, or **Keep mine**. **Like you** needs comments you typed,
-and a version that changes a code name, link, mention, or code block isn't
-offered. You can also ask the reviewer for other words, then click **Use**
-beside its suggestion. If it suggests only words, your comment keeps its code
-blocks. None of this posts anything.
+While the reviewer works on an answer, the talk says what it is doing:
+**Waiting**, **Preparing**, **Reading** a file, **Running** a command,
+**Thinking** or **Writing the answer**, with the time so far. **Stop** in the
+message box stops it. If its turn ends without an answer, the talk says so,
+with **Try again**.
 
-**Add to my review** sends the comment with the rest of your review. Edits you
-make after that save by themselves. If those words were changed somewhere else
-first, Shifting shows you the other ones and you choose which to keep.
+- **Add to my review** sends the comment with the rest of your review, and
+  **Remove from my review** takes it out again. It stays here either way.
+- **Resolve** closes a comment without posting anything, after five seconds in
+  which you can **Undo**. You can say why, and keep that as a rule.
+- **View in Changes** opens the pull request at the comment's lines.
+- **More** has **Post now**, **Edit words**, **Better words**, **Request fix**
+  (on your own pull request), **Copy words** and **Show evidence**.
+
+**Edit words** opens the comment's words to change. The arrows go back to every
+earlier version, yours and the reviewer's. Shifting keeps them on this Mac for
+the last 100 comments you edited. **Better words** offers other ways to say it:
+**Like you**, based on review comments you typed in this repository,
+**Shorter**, and **Clearer**. Click one to use it, or **Keep mine**. **Like
+you** needs comments you typed, and a version that changes a code name, link,
+mention, or code block isn't offered. When the reviewer suggests other words in
+the talk, **Use in comment** puts them in. If it suggests only words, your
+comment keeps its code blocks. None of this posts anything. Edits to a comment
+in your review save by themselves. If its words were changed somewhere else
+first, Shifting shows you both and you choose.
 
 **Post now** posts only this comment, after five seconds in which you can
-**Undo**. You can close the comment meanwhile, but leaving Home cancels the
-post. If it can't be posted, the comment is left out again and you can try
-again. If nobody knows whether it was posted, it stays until you check.
-**Resolve** closes a comment without posting anything.
+**Undo**. If it can't be posted, it stays out of your review and you can try
+again. If nobody knows whether it was posted, it stays until you check. A
+comment on code that changed after the review says **Outdated**, and **Check
+it again** asks the reviewer to look at the current code.
 
 ### Reply in a review thread
 
