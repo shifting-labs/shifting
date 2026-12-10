@@ -12,22 +12,17 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import {
+  useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlarmClock, ArrowUp, ArrowUpRight, Ban, CalendarCheck, CalendarClock, CalendarPlus, CheckCheck, CircleCheck, CircleDot, Clock, Flag, GitBranch, GitCompareArrows, GitMerge, GitPullRequest,
-  GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, Globe, History, ArrowLeft, LoaderCircle, Maximize2, Minimize2, PanelRightClose, Sparkles,
-  EyeOff, ListEnd, ListPlus, ListTodo, Mail, MessageSquare, MessageSquarePlus, MessageSquareReply, Pencil, Play, RefreshCw, RotateCw, ScrollText, Send, ShieldCheck,
-  SquareLibrary, SquarePen, SquarePlus, SlidersHorizontal, Tag, TrendingUp, TriangleAlert, Undo2, UserPlus, Wrench, X, type LucideIcon,
+  ArrowUp, ArrowUpRight, CircleCheck, Clock, Globe, History, ArrowLeft, LoaderCircle, Maximize2, Minimize2, PanelRightClose, Sparkles, ListTodo, SquarePen, SlidersHorizontal, TrendingUp, X,
 } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import Composer from '../Composer';
-import { errorMessage } from '../errorMessage';
-import { renderMarkdown } from '../agents/markdown';
 import { runningTaskRoute } from '../agents/RunningTasks';
 import { usePickedDraft } from '../agents/usePickedDraft';
-import PickedText from '../agents/PickedText';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
 import { IconButton, SourceIcon } from '../cards/Card';
 import { MyWorkBoard } from '../home/MyWork';
@@ -37,36 +32,26 @@ import { FinishedList, showDecide } from '../home/UpFront';
 import { DayRecap, WeekRecap } from '../home/Recaps';
 import TodayList, { PickCard, keptIn, openTarget } from '../home/TodayList';
 import { reloadHandled, type AttentionSource } from '../home/attention';
-import { areaFolder, clockTime, reviewsWaiting } from '../home/today';
+import { areaFolder, reviewsWaiting } from '../home/today';
 import type { TodayAgenda } from '../home/useTodayAgenda';
 import { useMyWork, useShownWork } from '../home/useMyWork';
 import type { WorkItem, WorkLane } from '../home/work';
-import { requestPullComment } from '../pulls/PullOverview';
 import { APPROVAL_NOTICE, type AppNotice } from '../notices/contracts';
 import { settingsRoute, type SettingsSection } from '../settings/routes';
-import type { AgendaItemDto, AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, AssistantSummaryDto, MedalKind, ReportSpan } from '../types';
-import AssistantList from './AssistantList';
-import { ApprovalCard, NoticeCard, RunningCard, RunningFold, StopButton } from './Cards';
-import DraftCard from './DraftCard';
+import type { AgendaItemDto, AgendaTargetDto, AssistantReceiptDto, AssistantSummaryDto, MedalKind } from '../types';
+import { ApprovalCard, NoticeCard, RunningCard, RunningFold } from './Cards';
 import { GrowthBlock, HomeGrowth, MilestoneList } from './Growth';
 import { LatelyBlock } from './Lately';
-import PreferenceOfferCard from './PreferenceOfferCard';
-import RuleOfferCard from './RuleOfferCard';
-import SlackSendCard from './SlackSendCard';
-import CalendarOfferCard from './CalendarOfferCard';
 import { openSummary } from '../calendar/report';
 import { AboutChip, withAbout, type About } from '../ContextChip';
-import StandardsOfferCard from './StandardsOfferCard';
-import { DurableReportCard, ResultCard, ResultGroups, type CardHost } from './ResultCards';
-import { inDecision, laneOf, type ResultDigest } from './results';
+import { ResultCard, ResultGroups, type CardHost } from './ResultCards';
 import {
-  CONVERSATIONS_EVENT, SUGGESTION, answeredOffers, arrivedOpen, createdDrafts, decisionOrder, endedTurns, inAnswerOrder, linkRefs, pageRoute, reportActivity, refFromHref, refLabel,
-  newShortcut, takesSuggestion, type AssistantRequest, localDay, type AssistantView, type Pill, type WaitingCard,
+  CONVERSATIONS_EVENT, SUGGESTION, arrivedOpen, decisionOrder, receiptPlace, refLabel, newShortcut, takesSuggestion, type AssistantRequest, localDay, type AssistantView, type Pill, type WaitingCard,
 } from './model';
 import AssistantPills, { useWaiting } from './Pills';
 import { DockRunningCard, DockTabs, MyWorkList } from './DockViews';
 import { PANEL_TABS, pickPanelTab, usePanelTab, type PanelTab } from './panelTabs';
-import { approvePull, closePull, mergePull, type PullAction } from './pullActions';
+import Transcript, { Digests, shownItems } from './Transcript';
 import { useAssistant } from './useAssistant';
 import { useLately } from './useLately';
 import { useGrowth } from './useGrowth';
@@ -292,11 +277,11 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
 
   // Where a receipt opens, a page before an item.
   const openReceipt = useCallback((receipt: AssistantReceiptDto) => {
-    const summary = receipt.page === null ? null : /^calendar\/summary\/(day|week|month)\/(\d{4}-\d{2}-\d{2})$/.exec(receipt.page);
-    const hash = receipt.page === null || summary !== null ? null : pageRoute(receipt.page);
-    if (summary !== null) leave(() => openSummary(summary[1] as ReportSpan, summary[2]));
-    else if (hash !== null) leave(() => onPage(hash));
-    else if (receipt.target !== null) show(receipt.target);
+    const place = receiptPlace(receipt);
+    if (place === null) return;
+    if ('summary' in place) leave(() => openSummary(...place.summary));
+    else if ('hash' in place) leave(() => onPage(place.hash));
+    else show(place.target);
   }, [leave, onPage, show]);
 
   // An open the assistant made while the user watched goes there once; read later, its receipt only offers Open.
@@ -333,7 +318,6 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   };
   const submitRef = useRef(submitText);
   useLayoutEffect(() => { submitRef.current = submitText; });
-
 
   // Home's task chips and history list what this reads.
   useEffect(() => { window.dispatchEvent(new CustomEvent(CONVERSATIONS_EVENT, { detail: conversations })); }, [conversations]);
@@ -403,53 +387,9 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     }
   };
   const openSettings = (section: SettingsSection) => leave(() => onPage(settingsRoute(section)));
-  // Messages sent during a reply read right above their own answers.
-  const activity = reportActivity(items, waiting);
-  const historical = new Set([...activity.values()].flat().map(item => item.id));
-  const shown = inAnswerOrder(items.filter(item => !historical.has(item.id)));
-  // A receipt a card's button left after a failed reply, or a task's report, does not end that exchange, so Retry stays on the failure.
-  const lastExchange = shown.findLast(item => item.kind !== 'RECEIPT' && item.kind !== 'REPORT')?.id;
+  const shown = shownItems(items, waiting);
   // A refusal in the exchange being answered points down at a card's buttons, so the decisions show under the conversation.
   const pointsDown = shown.slice(shown.findLastIndex(item => item.kind === 'USER' && !waitingIds.has(item.id))).some(item => item.receipt?.fix === 'BUTTONS');
-  const ended = endedTurns(items);
-  const targets: Record<string, AgendaTargetDto> = {};
-  for (const item of items) Object.assign(targets, item.targets);
-  const drafts = createdDrafts(items);
-  const offersAnswered = answeredOffers(items);
-  // A reminder the Assistant set keeps Undo until its removal's receipt is in.
-  const undone = new Set(items.flatMap(item => item.key?.startsWith(UNDONE_KEY) === true ? [item.key.slice(UNDONE_KEY.length)] : []));
-  const undoReminder = (item: AssistantItemDto) => {
-    void window.bridge.undoAssistantReminder(item.conversationId, item.id).then(refresh, (failure: unknown) => setFailure(errorMessage(failure)));
-  };
-  // Reply links carry refs, so they open where the item's work lives instead of as a web page.
-  const openLink = (event: ReactMouseEvent) => {
-    const anchor = event.target instanceof Element ? event.target.closest('a') : null;
-    const ref = anchor === null ? null : refFromHref(anchor.getAttribute('href') ?? '');
-    if (ref === null) return;
-    event.preventDefault();
-    if (ref in targets) show(targets[ref]);
-  };
-  // The user's own click on a task's card; the list shows it completed once the day is read again, and the card says why it could not.
-  const completeTask = (target: AgendaTargetDto): Promise<void> => {
-    if (target.id === null || target.workspaceId === null) return Promise.resolve();
-    return window.bridge.completeAgentTask(target.id, target.workspaceId).then(refresh);
-  };
-  // The user's own click on a pull request's card: Comment opens it at its comment box, and the others act as its page's controls do.
-  const actOnPull = (target: AgendaTargetDto, action: PullAction, head: string | null): Promise<void> => {
-    if (target.repo === null || target.number === null) return Promise.resolve();
-    if (action === 'comment') {
-      requestPullComment(target.repo, target.number);
-      show(target);
-      return Promise.resolve();
-    }
-    // The conversation keeps a receipt of the click, as it does for the assistant's own actions; a lost receipt never undoes the click.
-    const kept = (done: 'approve' | 'merge' | 'close') => Promise.resolve()
-      .then(() => window.bridge.recordAssistantPullAction(conversation, `pr:${target.repo}#${target.number}`, done)).catch(() => {}).then(refresh);
-    // A review draft the user wrote goes out from the pull request's own review, never from a one-click button.
-    if (action === 'approve') return approvePull(target.repo, target.number, head, target.workspaceId ?? undefined).then(sent => sent ? kept('approve') : show(target));
-    const acted = action === 'merge' ? mergePull(target.repo, target.number, head, target.workspaceId ?? undefined) : closePull(target.repo, target.number, target.workspaceId ?? undefined);
-    return acted.then(() => kept(action));
-  };
   const noticeAction = (action: Promise<void>, message: string, then?: () => void) => {
     setFailure(null);
     void action.then(then).catch(() => setFailure(message));
@@ -460,22 +400,6 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
   };
   const openNotice = (id: string) => noticeAction(window.bridge.openAppNotice(id), 'Unable to open this task.', docked ? undefined : onClose);
   const clearNotice = (id: string) => noticeAction(window.bridge.removeAppNotice(id), 'Unable to clear this notice.');
-  // Only a task's latest report takes a reply; the earlier ones are its history.
-  const latestReports = new Map<string, string>();
-  for (const item of items.toSorted((left, right) => Date.parse(left.at) - Date.parse(right.at))) {
-    const task = item.report?.target.id;
-    if (task != null) latestReports.set(task, item.id);
-  }
-  // The user's words go straight to the report's task, with no model between; the receipt comes with the next read, a failure in the card.
-  const replyOnReport = (itemId: string) => (text: string, key: string): Promise<void> =>
-    window.bridge.replyFromAssistant(conversation, itemId, text, key).then(() => refresh());
-  const reportEntry = (item: AssistantItemDto) => {
-    const notice = waiting.find(each => each.id === item.report?.noticeId);
-    // Not while the task waits on an approval, which its card's buttons answer.
-    const replyable = item.report?.target.kind === 'TASK' && latestReports.get(item.report?.target.id ?? '') === item.id && notice?.id.startsWith(APPROVAL_NOTICE) !== true;
-    return <Report key={item.id} item={item} notice={notice} conversation={conversation} onAnswered={answeredNotice} onOpenNotice={openNotice}
-      onClearNotice={clearNotice} onShow={show} onReply={replyable ? replyOnReport(item.id) : undefined} />;
-  };
   const pick = (pill: Pill) => {
     setHistory(false);
     setLane(null);
@@ -519,41 +443,18 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     saveDockWidth(next);
   };
 
-  const entries: ReactNode[] = shown.map(item => item.kind === 'RECEIPT'
-    ? <Receipt key={item.id} item={item} ended={ended.has(item.id)} onOpen={openReceipt} onSettings={openSettings}
-      onUndo={item.key?.startsWith(REMINDER_KEY) === true && !undone.has(item.key.slice(REMINDER_KEY.length)) ? () => undoReminder(item) : undefined} />
-    : item.kind === 'REPORT'
-      ? reportEntry(item)
-      : <Entry key={item.id} item={item} waiting={waitingIds.has(item.id)} rows={chat?.rows ?? {}} drafts={drafts} offersAnswered={offersAnswered} model={chat?.model ?? null}
-        retryable={chatEnabled && !running && item.id === lastExchange} onRetry={retry} onSettings={openSettings} onOpen={show} onComplete={completeTask}
-        onPull={actOnPull} onRefresh={refresh} />);
-  // Thinking stands under the message being answered, above any still waiting in line; in Home's window, as the design's three dots.
-  const waitingFrom = shown.findIndex(item => waitingIds.has(item.id));
-  const said = shown.map(item => item.kind !== 'USER');
-  if (running) {
-    const at = waitingFrom === -1 ? entries.length : waitingFrom;
-    entries.splice(at, 0, docked
-      ? <span key="thinking" className="assistant-typing" role="status" aria-label="The Assistant is writing"><span /><span /><span /></span>
-      : <p key="thinking" className="assistant-thinking" role="status">Thinking<span className="assistant-caret" aria-hidden="true" /></p>);
-    said.splice(at, 0, true);
-  }
-  // Home's window draws each turn of the Assistant's beside one sparkles tile, as the design does; the user's own words stand alone.
-  const turns: { assistant: boolean; nodes: ReactNode[] }[] = [];
-  entries.forEach((node, index) => {
-    const last = turns.at(-1);
-    if (said[index] && last?.assistant === true) last.nodes.push(node);
-    else turns.push({ assistant: said[index], nodes: [node] });
-  });
-
   // A new conversation opens on what needs the user; not while a chosen one is still being read, so the landing does not flash before it.
   const landing = !history && !talkOpen && chat?.id === conversation;
   // The newest conversation that is not on screen, one click away while it is from today; the history keeps older ones, and with chat
   // off, which has no history button, the line stays the way back.
   const latest = conversations.find(each => each.id !== conversation);
   const resume = latest !== undefined && (!chatEnabled || localDay(latest.updatedAt) === localDay(Date.now())) ? latest : undefined;
+  const transcript = (turns: boolean) => <Transcript conversation={conversation} chat={chat} notices={waiting} chatEnabled={chatEnabled} turns={turns} typing={docked}
+    onShow={show} onOpenReceipt={openReceipt} onSettings={openSettings} onRetry={retry} onRefresh={refresh} onAnswered={answeredNotice} onOpenNotice={openNotice}
+    onClearNotice={clearNotice} onFailure={setFailure} />;
   const talk = history ? <Conversations conversations={conversations} current={conversation} onChoose={choose} />
     : !talkOpen ? landing && resume !== undefined && <Conversations conversations={[resume]} current={conversation} onChoose={choose} />
-    : <div className="assistant-talk" onClickCapture={openLink} onAuxClickCapture={openLink}>{entries}</div>;
+    : transcript(false);
 
   const waits = <>
     {waitingIds.size > 0 && <div className="assistant-waiting-line"><Clock size={12} aria-hidden="true" />{waitingIds.size} waiting · answers after the current reply</div>}
@@ -626,14 +527,7 @@ export default function AssistantPanel({ open, covered = false, docked = false, 
     </div>
   );
 
-  const turnsTalk = talkOpen ? <div className="assistant-talk" onClickCapture={openLink} onAuxClickCapture={openLink}>
-    {turns.map((turn, index) => !turn.assistant ? <Fragment key={index}>{turn.nodes}</Fragment> : (
-      <div key={index} className="assistant-zoom__turn">
-        <span className="assistant-zoom__mark is-turn" aria-hidden="true"><Sparkles size={14} /></span>
-        <div className="assistant-zoom__said">{turn.nodes}</div>
-      </div>
-    ))}
-  </div> : null;
+  const turnsTalk = talkOpen ? transcript(true) : null;
   const inPlace = carded && place !== null && createPortal(<>
     <div ref={zoomScroller} className="home-chat" role="log" aria-label="Conversation" tabIndex={0}>
       {turnsTalk ?? (sending && <span className="assistant-typing" role="status" aria-label="Sending"><span /><span /><span /></span>)}
@@ -1050,138 +944,4 @@ const SCREEN_SOURCES: Record<string, AttentionSource> = { pr: 'pr', issue: 'issu
 function ScreenIcon({ screen }: { screen: string }) {
   const source = SCREEN_SOURCES[screen.slice(0, screen.indexOf(':'))];
   return source === undefined ? <ListTodo size={12} aria-hidden="true" /> : <SourceIcon source={source} size={12} />;
-}
-
-function Entry({ item, waiting, rows, drafts, offersAnswered, model, retryable, onRetry, onSettings, onOpen, onComplete, onPull, onRefresh }: {
-  item: AssistantItemDto;
-  /** A message still in line behind the reply being written. */
-  waiting: boolean;
-  rows: Record<string, AssistantRowDto>;
-  /** The work items of the drafts the user already created. */
-  drafts: ReadonlySet<string>;
-  /** The offered rules and preferences the user already saved or left unsaved. */
-  offersAnswered: ReadonlySet<string>;
-  /** The model the assistant answers with, as the composer names it. */
-  model: string | null;
-  retryable: boolean;
-  onRetry: () => void;
-  onSettings: (section: SettingsSection) => void;
-  onOpen: (target: AgendaTargetDto) => void;
-  onComplete: (target: AgendaTargetDto) => Promise<void>;
-  onPull: (target: AgendaTargetDto, action: PullAction, head: string | null) => Promise<void>;
-  onRefresh: () => void;
-}) {
-  if (item.kind === 'USER') {
-    return <>
-      <div className="assistant-time">{clockTime(item.at)}</div>
-      <div className={`agt-user${waiting ? ' is-waiting' : ''}`}><div className="agt-user__bubble" title={`Sent at ${clockTime(item.at)}`}><PickedText text={item.text} /></div></div>
-      {waiting && <div className="assistant-waiting-note"><Clock size={12} aria-hidden="true" />Answers after the current reply</div>}
-    </>;
-  }
-  if (item.kind === 'REPLY') return <div className="assistant-reply">{renderMarkdown(linkRefs(item.text, item.targets))}</div>;
-  if (item.kind === 'LIST') return <AssistantList item={item} rows={rows} onOpen={onOpen} onComplete={onComplete} onPull={onPull} />;
-  if (item.kind === 'DRAFT') return <DraftCard item={item} created={item.draft !== null && drafts.has(item.draft.workItemId)} onCreated={onRefresh} onOpen={onOpen} />;
-  if (item.kind === 'RULE') return <RuleOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
-  if (item.kind === 'PREFERENCE') return <PreferenceOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
-  if (item.kind === 'STANDARDS') return <StandardsOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
-  if (item.kind === 'SLACK') return <SlackSendCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
-  if (item.kind === 'CALENDAR') return <CalendarOfferCard item={item} answered={offersAnswered.has(item.id)} onAnswered={onRefresh} />;
-  return (
-    <div className="assistant-failure" role="status"
-      title={item.notReady ? `${model ?? 'The Assistant'} answers through your Claude account. Sign in from Settings → Models.` : undefined}>
-      <TriangleAlert size={14} aria-hidden="true" />
-      <span>{item.text}</span>
-      <span className="assistant-spacer" />
-      {item.notReady && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={() => onSettings('models')}>Open Settings</Button>}
-      {retryable && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={onRetry}><RotateCw size={12} aria-hidden="true" />Retry</Button>}
-    </div>
-  );
-}
-
-/** The results' digests and where their links go, for the reports the conversation shows inside the views. */
-const Digests = createContext<{ digests: ReadonlyMap<string, ResultDigest>; host: CardHost } | null>(null);
-
-/**
- * What a task the conversation started or sent words to raised: while its notice lasts, that notice's own card, answered or opened in
- * place; after, the durable result and its evidence remain. A task's latest report takes a reply.
- */
-function Report({ item, notice, conversation, onAnswered, onOpenNotice, onClearNotice, onShow, onReply }: {
-  item: AssistantItemDto;
-  notice: AppNotice | undefined;
-  conversation: string;
-  onAnswered: (id: string) => void;
-  onOpenNotice: (id: string) => void;
-  onClearNotice: (id: string) => void;
-  onShow: (target: AgendaTargetDto) => void;
-  onReply?: (text: string, key: string) => Promise<void>;
-}) {
-  const shared = useContext(Digests);
-  const report = item.report;
-  if (report === null) return null;
-  // While its notice lasts, the report is that notice's own card; the card then answers, acts and replies itself.
-  if (notice !== undefined && report.outcome === null) {
-    const open = () => onOpenNotice(notice.id);
-    const digest = shared?.digests.get(notice.id);
-    const entry = notice.id.startsWith(APPROVAL_NOTICE)
-      ? <ApprovalCard notice={notice} conversation={conversation} onAnswered={() => onAnswered(notice.id)} onOpen={open} />
-      : inDecision(notice) ? <NoticeCard notice={notice} digest={digest} onOpen={open} onClear={() => onClearNotice(notice.id)} />
-        : shared !== null ? <ResultCard notice={notice} lane={laneOf(notice, digest)} digest={digest} host={shared.host}>
-          {report.assessment !== null && <div className="assistant-card__assessment">{report.assessment}</div>}
-        </ResultCard>
-          : <DurableReportCard report={report} text={item.text} onOpen={() => onShow(report.target)} />;
-    return <div className="assistant-work-report">{entry}</div>;
-  }
-  // One key per report for its offer, so a second click reaches the task once.
-  return <div className="assistant-work-report"><DurableReportCard report={report} text={item.text} onOpen={() => onShow(report.target)} onReply={onReply}
-    onOffer={onReply === undefined ? undefined : words => onReply(words, `offer:${item.id}`)} /></div>;
-}
-
-// Twins of AssistantCalendar.REMINDER and UNDONE: a reminder's receipt, and the one its Undo leaves.
-const REMINDER_KEY = 'reminder:';
-const UNDONE_KEY = 'reminder-undo:';
-
-const ACTED: Record<AssistantReceiptDto['operation'], LucideIcon> = {
-  START_TASK: Play, ANSWER_APPROVAL: ShieldCheck, ANSWER_QUESTION: MessageSquareReply, REPLY_TO_TASK: Send, OPEN: ArrowUpRight, MARK_EPIC: Flag,
-  ADD_TO_EPIC: ListPlus, CREATE_WORK_ITEM: SquarePlus, CREATE_EPIC: CircleDot, ACKNOWLEDGE: CheckCheck, SNOOZE: AlarmClock,
-  MAKE_AGENDA: CalendarCheck, SAVE_RULE: ScrollText, SAVE_PREFERENCE: SquareLibrary, CLOSE_PULL_REQUEST: GitPullRequestClosed, MARK_READY: GitPullRequestArrow, RERUN_CHECKS: RefreshCw,
-  REQUEST_REVIEW: UserPlus, SET_LABELS: Tag, COMMENT: MessageSquare, APPROVE: CircleCheck, EDIT_PULL_REQUEST: Pencil, MERGE: GitMerge,
-  REOPEN_PULL_REQUEST: GitPullRequest, MARK_DRAFT: GitPullRequestDraft, UPDATE_BRANCH: GitCompareArrows, RENAME_BRANCH: GitBranch,
-  POST_FINDINGS: MessageSquarePlus, FIX_FINDINGS: Wrench, DISMISS_FINDINGS: EyeOff, SEND_INVITE: CalendarPlus, MOVE_EVENT: CalendarClock, SEND_MAIL: Mail,
-  REMIND: AlarmClock,
-};
-
-/**
- * What an action did, or why it did not, on one line, with the user's own words in its tooltip; then Stop for the turn it started in a
- * task until that turn ends, Settings to the switch that is off, and Open to where it acted, or to where to settle what refused it. A
- * refusal points down at the card's buttons when they are the way to do it.
- */
-function Receipt({ item, ended, onOpen, onSettings, onUndo }: {
-  item: AssistantItemDto;
-  /** The turn it started has ended, as a later report or receipt in the conversation says. */
-  ended: boolean;
-  onOpen: (receipt: AssistantReceiptDto) => void;
-  onSettings: (section: SettingsSection) => void;
-  /** Takes back what it did, as a reminder the Assistant set; absent once taken back. */
-  onUndo?: () => void;
-}) {
-  const receipt = item.receipt;
-  if (receipt === null) return null;
-  const { target, page, turnId, outcome, fix, words, detail } = receipt;
-  // A reply to a task at work waits behind its turn, which its detail says.
-  const Icon = outcome === 'FAILED' ? TriangleAlert : outcome === 'REFUSED' ? Ban
-    : receipt.operation === 'REPLY_TO_TASK' && detail !== null ? ListEnd : ACTED[receipt.operation];
-  // Exactly what was taken as the user's: what a task was sent, or what the assistant acted on.
-  const tip = [item.text, words === null ? null : `“${words}”`, detail].filter(each => each !== null).join(' · ');
-  return (
-    <div className={`assistant-receipt${outcome === 'DONE' ? '' : ' is-refused'}`} title={tip}>
-      <Icon className="assistant-receipt__icon" size={14} aria-hidden="true" />
-      <div className="assistant-receipt__text">
-        <span className="assistant-receipt__lead">{item.text}</span>{detail !== null && ` · ${detail}`}{fix === 'BUTTONS' && <span aria-hidden="true"> ↓</span>}
-      </div>
-      {turnId !== null && !ended && <StopButton turnId={turnId} />}
-      {fix === 'SETTINGS' && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={() => onSettings('features')}>Settings</Button>}
-      {(outcome === 'DONE' || fix === 'OPEN') && (target !== null || page !== null) && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={() => onOpen(receipt)}>Open</Button>}
-      {onUndo !== undefined && <Button variant="outline" size="sm" type="button" className="assistant-button" onClick={onUndo}><Undo2 size={12} aria-hidden="true" />Undo</Button>}
-    </div>
-  );
 }

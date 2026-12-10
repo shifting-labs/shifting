@@ -18,8 +18,8 @@ import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantR
 import { workspaceAgentTaskRoute, workspaceIssueRoute, workspacePullRequestRoute, workspaceReviewTaskRoute, workspaceRoute } from '../workspaces/model';
 import { settingsRoute } from '../settings/routes';
 import {
-  answeredOffers, arrivedOpen, createdDrafts, dayLabel, decisionOrder, endedTurns, inAnswerOrder, linkRefs, localDay, pageRoute, reportActivity, refFromHref, refLabel, rowState, rowTitle, screenRef,
-  soonestDeadline, takesSuggestion, timelineDays, waitingCards,
+  answeredOffers, arrivedOpen, createdDrafts, dayLabel, decisionOrder, endedTurns, inAnswerOrder, linkRefs, localDay,
+  pageRoute, receiptPlace, reportActivity, refFromHref, refLabel, rowState, rowTitle, screenRef, soonestDeadline, takesSuggestion, timelineDays, waitingCards,
 } from './model';
 
 const target: AgendaTargetDto = { kind: 'PULL', workspaceId: 'ws', repo: 'owner/repository', number: 31402, id: null, connectionId: null, cloudId: null };
@@ -297,5 +297,18 @@ describe('answeredOffers', () => {
     expect([...answeredOffers([item('o1', 'RULE', null), item('r1', 'RECEIPT', 'rule-offer:o1'), item('u1', 'USER', 'rule-offer:o2'), item('r2', 'RECEIPT', 'other'),
       item('p1', 'PREFERENCE', null), item('r3', 'RECEIPT', 'preference-offer:p1'), item('s1', 'SLACK', null), item('r4', 'RECEIPT', 'slack-offer:s1')])])
       .toEqual(['o1', 'p1', 's1']);
+  });
+});
+
+describe('receiptPlace', () => {
+  const receipt = (page: string | null, opened: AgendaTargetDto | null): AssistantReceiptDto => ({
+    operation: 'OPEN', outcome: 'DONE', detail: null, target: opened, page, turnId: null, fix: null, words: null,
+  });
+
+  it('opens a calendar summary, then an app page, then the item it acted on', () => {
+    expect(receiptPlace(receipt('calendar/summary/week/2026-12-07', target))).toEqual({ summary: ['week', '2026-12-07'] });
+    expect(receiptPlace(receipt('settings/models', target))).toEqual({ hash: settingsRoute('models') });
+    expect(receiptPlace(receipt(null, target))).toEqual({ target });
+    expect(receiptPlace(receipt('nowhere', null))).toBeNull();
   });
 });

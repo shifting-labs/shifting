@@ -20,7 +20,7 @@ import { isoDay } from '../recent/model';
 import type { WorkLane } from '../home/work';
 import { isDecision, type AppNotice } from '../notices/contracts';
 import { SETTINGS_ENTRIES, isWorkspaceSection, settingsRoute } from '../settings/routes';
-import type { AgendaTargetDto, AssistantItemDto, AssistantRowDto, MedalKind } from '../types';
+import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, MedalKind, ReportSpan } from '../types';
 import { inDecision, laneOf, waitsOnUser, type Lane, type ResultDigest } from './results';
 import { workspaceLocationFromRoute, workspaceRoute, type WorkspaceTab } from '../workspaces/model';
 import type { About } from '../ContextChip';
@@ -265,6 +265,15 @@ export function pageRoute(page: string): string | null {
   const entry = SETTINGS_ENTRIES.find(each => `settings/${each.section}` === section);
   if (entry !== undefined) return isWorkspaceSection(entry.section) ? null : settingsRoute(entry.section);
   return PAGES.some(each => each === page) ? `#/${page}` : null;
+}
+
+/** Where a receipt opens: a calendar summary, an app page, or else the item it acted on. */
+export function receiptPlace(receipt: AssistantReceiptDto): { summary: [ReportSpan, string] } | { hash: string } | { target: AgendaTargetDto } | null {
+  const summary = receipt.page === null ? null : /^calendar\/summary\/(day|week|month)\/(\d{4}-\d{2}-\d{2})$/.exec(receipt.page);
+  if (summary !== null) return { summary: [summary[1] as ReportSpan, summary[2]] };
+  const hash = receipt.page === null ? null : pageRoute(receipt.page);
+  if (hash !== null) return { hash };
+  return receipt.target === null ? null : { target: receipt.target };
 }
 
 /**
