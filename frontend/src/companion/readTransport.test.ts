@@ -197,13 +197,30 @@ it('routes a repository search and keeps only what the Add sheet shows', () => {
   for (const search of [' padded ', 'a\nb', 'x'.repeat(201), null]) {
     expect(() => readRequests([{ request: signed, query: { ...query, search } }])).toThrow();
   }
-  const row = { repositoryID: 7, fullName: 'owner/site-notes', owner: 'owner', description: null, visibility: 'private', yours: true, workspaceID: null };
+  const row = { repositoryID: 7, fullName: 'owner/site-notes', owner: 'owner', description: null, visibility: 'private', yours: true, workspaceID: null, pushedAt: 9 };
   const answer = { version: 1, generatedAt: 2, truncated: false, search: query.search, repositories: [row] };
   const projected = readProjection(query, { ...answer, repositories: [{ ...row, cloneUrl: 'https://github.com/owner/site-notes.git' }] });
   expect(JSON.parse(Buffer.from(projected, 'base64').toString())).toEqual(answer);
   expect(() => readProjection(query, { ...answer, search: 'other' })).toThrow();
   expect(() => readProjection(query, { ...answer, repositories: [{ ...row, visibility: 'secret' }] })).toThrow();
   expect(() => readProjection(query, { ...answer, repositories: Array(21).fill(row) })).toThrow();
+});
+
+it('routes a repository preview and the repositories a host has', () => {
+  const preview = { kind: 'repositoryPreview' as const, repositoryID: 9 };
+  expect(readRequests([{ request: signed, query: preview }])).toEqual([{ request: signed, query: preview }]);
+  expect(readRoute(preview)).toBe('/repository-preview?repositoryID=9');
+  expect(() => readRequests([{ request: signed, query: { ...preview, repositoryID: 0 } }])).toThrow();
+  const answer = { version: 1, generatedAt: 2, repositoryID: 9, fullName: 'example-org/site-docs', owner: 'example-org', visibility: 'public', yours: false,
+    fork: 'owner/site-docs', forkRequired: true, workspaceID: null };
+  expect(JSON.parse(Buffer.from(readProjection(preview, { ...answer, fingerprint: 'x' }), 'base64').toString())).toEqual(answer);
+  expect(() => readProjection(preview, { ...answer, repositoryID: 8 })).toThrow();
+  const list = { kind: 'repositories' as const };
+  expect(readRoute(list)).toBe('/repositories');
+  const host = { workspaceID: 'workspace-1', fullName: 'owner/website', owner: 'owner', yours: true, visibility: 'unknown', tasks: 3, running: 1 };
+  const page = { version: 1, generatedAt: 2, truncated: false, repositories: [host] };
+  expect(JSON.parse(Buffer.from(readProjection(list, page), 'base64').toString())).toEqual(page);
+  expect(() => readProjection(list, { ...page, repositories: [{ ...host, visibility: 'secret' }] })).toThrow();
 });
 
 it('routes a page of open tasks with its search and keeps only their row fields', () => {

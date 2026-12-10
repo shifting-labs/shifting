@@ -393,8 +393,8 @@ public class CompanionCommandExecutor
 
     /**
      * Adds a repository with the routing the desktop recommends, read again from GitHub here: a repository that isn't public, as GitHub says now,
-     * needs its full name typed back, so no stale search result or altered request copies private code. One that needs a new fork is refused:
-     * creating a fork on GitHub needs its own consent, which no request carries.
+     * needs its full name typed back, so no stale search result or altered request copies private code. One that needs a new fork gets it
+     * only with the person's consent, which the request carries.
      */
     private Outcome addRepository(Request request, CompanionRequest accepted, AddRepository add)
     {
@@ -406,7 +406,8 @@ public class CompanionCommandExecutor
         // The same repository again returns the workspace it already has.
         String added;
         try {
-            added = repositories.watch(new WatchRepositoryCommand(add.repositoryId(), preview.recommendedTopology(), preview.fingerprint(), Optional.empty(), false)).id();
+            added = repositories.watch(new WatchRepositoryCommand(add.repositoryId(), preview.recommendedTopology(), preview.fingerprint(), Optional.empty(),
+                    add.createFork())).id();
         }
         catch (WorkspaceException | IllegalArgumentException | IllegalStateException refused) {
             throw Refused.of(refused, "That repository can't be added now");

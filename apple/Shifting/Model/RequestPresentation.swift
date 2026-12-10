@@ -83,7 +83,7 @@ extension OutboxEntry {
       default: "Dismiss finding"
       }
     case .submitReview: "Submit review"
-    case let .addRepository(_, fullName, _): "Add \(fullName)"
+    case let .addRepository(_, fullName, _, _): "Add \(fullName)"
     case let .removeRepository(_, repository): "Remove \(repository)"
     }
   }

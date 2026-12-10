@@ -48,9 +48,13 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
   case usage(zone: String)
   /// GitHub repositories a task host may add, found with its own sign-in; an empty search lists the account's recently pushed ones.
   case repositorySearch(search: String)
+  /// What adding one repository to a task host does, read again from GitHub when the phone picks it.
+  case repositoryPreview(repositoryID: Int64)
+  /// A task host's repositories, with GitHub's visibility and their tasks.
+  case repositories
 
-  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step, cloudID, issueID, search, zone }
-  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket, openTasks, usage, repositorySearch }
+  private enum Field: String, CodingKey { case kind, conversationID, limit, workspaceID, page, pageSize, number, taskID, expectedHead, path, workItemID, before, turnID, step, cloudID, issueID, search, zone, repositoryID }
+  private enum Kind: String, Codable { case catalog, conversations, assistantHome, messages, pullRequests, pullRequest, workItems, workItem, taskResults, task, taskTurns, taskStep, taskTurnFile, pullRequestDiscussion, pullRequestFiles, pullRequestPatch, pullRequestReview, jiraTicket, openTasks, usage, repositorySearch, repositoryPreview, repositories }
 
   public init(from decoder: any Decoder) throws {
     let v = try decoder.container(keyedBy: Field.self)
@@ -91,6 +95,8 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
       self = try .openTasks(page: v.decode(Int.self, forKey: .page), pageSize: v.decode(Int.self, forKey: .pageSize), search: v.decodeIfPresent(String.self, forKey: .search))
     case .usage: self = try .usage(zone: v.decode(String.self, forKey: .zone))
     case .repositorySearch: self = try .repositorySearch(search: v.decode(String.self, forKey: .search))
+    case .repositoryPreview: self = try .repositoryPreview(repositoryID: v.decode(Int64.self, forKey: .repositoryID))
+    case .repositories: self = .repositories
     }
     try validate()
   }
@@ -174,6 +180,10 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case let .repositorySearch(search):
       try v.encode(Kind.repositorySearch, forKey: .kind)
       try v.encode(search, forKey: .search)
+    case let .repositoryPreview(repositoryID):
+      try v.encode(Kind.repositoryPreview, forKey: .kind)
+      try v.encode(repositoryID, forKey: .repositoryID)
+    case .repositories: try v.encode(Kind.repositories, forKey: .kind)
     case let .pullRequestPatch(id, number, head, path):
       try v.encode(Kind.pullRequestPatch, forKey: .kind)
       try v.encode(id, forKey: .workspaceID)
@@ -193,7 +203,7 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
 
   public func validate() throws {
     switch self {
-    case .catalog, .conversations, .assistantHome: break
+    case .catalog, .conversations, .assistantHome, .repositories: break
     case let .messages(id, limit):
       guard UUID(uuidString: id) != nil, (1 ... 50).contains(limit) else { throw PairingError.invalidData }
     case let .pullRequests(id, page, pageSize):
@@ -241,6 +251,8 @@ public enum ReadQuery: Equatable, Hashable, Sendable, Codable {
     case let .repositorySearch(search):
       guard search.utf8.count <= 200, search == search.trimmingCharacters(in: .whitespacesAndNewlines),
             !search.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw PairingError.invalidData }
+    case let .repositoryPreview(repositoryID):
+      guard repositoryID > 0 else { throw PairingError.invalidData }
     }
   }
 

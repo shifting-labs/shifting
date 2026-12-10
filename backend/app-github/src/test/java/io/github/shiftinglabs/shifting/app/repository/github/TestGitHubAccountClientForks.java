@@ -38,7 +38,7 @@ class TestGitHubAccountClientForks
 {
     private static final UserRepo UPSTREAM = new UserRepo(
             40, "canonical", "project", "canonical/project", Optional.empty(), false, "public", false,
-            "main", "https://github.com/canonical/project.git", Optional.empty());
+            "main", "https://github.com/canonical/project.git", Optional.empty(), Optional.empty());
 
     private final GitHubAccountClient client = new GitHubAccountClient(restClient, graphQlClient);
 

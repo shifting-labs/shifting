@@ -49,6 +49,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -606,6 +607,16 @@ public class GitHubAccountClient
                 && repository.upstream().map(source -> source.id() == upstream.id()).orElse(false);
     }
 
+    /** When the repository last got a push, as GitHub says; none when GitHub sends no time it can read. */
+    private static Optional<Instant> pushedAt(String value) {
+        try {
+            return Optional.ofNullable(value).map(Instant::parse);
+        }
+        catch (DateTimeParseException unreadable) {
+            return Optional.empty();
+        }
+    }
+
     private static UserRepo toUserRepoFromSearch(GitHubUserRepoItem item) {
         String owner = Optional.ofNullable(item.owner()).map(GitHubUser::login).orElse("");
         Optional<UserRepo.Upstream> upstream = Optional.ofNullable(item.source())
@@ -632,7 +643,8 @@ public class GitHubAccountClient
                         .orElse(false),
                 Optional.ofNullable(item.defaultBranch()).orElse(""),
                 Optional.ofNullable(item.cloneUrl()).orElse(""),
-                upstream);
+                upstream,
+                pushedAt(item.pushedAt()));
     }
 
     private record GitHubRepoSearchResponse(List<GitHubUserRepoItem> items) {}

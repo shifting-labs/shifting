@@ -212,7 +212,37 @@ public final class CompanionReadContract
      * @param workspaceId the workspace it already has on this computer
      */
     public record FoundRepository(@JsonProperty("repositoryID") long repositoryId, String fullName, String owner, Optional<String> description, String visibility,
-            boolean yours, @JsonProperty("workspaceID") Optional<String> workspaceId) {}
+            boolean yours, @JsonProperty("workspaceID") Optional<String> workspaceId, Optional<Long> pushedAt) {}
+
+    /**
+     * What adding one repository does, read again from GitHub when the person picks it.
+     *
+     * @param visibility of the repository the host works on, as GitHub says now: public, private or internal
+     * @param fork the fork the host pushes to, for a public repository the account doesn't own
+     * @param forkRequired whether adding the repository creates that fork on GitHub
+     * @param workspaceId the workspace it already has on this computer
+     */
+    public record RepositoryPreview(int version, long generatedAt, @JsonProperty("repositoryID") long repositoryId, String fullName, String owner, String visibility,
+            boolean yours, Optional<String> fork, boolean forkRequired, @JsonProperty("workspaceID") Optional<String> workspaceId) {}
+
+    /** This computer's repositories, as a task host's page lists them. */
+    public record Repositories(int version, long generatedAt, List<HostRepository> repositories, boolean truncated)
+    {
+        public Repositories
+        {
+            repositories = ImmutableList.copyOf(repositories);
+        }
+    }
+
+    /**
+     * One repository on this computer.
+     *
+     * @param visibility as GitHub said within the hour; unknown when GitHub couldn't be read
+     * @param tasks every task of the repository here
+     * @param running the tasks with a turn running now
+     */
+    public record HostRepository(@JsonProperty("workspaceID") String workspaceId, String fullName, String owner, boolean yours, String visibility, int tasks,
+            int running) {}
 
     /**
      * An open task as its row shows it.

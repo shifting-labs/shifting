@@ -31,7 +31,8 @@ record GitHubUserRepoItem(
         Repository parent,
         Repository source,
         @JsonProperty("stargazers_count") int stargazersCount,
-        List<String> topics)
+        List<String> topics,
+        @JsonProperty("pushed_at") String pushedAt)
 {
     record Permissions(Boolean push) {}
 

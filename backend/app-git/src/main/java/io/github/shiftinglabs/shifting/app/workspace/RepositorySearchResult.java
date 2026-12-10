@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.workspace;
 
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
@@ -31,7 +32,8 @@ public record RepositorySearchResult(
         String cloneUrl,
         Optional<RepoRef> upstream,
         boolean viewerCanPush,
-        Optional<String> existingWorkspaceId)
+        Optional<String> existingWorkspaceId,
+        Optional<Instant> pushedAt)
 {
     public RepositorySearchResult
     {
@@ -43,5 +45,6 @@ public record RepositorySearchResult(
         requireNonNull(cloneUrl, "cloneUrl is null");
         requireNonNull(upstream, "upstream is null");
         requireNonNull(existingWorkspaceId, "existingWorkspaceId is null");
+        requireNonNull(pushedAt, "pushedAt is null");
     }
 }

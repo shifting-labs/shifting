@@ -708,9 +708,14 @@ struct ReadFoundRepository: Decodable, Equatable, Sendable {
   let visibility: String
   let yours: Bool
   let workspaceID: String?
+  /// When it last got a push, as GitHub said.
+  let pushedAt: Int64?
 
   fileprivate func validate() throws {
     guard repositoryID > 0, ["public", "private", "internal"].contains(visibility) else { throw PairingError.invalidData }
+    if let pushedAt {
+      try ReadBounds.time(pushedAt)
+    }
     try ReadBounds.id(fullName)
     try ReadBounds.id(owner)
     if let description {
@@ -719,6 +724,67 @@ struct ReadFoundRepository: Decodable, Equatable, Sendable {
     if let workspaceID {
       try ReadBounds.id(workspaceID)
     }
+  }
+}
+
+/// What adding one repository to a task host does, read again from GitHub when it's picked: `fork` is where the host pushes, for a public
+/// repository someone else owns, and `forkRequired` says adding it creates that fork.
+struct ReadRepositoryPreview: Decodable, Equatable, Sendable {
+  let version: Int
+  let generatedAt: Int64
+  let repositoryID: Int64
+  let fullName: String
+  let owner: String
+  let visibility: String
+  let yours: Bool
+  let fork: String?
+  let forkRequired: Bool
+  let workspaceID: String?
+
+  func validate() throws {
+    guard version == 1, generatedAt >= 0, repositoryID > 0, ["public", "private", "internal"].contains(visibility), !forkRequired || fork != nil
+    else { throw PairingError.invalidData }
+    try ReadBounds.id(fullName)
+    try ReadBounds.id(owner)
+    if let fork {
+      try ReadBounds.id(fork)
+    }
+    if let workspaceID {
+      try ReadBounds.id(workspaceID)
+    }
+  }
+}
+
+/// A task host's repositories, as its page lists them.
+struct ReadHostRepositories: Decodable, Equatable, Sendable {
+  let version: Int
+  let generatedAt: Int64
+  let repositories: [ReadHostRepository]
+  let truncated: Bool
+
+  func validate() throws {
+    try ReadBounds.envelope(version, generatedAt)
+    try ReadBounds.count(repositories, 100)
+    try ReadBounds.unique(repositories.map(\.workspaceID))
+    try repositories.forEach { try $0.validate() }
+  }
+}
+
+/// One repository on a task host: GitHub's visibility within the hour (`unknown` when GitHub couldn't be read), and its tasks there.
+struct ReadHostRepository: Decodable, Equatable, Sendable {
+  let workspaceID: String
+  let fullName: String
+  let owner: String
+  let yours: Bool
+  let visibility: String
+  let tasks: Int
+  let running: Int
+
+  fileprivate func validate() throws {
+    guard ["public", "private", "internal", "unknown"].contains(visibility), tasks >= 0, (0 ... tasks).contains(running) else { throw PairingError.invalidData }
+    try ReadBounds.id(workspaceID)
+    try ReadBounds.id(fullName)
+    try ReadBounds.id(owner)
   }
 }
 

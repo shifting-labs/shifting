@@ -497,7 +497,8 @@ public class WorkspaceRepositoryService
                 repository.cloneUrl(),
                 upstream,
                 repository.viewerCanPush(),
-                existingWorkspaceId);
+                existingWorkspaceId,
+                repository.pushedAt());
     }
 
     private WatchRouting resolveWatch(long selectedRepositoryId, Optional<Topology> requestedTopology, String token, String login)

@@ -550,7 +550,7 @@ class TestCompanionCommandExecutor
         when(repositories.watch(any())).thenReturn(added);
         for (Optional<String> confirm : List.of(Optional.<String>empty(), Optional.of("owner/other"))) {
             CompanionRequestsFixture test = new CompanionRequestsFixture();
-            Request unconfirmed = request(new AddRepository(7, "owner/site-notes", confirm));
+            Request unconfirmed = request(new AddRepository(7, "owner/site-notes", confirm, false));
             test.service.accept(CompanionRequestsFixture.signed(unconfirmed));
             assertThatThrownBy(() -> executor(test).execute(unconfirmed, test.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class)
                     .hasMessage("Confirm copying owner/site-notes before adding it");
@@ -558,7 +558,7 @@ class TestCompanionCommandExecutor
         verify(repositories, never()).watch(any());
 
         CompanionRequestsFixture test = new CompanionRequestsFixture();
-        Request confirmed = request(new AddRepository(7, "owner/site-notes", Optional.of("owner/site-notes")));
+        Request confirmed = request(new AddRepository(7, "owner/site-notes", Optional.of("owner/site-notes"), false));
         test.service.accept(CompanionRequestsFixture.signed(confirmed));
         CompanionRequest.Result result = executor(test).execute(confirmed, test.rows.get(ID)).result();
         assertThat(result.kind()).isEqualTo("repository");
@@ -567,14 +567,22 @@ class TestCompanionCommandExecutor
         verify(repositories).watch(command.capture());
         assertThat(command.getValue()).isEqualTo(new WatchRepositoryCommand(7, Workspace.Topology.DIRECT, "fingerprint", Optional.empty(), false));
 
+        // A public repository someone else owns goes through the person's fork, created only with their consent.
+        CompanionRequestsFixture forked = new CompanionRequestsFixture();
+        Request fork = request(new AddRepository(7, "owner/site-notes", Optional.of("owner/site-notes"), true));
+        forked.service.accept(CompanionRequestsFixture.signed(fork));
+        executor(forked).execute(fork, forked.rows.get(ID));
+        verify(repositories, times(2)).watch(command.capture());
+        assertThat(command.getValue().allowForkCreation()).isTrue();
+
         // A public one needs no confirmation; a name GitHub no longer gives is searched for again.
         when(repositories.previewWatch(8, Optional.empty())).thenReturn(preview("owner/website", "public"));
         CompanionRequestsFixture open = new CompanionRequestsFixture();
-        Request publicOne = request(new AddRepository(8, "owner/website", Optional.empty()));
+        Request publicOne = request(new AddRepository(8, "owner/website", Optional.empty(), false));
         open.service.accept(CompanionRequestsFixture.signed(publicOne));
         assertThat(executor(open).execute(publicOne, open.rows.get(ID)).result().kind()).isEqualTo("repository");
         CompanionRequestsFixture renamed = new CompanionRequestsFixture();
-        Request old = request(new AddRepository(8, "owner/old-website", Optional.empty()));
+        Request old = request(new AddRepository(8, "owner/old-website", Optional.empty(), false));
         renamed.service.accept(CompanionRequestsFixture.signed(old));
         assertThatThrownBy(() -> executor(renamed).execute(old, renamed.rows.get(ID))).isInstanceOf(CompanionCommandExecutor.Refused.class);
     }

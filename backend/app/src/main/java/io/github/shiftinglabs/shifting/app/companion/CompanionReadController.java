@@ -120,6 +120,22 @@ public class CompanionReadController
         return openTasks.openTasks(page, pageSize, search);
     }
 
+    /** What adding one repository here does: its visibility as GitHub says now, and the fork it would push to. */
+    @GetMapping("/repository-preview")
+    public CompanionReadContract.RepositoryPreview repositoryPreview(@RequestParam("repositoryID") long repositoryId)
+    {
+        pairing.requirePaired();
+        return repositories.preview(repositoryId);
+    }
+
+    /** This computer's repositories, with GitHub's visibility and their tasks. */
+    @GetMapping("/repositories")
+    public CompanionReadContract.Repositories repositories()
+    {
+        pairing.requirePaired();
+        return repositories.repositories();
+    }
+
     /** GitHub repositories the phone may add here, found with this computer's GitHub sign-in. */
     @GetMapping("/repository-search")
     public CompanionReadContract.RepositorySearch repositorySearch(@RequestParam(defaultValue = "") String search)

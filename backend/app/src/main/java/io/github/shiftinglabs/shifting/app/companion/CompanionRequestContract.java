@@ -355,8 +355,9 @@ public final class CompanionRequestContract
      * Adds a GitHub repository to this computer, as the desktop's Add repository does with its recommended routing.
      *
      * @param confirm the repository's full name, typed back by the person: a repository that isn't public is added only with it
+     * @param createFork the person's consent to create their fork on GitHub, for a public repository they don't own
      */
-    public record AddRepository(@JsonProperty("repositoryID") long repositoryId, String fullName, Optional<String> confirm)
+    public record AddRepository(@JsonProperty("repositoryID") long repositoryId, String fullName, Optional<String> confirm, boolean createFork)
             implements Operation
     {
         public AddRepository

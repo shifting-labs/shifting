@@ -18,7 +18,7 @@ import { parseWorkItemRead } from './workItemReadTransport';
 import { signedRequests, type SignedRequest } from './requestTransport';
 
 export const READ_BYTES = 128 * 1024;
-export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' }
+export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' | 'repositories' }
   | { kind: 'messages'; conversationID: string; limit: number }
   | { kind: 'workItems' | 'taskResults'; workspaceID: string }
   | { kind: 'task'; workspaceID: string; taskID: string }
@@ -35,7 +35,9 @@ export type ReadQuery = { kind: 'catalog' | 'conversations' | 'assistantHome' }
   // Every account's limits and balance, and this Mac's tokens by day and hour in the phone's time zone.
   | { kind: 'usage'; zone: string }
   // GitHub repositories the phone may add here; empty search lists the account's recently pushed ones.
-  | { kind: 'repositorySearch'; search: string };
+  | { kind: 'repositorySearch'; search: string }
+  // What adding one repository here does, read again from GitHub when the phone picks it.
+  | { kind: 'repositoryPreview'; repositoryID: number };
 export type ReadRequest = { request: SignedRequest; query: ReadQuery };
 
 const { text, id, integer, flag: boolean, version, list, uuid, oneOf } = readChecks('companion display');
@@ -129,8 +131,11 @@ const jiraTicket = fields({ version, generatedAt: number, cloudID: id, issueID: 
   reporter: nullable(person), assignee: nullable(person), priority: nullable(text(100)), description: text(4000),
   comments: list(fields({ author: text(200), body: text(2000), at: number }), 10), updatedAt: number });
 const openTask = fields({ workspaceID: id, taskID: uuid, title: text(2000), repository: text(1600), agent: text(64), line: text(300), at: number });
-const foundRepository = fields({ repositoryID: positive, fullName: id, owner: id, description: nullable(text(2000)), visibility: oneOf('public', 'private', 'internal'),
-  yours: boolean, workspaceID: nullable(id) });
+const visibility = oneOf('public', 'private', 'internal');
+const foundRepository = fields({ repositoryID: positive, fullName: id, owner: id, description: nullable(text(2000)), visibility, yours: boolean,
+  workspaceID: nullable(id), pushedAt: nullable(number) });
+const hostRepository = fields({ workspaceID: id, fullName: id, owner: id, yours: boolean, visibility: oneOf('public', 'private', 'internal', 'unknown'),
+  tasks: number, running: number });
 // Words a person typed to find a repository: maybe none, never padded or with control characters.
 const repositorySearch = (value: unknown): string => {
   const search = text(200)(value);
@@ -156,12 +161,15 @@ const schemas: Record<ReadQuery['kind'], Parse> = {
   usage: fields({ ...envelope, accounts: list(usageAccount, 20), tokens: fields({ models: list(text(200), 3), days: tokenRows(1, 4, 30), hours: tokenRows(24, 24, 7) }),
     modelNames: list(text(200), 3) }),
   repositorySearch: fields({ ...envelope, search: repositorySearch, repositories: list(foundRepository, 20) }),
+  repositoryPreview: fields({ version, generatedAt: number, repositoryID: positive, fullName: id, owner: id, visibility, yours: boolean, fork: nullable(id),
+    forkRequired: boolean, workspaceID: nullable(id) }),
+  repositories: fields({ ...envelope, repositories: list(hostRepository, 100) }),
 };
 
 function query(value: unknown): ReadQuery {
   const row = object(value);
   switch (row.kind) {
-    case 'catalog': case 'conversations': case 'assistantHome': return { kind: row.kind };
+    case 'catalog': case 'conversations': case 'assistantHome': case 'repositories': return { kind: row.kind };
     case 'messages': {
       const conversationID = id(row.conversationID);
       if (!UUID.test(conversationID)) throw new Error('Invalid companion conversation.');
@@ -211,6 +219,7 @@ function query(value: unknown): ReadQuery {
       return { kind: row.kind, zone };
     }
     case 'repositorySearch': return { kind: row.kind, search: repositorySearch(row.search) };
+    case 'repositoryPreview': return { kind: row.kind, repositoryID: integer(1)(row.repositoryID) };
     default: throw new Error('Unsupported companion read query.');
   }
 }
@@ -261,6 +270,8 @@ export function readRoute(query: ReadQuery): string {
     case 'openTasks': return `/open-tasks?${new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize),
       ...query.search === null ? {} : { search: query.search } })}`;
     case 'repositorySearch': return `/repository-search?${new URLSearchParams({ search: query.search })}`;
+    case 'repositoryPreview': return `/repository-preview?${new URLSearchParams({ repositoryID: String(query.repositoryID) })}`;
+    case 'repositories': return '/repositories';
   }
 }
 
@@ -277,7 +288,8 @@ export function readProjection(query: ReadQuery, value: unknown): string {
     || query.kind === 'taskTurnFile' && (projection.turnID !== query.turnID || projection.path !== query.path)
     || query.kind === 'workItem' && projection.workItemID !== query.workItemID
     || query.kind === 'jiraTicket' && (projection.cloudID !== query.cloudID || projection.issueID !== query.issueID)
-    || (query.kind === 'openTasks' || query.kind === 'repositorySearch') && projection.search !== query.search) throw new Error('The projection does not match the selected query.');
+    || (query.kind === 'openTasks' || query.kind === 'repositorySearch') && projection.search !== query.search
+    || query.kind === 'repositoryPreview' && projection.repositoryID !== query.repositoryID) throw new Error('The projection does not match the selected query.');
   if (query.kind === 'messages' && (projection.messages as unknown[]).length > query.limit
     || query.kind === 'pullRequestReview' && (projection.findings as unknown[]).length > query.pageSize
     || query.kind === 'openTasks' && (projection.tasks as unknown[]).length > query.pageSize) throw new Error('The projection exceeds the selected page.');

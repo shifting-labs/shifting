@@ -200,8 +200,9 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
   /// Sends your review draft's comments as one review, with the verdict (`COMMENT`, `APPROVE` or `REQUEST_CHANGES`) and words the
   /// Review sheet chose.
   case submitReview(target: PullRequestTarget, reviewID: String, event: String, body: String? = nil)
-  /// Adds a GitHub repository to a task host. One that isn't public carries its full name, typed back, as `confirm`.
-  case addRepository(repositoryID: Int64, fullName: String, confirm: String?)
+  /// Adds a GitHub repository to a task host. One that isn't public carries its full name, typed back, as `confirm`; `createFork` is the
+  /// person's consent to create their fork on GitHub, for a public repository they don't own.
+  case addRepository(repositoryID: Int64, fullName: String, confirm: String?, createFork: Bool)
   /// Removes a repository from a task host: its copy, worktrees and tasks there. GitHub keeps the repository.
   case removeRepository(workspaceID: String, repository: String)
 
@@ -210,7 +211,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
 
   private enum CodingKeys: String, CodingKey {
     case kind, conversationID, text, context, workspaceID, prompt, action, target, decisionID, taskID, turnID, sourceDeadline, answer, expectedTaskVersion, workItemID, expectedRevision, source, commits, card, option, findings, publicKey, provider, queuedInputID
-    case reviewID, findingID, revision, version, event, body, repositoryID, fullName, confirm, repository
+    case reviewID, findingID, revision, version, event, body, repositoryID, fullName, confirm, repository, createFork
   }
 
   private enum Kind: String, Codable {
@@ -267,7 +268,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
                                event: v.decode(String.self, forKey: .event), body: v.decodeIfPresent(String.self, forKey: .body))
     case .addRepository:
       self = try .addRepository(repositoryID: v.decode(Int64.self, forKey: .repositoryID), fullName: v.decode(String.self, forKey: .fullName),
-                                confirm: v.decodeIfPresent(String.self, forKey: .confirm))
+                                confirm: v.decodeIfPresent(String.self, forKey: .confirm), createFork: v.decode(Bool.self, forKey: .createFork))
     case .removeRepository:
       self = try .removeRepository(workspaceID: v.decode(String.self, forKey: .workspaceID), repository: v.decode(String.self, forKey: .repository))
     }
@@ -362,11 +363,12 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       try v.encode(reviewID, forKey: .reviewID)
       try v.encode(event, forKey: .event)
       try v.encodeIfPresent(body, forKey: .body)
-    case let .addRepository(repositoryID, fullName, confirm):
+    case let .addRepository(repositoryID, fullName, confirm, createFork):
       try v.encode(Kind.addRepository, forKey: .kind)
       try v.encode(repositoryID, forKey: .repositoryID)
       try v.encode(fullName, forKey: .fullName)
       try v.encodeIfPresent(confirm, forKey: .confirm)
+      try v.encode(createFork, forKey: .createFork)
     case let .removeRepository(workspaceID, repository):
       try v.encode(Kind.removeRepository, forKey: .kind)
       try v.encode(workspaceID, forKey: .workspaceID)
@@ -474,7 +476,7 @@ public enum RemoteOperation: Codable, Equatable, Sendable {
       guard publicKey.utf8.count <= 256, let der = Data(base64Encoded: publicKey),
             (try? P256.KeyAgreement.PublicKey(derRepresentation: der)) != nil else { throw RequestError.invalidField("publicKey") }
       guard ["GITHUB", "GITLAB"].contains(provider) else { throw RequestError.invalidField("provider") }
-    case let .addRepository(repositoryID, fullName, confirm):
+    case let .addRepository(repositoryID, fullName, confirm, _):
       guard repositoryID > 0 else { throw RequestError.invalidField("repositoryID") }
       try validateID(fullName, field: "fullName")
       guard fullName.split(separator: "/", omittingEmptySubsequences: false).count == 2, !fullName.hasPrefix("/"), !fullName.hasSuffix("/")

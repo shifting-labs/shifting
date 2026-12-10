@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.core.domain;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import static java.util.Objects.requireNonNull;
@@ -28,7 +29,8 @@ public record UserRepo(
         boolean viewerCanPush,
         String defaultBranch,
         String cloneUrl,
-        Optional<Upstream> upstream)
+        Optional<Upstream> upstream,
+        Optional<Instant> pushedAt)
 {
     public UserRepo
     {
@@ -40,6 +42,7 @@ public record UserRepo(
         requireNonNull(defaultBranch, "defaultBranch is null");
         requireNonNull(cloneUrl, "cloneUrl is null");
         requireNonNull(upstream, "upstream is null");
+        requireNonNull(pushedAt, "pushedAt is null");
     }
 
     public record Upstream(long id, String owner, String name, String defaultBranch, String cloneUrl)

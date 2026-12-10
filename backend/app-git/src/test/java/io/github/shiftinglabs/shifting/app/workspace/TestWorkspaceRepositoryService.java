@@ -233,7 +233,7 @@ class TestWorkspaceRepositoryService
         WatchRepositoryPreview preview = service.previewWatch(100, Optional.empty());
         when(gitHub.fetchRepository("token", 100L)).thenReturn(Optional.of(new UserRepo(
                 100, "owner", "project", "owner/project", Optional.empty(), false, "public", true,
-                "next-main", "https://github.com/owner/project.git", Optional.empty())));
+                "next-main", "https://github.com/owner/project.git", Optional.empty(), Optional.empty())));
 
         assertThatThrownBy(() -> service.watch(new WatchRepositoryCommand(100, preview.topology(), preview.fingerprint(), Optional.empty(), false)))
                 .isInstanceOfSatisfying(WorkspaceException.class, failure -> assertThat(failure.code()).isEqualTo("WATCH_PREVIEW_CHANGED"));
@@ -571,10 +571,10 @@ class TestWorkspaceRepositoryService
     void forkPreviewUsesUpstreamVisibilityAndKeepsTheRequestedAndPushRepositories()
     {
         UserRepo upstream = new UserRepo(300, "upstream", "project", "upstream/project", Optional.empty(), false, "internal", false,
-                "master", "https://github.com/upstream/project.git", Optional.empty());
+                "master", "https://github.com/upstream/project.git", Optional.empty(), Optional.empty());
         UserRepo personalFork = new UserRepo(200, "owner", "project", "owner/project", Optional.empty(), true, "private", true,
                 "fork-default", "https://github.com/owner/project.git", Optional.of(new UserRepo.Upstream(
-                        300, "upstream", "project", "master", "https://github.com/upstream/project.git")));
+                        300, "upstream", "project", "master", "https://github.com/upstream/project.git")), Optional.empty());
         when(gitHub.fetchRepository("token", 200L)).thenReturn(Optional.of(personalFork));
         when(gitHub.fetchRepository("token", 300L)).thenReturn(Optional.of(upstream));
 
@@ -642,7 +642,7 @@ class TestWorkspaceRepositoryService
                 true,
                 "main",
                 "https://secret@github.com/owner/project.git",
-                Optional.empty());
+                Optional.empty(), Optional.empty());
         when(gitHub.fetchRepository("token", 100L)).thenReturn(Optional.of(unsafe));
         WorkspaceRepositoryService service = service(store, gitHub);
 
@@ -703,7 +703,7 @@ class TestWorkspaceRepositoryService
     {
         UserRepo upstream = direct(300, "upstream");
         UserRepo otherFork = new UserRepo(400, "someone", "project", "someone/project", Optional.empty(), true, "public", true,
-                "other-branch", "https://github.com/someone/project.git", fork(200, 300).upstream());
+                "other-branch", "https://github.com/someone/project.git", fork(200, 300).upstream(), Optional.empty());
         when(gitHub.fetchRepository("token", 400L)).thenReturn(Optional.of(otherFork));
         when(gitHub.fetchRepository("token", 300L)).thenReturn(Optional.of(upstream));
         when(gitHub.findOwnedFork("token", upstream, "owner")).thenReturn(Optional.of(fork(200, 300)));
@@ -722,7 +722,7 @@ class TestWorkspaceRepositoryService
         UserRepo original = direct(300, "owner");
         UserRepo otherFork = new UserRepo(400, "someone", "project", "someone/project", Optional.empty(), true, "public", false,
                 "main", "https://github.com/someone/project.git", Optional.of(new UserRepo.Upstream(
-                        original.id(), original.owner(), original.name(), original.defaultBranch(), original.cloneUrl())));
+                        original.id(), original.owner(), original.name(), original.defaultBranch(), original.cloneUrl())), Optional.empty());
         when(gitHub.fetchRepository("token", 400L)).thenReturn(Optional.of(otherFork));
         when(gitHub.fetchRepository("token", 300L)).thenReturn(Optional.of(original));
         WorkspaceRepositoryService service = service(store, gitHub);
@@ -824,7 +824,7 @@ class TestWorkspaceRepositoryService
     void recommendsWorkflowFromVisibilityAndOwnership(String visibility, String owner, Topology expected)
     {
         UserRepo repository = new UserRepo(300, owner, "project", owner + "/project", Optional.empty(), false, visibility, true,
-                "main", "https://github.com/" + owner + "/project.git", Optional.empty());
+                "main", "https://github.com/" + owner + "/project.git", Optional.empty(), Optional.empty());
         when(gitHub.fetchRepository("token", 300L)).thenReturn(Optional.of(repository));
         WorkspaceRepositoryService service = service(store, gitHub);
 
@@ -853,7 +853,7 @@ class TestWorkspaceRepositoryService
     void directCloneCanFollowAReadOnlyPublicRepositoryWithoutLookingForForks()
     {
         UserRepo repository = new UserRepo(300, "upstream", "project", "upstream/project", Optional.empty(), false, "public", false,
-                "main", "https://github.com/upstream/project.git", Optional.empty());
+                "main", "https://github.com/upstream/project.git", Optional.empty(), Optional.empty());
         when(gitHub.fetchRepository("token", 300L)).thenReturn(Optional.of(repository));
         WorkspaceRepositoryService service = service(store, gitHub);
 
@@ -873,7 +873,7 @@ class TestWorkspaceRepositoryService
     void privateRepositoriesCanExplicitlyUseForkModeButCannotReuseDirectConsent()
     {
         UserRepo repository = new UserRepo(300, "upstream", "project", "upstream/project", Optional.empty(), false, "private", true,
-                "main", "https://github.com/upstream/project.git", Optional.empty());
+                "main", "https://github.com/upstream/project.git", Optional.empty(), Optional.empty());
         when(gitHub.fetchRepository("token", 300L)).thenReturn(Optional.of(repository));
         when(gitHub.createFork("token", repository)).thenReturn(fork(200, 300));
         WorkspaceRepositoryService service = service(store, gitHub);
@@ -947,7 +947,7 @@ class TestWorkspaceRepositoryService
                 true,
                 "main",
                 "https://github.com/" + owner + "/project.git",
-                Optional.empty());
+                Optional.empty(), Optional.empty());
     }
 
     private static UserRepo fork(long id, long upstreamId)
@@ -973,6 +973,6 @@ class TestWorkspaceRepositoryService
                         "upstream",
                         "project",
                         "main",
-                        "https://github.com/upstream/project.git")));
+                        "https://github.com/upstream/project.git")), Optional.empty());
     }
 }

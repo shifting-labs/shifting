@@ -139,11 +139,13 @@ import Testing
 /// A task host's Add sheet searches GitHub with the words as typed, or none for the account's recent repositories.
 @Test func repositorySearchCarriesOnlyTrimmedWords() throws {
   let f = try ReadFixture()
-  for query in [ReadQuery.repositorySearch(search: "owner/site"), .repositorySearch(search: "")] {
+  for query in [ReadQuery.repositorySearch(search: "owner/site"), .repositorySearch(search: ""), .repositoryPreview(repositoryID: 9), .repositories] {
     #expect(try ReadInterest.decode(f.interest(query).encoded()).query == query)
     #expect(query.isAnsweredByMac)
   }
-  for unsafe in [ReadQuery.repositorySearch(search: " site"), .repositorySearch(search: "a\nb"), .repositorySearch(search: String(repeating: "x", count: 201))] {
+  for unsafe in [ReadQuery.repositorySearch(search: " site"), .repositorySearch(search: "a\nb"), .repositorySearch(search: String(repeating: "x", count: 201)),
+                 .repositoryPreview(repositoryID: 0)]
+  {
     #expect(throws: PairingError.invalidData) { try f.interest(unsafe) }
   }
 }
