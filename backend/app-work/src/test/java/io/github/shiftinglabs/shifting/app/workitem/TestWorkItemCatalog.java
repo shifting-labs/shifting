@@ -28,6 +28,7 @@ import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemContextLink;
 import io.github.shiftinglabs.shifting.core.domain.WorkItemLink;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.hosting.HostingProvider;
 import io.github.shiftinglabs.shifting.core.store.IssueDevelopmentStore;
 import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
@@ -94,8 +95,36 @@ class TestWorkItemCatalog
                         new GoalItem(GoalItemKind.PULL_REQUEST, "org/repo#9", "#9", "Fix it here too", Instant.EPOCH))),
                 ImmutableList.of(), Instant.EPOCH, Instant.EPOCH, WorkItem.Priority.NORMAL, ImmutableList.of(), Optional.empty(), 0, ImmutableList.of(), Optional.empty());
         when(fixture.store.linkingRepository("org/repo")).thenReturn(ImmutableList.of(elsewhere, local("owner", ImmutableList.of())));
+        Workspace other = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(other.monitoredRepository()).thenReturn(RepoRef.of("acme", "engine"));
+        when(fixture.workspaces.findById("other-workspace")).thenReturn(Optional.of(other));
 
+        assertThat(fixture.catalog.list("workspace", true)).filteredOn(item -> item.id().equals("elsewhere")).singleElement().satisfies(item -> {
+            assertThat(item.workspaceId()).contains("other-workspace");
+            assertThat(item.repositories()).containsExactly("org/repo");
+        });
         assertThat(fixture.catalog.list("workspace", true)).extracting(UnifiedWorkItem::id).containsExactlyInAnyOrder("owner", "target", "elsewhere");
+    }
+
+    @Test
+    void everywhereListsTrackedWorkAndTheUsersTicketsIncludingOnesNoWorkspaceHas()
+    {
+        ContextFixture fixture = new ContextFixture();
+        JiraIssue unassigned = ticket("other");
+        when(fixture.jira.cachedIssues()).thenReturn(ImmutableList.of(ticket("workspace"), unassigned));
+        when(fixture.store.findByIdentity(WorkItemLink.jiraIdentity("cloud", "workspace"))).thenReturn(Optional.of(local("owner", ImmutableList.of())));
+
+        List<UnifiedWorkItem> rows = fixture.catalog.listEverywhere();
+
+        assertThat(rows).extracting(UnifiedWorkItem::id)
+                .containsExactlyInAnyOrder("owner", "target", WorkItemLink.jiraIdentity("cloud", "other"));
+        assertThat(rows).filteredOn(row -> row.source() == UnifiedWorkItem.Source.JIRA).singleElement().satisfies(row -> {
+            assertThat(row.workspaceId()).isEmpty();
+            assertThat(row.repositories()).isEmpty();
+        });
+        assertThat(rows).filteredOn(row -> row.id().equals("owner")).singleElement()
+                .satisfies(row -> assertThat(row.repositories()).as("local work belongs to its workspace's repository").containsExactly("org/repo"));
+        verify(fixture.issues, never()).findPage(any(WorkspaceStore.class), any(Workspace.class), anyInt(), anyInt());
     }
 
     @Test
@@ -177,6 +206,8 @@ class TestWorkItemCatalog
         WorkspaceStore workspaces = mock(WorkspaceStore.class);
         Workspace workspace = mock(Workspace.class, withSettings().mockMaker(MockMakers.INLINE));
         when(workspace.issueHost()).thenReturn("github.com");
+        when(workspace.id()).thenReturn("workspace");
+        when(workspace.provider()).thenReturn(HostingProvider.GITHUB);
         when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace));
         when(workspaces.findHostingRepositoryId("workspace")).thenReturn(Optional.of(101L));
         when(workspace.monitoredRepositoryId()).thenReturn(1L);
@@ -469,11 +500,14 @@ class TestWorkItemCatalog
         private final IssueDevelopmentStore markers = mock(IssueDevelopmentStore.class);
         private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
         private final JiraService jira = mock(JiraService.class);
+        private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
         private final WorkItemCatalog catalog;
 
         private ContextFixture()
         {
-            WorkspaceStore workspaces = mock(WorkspaceStore.class);
+            when(workspace.id()).thenReturn("workspace");
+            when(workspace.provider()).thenReturn(HostingProvider.GITHUB);
+            when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace));
             when(workspace.issueHost()).thenReturn("github.com");
             when(workspaces.findHostingRepositoryId("workspace")).thenReturn(Optional.of(101L));
             when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace));

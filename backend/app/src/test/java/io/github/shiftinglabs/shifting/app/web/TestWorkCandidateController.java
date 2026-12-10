@@ -18,6 +18,7 @@ import io.github.shiftinglabs.shifting.app.workitem.GoalActivity;
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemState;
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
 import io.github.shiftinglabs.shifting.app.workitem.GoalReferenceReader;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemCatalog;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import org.junit.jupiter.api.Test;
@@ -48,7 +49,7 @@ class TestWorkCandidateController
                 Optional.of(new GoalActivity("#30702 merged", now)), Optional.empty(), Optional.empty()));
         when(references.candidates("workspace", "retry")).thenReturn(found);
         when(references.linkCandidates("retry")).thenReturn(found);
-        MockMvc mvc = standaloneSetup(new WorkCandidateController(references, mock(WorkItemCloser.class))).build();
+        MockMvc mvc = standaloneSetup(new WorkCandidateController(references, mock(WorkItemCloser.class), mock(WorkItemCatalog.class))).build();
         mvc.perform(get("/api/workspaces/workspace/goals/candidates").param("q", "retry"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].key").value("owner/repository#30702"))

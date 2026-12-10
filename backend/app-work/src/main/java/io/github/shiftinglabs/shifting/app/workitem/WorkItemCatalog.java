@@ -86,13 +86,14 @@ public class WorkItemCatalog
         List<WorkItem> items = store.list(workspaceId);
         for (WorkItem item : items) {
             item.links().forEach(link -> owners.put(link.identity(), item.id()));
-            result.put(item.id(), local(item, Optional.of(work.view(item))));
+            result.put(item.id(), local(workspace, item, Optional.of(work.view(item))));
         }
         // Work another workspace owns shows here too once it links one of this repository's pull requests.
         for (WorkItem item : store.linkingRepository(workspace.monitoredRepository().fullName())) {
-            if (!item.workspaceId().equals(workspaceId) && !result.containsKey(item.id())) {
+            Optional<Workspace> owner = workspaces.findById(item.workspaceId());
+            if (owner.isPresent() && !item.workspaceId().equals(workspaceId) && !result.containsKey(item.id())) {
                 item.links().forEach(link -> owners.putIfAbsent(link.identity(), item.id()));
-                result.put(item.id(), local(item, Optional.of(work.view(item))));
+                result.put(item.id(), local(owner.orElseThrow(), item, Optional.of(work.view(item))));
             }
         }
         if (localOnly) {
@@ -106,12 +107,12 @@ public class WorkItemCatalog
                     .flatMap(link -> EpicSources.ticket(link.identity()).stream())
                     .forEach(ticket -> jira.cachedIssue(ticket.cloudId(), ticket.issueId())
                             .filter(issue -> issue.workspace().filter(value -> value.id().equals(workspaceId)).isPresent())
-                            .ifPresent(issue -> add(result, owners, jiraItem(issue))));
+                            .ifPresent(issue -> add(result, owners, jiraItem(issue, Optional.of(workspace)))));
             items.stream().flatMap(item -> item.epicId().stream()).distinct().filter(id -> id.startsWith("JIRA:") && !owners.containsKey(id))
                     .flatMap(id -> EpicSources.ticket(id).stream())
                     .forEach(ticket -> jira.cachedIssue(ticket.cloudId(), ticket.issueId())
                             .filter(issue -> issue.workspace().filter(value -> value.id().equals(workspaceId)).isPresent())
-                            .ifPresent(issue -> add(result, owners, jiraItem(issue))));
+                            .ifPresent(issue -> add(result, owners, jiraItem(issue, Optional.of(workspace)))));
         }
         else {
             int page = 0;
@@ -123,7 +124,7 @@ public class WorkItemCatalog
             while (found.hasMore());
             for (JiraIssue issue : jira.cachedIssues()) {
                 if (issue.workspace().filter(value -> value.id().equals(workspaceId)).isPresent()) {
-                    add(result, owners, jiraItem(issue));
+                    add(result, owners, jiraItem(issue, Optional.of(workspace)));
                 }
             }
         }
@@ -138,20 +139,44 @@ public class WorkItemCatalog
                                 add(result, owners, issueItem(workspace, cached.orElseThrow()));
                                 return;
                             }
-                            result.put(epicId, placeholder(epicId, epic));
+                            result.put(epicId, placeholder(workspace, epicId, epic));
                         }));
         return result.values().stream().sorted(Comparator.comparing(UnifiedWorkItem::updatedAt).reversed()).collect(toImmutableList());
     }
 
-    private static UnifiedWorkItem local(WorkItem item, Optional<WorkItemView> view)
+    /**
+     * Every workspace's work and the issues and tickets it tracks, then the user's cached Jira tickets that no work has yet, including tickets
+     * no workspace has. A repository's other open issues stay on its own page.
+     */
+    public List<UnifiedWorkItem> listEverywhere()
+    {
+        Map<String, UnifiedWorkItem> rows = new LinkedHashMap<>();
+        for (Workspace workspace : workspaces.findAll()) {
+            list(workspace.id(), true).forEach(row -> rows.putIfAbsent(row.id(), row));
+        }
+        for (JiraIssue issue : jira.cachedIssues()) {
+            if (store.findByIdentity(WorkItemLink.jiraIdentity(issue.cloudId(), issue.id())).isEmpty()) {
+                Optional<Workspace> assigned = issue.workspace().flatMap(link -> workspaces.findById(link.id()));
+                UnifiedWorkItem row = jiraItem(issue, assigned);
+                rows.putIfAbsent(row.id(), row);
+            }
+        }
+        return rows.values().stream().sorted(Comparator.comparing(UnifiedWorkItem::updatedAt).reversed()).collect(toImmutableList());
+    }
+
+    private static UnifiedWorkItem local(Workspace owner, WorkItem item, Optional<WorkItemView> view)
     {
         Optional<WorkItemLink> source = item.links().stream().filter(link -> link.reference().kind() == GoalItemKind.ISSUE
                 || link.reference().kind() == GoalItemKind.JIRA).findFirst();
         String body = source.flatMap(link -> link.issueSource().map(HostedIssueSource::body)
                 .or(() -> link.jiraSource().map(JiraIssueSource::body))).orElse(item.acceptanceCriteria());
-        return new UnifiedWorkItem(item.id(), source.map(link -> type(link.reference().kind())).orElse(UnifiedWorkItem.Source.LOCAL),
-                item.title(), body, item.state().name(), item.state() == WorkItem.State.DONE || item.state() == WorkItem.State.DROPPED, item.updatedAt(),
-                source.map(WorkItemLink::reference), view);
+        UnifiedWorkItem.Source kind = source.map(link -> type(link.reference().kind())).orElse(UnifiedWorkItem.Source.LOCAL);
+        List<String> touched = item.links().stream()
+                .filter(link -> link.reference().kind() == GoalItemKind.PULL_REQUEST || link.reference().kind() == GoalItemKind.ISSUE)
+                .map(link -> GoalReferenceReader.NumberedKey.parse(link.reference().key()).repo().toLowerCase(Locale.ROOT)).distinct().collect(toImmutableList());
+        return new UnifiedWorkItem(item.id(), kind, item.title(), body, item.state().name(), item.state() == WorkItem.State.DONE || item.state() == WorkItem.State.DROPPED,
+                item.updatedAt(), source.map(WorkItemLink::reference), view, Optional.of(item.workspaceId()), touched.isEmpty() ? repository(owner) : touched,
+                kind == UnifiedWorkItem.Source.ISSUE ? Optional.of(owner.provider()) : Optional.empty());
     }
 
     private static UnifiedWorkItem issueItem(Workspace workspace, RepositoryIssue issue)
@@ -159,21 +184,28 @@ public class WorkItemCatalog
         WorkItemLink link = GoalReferenceReader.issueLink(new HostedIssueSource(workspace.issueHost(), issue.id(), workspace.monitoredRepository().fullName(),
                 issue.number(), issue.htmlUrl(), issue.title(), issue.body(), issue.updatedAt()), issue.updatedAt());
         return new UnifiedWorkItem(link.identity(), UnifiedWorkItem.Source.ISSUE, issue.title(), issue.body(), "Open", false, issue.updatedAt(),
-                Optional.of(link.reference()), Optional.empty());
+                Optional.of(link.reference()), Optional.empty(), Optional.of(workspace.id()), repository(workspace), Optional.of(workspace.provider()));
     }
 
-    private static UnifiedWorkItem jiraItem(JiraIssue issue)
+    private static UnifiedWorkItem jiraItem(JiraIssue issue, Optional<Workspace> workspace)
     {
         WorkItemLink link = GoalReferenceReader.jiraLink(new JiraIssueSource(issue.connectionId(), issue.cloudId(), issue.id(),
                 issue.key(), issue.url(), issue.title(), issue.body(), issue.updatedAt()), issue.updatedAt());
         return new UnifiedWorkItem(link.identity(), UnifiedWorkItem.Source.JIRA, issue.title(), issue.body(), issue.status().name(), issue.status().category().equals("done"),
-                issue.updatedAt(), Optional.of(link.reference()), Optional.empty());
+                issue.updatedAt(), Optional.of(link.reference()), Optional.empty(), workspace.map(Workspace::id),
+                workspace.map(WorkItemCatalog::repository).orElse(ImmutableList.of()), Optional.empty());
     }
 
-    private static UnifiedWorkItem placeholder(String id, IssueEpic epic)
+    private static UnifiedWorkItem placeholder(Workspace workspace, String id, IssueEpic epic)
     {
         GoalItem reference = new GoalItem(GoalItemKind.ISSUE, GoalItem.numberedKey(epic.repo(), epic.number()), "#" + epic.number(), "", epic.updatedAt());
-        return new UnifiedWorkItem(id, UnifiedWorkItem.Source.ISSUE, "", "", "Epic", false, epic.updatedAt(), Optional.of(reference), Optional.empty());
+        return new UnifiedWorkItem(id, UnifiedWorkItem.Source.ISSUE, "", "", "Epic", false, epic.updatedAt(), Optional.of(reference), Optional.empty(),
+                Optional.of(workspace.id()), repository(workspace), Optional.of(workspace.provider()));
+    }
+
+    private static List<String> repository(Workspace workspace)
+    {
+        return ImmutableList.of(workspace.monitoredRepository().fullName().toLowerCase(Locale.ROOT));
     }
 
     private static void add(Map<String, UnifiedWorkItem> result, Map<String, String> owners, UnifiedWorkItem remote)
@@ -191,7 +223,7 @@ public class WorkItemCatalog
     private static UnifiedWorkItem overlay(UnifiedWorkItem item, UnifiedWorkItem remote)
     {
         return new UnifiedWorkItem(item.id(), remote.source(), remote.title(), remote.description(), remote.status(), remote.closed(), remote.updatedAt(),
-                remote.reference(), item.work());
+                remote.reference(), item.work(), item.workspaceId(), item.repositories(), remote.provider().or(item::provider));
     }
 
     public UnifiedWorkItem read(String workspaceId, String id)
@@ -207,7 +239,7 @@ public class WorkItemCatalog
                 .or(() -> store.find(id).filter(item -> item.workspaceId().equals(workspaceId)));
         if (owner.isPresent()) {
             WorkItem item = owner.orElseThrow();
-            UnifiedWorkItem local = local(item, includeWork ? Optional.of(work.view(item)) : Optional.empty());
+            UnifiedWorkItem local = local(workspace, item, includeWork ? Optional.of(work.view(item)) : Optional.empty());
             List<String> aliases = item.links().stream().map(WorkItemLink::identity).collect(toImmutableList());
             return Optional.of(remote(workspaceId, workspace, local.source(), aliases).map(snapshot -> overlay(local, snapshot)).orElse(local));
         }
@@ -216,7 +248,7 @@ public class WorkItemCatalog
                         .flatMap(issueId -> markers.findEpic(workspace.issueHost(), issueId))
                         .filter(epic -> epic.isEpic() && epic.repo().equals(workspace.monitoredRepository().fullName().toLowerCase(Locale.ROOT)))
                         .filter(epic -> store.hasEpicMember(workspaceId, id))
-                        .map(epic -> placeholder(id, epic)));
+                        .map(epic -> placeholder(workspace, id, epic)));
     }
 
     private Optional<UnifiedWorkItem> remote(String workspaceId, Workspace workspace, UnifiedWorkItem.Source source, List<String> aliases)
@@ -232,7 +264,7 @@ public class WorkItemCatalog
             case JIRA -> {
                 Set<TicketId> tickets = aliases.stream().flatMap(alias -> ticketId(alias).stream()).collect(toImmutableSet());
                 yield jira.cachedIssues(tickets).stream().filter(issue -> issue.workspace().filter(value -> value.id().equals(workspaceId)).isPresent())
-                        .reduce((previous, next) -> next).map(WorkItemCatalog::jiraItem);
+                        .reduce((previous, next) -> next).map(issue -> jiraItem(issue, Optional.of(workspace)));
             }
         };
     }

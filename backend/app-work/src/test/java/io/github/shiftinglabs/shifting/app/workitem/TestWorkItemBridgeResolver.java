@@ -78,7 +78,7 @@ class TestWorkItemBridgeResolver
                 eq("Reproduction and acceptance criteria"), eq(WorkItem.CompletionRule.MERGED_DELIVERY));
         assertThat(ids.getAllValues().getFirst()).isEqualTo(ids.getAllValues().getLast());
         when(catalog.read("workspace", "private")).thenReturn(new UnifiedWorkItem("private", UnifiedWorkItem.Source.LOCAL, "Private", "Context", "PLANNED", false,
-                Instant.EPOCH, Optional.empty(), Optional.empty()));
+                Instant.EPOCH, Optional.empty(), Optional.empty(), Optional.of("workspace"), ImmutableList.of(), Optional.empty()));
         bridge.call().apply("{\"action\":\"READ\",\"id\":\"private\"}");
         verify(catalog).read("workspace", "private");
         when(task.state()).thenReturn(TaskState.COMPLETED);
@@ -103,7 +103,7 @@ class TestWorkItemBridgeResolver
         WorkItemView view = mock(WorkItemView.class, withSettings().mockMaker(MockMakers.INLINE));
         when(view.isEpic()).thenReturn(true);
         UnifiedWorkItem item = new UnifiedWorkItem("local-item", UnifiedWorkItem.Source.LOCAL, "Private Epic", "Outcome", "PLANNED", false,
-                Instant.now(), Optional.empty(), Optional.of(view));
+                Instant.now(), Optional.empty(), Optional.of(view), Optional.of("workspace"), ImmutableList.of(), Optional.empty());
         when(catalog.read("workspace", "local-item")).thenReturn(item);
         when(catalog.list("workspace")).thenReturn(ImmutableList.of(item));
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
@@ -145,11 +145,11 @@ class TestWorkItemBridgeResolver
         when(view.id()).thenReturn("local-item");
         when(view.revision()).thenReturn(4L);
         UnifiedWorkItem item = new UnifiedWorkItem("local-item", UnifiedWorkItem.Source.LOCAL, "Private work", "Source context", "PLANNED", false,
-                Instant.EPOCH, Optional.empty(), Optional.of(view));
+                Instant.EPOCH, Optional.empty(), Optional.of(view), Optional.of("workspace"), ImmutableList.of(), Optional.empty());
         String targetId = "ISSUE:github.com:42";
         when(catalog.read("workspace", "local-item")).thenReturn(item);
         when(catalog.read("workspace", targetId)).thenReturn(new UnifiedWorkItem(targetId, UnifiedWorkItem.Source.ISSUE, "Related issue", "Full target context", "Open",
-                false, Instant.EPOCH, Optional.empty(), Optional.empty()));
+                false, Instant.EPOCH, Optional.empty(), Optional.empty(), Optional.of("workspace"), ImmutableList.of(), Optional.empty()));
         WorkItemContextView summary = new WorkItemContextView(targetId, targetId, UnifiedWorkItem.Source.ISSUE, "Related issue", "Open", true, Optional.empty());
         when(catalog.contextLinks("workspace", "local-item")).thenReturn(ImmutableList.of(summary), ImmutableList.of(summary), ImmutableList.of());
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();

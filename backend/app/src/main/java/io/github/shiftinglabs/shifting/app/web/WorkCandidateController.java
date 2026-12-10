@@ -15,6 +15,8 @@ package io.github.shiftinglabs.shifting.app.web;
 
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
 import io.github.shiftinglabs.shifting.app.workitem.GoalReferenceReader;
+import io.github.shiftinglabs.shifting.app.workitem.UnifiedWorkItem;
+import io.github.shiftinglabs.shifting.app.workitem.WorkItemCatalog;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemCloser;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,11 +34,13 @@ public class WorkCandidateController
 {
     private final GoalReferenceReader references;
     private final WorkItemCloser closer;
+    private final WorkItemCatalog catalog;
 
-    public WorkCandidateController(GoalReferenceReader references, WorkItemCloser closer)
+    public WorkCandidateController(GoalReferenceReader references, WorkItemCloser closer, WorkItemCatalog catalog)
     {
         this.references = requireNonNull(references, "references is null");
         this.closer = requireNonNull(closer, "closer is null");
+        this.catalog = requireNonNull(catalog, "catalog is null");
     }
 
     @GetMapping("/api/workspaces/{workspaceId}/goals/candidates")
@@ -49,6 +53,12 @@ public class WorkCandidateController
     public List<GoalItemView> linkCandidates(@RequestParam(defaultValue = "") String q)
     {
         return references.linkCandidates(q);
+    }
+
+    @GetMapping("/api/work-items/catalog")
+    public List<UnifiedWorkItem> catalog()
+    {
+        return catalog.listEverywhere();
     }
 
     @GetMapping("/api/work-items/ready-to-close")
