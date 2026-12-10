@@ -35,7 +35,7 @@ const desktop = vi.hoisted(() => ({
   clipboardWriteText: vi.fn(),
   createImage: vi.fn(),
   spawnPty: vi.fn(),
-  popupSession: { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn() },
+  popupSession: { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), isPersistent: () => true },
   popupLoad: vi.fn(),
   windows: [] as { webContents: EventEmitter & { setWindowOpenHandler: ReturnType<typeof vi.fn> } }[],
   setDefaultProtocol: vi.fn(),

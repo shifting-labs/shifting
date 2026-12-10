@@ -730,6 +730,8 @@ export type InAppBrowserTab = InAppNavState & {
   bookmarked?: boolean;
   /** The page has an address and no page process: it slept, or hasn't loaded since launch. Picking it loads it. */
   asleep?: boolean;
+  /** A private page: its session lives in memory and ends with the last private page, and nothing about it is kept. */
+  private?: boolean;
   /** The page was just sent a password saved for another site (`savedFor`); shown until answered or the page closes. */
   passwordWarning?: { origin: string; savedFor: string } | null;
   /** The site has several Touch ID passkeys in this space; the user picks one. `space` is named when there are several. */
@@ -2810,6 +2812,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** A github.com pull request link a page or another app opened; `tabId` is the page it was opened from. */
   onInAppBrowserPull: (callback: (link: { url: string; tabId: string | null }) => void) => () => void;
   newInAppBrowserPage: (spaceId?: string) => Promise<void>;
+  newPrivateInAppBrowserPage: () => Promise<void>;
+  closePrivateInAppBrowserPages: () => Promise<void>;
   setInAppBrowserTabSpace: (id: string, spaceId: string) => Promise<void>;
   addBrowserSpace: (name: string) => Promise<void>;
   renameBrowserSpace: (id: string, name: string) => Promise<void>;

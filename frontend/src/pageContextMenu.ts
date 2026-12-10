@@ -29,20 +29,23 @@ function quoted(text: string): string {
 }
 
 /** The right-click menu for what was clicked: a link, an image, selected text, a text field, or the page. */
-export function contextMenuEntries(on: ClickedOn, place: { spaces: BrowserSpace[]; spaceId: string; browsers: { name: string; path: string }[] }): MenuEntry[] {
+export function contextMenuEntries(on: ClickedOn, place: { spaces: BrowserSpace[]; spaceId: string; browsers: { name: string; path: string }[]; private?: boolean }): MenuEntry[] {
   const groups: MenuEntry[][] = [];
+  // A private page's own links stay private, and it has no Ask, whose conversation is kept.
+  const ask = (entry: MenuEntry): MenuEntry[][] => place.private ? [] : [[entry]];
   if (web(on.linkURL)) {
-    const others = place.spaces.length > 1 ? place.spaces.filter(space => space.id !== place.spaceId) : [];
+    const others = place.spaces.length > 1 ? place.spaces.filter(space => place.private || space.id !== place.spaceId) : [];
     groups.push([
       { label: 'Open link as new page', action: 'open-link' },
       { label: 'Open link in background', action: 'open-link-background' },
+      ...(place.private ? [] : [{ label: 'Open link in a private page', action: 'open-link-private' }]),
       ...others.map(space => ({ label: `Open link in ${space.name}`, action: `open-link-space:${space.id}` })),
     ], [
       { label: 'Copy link', action: 'copy-link' },
       { label: 'Copy link as Markdown', action: 'copy-link-markdown' },
       ...(place.browsers.length > 0 ? [{ label: 'Open link in', action: 'browsers', submenu: place.browsers.map(browser => ({ label: browser.name, action: `open-link-browser:${browser.path}` })) }] : []),
       { label: 'Save link as…', action: 'save-link' },
-    ], [{ label: 'Ask about this link', action: 'ask-link' }]);
+    ], ...ask({ label: 'Ask about this link', action: 'ask-link' }));
   }
   if (on.mediaType === 'image' && web(on.srcURL)) {
     groups.push([{ label: 'Copy image', action: 'copy-image' }, { label: 'Save image as…', action: 'save-image' }, { label: 'Copy image address', action: 'copy-image-address' }]);
@@ -65,7 +68,7 @@ export function contextMenuEntries(on: ClickedOn, place: { spaces: BrowserSpace[
       { label: 'Copy', action: 'copy' },
       { label: `Search Google for ${quoted(on.selectionText)}`, action: 'search' },
       { label: `Look up ${quoted(on.selectionText)}`, action: 'look-up' },
-    ], [{ label: 'Ask about this', action: 'ask' }]);
+    ], ...ask({ label: 'Ask about this', action: 'ask' }));
   }
   if (groups.length === 0) {
     groups.push([{ label: 'Back', action: 'back' }, { label: 'Forward', action: 'forward' }, { label: 'Reload', action: 'reload' }], [{ label: 'Print…', action: 'print' }]);

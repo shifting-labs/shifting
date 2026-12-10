@@ -356,7 +356,32 @@ it('protects real page drafts, searches native page content and creates empty pa
           tabs.sleepUnused(Date.now() + 2 * 60 * 60_000);
           await new Promise(resolve => setTimeout(resolve, 300));
           assert.equal(woken.isDestroyed(), false);
-          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, recent: true, reopen: true, sleep: true, spaces: true }) + '\\n');
+          // Private pages share one session in memory: their cookie never reaches a normal page and is gone once the last one closes.
+          require('electron').app.on('session-created', created => {
+            if (!created.isPersistent()) created.protocol.handle('https', () => new Response('<!doctype html><title>Private</title>', { headers: { 'content-type': 'text/html' } }));
+          });
+          tabs.newPrivatePage();
+          await tabs.navigate(tabs.getState().activeTabId, 'https://fixture.test/private-one');
+          const privateOne = await shown('https://fixture.test/private-one');
+          const firstSession = privateOne.session;
+          assert.equal(firstSession.isPersistent(), false);
+          await privateOne.executeJavaScript("document.cookie = 'who=private; path=/'");
+          tabs.open('https://fixture.test/normal');
+          const normal = await shown('https://fixture.test/normal');
+          assert.equal(await normal.executeJavaScript('document.cookie'), 'who=work');
+          tabs.newPrivatePage();
+          await tabs.navigate(tabs.getState().activeTabId, 'https://fixture.test/private-two');
+          assert.equal(await (await shown('https://fixture.test/private-two')).executeJavaScript('document.cookie'), 'who=private');
+          tabs.closePrivatePages();
+          await until(() => privateOne.isDestroyed(), 'the private pages to close');
+          tabs.newPrivatePage();
+          await tabs.navigate(tabs.getState().activeTabId, 'https://fixture.test/private-three');
+          const privateThree = await shown('https://fixture.test/private-three');
+          assert.notEqual(privateThree.session, firstSession);
+          assert.equal(await privateThree.executeJavaScript('document.cookie'), '');
+          assert.ok(!require('node:fs').readFileSync(${JSON.stringify(join(directory, 'tabs.json'))}, 'utf8').includes('private-'), 'no private page is saved');
+          assert.ok(!tabs.recentPages().some(page => page.url.includes('private-')), 'no private page is in History');
+          process.stdout.write(JSON.stringify({ drafts: true, find: true, newPages: true, private: true, recent: true, reopen: true, sleep: true, spaces: true }) + '\\n');
           tabs.releaseWindow();
           app.exit(0);
         }
@@ -369,7 +394,7 @@ it('protects real page drafts, searches native page content and creates empty pa
     const command = process.platform === 'linux' && !process.env.DISPLAY ? 'xvfb-run' : executable;
     const args = command === executable ? [script] : ['-a', executable, script];
     const result = await promisify(execFile)(command, args, { env: environment, timeout, killSignal: 'SIGKILL' });
-    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, recent: true, reopen: true, sleep: true, spaces: true });
+    expect(JSON.parse(result.stdout.trim())).toEqual({ drafts: true, find: true, newPages: true, private: true, recent: true, reopen: true, sleep: true, spaces: true });
   }
   finally { await rm(directory, { recursive: true, force: true }); }
 }, deadline(70_000));

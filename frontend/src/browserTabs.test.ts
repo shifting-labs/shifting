@@ -41,12 +41,13 @@ vi.mock('electron', async () => {
     session: { fromPartition: (partition: string) => ({
       clearStorageData: async (options?: { origin?: string }) => { electron.cleared.push(`storage ${partition}${options?.origin ? ` ${options.origin}` : ''}`); },
       clearCache: async () => { electron.cleared.push(`cache ${partition}`); },
+      clearAuthCache: async () => { electron.cleared.push(`auth ${partition}`); },
     }) },
     WebContentsView: class {
       webContents = Object.assign(new EventEmitter(), {
         id: electron.views.length + 1, url: '', title: '', destroyed: false, preventUnload: false, formValue: '', scrollY: 0, history: [] as Electron.NavigationEntry[],
         session: Object.assign(new EventEmitter(), { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), registerPreloadScript: vi.fn(), getPreloadScripts: () => [],
-          webRequest: { onBeforeRequest: vi.fn() } }),
+          webRequest: { onBeforeRequest: vi.fn() }, isPersistent: () => String(this.options?.webPreferences?.partition).startsWith('persist:') }),
         mainFrame: {}, send: vi.fn(),
         isDestroyed: () => this.webContents.destroyed,
         getURL: () => this.webContents.url,
@@ -765,6 +766,66 @@ it('keeps the sleep choice and refuses other times', () => {
   open('https://example.com/front');
   tabs.sleepUnused(Date.now() + 24 * 60 * 60_000);
   expect(view(0).webContents.destroyed).toBe(false);
+});
+
+it('keeps nothing of a private page, refuses its questions and keeps its links private', async () => {
+  vi.useFakeTimers();
+  open('https://example.com/kept');
+  tabs.newPrivatePage();
+  const id = tabs.getState().activeTabId as string;
+  expect(tabs.getState().tabs.find(tab => tab.id === id)).toMatchObject({ private: true, title: 'New private page', url: '' });
+  await tabs.navigate(id, 'https://bank.example.com/statement');
+  const contents = view(1).webContents;
+  expect(view(1).options.webPreferences).toMatchObject({ partition: expect.stringMatching(/^inapp-private-/), disableBlinkFeatures: 'WebAuth' });
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(tabs.recentPages().map(page => page.url)).not.toContain('https://bank.example.com/statement');
+  expect(JSON.parse(fs.readFileSync(file, 'utf8')).map((tab: { url: string }) => tab.url)).toEqual(['https://example.com/kept']);
+  tabs.setZoom(id, 'in');
+  expect(tabs.getState().tabs.find(tab => tab.id === id)?.zoom).toBe(1.1);
+  expect(tabs.siteSettings()).toEqual([]);
+  const request = contents.session.setPermissionRequestHandler.mock.calls[0][0];
+  const check = contents.session.setPermissionCheckHandler.mock.calls[0][0];
+  expect(await new Promise(resolve => request(contents, 'notifications', resolve, { requestingUrl: 'https://bank.example.com/' }))).toBe(false);
+  expect(check(contents, 'geolocation', 'https://bank.example.com')).toBe(false);
+  expect(tabs.getState().tabs.find(tab => tab.id === id)?.ask).toBeUndefined();
+  const frame = Object.assign((contents as unknown as { mainFrame: object }).mainFrame, { url: 'https://bank.example.com/statement' });
+  tabs.signedIn({ sender: contents, senderFrame: frame } as unknown as Electron.IpcMainEvent, { username: 'dev', password: 'a long secret' });
+  expect(tabs.getState().tabs.find(tab => tab.id === id)?.passwordOffer).toBeUndefined();
+  expect(() => tabs.pin(id, true)).toThrow('can\'t be pinned');
+  expect(() => tabs.page(id)).toThrow('stays in the browser');
+  await expect(tabs.readPage(id, true)).rejects.toThrow('Ask is off');
+  clickIn(contents);
+  contents.setWindowOpenHandler.mock.calls[0][0]({ url: 'https://bank.example.com/other', disposition: 'foreground-tab' });
+  const linked = tabs.getState().activeTabId as string;
+  expect(tabs.getState().tabs.find(tab => tab.id === linked)).toMatchObject({ private: true });
+  expect(view(2).options.webPreferences?.partition).toBe(view(1).options.webPreferences?.partition);
+  tabs.open('https://bank.example.com/other');
+  expect(tabs.getState().tabs.find(tab => tab.id === tabs.getState().activeTabId)?.private).toBeUndefined();
+});
+
+it('ends the private session with the last private page, and the next one starts afresh', () => {
+  tabs.newPrivatePage();
+  const first = tabs.getState().activeTabId as string;
+  void tabs.navigate(first, 'https://a.example.com/');
+  tabs.newPrivatePage();
+  const second = tabs.getState().activeTabId as string;
+  void tabs.navigate(second, 'https://b.example.com/');
+  const partition = view(0).options.webPreferences?.partition as string;
+  tabs.close(first);
+  expect(electron.cleared).toEqual([]);
+  tabs.close(second);
+  expect(electron.cleared).toEqual([`storage ${partition}`, `cache ${partition}`, `auth ${partition}`]);
+  tabs.reopenClosed();
+  expect(tabs.getState().tabs).toEqual([]);
+  tabs.newPrivatePage();
+  void tabs.navigate(tabs.getState().activeTabId as string, 'https://c.example.com/');
+  expect(view(2).options.webPreferences?.partition).toMatch(/^inapp-private-/);
+  expect(view(2).options.webPreferences?.partition).not.toBe(partition);
+  open('https://example.com/kept');
+  tabs.closePrivatePages();
+  expect(tabs.getState().tabs.map(tab => tab.url)).toEqual(['https://example.com/kept']);
+  expect(electron.cleared.slice(3)).toEqual([`storage ${view(2).options.webPreferences?.partition}`, `cache ${view(2).options.webPreferences?.partition}`,
+    `auth ${view(2).options.webPreferences?.partition}`]);
 });
 
 it('never counts a pinned page as closed', () => {

@@ -173,12 +173,15 @@ async function confirmExternal(contents: WebContents | null, externalUrl: unknow
 
 /** Electron grants browser permissions by default; remote pages get only the few that stay inside the page. */
 export function limitBrowserPermissions(session: Session): void {
+  // A private page refuses notifications and location without asking, since an answer would have to be kept.
+  const asks = session.isPersistent();
   session.setPermissionCheckHandler((contents, permission, origin) => {
     const site = originOf(origin);
-    return allowed(permission, origin) || (ASKED.includes(permission as SitePermission) && site !== null && asker?.check(contents, permission as SitePermission, site) === true);
+    return allowed(permission, origin) || (asks && ASKED.includes(permission as SitePermission) && site !== null && asker?.check(contents, permission as SitePermission, site) === true);
   });
   session.setPermissionRequestHandler((contents, permission, callback, details) => {
     const site = originOf(details.requestingUrl);
+    if (ASKED.includes(permission as SitePermission) && !asks) return callback(false);
     if (ASKED.includes(permission as SitePermission) && site !== null && asker) {
       return void asker.request(contents, permission as SitePermission, site).then(callback, () => callback(false));
     }
@@ -246,12 +249,17 @@ export function turnOnPasskeys(keychainAccessGroup: string): void {
  * Every web page shares one profile. Until passkeys are on, Chromium still offers them to sites but never answers the
  * request, so a sign-in waits forever. Hiding them makes a site ask for a password or another way instead.
  */
-export function browserPreferences(partition: string): Electron.WebPreferences {
+export function browserPreferences(partition: string, withPasskeys = passkeys): Electron.WebPreferences {
   return {
     contextIsolation: true, nodeIntegration: false, sandbox: true, partition,
     // ponytail: hides the API that sites check for first; a site that skips the check still waits.
-    ...(passkeys ? {} : { disableBlinkFeatures: 'WebAuth' }),
+    ...(withPasskeys ? {} : { disableBlinkFeatures: 'WebAuth' }),
   };
+}
+
+/** A private session lives in memory only, so its partition name has no `persist:`. */
+function privatePartition(): string {
+  return `inapp-private-${randomUUID()}`;
 }
 
 // Earlier releases could pin a page of the Lab, which every launch served at an address of its own. Nothing serves one now.
@@ -307,6 +315,8 @@ export class BrowserTabs {
   }
   private restored = false;
   private sleepMinutes: number | null | undefined;
+  /** The session every private page shares; a new one starts when the last private page closes. */
+  private privateSession = privatePartition();
   private activeTabId: string | null = null;
   private surface: { id: string; bounds: Rectangle; allowFocusRestore: boolean } | null = null;
   private attached: WebContentsView | null = null;
@@ -605,6 +615,12 @@ export class BrowserTabs {
     const contents = tab.view?.webContents;
     if (!contents || contents.isDestroyed() || !tab.state.url) return;
     const level = direction === 'reset' ? this.zoom.defaultZoom() : nextZoom(tab.state.zoom, direction);
+    // ponytail: a private page's zoom lasts until it loads another page, rather than being kept for its site.
+    if (tab.state.private) {
+      tab.state.zoom = level;
+      contents.setZoomFactor(level);
+      return this.emit();
+    }
     this.zoom.setSite(contents.getURL(), level);
     this.applyZoom(tab);
   }
@@ -648,7 +664,7 @@ export class BrowserTabs {
     const tab = this.requireTab(id);
     const origin = originOf(tab.committedUrl || tab.state.url);
     if (origin === null) throw new Error('Only web pages have site data.');
-    await sessions.fromPartition(partitionOf(tab.state.spaceId)).clearStorageData({ origin });
+    await sessions.fromPartition(this.partition(tab)).clearStorageData({ origin });
     this.reload(id);
   }
 
@@ -668,7 +684,7 @@ export class BrowserTabs {
       this.emit();
       return;
     }
-    if (!origin.startsWith('https:') || !this.passwords.offers() || this.passwords.isNever(origin)) return;
+    if (tab.state.private || !origin.startsWith('https:') || !this.passwords.offers() || this.passwords.isNever(origin)) return;
     const match = this.passwords.match(origin, username, password);
     if (match === 'same') {
       const login = this.passwords.forOrigin(origin).find(saved => saved.username === username);
@@ -698,7 +714,7 @@ export class BrowserTabs {
     const warning = tab.state.passwordWarning;
     tab.state.passwordWarning = null;
     if (warning && choice === 'trust') this.passwords.trust(warning.origin);
-    if (warning && choice === 'change') this.open(changePasswordAddress(warning.savedFor), tab.state.spaceId);
+    if (warning && choice === 'change') this.openFrom(tab, changePasswordAddress(warning.savedFor));
     this.emit();
   }
 
@@ -718,7 +734,7 @@ export class BrowserTabs {
     if (contents.isDestroyed() || originOf(contents.getURL()) !== login.origin) return;
     contents.send('browser:fill', { username: login.username, password: this.passwords.password(login.id) });
     tab.typed = true;
-    this.passwords.used(login.id);
+    if (!tab.state.private) this.passwords.used(login.id);
   }
 
   /** Shows a saved password in Settings, after Touch ID. */
@@ -814,6 +830,7 @@ export class BrowserTabs {
    */
   async readPage(id: string, withText: unknown): Promise<WebPageRead> {
     const tab = this.requireTab(id);
+    if (tab.state.private) throw new Error('Ask is off on private pages.');
     const address = tab.committedUrl || tab.state.url;
     if (!/^https?:/i.test(address)) throw new Error('This page has no web address.');
     const page = { url: withoutSecrets(address), title: tab.state.title };
@@ -895,7 +912,7 @@ export class BrowserTabs {
     if (web !== true && pullRequestLink(url)) return this.sendPull(url, null);
     this.restore();
     const spaceId = this.space(space, this.spaces.linksSpace());
-    const existing = [...this.tabs.values()].find(tab => tab.state.url === url && tab.state.spaceId === spaceId);
+    const existing = [...this.tabs.values()].find(tab => tab.state.url === url && tab.state.spaceId === spaceId && !tab.state.private);
     if (existing) {
       if (web === true) existing.githubWeb = true;
       return this.select(existing.state.id);
@@ -909,7 +926,7 @@ export class BrowserTabs {
     const url = tab.state.blockedPopup;
     if (!url) return;
     tab.state.blockedPopup = null;
-    this.open(url, tab.state.spaceId);
+    this.openFrom(tab, url);
     this.emit();
   }
 
@@ -924,11 +941,27 @@ export class BrowserTabs {
     this.addTab('', false, this.space(space));
   }
 
+  /** A page whose sign-ins, site data and history go when the last private page closes. */
+  newPrivatePage(): void {
+    this.restore();
+    this.addTab('', false, this.space(null), false, true);
+  }
+
+  /** What a page opens itself: a private page's links stay private; others open in the page's space. */
+  private openFrom(tab: Tab, url: string): void {
+    if (tab.state.private) this.addTab(url, false, tab.state.spaceId, false, true);
+    else this.open(url, tab.state.spaceId);
+  }
+
+  private partition(tab: Tab): string {
+    return tab.state.private ? this.privateSession : partitionOf(tab.state.spaceId);
+  }
+
   /** A New page picks its space before its first address; a loaded page's sign-ins can't move to another session. */
   setTabSpace(id: string, space: unknown): void {
     const tab = this.requireTab(id);
     const spaceId = this.spaces.existing(space);
-    if (tab.state.url || tab.view) throw new Error('Only a New page can change its space.');
+    if (tab.state.url || tab.view || tab.state.private) throw new Error('Only a New page can change its space.');
     tab.state.spaceId = spaceId;
     this.lastSpaceId = spaceId;
     this.emit();
@@ -937,6 +970,8 @@ export class BrowserTabs {
   /** The address and session a popped-out window of this page uses. */
   page(id: string): { url: string; partition: string } {
     const tab = this.requireTab(id);
+    // A window of its own would outlive the private session.
+    if (tab.state.private) throw new Error('A private page stays in the browser.');
     return { url: tab.committedUrl || tab.state.url, partition: partitionOf(tab.state.spaceId) };
   }
 
@@ -960,7 +995,7 @@ export class BrowserTabs {
     const spaceId = this.spaces.existing(id);
     if (this.spaces.list().length === 1) throw new Error('Keep at least one space.');
     this.restore();
-    for (const tab of [...this.tabs.values()].filter(other => other.state.spaceId === spaceId)) {
+    for (const tab of [...this.tabs.values()].filter(other => other.state.spaceId === spaceId && !other.state.private)) {
       if (this.activeTabId === tab.state.id) this.hide();
       this.tabs.delete(tab.state.id);
       if (tab.view && !tab.view.webContents.isDestroyed()) tab.view.webContents.close();
@@ -1001,6 +1036,7 @@ export class BrowserTabs {
 
   pin(id: string, pinned: boolean): void {
     if (typeof pinned !== 'boolean') throw new Error('Invalid pinned state.');
+    if (pinned && this.requireTab(id).state.private) throw new Error('A private page can\'t be pinned.');
     if (pinned && !this.requireTab(id).state.url) throw new Error('Open a web address before pinning this page.');
     this.persist(id, { pinned });
   }
@@ -1018,6 +1054,7 @@ export class BrowserTabs {
     if (pinned && !tab.state.url) throw new Error('Open a web address before pinning this page.');
     if (before === id) return;
     const target = before === null ? null : this.requireTab(before);
+    if (tab.state.private || target?.state.private) throw new Error('Private pages stay with the private pages.');
     if (target && target.state.spaceId !== tab.state.spaceId) throw new Error('A page stays in its space.');
     const order = [...this.tabs.values()].filter(other => other !== tab);
     const at = target ? order.indexOf(target) : order.length;
@@ -1074,7 +1111,7 @@ export class BrowserTabs {
       if (this.activeTabId === id) this.hide();
       return;
     }
-    tab.reopen = this.closedPage(tab);
+    tab.reopen = tab.state.private ? null : this.closedPage(tab);
     if (tab.view && !tab.view.webContents.isDestroyed()) {
       tab.closing = true;
       try { tab.view.webContents.close({ waitForBeforeUnload: true }); }
@@ -1088,17 +1125,43 @@ export class BrowserTabs {
     // Closing the open page returns to the app; the rail is a set of pages, not a tab strip.
     if (this.activeTabId === tab.state.id) this.hide();
     this.tabs.delete(tab.state.id);
-    this.asking.get(tab.state.id)?.(false);
-    this.allowedOnce.delete(tab.state.id);
-    this.offers.delete(tab.state.id);
-    this.passkeyAnswers.get(tab.state.id)?.(null);
-    void this.loginAnswers.get(tab.state.id)?.({});
+    this.removeQuestions(tab.state.id);
     if (tab.reopen) {
       this.closed.push(tab.reopen);
       if (this.closed.length > CLOSED_PAGES) this.closed.shift();
     }
+    if (tab.state.private && ![...this.tabs.values()].some(other => other.state.private)) this.endPrivate();
     this.saveQuietly();
     this.emit();
+  }
+
+  /** Closes every private page at once, which ends the private session. */
+  closePrivatePages(): void {
+    for (const tab of [...this.tabs.values()].filter(other => other.state.private)) {
+      if (this.activeTabId === tab.state.id) this.hide();
+      this.tabs.delete(tab.state.id);
+      this.removeQuestions(tab.state.id);
+      if (tab.view && !tab.view.webContents.isDestroyed()) tab.view.webContents.close();
+    }
+    this.endPrivate();
+    this.emit();
+  }
+
+  /** The private session's sign-ins, site data and cache go, and the next private page starts a new one. */
+  private endPrivate(): void {
+    const ended = sessions.fromPartition(this.privateSession);
+    this.privateSession = privatePartition();
+    void Promise.all([ended.clearStorageData(), ended.clearCache(), ended.clearAuthCache()])
+      .catch(error => console.warn('Unable to clear the private pages\' data', error));
+  }
+
+  /** A closed page's open questions are answered no. */
+  private removeQuestions(id: string): void {
+    this.asking.get(id)?.(false);
+    this.allowedOnce.delete(id);
+    this.offers.delete(id);
+    this.passkeyAnswers.get(id)?.(null);
+    void this.loginAnswers.get(id)?.({});
   }
 
   private closedPage(tab: Tab): ClosedPage | null {
@@ -1151,11 +1214,13 @@ export class BrowserTabs {
 
   releaseWindow(): void {
     this.unmountSurface();
+    const hadPrivate = [...this.tabs.values()].some(tab => tab.state.private);
     const views = [...this.tabs.values()].map(tab => tab.view);
     this.tabs.clear();
     this.activeTabId = null;
     this.restored = false;
     for (const view of views) if (view && !view.webContents.isDestroyed()) view.webContents.close();
+    if (hadPrivate) this.endPrivate();
   }
 
   async navigate(id: string, address: unknown, web?: unknown): Promise<void> {
@@ -1220,7 +1285,10 @@ export class BrowserTabs {
   /** Pages in the order the rail shows them: space by space, pinned before open. */
   private railOrder(): Tab[] {
     const tabs = [...this.tabs.values()];
-    return this.spaces.list().flatMap(space => [true, false].flatMap(pinned => tabs.filter(tab => tab.state.spaceId === space.id && tab.state.pinned === pinned)));
+    return [
+      ...this.spaces.list().flatMap(space => [true, false].flatMap(pinned => tabs.filter(tab => !tab.state.private && tab.state.spaceId === space.id && tab.state.pinned === pinned))),
+      ...tabs.filter(tab => tab.state.private),
+    ];
   }
 
   private runKey(key: PageKey, tab: Tab): void {
@@ -1253,7 +1321,7 @@ export class BrowserTabs {
         window.webContents.focus();
         window.webContents.send('inapp:ask', { tabId: tab.state.id, quote: '', link: null, toggle: true });
         return;
-      case 'new': return this.newPage(tab.state.spaceId);
+      case 'new': return tab.state.private ? this.newPrivatePage() : this.newPage(tab.state.spaceId);
       case 'close': return this.close(tab.state.id);
       case 'reload': return this.reload(tab.state.id);
       case 'hard-reload': return contents ? contents.reloadIgnoringCache() : this.reload(tab.state.id);
@@ -1286,8 +1354,9 @@ export class BrowserTabs {
     const [kind, value = ''] = action.split(/:(.*)/s);
     const search = `https://www.google.com/search?q=${encodeURIComponent(on.selectionText.trim())}`;
     switch (kind) {
-      case 'open-link': return this.addTab(on.linkURL, false, tab.state.spaceId);
-      case 'open-link-background': return this.addTab(on.linkURL, true, tab.state.spaceId);
+      case 'open-link': return this.addTab(on.linkURL, false, tab.state.spaceId, false, tab.state.private === true);
+      case 'open-link-background': return this.addTab(on.linkURL, true, tab.state.spaceId, false, tab.state.private === true);
+      case 'open-link-private': return this.addTab(on.linkURL, false, tab.state.spaceId, false, true);
       case 'open-link-space': return this.open(on.linkURL, value);
       case 'open-link-browser': return void openInOtherBrowser(on.linkURL, value).catch(error => console.warn('Unable to open the link elsewhere', error));
       case 'copy-link': return void clipboard.writeText(on.linkURL);
@@ -1299,7 +1368,7 @@ export class BrowserTabs {
       case 'copy': return contents.copy();
       case 'cut': tab.typed = true; return contents.cut();
       case 'paste': tab.typed = true; return contents.paste();
-      case 'search': return this.addTab(search, false, tab.state.spaceId);
+      case 'search': return this.addTab(search, false, tab.state.spaceId, false, tab.state.private === true);
       case 'look-up': return contents.showDefinitionForSelection();
       case 'ask':
       case 'ask-link': {
@@ -1339,10 +1408,11 @@ export class BrowserTabs {
     tab.view.webContents.reload();
   }
 
-  private addTab(url: string, background: boolean, spaceId: string, githubWeb = false): void {
+  private addTab(url: string, background: boolean, spaceId: string, githubWeb = false, privately = false): void {
     const id = randomUUID();
-    const tab = this.tab({ id, url, title: url ? '' : 'New page', name: null, favicon: null, pinned: false, spaceId });
+    const tab = this.tab({ id, url, title: url ? '' : privately ? 'New private page' : 'New page', name: null, favicon: null, pinned: false, spaceId });
     tab.githubWeb = githubWeb;
+    if (privately) tab.state.private = true;
     this.tabs.set(id, tab);
     if (url) this.saveQuietly();
     if (background) {
@@ -1377,7 +1447,7 @@ export class BrowserTabs {
    * sign-in step or an address holding a one-time code; a page the user pinned always does.
    */
   private save(): void {
-    const saved: SavedTab[] = [...this.tabs.values()]
+    const saved: SavedTab[] = [...this.tabs.values()].filter(tab => !tab.state.private)
       .map(({ state: { id, url, title, name, favicon, pinned, spaceId }, committedUrl }) => ({ id, url: committedUrl || url, title, name, favicon, pinned, spaceId }))
       .filter(tab => tab.url && (tab.pinned || safeToKeep(tab.url)));
     writePrivateJson(this.storagePath(), saved);
@@ -1391,6 +1461,7 @@ export class BrowserTabs {
 
   /** Only a page that loaded and stayed in view counts as visited, so a background page or a passing redirect never does. */
   private visit(tab: Tab): void {
+    if (tab.state.private) return;
     tab.visit ??= setTimeout(() => {
       tab.visit = undefined;
       const contents = tab.view?.webContents;
@@ -1449,7 +1520,7 @@ export class BrowserTabs {
   }
 
   private createView(tab: Tab): void {
-    const view = new WebContentsView({ webPreferences: browserPreferences(partitionOf(tab.state.spaceId)) });
+    const view = new WebContentsView({ webPreferences: browserPreferences(this.partition(tab), passkeys && !tab.state.private) });
     tab.view = view;
     tab.asleep = null;
     tab.typed = false;
@@ -1537,7 +1608,7 @@ export class BrowserTabs {
     contents.on('page-title-updated', update);
     contents.on('context-menu', (_event, params) => {
       if (!current()) return;
-      const entries = contextMenuEntries(params, { spaces: this.spaces.list(), spaceId: tab.state.spaceId, browsers: otherBrowsers() });
+      const entries = contextMenuEntries(params, { spaces: this.spaces.list(), spaceId: tab.state.spaceId, browsers: otherBrowsers(), private: tab.state.private === true });
       const item = (entry: MenuEntry): Electron.MenuItemConstructorOptions => entry === 'separator' ? { type: 'separator' } : {
         label: entry.label, enabled: entry.enabled ?? true,
         ...(entry.submenu ? { submenu: entry.submenu.map(item) } : { click: () => this.runMenu(entry.action, tab, params) }),
@@ -1668,7 +1739,7 @@ export class BrowserTabs {
       }
       if (!tab.githubWeb && pullRequestLink(url)) this.sendPull(url, null);
       // Chromium supplies tab dispositions for modified clicks and target="_blank".
-      else if (disposition === 'background-tab' || disposition === 'foreground-tab') this.addTab(url, disposition === 'background-tab', tab.state.spaceId);
+      else if (disposition === 'background-tab' || disposition === 'foreground-tab') this.addTab(url, disposition === 'background-tab', tab.state.spaceId, false, tab.state.private === true);
       // A window.open with a size, such as "Sign in with Google", is a small window that keeps its opener and closes itself.
       else if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: this.popupOptions() };
       else void this.navigate(tab.state.id, url).catch(() => {});
@@ -1697,7 +1768,7 @@ export class BrowserTabs {
       try { url = normalizeWebAddress(url); }
       catch { return { action: 'deny' }; }
       if (disposition === 'new-window') return { action: 'allow', overrideBrowserWindowOptions: this.popupOptions() };
-      this.addTab(url, disposition === 'background-tab', tab.state.spaceId);
+      this.addTab(url, disposition === 'background-tab', tab.state.spaceId, false, tab.state.private === true);
       return { action: 'deny' };
     });
     popup.webContents.on('did-create-window', nested => this.watchPopup(nested, tab));
@@ -1790,6 +1861,8 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   ipcMain.handle('inapp:sleep:set', (event, minutes: unknown) => { trusted(event); tabs.setSleepAfter(minutes); });
   ipcMain.handle('inapp:open', (event, url: unknown, space: unknown, web: unknown) => { trusted(event); tabs.open(url, space, web); });
   ipcMain.handle('inapp:new', (event, space: unknown) => { trusted(event); tabs.newPage(space); });
+  ipcMain.handle('inapp:new-private', event => { trusted(event); tabs.newPrivatePage(); });
+  ipcMain.handle('inapp:close-private', event => { trusted(event); tabs.closePrivatePages(); });
   ipcMain.handle('inapp:space', (event, id: string, space: unknown) => { trusted(event); tabs.setTabSpace(id, space); });
   ipcMain.handle('inapp:spaces:add', (event, name: unknown) => { trusted(event); tabs.addSpace(name); });
   ipcMain.handle('inapp:spaces:rename', (event, id: unknown, name: unknown) => { trusted(event); tabs.renameSpace(id, name); });

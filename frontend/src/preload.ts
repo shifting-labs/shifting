@@ -296,6 +296,8 @@ const bridge: Bridge = {
   captureFocusBreakBackground: invoke('focus:background'),
   openInAppBrowser: invoke('inapp:open'),
   newInAppBrowserPage: invoke('inapp:new'),
+  newPrivateInAppBrowserPage: invoke('inapp:new-private'),
+  closePrivateInAppBrowserPages: invoke('inapp:close-private'),
   setInAppBrowserTabSpace: invoke('inapp:space'),
   addBrowserSpace: invoke('inapp:spaces:add'),
   renameBrowserSpace: invoke('inapp:spaces:rename'),

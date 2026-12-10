@@ -526,6 +526,7 @@ function configureApplication(): void {
         { label: 'Reopen closed page', accelerator: 'Shift+Command+T', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.reopenClosed() },
         { label: 'History', accelerator: 'Command+Y', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.openHistory() },
         { label: 'Bookmarks', accelerator: 'Alt+Command+B', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.openBookmarks() },
+        { label: 'New private page', accelerator: 'Shift+Command+P', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.newPrivatePage() },
       ] },
       { role: 'windowMenu' },
       { role: 'help', submenu: [{ label: 'Keyboard shortcuts', click: () => navigate('shortcuts') }] },
