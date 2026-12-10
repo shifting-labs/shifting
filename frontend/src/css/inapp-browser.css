@@ -363,6 +363,9 @@
 /* A page beside the app: the app keeps the left and stays live, the page takes the right. */
 .browser-workspace.is-beside .app-surfaces { margin-right: var(--page-beside-width); }
 .browser-workspace.is-beside .inapp-browser-overlay { left: auto; width: var(--page-beside-width); border-left: 1px solid var(--border); }
+/* The page side is as narrow as 480 px, so its toolbar keeps one row: labeled buttons show their icons, named in their tooltips. */
+.inapp-browser-overlay.is-beside .inapp-browser__label { display: none; }
+.inapp-browser-overlay.is-beside .inapp-browser__toolbar > .web-address { flex-basis: 120px; }
 .beside-edge {
   position: fixed; z-index: 1102; top: 0; bottom: 0; right: calc(var(--page-beside-width) - 4px); width: 8px;
   display: grid; place-items: center; cursor: col-resize; touch-action: none;

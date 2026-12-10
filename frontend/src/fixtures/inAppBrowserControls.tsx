@@ -616,6 +616,11 @@ async function besideTheApp() {
     await until(() => browser.mounted(), 'The page shows');
     assert(button('Show over the app').getAttribute('aria-pressed') === 'true' && document.querySelector('.inapp-browser__size') === null,
       'Beside the app, the button says so and the zoom view is gone');
+    // At the page side's narrowest, the toolbar still fits one row.
+    Object.assign(element('.inapp-browser-overlay').style, { left: 'auto', right: '0', width: '480px' });
+    await settle();
+    assert(element('.inapp-browser__toolbar').getBoundingClientRect().height < 60, `The toolbar keeps one row at 480 px (${element('.inapp-browser__toolbar').getBoundingClientRect().height}px)`);
+    assert(getComputedStyle(element('.inapp-browser__back-to-app .inapp-browser__label')).display === 'none', 'Back to app shows its arrow only');
     // The fixture's window never has system focus, so focus() moves focus without firing focusin; send it as the app would.
     const focusOn = (target: HTMLElement) => { target.focus(); target.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); };
     focusOn(outside);

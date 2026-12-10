@@ -246,12 +246,12 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
   }, [tabId, pageError, displayMode, onError, isFrozen, takeover]);
 
   return (
-    <div ref={overlayRef} className={`inapp-browser-overlay${zoomed ? ' is-zoomed' : ''}`}>
+    <div ref={overlayRef} className={`inapp-browser-overlay${zoomed ? ' is-zoomed' : ''}${beside ? ' is-beside' : ''}`}>
       {zoomed && <button type="button" className="inapp-browser__backdrop" aria-label="Back to Shifting" onClick={onBack} />}
     <section className="inapp-browser" role="dialog" aria-label={tab.title || 'Web browser'}>
       <div className="inapp-browser__toolbar">
-        <button type="button" className="inapp-browser__back-to-app" onClick={onBack} title="Return to Shifting and keep your pages open">
-          <ArrowLeft size={16} aria-hidden="true" /> Back to app
+        <button type="button" className="inapp-browser__back-to-app" onClick={onBack} title="Return to Shifting and keep your pages open" aria-label="Back to app">
+          <ArrowLeft size={16} aria-hidden="true" /><span className="inapp-browser__label">Back to app</span>
         </button>
         <div className="inapp-browser__nav" role="group" aria-label="In-app browser navigation">
           <button type="button" className="inapp-browser__nav-btn" onClick={() => run(window.bridge.inAppGoBack(tab.id))}
@@ -265,7 +265,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
               disabled={!tab.url} title="Reload (⌘R)" aria-label="Reload"><RotateCw size={16} /></button>}
         </div>
         {space && <span className="inapp-browser__space" title={`This page uses the sign-ins of the ${space.name} space`}>
-          <SpaceTile space={space} spaces={spaces} />{space.name}
+          <SpaceTile space={space} spaces={spaces} /><span className="inapp-browser__label">{space.name}</span>
         </span>}
         <WebAddressForm key={tab.id} url={tab.url} autoFocus={!tab.url && !tab.history && !tab.bookmarks}
           placeholder={tab.history ? 'History' : tab.bookmarks ? 'Bookmarks' : undefined}
@@ -298,10 +298,10 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, beside, besi
           onClick={() => run(window.bridge.pinInAppBrowserTab(tab.id, !tab.pinned))}
           title={tab.pinned ? 'Unpin this page so you can close it permanently' : 'Pin this page to the left bar and keep it after restarting'}
           aria-pressed={tab.pinned} aria-label={tab.pinned ? 'Unpin page' : 'Pin page'}>
-          <Pin size={16} />{tab.pinned ? 'Pinned' : 'Pin'}
+          <Pin size={16} /><span className="inapp-browser__label">{tab.pinned ? 'Pinned' : 'Pin'}</span>
         </button>
         <button type="button" className={`inapp-browser__ask${askOpen ? ' is-open' : ''}`} aria-label="Ask about this page" aria-pressed={askOpen}
-          title="Ask about this page (⇧⌘A)" onClick={toggleAsk}><Sparkles size={14} aria-hidden="true" /><span>Ask</span></button>
+          title="Ask about this page (⇧⌘A)" onClick={toggleAsk}><Sparkles size={14} aria-hidden="true" /><span className="inapp-browser__label">Ask</span></button>
         {(downloads.length > 0 || downloadsOpen) && <span className="inapp-browser__menu">
           <DownloadsButton downloads={downloads} open={downloadsOpen} onToggle={() => setDownloadsOpen(open => !open)} />
           {downloadsOpen && <DownloadsPanel downloads={downloads} run={run} onClose={closeDownloads} onSettings={browserSettings} />}
