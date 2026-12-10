@@ -123,7 +123,7 @@ export function WindowBar({ fullScreen, settings = false, folded, onToggleWorkLi
 }
 
 /** `work` is All my work, which opens from Home and keeps Home marked in the sidebar. */
-export type AppPage = 'home' | 'work' | 'work-items' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'slack' | 'settings';
+export type AppPage = 'home' | 'work' | 'work-items' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'slack' | 'settings' | 'assistant';
 
 
 

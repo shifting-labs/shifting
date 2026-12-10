@@ -1,6 +1,7 @@
 /* The Assistant's colours, shared by its box, its conversation window, Home's composer and running log, and Today wherever it shows. */
 .assistant-panel,
 .assistant-zoom,
+.assistant-page,
 .assistant-home,
 .run-log,
 .home-growth,
@@ -2224,6 +2225,7 @@
    line taller. A conversation's words keep 20px, as the design writes them. */
 .assistant-panel,
 .assistant-zoom,
+.assistant-page,
 .assistant-home,
 .run-log,
 .home-growth,
@@ -2309,10 +2311,10 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 
 /* In Home's window or card the conversation reads as the design's: the user's words in a bubble on the right, each turn of the Assistant's
    beside a sparkles tile, 20px between them, and no times. */
-:is(.assistant-zoom, .home-chat) .assistant-talk { display: contents; }
-:is(.assistant-zoom, .home-chat) .assistant-time { display: none; }
+:is(.assistant-zoom, .home-chat, .assistant-page) .assistant-talk { display: contents; }
+:is(.assistant-zoom, .home-chat, .assistant-page) .assistant-time { display: none; }
 
-:is(.assistant-zoom, .home-chat) .agt-user__bubble {
+:is(.assistant-zoom, .home-chat, .assistant-page) .agt-user__bubble {
   max-width: 78%;
   padding: 8px 12px;
   border-radius: var(--radius-xl) var(--radius-xl) 4px var(--radius-xl);
@@ -2325,7 +2327,7 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
 .assistant-zoom__turn { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: start; column-gap: 12px; }
 .assistant-zoom__mark.is-turn { width: 26px; height: 26px; border-radius: var(--radius-md); }
 .assistant-zoom__said { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding-top: 4px; }
-:is(.assistant-zoom, .home-chat) .assistant-reply { max-width: none; font-size: 14px; line-height: 20px; }
+:is(.assistant-zoom, .home-chat, .assistant-page) .assistant-reply { max-width: none; font-size: 14px; line-height: 20px; }
 
 .assistant-typing { display: inline-flex; height: 20px; align-items: center; gap: 4px; }
 
@@ -2641,3 +2643,93 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   box-shadow: var(--shadow-xs); transition: left 0.15s; }
 .assistant-cal-switch:checked { background: var(--primary); }
 .assistant-cal-switch:checked::after { left: 16px; }
+
+/* The Assistant's own page: a conversation read whole, with the tasks it started beside it, and the list of conversations. Its words read
+   as in Home's conversation window, set in the page instead of over it. */
+.assistant-page { display: flex; height: 100%; min-width: 0; flex-direction: column; background: var(--background); color: var(--foreground); font-size: 14px; }
+.assistant-page__head {
+  display: flex;
+  min-width: 0;
+  height: 48px;
+  flex: none;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+.assistant-page__title { min-width: 0; margin: 0; overflow: hidden; font-size: 15px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-page__link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 28px;
+  text-decoration: none;
+}
+.assistant-page__link:hover { background: var(--accent); color: var(--foreground); }
+.assistant-page__body { display: flex; min-height: 0; flex: 1; }
+.assistant-page__main { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.assistant-page__scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
+.assistant-page__log { display: flex; max-width: 760px; box-sizing: border-box; flex-direction: column; gap: 20px; margin: 0 auto; padding: 24px 24px 16px; }
+.assistant-page__foot { flex: none; padding: 10px 24px 18px; }
+.assistant-page__foot .agt-compose { max-width: 760px; margin: 0 auto; }
+.assistant-page__empty { margin: 0; color: var(--muted-foreground); }
+.assistant-page__off { max-width: 760px; margin: 0 auto; color: var(--muted-foreground); }
+.assistant-page__side { width: 300px; flex: none; box-sizing: border-box; overflow-y: auto; padding: 20px 12px; border-left: 1px solid var(--border); }
+.assistant-page__side-title { margin: 0 0 6px; padding: 0 8px; color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
+.assistant-page__side-empty { margin: 0; padding: 0 8px; color: var(--muted-foreground); font-size: 13px; }
+.assistant-page__task {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.assistant-page__task:hover { background: var(--accent); }
+.assistant-page__task-icon { display: grid; width: 26px; height: 26px; flex: none; place-items: center; border-radius: var(--radius-md); background: var(--muted); color: var(--muted-foreground); }
+.assistant-page__task-icon.is-waiting { background: var(--warning-subtle); color: var(--warning-text); }
+.assistant-page__task-icon.is-failed { background: color-mix(in oklab, var(--destructive) 16%, transparent); color: var(--destructive); }
+.assistant-page__task-icon.is-done { background: color-mix(in oklab, var(--success) 16%, transparent); color: var(--success-text); }
+.assistant-page__task-text { display: flex; min-width: 0; flex-direction: column; gap: 2px; padding-top: 3px; }
+.assistant-page__task-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-page__task-meta { overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-page__search {
+  display: flex;
+  width: min(320px, 40vw);
+  height: 32px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+}
+.assistant-page__search > input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 13px; }
+.assistant-page__list { display: flex; max-width: 760px; box-sizing: border-box; flex-direction: column; margin: 0 auto; padding: 12px 24px 32px; }
+.assistant-page__day { margin: 16px 0 4px; padding: 0 10px; color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
+.assistant-page__row { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 9px 10px; border-radius: var(--radius-md); color: inherit; text-decoration: none; }
+.assistant-page__row:hover { background: var(--accent); }
+.assistant-page__row-icon { display: grid; width: 20px; flex: none; place-items: center; color: var(--muted-foreground); }
+.assistant-page__row-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-page__row-time { flex: none; color: var(--muted-foreground); font-size: 12px; }
+.assistant-page__task-icon.is-working > svg,
+.assistant-page .is-spinning { animation: sh-spin 1.6s linear infinite; }
+/* A narrow window keeps the conversation; the started tasks still have their receipts in it. */
+@media (max-width: 900px) { .assistant-page__side { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .assistant-page__task-icon.is-working > svg,
+  .assistant-page .is-spinning { animation: none; }
+}

@@ -267,6 +267,19 @@ export function pageRoute(page: string): string | null {
   return PAGES.some(each => each === page) ? `#/${page}` : null;
 }
 
+/** Every conversation, newest first. */
+export const CONVERSATIONS_ROUTE = '#/assistant';
+
+/** A conversation's own page, where it reads whole. */
+export const conversationRoute = (id: string): string => `${CONVERSATIONS_ROUTE}/${encodeURIComponent(id)}`;
+
+/** The conversation a route opens, null for the list of conversations, and undefined for a route that is not the Assistant's. */
+export function conversationFromRoute(hash: string): string | null | undefined {
+  if (hash === CONVERSATIONS_ROUTE) return null;
+  const match = /^#\/assistant\/([^/?#]+)$/.exec(hash);
+  return match === null ? undefined : decodeURIComponent(match[1]);
+}
+
 /** Where a receipt opens: a calendar summary, an app page, or else the item it acted on. */
 export function receiptPlace(receipt: AssistantReceiptDto): { summary: [ReportSpan, string] } | { hash: string } | { target: AgendaTargetDto } | null {
   const summary = receipt.page === null ? null : /^calendar\/summary\/(day|week|month)\/(\d{4}-\d{2}-\d{2})$/.exec(receipt.page);

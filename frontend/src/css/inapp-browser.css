@@ -413,7 +413,7 @@
 .browser-rail__tip-more { max-width: 240px; white-space: normal; color: color-mix(in oklab, var(--background) 70%, transparent); }
 .browser-workspace.is-banded .browser-rail::after { top: 0; }
 /* A page's own top bar moves up into the window row: 40 px tall like the row, starting after its last button. */
-.browser-workspace.is-banded :is(.ws-bar, .pulls-toolbar, .gw-head, .jira-header) { min-height: 40px; padding-block: 4px; padding-left: var(--window-row-inset); }
+.browser-workspace.is-banded :is(.ws-bar, .pulls-toolbar, .gw-head, .jira-header, .assistant-page__head) { min-height: 40px; padding-block: 4px; padding-left: var(--window-row-inset); }
 .browser-workspace.is-banded .jira-header { height: 40px; }
 /* So do the top bars of a web page shown in place and of a layer made full size. */
 .browser-workspace.is-banded:not(.is-beside) .inapp-browser-overlay:not(.is-zoomed) .inapp-browser__toolbar { padding-left: var(--window-row-inset); }

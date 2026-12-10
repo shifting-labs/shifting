@@ -13,8 +13,9 @@
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import AppSidebar, { WindowBar, type AppPage } from './AppSidebar';
+import AssistantPage from './assistant/AssistantPage';
 import AssistantPanel from './assistant/AssistantPanel';
-import { onOpenAssistant, screenRef, type AssistantRequest } from './assistant/model';
+import { conversationFromRoute, onOpenAssistant, screenRef, type AssistantRequest } from './assistant/model';
 import BrowserRail from './BrowserRail';
 import { useResizablePane } from './useResizablePane';
 import { RailPlaces, RailTools } from './RailPlaces';
@@ -105,6 +106,7 @@ function pageFromRoute(hash: string): AppPage {
   if (hash === '#/jira' || hash.startsWith('#/jira?')) return 'jira';
   if (hash.startsWith('#/teams?')) return 'teams';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
+  if (conversationFromRoute(hash) !== undefined) return 'assistant';
   const match = /^#\/(home|work|work-items|recent|calendar|pulls|workspaces|teams|gmail|slack)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
@@ -986,6 +988,7 @@ function AppContent() {
           {page === 'gmail' && <GmailScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
           {page === 'teams' && <TeamsPage />}
           {page === 'slack' && <SlackScreen />}
+          {page === 'assistant' && <AssistantPage notices={notices} chatEnabled={assistantAvailable} />}
           {page === 'pulls' && (
             <PullsScreen
               initialPr={initialPr}
