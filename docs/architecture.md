@@ -1096,6 +1096,11 @@ ended is left out of the turn. Shifting takes Slack's results from the turn's
 tool events, not from the model's answer, and parses Slack's fixed fields, so a
 card holds the sender's exact words.
 
+The Slack page reads nothing on its own beyond what the reader keeps: opening
+a channel the user added is one short turn that reads its latest messages
+(kept two minutes), and the picker's list of the user's channels is read once
+and kept until asked again.
+
 A reader check every five minutes while the app runs, outside quiet hours, is
 one turn per agent and skips workspaces the user switched off. It searches each
 signed-in Slack workspace for others' replies in the threads the user wrote in

@@ -17,6 +17,8 @@ import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.slack.SlackAccount;
 import io.github.shiftinglabs.shifting.app.slack.SlackAgents;
 import io.github.shiftinglabs.shifting.app.slack.SlackCards;
+import io.github.shiftinglabs.shifting.app.slack.SlackChannelRead;
+import io.github.shiftinglabs.shifting.app.slack.SlackChannels;
 import io.github.shiftinglabs.shifting.app.slack.SlackReader;
 import io.github.shiftinglabs.shifting.app.slack.SlackReplies;
 import io.github.shiftinglabs.shifting.app.slack.SlackThread;
@@ -37,6 +39,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /** Settings → Slack and Home's Slack cards. Signing in and checking the sign-in go through the Slack MCP server's own routes. */
@@ -51,8 +54,10 @@ public class SlackController
     private final SlackTickets tickets;
     private final JiraService jira;
     private final SlackReader reader;
+    private final SlackChannels channels;
 
-    public SlackController(SlackAccount account, SlackCards cards, SlackThreads threads, SlackReplies replies, SlackTickets tickets, JiraService jira, SlackReader reader)
+    public SlackController(SlackAccount account, SlackCards cards, SlackThreads threads, SlackReplies replies, SlackTickets tickets, JiraService jira, SlackReader reader,
+            SlackChannels channels)
     {
         this.account = requireNonNull(account, "account is null");
         this.cards = requireNonNull(cards, "cards is null");
@@ -61,6 +66,7 @@ public class SlackController
         this.tickets = requireNonNull(tickets, "tickets is null");
         this.jira = requireNonNull(jira, "jira is null");
         this.reader = requireNonNull(reader, "reader is null");
+        this.channels = requireNonNull(channels, "channels is null");
     }
 
     /** Better words for the user's draft; nothing is posted. */
@@ -134,10 +140,40 @@ public class SlackController
     }
 
     /** Reads a card's thread through the agent's Slack sign-in; Home asks when the card comes up. */
+    /** A thread, read through the Slack workspace named, or else through the one that found its card. */
     @GetMapping("/thread")
-    public SlackThread thread(@RequestParam String channel, @RequestParam String ts)
+    public SlackThread thread(@RequestParam String channel, @RequestParam String ts, @RequestParam Optional<String> server)
     {
-        return threads.read(channel, ts);
+        return server.map(id -> threads.read(id, channel, ts)).orElseGet(() -> threads.read(channel, ts));
+    }
+
+    /** The channels the user added, by Slack workspace. */
+    @GetMapping("/channels")
+    public List<WorkspaceChannels> channels()
+    {
+        return account.view().workspaces().stream()
+                .map(workspace -> new WorkspaceChannels(workspace.serverId(), channels.added(workspace.serverId())))
+                .collect(toImmutableList());
+    }
+
+    @PutMapping("/workspaces/{serverId}/channels")
+    public List<SlackChannels.Channel> saveChannels(@PathVariable String serverId, @RequestBody ChannelsRequest request)
+    {
+        return channels.saveAdded(serverId, request.channels());
+    }
+
+    /** The channels the user is in, for the picker. */
+    @GetMapping("/workspaces/{serverId}/channels/mine")
+    public List<SlackChannels.Channel> myChannels(@PathVariable String serverId, @RequestParam(defaultValue = "false") boolean fresh)
+    {
+        return channels.mine(serverId, fresh);
+    }
+
+    @GetMapping("/workspaces/{serverId}/channel")
+    public SlackChannelRead channel(@PathVariable String serverId, @RequestParam String channel, @RequestParam Optional<String> cursor,
+            @RequestParam(defaultValue = "false") boolean fresh)
+    {
+        return channels.read(serverId, channel, cursor, fresh);
     }
 
     @GetMapping
@@ -201,10 +237,11 @@ public class SlackController
      * @param threadTs the thread to reply in; none for a DM outside any thread
      * @param conversationTs the card's first message, whose thread Polish reads
      */
-    public record ReplyRequest(String channelId, Optional<String> threadTs, String conversationTs, String text)
+    public record ReplyRequest(Optional<String> serverId, String channelId, Optional<String> threadTs, String conversationTs, String text)
     {
         public ReplyRequest
         {
+            requireNonNull(serverId, "serverId is null");
             requireNonNull(channelId, "channelId is null");
             requireNonNull(threadTs, "threadTs is null");
             requireNonNull(conversationTs, "conversationTs is null");
@@ -214,7 +251,7 @@ public class SlackController
 
     private SlackReplies.Place place(ReplyRequest request)
     {
-        return replies.place(request.channelId(), request.threadTs());
+        return replies.place(request.serverId(), request.channelId(), request.threadTs());
     }
 
     public record Polished(String text) {}
@@ -255,6 +292,10 @@ public class SlackController
     }
 
     public record OnRequest(boolean on) {}
+
+    public record WorkspaceChannels(String serverId, List<SlackChannels.Channel> channels) {}
+
+    public record ChannelsRequest(List<SlackChannels.Channel> channels) {}
 
     public record GroupsRequest(List<String> groups)
     {

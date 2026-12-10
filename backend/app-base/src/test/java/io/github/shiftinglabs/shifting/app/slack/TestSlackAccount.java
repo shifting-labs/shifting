@@ -54,7 +54,8 @@ class TestSlackAccount
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
     private final SlackMessageStore messages = mock(SlackMessageStore.class);
     private final SlackAgents agents = new SlackAgents(models, settings);
-    private final SlackAccount account = new SlackAccount(server, turns, mcpLanes, models, settings, messages, agents);
+    private final SlackChannels channels = mock(SlackChannels.class);
+    private final SlackAccount account = new SlackAccount(server, turns, mcpLanes, models, settings, messages, agents, channels);
 
     @BeforeEach
     void setUp()
@@ -120,6 +121,7 @@ class TestSlackAccount
         verify(mcpLanes).signOutEverywhere("slack-2");
         verify(server).remove("slack-2");
         verify(messages).deleteServer("slack-2");
+        verify(channels).forget("slack-2");
         assertThat(account.profile("slack-2")).isEmpty();
         assertThat(account.groups("slack-2")).isEmpty();
         assertThat(settings.get(SlackReader.cursorsKey("slack-2"))).isEmpty();

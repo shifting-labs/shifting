@@ -20,5 +20,5 @@ it('lists mentions, threads and DMs, filters, checks now and opens connections i
     styles: true, charset: true, width: 1280, height: 800,
   });
   expect(result.filter(value => value.error)).toEqual([]);
-  expect(result).toHaveLength(4);
+  expect(result).toHaveLength(5);
 }, deadline(30_000));

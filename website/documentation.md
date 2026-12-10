@@ -1866,6 +1866,10 @@ site logo; mail from a personal address shows a plain person mark.
    same settings as Settings → Slack. Picking one shows its card with the
    reply box, **Ask about this** asks the Assistant about it with `@slack`, and
    **Done** under the inbox lists what you marked done this week, to reopen.
+   **Channels** holds only the channels you add with **Add channel**; opening
+   one reads its latest messages, a message's replies open its thread, and the
+   box posts to the channel or thread. Slack doesn't share unread counts, so
+   channels show none.
 5. Write a reply under the card. **Polish** suggests better words, following a
    short last line such as `more formal`. **Send** posts it as you after five
    seconds with Undo; **More** can save it as a Slack draft instead.

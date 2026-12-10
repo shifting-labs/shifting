@@ -14,7 +14,7 @@
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { assert, button, changeInput, element, runScenarios, until } from '../../fixtures/harness';
-import type { Bridge, SlackAgentDto, SlackCardDto, SlackViewDto } from '../../types';
+import type { Bridge, SlackAgentDto, SlackCardDto, SlackChannelDto, SlackChannelReadDto, SlackViewDto } from '../../types';
 import { NO_AGENT_CAPABILITIES } from '../../agents/capabilities';
 import { publishSlackView } from '../slackWorkspaces';
 import { saveHandled } from '../../home/attention';
@@ -42,15 +42,32 @@ const CARDS: SlackCardDto[] = [
   card('slack:D0PRIYA:4', 'DM', 'DM', [post('1796720400.000100', 'Priya Natarajan-Whitfield', 'are you around after standup?', '2026-12-10T07:58:00Z')]),
 ];
 
+const RELEASE: SlackChannelDto = { id: 'C0REL', name: 'release', secret: false, purpose: '4.12 cut on Friday' };
+const CHANNEL: SlackChannelReadDto = { channelId: 'C0REL', channelName: '#release', earlier: null, readAt: '2026-12-10T07:58:00Z', messages: [
+  { ts: '1796720000.000100', authorId: 'U0JORDAN', authorName: 'Jordan Mbeki', text: 'Release branch is cut: `release-4.12`.', replies: 0 },
+  { ts: '1796720100.000100', authorId: 'U0PRIYA', authorName: 'Priya Natarajan-Whitfield', text: '<@U0SAM|sam> can you confirm the fix made the cut?', replies: 2 },
+] };
+
 function mount(view: SlackViewDto, cards: SlackCardDto[], done: SlackCardDto[] = []) {
-  const calls = { checks: 0, marks: [] as unknown[] };
+  const calls = { checks: 0, marks: [] as unknown[], saved: [] as unknown[][], sent: [] as unknown[], polished: 0 };
+  let added: SlackChannelDto[] = [];
   window.bridge = {
+    getSlackChannels: () => Promise.resolve([{ serverId: 'slack-1', channels: added }]),
+    getMySlackChannels: () => Promise.resolve([RELEASE, { id: 'C0OPS', name: 'platform-oncall', secret: true, purpose: '' }]),
+    saveSlackChannels: (serverId: string, channels: SlackChannelDto[]) => { calls.saved.push([serverId, channels]); added = channels; return Promise.resolve(channels); },
+    readSlackChannel: () => Promise.resolve(CHANNEL),
+    sendSlackReply: (reply: unknown) => { calls.sent.push(reply); return Promise.resolve({ permalink: 'https://example.slack.com/p', ts: '1796720300.000100' }); },
+    polishSlackReply: () => { calls.polished++; return Promise.resolve('Yes, the fix is in the 4.12 cut.'); },
     getSlack: () => Promise.resolve(view),
     getSlackCards: () => Promise.resolve(cards),
     getSlackDoneCards: () => Promise.resolve(done),
     changeAttentionMarks: (change: unknown) => { calls.marks.push(change); return Promise.resolve(); },
     setPrAttentionHandled: () => Promise.resolve(),
-    getSlackThread: () => Promise.resolve({ channelId: 'C0REL', posts: [] }),
+    getSlackThread: () => Promise.resolve({ channelId: 'C0REL', posts: [
+      { ts: '1796720100.000100', authorId: 'U0PRIYA', authorName: 'Priya Natarajan-Whitfield', text: 'can you confirm the fix made the cut?' },
+      { ts: '1796720150.000100', authorId: 'U0ALEX', authorName: 'Alex Okafor-Lindqvist', text: 'It merged this morning.' },
+      { ts: '1796720160.000100', authorId: 'U0CASEY', authorName: 'Casey Liu', text: 'Docs follow next week.' },
+    ] }),
     cardThread: () => Promise.resolve(null),
     cardTalk: () => Promise.resolve({ answers: [], shares: [], offers: [], startsReview: false }),
     readAgentPendingApprovals: () => Promise.resolve([]),
@@ -119,6 +136,32 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       await until(() => host.querySelector('.slk-done__item') !== null, 'The fold lists it');
       button('Reopen', host).click();
       await until(() => JSON.stringify(calls.marks).includes('"removed"'), 'Reopen clears its mark');
+    }],
+    ['channels: add one from the picker, open it and a thread, and send with Undo after Polish', async () => {
+      const { host, calls } = current = mount(ADDED, CARDS);
+      button('Channels', host).click();
+      await until(() => host.textContent?.includes('Add the channels you follow.') === true, 'No channels yet');
+      button('Add channel', host).click();
+      await until(() => host.querySelector('.slk-picker__item') !== null, 'The picker lists your channels');
+      const release = [...host.querySelectorAll<HTMLButtonElement>('.slk-picker__item')].find(item => item.textContent?.includes('release'));
+      assert(release !== undefined, 'release is offered'); release.click();
+      await until(() => calls.saved.length === 1, 'The channel is saved');
+      assert(JSON.stringify(calls.saved[0]) === JSON.stringify(['slack-1', [RELEASE]]), 'Only release is added');
+      await until(() => host.querySelector('.slk-channel') !== null, 'The list shows release');
+      host.querySelector<HTMLButtonElement>('.slk-channel')?.click();
+      await until(() => host.querySelector('.slk-reader')?.textContent?.includes('Release branch is cut') === true, 'The channel is read on open');
+      button('Replies 2', host).click();
+      await until(() => host.querySelector('.slk-reader')?.textContent?.includes('It merged this morning.') === true, 'The thread opens in place');
+      changeInput(element<HTMLTextAreaElement>('.slk-composer__box', host), 'yes its in');
+      button('Polish', host).click();
+      await until(() => host.textContent?.includes('Yes, the fix is in the 4.12 cut.') === true, 'Polish offers better words');
+      button('Use', host).click();
+      await until(() => element<HTMLTextAreaElement>('.slk-composer__box', host).value === 'Yes, the fix is in the 4.12 cut.', 'Use puts them in the box');
+      button('Send', element('.slk-composer', host)).click();
+      await until(() => host.querySelector('.slk-held')?.textContent?.includes('Sending') === true, 'Send waits with Undo');
+      button('Undo 5', host).click();
+      await until(() => host.querySelector('.slk-composer__box') !== null, 'Undo keeps the words');
+      assert(calls.sent.length === 0 && element<HTMLTextAreaElement>('.slk-composer__box', host).value.startsWith('Yes'), 'Nothing was sent');
     }],
   ], () => { current?.dispose(); current = null; });
 }

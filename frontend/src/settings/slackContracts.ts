@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { flag, list, object, oneOf, optionalText, text } from '../pulls/wireParse';
-import type { SlackAgentDto, SlackCardDto, SlackHandoffDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDestination, SlackTicketDraftDto, SlackTicketDto,
+import type { SlackAgentDto, SlackCardDto, SlackChannelDto, SlackChannelReadDto, SlackWorkspaceChannelsDto, SlackHandoffDto, SlackReplyInput, SlackSentDto, SlackThreadDto, SlackTicketCreatedDto, SlackTicketDestination, SlackTicketDraftDto, SlackTicketDto,
   SlackViewDto } from '../types';
 import { mcpLaneId, mcpServerId } from './mcpContracts';
 
@@ -58,6 +58,46 @@ export function slackAgentChoice(value: unknown): { configId: string; model: str
   if (value === null) return null;
   const choice = object(value, 'Slack agent');
   return { configId: mcpLaneId(choice.configId), model: text(choice.model, 'model') };
+}
+
+function slackChannel(value: unknown): SlackChannelDto {
+  const channel = object(value, 'Slack channel');
+  return { id: slackId(channel.id), name: text(channel.name, 'channel name'), secret: flag(channel.secret, 'private channel'), purpose: text(channel.purpose, 'purpose') };
+}
+
+export function parseSlackChannels(value: unknown): SlackChannelDto[] {
+  return list(value, 'Slack channels').map(slackChannel);
+}
+
+export function parseSlackWorkspaceChannels(value: unknown): SlackWorkspaceChannelsDto[] {
+  return list(value, 'Slack workspaces').map(entry => {
+    const workspace = object(entry, 'Slack workspace');
+    return { serverId: mcpServerId(workspace.serverId), channels: parseSlackChannels(workspace.channels) };
+  });
+}
+
+/** The channels the renderer saves for one workspace, checked before they reach the backend. */
+export function slackChannels(value: unknown): SlackChannelDto[] {
+  const channels = parseSlackChannels(value);
+  if (channels.length > 30) throw new Error('Add at most 30 channels');
+  return channels;
+}
+
+export function parseSlackChannelRead(value: unknown): SlackChannelReadDto {
+  const read = object(value, 'Slack channel');
+  return {
+    channelId: slackId(read.channelId),
+    channelName: text(read.channelName, 'channel name'),
+    messages: list(read.messages, 'messages').map(item => {
+      const message = object(item, 'message');
+      const replies = message.replies;
+      if (typeof replies !== 'number' || !Number.isInteger(replies) || replies < 0) throw new Error('Invalid reply count');
+      return { ts: slackTs(message.ts), authorId: text(message.authorId, 'author'), authorName: text(message.authorName, 'author name'),
+        text: text(message.text, 'message'), replies };
+    }),
+    earlier: optionalText(read.earlier, 'cursor'),
+    readAt: text(read.readAt, 'read'),
+  };
 }
 
 /** The group handles the renderer sends, checked before they reach the backend, which normalizes them. */
@@ -174,7 +214,8 @@ export function slackReply(value: unknown): SlackReplyInput {
   const reply = object(value, 'Slack reply');
   const words = text(reply.text, 'reply');
   if (words.trim() === '' || words.length > 5000) throw new Error('A reply has 1 to 5000 characters');
-  return { channelId: slackId(reply.channelId), threadTs: reply.threadTs == null ? null : slackTs(reply.threadTs), conversationTs: slackTs(reply.conversationTs), text: words };
+  return { serverId: reply.serverId == null ? null : mcpServerId(reply.serverId), channelId: slackId(reply.channelId),
+    threadTs: reply.threadTs == null ? null : slackTs(reply.threadTs), conversationTs: slackTs(reply.conversationTs), text: words };
 }
 
 export function parseSlackSent(value: unknown): SlackSentDto {

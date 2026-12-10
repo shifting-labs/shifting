@@ -27,6 +27,7 @@ import { undoSeconds, useHolds, type Held } from '../home/hold';
 import { HANDLED_CHANGED, loadHandled, saveHandled } from '../home/attention';
 import { openAssistant } from '../assistant/model';
 import { SlackConnections } from './SlackConnections';
+import { ChannelList, ChannelReader, useAddedChannels, type OpenChannel } from './SlackChannels';
 import { SlackMark } from './SlackMark';
 import { Chevron } from '../Chevron';
 import { useSlackView, useSlackWorkspaceNames } from './slackWorkspaces';
@@ -72,6 +73,9 @@ export function SlackScreen() {
   const [error, setError] = useState<string | null>(null);
   const [connections, setConnections] = useState(false);
   const { holds, hold, undo } = useHolds();
+  const [tab, setTab] = useState<'inbox' | 'channels'>('inbox');
+  const [channel, setChannel] = useState<OpenChannel | null>(null);
+  const added = useAddedChannels();
 
   const groups = useMemo(() => inboxGroups(cards, filter), [cards, filter]);
   const selected = cards.find(card => card.key === picked) ?? null;
@@ -124,16 +128,27 @@ export function SlackScreen() {
         </Button>
       </header>
       <div className="slk-toolbar">
-        <label className="slk-search" htmlFor={filterId}>
-          <Search aria-hidden="true" />
-          <span className="sr-only">Filter the inbox</span>
-          <input id={filterId} value={filter} placeholder="Filter the inbox" onChange={event => setFilter(event.target.value)}
-            onKeyDown={event => { if (event.key === 'Escape') setFilter(''); }} />
-          {filter !== '' && <button type="button" className="slk-clear" aria-label="Clear the filter" onClick={() => setFilter('')}><X aria-hidden="true" /></button>}
-        </label>
+        <div className="slk-seg" role="group" aria-label="Show">
+          <button type="button" aria-pressed={tab === 'inbox'} onClick={() => setTab('inbox')}>Inbox</button>
+          <button type="button" aria-pressed={tab === 'channels'} onClick={() => setTab('channels')}>Channels</button>
+        </div>
+        {tab === 'inbox' && (
+          <label className="slk-search" htmlFor={filterId}>
+            <Search aria-hidden="true" />
+            <span className="sr-only">Filter the inbox</span>
+            <input id={filterId} value={filter} placeholder="Filter the inbox" onChange={event => setFilter(event.target.value)}
+              onKeyDown={event => { if (event.key === 'Escape') setFilter(''); }} />
+            {filter !== '' && <button type="button" className="slk-clear" aria-label="Clear the filter" onClick={() => setFilter('')}><X aria-hidden="true" /></button>}
+          </label>
+        )}
       </div>
       {error !== null && <p className="slk-error" role="alert">{error}</p>}
       <div className="slk-panes">
+        {tab === 'channels' ? (
+          <section className="slk-list" aria-label="Channels">
+            <ChannelList view={view} added={added} names={names} open={channel} onOpen={setChannel} />
+          </section>
+        ) : (
         <section className="slk-list" aria-label="Inbox">
           {groups.length === 0 && (
             <div className="slk-center is-list">
@@ -171,11 +186,20 @@ export function SlackScreen() {
           ))}
           <DoneThisWeek now={now} />
         </section>
-        <section className="slk-reader" aria-label={selected === null ? 'Conversation' : slackWhere(selected)}>
-          {selected === null
-            ? <div className="slk-center slk-muted"><p>Mentions, DMs and new replies in your threads land in the inbox.</p></div>
-            : <Reader card={selected} now={now} holds={holds} hold={hold} undo={undo} />}
-        </section>
+        )}
+        {tab === 'channels' ? (
+          <section className="slk-reader" aria-label={channel === null ? 'Channel' : `#${channel.channel.name}`}>
+            {channel === null
+              ? <div className="slk-center slk-muted"><p>Open a channel you added.</p></div>
+              : <ChannelReader key={`${channel.serverId}:${channel.channel.id}`} open={channel} now={now} holds={holds} hold={hold} undo={undo} />}
+          </section>
+        ) : (
+          <section className="slk-reader" aria-label={selected === null ? 'Conversation' : slackWhere(selected)}>
+            {selected === null
+              ? <div className="slk-center slk-muted"><p>Mentions, DMs and new replies in your threads land in the inbox.</p></div>
+              : <Reader card={selected} now={now} holds={holds} hold={hold} undo={undo} />}
+          </section>
+        )}
       </div>
       {connections && <ConnectionsDialog onClose={() => setConnections(false)} />}
     </main>

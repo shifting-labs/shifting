@@ -56,6 +56,12 @@ public class SlackThreads
     /** The thread whose first message is {@code threadTs}, with every reply, read through the Slack workspace that found its card. */
     public SlackThread read(String channelId, String threadTs)
     {
+        return read(messages.serverId(channelId).orElseThrow(() -> new IllegalArgumentException("This Slack conversation is not on Home")), channelId, threadTs);
+    }
+
+    /** The thread, read through one Slack workspace, as for a thread in a channel the user added there. */
+    public SlackThread read(String serverId, String channelId, String threadTs)
+    {
         checkArgument(channelId.matches("[A-Z0-9]{1,32}") && threadTs.matches("\\d{1,16}\\.\\d{1,8}"), "Unknown Slack thread");
         Instant now = clock.instant();
         String key = channelId + ":" + threadTs;
@@ -64,7 +70,6 @@ public class SlackThreads
             return read.thread();
         }
         String arguments = SlackResults.json(ImmutableMap.of("channel_id", channelId, "message_ts", threadTs, "limit", 200));
-        String serverId = messages.serverId(channelId).orElseThrow(() -> new IllegalArgumentException("This Slack conversation is not on Home"));
         String result = turns.run(ImmutableList.of(serverId), ImmutableSet.of("slack_read_thread"), "Call slack_read_thread once with exactly these arguments:\n" + arguments,
                 LIMIT).getFirst().text();
         SlackThread thread = SlackThread.parse(channelId, result).orElseThrow(() -> new AgentUnavailableException("Slack did not return the thread. Try again."));

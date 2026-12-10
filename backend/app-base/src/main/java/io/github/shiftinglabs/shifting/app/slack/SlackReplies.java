@@ -98,18 +98,24 @@ public class SlackReplies
      */
     public record Sent(String permalink, String channelId, String ts) {}
 
-    /** Where a reply to a card's conversation goes: through the Slack workspace that found the card. */
-    public Place place(String channelId, Optional<String> threadTs)
+    /**
+     * Where a reply goes: through the Slack workspace named, as for a channel the user added there, or else through the one that found the
+     * card's conversation.
+     */
+    public Place place(Optional<String> serverId, String channelId, Optional<String> threadTs)
     {
-        return new Place(messages.serverId(channelId).orElseThrow(() -> new IllegalArgumentException("This Slack conversation is not on Home")), channelId,
-                threadTs);
+        String through = serverId.map(id -> {
+            checkArgument(account.profile(id).isPresent(), "Sign in to that Slack workspace first");
+            return id;
+        }).orElseGet(() -> messages.serverId(channelId).orElseThrow(() -> new IllegalArgumentException("This Slack conversation is not on Home")));
+        return new Place(through, channelId, threadTs);
     }
 
     /** The draft in better words, for the user to use, change or drop; nothing is posted. */
     public String polish(Place place, String conversationTs, String draft)
     {
         checkText(draft);
-        SlackThread thread = threads.read(place.channelId(), conversationTs);
+        SlackThread thread = threads.read(place.serverId(), place.channelId(), conversationTs);
         StringBuilder prompt = new StringBuilder("<slack-thread>\n");
         thread.posts().forEach(post -> prompt.append(post.authorName()).append(": ").append(fence(post.text())).append('\n'));
         prompt.append("</slack-thread>\n<draft>\n").append(fence(draft)).append("\n</draft>");

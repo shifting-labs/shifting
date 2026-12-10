@@ -1002,7 +1002,23 @@ export type SlackTicketDraftDto = { title: string; description: string; labels: 
 export type SlackTicketCreatedDto = { ticket: SlackTicketDto; url: string; warning: string | null };
 
 /** A reply to a card's conversation: the thread it answers, or none for a DM outside any thread, and the card's first message. */
-export type SlackReplyInput = { channelId: string; threadTs: string | null; conversationTs: string; text: string };
+/** A reply; `serverId` names the Slack workspace for a channel the user added there, else the one that found the card goes. */
+export type SlackReplyInput = { serverId?: string | null; channelId: string; threadTs: string | null; conversationTs: string; text: string };
+
+/** One Slack channel; `name` has no `#`. */
+export type SlackChannelDto = { id: string; name: string; secret: boolean; purpose: string };
+
+/** The channels the user added from one Slack workspace. */
+export type SlackWorkspaceChannelsDto = { serverId: string; channels: SlackChannelDto[] };
+
+/** Messages in one channel, oldest first; `earlier` pages back, `readAt` is when Shifting read it. */
+export type SlackChannelReadDto = {
+  channelId: string;
+  channelName: string;
+  messages: { ts: string; authorId: string; authorName: string; text: string; replies: number }[];
+  earlier: string | null;
+  readAt: string;
+};
 
 /** A posted reply, as Slack's own link names it. */
 export type SlackSentDto = { permalink: string; ts: string };
@@ -2994,7 +3010,15 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Checks Slack now, as the reader does every five minutes, and returns the cards after it. */
   checkSlack: () => Promise<SlackCardDto[]>;
   /** Reads a card's thread through the agent's Slack sign-in; a read from the last two minutes is reused. */
-  getSlackThread: (channelId: string, threadTs: string) => Promise<SlackThreadDto>;
+  /** Reads a thread; `serverId` names the Slack workspace for a channel the user added, else the card's workspace reads it. */
+  getSlackThread: (channelId: string, threadTs: string, serverId?: string) => Promise<SlackThreadDto>;
+  /** The channels the user added, by Slack workspace. */
+  getSlackChannels: () => Promise<SlackWorkspaceChannelsDto[]>;
+  saveSlackChannels: (serverId: string, channels: SlackChannelDto[]) => Promise<SlackChannelDto[]>;
+  /** The channels the user is in, for the picker; read once and kept unless `fresh`. */
+  getMySlackChannels: (serverId: string, fresh: boolean) => Promise<SlackChannelDto[]>;
+  /** One channel's newest messages, or the ones before `cursor`; a read from the last two minutes is reused unless `fresh`. */
+  readSlackChannel: (serverId: string, channelId: string, cursor: string | null, fresh: boolean) => Promise<SlackChannelReadDto>;
   /** Better words for a draft from the Messages model; nothing is posted. */
   polishSlackReply: (reply: SlackReplyInput) => Promise<string>;
   /** A reply drafted from the agent's answer to the card's handed-off question; nothing is posted. */

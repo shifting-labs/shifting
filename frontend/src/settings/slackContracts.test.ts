@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackAgentChoice, slackGroups, slackId, slackReply, slackTs } from './slackContracts';
+import { parseSlackCards, parseSlackChannelRead, parseSlackWorkspaceChannels, slackChannels, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackView, slackAgentChoice, slackGroups, slackId, slackReply, slackTs } from './slackContracts';
 
 describe('parseSlackView', () => {
   it('reads each Slack workspace, signed out or with a known profile', () => {
@@ -41,6 +41,25 @@ describe('parseSlackView', () => {
     expect(() => parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [{ serverId: '../x', profile: null, groups: [] }] })).toThrow();
     expect(() => parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: 'yes', workspaces: [] })).toThrow();
     expect(() => parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: true })).toThrow();
+  });
+});
+
+describe('Slack channels', () => {
+  it('reads channels and a channel page, and checks what the renderer saves', () => {
+    const release = { id: 'C0REL', name: 'release', secret: false, purpose: '4.12 cut' };
+    expect(parseSlackWorkspaceChannels([{ serverId: 'slack-1', channels: [release] }])).toEqual([{ serverId: 'slack-1', channels: [release] }]);
+    expect(slackChannels([release])).toEqual([release]);
+    expect(() => slackChannels([{ ...release, id: '../x' }])).toThrow();
+    expect(() => slackChannels(Array.from({ length: 31 }, (_, index) => ({ ...release, id: `C${index}` })))).toThrow('at most 30');
+    const page = { channelId: 'C0REL', channelName: '#release', earlier: 'bmV4', readAt: '2026-12-10T08:00:00Z',
+      messages: [{ ts: '1796720000.000100', authorId: 'U0JORDAN', authorName: 'Jordan', text: 'cut', replies: 2 }] };
+    expect(parseSlackChannelRead(page)).toEqual(page);
+    expect(() => parseSlackChannelRead({ ...page, messages: [{ ...page.messages[0], replies: -1 }] })).toThrow();
+  });
+
+  it('names the workspace a reply goes through only when the renderer gives one', () => {
+    expect(slackReply({ channelId: 'C0REL', threadTs: null, conversationTs: '1796720000.000100', text: 'hi' }).serverId).toBeNull();
+    expect(slackReply({ serverId: 'slack-2', channelId: 'C0REL', threadTs: null, conversationTs: '1796720000.000100', text: 'hi' }).serverId).toBe('slack-2');
   });
 });
 
@@ -81,7 +100,7 @@ describe('Slack cards and threads', () => {
 describe('Slack replies', () => {
   it('checks a reply before it reaches the backend', () => {
     const reply = { channelId: 'C0REL', threadTs: '1796720000.000100', conversationTs: '1796720000.000100', text: 'On it' };
-    expect(slackReply(reply)).toEqual(reply);
+    expect(slackReply(reply)).toEqual({ ...reply, serverId: null });
     expect(slackReply({ ...reply, threadTs: null }).threadTs).toBeNull();
     expect(() => slackReply({ ...reply, text: '  ' })).toThrow();
     expect(() => slackReply({ ...reply, text: 'x'.repeat(5001) })).toThrow();

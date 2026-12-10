@@ -34,8 +34,8 @@ import { ARTIFACT_NOTICE, REMINDER_NOTICE, reminderNotice } from './notices/cont
 import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
 import {
-  parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackTicketCreated, parseSlackTicketDraft, parseSlackView, slackAgentChoice, slackCard, slackGroups,
-  slackId, slackReply,
+  parseSlackCards, parseSlackChannelRead, parseSlackChannels, parseSlackPolished, parseSlackSent, parseSlackThread, parseSlackTicketCreated, parseSlackTicketDraft,
+  parseSlackView, parseSlackWorkspaceChannels, slackAgentChoice, slackCard, slackChannels, slackGroups, slackId, slackReply,
   slackTicketRequest, slackTs,
 } from './settings/slackContracts';
 import { AGY_INSTALL_COMMAND } from './settings/model';
@@ -1707,8 +1707,17 @@ function registerIpc(): void {
   ipcMain.handle('slack:cards', event => backendJson(slackUrl(event, '/cards')).then(parseSlackCards));
   ipcMain.handle('slack:done-cards', event => backendJson(slackUrl(event, '/cards/done')).then(parseSlackCards));
   ipcMain.handle('slack:check', event => backendJson(slackUrl(event, '/check'), { method: 'POST' }).then(parseSlackCards));
-  ipcMain.handle('slack:thread', (event, channelId: unknown, threadTs: unknown) =>
-    backendJson(slackUrl(event, `/thread?${new URLSearchParams({ channel: slackId(channelId), ts: slackTs(threadTs) })}`)).then(parseSlackThread));
+  ipcMain.handle('slack:thread', (event, channelId: unknown, threadTs: unknown, serverId: unknown) =>
+    backendJson(slackUrl(event, `/thread?${new URLSearchParams({ channel: slackId(channelId), ts: slackTs(threadTs),
+      ...(serverId == null ? {} : { server: mcpServerId(serverId) }) })}`)).then(parseSlackThread));
+  ipcMain.handle('slack:channels', event => backendJson(slackUrl(event, '/channels')).then(parseSlackWorkspaceChannels));
+  ipcMain.handle('slack:save-channels', (event, serverId: unknown, channels: unknown) =>
+    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/channels`), jsonInit('PUT', { channels: slackChannels(channels) })).then(parseSlackChannels));
+  ipcMain.handle('slack:my-channels', (event, serverId: unknown, fresh: unknown) =>
+    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/channels/mine?${new URLSearchParams({ fresh: String(fresh === true) })}`)).then(parseSlackChannels));
+  ipcMain.handle('slack:channel', (event, serverId: unknown, channelId: unknown, cursor: unknown, fresh: unknown) =>
+    backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/channel?${new URLSearchParams({ channel: slackId(channelId), fresh: String(fresh === true),
+      ...(typeof cursor === 'string' && /^[A-Za-z0-9+/=_-]{1,200}$/.test(cursor) ? { cursor } : {}) })}`)).then(parseSlackChannelRead));
   ipcMain.handle('slack:polish', (event, reply: unknown) =>
     backendJson(slackUrl(event, '/polish'), jsonInit('POST', slackReply(reply))).then(parseSlackPolished));
   ipcMain.handle('slack:answer-reply', (event, card: unknown) =>

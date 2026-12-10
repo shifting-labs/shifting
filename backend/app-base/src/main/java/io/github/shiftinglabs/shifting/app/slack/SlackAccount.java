@@ -65,9 +65,10 @@ public class SlackAccount
     private final AppSettingsStore settings;
     private final SlackMessageStore messages;
     private final SlackAgents agents;
+    private final SlackChannels channels;
 
     public SlackAccount(SlackServer server, SlackTurns turns, McpLanes mcpLanes, ModelSettingsService models, AppSettingsStore settings, SlackMessageStore messages,
-            SlackAgents agents)
+            SlackAgents agents, SlackChannels channels)
     {
         this.server = requireNonNull(server, "server is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -76,6 +77,7 @@ public class SlackAccount
         this.settings = requireNonNull(settings, "settings is null");
         this.messages = requireNonNull(messages, "messages is null");
         this.agents = requireNonNull(agents, "agents is null");
+        this.channels = requireNonNull(channels, "channels is null");
     }
 
     public SlackView view()
@@ -165,6 +167,7 @@ public class SlackAccount
         settings.delete(SlackReader.cursorsKey(serverId));
         messages.deleteServer(serverId);
         agents.forget(serverId);
+        channels.forget(serverId);
         return view();
     }
 
