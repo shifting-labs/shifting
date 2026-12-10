@@ -198,22 +198,22 @@ export async function run(): Promise<{ name: string }[]> {
       assert(item.getAttribute('aria-current') === 'page', `${label} is selected after its native command`);
       assert(item.title.includes('⌥⌘'), `${label} exposes its shortcut in the folded column`);
     }
-    await go('shortcuts', '#/settings/personal/shortcuts');
+    await go('shortcuts', '#/settings/app/shortcuts');
     assert(document.querySelector('.setw-page h1')?.textContent === 'Keyboard shortcuts', 'Help opens the shortcut reference in Settings');
-    const search = element<HTMLInputElement>('[aria-label="Search settings"]');
+    const search = element<HTMLInputElement>('[aria-label="Search account and settings"]');
     search.focus();
     navigate('recent');
     await until(() => window.location.hash === '#/recent', 'Native navigation also works while an input is focused');
     await settle();
     await go('settings', '#/settings');
     assert(document.querySelector('.setw-page h1')?.textContent === 'Keyboard shortcuts', 'Settings reopens the last section outside a workspace');
-    assert(document.querySelector('#browser-rail') === null && document.querySelector('[aria-label="Search settings"]') !== null,
+    assert(document.querySelector('#browser-rail') === null && document.querySelector('[aria-label="Search account and settings"]') !== null,
       'Settings takes the whole left side: its own nav, and no column of places');
     await go('recent');
     navigate('work-list');
     await until(() => document.querySelector('.app-sidebar') === null, 'The work list hides');
     await go('settings', '#/settings');
-    assert(document.querySelector('[aria-label="Search settings"]') !== null, 'Settings shows its nav even while the work list is hidden');
+    assert(document.querySelector('[aria-label="Search account and settings"]') !== null, 'Settings shows its nav even while the work list is hidden');
     await go('recent');
     assert(document.querySelector('.app-sidebar') === null && document.querySelector('#browser-rail') !== null,
       'Leaving Settings brings the column back and keeps the work list hidden');
