@@ -2149,12 +2149,19 @@ or a request is on its way to a Mac.
   press and hold the message to talk; **+** starts a task, attaches an issue or
   pull request, or picks another Mac. **Chats** at the top left opens earlier
   conversations.
-- **Work:** **Pull requests**, **Issues**, and **Tasks** open their lists;
-  a repository opens its pull requests; **Recent** shows what you opened on
-  this phone. The top-right button shows work from **All Macs** or one, and
+- **Work:** **Pull requests**, **Work items**, and **Tasks** open their lists;
+  a repository opens its **Pull requests** and **Work items**; **Recent** shows
+  what you opened on this phone. The top-right button shows work from **All Macs** or one, and
   **+** at the bottom starts a **New task**. Tasks are grouped as **Needs you**,
   **Running**, **Open**, and **Done today**; **Open** loads older tasks 20 at a
   time, and search covers all of them.
+- **Work items:** the Macs' local items, GitHub or GitLab issues, and Jira
+  tickets, under **All**, **Local**, **GitHub**, and **Jira**; the GitHub tab
+  lists the issues assigned to you, that you created, or that mention you.
+  An item shows its **Linked work** from any repository, with **Link** and ✕ to
+  unlink, and **When to close** its issue or ticket: **Off**, **Ask first**, or
+  **Automatic**. When its work is done and the rule asks first, the item and
+  Home's **Decide** both ask before the Mac closes it.
 - **Pull requests:** switch between **Review requested**, **Yours**, **All**,
   and **Recent**, and filter by state, repository, or Circle. A pull request
   shows its **Conversation**, **Checks**, and **Files**. **Review** sends your

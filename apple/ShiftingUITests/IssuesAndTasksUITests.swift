@@ -21,7 +21,7 @@ final class IssuesAndTasksUITests: XCTestCase {
       let app = launch(dark: dark)
       let suffix = dark ? "Dark · Large text" : "Light"
       app.showArea("work")
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tapWhenStill()
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Work items")).firstMatch.tapWhenStill()
       let issue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
       XCTAssertTrue(issue.waitForExistence(timeout: 5))
       capture("Issues · \(suffix)")
@@ -119,12 +119,53 @@ final class IssuesAndTasksUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Cache the order list")).firstMatch.waitForExistence(timeout: 5))
   }
 
+  /// Work items from every repository by source, a repository's own, and an item's linked work and close rule with Link.
+  @MainActor
+  func testWorkItemsShowLinkedWorkAndWhenTheyClose() {
+    continueAfterFailure = false
+    for dark in [false, true] {
+      let app = launch(dark: dark)
+      let suffix = dark ? "Dark · Large text" : "Light"
+      app.showArea("work")
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Work items")).firstMatch.tapWhenStill()
+      let ready = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
+      XCTAssertTrue(ready.waitForExistence(timeout: 5))
+      XCTAssertTrue((ready.value as? String ?? "").contains("Ready to close"), ready.value as? String ?? "")
+      capture("Work items · \(suffix)")
+      let ticket = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Localize the order confirmation email")).firstMatch
+      for _ in 0 ..< 6 where !ticket.exists || !ticket.isHittable {
+        app.swipeUp()
+        ticket.settles()
+      }
+      ticket.tapWhenStill()
+      XCTAssertTrue(app.staticTexts["Linked work"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["2 of 4 done"].exists)
+      capture("Work item · \(suffix)")
+      // The panels sit below the fold, under the floating Start task bar at the largest text.
+      for _ in 0 ..< (dark ? 6 : 2) {
+        app.swipeUp()
+      }
+      XCTAssertTrue(app.staticTexts["When to close SHOP-219"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["Waiting on sample/email-templates#18 and 1 task"].waitForExistence(timeout: 5))
+      capture("When to close · \(suffix)")
+      let link = app.buttons["Link a pull request or task"]
+      for _ in 0 ..< 8 where !link.isHittable {
+        app.swipeDown()
+        link.settles()
+      }
+      link.tapWhenStill()
+      XCTAssertTrue(app.staticTexts["Spanish and German refund templates"].waitForExistence(timeout: 5))
+      capture("Link work · \(suffix)")
+      app.terminate()
+    }
+  }
+
   /// As on pull request rows, a hosted issue's row shows its repository owner's face and its author's.
   @MainActor
   func testAnIssueRowShowsTheRepositoryAndAuthorFaces() {
     let app = launch(dark: false)
     app.showArea("work")
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tapWhenStill()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Work items")).firstMatch.tapWhenStill()
     let issue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
     XCTAssertTrue(issue.waitForExistence(timeout: 5))
     XCTAssertEqual(issue.identifier, "issueRow.faces2")
@@ -135,7 +176,7 @@ final class IssuesAndTasksUITests: XCTestCase {
   func testALocalWorkItemShowsItsContextAsItsDescription() {
     let app = launch(dark: false)
     app.showArea("work")
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tapWhenStill()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Work items")).firstMatch.tapWhenStill()
     let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Remove the legacy admin export")).firstMatch
     XCTAssertTrue(item.waitForExistence(timeout: 5))
     item.tapWhenStill()

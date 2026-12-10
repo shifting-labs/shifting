@@ -1060,11 +1060,33 @@ extension SampleData {
           comments: 2, labels: ["docs"], body: "Fixed by #148.", closed: true),
   ]
 
+  /// What the design's ticket and issue link, from several repositories, and where their close rules stand.
+  private static let links: [String: [ReadWorkItemLink]] = [
+    "item-219": [
+      ReadWorkItemLink(kind: .pullRequest, key: "sample/app#412", title: "Use the storefront locale in order emails", state: .merged, status: "Merged"),
+      ReadWorkItemLink(kind: .pullRequest, key: "sample/engine#233", title: "Format currency by the shopper’s locale", state: .merged, status: "Merged"),
+      ReadWorkItemLink(kind: .pullRequest, key: "sample/email-templates#18", title: "Spanish and German confirmation templates", state: .working,
+                       status: "Checks running"),
+      ReadWorkItemLink(kind: .task, key: "00000000-0000-0000-0000-000000000219", title: "Translate the remaining templates", state: .working, status: "Running"),
+    ],
+    "item-160": [ReadWorkItemLink(kind: .pullRequest, key: "sample/app#405", title: "Estimate delivery from the warehouse queue", state: .merged, status: "Merged")],
+  ]
+  private static let closings: [String: ReadWorkItemClosing] = [
+    "item-219": ReadWorkItemClosing(mode: .ask, status: nil, comment: true, source: "SHOP-219", stage: .waiting,
+                                    detail: "Waiting on sample/email-templates#18 and 1 task", dismissed: false),
+    "item-160": ReadWorkItemClosing(mode: .ask, status: nil, comment: true, source: "#160", stage: .ready,
+                                    detail: "Every linked pull request merged and the task finished", dismissed: false),
+  ]
+
   static func workItems(now: Date) -> [WorkItemSummary] {
     issues.map { issue in
-      WorkItemSummary(id: issue.id, macID: issue.mac, title: issue.title, repository: "sample/\(issue.workspace)", summary: "", sourceLabel: issue.ref,
-                      statusLabel: issue.closed ? "DONE" : "PLANNED", source: issue.source, ref: issue.source == .local ? nil : issue.ref, author: issue.source == .local ? nil : issue.author,
-                      labels: issue.labels, comments: issue.comments, workspaceID: issue.workspace, updatedAt: now.addingTimeInterval(-issue.hours * 3600))
+      let pulls = (links[issue.id] ?? []).filter { $0.kind == .pullRequest }
+      return WorkItemSummary(id: issue.id, macID: issue.mac, title: issue.title, repository: "sample/\(issue.workspace)", summary: "", sourceLabel: issue.ref,
+                             statusLabel: issue.closed ? "DONE" : "PLANNED", source: issue.source, ref: issue.source == .local ? nil : issue.ref,
+                             author: issue.source == .local ? nil : issue.author, labels: issue.labels, comments: issue.comments, workspaceID: issue.workspace,
+                             updatedAt: now.addingTimeInterval(-issue.hours * 3600), pullRequests: pulls.count, pullRequestsMerged: pulls.filter(\.isDone).count,
+                             repositories: Set(pulls.map { $0.key.split(separator: "#").first ?? "" }).count,
+                             asksToClose: closings[issue.id].map { $0.stage == .ready || $0.stage == .failed } ?? false)
     }
   }
 
@@ -1089,10 +1111,17 @@ extension SampleData {
         acceptanceCriteria: issue.source == .local ? issue.body : "", completionRule: "ACCEPTED_RESULT", isEpic: false, source: source, sourceLabel: label,
         sourceTitle: issue.title, sourceBody: issue.source == .local ? "" : issue.body, sourceTruncated: false,
         author: issue.source == .local ? nil : issue.author, labels: issue.labels, startAvailability: issue.closed ? .terminal : .available, taskLinks: [], pullRequestLinks: [], contextLinks: [],
-        epicID: nil, blockedBy: [], truncated: false
+        epicID: nil, blockedBy: [], truncated: false, links: links[issue.id] ?? [], closing: closings[issue.id]
       )
       return (ReadAddress(macID: issue.mac, query: .workItem(workspaceID: issue.workspace, workItemID: issue.id)), .workItem(detail))
-    }
+    } + [(ReadAddress(macID: studio, query: .workLinkCandidates(search: "")), .workLinkCandidates(ReadWorkLinkCandidates(
+      version: 1, generatedAt: generated, search: "", candidates: [
+        ReadWorkItemLink(kind: .pullRequest, key: "sample/email-templates#21", title: "Spanish and German refund templates", state: .working, status: "Open"),
+        ReadWorkItemLink(kind: .pullRequest, key: "sample/mobile#44", title: "Read the locale from the storefront session", state: .working, status: "Draft"),
+        ReadWorkItemLink(kind: .pullRequest, key: "sample/engine#229", title: "Send order emails through the queue", state: .merged, status: "Merged"),
+        ReadWorkItemLink(kind: .task, key: "00000000-0000-0000-0000-000000000221", title: "Check the receipts for missing strings", state: .ended, status: "Finished"),
+      ], truncated: false
+    )))]
   }
 }
 

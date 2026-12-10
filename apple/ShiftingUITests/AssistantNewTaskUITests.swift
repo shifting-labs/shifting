@@ -22,7 +22,7 @@ final class AssistantNewTaskUITests: AssistantTestCase {
     continueAfterFailure = false
     let app = launch(["--ui-sample", "--ui-voice", "ready", "-talkDelay", "<integer>3</integer>"] + XCUIApplication.heldTimers)
     app.showArea("work")
-    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tapWhenStill()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Work items")).firstMatch.tapWhenStill()
     let issue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch
     XCTAssertTrue(issue.waitForExistence(timeout: 5))
     issue.tapWhenStill()
@@ -108,7 +108,7 @@ final class AssistantNewTaskUITests: AssistantTestCase {
           app.buttons["New task"].firstMatch.tapWhenStill()
         case "Start":
           app.showArea("work")
-          app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Issues")).firstMatch.tapWhenStill()
+          app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Work items")).firstMatch.tapWhenStill()
           app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show an estimated delivery date")).firstMatch.tapWhenStill()
           app.buttons["Start task"].firstMatch.tapWhenStill()
           XCTAssertTrue(app.buttons["Start on Studio Mac"].waitForExistence(timeout: 5), name)

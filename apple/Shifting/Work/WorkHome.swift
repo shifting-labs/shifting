@@ -72,7 +72,8 @@ struct WorkHome: View {
         shell.workPath.append(PullRequestListRoute())
       }
       SlateDivider()
-      tile("Issues", icon: "circle-dot", count: store.workItems.filter { macs.contains($0.macID) && !$0.isClosed }.count) {
+      let work = store.workItems.filter { macs.contains($0.macID) && !$0.isClosed }
+      tile("Work items", icon: "notebook-pen", count: work.count, ready: work.filter(\.asksToClose).count) {
         shell.workPath.append(WorkListRoute.issues)
       }
       SlateDivider()
@@ -102,7 +103,7 @@ struct WorkHome: View {
           if index > 0 {
             SlateDivider()
           }
-          Button { shell.workPath.append(PullRequestListRoute(list: .all, repository: repository.scopedID)) } label: {
+          Button { shell.workPath.append(RepositoryRoute(repository: repository.scopedID)) } label: {
             HStack(spacing: 12) {
               // Like the tiles above, it leaves the width to the words at the largest sizes.
               Avatar(repository: repository.name, size: 32).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -137,7 +138,7 @@ struct WorkHome: View {
     }
   }
 
-  private func tile(_ title: String, icon: String, count: Int, needs: Int = 0, open: @escaping () -> Void) -> some View {
+  private func tile(_ title: String, icon: String, count: Int, needs: Int = 0, ready: Int = 0, open: @escaping () -> Void) -> some View {
     Button(action: open) {
       ListRow(icon: icon, tint: Slate.foreground, tile: true, chevron: true) {
         Text(title)
@@ -145,6 +146,10 @@ struct WorkHome: View {
         if needs > 0 {
           SlateBadge(text: String(needs), icon: "circle-alert", tint: Slate.warningText)
             .accessibilityElement(children: .ignore).accessibilityLabel("\(needs) need you")
+        }
+        if ready > 0 {
+          SlateBadge(text: String(ready), icon: "circle-check", tint: Slate.successText)
+            .accessibilityElement(children: .ignore).accessibilityLabel("\(ready) ready to close")
         }
         Text(String(count)).slateText(.muted).monospacedDigit().foregroundStyle(Slate.mutedForeground)
       }

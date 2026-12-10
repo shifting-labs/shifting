@@ -29,7 +29,11 @@ struct PullRequestList: View {
   @State private var query = ""
   @State private var search = PullRequestSearch()
 
-  init(route: PullRequestListRoute) {
+  /// Inside a repository's page, which names the repository and holds the tabs.
+  private let inRepository: Bool
+
+  init(route: PullRequestListRoute, inRepository: Bool = false) {
+    self.inRepository = inRepository
     _list = State(initialValue: route.list)
     _repository = State(initialValue: route.repository)
     _circle = State(initialValue: route.circle)
@@ -41,14 +45,16 @@ struct PullRequestList: View {
     let macs = feed.macs.map(\.id).filter { store.selectedMacID == nil || $0 == store.selectedMacID }
     let gap = hosted ? sync.hostListGap(searched: searched, macs: macs, store: store) : nil
     VStack(spacing: 0) {
-      SlateHeader(title: String(localized: "Pull requests"), subtitle: store.selectedMacID.map { feed.mac($0).name } ?? feed.allComputers) {
-        SlateBackButton()
-      } trailing: {
-        MacFilterButton()
+      if !inRepository {
+        SlateHeader(title: String(localized: "Pull requests"), subtitle: store.selectedMacID.map { feed.mac($0).name } ?? feed.allComputers) {
+          SlateBackButton()
+        } trailing: {
+          MacFilterButton()
+        }
+        SlateSearchField(text: $query, label: "Search pull requests")
+          .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
+        UnderlineTabs(tabs: [(PRSection.reviewRequested, "Review requested"), (.yours, "Yours"), (.all, "All"), (.recent, "Recent")], chosen: $list)
       }
-      SlateSearchField(text: $query, label: "Search pull requests")
-        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
-      UnderlineTabs(tabs: [(PRSection.reviewRequested, "Review requested"), (.yours, "Yours"), (.all, "All"), (.recent, "Recent")], chosen: $list)
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
           // As GitHub's "≡ N": how many filters are on, and Clear all.
@@ -59,7 +65,9 @@ struct PullRequestList: View {
           if list != .recent {
             FilterButton(label: closed ? String(localized: "Closed") : String(localized: "Open"), on: closed) { stateMenu() }
           }
-          FilterButton(label: chosenRepository?.name ?? String(localized: "Repository"), on: repository != nil) { repositoryMenu(feed) }
+          if !inRepository {
+            FilterButton(label: chosenRepository?.name ?? String(localized: "Repository"), on: repository != nil) { repositoryMenu(feed) }
+          }
           FilterButton(label: chosenCircle?.name ?? String(localized: "Circle"), icon: "users", on: circle != nil) { circleMenu(feed) }
         }
         .padding(.horizontal, 16).padding(.vertical, 8)

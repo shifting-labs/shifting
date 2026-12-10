@@ -52,6 +52,7 @@ struct RootView: View {
             NavigationStack(path: $shell.workPath) {
               WorkHome().inTab()
                 .navigationDestination(for: PullRequestListRoute.self) { PullRequestList(route: $0).inTab() }
+                .navigationDestination(for: RepositoryRoute.self) { RepositoryPage(route: $0).inTab() }
                 .navigationDestination(for: WorkListRoute.self) { list in
                   switch list {
                   case .issues: IssueList().inTab()

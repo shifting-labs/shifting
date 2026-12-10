@@ -31,17 +31,26 @@ struct HostIssueRoute: Hashable {
 
 /// Issues as GitHub's app lists them: assigned to you, created by you or mentioning you, searched on GitHub and GitLab a page
 /// at a time; and Tracked, the Macs' own work items from GitHub, GitLab, Jira and the Mac itself. Open or Closed.
+/// Work items: the Macs' own items from every repository, by source, and this iPhone's GitHub or GitLab issue lists under the host's tab.
 struct IssueList: View {
-  enum Section: Hashable { case assigned, created, mentioned, tracked }
+  enum Section: Hashable { case all, local, host, jira }
+  enum Involvement: Hashable { case assigned, created, mentioned }
 
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
   @Environment(Shell.self) private var shell
   @Environment(\.isShownTab) private var shown
-  @State private var list = Section.assigned
+  @State private var list = Section.all
+  @State private var involvement = Involvement.assigned
   @State private var closed = false
   @State private var query = ""
   @State private var search = IssueSearch()
+  /// Inside a repository's page: that repository's own items, a `WatchedRepository.scopedID`.
+  private let repository: String?
+
+  init(repository: String? = nil) {
+    self.repository = repository
+  }
 
   var body: some View {
     let feed = Feed(store: store, sync: sync)
@@ -50,22 +59,34 @@ struct IssueList: View {
     let macs = feed.macs.map(\.id).filter { store.selectedMacID == nil || $0 == store.selectedMacID }
     let gap = hosted ? sync.hostListGap(searched: searched, macs: macs, store: store) : sync.macListGap(addresses)
     VStack(spacing: 0) {
-      SlateHeader(title: String(localized: "Issues"), subtitle: store.selectedMacID.map { feed.mac($0).name } ?? feed.allComputers) {
-        SlateBackButton()
-      } trailing: {
-        Color.clear.frame(width: 44, height: 44)
+      if repository == nil {
+        SlateHeader(title: String(localized: "Work items"), subtitle: store.selectedMacID.map { feed.mac($0).name } ?? feed.allComputers) {
+          SlateBackButton()
+        } trailing: {
+          Color.clear.frame(width: 44, height: 44)
+        }
+        SlateSearchField(text: $query, label: "Search work items")
+          .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
+        UnderlineTabs(tabs: [(Section.all, "All"), (.local, "Local"), (.host, hostName), (.jira, "Jira")], chosen: $list)
       }
-      SlateSearchField(text: $query, label: "Search issues")
-        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
-      UnderlineTabs(tabs: [(Section.assigned, "Assigned"), (.created, "Created"), (.mentioned, "Mentioned"), (.tracked, "Tracked")], chosen: $list)
-      // Two buttons rather than a menu: a tap switches at once.
-      HStack(spacing: 8) {
-        FilterButton(label: String(localized: "Open"), on: !closed, chevron: false) { closed = false }
-          .accessibilityAddTraits(closed ? [] : .isSelected)
-        FilterButton(label: String(localized: "Closed"), on: closed, chevron: false) { closed = true }
-          .accessibilityAddTraits(closed ? .isSelected : [])
+      // Buttons rather than menus: a tap switches at once. The host's tab keeps this iPhone's own lists of its issues.
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 8) {
+          if hosted {
+            ForEach([(Involvement.assigned, String(localized: "Assigned")), (.created, String(localized: "Created")), (.mentioned, String(localized: "Mentioned"))],
+                    id: \.0)
+            { value, label in
+              FilterButton(label: label, on: involvement == value, chevron: false) { involvement = value }
+                .accessibilityAddTraits(involvement == value ? .isSelected : [])
+            }
+          }
+          FilterButton(label: String(localized: "Open"), on: !closed, chevron: false) { closed = false }
+            .accessibilityAddTraits(closed ? [] : .isSelected)
+          FilterButton(label: String(localized: "Closed"), on: closed, chevron: false) { closed = true }
+            .accessibilityAddTraits(closed ? .isSelected : [])
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
       }
-      .padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
       .overlay(alignment: .bottom) { SlateDivider() }
       ScrollView {
         LazyVStack(spacing: 0) {
@@ -79,7 +100,7 @@ struct IssueList: View {
           if items.isEmpty, hosted && search.loading || gap == .loading {
             ListLoadingRows()
           } else if items.isEmpty, gap == nil, !hosted || search.failure == nil {
-            SlateEmpty(icon: words.isEmpty ? "circle-dot" : "search", title: emptyText(words)) {}.padding(16)
+            SlateEmpty(icon: words.isEmpty ? (hosted ? "circle-dot" : "notebook-pen") : "search", title: emptyText(words)) {}.padding(16)
           }
           ForEach(items, id: \.scopedID) { item in
             Button { open(item) } label: {
@@ -115,9 +136,14 @@ struct IssueList: View {
     }
   }
 
-  /// Assigned, Created and Mentioned come from the host's search; Tracked and sample data from the Macs' work items.
+  /// The host's tab comes from its search; the other tabs and sample data from the Macs' work items.
   private var hosted: Bool {
-    !store.isPreview && list != .tracked
+    !store.isPreview && list == .host
+  }
+
+  /// GitLab when every repository here is on GitLab, else GitHub.
+  private var hostName: LocalizedStringKey {
+    !store.repositories.isEmpty && store.repositories.allSatisfy { $0.provider == "GITLAB" } ? "GitLab" : "GitHub"
   }
 
   private func rows(feed: Feed, words: String) -> [WorkItemSummary] {
@@ -131,6 +157,7 @@ struct IssueList: View {
     return store.workItems
       .filter { item in
         feed.macs.contains { $0.id == item.macID } && (store.selectedMacID == nil || item.macID == store.selectedMacID) && item.isClosed == closed
+          && Self.shows(list, item.source) && (repository == nil || repository == "\(item.macID.uuidString)/\(item.workspaceID ?? "")")
           && (words.isEmpty || "\(item.title) \(item.repository) \(item.ref ?? "") \(item.author ?? "")".localizedCaseInsensitiveContains(words))
       }
       .sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
@@ -151,7 +178,7 @@ struct IssueList: View {
   }
 
   private var filter: IssueFilter {
-    IssueFilter(involvement: list == .created ? .created : list == .mentioned ? .mentioned : .assigned, closed: closed,
+    IssueFilter(involvement: involvement == .created ? .created : involvement == .mentioned ? .mentioned : .assigned, closed: closed,
                 text: query.trimmingCharacters(in: .whitespacesAndNewlines), repositories: searched.map(\.scopedID))
   }
 
@@ -172,14 +199,26 @@ struct IssueList: View {
     if !words.isEmpty {
       return String(localized: "No matches")
     }
-    if closed {
-      return String(localized: "No closed issues")
+    if hosted {
+      if closed {
+        return String(localized: "No closed issues")
+      }
+      return switch involvement {
+      case .assigned: String(localized: "No open issues assigned to you")
+      case .created: String(localized: "No open issues you created")
+      case .mentioned: String(localized: "No open issues mention you")
+      }
     }
-    return switch hosted ? list : .tracked {
-    case .assigned: String(localized: "No open issues assigned to you")
-    case .created: String(localized: "No open issues you created")
-    case .mentioned: String(localized: "No open issues mention you")
-    case .tracked: String(localized: "No open issues")
+    return closed ? String(localized: "No closed work items") : String(localized: "No open work items")
+  }
+
+  /// Which of the Macs' items a tab lists: all of them, or one source; the host's tab lists its search instead.
+  nonisolated static func shows(_ list: Section, _ source: ReadWorkItem.Source) -> Bool {
+    switch list {
+    case .all: true
+    case .local: source == .local
+    case .host: source == .github || source == .gitlab
+    case .jira: source == .jira
     }
   }
 
@@ -278,7 +317,10 @@ struct IssueRow: View {
     let icon = item.sourceIcon
     // As on pull request rows: the owner's face beside the repository, the author's beside their name.
     let hosted = Self.faces(item) > 0
-    ItemRow(owner: hosted ? item.repository : nil, reference: "\(item.repository) \(item.ref ?? String(localized: "Work item"))",
+    // Work that spans repositories says how many, beside its ticket or issue.
+    let reference = item.repositories > 1 ? "\(item.ref ?? item.repository) · \(String(localized: "\(item.repositories) repositories"))"
+      : "\(item.repository) \(item.ref ?? String(localized: "Work item"))"
+    ItemRow(owner: hosted ? item.repository : nil, reference: reference,
             time: item.updatedAt.map { Feed.shortAge($0) }, title: item.title, labels: item.labels)
     {
       StateBadge(issue: icon.name, closed: item.isClosed, small: true)
@@ -297,8 +339,14 @@ struct IssueRow: View {
       if let linked = item.linkedPullRequests, linked > 0 {
         RowFact(icon: "git-pull-request", text: String(linked))
       }
+      if item.pullRequests > 0 {
+        RowFact(icon: "git-pull-request", text: "\(item.pullRequestsMerged)/\(item.pullRequests)")
+      }
       if !item.taskIDs.isEmpty {
         RowFact(icon: "square-terminal", text: String(localized: "Task"))
+      }
+      if item.asksToClose {
+        SlateBadge(text: String(localized: "Ready to close"), icon: "circle-check", tint: Slate.successText)
       }
       MacGlyph(mac: mac)
     }
@@ -306,8 +354,9 @@ struct IssueRow: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(item.isClosed ? String(localized: "Closed") : String(localized: "Open")) \(icon.host) \(item.ref ?? ""): \(item.title)")
     .accessibilityValue([item.linkedPullRequests.flatMap { $0 == 0 ? nil : $0 == 1 ? String(localized: "1 linked pull request")
-        : String(localized: "\($0) linked pull requests")
-    }, mac.name].compactMap(\.self).joined(separator: ", "))
+                           : String(localized: "\($0) linked pull requests")
+      }, item.pullRequests == 0 ? nil : String(localized: "\(item.pullRequestsMerged) of \(item.pullRequests) linked pull requests merged"),
+      item.asksToClose ? String(localized: "Ready to close") : nil, mac.name].compactMap(\.self).joined(separator: ", "))
   }
 }
 
@@ -509,7 +558,16 @@ struct IssueScreen: View {
     if !detail.labels.isEmpty {
       SlateCard { LabelsRow(labels: detail.labels) }
     }
-    if !detail.taskLinks.isEmpty {
+    // A Mac that sends what the item links also takes Link, Unlink and the close rule; the task list below is an older Mac's.
+    if let links = detail.links {
+      LinkedWorkPanel(route: route, detail: detail, links: links, mac: mac)
+      switch detail.source {
+      case .issue, .jira:
+        ClosePanel(route: route, detail: detail, source: detail.closing?.source ?? summary?.ref ?? detail.sourceLabel, jira: summary?.source == .jira)
+      default:
+        EmptyView()
+      }
+    } else if !detail.taskLinks.isEmpty {
       IssueTasks(tasks: detail.taskLinks.map { ($0.taskID, $0.title, "\(mac.name) · \($0.state.capitalized)") }) { id in
         if let task = store.tasks.first(where: { $0.macID == route.macID && $0.id == id }) {
           shell.open(task: task)

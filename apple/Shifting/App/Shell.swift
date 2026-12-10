@@ -214,7 +214,13 @@ struct PullRequestListRoute: Hashable {
   var circle: String?
 }
 
-/// Issues or Tasks from the Work home.
+/// A repository from the Work home: its pull requests, or its work items.
+struct RepositoryRoute: Hashable {
+  /// A `WatchedRepository.scopedID`.
+  let repository: String
+}
+
+/// Work items or Tasks from the Work home.
 enum WorkListRoute: Hashable {
   case issues, tasks
 }
