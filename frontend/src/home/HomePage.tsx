@@ -22,7 +22,7 @@ import { useMedalMoment } from '../assistant/Growth';
 import { useGrowth } from '../assistant/useGrowth';
 import { useRecap } from '../assistant/useRecap';
 import { pullReferenceRoute, pullRoute, type AttentionItem } from './attention';
-import UpFront from './UpFront';
+import UpFront, { showGrowth } from './UpFront';
 import { AskProvider } from './askInCard';
 import type { AppNotice } from '../notices/contracts';
 import { AllMyWork } from './MyWork';
@@ -62,7 +62,7 @@ function HomePage({
   const today = useTodayAgenda();
   const { recap, rate } = useRecap(today.agenda);
   const { growth, see } = useGrowth();
-  const moment = useMedalMoment(growth, see, medal => openAssistant({ view: 'growth', medal }));
+  const moment = useMedalMoment(growth, see, showGrowth);
   // UpFront, or All my work, draws its tabs into the top row, which stays put while the page scrolls.
   const [tabsSlot, setTabsSlot] = useState<HTMLDivElement | null>(null);
 
@@ -111,7 +111,7 @@ function HomePage({
       <div className="mw-home">
         {moment.node}
         <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} attention={candidates} tabsHost={tabsSlot}
-          onGrowth={() => openAssistant({ view: 'growth' })} onOpenUpdate={openUpdate}
+          onOpenUpdate={openUpdate}
           onStartUpdate={item => {
             if (item.jira) { zoomReference({ kind: 'jira', ...jiraIssueLocation(item.jira), start: true }); return; }
             if (item.workspaceId !== null) onStartIssue?.(item.workspaceId, item.number);

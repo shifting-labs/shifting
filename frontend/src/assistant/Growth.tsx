@@ -19,11 +19,13 @@ import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { IconButton } from '../cards/Card';
 import { LEVEL_NAMES } from '../home/DoneCard';
 import { areaFolder, areaNames, shortDay, subjectNumber } from '../home/today';
-import { openTarget } from '../home/TodayList';
-import type { AgendaItemDto, GrowthAreaDto, GrowthDto, LatelyAreaDto, MedalEarnedDto, MedalKind } from '../types';
+import { PickCard, keptIn, openTarget } from '../home/TodayList';
+import type { TodayAgenda } from '../home/useTodayAgenda';
+import type { AgendaItemDto, AgendaTargetDto, GrowthAreaDto, GrowthDto, LatelyAreaDto, MedalEarnedDto, MedalKind } from '../types';
 import { LevelRings, TRENDS } from './Lately';
 import { MEDALS, Medal, medalHue } from './Medal';
-import { newMedals } from './useGrowth';
+import { newMedals, useGrowth } from './useGrowth';
+import { useLately } from './useLately';
 import '../css/growth.css';
 import '../css/recap.css';
 
@@ -195,10 +197,12 @@ export function MilestoneList({ growth }: { growth: GrowthDto }) {
 }
 
 /** Growth in the Assistant: every area over time, the medals earned, and the next area to grow into; a cold start lists its milestones instead. */
-export function GrowthBlock({ growth, opened, onOpenMedal, onBack, next, since = null }: {
+export function GrowthBlock({ growth, opened, onOpenMedal, back, onBack, next, since = null }: {
   growth: GrowthDto;
   opened: MedalKind | null;
   onOpenMedal: (kind: MedalKind | null) => void;
+  /** Where its back button goes, as it names it. */
+  back: string;
   onBack: () => void;
   /** Today's explore pick, as Grow next. */
   next: ReactNode;
@@ -212,7 +216,7 @@ export function GrowthBlock({ growth, opened, onOpenMedal, onBack, next, since =
   return (
     <section className="today growth" aria-label="Growth">
       <div className="today-head">
-        <button type="button" className="today-fact today-fact--button today-fact--icon" aria-label="Back to All" title="Back to All" onClick={onBack}>
+        <button type="button" className="today-fact today-fact--button today-fact--icon" aria-label={back} title={back} onClick={onBack}>
           <ArrowLeft size={14} aria-hidden="true" />
         </button>
         <span className="today-head__label"><span className="today-head__title">Growth</span></span>
@@ -497,4 +501,39 @@ export function useMedalMoment(growth: GrowthDto | null, see: () => Promise<void
     )}
   </>;
   return { node, pending: open ? kinds : landing, popped };
+}
+
+/** Grow next names what links today's explore pick to the user's work. */
+function growNext(item: AgendaItemDto): { name: string; note: string; tip: string } {
+  const at = (link: string) => item.area === null ? link : `${areaFolder(item.area)}, ${link}`;
+  switch (item.explore) {
+    case 'proposed': return { name: 'Grow next', note: at('suggested from your work'), tip: 'An area suggested from your recent work, where a small item waits' };
+    case 'author': return { name: 'Grow next', note: at('by someone you often review'), tip: 'A small item by someone whose changes you often review' };
+    case 'faded': return { name: 'Grow next', note: at('an area you worked in'), tip: 'An area you worked in before, where a small item waits' };
+    default: return { name: 'Grow next', note: at('a neighboring area'), tip: 'A neighboring area where a small item waits' };
+  }
+}
+
+/** Growth, read when it opens; today's explore pick is its Grow next. */
+export function GrowthPage({ today, medal, onMedal, back, onBack, onShow }: {
+  today: TodayAgenda;
+  back: string;
+  medal: MedalKind | null;
+  onMedal: (medal: MedalKind | null) => void;
+  onBack: () => void;
+  onShow: (target: AgendaTargetDto) => void;
+}) {
+  const { growth } = useGrowth();
+  // A cold start's first action trades the medals for milestones.
+  const lately = useLately();
+  const since = lately?.cold === true ? lately.since : null;
+  if (growth === null) return null;
+  const next = today.agenda?.items.find(item => item.reason === 'explore' && item.status === 'open');
+  return (
+    <GrowthBlock growth={growth} since={since} opened={medal} onOpenMedal={onMedal} back={back} onBack={onBack}
+      next={next !== undefined && (
+        <PickCard item={next} scope="global" now={Date.now()} focused={false} onOpen={onShow} onMark={today.mark} onStart={today.start}
+          label={growNext(next)} lesson={today.agenda === null ? undefined : keptIn(today.agenda, next)} />
+      )} />
+  );
 }

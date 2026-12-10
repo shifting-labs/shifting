@@ -29,9 +29,10 @@ import { IconButton } from '../cards/Card';
 import { RuleSource, type RuleHistory } from '../cards/RuleSource';
 import { AssistantRows } from '../assistant/AssistantRows';
 import { useDigests } from '../assistant/useDigests';
+import { GrowthPage } from '../assistant/Growth';
 import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import type {
-  AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HoldUntil, HomeDecisionDto, RecapDto, SlackCardDto, WaitingDto,
+  AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HoldUntil, HomeDecisionDto, MedalKind, RecapDto, SlackCardDto, WaitingDto,
 } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
@@ -75,6 +76,7 @@ import '../css/upfront.css';
 export type UpFrontTab = 'decide' | 'today' | 'work' | 'updates' | 'week';
 
 const DECIDE_EVENT = 'shifting:upfront-decide';
+const GROWTH_EVENT = 'shifting:upfront-growth';
 
 /** The card an alert asked Decide to show first; it outlives the event, since the window mounts only once Home shows. */
 let asked: string | null = null;
@@ -83,6 +85,15 @@ let asked: string | null = null;
 export const showDecide = (card?: string): void => {
   asked = card ?? null;
   window.dispatchEvent(new Event(DECIDE_EVENT));
+};
+
+/** The medal Growth was asked to open on, or null for Growth itself; it outlives the event, as `asked` does. */
+let askedGrowth: { medal: MedalKind | null } | null = null;
+
+/** Brings Home's Up front window to Week with Growth open there, on a medal when one is named. */
+export const showGrowth = (medal?: MedalKind): void => {
+  askedGrowth = { medal: medal ?? null };
+  window.dispatchEvent(new Event(GROWTH_EVENT));
 };
 
 /** Where a decision waits in the queue: questions and approvals first, then results to decide, next steps, and news last. */
@@ -375,7 +386,7 @@ const HOST: CardHost = {
  * Finished. Every action waits five seconds before it runs: its card leaves Decide at once, and Undo beside the tabs takes
  * back the newest one still waiting. A card whose action failed comes back first and says why.
  */
-export default function UpFront({ notices, today, recap, rate, work, attention = NO_ATTENTION, onGrowth, onOpenUpdate, onStartUpdate, tabsHost = null }: {
+export default function UpFront({ notices, today, recap, rate, work, attention = NO_ATTENTION, onOpenUpdate, onStartUpdate, tabsHost = null }: {
   /** Null until the app's first read, so the decisions already waiting are not taken for new ones. */
   notices: AppNotice[] | null;
   today: TodayAgenda;
@@ -385,7 +396,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   /** What Needs attention already loaded, for what a person wrote and which checks fail. */
   attention?: readonly AttentionItem[];
   /** Opens Growth in the panel, from Week. */
-  onGrowth: () => void;
   /** Opens what an update is about; without it, Updates opens nothing. */
   onOpenUpdate?: (item: AttentionItem) => void;
   /** Starts development on an issue or ticket from its update. */
@@ -587,6 +597,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const date = agenda === null ? dayText(new Date().toISOString().slice(0, 10)) : dayText(agenda.day);
   const pick = (next: UpFrontTab) => {
     setState(current => ({ ...current, tab: next, back: null, settling: false }));
+    // A tab picked again starts at its top, so Week leaves Growth for the week.
+    setGrowth(null);
     leaveAsk();
   };
   useEffect(() => {
@@ -597,6 +609,20 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     if (asked !== null) decide();
     window.addEventListener(DECIDE_EVENT, decide);
     return () => window.removeEventListener(DECIDE_EVENT, decide);
+  }, [leaveAsk]);
+  // Growth opens inside Week, on the medal a pop-up named.
+  const [growth, setGrowth] = useState<{ medal: MedalKind | null } | null>(null);
+  useEffect(() => {
+    const open = () => {
+      if (askedGrowth === null) return;
+      setGrowth(askedGrowth);
+      askedGrowth = null;
+      setState(current => ({ ...current, tab: 'week', back: null, settling: false }));
+      leaveAsk();
+    };
+    open();
+    window.addEventListener(GROWTH_EVENT, open);
+    return () => window.removeEventListener(GROWTH_EVENT, open);
   }, [leaveAsk]);
 
   const tabs: { id: UpFrontTab; label: string; count: string | null; tip: string }[] = [
@@ -718,7 +744,10 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
             setMarking(now => [...now.filter(each => heldOf(each.key) !== null), { key, items }]);
             hold(key, words, { verdict: items.length === 1 ? '1 update' : `${items.length} updates`, itemKey: '', by: 'Updates' }, run);
           }} />}
-        {tab === 'week' && <WeekCard today={today} recap={recap} onGrowth={onGrowth} onOpen={openTarget} onReport={week => hold(`${WEEK_HOLD}${week}`,
+        {tab === 'week' && growth !== null && <GrowthPage today={today} medal={growth.medal} onMedal={medal => setGrowth({ medal })} back="Back to Week" onBack={() => setGrowth(null)}
+          onShow={openTarget} />}
+        {tab === 'week' && growth === null && <WeekCard today={today} recap={recap} onGrowth={() => setGrowth({ medal: null })} onOpen={openTarget}
+          onReport={week => hold(`${WEEK_HOLD}${week}`,
           { pending: 'Starting the report', done: 'Report started', icon: FileText, tone: 'link' }, { verdict: 'Weekly report', itemKey: week, by: 'Week' },
           async () => { await window.bridge.writeReport('week', week); })} />}
         </>}

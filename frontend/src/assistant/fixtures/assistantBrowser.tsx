@@ -14,7 +14,7 @@
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { controlClock, createFixtureRoot } from '../../fixtures/reactFixture';
-import UpFront, { FinishedList, showDecide } from '../../home/UpFront';
+import UpFront, { FinishedList, showDecide, showGrowth } from '../../home/UpFront';
 import { AskProvider } from '../../home/askInCard';
 import { NEW_ASK, keepDraft } from '../../home/askTarget';
 import type { StoredThread } from '../../home/storedThreads';
@@ -891,7 +891,7 @@ async function drawsResultsWithTheirEvidence(): Promise<void> {
   const today: TodayAgenda = { agenda: { ...AGENDA, items: [], waiting: [] }, error: null, mark: () => {}, gotIt: () => {}, start: async () => {}, hold: async () => {}, reload: () => {} };
   // Home with its panel on Finished.
   const renderHome = (enabled = true) => flushSync(() => home.root.render(<AskProvider enabled={enabled} viewer={null}><div className="mw-home">
-    <UpFront notices={[notice]} today={today} recap={null} rate={() => {}} work={[]} onGrowth={() => {}} />
+    <UpFront notices={[notice]} today={today} recap={null} rate={() => {}} work={[]} />
     <HomeComposer />
   </div><FinishedList today={today} notices={[notice]} /></AskProvider>));
   try {
@@ -2091,7 +2091,7 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
   // Each draw passes a new list, as Home's own redraws do.
   const draw = () => flushSync(() => fixture.root.render(<AskProvider enabled={enabled} viewer={login === null ? null : { login, avatarUrl: null }}><div className="mw-home">
     <UpFront notices={question ? [asked, ...notices] : [...notices]} today={today} recap={recap} rate={() => {}} work={work} attention={attention}
-      onGrowth={() => {}} />
+      />
     <HomeComposer />
   </div>{finished && <FinishedList today={today} notices={question ? [asked, ...notices] : [...notices]} />}</AskProvider>));
   draw();
@@ -5049,6 +5049,36 @@ async function showsGrowthAndLandsNewMedals(): Promise<void> {
   finally { dispose(); }
 }
 
+/** Home's Week opens Growth in its place and Back returns to the week; a medal's pop-up opens Growth there, on that medal. */
+async function opensGrowthInsideWeek(): Promise<void> {
+  const view = mount(VIEW, 0, [], [], undefined, undefined, { getGrowth: async () => GROWTH, seeMedals: async () => GROWTH });
+  const home = createFixtureRoot('main');
+  home.host.className = 'home-main';
+  const today: TodayAgenda = { agenda: { ...AGENDA, items: [], waiting: [] }, error: null, mark: () => {}, gotIt: () => {}, start: async () => {}, hold: async () => {}, reload: () => {} };
+  const tab = (name: string) => [...home.host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.startsWith(name));
+  try {
+    flushSync(() => home.root.render(<AskProvider enabled viewer={null}><div className="mw-home">
+      <UpFront notices={[]} today={today} recap={null} rate={() => {}} work={[]} />
+    </div></AskProvider>));
+    await settle();
+    tab('Week')?.click();
+    await until(() => buttonIn(home.host, 'Growth') !== undefined, 'Week offers Growth');
+    buttonIn(home.host, 'Growth')?.click();
+    await until(() => home.host.querySelector('.growth') !== null, 'Growth opens inside Week');
+    const back = element<HTMLButtonElement>('button[aria-label="Back to Week"]', home.host, 'Growth goes back to the week');
+    back.click();
+    await until(() => home.host.querySelector('.growth') === null && buttonIn(home.host, 'Growth') !== undefined, 'Back shows the week again');
+    tab('Decide')?.click();
+    await settle();
+    showGrowth('regular');
+    await until(() => home.host.querySelector('.medal-open__name')?.textContent === 'Regular', 'A medal’s pop-up opens Growth on that medal, in Week');
+  }
+  finally {
+    home.dispose();
+    view.dispose();
+  }
+}
+
 /** On Home the Assistant docks in the side column's place, with its two tabs and no composer of its own. */
 async function docksOnHome(): Promise<void> {
   docked = true;
@@ -5506,7 +5536,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['stops a turn that looks stuck', stopsATurnThatLooksStuck], ['asks a turn’s question with its answers', asksTheTurnsQuestionWithItsAnswers],
     ['suggests what to send next', suggestsWhatToSendNext],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
-    ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals],
+    ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals], ['opens Growth inside Home’s Week', opensGrowthInsideWeek],
     ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps], ['docks on Home', docksOnHome], ['leaves Home its column', leavesHomeItsColumn], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],

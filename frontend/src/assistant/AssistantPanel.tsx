@@ -38,9 +38,9 @@ import { useMyWork, useShownWork } from '../home/useMyWork';
 import type { WorkItem, WorkLane } from '../home/work';
 import { APPROVAL_NOTICE, type AppNotice } from '../notices/contracts';
 import { settingsRoute, type SettingsSection } from '../settings/routes';
-import type { AgendaItemDto, AgendaTargetDto, AssistantReceiptDto, AssistantSummaryDto, MedalKind } from '../types';
+import type { AgendaTargetDto, AssistantReceiptDto, AssistantSummaryDto, MedalKind } from '../types';
 import { ApprovalCard, NoticeCard, RunningCard, RunningFold } from './Cards';
-import { GrowthBlock, HomeGrowth, MilestoneList } from './Growth';
+import { GrowthPage, HomeGrowth, MilestoneList } from './Growth';
 import { LatelyBlock } from './Lately';
 import { openSummary } from '../calendar/report';
 import { AboutChip, withAbout, type About } from '../ContextChip';
@@ -818,8 +818,7 @@ function AssistantViews({ notices, view, home, lane, medal, onMedal, card, talk,
       body = today;
       break;
     case 'growth':
-      body = <GrowthPage today={waiting.today} since={lately?.cold === true ? lately.since : null} medal={medal} onMedal={onMedal} onBack={() => onView(docked ? home : 'all')}
-        onShow={onShow} />;
+      body = <GrowthPage today={waiting.today} medal={medal} onMedal={onMedal} back="Back to All" onBack={() => onView(docked ? home : 'all')} onShow={onShow} />;
       break;
     case 'mywork':
       body = docked ? <MyWorkList items={work} today={todayKeys} onOpen={onShow} />
@@ -870,28 +869,6 @@ function FirstSteps() {
   );
 }
 
-/** Growth, read when it opens; today's explore pick is its Grow next. */
-function GrowthPage({ today, since, medal, onMedal, onBack, onShow }: {
-  today: TodayAgenda;
-  /** A cold start's first action, which trades the medals for milestones. */
-  since: string | null;
-  medal: MedalKind | null;
-  onMedal: (medal: MedalKind | null) => void;
-  onBack: () => void;
-  onShow: (target: AgendaTargetDto) => void;
-}) {
-  const { growth } = useGrowth();
-  if (growth === null) return null;
-  const next = today.agenda?.items.find(item => item.reason === 'explore' && item.status === 'open');
-  return (
-    <GrowthBlock growth={growth} since={since} opened={medal} onOpenMedal={onMedal} onBack={onBack}
-      next={next !== undefined && (
-        <PickCard item={next} scope="global" now={Date.now()} focused={false} onOpen={onShow} onMark={today.mark} onStart={today.start}
-          label={growNext(next)} lesson={today.agenda === null ? undefined : keptIn(today.agenda, next)} />
-      )} />
-  );
-}
-
 /** The week's look-back ends in one step up: a change a size above the user's usual, in an area they are strong in. */
 function StepUp({ today, onShow }: { today: TodayAgenda; onShow: (target: AgendaTargetDto) => void }) {
   const step = today.agenda?.stepUp ?? null;
@@ -901,17 +878,6 @@ function StepUp({ today, onShow }: { today: TodayAgenda; onShow: (target: Agenda
       label={{ name: 'Step up', note: step.area === null ? '' : areaFolder(step.area), tip: 'Slightly larger work in an area you are strong in', icon: TrendingUp }}
       lesson={today.agenda === null ? undefined : keptIn(today.agenda, step)} />
   );
-}
-
-/** Grow next names what links today's explore pick to the user's work. */
-function growNext(item: AgendaItemDto): { name: string; note: string; tip: string } {
-  const at = (link: string) => item.area === null ? link : `${areaFolder(item.area)}, ${link}`;
-  switch (item.explore) {
-    case 'proposed': return { name: 'Grow next', note: at('suggested from your work'), tip: 'An area suggested from your recent work, where a small item waits' };
-    case 'author': return { name: 'Grow next', note: at('by someone you often review'), tip: 'A small item by someone whose changes you often review' };
-    case 'faded': return { name: 'Grow next', note: at('an area you worked in'), tip: 'An area you worked in before, where a small item waits' };
-    default: return { name: 'Grow next', note: at('a neighboring area'), tip: 'A neighboring area where a small item waits' };
-  }
 }
 
 /** My work for the Assistant opened away from Home, which has no list to hand it. */
