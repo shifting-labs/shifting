@@ -2830,6 +2830,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   onInAppBrowserFill: (callback: (id: string) => void) => () => void;
   listPasswords: () => Promise<{ logins: SavedLogin[]; never: string[]; trusted: string[]; offers: boolean }>;
   getPasswordCheckUp: () => Promise<PasswordCheckUp>;
+  /** Sends the first 5 characters of each password's SHA-1 hash to Have I Been Pwned, then marks the leaked ones. */
+  checkPasswordLeaks: () => Promise<PasswordCheckUp>;
   removeTrustedSite: (origin: string) => Promise<void>;
   revealPassword: (id: string) => Promise<string>;
   copyPassword: (id: string) => Promise<void>;

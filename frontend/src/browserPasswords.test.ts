@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -114,4 +115,34 @@ it('marks reused and weak passwords across sites, not within one, and remembers 
   expect(new BrowserPasswords(() => file, cipher).trustedSites()).toEqual(['https://github-login.example']);
   passwords.untrust('https://github-login.example');
   expect(passwords.trustedSites()).toEqual([]);
+});
+
+it('marks leaked passwords from one lookup per hash prefix, ignores padding, and changes nothing when the lookup fails', async () => {
+  const passwords = new BrowserPasswords(() => file, cipher);
+  passwords.save('https://github.com', 'dev', 'Password123!');
+  passwords.save('https://wiki.example.com', 'dev', 'Password123!');
+  passwords.save('https://mail.example.net', 'dev', 'a long unique one');
+  const hash = (password: string) => createHash('sha1').update(password).digest('hex').toUpperCase();
+  const [leaked, padded] = [hash('Password123!'), hash('a long unique one')];
+  const asked: string[] = [];
+  const lookup = async (prefix: string) => {
+    asked.push(prefix);
+    return [prefix === leaked.slice(0, 5) ? `${leaked.slice(5)}:42` : '0000000000000000000000000000000000A:3',
+      prefix === padded.slice(0, 5) ? `${padded.slice(5)}:0` : ''].join('\r\n');
+  };
+  const id = (origin: string) => passwords.list().find(login => login.origin === origin)?.id ?? '';
+  const result = await passwords.checkLeaks(lookup);
+  expect(asked.sort()).toEqual([leaked.slice(0, 5), padded.slice(0, 5)].sort());
+  expect(result.marks[id('https://github.com')].leaked).toBe(true);
+  expect(result.marks[id('https://wiki.example.com')].leaked).toBe(true);
+  expect(result.marks[id('https://mail.example.net')].leaked).toBe(false);
+  expect(result.leaksCheckedAt).not.toBeNull();
+  expect(JSON.stringify(fs.readFileSync(file, 'utf8'))).not.toContain(leaked);
+  await expect(passwords.checkLeaks(async () => { throw new Error('offline'); })).rejects.toThrow('Couldn\'t reach Have I Been Pwned');
+  expect(new BrowserPasswords(() => file, cipher).checkUp()).toEqual(result);
+  passwords.edit(id('https://github.com'), 'dev', 'a brand new password');
+  expect(passwords.checkUp().marks[id('https://github.com')].leaked).toBe(false);
+  // A password changed while the check runs keeps its own mark.
+  const slow = passwords.checkLeaks(async prefix => { passwords.edit(id('https://wiki.example.com'), 'dev', 'changed meanwhile'); return lookup(prefix); });
+  expect((await slow).marks[id('https://wiki.example.com')].leaked).toBe(false);
 });

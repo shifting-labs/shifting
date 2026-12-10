@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import { safeStorage } from 'electron';
+import { net, safeStorage } from 'electron';
 import type { ImportedLogin } from './passwordCsv';
 import { writePrivateJson } from './privateFile';
 import type { PasswordCheckUp, SavedLogin } from './types';
@@ -59,6 +59,22 @@ export function weakPassword(password: string): boolean {
   const length = [...password].length;
   return length < 10 || (length < 16 && /^(?:[a-z]+|[A-Z]+|\d+)$/.test(password));
 }
+
+/** The known-breached password hashes that start with a 5-character SHA-1 prefix, as `SUFFIX:COUNT` lines. */
+export type LeakLookup = (prefix: string) => Promise<string>;
+
+/**
+ * Have I Been Pwned's Pwned Passwords range service. Only the prefix leaves the Mac; padding hides the answer's real size, and
+ * its made-up entries have a count of 0.
+ */
+export const pwnedPasswords: LeakLookup = async prefix => {
+  const response = await net.fetch(`https://api.pwnedpasswords.com/range/${prefix}`,
+    { headers: { 'Add-Padding': 'true', 'User-Agent': 'Shifting' }, signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error(`Have I Been Pwned answered ${response.status}`);
+  return response.text();
+};
+
+const LEAK_LOOKUPS_AT_ONCE = 4;
 
 /** Sign-ins saved in Shifting, shared by every space. Passwords leave this store only for Touch ID-approved uses. */
 export class BrowserPasswords {
@@ -109,6 +125,39 @@ export class BrowserPasswords {
       marks[login.id] = { reusedOn: sites.length > 1 ? sites.length : 0, weak: password !== undefined && weakPassword(password), leaked: login.leaked === true };
     });
     return { marks, leaksCheckedAt };
+  }
+
+  /**
+   * Marks the sign-ins whose password is in known breach data, asking once per hash prefix. A failure changes nothing. A
+   * password changed while the check runs keeps its own mark.
+   */
+  async checkLeaks(lookup: LeakLookup): Promise<PasswordCheckUp> {
+    if (!this.cipher.available()) throw new Error('macOS Keychain encryption is unavailable, so passwords can\'t be checked.');
+    const checked = new Map(this.read().logins.map(login => [login.id, {
+      stored: login.password, hash: createHash('sha1').update(this.cipher.decrypt(login.password)).digest('hex').toUpperCase(),
+    }]));
+    const prefixes = [...new Set([...checked.values()].map(({ hash }) => hash.slice(0, 5)))];
+    const found = new Set<string>();
+    try {
+      for (let at = 0; at < prefixes.length; at += LEAK_LOOKUPS_AT_ONCE) {
+        await Promise.all(prefixes.slice(at, at + LEAK_LOOKUPS_AT_ONCE).map(async prefix => {
+          for (const line of (await lookup(prefix)).split('\n')) {
+            const [suffix, count] = line.trim().split(':');
+            if (suffix && Number(count) > 0) found.add(prefix + suffix.toUpperCase());
+          }
+        }));
+      }
+    }
+    catch (error) {
+      console.warn('Password leak check failed', error);
+      throw new Error('Couldn\'t reach Have I Been Pwned, so nothing changed.');
+    }
+    const logins = this.read().logins.map(login => {
+      const check = checked.get(login.id);
+      return check && check.stored === login.password ? { ...login, leaked: found.has(check.hash) } : login;
+    });
+    this.write({ ...this.read(), logins, leaksCheckedAt: new Date().toISOString() });
+    return this.checkUp();
   }
 
   trustedSites(): string[] {

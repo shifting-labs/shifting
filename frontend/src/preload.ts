@@ -319,6 +319,7 @@ const bridge: Bridge = {
   onInAppBrowserFill: callback => subscribe('inapp:fill', callback),
   listPasswords: invoke('passwords:list'),
   getPasswordCheckUp: invoke('passwords:check-up'),
+  checkPasswordLeaks: invoke('passwords:check-leaks'),
   removeTrustedSite: invoke('passwords:trusted:remove'),
   revealPassword: invoke('passwords:reveal'),
   copyPassword: invoke('passwords:copy'),

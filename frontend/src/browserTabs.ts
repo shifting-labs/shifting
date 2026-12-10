@@ -18,7 +18,7 @@ import { randomUUID } from 'node:crypto';
 import type { InAppBrowserState, InAppBrowserTab, PermissionChoice, RecentWebPage, SitePermission, SiteSettings, WebPageRead } from './types';
 import { BrowserSpaces, FIRST_SPACE, partitionOf } from './browserSpaces';
 import { BrowserDownloads } from './browserDownloads';
-import { BrowserPasswords, type SavedLogin } from './browserPasswords';
+import { BrowserPasswords, pwnedPasswords, type SavedLogin } from './browserPasswords';
 import { importedLogins } from './passwordCsv';
 import { ASKED, BrowserPermissions, originOf } from './browserPermissions';
 import { BrowserZoom, nextZoom } from './browserZoom';
@@ -1677,6 +1677,7 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
     return { logins: tabs.passwords.list(), never: tabs.passwords.never(), trusted: tabs.passwords.trustedSites(), offers: tabs.passwords.offers() };
   });
   ipcMain.handle('passwords:check-up', event => { trusted(event); return tabs.passwords.checkUp(); });
+  ipcMain.handle('passwords:check-leaks', event => { trusted(event); return tabs.passwords.checkLeaks(pwnedPasswords); });
   ipcMain.handle('passwords:trusted:remove', (event, origin: unknown) => { trusted(event); tabs.passwords.untrust(origin); });
   ipcMain.handle('passwords:reveal', (event, id: unknown) => { trusted(event); return tabs.revealPassword(id); });
   ipcMain.handle('passwords:copy', (event, id: unknown) => { trusted(event); return tabs.copyPassword(id); });
