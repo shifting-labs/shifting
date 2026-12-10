@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { subscribeRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
-import { ApprovalCard, DeadlineTimer, HoldStatus, NoticeCard, SheetTitle, StatePill, plainLine } from '../assistant/Cards';
+import { ActingButtons, ApprovalCard, DeadlineTimer, HoldStatus, NoticeCard, SheetTitle, StatePill, plainLine } from '../assistant/Cards';
 import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
 import { IconButton } from '../cards/Card';
@@ -47,7 +47,7 @@ import { ThreadDesk } from './ThreadDesk';
 import { cardAgents } from './cardAgents';
 import { AiSummary, CardHead, CommitsAndChecks, FailTile, Quote, type CardKind } from './HomeCard';
 import { ChangesAsked, DraftFacts, SinceReview, TicketFolds, changesAsked } from './KindFacts';
-import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding, type PartHold } from './hold';
+import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords, type Holding, type PartHold } from './hold';
 import MyWorkCard from './MyWorkCard';
 import WeekCard from './WeekCard';
 import DayLine from './DayLine';
@@ -395,12 +395,14 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const { cards, tasks, ready } = useDecisionCards(notices);
   const { holds, hold: holdAction, undo, heldOf, ran } = useHolds();
   const { id: askId, writing, chatting, viewer, move: moveAsk, leave: leaveAsk } = useAsk();
-  // Resolving the card being asked about ends the asking; a card already waiting out its hold takes no second action.
+  // A card whose own action waits or runs stays on screen with its buttons off until the action ends.
+  const busyOf = useCallback((key: string) => holds.find(each => each.key === key && (each.phase === 'held' || each.phase === 'running')) ?? null, [holds]);
+  // Resolving the card being asked about ends the asking; a card whose action waits or runs takes no second action.
   const hold = useCallback<typeof holdAction>((key, words, subject, run) => {
-    if (heldOf(key) !== null) return;
+    if (busyOf(key) !== null) return;
     moveAsk({ type: 'resolve', key });
     holdAction(key, words, subject, run);
-  }, [moveAsk, holdAction, heldOf]);
+  }, [moveAsk, holdAction, busyOf]);
   // What the user asks about, or holds words for, stays on screen.
   const engaged = askId ?? (writing === NEW_ASK ? null : writing);
   const asking = chatting || engaged?.startsWith('pick:') === true;
@@ -436,10 +438,11 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const [openedHandoff, setOpenedHandoff] = useState<string | null>(null);
   const handedOff = slackCards.filter(card => handoffLive(card.handoff));
   const natural = upFrontQueue(cards, waiting, target => pullTask(tasks, target) !== undefined, engaged, slackCards, closing)
-    .filter(card => !ran(card.key) && heldOf(card.key) === null && (isAgendaCard(card) || !heldNotices.has(card.key)))
+    .filter(card => (!ran(card.key) || busyOf(card.key) !== null) && (isAgendaCard(card) || !heldNotices.has(card.key)))
     .filter(card => !isSlackCard(card) || !handoffLive(card.slack.handoff) || card.key === onScreenKey.current || card.key === openedHandoff);
-  const count = natural.filter(card => !isFyi(card)).length;
-  const fyi = natural.filter(isFyi).length;
+  // A card whose action waits or runs is decided already, though it stays on screen until the action ends.
+  const count = natural.filter(card => !isFyi(card) && busyOf(card.key) === null).length;
+  const fyi = natural.filter(card => isFyi(card) && busyOf(card.key) === null).length;
   const tab = shownTab(state, count);
   // The card on screen stays first while Decide shows; whatever arrives queues behind it. An alert's card takes its place once it is in
   // the queue, and is let go once shown or once the reads say it waits no more.
@@ -485,6 +488,10 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const waitingHold = decisionHolds.filter(each => each.phase === 'held').at(-1);
   const noted = waitingHold ?? shownHolds(decisionHolds, clock).filter(each => each.phase !== 'failed').at(-1);
   const decisionInProgress = decisionHolds.some(each => each.phase === 'held' || each.phase === 'running') || noted !== undefined;
+  const acting = (key: string): Acting | undefined => {
+    const held = busyOf(key);
+    return held === null ? undefined : { label: held.pending, left: held.phase === 'held' ? undoSeconds(held, now) : null, onUndo: () => undo(key) };
+  };
   // A part of a card, such as a comment being posted, holds under its card's key and its own name.
   const isPartOf = (card: QueueCard, key: string) => key.startsWith(`${card.key}:`);
   const failedOf = (key: string) => {
@@ -688,7 +695,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
       )}
       <div className={`upfront__body is-${chatting ? 'chat' : tab}`} ref={head}>
         {chatting ? <ConversationCard /> : <>
-        {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} onHold={holdCard} onPart={holdPart} onHoldItem={holdItem}
+        {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} acting={acting} onHold={holdCard} onPart={holdPart} onHoldItem={holdItem}
           today={today} attention={attention} openPicks={picks.length - done} onTab={pick} />}
         {tab === 'today' && <>
           {state.back !== null && queue[0] !== undefined && (
@@ -792,12 +799,14 @@ function CaughtUp({ openPicks, onTab }: { openPicks: number; onTab: (tab: UpFron
 }
 
 /** Decide: the open decision. */
-function Decide({ queue, now, settling, failedOf, onHold, onPart, onHoldItem, today, attention, openPicks, onTab }: {
+function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHoldItem, today, attention, openPicks, onTab }: {
   queue: QueueCard[];
   now: number;
   settling: boolean;
   /** Why a card's last action failed. */
   failedOf: (key: string) => string | undefined;
+  /** A card's own action while it waits or runs. */
+  acting: (key: string) => Acting | undefined;
   onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
   onPart: OnPart;
   onHoldItem: ReturnType<typeof useHolds>['hold'];
@@ -813,7 +822,8 @@ function Decide({ queue, now, settling, failedOf, onHold, onPart, onHoldItem, to
   }
   if (isCloseCard(first)) return <CloseDecideCard key={first.key} work={first.close} />;
   if (isAgendaCard(first)) {
-    return <QueueItemCard key={first.key} card={first} today={today} now={now} hold={onHoldItem} onPart={onPart} failed={failedOf(first.key)} attention={attention} />;
+    return <QueueItemCard key={first.key} card={first} today={today} now={now} hold={onHoldItem} onPart={onPart} failed={failedOf(first.key)} acting={acting(first.key)}
+      attention={attention} />;
   }
   if (isSlackCard(first)) {
     const link = first.slack.posts[0]?.permalink;
@@ -821,10 +831,11 @@ function Decide({ queue, now, settling, failedOf, onHold, onPart, onHoldItem, to
       { id: 'open', label: 'Open in Slack', icon: <ArrowUpRight size={14} aria-hidden="true" />, hint: 'in the browser', run: () => { void window.bridge.openInAppBrowser(link); } },
       { id: 'copy', label: 'Copy link', icon: <Link size={14} aria-hidden="true" />, hint: '', run: () => { void navigator.clipboard.writeText(link); } },
     ];
-    return <SlackDecideCard key={first.key} card={first.slack} now={now} hold={onHoldItem} failed={failedOf(first.key)}
+    return <SlackDecideCard key={first.key} card={first.slack} now={now} hold={onHoldItem} failed={failedOf(first.key)} acting={acting(first.key)}
       more={own => own.length + opens.length === 0 ? null : <MoreMenu options={[...own, ...opens]} />} />;
   }
-  return 'notice' in first ? <DecisionCard key={first.key} card={first} today={today} onHold={onHold} onPart={onPart} failed={failedOf(first.key)} /> : null;
+  return 'notice' in first ? <DecisionCard key={first.key} card={first} today={today} onHold={onHold} onPart={onPart} failed={failedOf(first.key)} acting={acting(first.key)} />
+    : null;
 }
 
 /** The next decision's kind, as its card names it. */
@@ -838,12 +849,13 @@ function PeekKind({ card }: { card: NoticeItem | AgendaCard | SlackQueueCard }) 
 }
 
 /** The open decision: the Assistant's own card for it, inside the window's hold, with what it links to under its verdict. */
-function DecisionCard({ card, today, onHold, onPart, failed }: {
+function DecisionCard({ card, today, onHold, onPart, failed, acting }: {
   card: NoticeItem;
   today: TodayAgenda;
   onHold: (card: NoticeItem, refs: RefItem[]) => HoldScope['hold'];
   onPart: OnPart;
   failed?: string;
+  acting?: Acting;
 }) {
   const { notice } = card;
   const refs = noticeRefs(notice);
@@ -859,7 +871,7 @@ function DecisionCard({ card, today, onHold, onPart, failed }: {
   const hold = onHold(card, refs);
   const open = () => HOST.openNotice(notice.id);
   const scope: HoldScope = {
-    hold, part: onPart(card.key, holdSubject(card, refs)), fyi: card.lane === 'fyi', failed,
+    hold, part: onPart(card.key, holdSubject(card, refs)), fyi: card.lane === 'fyi', failed, acting,
     // The header names the pull request, else the task; a rule's own card links to nothing. A review's card leads with the pull request
     // it read, and its verdict follows.
     brief: { source: pull?.key ?? (refs.length === 0 ? undefined : notice.title), open: pull !== undefined ? () => openRef(pull) : refs.length === 0 ? undefined : open,
@@ -1297,7 +1309,7 @@ export function MoreMenu({ options }: { options: MoreChoice[] }) {
  * A person's ask, or the user's own pull request, at the head of Decide: each kind shows its own facts, all of them already stored, over its
  * step, Later and, for an ask, Dismiss. Each action waits five seconds with Undo, as every action here does.
  */
-function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
+function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attention }: {
   card: AgendaCard;
   today: TodayAgenda;
   now: number;
@@ -1305,6 +1317,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
   onPart: OnPart;
   /** Why its last action failed, which brought it back. */
   failed?: string;
+  /** Its own action while it waits or runs. */
+  acting?: Acting;
   attention: readonly AttentionItem[];
 }) {
   const { item, checks, fixable } = card.entry;
@@ -1368,6 +1382,11 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
     if (how === 'ask') focusComposer();
   };
   const openThread = () => { if (answering !== null) openDesk(answering, 'ask'); };
+  // A thread that changed since it was read sends nothing; the card shows what changed, so the reply can be sent over it.
+  const changed = (cause: unknown): never => {
+    reread();
+    throw cause;
+  };
   const sendReply = () => {
     const body = reply.trim();
     const seen = thread === null ? null : threadSeen(thread, head);
@@ -1375,7 +1394,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
     held({ pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, async () => {
       if (replyTo === null) await window.bridge.commentPr(repo, number, body, route);
       else {
-        if (seen !== null) await requireThreadSeen(item.target, replyTo, seen);
+        if (seen !== null) await requireThreadSeen(item.target, replyTo, seen).catch(changed);
         await window.bridge.replyToReviewComment(repo, number, replyTo, body, route);
       }
       dropWords(replyKey);
@@ -1389,7 +1408,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
     const seen = threadSeen(to, head);
     if (repo === null || number === null || body === '') return;
     onPart(card.key, subject)(`reply:${start}`).hold({ pending: 'Sending reply', done: 'Reply sent', icon: Send, tone: 'link' }, {}, async () => {
-      await requireThreadSeen(item.target, start, seen);
+      await requireThreadSeen(item.target, start, seen).catch(changed);
       await window.bridge.replyToReviewComment(repo, number, start, body, route);
       dropWords(deskKey);
       await window.bridge.refreshAllPullRequestDetailByRef(repo, number, route).catch((): null => null);
@@ -1476,12 +1495,12 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
           <label htmlFor={`reply:${card.key}`} className={by === YOU ? undefined : 'is-ai'}>
             {by !== YOU && <Sparkles size={14} aria-hidden="true" />}{by === YOU ? 'Your reply' : whoseWords(by)} · not posted
           </label>
-          <textarea id={`reply:${card.key}`} value={reply} rows={1} title="Edit it before you send"
+          <textarea id={`reply:${card.key}`} value={reply} rows={1} title="Edit it before you send" disabled={acting !== undefined}
             onChange={event => keepWords(replyKey, withWording(words, { by: YOU, text: event.target.value }, null))} />
         </div>
       )}
       {ask.thread}
-      <div className="upfront-pick__foot">
+      <div className="upfront-pick__foot"><ActingButtons acting={acting}>
         {prepared !== null ? (
           <Button size="sm" type="button" className="upfront-button is-primary" disabled={draft !== null && reply.trim() === ''} title={prepared.title} onClick={prepared.run}>
             <Primary size={14} aria-hidden="true" />{prepared.label}
@@ -1517,7 +1536,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, attention }: {
           run: () => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS')) }]} />
         <span className="upfront__spacer" />
         <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Open it here" onClick={open}>Open<ArrowUpRight size={14} aria-hidden="true" /></Button>
-      </div>
+      </ActingButtons></div>
     </div>
   );
 }

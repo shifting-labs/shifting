@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Answers, AskLine, CardHead, DeadlineRing, FailTile, MoveUp, waitLeft, type CardKind } from '../home/HomeCard';
-import { HOLD_MS, useHoldScope, useKept, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
+import { HOLD_MS, useHoldScope, useKept, type Acting, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
 import { clock, plural } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { latestStep, newestSteps, PendingApprovalCard, shellCommand, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
@@ -219,6 +219,22 @@ export function HoldStatus({ label, left, onUndo }: Holding) {
   );
 }
 
+/**
+ * A Decide card's buttons while its own action waits or runs: what it is doing, with Undo while it waits, then every button, off until it
+ * ends, so nothing on the card can be clicked twice.
+ */
+export function ActingButtons({ acting, children }: { acting?: Acting; children: ReactNode }) {
+  return <>
+    {acting !== undefined && <span className="card-acting" role="status">
+      <span className="sh-spinner is-spinning"><LoaderCircle size={14} aria-hidden="true" /></span>{acting.label}
+      {acting.left !== null && <button type="button" className="hold-status__undo" title="Take it back before anything happens" onClick={acting.onUndo}>
+        <Undo2 size={14} aria-hidden="true" />Undo {acting.left}s
+      </button>}
+    </span>}
+    <fieldset className="card-acting__buttons" disabled={acting !== undefined}>{children}</fieldset>
+  </>;
+}
+
 /** How long ago a card's news came, as its right side shows it. */
 export const Age = ({ at }: { at: string }) => <time className="assistant-age" dateTime={at} title={new Date(at).toLocaleString()}>{relativeTime(at, { suffix: false })}</time>;
 
@@ -407,11 +423,13 @@ export function ActionRow({ start, end, dismiss, error = null }: { start?: React
   const fail = error !== null && <div className="assistant-card__fail" role="alert">{error}</div>;
   if (scope !== null) {
     return <div className="assistant-actions is-sheet">
-      {end}
-      {scope.holdButton}
-      {dismiss}
-      <span className="assistant-spacer" />
-      {start}
+      <ActingButtons acting={scope.acting}>
+        {end}
+        {scope.holdButton}
+        {dismiss}
+        <span className="assistant-spacer" />
+        {start}
+      </ActingButtons>
       {fail}
     </div>;
   }
@@ -471,9 +489,10 @@ export function Choices({ options, label, value, recommended = 0, disabled, onCh
   recommended?: number;
   disabled: boolean; onChange: (index: number) => void;
 }) {
-  const home = useHoldScope() !== null;
+  const scope = useHoldScope();
   if (options.length === 0) return null;
-  if (home) return <Answers options={options} label={label} value={value} recommended={recommended} disabled={disabled} onPick={onChange} />;
+  // While the card's own action waits or runs, the answer it sends is set.
+  if (scope !== null) return <Answers options={options} label={label} value={value} recommended={recommended} disabled={disabled || scope.acting !== undefined} onPick={onChange} />;
   return <div className="assistant-choices" role="radiogroup" aria-label={label}>
     {options.map((option, index) => {
       const on = index === value;

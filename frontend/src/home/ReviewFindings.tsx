@@ -146,7 +146,7 @@ export function ReviewFindings({ cardKey, review, findings, onReview, mine: own 
           const tick = included ? 'In my review. Click to leave it out.' : blocked ?? 'Left out. Click to add it to your review.';
           return (
             <div key={finding.id} className="comment-row" role="listitem" data-finding-id={finding.id}>
-              <ReviewTick on={included} disabled={busy || responding || waits || posting || posted || sending || !included && !publishable} title={tick}
+              <ReviewTick on={included} disabled={busy || responding || waits || posting || posted || sending || !included && !publishable || scope?.acting !== undefined} title={tick}
                 label={`${finding.label}: ${tick}`} onToggle={() => toggle(finding, included)} />
               <button type="button" className="comment-row__open" title="Read, edit or talk about this comment" onClick={() => open(finding)}>
                 <span className="comment-row__said">

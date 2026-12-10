@@ -188,8 +188,10 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   [Work on a review comment](#work-on-a-review-comment).
   To ask about a card, type in the box under it. See
   [Ask about a card](#ask-about-a-card).
-  Every step waits five seconds before it runs. Its card leaves at once, and
-  beside the tabs a ring empties while the step and its key, such as
+  Every step waits five seconds before it runs. Its card stays, with its
+  buttons off, and says what it is doing, such as **Starting review**, beside
+  **Undo** and the seconds left; it moves on once the step has run. Beside the
+  tabs a ring empties while the step and its key, such as
   **Starting review owner/repo#482**, count down. **Undo** there takes back the
   newest step still waiting, then the one before it. If a step fails, its card
   comes back first with why in a red box, and **Try again**. A reply you edited

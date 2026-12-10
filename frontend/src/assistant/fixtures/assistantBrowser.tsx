@@ -2106,6 +2106,14 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
 
 /** What the bar beside the tabs says about the newest action. */
 const barNote = (host: HTMLElement) => host.querySelector('.upfront__note-text')?.textContent ?? null;
+/** What a Decide card says its own action does while it waits or runs, with its Undo; null when it acts on nothing. */
+const acting = (card: ParentNode | null) => card?.querySelector('.card-acting')?.textContent ?? null;
+/** Whether every button after a card's status is off. */
+const buttonsOff = (card: ParentNode) => {
+  const buttons = [...card.querySelectorAll<HTMLButtonElement>('.card-acting__buttons button')];
+  // A disabled fieldset turns them off without their own disabled attribute.
+  return buttons.length > 0 && buttons.every(button => button.matches(':disabled'));
+};
 const barUndo = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('.upfront__undo');
 
 /** An alert's card opens Decide with that card first, over the person who came first, and it stays there as Decide's card on screen. */
@@ -2173,12 +2181,14 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     assert(JSON.stringify(options) === JSON.stringify(['Tomorrow', 'Next push', 'Checks pass']), `Later offers tomorrow, the next push and the checks: ${JSON.stringify(options)}`);
     document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')[0].click();
     await settle();
-    assert(fresh.host.querySelector('.upfront-pick[aria-label="Add metadata cache"]') === null && barNote(fresh.host) === 'Setting aside until tomorrow' && fresh.held.length === 0,
-      `Later takes the card away and waits with Undo: ${barNote(fresh.host)}`);
-    barUndo(fresh.host)?.click();
+    const waiting = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', fresh.host, 'The card stays while Later waits');
+    assert(acting(waiting) === 'Setting aside until tomorrowUndo 5s' && buttonsOff(waiting) && barNote(fresh.host) === 'Setting aside until tomorrow' && fresh.held.length === 0,
+      `Later keeps the card with its buttons off, and says what waits, with Undo: ${acting(waiting)} ${barNote(fresh.host)}`);
+    buttonIn(waiting, 'Undo 5s')?.click();
     await settle();
-    const back = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', fresh.host, 'Undo brings the card back');
-    assert(fresh.held.length === 0 && buttonIn(back, 'Later') !== undefined, 'Undo takes it back before anything is sent');
+    const back = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', fresh.host, 'Undo keeps the card');
+    assert(fresh.held.length === 0 && acting(back) === null && buttonIn(back, 'Later')?.disabled === false && barNote(fresh.host) === null,
+      'The card’s Undo takes it back before anything is sent, and its buttons work again');
 
     element<HTMLButtonElement>('.upfront__tab.is-today', fresh.host, 'The window has a Today tab').click();
     await settle();
@@ -2221,7 +2231,8 @@ async function holdsAgentCardsInDecide(): Promise<void> {
       const card = element<HTMLElement>('.assistant-card[data-strip="failed"]', review.host);
       const choices = ['Tomorrow', 'Next push'];
       await start(card, 'Next push', choices);
-      assert(failure() === null && barNote(review.host) === 'Setting aside until the next push', `The bar says when the card will come back: ${barNote(review.host)}`);
+      assert(acting(failure())?.startsWith('Setting aside until the next push') === true && barNote(review.host) === 'Setting aside until the next push',
+        `The card and the bar say when it will come back: ${acting(failure())} ${barNote(review.host)}`);
       barUndo(review.host)?.click();
       await settle();
       timers.tick();
@@ -4299,8 +4310,8 @@ async function growsForAnOpenFold(): Promise<void> {
 }
 
 /**
- * On Home a click picks an answer, and Send answer sends it: the card leaves Decide at once and Undo waits beside the tabs, bringing the card
- * back with its pick. A pick on Today still waits out its hold in its own card.
+ * On Home a click picks an answer, and Send answer sends it: the card stays with its answers and buttons off, saying what it sends, and Undo
+ * waits in it and beside the tabs, leaving the card as it was. A pick on Today still waits out its hold in its own card.
  */
 async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
   const view = upFrontFixture();
@@ -4319,12 +4330,14 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
       `A click only picks: ${shown().textContent}`);
     buttonIn(shown(), 'Send answer 2')?.click();
     await settle();
-    assert(card() === null && barNote(view.host) === 'Sending: Remove it' && barUndo(view.host)?.textContent === 'Undo' && view.host.querySelector('.upfront__note-left')?.textContent === '5s' && view.words.length === 0,
-      `The card leaves at once, nothing is sent, and Undo waits beside the tabs: ${view.host.textContent}`);
+    assert(acting(shown()) === 'Sending: Remove itUndo 5s' && buttonsOff(shown()) && answers().every(answer => answer.matches(':disabled')) && barNote(view.host) === 'Sending: Remove it'
+      && barUndo(view.host)?.textContent === 'Undo' && view.host.querySelector('.upfront__note-left')?.textContent === '5s' && view.words.length === 0,
+      `The card stays with its answers and buttons off, nothing is sent, and Undo waits in it and beside the tabs: ${view.host.textContent}`);
     barUndo(view.host)?.click();
     await settle();
-    assert(card() !== null && answers()[1].getAttribute('aria-checked') === 'true' && barNote(view.host) === null && view.words.length === 0,
-      'Undo brings the card back with its pick and sends nothing');
+    assert(card() !== null && acting(shown()) === null && answers()[1].getAttribute('aria-checked') === 'true' && !answers()[1].disabled
+      && buttonIn(shown(), 'Send answer 2')?.disabled === false && barNote(view.host) === null && view.words.length === 0,
+      'Undo leaves the card with its pick, its buttons on again, and sends nothing');
 
     element<HTMLButtonElement>('.upfront__tab.is-today', view.host, 'The window has a Today tab').click();
     await settle();
@@ -4397,8 +4410,9 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
 }
 
 /**
- * Actions wait side by side. Each card leaves at once, and nothing runs before its five seconds. Undo takes back the newest one still waiting,
- * then the one before it, and each card comes back first, as the user left it. So does a card whose action failed, which says why.
+ * Actions wait side by side. Each card stays with its buttons off until its action ends, Next card moves on meanwhile, and nothing runs
+ * before its five seconds. Undo takes back the newest one still waiting, then the one before it, and each card comes back first, as the
+ * user left it. So does a card whose action failed, which says why.
  */
 async function takesActionsBackNewestFirst(): Promise<void> {
   const clock = Date.now;
@@ -4442,33 +4456,41 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     press(askInput(view.host), 'Escape');
     await settle();
 
+    const nextCard = () => element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
     buttonIn(card(REVIEW), 'Review')?.click();
     await settle();
-    assert(shown() === MENTION && barNote(view.host) === 'Starting review', `The review leaves and sam's question shows: ${shown()} ${barNote(view.host)}`);
+    assert(shown() === REVIEW && acting(card(REVIEW)) === 'Starting reviewUndo 5s' && buttonsOff(card(REVIEW)) && barNote(view.host) === 'Starting review',
+      `The review stays, its buttons off, saying it starts: ${shown()} ${acting(card(REVIEW))} ${barNote(view.host)}`);
+    nextCard();
+    await settle();
+    assert(shown() === MENTION, `Next card shows sam's question meanwhile: ${shown()}`);
     changeInput(reply(), WORDS);
     await settle();
     buttonIn(card(MENTION), 'Send reply')?.click();
     await settle();
-    assert(shown() === null && barNote(view.host) === 'Sending reply' && reviews.length === 0 && sent.length === 0,
-      `Both wait, the bar names the newest, and nothing has run: ${shown()} ${barNote(view.host)} ${reviews.length} ${sent.length}`);
+    assert(acting(card(MENTION)) === 'Sending replyUndo 5s' && reply().disabled && barNote(view.host) === 'Sending reply' && reviews.length === 0 && sent.length === 0,
+      `Both wait, the bar names the newest, and nothing has run: ${acting(card(MENTION))} ${barNote(view.host)} ${reviews.length} ${sent.length}`);
     barUndo(view.host)?.click();
     await settle();
-    assert(shown() === MENTION && reply().value === WORDS && barNote(view.host) === 'Starting review',
+    assert(shown() === MENTION && acting(card(MENTION)) === null && reply().value === WORDS && !reply().disabled && barNote(view.host) === 'Starting review',
       `Undo takes back the newest first, and the reply comes back as edited: ${shown()} ${reply().value} ${barNote(view.host)}`);
     barUndo(view.host)?.click();
     await settle();
-    assert(shown() === REVIEW && barNote(view.host) === null, `Undo then takes back the one before: ${shown()} ${barNote(view.host)}`);
+    assert(shown() === REVIEW && acting(card(REVIEW)) === null && barNote(view.host) === null, `Undo then takes back the one before: ${shown()} ${barNote(view.host)}`);
     timers.tick();
     await settle();
     assert(reviews.length === 0 && sent.length === 0, 'Nothing taken back ever runs');
 
     buttonIn(card(REVIEW), 'Review')?.click();
     await settle();
+    nextCard();
+    await settle();
     buttonIn(card(MENTION), 'Send reply')?.click();
     await settle();
     skipped = HOLD_MS;
     assert(timers.tick() > 0, 'Both run once their five seconds are over');
-    await until(() => shown() === MENTION, 'The card whose action failed comes back first');
+    // It never left the screen, so it is first already; its failure shows once both have run.
+    await until(() => shown() === MENTION && view.host.querySelector('.upfront-pick .home-fail') !== null, 'The card whose action failed stays first and says why');
     assert(reviews.join() === 'started' && sent.length === 0 && card(MENTION).querySelector('.home-fail p')?.textContent === 'Couldn’t finish “Sending reply”: no connection'
       && reply().value === WORDS && barNote(view.host) === 'Review started',
       `It says why and keeps the words, and the bar says what did run: ${card(MENTION).textContent} ${reply().value} ${barNote(view.host)}`);
@@ -4476,7 +4498,7 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     refuse = false;
     buttonIn(card(MENTION), 'Send reply')?.click();
     await settle();
-    assert(shown() === null && barNote(view.host) === 'Sending reply', 'It can be sent again');
+    assert(acting(card(MENTION)) === 'Sending replyUndo 5s' && barNote(view.host) === 'Sending reply', 'It can be sent again');
     skipped = 2 * HOLD_MS;
     assert(timers.tick() > 0, 'The second try runs after its own five seconds');
     await until(() => sent.length === 1 && barNote(view.host) === 'Reply sent', 'The second try sends the edited words');
@@ -4487,11 +4509,13 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     await settle();
     buttonIn(question, 'Send answer 1')?.click();
     await settle();
-    assert(view.host.querySelector('.upfront__body .upfront-note')?.textContent === 'All decided. Today is next.',
-      `With the last one waiting, Decide says it is done: ${view.host.querySelector('.upfront__tab[aria-selected="true"]')?.textContent} · ${view.host.querySelector('.upfront__body')?.textContent}`);
+    assert(acting(question) === 'Sending: Keep it for one more releaseUndo 5s' && view.host.querySelector('.upfront__tab.is-decide .upfront__tab-count') === null,
+      `With the last one waiting, it stays on screen and Decide counts none: ${view.host.querySelector('.upfront__tab[aria-selected="true"]')?.textContent} · ${acting(question)}`);
     skipped = 3 * HOLD_MS;
     assert(timers.tick() > 0, 'The answer waits out its hold, then goes');
     await until(() => barNote(view.host) === 'Sent: Keep it for one more release', 'The bar says the answer was sent');
+    assert(view.host.querySelector('.upfront__body .upfront-note')?.textContent === 'All decided. Today is next.',
+      `Once it went, Decide says it is done: ${view.host.querySelector('.upfront__body')?.textContent}`);
     skipped = 3 * HOLD_MS + LINGER_MS + 1;
     view.redraw();
     await until(() => barNote(view.host) === null, 'The bar lets go of what it said after a while');

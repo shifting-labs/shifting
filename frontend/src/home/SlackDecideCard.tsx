@@ -21,10 +21,11 @@ import { SlackText } from '../slack/slackText';
 import { useCardThread } from './askInCard';
 import { SourceIcon } from '../cards/Card';
 import { CardHead, FailTile, type CardKind } from './HomeCard';
+import { ActingButtons } from '../assistant/Cards';
 import { Fold, FoldEnd, Folds } from './Folds';
 import { SnoozeMenu } from './AttentionList';
 import { loadHandled, saveHandled, snoozeUntil, type HandledEntry } from './attention';
-import type { HoldSubject, HoldWords } from './hold';
+import type { Acting, HoldSubject, HoldWords } from './hold';
 import { handoffLive, SlackHandoffTalk } from './SlackHandoffTalk';
 import { SlackTicketForm, SlackTicketRow } from './SlackTicket';
 import { mentionAt, mentionPeople, offersAssistant, peopleIn, withMentions, type SlackPerson } from './slackMention';
@@ -94,7 +95,7 @@ export function polishAsk(draft: string): string | null {
  * box, then Send, Polish, Done and Later. The thread is read when the card comes up, since Slack's search returns no replies. Send posts
  * as the user after the usual five seconds with Undo; Polish only suggests words.
  */
-export function SlackDecideCard({ card, now, hold, more, failed }: {
+export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   card: SlackCardDto;
   now: number;
   hold: (key: string, words: HoldWords, subject: HoldSubject, run: () => Promise<void>) => void;
@@ -102,6 +103,8 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
   more: (choices: MoreChoice[]) => ReactNode;
   /** Why the last Send failed, which brought the card back. */
   failed?: string;
+  /** Its own action while it waits or runs. */
+  acting?: Acting;
 }) {
   const [thread, setThread] = useState<SlackThreadDto | null>(null);
   const [later, setLater] = useState<DOMRect | null>(null);
@@ -382,7 +385,7 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
             : <label htmlFor={`slack-reply:${card.key}`} className="sr-only">{place}</label>}
         <div className="slack-box__field">
           {assistant && <span ref={token} className="slack-token"><Sparkles size={14} aria-hidden="true" />Assistant</span>}
-          <textarea id={`slack-reply:${card.key}`} ref={box} value={text} rows={2} aria-label={assistant ? 'Ask the Assistant' : undefined}
+          <textarea id={`slack-reply:${card.key}`} ref={box} value={text} rows={2} aria-label={assistant ? 'Ask the Assistant' : undefined} disabled={acting !== undefined}
             placeholder={assistant ? '' : handoff === null ? `${place}, or type @Assistant to hand it off` : place}
             role={options.length > 0 ? 'combobox' : undefined} aria-expanded={options.length > 0 ? true : undefined} aria-controls={options.length > 0 ? listId : undefined}
             aria-autocomplete={options.length > 0 ? 'list' : undefined} aria-activedescendant={options.length > 0 ? `${listId}:${active}` : undefined}
@@ -424,7 +427,7 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
           </Button>
         </div>
       )}
-      <div className="upfront-pick__foot">
+      <div className="upfront-pick__foot"><ActingButtons acting={acting}>
         {assistant ? (
           <Button size="sm" type="button" className="upfront-button is-primary" disabled={words === '' || talk.running}
             title={handoff !== null && handoff.status !== 'FAILED' ? 'Sends your words to the agent that has the question' : 'Hands the question to an agent'}
@@ -453,7 +456,7 @@ export function SlackDecideCard({ card, now, hold, more, failed }: {
         {assistant
           ? <span className="slack-cap slack-stays"><Lock size={12} aria-hidden="true" />Stays in Shifting</span>
           : <span className="slack-cap" title="Slack adds this line under every message sent from Shifting">Slack adds “Sent using Claude”</span>}
-      </div>
+      </ActingButtons></div>
       {later !== null && <SnoozeMenu anchor={later} onClose={() => setLater(null)} onPick={option => {
         setLater(null);
         const label = option.label.toLowerCase();

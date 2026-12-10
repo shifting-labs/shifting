@@ -71,8 +71,8 @@ export function shownHolds(holds: readonly Held[], now: number): Held[] {
 const kept = new Map<string, unknown>();
 
 /**
- * A card's own state, such as a picked answer, under a key that starts with the card's. A card leaves the window while its action waits,
- * so Undo or a failure must bring it back as the user left it.
+ * A card's own state, such as a picked answer, under a key that starts with the card's. The user can step past a card while its action
+ * waits, so Undo or a failure must bring it back as the user left it.
  */
 export function useKept<T>(card: string, name: string, initial: T): [T, (value: T) => void] {
   const key = `${card}\n${name}`;
@@ -150,6 +150,9 @@ export type PartHold = {
 /** A held pick as Today's card shows it, in place of the card's footer: what it is about to do, the seconds left, and Undo. */
 export type Holding = { label: string; left: number; onUndo: () => void };
 
+/** A Decide card's own action while it waits or runs, ahead of the card's buttons, which stay off until it ends; `left` is null once it runs. */
+export type Acting = { label: string; left: number | null; onUndo: () => void };
+
 /**
  * A card drawn in the Up front window: its actions go through the window's hold, and the window adds what the card shows of its own,
  * such as its linked items. Outside the window there is no scope and actions run at once.
@@ -169,6 +172,8 @@ export type HoldScope = {
   part?: (name: string) => PartHold;
   /** Why the card's last action failed, which brought the card back. */
   failed?: string;
+  /** The card's own action while it waits or runs. */
+  acting?: Acting;
 };
 
 export const HoldContext = createContext<HoldScope | null>(null);
