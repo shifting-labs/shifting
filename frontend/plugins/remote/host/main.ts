@@ -14,9 +14,11 @@
 import { rmSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { backendJson } from '../../../src/backendJson';
+import { sessionToken } from '../../../src/backendSession';
 import { CompanionHost } from '../../../src/companion/CompanionHost';
 import { HelperClient } from '../../../src/companion/HelperClient';
 import packageInfo from '../package.json';
+import { BackendCalls } from './calls';
 
 // A task host's phone part: the desktop's own CompanionHost in plain Node, with the host's link helper in place of the Mac's and the
 // backend on 127.0.0.1. shifting-host starts it once the backend answers, with what it needs in the environment. `confirm` instead
@@ -57,7 +59,8 @@ async function confirmDigits(helper: HelperClient, typed: unknown): Promise<{ li
 }
 
 async function serve(): Promise<void> {
-  const backend = `http://127.0.0.1:${process.env.SERVER_PORT ?? '9527'}/agent/companion`;
+  const origin = `http://127.0.0.1:${process.env.SERVER_PORT ?? '9527'}`;
+  const backend = `${origin}/agent/companion`;
   const name = process.env.SHIFTING_HOST_NAME?.trim() || 'Cloud host';
   const server = { host: setting('SHIFTING_SERVER_HOST'), email: setting('SHIFTING_HOST_EMAIL'), name };
   const control = setting('SHIFTING_HOST_CONTROL');
@@ -76,8 +79,13 @@ async function serve(): Promise<void> {
     // A host has no screen to bring a task up on.
     openTask: () => undefined,
   });
+  // The account's computers call this host's backend as their screens call their own.
+  const calls = new BackendCalls(helper, origin, sessionToken);
   helper.onCloudChange = () => companion.cloudHint();
-  helper.onLinkChange = () => companion.linkHint();
+  helper.onLinkChange = () => {
+    companion.linkHint();
+    calls.hint();
+  };
 
   let said = '';
   let phones = '';

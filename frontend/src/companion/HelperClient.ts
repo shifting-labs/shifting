@@ -19,10 +19,10 @@ export const FRAME_BYTES = 512 * 1024;
 export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishStatus' | 'publishReceipts' | 'publishReadResult'
   | 'publishSources' | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult' | 'linkStatus' | 'activityUpdates'
   | 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide' | 'serverManage'
-  | 'accountPhones';
+  | 'accountPhones' | 'linkCalls' | 'linkAnswer';
 // The same-Wi-Fi link and the Remote server never call iCloud, so an iCloud cooldown doesn't hold them.
 const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult', 'linkStatus', 'activityUpdates', 'configureServer', 'checkServerCode',
-  'serverStatus', 'serverRetry', 'serverCompare', 'serverConfirm', 'serverDecide', 'serverManage', 'accountPhones'];
+  'serverStatus', 'serverRetry', 'serverCompare', 'serverConfirm', 'serverDecide', 'serverManage', 'accountPhones', 'linkCalls', 'linkAnswer'];
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean;
@@ -40,7 +40,9 @@ export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' |
   /** What a Remote server's setup line or invite code is for, before joining with it. */
   serverInvitation?: unknown;
   /** A task host's phones, once its account's list is checked. */
-  accountPhones?: unknown };
+  accountPhones?: unknown;
+  /** Pieces of backend calls from a task host's fellow computers, checked. */
+  calls?: unknown };
 
 export class HelperFailure extends Error {
   constructor(message: string, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }
@@ -123,8 +125,8 @@ export class HelperClient {
     if (encoded.length > FRAME_BYTES || !['synchronize', 'publishStatus', 'publishReceipts', 'publishReadResult', 'publishSources', 'cloudCheck', ...LINK_OPERATIONS].includes(operation) && encoded.length > 64 * 1024) {
       return Promise.reject(new Error('The companion request is too large.'));
     }
-    // Room for one sync's four read results beside a request from the Mac app.
-    if (this.pending.size >= 8) return Promise.reject(new Error('The companion helper is busy.'));
+    // Room for one sync's four read results beside a request from the Mac app, and on a task host the pieces of its backend's answers.
+    if (this.pending.size >= 16) return Promise.reject(new Error('The companion helper is busy.'));
     try { this.start(); }
     catch { return Promise.reject(new HelperFailure('The companion helper could not start.')); }
     return new Promise((resolve, reject) => {
