@@ -142,9 +142,9 @@ continues to apply.
 GitLab support keeps one Shifting workspace, review and work-item
 experience across GitHub, GitLab.com and company-operated GitLab servers. A
 workspace identifies its hosting connection. Its request page uses the provider's
-familiar pull-request or merge-request wording, while Work items retains Local,
-hosting issues and connected Jira sources. A combined global list is not required
-to add another provider.
+familiar pull-request or merge-request wording. Work items lists Local work,
+hosting issues and connected Jira tickets together, in a workspace and on Home
+across every repository.
 
 Local work, private reviews and agent tasks belong to Shifting. Connecting a
 provider supplies remote context and explicitly authorized delivery operations;
@@ -176,6 +176,13 @@ Epics are Shifting's local planning groups. A user or agent can mark a local wor
 item as an Epic and assign related work to it. A GitHub issue or Jira ticket can
 also provide an Epic's context; its classification and work membership remain
 local and do not change the remote issue, ticket, or hierarchy.
+
+One change often needs pull requests in several repositories, such as an
+open-source fix and the internal repository that uses it. A work item can link
+pull requests and agent tasks in any of the user's repositories while it lives
+in one workspace. Its close rule says what happens to its issue or ticket once
+that linked work is done: by default a card asks the user, and the user can let
+one item close by itself.
 
 A local work item can also link other work in its workspace as context. Users and
 agents can add or remove these references to local items, GitHub issues, or Jira

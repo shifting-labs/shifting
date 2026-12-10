@@ -1762,18 +1762,25 @@ renames do not.
 
 ## Start from a work item
 
-Open **Work items**. **Local** items stay on your Mac; **GitHub issues** and
-**Jira** show remote work.
+Open **Work items** in a workspace, or **Work items** on Home's **My work**
+for every repository. One list holds **Local** items, GitHub or GitLab issues,
+and Jira tickets, including tickets that have no repository yet; the tabs narrow
+it by source.
 
-1. Choose **Local → New** and add context and acceptance criteria.
-2. **Start development** starts the agent. GitHub and Jira items open a
-   prepared composer first.
-3. Open the item to follow its tasks and PRs. By default it is done when its PR
-   merges, or choose **Mark finished**.
-4. **Push to remote…** publishes it as a GitHub or GitLab issue, or a Jira
-   ticket.
+1. Choose **New** for a local item, an issue, a Jira ticket or an Epic. Or
+   describe the work in the box under the list: the agent drafts it, and
+   nothing is created until you choose **Create**.
+2. **Start development** starts the agent. Issues and tickets open a prepared
+   composer first.
+3. Under **Linked pull requests and tasks**, **Link** adds pull requests and
+   tasks from any repository; the **×** on a row removes it.
+4. **When to close** decides what happens to the issue or ticket once all
+   linked pull requests merge and linked tasks finish. **Ask me first** puts a
+   card in Decide; **Close automatically** moves the ticket to Done, or closes
+   the issue, for you.
+5. **Push to remote…** publishes a local item as an issue or a Jira ticket.
 
-**Link work item** in a Local item’s **Context** references other work.
+**Link work item** in an item's **Context** references other work.
 
 <a id="epics"></a>
 
@@ -1782,9 +1789,9 @@ Open **Work items**. **Local** items stay on your Mac; **GitHub issues** and
 An Epic groups related work items and their tasks. Any Local item, GitHub issue,
 or Jira ticket can be one; the grouping stays on your Mac.
 
-1. On workspace Home, choose **Create Epic** in the **Epics** drawer by the
-   work list, or **Mark as Epic** on a work item. **Talk it through** lets an
-   agent draft it.
+1. Choose **New → Epic** in Work items, **Create Epic** in the **Epics** drawer
+   on workspace Home, or **Mark as Epic** on a work item. **Talk it through**
+   lets an agent draft it.
 2. Add work with **Add existing** or **Suggest work**.
 3. Track **Planned**, **Working**, and **Done**. **Run** starts a task.
 4. When a PR merges, **Next in Epic** suggests what to start next; nothing

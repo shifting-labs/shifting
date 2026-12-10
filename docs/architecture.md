@@ -807,9 +807,21 @@ in [CONTRIBUTING](../CONTRIBUTING.md), not in this architecture overview.
 
 The work-item catalog projects cached GitHub issues, workspace-assigned Jira tickets,
 and local work through one contract. Remote identities already linked to local work
-appear once. Local work owns its description, planning membership, history, and task
+appear once. Home's catalog joins each workspace's local work and the issues and
+tickets it tracks with the user's cached Jira tickets that no work holds yet,
+including tickets assigned to no workspace. Local work owns its description, planning membership, history, and task
 attempts independently of remote publication or Epic membership. Confirmed spec
 findings retain their complete evidence in that same local model.
+
+Pull request and task links may name another workspace's repository; reads
+resolve each through the workspace that watches it. A task belongs to one work
+item, and unlinking it frees it. A close rule saved with the item acts once the
+item is done and no linked task is running: Ask leaves a Decide card, and Auto,
+which the user chooses per item, comments if asked and then moves the Jira ticket
+through its one done transition or closes the provider issue. Each close records a
+receipt, so it never writes twice, and a failure waits for the user's click
+instead of retrying. Linking a ticket that no workspace has assigns it to the
+workspace the user links it from.
 
 Context links are separate, non-owning references stored with a local work item.
 They preserve the target identity and title, resolve source identities to retained
