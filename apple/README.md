@@ -140,7 +140,7 @@ remain separate from simulator verification.
    set `SHIFTING_COMPANION_HELPER_APP` to a complete signed helper app. Restart an
    older desktop session after its tasks finish so it loads the current backend
    and helper.
-5. On the Mac, open **Settings → Personal → iPhone access**, enable access, and
+5. On the Mac, open **Settings → App → iPhone access**, enable access, and
    create a six-digit code. On the phone, open **Settings → Pair a Mac** and
    type the code on the keypad; if several Macs show codes, pick this one.
    Approve the Shifting popup on the Mac. Repeat once for each Mac; later
@@ -193,7 +193,7 @@ with no window. It has a stable random installation ID and a P-256 signing key
 in the device Keychain. Electron owns its lifetime and talks to it over bounded
 stdin/stdout frames; the backend session secret never enters the helper.
 
-In the desktop app, **Settings → Personal → iPhone access** enables publication
+In the desktop app, **Settings → App → iPhone access** enables publication
 for this Mac. Create a six-digit code, choose the Mac on the phone, and enter
 the code. A native Shifting popup names the requesting iPhone and this Mac;
 approve it once to connect. The popup appears even outside Settings. **Not now**

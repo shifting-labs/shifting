@@ -99,7 +99,7 @@ on you.
 On app pages, **⌘K** opens Recent search and **⌘[ / ⌘]** goes back or
 forward. **⌘1–6** selects PR list filters; **⌘1–4** selects Circle tabs.
 
-Choose **Help → Keyboard shortcuts** or **Settings → Personal → Keyboard
+Choose **Help → Keyboard shortcuts** or **Settings → App → Keyboard
 shortcuts** for the full reference, including search, composers, and the
 editor. **⌘** means Command, **⌥** Option, **⇧** Shift, and **⌃** Control.
 
@@ -109,8 +109,10 @@ editor. **⌘** means Command, **⌥** Option, **⇧** Shift, and **⌃** Contro
 
 The column on the far left holds where you go: **Home**, **Recent**, **Pull
 requests**, **Workspaces**, **Circles** and **Calendar**, then your web pages, with
-**Usage**, **Resources** and **Settings** at the bottom. Point at an icon to see
-its name. Point at **»** at its foot to see every name in a panel over the page;
+your photo at the bottom. Click it for your plan limits at a glance and for
+**Profile**, **Usage**, **Resources**, **Settings** (**⌘,**) and this guide; a dot on
+it means a sign-in needs you. Point at an icon to see its name. Point at **»** at
+its foot to see every name in a panel over the page;
 pick from it, or move away to close it. Beside it, the work list holds your work.
 At its top, type a few words to narrow every section to the rows that hold
 them; **Esc** clears it. It lists, top to bottom, **Pinned**, **Running** tasks,
@@ -1503,11 +1505,20 @@ Each backport PR uses the destination repository’s template and title conventi
 from recently merged PRs. Without a clear convention, its title is
 **Backport: _source PR title_**.
 
+## Your account
+
+Your photo at the foot of the left column opens your menu, with your plan limits at
+a glance. **Profile** shows the name and photo GitHub gives you, every service
+Shifting is signed in to as you, and this Mac with its paired iPhones; a sign-in
+that expired says so on its row, and each row opens its settings. **Usage** shows
+each plan's limits and the tokens your tasks used. **Resources** and every settings
+page sit below them in the same window.
+
 <a id="rules"></a>
 
 ## See what your tasks use
 
-**Resources** at the bottom of the left column shows what Shifting uses on this Mac and what each
+**Resources**, in the menu under your photo, shows what Shifting uses on this Mac and what each
 task costs you. CPU and memory are live while the page is open; the page reads
 nothing while it's closed, and measuring disk runs below your other work.
 
@@ -1826,8 +1837,7 @@ PRs no longer post to this ticket. Then choose **Start development** again.
 
 1. In **Settings → Integrations → Google Workspace**, choose **Install**, then
    **Add account** and finish signing in to Google in your browser.
-2. Open **Gmail** under **Google Workspace** in the left column, or
-   **Calendar**.
+2. Open **Gmail** or **Calendar** in the left column.
 3. Sending mail, answering an invite, and creating, changing or deleting an
    event each show what will happen first; nothing reaches Google before you
    confirm.
@@ -1903,7 +1913,7 @@ anything outside its worktree, and never to push or post.
 ## Take a companion break
 
 Break reminders are on by default, with **Chubby orange cat** as the default
-companion. Open **Settings → Personal → General → Focus breaks** to turn
+companion. Open **Settings → App → General → Focus breaks** to turn
 **Break reminders** off or change your **Break companion**.
 
 The cat walks into Shifting first. When it reaches the
@@ -1979,7 +1989,7 @@ sample data**.
 
 ### Pair each Mac
 
-1. On the Mac, open **Settings → Personal → iPhone access**. Give it a
+1. On the Mac, open **Settings → App → iPhone access**. Give it a
    recognizable **Mac name**, then turn on **Allow iPhone access**. You can
    rename it later; paired iPhones show the new name after their next refresh.
 2. Under **Pair an iPhone**, choose **Create code** to display a six-digit code.

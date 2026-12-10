@@ -225,7 +225,7 @@ continues.
   syncing. The popup itself was user-operated, not captured by automation.
 - [x] Implement persistent Mac opt-in, short-lived invitations, verified phone
   claims, explicit Mac approval, revocation, and renewable grant receipts.
-- [x] Implement desktop Settings → Personal → iPhone access, including code
+- [x] Implement desktop Settings → App → iPhone access, including code
   transfer, one-time Mac approval, optional connection details, paired phones,
   storage, and errors.
 - [x] Implement Electron helper supervision, trusted-main-frame-only IPC,
