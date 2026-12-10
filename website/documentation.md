@@ -1077,6 +1077,15 @@ choosing anything in the work list or the column brings the app back.
 playing sound shows a speaker; click it to mute that page. **⌘F** finds text on
 a page. **Back to app** keeps the page open.
 
+**Show beside the app**, in the page's toolbar or its menu, puts the page on the
+right and keeps the app live on the left, so you can read a ticket or a doc
+while you work on a pull request or task. Drag the edge between them to resize;
+the choice stays until you switch back with **Show over the app**. A window too
+narrow for both shows the page over the app. Beside the app, a pull request link
+in the page opens on the app's side and the page stays. **⌘F**, **⌘[** and
+**⌘]** act on the side you're in; the other page keys, such as **⌘W**, act on
+the page.
+
 The link button at the end of the address copies it. When a page is zoomed, its
 zoom shows there too; click it to go back to your default, which you set under
 **Settings → Browser → Page zoom**. Each site keeps the zoom you give it. The
