@@ -259,6 +259,11 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
     const railed = (selector: string) => host.querySelector(selector)?.getBoundingClientRect().left ?? -1;
     assert(railed('.pull-detail.zoom-card') >= 220 && railed('.zoom-scrim') >= 220,
       'A zoom layer must start where the browser rail ends');
+    document.body.style.setProperty('--work-list-width', '300px');
+    const dimmed = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('.zoom-scrim') != null;
+    assert(!dimmed(230, 10) && dimmed(230, 100) && dimmed(600, 10),
+      'The backdrop must leave the window row over the work list, as it leaves the rail');
+    document.body.style.removeProperty('--work-list-width');
     document.body.style.removeProperty('--browser-rail-width');
     const full = fixtureElement<HTMLButtonElement>('[aria-label="Enter full screen"]', host, 'The zoom layer must offer full screen');
     full.click();
