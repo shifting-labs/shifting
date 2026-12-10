@@ -154,14 +154,16 @@ async function pageBesideTheApp(): Promise<void> {
     assert(page().width >= 480 && app().getBoundingClientRect().width >= 560, `Both sides keep their minimums: ${sides}`);
     assert(window.localStorage.getItem('shifting.browser.beside') === '1', 'The choice is remembered');
     assert(document.querySelector('.inapp-browser__size') === null, 'The zoom view has no place beside the app');
-    const layer = document.createElement('div');
-    layer.className = 'zoom-card zoom-card is-full';
-    element('.browser-workspace').append(layer);
-    assert(Math.round(parseFloat(getComputedStyle(layer).right)) === Math.round(page().width), 'A layer ends where the page starts');
-    layer.remove();
     const before = Math.round(page().width);
     element('[aria-label="Resize the page beside the app"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     await until(() => Math.round(page().width) === before + 10, 'The edge widens the page');
+    zoomReference({ kind: 'issue', repo: 'owner/repository', number: issue.number, workspaceId: 'workspace' });
+    const card = () => document.querySelector<HTMLElement>('.issues-detail.zoom-card');
+    await until(() => card() !== null, 'An issue opens as a layer');
+    await settle();
+    assert(document.querySelector('.browser-workspace.is-beside .inapp-browser') !== null, 'The page stays open beside the layer');
+    assert(Math.round(card()?.getBoundingClientRect().right ?? 0) <= Math.round(page().left) + 1,
+      `The layer ends where the page starts: layer ${JSON.stringify(card()?.getBoundingClientRect())}, page ${JSON.stringify(page())}`);
     button('Show over the app').click();
     await until(() => document.querySelector('.browser-workspace.is-beside') === null && app().inert, 'The page goes back over the app');
   });

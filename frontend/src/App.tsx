@@ -488,7 +488,8 @@ function AppContent() {
 
   useEffect(() => {
     const open = (event: Event) => {
-      backToApp();
+      // A page beside the app stays; the layer opens on the app's side.
+      if (!besideNow.current) backToApp();
       setPaletteOpen(false);
       const target = (event as CustomEvent<ZoomedReference>).detail;
       // A link back to the task under the layers returns to it instead of stacking a second copy on top.
