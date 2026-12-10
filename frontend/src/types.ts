@@ -934,6 +934,13 @@ export type AutoMergeSummaryDto = {
   message: string | null;
 };
 
+/** Where a task's one review before publishing stands, in a repository with the Reviewer on. */
+export type ReviewRoundSummaryDto = {
+  stage: 'NOT_STARTED' | 'REVIEWING' | 'REVIEWED' | 'FIXING' | 'DONE';
+  /** The review's comments still open. */
+  comments: number;
+};
+
 /** How far a task's delivery goes; each level includes every level before it. */
 export type AutomationLevel = 'COMMIT' | 'DRAFT_PR' | 'CI_FIX' | 'REVIEW_FIX' | 'MERGE';
 
@@ -1149,6 +1156,8 @@ export type AgentTaskDto = {
   reviewFix?: ReviewFixSummaryDto | null;
   /** Where Auto-merge stands; absent before the pull request is first checked. */
   autoMerge?: AutoMergeSummaryDto | null;
+  /** Where the review before publishing stands; absent without the repository's Reviewer and in task lists. */
+  reviewRound?: ReviewRoundSummaryDto | null;
   id: string;
   workspaceId: string;
   generatedBranch: string | null;
@@ -1663,6 +1672,8 @@ export type WorkspaceRelationshipsDto = {
 export type WorkspaceSettingsDto = {
   commitsTarget: WorkspaceCommitsTargetDto;
   agents: AgentModelSettingDto[];
+  /** Each task gets one review before it publishes. */
+  reviewer: boolean;
 };
 
 export type ModelOptionDto = {
@@ -3201,6 +3212,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   markReviewReplay: (workspaceId: string, replayId: string, request: MarkReplayRequest) => Promise<ReplayDto>;
   deleteReviewReplay: (workspaceId: string, replayId: string) => Promise<void>;
   setWorkspaceCommitsTarget: (workspaceId: string, branch: string) => Promise<WorkspaceCommitsTargetDto>;
+  setWorkspaceReviewer: (workspaceId: string, on: boolean) => Promise<WorkspaceSettingsDto>;
   clearWorkspaceCommitsTarget: (workspaceId: string) => Promise<WorkspaceCommitsTargetDto>;
   renameWorkspace: (workspaceId: string, name: string) => Promise<WorkspaceDto>;
   setWorkspaceAgentModel: (

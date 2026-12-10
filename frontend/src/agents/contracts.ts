@@ -52,6 +52,7 @@ import type {
   ModelSettingsDto,
   PullRequestTaskLink,
   ReviewFixSummaryDto,
+  ReviewRoundSummaryDto,
   RuleAuthorization,
   TokenUsageDto,
   UsageAccountDto,
@@ -254,6 +255,7 @@ export function parseAgentTask(value: unknown, path = 'task'): AgentTaskDto {
     pullRequest: source.pullRequest === null || source.pullRequest === undefined ? null : taskPullRequest(source.pullRequest, `${path}.pullRequest`),
     reviewFix: source.reviewFix === null || source.reviewFix === undefined ? null : reviewFixSummary(source.reviewFix, `${path}.reviewFix`),
     autoMerge: source.autoMerge === null || source.autoMerge === undefined ? null : autoMergeSummary(source.autoMerge, `${path}.autoMerge`),
+    reviewRound: source.reviewRound == null ? null : reviewRoundSummary(source.reviewRound, `${path}.reviewRound`),
     title: text(source.title, `${path}.title`),
     titleSource: text(source.titleSource, `${path}.titleSource`),
     laneId: text(source.laneId, `${path}.laneId`),
@@ -303,6 +305,14 @@ function autoMergeSummary(value: unknown, path: string): AutoMergeSummaryDto {
     state: enumText(source.state, ['WAITING', 'READY', 'MERGING', 'MERGED', 'QUEUED', 'FAILED', 'UNKNOWN', 'CANCELLED'] as const, `${path}.state`),
     mergeAt: optionalText(source.mergeAt, `${path}.mergeAt`),
     message: optionalText(source.message, `${path}.message`),
+  };
+}
+
+function reviewRoundSummary(value: unknown, path: string): ReviewRoundSummaryDto {
+  const source = object(value, path);
+  return {
+    stage: enumText(source.stage, ['NOT_STARTED', 'REVIEWING', 'REVIEWED', 'FIXING', 'DONE'] as const, `${path}.stage`),
+    comments: count(source.comments, `${path}.comments`),
   };
 }
 

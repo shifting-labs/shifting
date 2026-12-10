@@ -14,7 +14,7 @@
 import { ciActivity } from './ciAutofix';
 import { AUTOMATION_LEVELS } from './contracts';
 import type { AgentTaskState } from './model';
-import type { AgentDevelopmentCiDto, AgentTurnDto, AutoMergeSummaryDto, AutomationLevel, DevelopmentAutomationDto, ReviewFixSummaryDto } from '../types';
+import type { AgentDevelopmentCiDto, AgentTurnDto, AutoMergeSummaryDto, AutomationLevel, DevelopmentAutomationDto, ReviewFixSummaryDto, ReviewRoundSummaryDto } from '../types';
 
 /** Keep development commits while leaving publication and follow-up off. */
 export const LOCAL_COMMITS_ONLY: DevelopmentAutomationDto = { level: 'COMMIT', ciLaneId: null };
@@ -49,7 +49,7 @@ export type StepStatus = { state: StepState; note: string };
  * Each step's status from what the task already reports. An earlier step counts as done once a later
  * one has started, so the tiles never show a gap; a stopped run marks its first unfinished step.
  */
-export function automationSteps({ level, generated, delivered, failure, pullRequest, ci, reviewFix, autoMerge, now }: {
+export function automationSteps({ level, generated, delivered, failure, pullRequest, ci, reviewFix, reviewRound, autoMerge, now }: {
   level: AutomationLevel;
   /** The generated delivery turn running now, if any. */
   generated: NonNullable<AgentTurnDto['developmentOrigin']>['kind'] | null;
@@ -59,6 +59,8 @@ export function automationSteps({ level, generated, delivered, failure, pullRequ
   pullRequest: { draft: boolean } | null;
   ci: AgentDevelopmentCiDto | null;
   reviewFix: ReviewFixSummaryDto | null;
+  /** The repository's review before publishing, which sits between the commit and the draft PR. */
+  reviewRound: ReviewRoundSummaryDto | null;
   autoMerge: AutoMergeSummaryDto | null;
   now: number;
 }): Partial<Record<AutomationLevel, StepStatus>> {
@@ -73,6 +75,8 @@ export function automationSteps({ level, generated, delivered, failure, pullRequ
     generated === 'AUTO_COMMIT' ? 'committing' : committed ? 'committed' : 'waiting for finished work');
   set('DRAFT_PR', privacyRepair || generated === 'CREATE_DRAFT_PR' ? 'running' : published ? 'done' : 'pending',
     privacyRepair ? 'checking for private information' : generated === 'CREATE_DRAFT_PR' ? 'creating the draft PR' : published ? 'PR opened' : 'not started');
+  const reviewing = roundNote(reviewRound);
+  if (reviewing !== null) set(includesLevel(level, 'DRAFT_PR') ? 'DRAFT_PR' : 'COMMIT', 'running', reviewing);
   if (ci === null) set('CI_FIX', 'pending', 'not started');
   else if (ci.status === 'ACTIVE') set('CI_FIX', 'running', ciActivity(ci));
   else if (ci.status === 'PAUSED') set('CI_FIX', ci.canMessage ? 'attention' : 'running', ciActivity(ci));
@@ -104,6 +108,16 @@ export function automationSteps({ level, generated, delivered, failure, pullRequ
   return steps;
 }
 
+/** What the review before publishing is doing; null when it has not started or is over. */
+function roundNote(round: ReviewRoundSummaryDto | null): string | null {
+  switch (round?.stage) {
+    case 'REVIEWING': return 'the reviewer is reading the change';
+    case 'REVIEWED': return 'the reviewer finished; its comments go to the developer next';
+    case 'FIXING': return `answering ${round.comments} review ${round.comments === 1 ? 'comment' : 'comments'}`;
+    default: return null;
+  }
+}
+
 /** "Merging in 42m" for a pull request waiting out its delay; "Merging" once the time has come. */
 export function mergeLabel(autoMerge: AutoMergeSummaryDto, now: number): string {
   const minutes = autoMerge.mergeAt === null ? 0 : Math.ceil((Date.parse(autoMerge.mergeAt) - now) / 60_000);
@@ -113,7 +127,7 @@ export function mergeLabel(autoMerge: AutoMergeSummaryDto, now: number): string 
 
 const STOPPED_AT: readonly [string, AutomationLevel][] = [
   ['Check development result', 'COMMIT'], ['Auto commit', 'COMMIT'],
-  ['Check publication', 'DRAFT_PR'], ['Check for private information', 'DRAFT_PR'], ['Create draft PR', 'DRAFT_PR'], ['CI Autofix', 'CI_FIX'],
+  ['Review round', 'DRAFT_PR'], ['Check publication', 'DRAFT_PR'], ['Check for private information', 'DRAFT_PR'], ['Create draft PR', 'DRAFT_PR'], ['CI Autofix', 'CI_FIX'],
 ];
 
 export function developmentQuestion(state: AgentTaskState): string | null {

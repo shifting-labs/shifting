@@ -261,6 +261,22 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
       .finally(() => setModelSavesPending(value => value - 1));
   };
 
+  const setReviewer = (on: boolean) => {
+    if (workspace === null) return;
+    const scope = workspace.id;
+    // A refresh already in flight would bring back the old switch.
+    const request = ++workspaceRequest.current;
+    setError(null);
+    setWsSettings(current => current === null ? null : { ...current, reviewer: on });
+    window.bridge.setWorkspaceReviewer(scope, on)
+      .then(saved => { if (workspaceRef.current === scope && request === workspaceRequest.current) setWsSettings(saved); })
+      .catch(failure => {
+        if (workspaceRef.current !== scope) return;
+        report(failure);
+        void refreshWorkspaceSettings();
+      });
+  };
+
   const chooseWorkspaceModel = (type: AgentModelType, choice: ModelChoice) => {
     if (workspace === null) return;
     saveWorkspaceModel(() => window.bridge.setWorkspaceAgentModel(workspace.id, type, choice.configId, choice.model, choice.effort));
@@ -553,6 +569,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
               checkedAt={checkedAt}
               error={error}
               onChoose={chooseWorkspaceModel}
+              onSetReviewer={setReviewer}
               onUseGlobal={type => {
                 saveWorkspaceModel(() => window.bridge.clearWorkspaceAgentModel(workspace.id, type));
               }}

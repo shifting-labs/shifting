@@ -27,7 +27,7 @@ import { isAntigravityAccount, isClaudeLane, isCodexAccount, isDeepSeekKeyLane }
 import ProviderRow from './ProviderRow';
 import CliAccountsCard, { type CliAccountActions } from './CliAccountsCard';
 import { AgentModelControls, typeLabel, type ModelChoice } from './ModelsPage';
-import { Badge, SettingsCard, SettingsRow } from './primitives';
+import { Badge, SettingsCard, SettingsRow, Toggle } from './primitives';
 
 /** Every workspace page carries which workspace it edits, because the picker can point anywhere. */
 function Eyebrow({ workspace }: { workspace: WorkspaceDto }) {
@@ -138,7 +138,7 @@ export function WorkspaceRepositoryPage({ workspace, settings, error, onUnlinkUp
 
 export function WorkspaceAgentsPage({
   workspace, settings, models, checking, saving = false, checkedAt, error, onChoose, onUseGlobal, onCheck, onSignIn, accountActions,
-  onAddAntigravityAccount, onRemoveAntigravityAccount, onRestrictAntigravityAccount,
+  onAddAntigravityAccount, onRemoveAntigravityAccount, onRestrictAntigravityAccount, onSetReviewer,
 }: {
   workspace: WorkspaceDto;
   settings: WorkspaceSettingsDto | null;
@@ -156,6 +156,7 @@ export function WorkspaceAgentsPage({
   onAddAntigravityAccount?: (label: string) => Promise<void>;
   onRemoveAntigravityAccount?: (laneId: string) => Promise<void>;
   onRestrictAntigravityAccount?: (laneId: string) => Promise<void>;
+  onSetReviewer?: (on: boolean) => void;
 }) {
   return (
     <div className="setw-page">
@@ -179,6 +180,17 @@ export function WorkspaceAgentsPage({
       </SettingsCard>
 
       <div className="setw-footnote">Choose an account or API-key alias and model for new work in this repository. Existing tasks keep their original account.</div>
+      <div className="setw-section"><span className="setw-section-title">Workflow</span></div>
+      <SettingsCard>
+        {settings === null
+          ? <div className="setw-row-empty">Loading workflow…</div>
+          : (
+            <SettingsRow title="Reviewer" subtitle="Reviews each task once before it publishes, with the Review model above">
+              <Toggle on={settings.reviewer} label="Review each task once before it publishes" disabled={onSetReviewer === undefined}
+                onChange={on => onSetReviewer?.(on)} />
+            </SettingsRow>
+          )}
+      </SettingsCard>
       <div className="setw-section"><span className="setw-section-title">Providers</span></div>
       <SettingsCard footer={
         <div className="setw-foot-row">

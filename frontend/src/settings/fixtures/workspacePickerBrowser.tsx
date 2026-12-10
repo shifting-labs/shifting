@@ -54,6 +54,7 @@ function stubBridge(reads: string[]) {
       return {
         commitsTarget: { remote: 'upstream', branch: id === 'ws-1' ? 'master' : 'main', overridden: false },
         agents: [],
+        reviewer: false,
       };
     },
     setWorkspaceCommitsTarget: async (workspaceId: string, value: string) => { writes.push({ workspaceId, value }); },

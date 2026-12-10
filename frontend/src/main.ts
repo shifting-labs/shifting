@@ -1955,6 +1955,8 @@ function registerIpc(): void {
     ));
   ipcMain.handle('workspaces:commits-target:clear', (_event, workspaceId: string) =>
     backendJson(workspaceUrl(workspaceId, `/commits-target`), { method: 'DELETE' }));
+  ipcMain.handle('workspaces:reviewer:set', (_event, workspaceId: string, on: boolean) =>
+    backendJson(workspaceUrl(workspaceId, `/reviewer`), jsonInit('PUT', { on })));
   ipcMain.handle('workspaces:rename', (_event, workspaceId: string, name: string) =>
     backendJson(workspaceUrl(workspaceId), jsonInit('PATCH', { name })));
   ipcMain.handle('workspaces:agent-model:set', (

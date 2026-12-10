@@ -440,6 +440,7 @@ export function AgentTaskBody({
       pullRequest: taskPr,
       ci: state.task?.developmentCi ?? null,
       reviewFix: state.task?.reviewFix ?? null,
+      reviewRound: state.task?.reviewRound ?? null,
       autoMerge: autoMerge ?? null,
       now,
     })} />;

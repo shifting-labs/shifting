@@ -113,7 +113,7 @@ describe('models page', () => {
         onChoose: vi.fn(), onInherit: vi.fn(), onAddKey: vi.fn(), onRemoveKey: vi.fn() };
       return renderToStaticMarkup(surface === 'global' ? <ModelsPage {...props} settings={blocked} /> : <WorkspaceAgentsPage {...props}
         workspace={{ id: 'ws-1', name: 'repository', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' }, selectedOwner: 'alice', selectedRepo: 'repository', localRepositoryPath: '/repos/repository' } as WorkspaceDto}
-        settings={{ commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, agents: blocked.agents }}
+        settings={{ commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, agents: blocked.agents, reviewer: false }}
         models={blocked} checkedAt="09:15" onUseGlobal={vi.fn()} />);
     };
     const blockedMarkup = render(vi.fn());
@@ -122,6 +122,20 @@ describe('models page', () => {
     expect(blockedMarkup).not.toContain('CLAUDE_CONFIG_DIR');
     expect(blockedMarkup).not.toContain('auth login');
     expect(render()).not.toContain('>Sign in<');
+  });
+
+  it('shows the repository Reviewer switch beside the models it uses', () => {
+    const render = (reviewer: boolean, onSetReviewer?: (on: boolean) => void) => renderToStaticMarkup(<WorkspaceAgentsPage checking={false} error={null}
+      onCheck={vi.fn()} onChoose={vi.fn()} onUseGlobal={vi.fn()} checkedAt={null} models={SETTINGS} onSetReviewer={onSetReviewer}
+      workspace={{ id: 'ws-1', name: 'repository', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' }, selectedOwner: 'alice', selectedRepo: 'repository', localRepositoryPath: '/repos/repository' } as WorkspaceDto}
+      settings={{ commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, agents: SETTINGS.agents, reviewer }} />);
+    const on = render(true, vi.fn());
+    expect(on).toContain('>Workflow<');
+    expect(on).toContain('Reviews each task once before it publishes');
+    expect(on).toMatch(/role="switch" aria-checked="true" aria-label="Review each task once before it publishes"/);
+    expect(render(false, vi.fn())).toMatch(/role="switch" aria-checked="false"/);
+    // Without a handler the switch cannot change.
+    expect(render(false)).toMatch(/aria-label="Review each task once before it publishes" disabled=""/);
   });
 
   it('offers Install on the missing Antigravity CLI row only, not on its accounts', () => {

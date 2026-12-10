@@ -45,7 +45,7 @@ it('treats the scale as cumulative', () => {
 
 it('marks each step done, running, waiting or needing you from what the task reports', () => {
   const base: Parameters<typeof automationSteps>[0] = {
-    level: 'MERGE', generated: null, delivered: false, failure: null, pullRequest: null, ci: null, reviewFix: null, autoMerge: null, now: 0 };
+    level: 'MERGE', generated: null, delivered: false, failure: null, pullRequest: null, ci: null, reviewFix: null, reviewRound: null, autoMerge: null, now: 0 };
   const states = (input: Parameters<typeof automationSteps>[0]) => Object.fromEntries(Object.entries(automationSteps(input)).map(([step, status]) => [step, status.state]));
   expect(states(base)).toEqual({ COMMIT: 'pending', DRAFT_PR: 'pending', CI_FIX: 'pending', REVIEW_FIX: 'pending', MERGE: 'pending' });
   expect(states({ ...base, generated: 'AUTO_COMMIT' })).toMatchObject({ COMMIT: 'running', DRAFT_PR: 'pending' });
@@ -69,6 +69,13 @@ it('marks each step done, running, waiting or needing you from what the task rep
   expect(automationSteps({ ...base, level: 'CI_FIX', failure: 'Automation stopped. Send another message to continue.' }).COMMIT?.state).toBe('attention');
   const review = { waiting: 0, fixed: 0, declined: 0, needsYou: 0 };
   expect(automationSteps({ ...base, reviewFix: { ...review, waiting: 2 } }).REVIEW_FIX).toEqual({ state: 'running', note: 'fixing 2 comments' });
+  // The review before publishing shows on the step it holds back: the draft PR, or the commit when work stays local.
+  expect(automationSteps({ ...base, delivered: true, reviewRound: { stage: 'REVIEWING', comments: 0 } }).DRAFT_PR)
+    .toEqual({ state: 'running', note: 'the reviewer is reading the change' });
+  expect(automationSteps({ ...base, reviewRound: { stage: 'FIXING', comments: 1 } }).DRAFT_PR).toEqual({ state: 'running', note: 'answering 1 review comment' });
+  expect(automationSteps({ ...base, level: 'COMMIT', reviewRound: { stage: 'FIXING', comments: 3 } }).COMMIT)
+    .toEqual({ state: 'running', note: 'answering 3 review comments' });
+  expect(automationSteps({ ...base, reviewRound: { stage: 'DONE', comments: 0 } }).DRAFT_PR).toEqual({ state: 'pending', note: 'not started' });
   expect(automationSteps({ ...base, reviewFix: { ...review, fixed: 2, declined: 1 } }).REVIEW_FIX).toEqual({ state: 'done', note: '2 fixed · 1 declined' });
   expect(automationSteps({ ...base, reviewFix: { ...review, waiting: 1, needsYou: 1 } }).REVIEW_FIX).toEqual({ state: 'attention', note: '1 comment needs you' });
   const hour = 3_600_000;

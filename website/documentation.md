@@ -1496,6 +1496,15 @@ the ones before it:
 - **Auto-merge:** merges after the delay in **Settings → Agents → Workflow**,
   once GitHub allows it and no review thread is open.
 
+To have every task reviewed before it publishes, turn on **Reviewer** under
+**Workflow** in a repository's **Model overrides**. Once a task's work is
+committed, a reviewer reads the change with the repository's Review model and
+leaves private comments. The developer gets one message with them: it fixes what
+is right, answers every comment and resolves the ones it fixed. Delivery then
+goes on as the task's automation allows. If the reviewer stops or fails, the
+developer is told and delivery goes on. Each task is reviewed once; later
+changes publish without another review.
+
 When the agent rewrites pushed commits, for example by splitting or squashing
 them, the next push replaces them with a lease. It stops instead when the PR
 branch has commits the task never had. When automation stops on an error, your

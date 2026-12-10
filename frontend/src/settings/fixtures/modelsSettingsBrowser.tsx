@@ -284,6 +284,21 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       view.render('models'); await settle(); view.finish(withAccount); await settle();
       assert(!view.host.textContent?.includes('Claude · Work'), 'Repository setup does not add global provider rows');
     },
+    async 'the repository Reviewer switch saves for that repository'(view: View) {
+      await settle(); view.finish(saved); await settle();
+      view.render('ws-agents', 'repo-a'); await settle(); view.finish(saved); await settle();
+      const calls: [string, boolean][] = [];
+      window.bridge.setWorkspaceReviewer = async (id, on) => {
+        calls.push([id, on]);
+        return { agents: saved.agents, commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, reviewer: on };
+      };
+      const reviewer = () => element<HTMLButtonElement>('[aria-label="Review each task once before it publishes"]', view.host, 'The repository offers a Reviewer');
+      assert(view.host.textContent?.includes('Workflow') === true, 'The switch sits in the Workflow card');
+      assert(reviewer().getAttribute('aria-checked') === 'false', 'The Reviewer starts off');
+      reviewer().click(); await settle();
+      assert(JSON.stringify(calls) === JSON.stringify([['repo-a', true]]), 'Turning it on saves for this repository only');
+      assert(reviewer().getAttribute('aria-checked') === 'true', 'The switch shows the saved state');
+    },
     async 'repository Codex login opens the named work profile'(view: View) {
       await settle(); view.finish(saved); await settle();
       view.render('ws-agents', 'repo-a'); await settle(); view.finish(saved); await settle();
@@ -419,16 +434,16 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       listBookmarks: async () => ({ items: [], lastFolder: null }),
       getAppPreferences: async () => ({ theme: 'SYSTEM' as const, taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2 }),
       getModelSettings: async id => scoped(id),
-      getWorkspaceSettings: async id => workspaceSettings.get(id) ?? { agents: saved.agents, commitsTarget: { remote: 'origin', branch: 'main', overridden: false } },
+      getWorkspaceSettings: async id => workspaceSettings.get(id) ?? { agents: saved.agents, commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, reviewer: false },
       setWorkspaceAgentModel: async (id, type, configId, model, effort) => {
         workspaceChoices.push([id, configId]);
-        const value: WorkspaceSettingsDto = { agents: [{ type, explicit: true, configId, model, effort, label: account.label, modelLabel: 'Opus' }], commitsTarget: { remote: 'origin', branch: 'main', overridden: false } };
+        const value: WorkspaceSettingsDto = { agents: [{ type, explicit: true, configId, model, effort, label: account.label, modelLabel: 'Opus' }], commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, reviewer: false };
         workspaceSettings.set(id, value);
         return value.agents[0];
       },
       clearWorkspaceAgentModel: async id => {
         const agents = saved.agents.map(agent => ({ ...agent, explicit: false }));
-        workspaceSettings.set(id, { agents, commitsTarget: { remote: 'origin', branch: 'main', overridden: false } });
+        workspaceSettings.set(id, { agents, commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, reviewer: false });
         return agents[0];
       },
       openProviderSignIn: async laneId => { signIns.push(laneId); return { terminalId: laneId, scrollback: 'Choose an email in your browser' }; },
@@ -441,14 +456,14 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         catalog = { ...withAccount, providers: withAccount.providers.map(provider => provider.id === account.id ? { ...provider, workspaceId } : provider) };
         if (workspaceId !== undefined) workspaceSettings.set(workspaceId, { agents: ['DEVELOPMENT', 'REVIEW'].map(type => ({
           type: type as 'DEVELOPMENT' | 'REVIEW', explicit: true, configId: account.id, model: 'opus', effort: 'High', label: account.label, modelLabel: 'Opus',
-        })), commitsTarget: { remote: 'origin', branch: 'main', overridden: false } });
+        })), commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, reviewer: false });
         return scoped(workspaceId);
       },
       restrictClaudeAccount: async (laneId, workspaceId) => {
         catalog = { ...catalog, providers: catalog.providers.map(provider => provider.id === laneId ? { ...provider, workspaceId } : provider) };
         workspaceSettings.set(workspaceId, { agents: ['DEVELOPMENT', 'REVIEW'].map(type => ({
           type: type as 'DEVELOPMENT' | 'REVIEW', explicit: true, configId: laneId, model: 'opus', effort: 'High', label: account.label, modelLabel: 'Opus',
-        })), commitsTarget: { remote: 'origin', branch: 'main', overridden: false } });
+        })), commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, reviewer: false });
         return scoped(workspaceId);
       },
       removeClaudeAccount: async laneId => {
