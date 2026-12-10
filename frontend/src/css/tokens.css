@@ -118,11 +118,14 @@
   --destructive-subtle: light-dark(color-mix(in oklab, var(--destructive) 3%, transparent), color-mix(in oklab, var(--destructive) 9%, transparent));
   /* Red text on a fill, such as a selected row, where the plain red falls just short of 4.5:1. */
   --destructive-text: color-mix(in oklab, var(--destructive) 92%, var(--foreground));
-  /* Code differences and the contribution charts. */
-  --diff-add: color-mix(in oklab, var(--success) 12%, var(--background));
-  --diff-add-num: color-mix(in oklab, var(--success) 24%, var(--background));
-  --diff-del: color-mix(in oklab, var(--destructive) 10%, var(--background));
-  --diff-del-num: color-mix(in oklab, var(--destructive) 20%, var(--background));
+  /*
+   * Code differences and the contribution charts. Dark tints mix into the card the diff sits on, lighter than it so the rows read
+   * green and red; the line tints keep the comment color above 4.5:1.
+   */
+  --diff-add: light-dark(color-mix(in oklab, var(--success) 12%, var(--background)), color-mix(in oklab, var(--success) 30%, var(--card)));
+  --diff-add-num: light-dark(color-mix(in oklab, var(--success) 24%, var(--background)), color-mix(in oklab, var(--success) 45%, var(--card)));
+  --diff-del: light-dark(color-mix(in oklab, var(--destructive) 10%, var(--background)), color-mix(in oklab, var(--destructive) 20%, var(--card)));
+  --diff-del-num: light-dark(color-mix(in oklab, var(--destructive) 20%, var(--background)), color-mix(in oklab, var(--destructive) 32%, var(--card)));
   --diff-selected: var(--warning-subtle);
   --heatmap-0: var(--muted);
   --heatmap-1: color-mix(in oklab, var(--label-green) 28%, var(--muted));
