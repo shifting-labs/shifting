@@ -2943,8 +2943,10 @@ function reviewComments(name: string, { own = false } = {}) {
   let draft = reviewDraftFixture({ repo: full.repo, number: full.number ?? 0, version: 1, items: [] });
   /** What each call was given, how a save waits, and why a post fails. */
   const calls = { added: [] as string[], saved: [] as string[], posted: [] as string[], asked: [] as string[], developer: [] as unknown[][], worded: [] as unknown[][] };
-  const control: { saving: Promise<void> | null; failPost: string | null; reworded: string | null; answer: string; words: () => Promise<CommentWordChoice[]> } = {
-    saving: null, failPost: null, reworded: null, answer: 'Yes. I ran both writes at once, and the second left the first one’s **row counts** in the cache.',
+  const control: { saving: Promise<void> | null; failPost: string | null; reworded: string | null; answer: string; words: () => Promise<CommentWordChoice[]>;
+    /** The reviewer is still on the question, reading a file, until it is answered or stopped. */
+    working: boolean } = {
+    working: false, saving: null, failPost: null, reworded: null, answer: 'Yes. I ran both writes at once, and the second left the first one’s **row counts** in the cache.',
     words: async () => [{ style: 'LIKE_YOU', text: 'can we drop the entry after `commit()`? a reader in between puts the old counts back, and they stay until `iceberg.statistics-refresh-interval`' },
       { style: 'SHORTER', text: 'drop the entry after `commit()`, not before? (`iceberg.statistics-refresh-interval`)' },
       { style: 'CLEARER', text: 'Two writes at once can leave old row counts in the cache until `iceberg.statistics-refresh-interval` passes. Could we drop the entry after `commit()` returns?' }],
@@ -3009,6 +3011,11 @@ function reviewComments(name: string, { own = false } = {}) {
       calls.asked.push(message);
       const said = (author: 'USER' | 'AGENT', body: string) => ({ id: `message-${full.messages.length}-${author}`, findingId, author, body, targetRevision: 1, turnId: 'turn-ask',
         queuedInputId: null, createdAt: new Date().toISOString() });
+      if (control.working) {
+        full = { ...full, state: 'OPEN', messages: [...full.messages, said('USER', message)],
+          activeTurn: { id: 'turn-ask', state: 'RUNNING', startedAt: new Date(Date.now() - 6000).toISOString(), cancellationRequestedAt: null } };
+        return { ...full, draft };
+      }
       full = { ...full, messages: [...full.messages, said('USER', message), said('AGENT', control.answer)],
         findings: full.findings.map(finding => finding.id === findingId && control.reworded !== null
           ? { ...finding, body: control.reworded, revision: finding.revision + 1, version: finding.version + 1 } : finding) };
@@ -3017,6 +3024,16 @@ function reviewComments(name: string, { own = false } = {}) {
     commentWords: async (...args: unknown[]) => {
       calls.worded.push(args);
       return control.words();
+    },
+    readAgentReviewHistory: async () => ({ firstSequence: 1, lastSequence: 1, beforeCursor: null, afterCursor: null, latestSequence: 1, events: [{
+      schemaVersion: 2, eventId: 'reading', sequence: 1, taskId: full.task.id, turnId: 'turn-ask', occurredAt: new Date().toISOString(), type: 'command',
+      source: { providerThreadId: 'thread', parentProviderThreadId: null, logicalAgentPath: null, providerTurnId: 'turn', providerItemId: 'read', providerEventId: 'read-1' },
+      payload: { state: 'PROGRESS', argv: ['sed', '-n', '120,180p', 'src/stats/PlanNodeStatsEstimate.java'], output: null, exitCode: null, truncated: false, cwd: null,
+        durationMs: null, actions: [{ kind: 'READ', name: 'PlanNodeStatsEstimate.java', path: 'src/stats/PlanNodeStatsEstimate.java', query: null }] },
+    }] }),
+    stopAgentReview: async () => {
+      full = { ...full, activeTurn: null };
+      return { ...full, draft };
     },
     fetchPullRequestDetailByRef: async () => { throw new Error('A card never opens its pull request'); },
   } as unknown as Bridge;
@@ -5633,7 +5650,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request'
   | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-chore' | 'upfront-finished' | 'upfront-review'
   | 'ask-approval' | 'ask-reply' | 'ask-line' | 'ask-options' | 'ask-chat' | 'code-reply' | 'code-changes'
-  | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'comment-words' | 'thread-open' | 'thread-narrow'
+  | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'comment-words' | 'comment-working' | 'thread-open' | 'thread-narrow'
   | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'share-comment' | 'dock' | 'updates' | 'upfront-caught'
   | 'upfront-changes'): Promise<void> {
   if (name === 'updates') {
@@ -5653,6 +5670,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   }
   if (name === 'dock') {
     // Home's panel on Finished: a decision from this Mac, one from the phone that could not finish, and what the Assistant did.
+    preview?.dispose();
     document.body.style.margin = '0';
     document.body.style.background = 'var(--background)';
     const at = (ago: number) => new Date(Date.now() - ago).toISOString();
@@ -5744,6 +5762,24 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
     return;
   }
 
+  if (name === 'comment-working') {
+    // A question the reviewer is still on: its step under the talk and in the composer, which sits under the comment.
+    preview?.dispose();
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const comments = reviewComments(`preview-${name}`);
+    preview = comments;
+    // The screenshot window is hidden, so the steps would never be read.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await until(() => comments.boxes().length === 5, 'The comments show');
+    comments.control.working = true;
+    await comments.reply(2);
+    changeInput(askInput(comments.host), 'are you sure? isAtMost already checks the max row count');
+    enter(askInput(comments.host));
+    await new Promise(resolve => setTimeout(resolve, 2200));
+    return;
+  }
   if (name === 'comment-list' || name === 'comment-open' || name === 'comment-talk' || name === 'comment-evidence' || name === 'comment-narrow' || name === 'comment-words') {
     // A review's private comments: the boxes, and one in the composer with its evidence, an edit and a long private talk, or narrow.
     preview?.dispose();
@@ -5940,6 +5976,7 @@ export async function showViewPreview(name: 'landing' | 'clear' | 'decision' | '
   if (name === 'upfront' || name === 'upfront-today' || name === 'upfront-ask') {
     // Home's Up front window with an action just taken: the question's answer, or a pick set aside, held in its card; or a draft in the
     // composer the question's card holds.
+    preview?.dispose();
     document.body.style.margin = '0';
     document.body.style.background = 'var(--background)';
     const view = upFrontFixture({ id: `question:turn-up-${name}` });
