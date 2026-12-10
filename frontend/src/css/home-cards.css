@@ -63,9 +63,9 @@
 .comment-excerpt .pull-diff-code > tbody > tr:is(.is-add, .is-del) > .is-line { color: inherit; }
 .comment-excerpt .pull-diff-code > tbody > tr.is-add > td { background: color-mix(in oklab, var(--success-text) 12%, transparent); }
 .comment-excerpt .pull-diff-code > tbody > tr.is-del > td { background: color-mix(in oklab, var(--destructive) 10%, transparent); }
-.comment-excerpt .pull-diff-code > tbody > tr.is-covered > .is-line { background: var(--fill); color: var(--card-foreground); }
-.comment-excerpt .pull-diff-code > tbody > tr.is-add.is-covered > .is-line { background: color-mix(in oklab, var(--success-text) 30%, transparent); }
-.comment-excerpt .pull-diff-code > tbody > tr.is-del.is-covered > .is-line { background: color-mix(in oklab, var(--destructive) 25%, transparent); }
+/* The commented lines in the yellow of lines picked in Changes; their + and − still say what was added or removed. */
+.comment-excerpt .pull-diff-code > tbody > tr.is-covered > td { background: var(--diff-selected); color: var(--card-foreground); }
+.comment-excerpt .pull-diff-code > tbody > tr.is-covered > .is-line { background: color-mix(in oklab, var(--warning) 25%, transparent); }
 .comment-excerpt .pull-diff-code > tbody > tr.is-gap > td { padding: 3px 12px 3px 94px; background: transparent; color: var(--muted-foreground); font-family: var(--font-sans); font-size: 12px; }
 .comment-excerpt .pull-diff-code tr.is-gap:hover > td { background: var(--accent); color: var(--accent-foreground); }
 /* Over a reply, which keeps its place above the actions, the code leaves room for the words. */
