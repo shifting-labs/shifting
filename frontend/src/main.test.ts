@@ -1037,6 +1037,15 @@ it('keeps a development build from becoming the default browser', async () => {
   expect(desktop.setDefaultProtocol).not.toHaveBeenCalled();
 });
 
+it('keeps an invite to a Remote server for its settings page', async () => {
+  await startMain();
+  const link = 'shifting://join?server=shifting.example.com&invite=K7QF-2M9D-XW4H-PT6R';
+  const event = { preventDefault: vi.fn() };
+  (desktop.listeners.get('open-url') as unknown as (event: { preventDefault: () => void }, url: string) => void)(event, link);
+  expect(event.preventDefault).toHaveBeenCalledOnce();
+  expect(await desktop.handlers.get('remote:invite-take')?.({})).toBe(link);
+});
+
 it('takes the web links macOS hands to Shifting and leaves other schemes alone', async () => {
   await startMain();
   for (const url of ['https://example.com/', 'mailto:someone@example.com']) {

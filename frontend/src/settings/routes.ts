@@ -78,7 +78,8 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   },
   { section: 'appearance', group: 'App', label: 'Appearance', slug: 'appearance', rows: ['Theme'] },
   { section: 'remote-access', group: 'App', label: 'iPhone access', slug: 'iphone', rows: ['Remote access', 'iCloud', 'Pair an iPhone', 'Paired iPhones', 'Mac name'] },
-  // Remote server ('remote-server') stays out of the list until its live check passes.
+  { section: 'remote-server', group: 'App', label: 'Remote server', slug: 'remote', rows: ['Invite or setup line', 'Add this Mac', 'Server address', 'Your email',
+    'Waiting for you', 'Your devices', 'People', 'Invite someone'] },
   { section: 'browser', group: 'App', label: 'Browser', slug: 'browser', rows: ['Default web browser', 'Sign-in spaces', 'Links open in', 'Saved passwords', 'Offer to save passwords', 'Import passwords', 'Passkeys', 'Site permissions', 'Save files to', 'Ask where to save each file', 'History', 'Clear browsing data', 'Full screen behavior', 'Page zoom'] },
   { section: 'shortcuts', group: 'App', label: 'Keyboard shortcuts', slug: 'shortcuts', rows: ['Navigation', 'Home', 'Workspaces', 'Circles', 'Recent', 'Pull requests', 'Assistant', 'Find', 'Task overview', 'Editor', 'Jira', 'Mail'] },
   {

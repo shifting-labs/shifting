@@ -15,7 +15,7 @@
 import { SettingsCard, SettingsRow } from '@shifting/ui/settings';
 import { Button } from '@shifting/ui/slate';
 import { ArrowUpRight, ChevronDown, CircleAlert, CircleX, Clock, Copy, Laptop, LoaderCircle, Mail, Pause, Server, Smartphone, TriangleAlert, User, X } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   EMAIL, addressText, parseAddress, type RemoteChoice, type RemoteDeviceKind, type RemoteInvitation, type RemotePeople, type RemotePeopleAction,
   type RemoteServerCode, type RemoteServerJoin, type RemoteServerStatus,
@@ -261,8 +261,10 @@ function InviteDialog({ start, people, invited, busy, act, onClose }: {
  * The Remote server page for one helper status. `retrying` says the Mac has failed to connect since its last answer, so a
  * connection in progress reads "trying now" rather than "Connecting".
  */
-export function RemoteServerContents({ status, now, macName, busy, retrying, act }: {
+export function RemoteServerContents({ status, now, macName, busy, retrying, act, invite = null, usedInvite = () => undefined }: {
   status: RemoteServerStatus | null; now: number; macName: string; busy: boolean; retrying: boolean; act: RemoteActions;
+  /** An invite link clicked in another app, which fills the field and is checked at once; `usedInvite` hears it was. */
+  invite?: string | null; usedInvite?: () => void;
 }) {
   const { Dialog, openExternal, openIPhoneAccess } = useRemoteHost();
   const [form, setForm] = useState<'invite' | 'device' | null>(null);
@@ -301,8 +303,8 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
   const onICloud = <Foot><span>Your iPhones still reach this Mac through iCloud meanwhile.</span></Foot>;
   const show = (next: 'invite' | 'device') => { setForm(next); setNote(null); };
 
-  const check = () => {
-    const parsed = parseAddress(entry);
+  const check = (text = entry) => {
+    const parsed = parseAddress(text);
     if (parsed === null || parsed.code === undefined) return setNote('entry');
     const code = { ...parsed, code: parsed.code };
     setNote(null);
@@ -311,6 +313,17 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
       else if (invitation !== undefined) setReview({ ...code, invitation });
     });
   };
+  // The newest check, so an invite runs it without starting again at every render.
+  const checking = useRef(check);
+  checking.current = check;
+  useEffect(() => {
+    if (invite === null) return;
+    usedInvite();
+    setForm('invite');
+    setReview(null);
+    setEntry(invite);
+    checking.current(invite);
+  }, [invite, usedInvite]);
   const ask = () => {
     const parsed = parseAddress(address);
     const mail = email.trim();
@@ -560,12 +573,22 @@ export default function RemoteServerSettings() {
     decide: (deviceID, choice) => run(() => bridge.decideRemoteDevice(deviceID, choice)),
     manage: (action, email) => run(() => bridge.manageRemotePerson(action, email)),
   };
-  const error = actionError ?? readError;
+  // An invite link clicked in another app goes to the join form; a Mac with a server says so until it's removed.
+  const [invite, setInvite] = useState<string | null>(null);
+  useEffect(() => {
+    const take = () => void bridge.takeRemoteInvite().then(link => { if (link !== null) setInvite(link); }).catch(() => undefined);
+    take();
+    return bridge.onRemoteInvite(take);
+  }, [bridge]);
+  const usedInvite = useCallback(() => setInvite(null), []);
+  const inviteWaits = invite !== null && status !== undefined && status !== null ? status : null;
+  const error = actionError ?? readError ?? (inviteWaits === null ? null : `This Mac is on ${addressText(inviteWaits)} already. To join with the invite, remove it first.`);
   return <div className="setw-page remote-page">
     <h1>Remote server</h1>
     {error !== null && <div className="setw-error" role="alert">{error}</div>}
     {status === undefined
       ? error === null && <div className="setw-row-empty">Loading…</div>
-      : <RemoteServerContents status={status} now={now} macName={name} busy={busy} retrying={retrying} act={act} />}
+      : <RemoteServerContents status={status} now={now} macName={name} busy={busy} retrying={retrying} act={act} invite={status === null ? invite : null}
+        usedInvite={usedInvite} />}
   </div>;
 }

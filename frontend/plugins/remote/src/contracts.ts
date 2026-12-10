@@ -74,6 +74,11 @@ export type RemoteChoice = 'approve' | 'decline' | 'remove';
 export type RemotePeopleAction = 'invite' | 'uninvite' | 'admin' | 'member' | 'remove';
 
 export type RemoteBridge = {
+  /** An invite link clicked in another app waits for the Remote server page. */
+  remoteInviteWaiting: () => Promise<boolean>;
+  /** The waiting invite link, which only one reader gets. */
+  takeRemoteInvite: () => Promise<string | null>;
+  onRemoteInvite: (callback: () => void) => () => void;
   getRemoteServer: () => Promise<RemoteServerStatus | null>;
   /** Joins a server, or with null leaves the current one and forgets it. */
   setRemoteServer: (join: RemoteServerJoin | null) => Promise<RemoteServerStatus | null>;

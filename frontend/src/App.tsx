@@ -773,6 +773,16 @@ function AppContent() {
     };
   }, [assistantShown, pageComposerFocus]);
 
+  // An invite to a Remote server, clicked in another app, opens Settings › Remote server, which takes it; one that launched Shifting
+  // waits until the app is ready.
+  const ready = status === 'ready';
+  useEffect(() => {
+    if (!ready) return;
+    const open = () => navigateTo(settingsRoute('remote-server'), 'push');
+    void window.bridge.remoteInviteWaiting?.().then(waiting => { if (waiting) open(); }).catch(() => undefined);
+    return window.bridge.onRemoteInvite?.(open);
+  }, [navigateTo, ready]);
+
   useEffect(() => window.bridge.onAppNavigation?.(target => {
     if (status !== 'ready') return;
     if (target === 'work-list') {

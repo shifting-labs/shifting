@@ -14,7 +14,7 @@
 
 import type { IpcMainInvokeEvent } from 'electron';
 import { expect, it, vi } from 'vitest';
-import { registerRemoteIpc, type RemoteMainHost } from './main';
+import { RemoteInvites, registerRemoteIpc, type RemoteMainHost } from './main';
 import { createRemoteBridge } from './preload';
 
 const DEVICE = '0F8FAD5B-D9CB-469F-A165-70867728950E';
@@ -23,14 +23,34 @@ function connect() {
   const handlers = new Map<string, Parameters<RemoteMainHost['ipc']['handle']>[1]>();
   const helper = vi.fn<Parameters<RemoteMainHost['helper']>, ReturnType<RemoteMainHost['helper']>>(
     async () => ({ server: { host: 'shifting.example.com', state: 'connecting' } }));
-  registerRemoteIpc({ ipc: { handle: (channel, handler) => { handlers.set(channel, handler); } }, helper });
+  const invites = new RemoteInvites();
+  registerRemoteIpc({ ipc: { handle: (channel, handler) => { handlers.set(channel, handler); } }, invites, helper });
+  const heard = new Map<string, () => void>();
   const bridge = createRemoteBridge({ invoke: async (channel, ...args: unknown[]) => {
     const handler = handlers.get(channel);
     if (!handler) throw new Error(`Unregistered Remote channel: ${channel}`);
     return handler({} as IpcMainInvokeEvent, ...args);
-  } });
-  return { bridge, helper };
+  }, subscribe: (channel, callback) => { heard.set(channel, callback); return () => heard.delete(channel); } });
+  return { bridge, helper, invites, heard };
 }
+
+it('keeps the newest invite link clicked in another app until the page takes it', async () => {
+  const { bridge, invites, heard } = connect();
+  const link = 'shifting://join?server=10.0.4.20&key=7F3A-91C2&invite=K7QF-2M9D-XW4H-PT6R';
+  expect(await bridge.remoteInviteWaiting()).toBe(false);
+  for (const other of ['https://example.com/', 'shifting://join?server=shifting.example.com', 'shifting://join?server=10.0.4.20&invite=K7QF-2M9D-XW4H-PT6R',
+    'shifting://pair?server=shifting.example.com&invite=K7QF-2M9D-XW4H-PT6R', `shifting://join?server=shifting.example.com&invite=K7QF-2M9D-XW4H-PT6R&x=${'a'.repeat(2048)}`]) {
+    expect(invites.open(other), other).toBe(false);
+  }
+  expect(invites.open('shifting://join?server=shifting.example.com&invite=ABCD-EFGH-JKLM-NPQR') && invites.open(link)).toBe(true);
+  expect(await bridge.remoteInviteWaiting()).toBe(true);
+  expect(await bridge.takeRemoteInvite()).toBe(link);
+  expect(await bridge.takeRemoteInvite()).toBeNull();
+  const stop = bridge.onRemoteInvite(() => undefined);
+  expect(heard.has('remote:invite')).toBe(true);
+  stop();
+  expect(heard.has('remote:invite')).toBe(false);
+});
 
 it('passes each server operation to the helper as it expects', async () => {
   const { bridge, helper } = connect();

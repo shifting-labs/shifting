@@ -42,7 +42,7 @@ import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
 import { registerGoogleIpc } from '@shifting/google/main';
-import { registerRemoteIpc } from '@shifting/remote/main';
+import { RemoteInvites, registerRemoteIpc } from '@shifting/remote/main';
 import { BrowserTabs, browserPreferences, limitBrowserPermissions, registerBrowserTabIpc, turnOnPasskeys, userActivation } from './browserTabs';
 import { openInOtherBrowser, openOutside, otherBrowsers } from './otherBrowsers';
 import { registerFocusBreakBackground } from './focusBreakBackground';
@@ -420,8 +420,14 @@ else {
 
 // Links clicked in other apps, once Shifting is the default browser. One that launches Shifting waits for its window.
 const pendingLinks: string[] = [];
+const remoteInvites = new RemoteInvites();
 app.on('open-url', (event, url) => {
   event.preventDefault();
+  // An invite to a Remote server opens its settings page, which takes the link.
+  if (remoteInvites.open(url)) {
+    void showRemoteInvite();
+    return;
+  }
   if (!/^https?:\/\//i.test(url)) return;
   pendingLinks.push(url);
   void openPendingLinks();
@@ -435,6 +441,16 @@ async function openPendingLinks(): Promise<void> {
     try { browserTabs.open(url); }
     catch (error) { console.warn('Unable to open a link from another app', error); }
   }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+/** The window comes forward and opens Settings › Remote server; one still loading asks for the invite once it's ready. */
+async function showRemoteInvite(): Promise<void> {
+  await ensureWindow();
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send('remote:invite');
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -2346,7 +2362,7 @@ function registerIpc(): void {
     },
   });
   registerJiraIpc({ ipc: ipcMain, backend: (path, init) => backendJson(`${backendBase()}${path}`, init) });
-  registerRemoteIpc({ ipc: ipcMain, helper: (operation, payload) => companionHelper.request(operation, payload) });
+  registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites, helper: (operation, payload) => companionHelper.request(operation, payload) });
   ipcMain.handle('jira:issue:local-child', (_event, location: JiraLocation, id: string, title: string, description: string) => {
     const path = `/api/jira/connections/${encodeURIComponent(location.connectionId)}/sites/${encodeURIComponent(location.cloudId)}/issues/${encodeURIComponent(location.issueId)}/local-children`;
     return backendJson(`${backendBase()}${path}`, jsonInit('POST', { id, title, description })).then(parseWorkItem);

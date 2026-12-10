@@ -13,12 +13,35 @@
  */
 
 import type { IpcMain } from 'electron';
-import { CODE, EMAIL, FINGERPRINT, HOST, MAC_NAME, type RemoteInvitation, type RemoteServerCode, type RemoteServerJoin, type RemoteServerStatus } from './contracts';
+import { CODE, EMAIL, FINGERPRINT, HOST, MAC_NAME, parseAddress, type RemoteInvitation, type RemoteServerCode, type RemoteServerJoin, type RemoteServerStatus } from './contracts';
 
 export type RemoteOperation = 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide'
   | 'serverManage';
+/** An invite link clicked in another app, kept until the Remote server page takes it: the newest one. */
+export class RemoteInvites {
+  private pending: string | null = null;
+
+  /** Keeps a `shifting://join?…` link that names a server and an invite; false for anything else. */
+  open(url: string): boolean {
+    if (url.length > 2048 || !/^shifting:\/\/join\?/i.test(url) || parseAddress(url)?.code === undefined) return false;
+    this.pending = url;
+    return true;
+  }
+
+  get waiting(): boolean {
+    return this.pending !== null;
+  }
+
+  take(): string | null {
+    const url = this.pending;
+    this.pending = null;
+    return url;
+  }
+}
+
 export type RemoteMainHost = {
   ipc: Pick<IpcMain, 'handle'>;
+  invites: RemoteInvites;
   /** One operation on this Mac's iPhone connection helper, which keeps the server connection. */
   helper: (operation: RemoteOperation, payload?: object) => Promise<{ server?: unknown; serverInvitation?: unknown }>;
 };
@@ -55,11 +78,13 @@ function checkedDevice(deviceID: unknown): string {
   return deviceID as string;
 }
 
-export function registerRemoteIpc({ ipc, helper }: RemoteMainHost): void {
+export function registerRemoteIpc({ ipc, invites, helper }: RemoteMainHost): void {
   const status = async (operation: RemoteOperation, payload?: object) => ((await helper(operation, payload)).server ?? null) as RemoteServerStatus | null;
   ipc.handle('remote:status', () => status('serverStatus'));
   ipc.handle('remote:set', (_event, join: unknown) => status('configureServer', checkedJoin(join) ?? {}));
   ipc.handle('remote:retry', () => status('serverRetry'));
+  ipc.handle('remote:invite-waiting', () => invites.waiting);
+  ipc.handle('remote:invite-take', () => invites.take());
   ipc.handle('remote:check', async (_event, code: unknown) => ((await helper('checkServerCode', checkedCode(code))).serverInvitation ?? null) as RemoteInvitation | null);
   ipc.handle('remote:compare', (_event, deviceID: unknown) => status('serverCompare', { deviceID: checkedDevice(deviceID) }));
   ipc.handle('remote:confirm', (_event, digits: unknown) => {

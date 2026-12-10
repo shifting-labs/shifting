@@ -51,7 +51,7 @@ it('builds the dictation helper when it can, requires it in a package, and ships
   expect(config.packagerConfig?.extraResource).toContain(join(__dirname, 'vendor', 'dictation'));
   expect(config.packagerConfig?.extendInfo).toMatchObject({ NSMicrophoneUsageDescription: expect.stringContaining('dictation'),
     NSLocalNetworkUsageDescription: expect.stringContaining('iPhone'), NSBonjourServices: ['_shifting._tcp'],
-    CFBundleURLTypes: [{ CFBundleURLName: 'Web site URL', CFBundleURLSchemes: ['http', 'https'] }], NSLocationUsageDescription: expect.stringContaining('location') });
+    CFBundleURLTypes: [{ CFBundleURLName: 'Web site URL', CFBundleURLSchemes: ['http', 'https'] }, { CFBundleURLName: 'Remote server invite', CFBundleURLSchemes: ['shifting'] }], NSLocationUsageDescription: expect.stringContaining('location') });
 });
 
 it('bundles the recorded Codex in packages, from a local install when one is named', async () => {

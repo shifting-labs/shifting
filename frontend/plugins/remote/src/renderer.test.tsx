@@ -23,7 +23,7 @@ import { JoinReview } from './renderer/RemoteServerSettings';
 
 const invoke = vi.fn();
 const host: RemoteHost = {
-  bridge: createRemoteBridge({ invoke }), macName: vi.fn(), openIPhoneAccess: vi.fn(), openExternal: vi.fn(), Dialog: () => null,
+  bridge: createRemoteBridge({ invoke, subscribe: () => () => undefined }), macName: vi.fn(), openIPhoneAccess: vi.fn(), openExternal: vi.fn(), Dialog: () => null,
 };
 const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), check: vi.fn(), compare: vi.fn(), confirm: vi.fn(), decide: vi.fn(), manage: vi.fn() };
 const now = Date.UTC(2026, 11, 10, 12);

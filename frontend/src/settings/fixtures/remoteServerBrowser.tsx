@@ -32,6 +32,9 @@ type Helper = {
 let root: Root | null = null;
 let status: RemoteServerStatus | null;
 let calls: string[];
+/** Invite links clicked in other apps, as the main process keeps them, and the page's ear for a new one. */
+let invites: string[] = [];
+let inviteHeard: (() => void) | null = null;
 const DAY = 86_400_000;
 const INVITE = 'K7QF-2M9D-XW4H-PT6R';
 const SETUP = 'ABCD-EFGH-JKLM-NPQR';
@@ -50,6 +53,9 @@ async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper>
   calls = [];
   const answer = async () => structuredClone(status);
   const bridge: Partial<Bridge> = {
+    remoteInviteWaiting: async () => invites.length > 0,
+    takeRemoteInvite: async () => invites.pop() ?? null,
+    onRemoteInvite: callback => { inviteHeard = callback; return () => { inviteHeard = null; }; },
     readCompanion: async () => ({ macName }) as Awaited<ReturnType<Bridge['readCompanion']>>,
     openInAppBrowser: async url => { calls.push(`open ${url}`); },
     getRemoteServer: answer,
@@ -135,6 +141,21 @@ export async function run() {
       button('Set up').click();
       await until(() => text().includes('Connecting…'), 'Set up connects');
       assert(calls.at(-1) === `join ${JSON.stringify({ host: '10.0.4.20', fingerprint: '7F3A-91C2', code: SETUP, name: 'Studio Mac' })}`, 'The fingerprint goes with the code');
+    },
+    async 'fills and checks an invite link clicked in another app'() {
+      const check = (code: string) => code === INVITE ? { email: 'jane@example.com', admin: false, invitedBy: 'admin@example.com' } : null;
+      invites = [`shifting://join?server=shifting.example.com&invite=${INVITE}`];
+      await mount(null, { check });
+      await until(() => text().includes('Studio Mac joins as jane@example.com, invited by admin@example.com.'), 'A link that opened the page is checked at once');
+      assert(calls.join() === `check ${JSON.stringify({ host: 'shifting.example.com', code: INVITE })}` && invites.length === 0, 'It checks the link once');
+      button('Cancel').click(); await settle();
+      assert(element<HTMLInputElement>('#remote-invite').value.includes(INVITE), 'Cancel leaves the link in the field');
+      // One clicked while the page is open is taken too; a Mac on a server already says it must leave first.
+      await mount(connected({ email: 'jane@example.com', admin: false, waiting: [], devices: [] }));
+      invites = [`shifting://join?server=other.example.com&invite=${INVITE}`];
+      inviteHeard?.();
+      await until(() => text().includes('This Mac is on shifting.example.com already. To join with the invite, remove it first.'), 'A Mac on a server says so');
+      assert(!calls.some(call => call.startsWith('check')), 'Nothing is checked or joined');
     },
     async 'adds this Mac to its account and waits for the digits'() {
       await mount(null, { join: join => ({ ...server, ...join, email: join.email ?? '', joining: 'ask', state: 'waiting', expiresAt: Date.now() + DAY }) }, 'Travel Mac');

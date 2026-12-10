@@ -61,8 +61,8 @@ const config: ForgeConfig = {
       NSBonjourServices: ['_shifting._tcp'],
       // macOS asks before a site gets the Mac's location; the user allowed that site in Shifting first.
       NSLocationUsageDescription: 'Shifting shares your location only with web pages you allow.',
-      // Claiming web addresses lists Shifting as a default browser in macOS's settings.
-      CFBundleURLTypes: [{ CFBundleURLName: 'Web site URL', CFBundleURLSchemes: ['http', 'https'] }],
+      // Claiming web addresses lists Shifting as a default browser in macOS's settings; shifting:// links are invites to a Remote server.
+      CFBundleURLTypes: [{ CFBundleURLName: 'Web site URL', CFBundleURLSchemes: ['http', 'https'] }, { CFBundleURLName: 'Remote server invite', CFBundleURLSchemes: ['shifting'] }],
     },
   },
   hooks: {

@@ -81,7 +81,7 @@ const bridge: Bridge = {
   onAssistantOpenCard: callback => subscribe('assistant:open-card', callback),
   ...createGoogleBridge({ invoke: ipcInvoke }),
   ...createJiraBridge({ invoke: ipcInvoke }),
-  ...createRemoteBridge({ invoke: ipcInvoke }),
+  ...createRemoteBridge({ invoke: ipcInvoke, subscribe }),
   createLocalJiraChild: invoke('jira:issue:local-child'),
   savePat: invoke('pat:save'),
   hasPat: invoke('pat:has'),

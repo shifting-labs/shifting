@@ -15,8 +15,12 @@
 import type { IpcRenderer } from 'electron';
 import type { RemoteBridge } from './contracts';
 
-export function createRemoteBridge(ipcRenderer: Pick<IpcRenderer, 'invoke'>): RemoteBridge {
+/** `subscribe` hears what the main process sends on a channel, and returns how to stop. */
+export function createRemoteBridge(ipcRenderer: Pick<IpcRenderer, 'invoke'> & { subscribe: (channel: string, callback: () => void) => () => void }): RemoteBridge {
   return {
+    remoteInviteWaiting: () => ipcRenderer.invoke('remote:invite-waiting'),
+    takeRemoteInvite: () => ipcRenderer.invoke('remote:invite-take'),
+    onRemoteInvite: callback => ipcRenderer.subscribe('remote:invite', callback),
     getRemoteServer: () => ipcRenderer.invoke('remote:status'),
     setRemoteServer: join => ipcRenderer.invoke('remote:set', join),
     retryRemoteServer: () => ipcRenderer.invoke('remote:retry'),
