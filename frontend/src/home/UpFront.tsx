@@ -738,7 +738,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
             hold(`wait:${entry.item.ref}`, step.words, { verdict: entry.item.title, itemKey: pickShort(entry.item, key), by: ['Your pull request', key].join(' · '),
               refs: pickRefs(entry.item, key) }, step.run);
           }} onUndo={undo} onOpen={openTarget} onAll={() => { window.location.hash = '#/work'; }} />}
-        {tab === 'updates' && <UpdatesCard attention={attention} skip={skipUpdate} viewerLogin={login} marking={markingNow} onOpen={item => onOpenUpdate?.(item)}
+        {tab === 'updates' && <UpdatesCard attention={attention} skip={skipUpdate} viewerLogin={login} marking={markingNow} finished={<FinishedFold today={today} cards={cards} />}
+          onOpen={item => onOpenUpdate?.(item)}
           onStart={onStartUpdate} onMarkRead={(items, words, run) => {
             const key = `${UPDATES_HOLD}${Date.now()}:${items[0]}`;
             setMarking(now => [...now.filter(each => heldOf(each.key) !== null), { key, items }]);
@@ -1576,11 +1577,33 @@ const SHOWN_WORK = 3;
 /** Finished in Home's panel: what the user handled in the last day, as Home's card window and the phone's Finished record it. */
 export function FinishedList({ today, notices }: { today: TodayAgenda; notices: AppNotice[] }) {
   const { cards } = useDecisionCards(notices);
+  const rows = useFinishedRows(today, cards);
+  return <div className="dock-finished"><Finished {...rows} /></div>;
+}
+
+/** What was finished in the last day: today's picks the user handled, their decisions and submitted reviews, and what the Assistant did. */
+function useFinishedRows(today: TodayAgenda, cards: WaitingCard[]): { picks: AgendaItemDto[]; decisions: FinishedDecision[]; assistant: AssistantFinishedDto[]; now: number } {
   const now = useNow(true);
   const decisions = [...useDecisions(), ...submittedReviewRows(cards, now)].sort((left, right) => right.at - left.at);
   const assistant = useAssistantFinished();
   const picks = (today.agenda?.items ?? []).filter(item => item.status === 'done' || item.status === 'tomorrow' || item.status === 'less');
-  return <div className="dock-finished"><Finished picks={picks} decisions={decisions} assistant={assistant} now={now} /></div>;
+  return { picks, decisions, assistant, now };
+}
+
+/** Updates' last fold: what was finished in the last day, counted when folded and listed when open; nothing when there is none. */
+function FinishedFold({ today, cards }: { today: TodayAgenda; cards: WaitingCard[] }) {
+  const rows = useFinishedRows(today, cards);
+  const [open, setOpen] = useState(false);
+  const count = rows.picks.length + rows.decisions.length + rows.assistant.length;
+  if (count === 0) return null;
+  return <>
+    <button type="button" className="home-updates__finished" aria-expanded={open} onClick={() => setOpen(shown => !shown)}
+      title="What you and the Assistant finished in the last day">
+      <span>Finished</span><span className="home-updates__count">{count}</span><span className="upfront__spacer" />
+      {open ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+    </button>
+    {open && <div className="dock-finished"><Finished {...rows} /></div>}
+  </>;
 }
 
 /**

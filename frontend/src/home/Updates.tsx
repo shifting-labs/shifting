@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Bell, Check, CheckCheck, ChevronDown, ChevronUp, Ellipsis, Pin, Play } from 'lucide-react';
 import Avatar from '../Avatar';
 import { CardAge, SourceIcon } from '../cards/Card';
@@ -109,13 +109,15 @@ type Choice = { id: string; label: string; icon: React.ReactNode; run: () => voi
  * something of you first, with what it asks. The first shows in full; each opens its item, asks about it, or is pinned, snoozed or started
  * from its menu. Mark as read clears one, Mark all read all of them, with the marks Needs attention used, five seconds after the click.
  */
-export default function UpdatesCard({ attention, skip, viewerLogin, marking, onMarkRead, onOpen, onStart }: {
+export default function UpdatesCard({ attention, skip, viewerLogin, marking, finished, onMarkRead, onOpen, onStart }: {
   attention: readonly AttentionItem[];
   /** What the window lists elsewhere, such as the user's own work. */
   skip: (item: AttentionItem) => boolean;
   viewerLogin: string | null;
   /** The keys a mark as read still holds: they are gone until it runs or is undone. */
   marking: ReadonlySet<string>;
+  /** What was finished in the last day, folded last. */
+  finished?: ReactNode;
   onMarkRead: (keys: string[], words: HoldWords, run: () => Promise<void>) => void;
   onOpen: (item: AttentionItem) => void;
   onStart?: (item: AttentionItem) => void;
@@ -230,6 +232,7 @@ export default function UpdatesCard({ attention, skip, viewerLogin, marking, onM
               {approved.map(item => <ApprovedRow key={item.key} item={item} onOpen={() => onOpen(item)} />)}
             </div>}
           </>}
+          {finished}
         </div>
       )}
       {!ask.active && ask.line}

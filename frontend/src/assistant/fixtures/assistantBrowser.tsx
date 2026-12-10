@@ -37,7 +37,7 @@ import type { AgentEventEnvelope } from '../../agents/events';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
 import type {
-  AgendaDto, AgendaTargetDto, AgentHistoryPageDto, CommentWordChoice, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
+  AgendaDto, AgendaItemDto, AgendaTargetDto, AgentHistoryPageDto, CommentWordChoice, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto,
   AssistantSummaryDto, AssistantViewDto, Bridge, CardTalkDto, GrowthDto, HomeDecisionDto, LatelyDto, PullRequestDto, PullTimelineCommentDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto,
 } from '../../types';
 import { HomeGrowth, useMedalMoment } from '../Growth';
@@ -5079,6 +5079,37 @@ async function opensGrowthInsideWeek(): Promise<void> {
   }
 }
 
+/** Updates ends with what was finished in the last day, counted while folded and listed when opened; with nothing finished it shows nothing. */
+async function foldsFinishedIntoUpdates(): Promise<void> {
+  const view = mount();
+  const home = createFixtureRoot('main');
+  home.host.className = 'home-main';
+  const done = { ...AGENDA.items[0], status: 'done' as const, doneAt: new Date().toISOString(), doneText: 'Done' };
+  const today = (items: AgendaItemDto[]): TodayAgenda => ({ agenda: { ...AGENDA, items, waiting: [] }, error: null, mark: () => {}, gotIt: () => {}, start: async () => {},
+    hold: async () => {}, reload: () => {} });
+  const render = (items: AgendaItemDto[]) => flushSync(() => home.root.render(<AskProvider enabled viewer={null}><div className="mw-home">
+    <UpFront notices={[]} today={today(items)} recap={null} rate={() => {}} work={[]} />
+  </div></AskProvider>));
+  const fold = () => home.host.querySelector<HTMLButtonElement>('button.home-updates__finished');
+  try {
+    render([AGENDA.items[1]]);
+    await settle();
+    [...home.host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.startsWith('Updates'))?.click();
+    await until(() => home.host.querySelector('.home-updates') !== null, 'Updates shows');
+    assert(fold() === null, 'With nothing finished, Updates has no Finished fold');
+    render([done, AGENDA.items[1]]);
+    await until(() => fold()?.textContent === 'Finished1', `Finished counts what was finished while folded: ${fold()?.textContent}`);
+    assert(fold()?.getAttribute('aria-expanded') === 'false' && home.host.querySelector('.home-updates .dock-finished') === null, 'It starts folded');
+    fold()?.click();
+    await until(() => home.host.querySelector('.home-updates .dock-finished')?.textContent?.includes('Expose snapshot id in metadata') === true,
+      'Opened, it lists today’s work the user handled');
+  }
+  finally {
+    home.dispose();
+    view.dispose();
+  }
+}
+
 /** On Home the Assistant docks in the side column's place, with its two tabs and no composer of its own. */
 async function docksOnHome(): Promise<void> {
   docked = true;
@@ -5536,7 +5567,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['stops a turn that looks stuck', stopsATurnThatLooksStuck], ['asks a turn’s question with its answers', asksTheTurnsQuestionWithItsAnswers],
     ['suggests what to send next', suggestsWhatToSendNext],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant],
-    ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals], ['opens Growth inside Home’s Week', opensGrowthInsideWeek],
+    ['recaps the day and looks back on the week', recapsTheDayAndTheWeek], ['shows growth and lands new medals', showsGrowthAndLandsNewMedals], ['opens Growth inside Home’s Week', opensGrowthInsideWeek], ['folds Finished into Updates', foldsFinishedIntoUpdates],
     ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps], ['docks on Home', docksOnHome], ['leaves Home its column', leavesHomeItsColumn], ['opens the conversation over Home', opensTheConversationOverHome], ['sends async from Home', sendsAsyncFromHome],
     ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
