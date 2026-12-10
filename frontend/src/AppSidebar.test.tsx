@@ -106,13 +106,13 @@ describe('places in the column', () => {
     expect(column('home')).not.toContain('aria-label="Jira"');
   });
 
-  it('lists Google Workspace and its pages only while a Google account is signed in', () => {
-    expect(navLabels(column('home'), 'Places')).not.toContain('Google Workspace');
+  it('lists Gmail only while a Google account is signed in, with no Google row of its own', () => {
+    expect(navLabels(column('home'), 'Places')).not.toContain('Gmail');
     const signedIn = column('gmail', { googleConnected: true });
-    // Google calendars show in the Calendar, so Gmail is the group's one page.
-    expect(navLabels(signedIn, 'Places').slice(-2)).toEqual(['Google Workspace', 'Gmail']);
+    // Google calendars show in the Calendar, so Gmail is the one Google place.
+    expect(navLabels(signedIn, 'Places').at(-1)).toBe('Gmail');
+    expect(navLabels(signedIn, 'Places')).not.toContain('Google Workspace');
     expect(signedIn).toContain('aria-label="Gmail" aria-current="page"');
-    expect(signedIn).toMatch(/aria-label="Google Workspace"[^>]*aria-expanded="true"|aria-expanded="true"[^>]*aria-label="Google Workspace"/);
   });
 
   it('leaves the Assistant out, since ⌘J and Home open it', () => {

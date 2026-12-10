@@ -12,7 +12,6 @@
  * limitations under the License.
  */
 import type { ReactNode } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 import { WorkingLabel } from './agents/RunningTasks';
 
 export type NavRowProps = {
@@ -26,20 +25,15 @@ export type NavRowProps = {
   badge?: { count: number; label: string };
   /** A short fact at the row's end, such as a time. */
   meta?: string;
-  /** A page inside a group, set in under the group's entry. */
-  sub?: boolean;
-  /** A group's own entry, which folds its pages. */
-  expanded?: boolean;
   onClick: () => void;
 };
 
 /** Every left-nav row, in the sidebar and in the column beside it, so they share size and markup. */
-export function NavRow({ label, icon, active, disabled, working, title, badge, meta, sub, expanded, onClick }: NavRowProps) {
+export function NavRow({ label, icon, active, disabled, working, title, badge, meta, onClick }: NavRowProps) {
   return (
     <button
       type="button"
-      className={`app-sidebar__item${active ? ' is-active' : ''}${sub ? ' is-sub' : ''}`}
-      aria-expanded={expanded}
+      className={`app-sidebar__item${active ? ' is-active' : ''}`}
       aria-label={badge !== undefined ? `${label}, ${badge.label}` : working ? `${label}, working` : label}
       aria-current={active ? 'page' : undefined}
       title={title ?? label}
@@ -50,7 +44,6 @@ export function NavRow({ label, icon, active, disabled, working, title, badge, m
       {working ? <WorkingLabel text={label} /> : <span className="app-sidebar__label">{label}</span>}
       {meta !== undefined && <span className="app-sidebar__meta" aria-hidden="true">{meta}</span>}
       {badge !== undefined && <span className="app-sidebar__badge" aria-hidden="true">{badge.count}</span>}
-      {expanded !== undefined && <span className="app-sidebar__fold" aria-hidden="true">{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>}
     </button>
   );
 }

@@ -962,7 +962,6 @@ samp {
   text-overflow: ellipsis;
 }
 
-.app-sidebar__item.is-sub { padding-left: 32px; }
 .app-sidebar__fold { display: inline-flex; margin-left: auto; color: var(--muted-foreground); }
 /* Home, Workspaces and Recent stay above the work surfaces. */
 .app-sidebar__rule {
