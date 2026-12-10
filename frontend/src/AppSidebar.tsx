@@ -13,7 +13,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
-  Activity, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, Gauge, Globe, KeyRound,
+  Activity, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, CircleUser, Gauge, Globe, KeyRound,
   Keyboard, LayoutGrid, ListChecks, ListFilter, PanelLeft, ScrollText, Search, Settings, SquareCheck,
   Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, X,
 } from 'lucide-react';
@@ -36,6 +36,8 @@ import PinButton from './home/PinButton';
 import { openPinned, usePinnedItems } from './home/pinned';
 import { PinnedTaskBranch, pinIsWorking, RunningTaskList, useAllRunningTasks, useRunningTasks } from './agents/RunningTasks';
 import { NavRow, type NavRowProps } from './NavRow';
+import Avatar from './Avatar';
+import { useUserProfile } from './settings/ProfilePage';
 
 /** What the sidebar needs to be the settings window's nav. Absent on every other page. */
 export type SettingsNav = {
@@ -48,6 +50,7 @@ export type SettingsNav = {
 };
 
 const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
+  profile: <CircleUser size={16} aria-hidden="true" />,
   usage: <Gauge size={16} aria-hidden="true" />,
   resources: <Activity size={16} aria-hidden="true" />,
   general: <Settings size={16} aria-hidden="true" />,
@@ -135,6 +138,7 @@ export default function AppSidebar({
 }) {
   const [query, setQuery] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const me = useUserProfile(settings !== undefined);
   const [pinsExpanded, setPinsExpanded] = useState(true);
   const pinnedItems = usePinnedItems();
   const runningTasks = useRunningTasks();
@@ -222,7 +226,18 @@ export default function AppSidebar({
                     )}
                   </div>
                 )}
-                {entries.map(entry => row({
+                {entries.map(entry => entry.section === 'profile' ? (
+                  // You head the list: your photo and name open Profile.
+                  <button key="profile" type="button" className={`app-sidebar__item app-sidebar__me${settings.section === 'profile' ? ' is-active' : ''}`}
+                    aria-label={me === null ? 'Profile' : `${me.name ?? me.login}, profile`} aria-current={settings.section === 'profile' ? 'page' : undefined}
+                    onClick={() => settings.onSection('profile')}>
+                    <span aria-hidden="true">{me === null ? <CircleUser size={16} /> : <Avatar login={me.login} avatarUrl={me.avatarUrl} size={28} />}</span>
+                    <span className="app-sidebar__me-text">
+                      <span className="app-sidebar__label">{me === null ? 'Profile' : me.name ?? me.login}</span>
+                      <span className="app-sidebar__me-sub">{me === null ? 'On this Mac' : `@${me.login} · on this Mac`}</span>
+                    </span>
+                  </button>
+                ) : row({
                   key: entry.section,
                   label: entry.label,
                   icon: SETTINGS_ICONS[entry.section],

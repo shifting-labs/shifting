@@ -53,6 +53,7 @@ import {
 import { isWorkspaceSection, type SettingsSection } from './routes';
 import type { CliAccountLogin } from './model';
 import UsagePage from '../usage/UsagePage';
+import ProfilePage from './ProfilePage';
 import ResourcesPage from '../resources/ResourcesPage';
 import { errorMessage } from '../errorMessage';
 import '../css/settings-window.css';
@@ -420,6 +421,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
       />
     )}
     {section === 'resources' ? <ResourcesPage /> : <div className="setw-scroll">
+          {section === 'profile' && <ProfilePage />}
           {section === 'usage' && <UsagePage />}
           {section === 'general' && preferences !== null && (
             <GeneralPage

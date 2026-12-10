@@ -29,15 +29,21 @@ describe('settings routes', () => {
     }
   });
 
-  it('opens Usage under Account, first in the nav, and finds it by what it shows', () => {
+  it('opens Profile first, under Account, and finds it by the services it lists', () => {
+    expect(settingsRoute('profile')).toBe('#/settings/account/profile');
+    expect(SETTINGS_ENTRIES[0].section).toBe('profile');
+    expect(matchesSearch(entryFor('profile'), 'slack')).toBe(true);
+  });
+
+  it('opens Usage under Account, after Profile, and finds it by what it shows', () => {
     expect(settingsRoute('usage')).toBe('#/settings/account/usage');
-    expect(SETTINGS_ENTRIES[0].section).toBe('usage');
+    expect(SETTINGS_ENTRIES[1].section).toBe('usage');
     expect(matchesSearch(entryFor('usage'), 'tokens')).toBe(true);
   });
 
   it('opens Resources under Account, after Usage, and finds it by its tiles', () => {
     expect(settingsRoute('resources')).toBe('#/settings/account/resources');
-    expect(SETTINGS_ENTRIES[1].section).toBe('resources');
+    expect(SETTINGS_ENTRIES[2].section).toBe('resources');
     expect(matchesSearch(entryFor('resources'), 'disk')).toBe(true);
   });
 

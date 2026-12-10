@@ -963,6 +963,11 @@ samp {
 }
 
 .app-sidebar__fold { display: inline-flex; margin-left: auto; color: var(--muted-foreground); }
+/* You, heading the account list: your photo, your name, and where the account lives. */
+.app-sidebar__me { min-height: 48px; margin-bottom: 2px; }
+.app-sidebar__item.app-sidebar__me > span:first-child { width: 28px; flex: 0 0 28px; }
+.app-sidebar__me-text { display: flex; min-width: 0; flex-direction: column; }
+.app-sidebar__me-sub { overflow: hidden; color: var(--muted-foreground); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 /* Home, Workspaces and Recent stay above the work surfaces. */
 .app-sidebar__rule {
   height: 1px;

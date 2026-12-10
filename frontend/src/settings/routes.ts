@@ -14,6 +14,7 @@
 
 /** Every page of the settings window, in sidebar order. */
 export type SettingsSection =
+  | 'profile'
   | 'usage'
   | 'resources'
   | 'general'
@@ -59,6 +60,8 @@ const GROUP_SLUGS: Record<SettingsGroup, string> = {
 };
 
 export const SETTINGS_ENTRIES: SettingsEntry[] = [
+  { section: 'profile', group: 'Account', label: 'Profile', slug: 'profile', rows: ['Name', 'Photo', 'Signed in as you', 'GitHub', 'GitLab',
+    'Google', 'Slack', 'Jira', 'Claude', 'Codex', 'Devices', 'iPhone'] },
   { section: 'usage', group: 'Account', label: 'Usage', slug: 'usage', rows: ['Plan limits', 'Tokens', 'Balance'] },
   { section: 'resources', group: 'Account', label: 'Resources', slug: 'resources', rows: ['CPU', 'Memory', 'Disk', 'Your time', 'Tasks', 'Free up disk space', 'This Mac', 'Load'] },
   { section: 'workflow', group: 'Agents', label: 'Workflow', slug: 'workflow', rows: ['Automation', 'Auto-Commit', 'Auto-Draft PR', 'Auto-CI fix', 'Auto-Review fix', 'Auto-merge', 'Auto-merge delay', 'CI repair agent'] },
