@@ -16,11 +16,13 @@ package io.github.shiftinglabs.shifting.app.review;
 import com.google.common.io.Resources;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
+import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -208,14 +210,45 @@ final class ReviewPrompts
                 + (step.sealed() ? "The required report is already saved and sealed. End this turn without resubmitting it; Shifting will continue the review. " : assignment);
     }
 
-    static String question(String targetLabel, int targetRevision, ReviewRun run, String message)
+    /** How many earlier messages of a talk a question repeats, and how long each may be. */
+    static final int TALK_MESSAGES = 12;
+    static final int TALK_CHARACTERS = 1200;
+
+    /**
+     * A question with the talk it continues, oldest first. The talk is repeated because the reviewer's session may not hold it, as after a
+     * provider switch or a compaction.
+     */
+    static String question(String targetLabel, int targetRevision, ReviewRun run, List<ReviewMessage> talk, String message)
     {
         return "Question about " + targetLabel + " (revision " + targetRevision + ", reviewed head " + abbreviate(run.headSha()) + "):\n\n"
+                + talkSoFar(targetLabel, talk)
                 + message
                 + "\n\nReply privately with review_reply targeting " + targetLabel
                 + ". You may revise or withdraw its finding. " + CommentWordsService.SUGGEST
                 + " After an accepted review, save newly validated bugs or concrete improvements separately "
                 + "with review_save_finding and the relevant diff anchors, not as recommendations in this reply. "
                 + "This is a discussion, not a new full review; review_finish is not needed.";
+    }
+
+    private static String talkSoFar(String targetLabel, List<ReviewMessage> talk)
+    {
+        if (talk.isEmpty()) {
+            return "";
+        }
+        StringBuilder text = new StringBuilder("Your private talk with the user about " + targetLabel + " so far, oldest first:\n");
+        for (ReviewMessage said : talk.subList(Math.max(0, talk.size() - TALK_MESSAGES), talk.size())) {
+            String body = said.body().strip();
+            String shown = body.length() <= TALK_CHARACTERS ? body : body.substring(0, TALK_CHARACTERS) + "…";
+            text.append(speaker(said)).append(": ").append(shown.replace("\n", "\n  ")).append('\n');
+        }
+        return text.append("\nNew question:\n").toString();
+    }
+
+    private static String speaker(ReviewMessage said)
+    {
+        if (said.author() == ReviewMessage.Author.USER) {
+            return "User";
+        }
+        return said.developerTaskId().isPresent() ? "Dev agent" : "You";
     }
 }

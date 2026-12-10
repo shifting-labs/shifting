@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
+import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 import org.junit.jupiter.api.Test;
@@ -45,13 +46,39 @@ class TestReviewPrompts
     void aQuestionMayReviseItsFindingAndTheWholeReviewIsOneTarget()
     {
         ReviewRun accepted = run(VALIDATE).ended(ReviewRun.State.ACCEPTED, Optional.empty(), Instant.EPOCH);
-        assertThat(ReviewPrompts.question("finding-1", 2, accepted, "Is it a bug?"))
+        assertThat(ReviewPrompts.question("finding-1", 2, accepted, ImmutableList.of(), "Is it a bug?"))
                 .contains("Question about finding-1 (revision 2, reviewed head head)", "Is it a bug?", "review_reply targeting finding-1",
                         "You may revise or withdraw its finding", "fenced block marked comment (```comment)", "posted nowhere",
                         "review_save_finding", "review_finish is not needed");
-        assertThat(ReviewPrompts.question("summary", 1, accepted, "Why this approach?"))
+        assertThat(ReviewPrompts.question("summary", 1, accepted, ImmutableList.of(), "Why this approach?"))
                 .contains("Question about summary", "review_reply targeting summary")
                 .doesNotContain("change explanation", "Selected card");
+    }
+
+    @Test
+    void aQuestionRepeatsItsLatestTalkOldestFirst()
+    {
+        ReviewRun accepted = run(VALIDATE).ended(ReviewRun.State.ACCEPTED, Optional.empty(), Instant.EPOCH);
+        ImmutableList.Builder<ReviewMessage> talk = ImmutableList.builder();
+        for (int index = 1; index <= ReviewPrompts.TALK_MESSAGES + 2; index++) {
+            talk.add(said("message " + index, index % 2 == 0 ? ReviewMessage.Author.AGENT : ReviewMessage.Author.USER, Optional.empty()));
+        }
+        talk.add(said("x".repeat(ReviewPrompts.TALK_CHARACTERS + 50), ReviewMessage.Author.AGENT, Optional.of("dev-task")));
+
+        String prompt = ReviewPrompts.question("finding-1", 2, accepted, talk.build(), "Are you sure?");
+
+        assertThat(prompt)
+                .contains("Your private talk with the user about finding-1 so far, oldest first:\n")
+                .contains("User: message 5\nYou: message 6\n")
+                .contains("Dev agent: " + "x".repeat(ReviewPrompts.TALK_CHARACTERS) + "…\n\nNew question:\nAre you sure?")
+                .doesNotContain("message 1\n", "message 2\n", "message 3\n");
+        assertThat(ReviewPrompts.question("finding-1", 2, accepted, ImmutableList.of(), "Are you sure?")).doesNotContain("so far", "New question");
+    }
+
+    private static ReviewMessage said(String body, ReviewMessage.Author author, Optional<String> developerTaskId)
+    {
+        return new ReviewMessage(body.substring(0, Math.min(body.length(), 12)), "review", Optional.of("finding-1"), author, body, 1, "run", Optional.empty(), Optional.empty(), 0,
+                Instant.EPOCH, developerTaskId);
     }
 
     @Test

@@ -32,9 +32,12 @@ import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.review.AgentReviewService.idle;
 import static io.github.shiftinglabs.shifting.app.review.AgentReviewService.latestFindingsRun;
 import static io.github.shiftinglabs.shifting.app.review.AgentReviewService.requireOpen;
@@ -122,7 +125,12 @@ public class ReviewFindingService
                             + "Check its claim against the current base and head before standing behind it.";
                 }
             }
-            String prompt = developer.isPresent() ? developerPrompt(label, text) : ReviewPrompts.question(label, targetRevision, run, text) + reassessmentNote;
+            // A development agent reads the finding's discussion itself, with list_local_review_comments.
+            List<ReviewMessage> talk = store.listMessages(reviewId).stream()
+                    .filter(said -> said.findingId().equals(findingId))
+                    .sorted(Comparator.comparing(ReviewMessage::createdAt))
+                    .collect(toImmutableList());
+            String prompt = developer.isPresent() ? developerPrompt(label, text) : ReviewPrompts.question(label, targetRevision, run, talk, text) + reassessmentNote;
             AgentTask task = developer.orElseGet(() -> tasks.get(TaskId.valueOf(review.taskId())));
             TaskId taskId = task.id();
             // A synchronous launch can resolve this discussion before start returns its turn ID.

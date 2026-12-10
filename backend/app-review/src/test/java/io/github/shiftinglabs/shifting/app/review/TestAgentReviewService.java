@@ -1239,6 +1239,27 @@ class TestAgentReviewService
     }
 
     @Test
+    void aQuestionCarriesTheTalkItContinues()
+    {
+        String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
+        String runId = fixture.store.listRuns(reviewId).getLast().id();
+        fixture.store.insertMessage(new ReviewMessage("said-2", reviewId, Optional.empty(), ReviewMessage.Author.AGENT, "Cheap per branch, not for 40 branches.", 1, runId,
+                Optional.empty(), Optional.empty(), 0, NOW.minusSeconds(10), Optional.empty()));
+        fixture.store.insertMessage(new ReviewMessage("said-1", reviewId, Optional.empty(), ReviewMessage.Author.USER, "Is the extra node cheap?", 1, runId,
+                Optional.empty(), Optional.empty(), 0, NOW.minusSeconds(20), Optional.empty()));
+        fixture.store.insertMessage(new ReviewMessage("said-elsewhere", reviewId, Optional.of("finding-9"), ReviewMessage.Author.USER, "About another comment", 1, runId,
+                Optional.empty(), Optional.empty(), 0, NOW.minusSeconds(5), Optional.empty()));
+
+        fixture.findings.ask(reviewId, Optional.empty(), 1, "Would you block on it?", "ask-talk");
+
+        ArgumentCaptor<StartAgentTurnCommand> started = ArgumentCaptor.forClass(StartAgentTurnCommand.class);
+        verify(fixture.turns, times(2)).start(started.capture());
+        assertThat(started.getValue().message())
+                .contains("User: Is the extra node cheap?\nYou: Cheap per branch, not for 40 branches.\n\nNew question:\nWould you block on it?")
+                .doesNotContain("About another comment");
+    }
+
+    @Test
     void wholeReviewQuestionBelongsToTheLatestFindingsRun()
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
