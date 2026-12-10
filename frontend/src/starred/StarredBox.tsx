@@ -20,10 +20,12 @@ import Avatar from '../Avatar';
 import RepoAvatar from '../RepoAvatar';
 import type { ZoomedReference } from '../githubReference';
 import { SlackMark } from '../slack/SlackMark';
+import { people } from '../teams/activity';
 import type { StarCard, StarredList, StarredPage, StarTarget, WorkspaceDto } from '../types';
 import { useModalDialog } from '../useModalDialog';
 import { workspaceAgentTaskRoute, workspaceRoute } from '../workspaces/model';
 import { STAR_SLOTS, fadeOf, longAge, shortAge } from './model';
+import { pullCard } from './StarButton';
 import '../css/starred.css';
 
 /** Where a star leads: a pull request opens over the page, everything else is a page of its own. */
@@ -34,6 +36,41 @@ export function starLink(target: StarTarget): ZoomedReference | string {
     case 'workspace': return workspaceRoute(target.workspaceId);
     case 'circle': return `#/teams?account=${target.accountId}&circle=${encodeURIComponent(target.circleId)}`;
     case 'page': return `#/${target.page}`;
+  }
+}
+
+const GONE: Record<StarTarget['kind'], string> = {
+  pull: 'Pull request not found', task: 'Task deleted', workspace: 'Workspace removed', circle: 'Circle deleted', page: 'Page unavailable',
+};
+
+const refresh = (page: StarredPage, changes: { card?: StarCard; gone?: boolean }) => {
+  void window.bridge.refreshStarredPage(page.key, changes).catch(() => {});
+};
+
+/** Each card takes what this Mac already knows: a pull request's state and title, a task's or circle's name, or that the page is gone. No GitHub call. */
+function refreshCards(slots: Array<StarredPage | null>, onWorkspaces: (workspaces: WorkspaceDto[]) => void): void {
+  const pages = slots.filter((page): page is StarredPage => page !== null);
+  void window.bridge.listWorkspaces().then(found => {
+    onWorkspaces(found);
+    for (const page of pages) if (page.target.kind === 'workspace') refresh(page, { gone: !found.some(each => each.id === (page.target as { workspaceId: string }).workspaceId) });
+  }).catch(() => {});
+  for (const page of pages) {
+    const { target } = page;
+    if (target.kind === 'pull') {
+      void window.bridge.findStoredPullRequest(target.repo, target.number)
+        .then(pr => { if (pr) refresh(page, { card: pullCard(pr, pr.title, target.workspaceId), gone: false }); }).catch(() => {});
+    }
+    if (target.kind === 'task') {
+      // ponytail: the reason crosses IPC as text, so a missing task is told by the backend's words; any other failure leaves the card as it was.
+      void window.bridge.getAgentTask(target.taskId, target.workspaceId).then(task => refresh(page, { card: { ...page, title: task.title }, gone: false }),
+        (failure: unknown) => { if (failure instanceof Error && /task not found/i.test(failure.message)) refresh(page, { gone: true }); });
+    }
+    if (target.kind === 'circle') {
+      void window.bridge.getTeams().then(directories => {
+        const circle = directories.find(each => each.accountId === target.accountId)?.circles.find(each => each.id === target.circleId);
+        refresh(page, circle ? { card: { ...page, title: circle.name, meta: `Circle · ${people(circle.members.length)}` }, gone: false } : { gone: true });
+      }).catch(() => {});
+    }
   }
 }
 
@@ -87,7 +124,9 @@ export default function StarredBox({ list, pending, onOpen, onClose }: Props) {
   // The card a waiting page took the place of, so Undo can put it back.
   const [swap, setSwap] = useState<{ slot: number; previous: StarredPage } | null>(null);
   const waiting = pending !== null && swap === null;
-  useEffect(() => { void window.bridge.listWorkspaces().then(setWorkspaces).catch(() => {}); }, []);
+  // Once per opening, from the cards as they were when the box opened.
+  const opened = useRef(list.slots);
+  useEffect(() => refreshCards(opened.current, setWorkspaces), []);
 
   const count = list.slots.filter(Boolean).length;
   const firstFilled = list.slots.findIndex(Boolean);
@@ -174,7 +213,7 @@ export default function StarredBox({ list, pending, onOpen, onClose }: Props) {
                     <kbd aria-hidden="true">{index + 1}</kbd>
                   </span>
                   <span className="starred-card__title">{page.title}</span>
-                  <span className="starred-card__meta">{page.meta}</span>
+                  <span className="starred-card__meta">{page.gone ? GONE[page.target.kind] : page.meta}</span>
                   <span className="starred-card__ages">
                     <span title={`Starred ${longAge(page.starredAt, now)}`}><Star size={12} aria-hidden="true" />{shortAge(page.starredAt, now)}</span>
                     <span title={`Last opened ${longAge(page.openedAt, now)}`}><Eye size={12} aria-hidden="true" />{shortAge(page.openedAt, now)}</span>

@@ -32,10 +32,15 @@ const workspace = star({ key: 'workspace:w1', target: { kind: 'workspace', works
 const slack = star({ key: 'page:slack', target: { kind: 'page', page: 'slack' }, title: 'Slack', meta: 'Example workspace' }, 41);
 const list = (...slots: Array<StarredPage | null>): StarredList => ({ slots: [...slots, ...Array(8 - slots.length).fill(null)] });
 
-function bridge(removed: string[]) {
+function bridge(removed: string[], extra: Partial<Bridge> = {}) {
   window.bridge = {
     listWorkspaces: async () => [{ id: 'w1', monitoredOwner: 'owner', monitoredRepo: 'payments-service', hostingServer: { provider: 'GITHUB' } } as WorkspaceDto],
     unstarPage: async (key: string) => { removed.push(key); },
+    findStoredPullRequest: async () => null,
+    getAgentTask: async () => { throw new Error('unreachable in this fixture'); },
+    getTeams: async () => [],
+    refreshStarredPage: async () => {},
+    ...extra,
   } satisfies Partial<Bridge> as unknown as Bridge;
 }
 
@@ -92,6 +97,8 @@ async function fullThenUndo() {
   const replaced: Array<[number, string, string | undefined]> = [];
   window.bridge = {
     listWorkspaces: async () => [],
+    getAgentTask: async () => { throw new Error('offline'); },
+    refreshStarredPage: async () => {},
     replaceStarredPage: async (slot: number, card: StarCard | StarredPage) => { replaced.push([slot, card.title, 'starredAt' in card ? card.starredAt : undefined]); },
   } satisfies Partial<Bridge> as unknown as Bridge;
   const eight = list(...Array.from({ length: 8 }, (_, index) => star({ key: `task:w1:${index}`, target: { kind: 'task', workspaceId: 'w1', taskId: String(index) }, title: `Task ${index}`, meta: 'Task' })));
@@ -153,7 +160,39 @@ async function starButton() {
   }
 }
 
+async function freshAndGone() {
+  const refreshed: Array<[string, string]> = [];
+  const task = star({ key: 'task:w1:t9', target: { kind: 'task', workspaceId: 'w1', taskId: 't9' }, title: 'Write the release notes', meta: 'Task' });
+  const oldWorkspace = star({ key: 'workspace:w2', target: { kind: 'workspace', workspaceId: 'w2' }, title: 'old-service', meta: 'Workspace · owner' });
+  const circle = star({ key: 'circle:1:c1', target: { kind: 'circle', accountId: 1, circleId: 'c1' }, title: 'Reviewers', meta: 'Circle · 2 people' });
+  const openPull = { ...pull, state: 'open' as const };
+  bridge([], {
+    findStoredPullRequest: async () => ({ repo: 'owner/repo', number: 4821, title: 'Retry flaky checkout step', author: 'octo', authorAvatarUrl: null, state: 'merged', draft: false }) as never,
+    getAgentTask: async () => { throw new Error('agent task not found: t9'); },
+    getTeams: async () => [{ accountId: 1, circles: [{ id: 'c1', name: 'Platform reviewers', members: [{}, {}, {}] }] }] as never,
+    refreshStarredPage: async (key, changes) => { refreshed.push([key, JSON.stringify({ gone: changes.gone, title: changes.card?.title, meta: changes.card?.meta, state: changes.card?.state })]); },
+  });
+  const opened: Array<ZoomedReference | string> = [];
+  const fixture = createFixtureRoot();
+  try {
+    flushSync(() => fixture.root.render(<StarredBox list={list(openPull, task, oldWorkspace, circle)} pending={null} onOpen={link => opened.push(link)} onClose={() => {}} />));
+    await until(() => refreshed.length === 4, `Opening the box reads each card's page on this Mac: ${refreshed.length}`);
+    const got = Object.fromEntries(refreshed);
+    assert(JSON.parse(got['pull:owner/repo#4821']).state === 'merged', 'A pull request card takes its stored state');
+    assert(JSON.parse(got['task:w1:t9']).gone === true, 'A deleted task is marked gone');
+    assert(JSON.parse(got['workspace:w2']).gone === true, 'A removed workspace is marked gone');
+    assert(JSON.parse(got['circle:1:c1']).title === 'Platform reviewers' && JSON.parse(got['circle:1:c1']).meta === 'Circle · 3 people', 'A circle card takes its current name');
+
+    flushSync(() => fixture.root.render(<StarredBox list={list({ ...task, gone: true })} pending={null} onOpen={link => opened.push(link)} onClose={() => {}} />));
+    assert(element('.starred-card.is-gone .starred-card__meta').textContent === 'Task deleted', 'A gone card says what happened');
+    button('Write the release notes').click();
+    assert(opened.length === 0 && getComputedStyle(button('Remove Write the release notes from Starred')).opacity === '1', 'A gone card opens nothing and keeps its × in view');
+  }
+  finally { fixture.dispose(); }
+}
+
 export const run = () => runScenarios([
+  ['Opening the box brings each card what this Mac knows and marks gone pages', freshAndGone],
   ['A ninth star waits for a card to be removed, takes its slot, and Undo puts the card back', fullThenUndo],
   ['The page star stars the page, counts each showing as a visit, and asks for room when all eight are taken', starButton],
   ['The box keeps slots, opens by number, moves with arrows, removes with Backspace and grays what waits', cardsKeysAndRemoval],

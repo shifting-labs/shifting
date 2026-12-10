@@ -19,5 +19,5 @@ it('shows starred pages in their slots, opens and removes them from the keyboard
     prefix: 'shifting-starred-box-', entry: 'src/starred/fixtures/starredBoxBrowser.tsx', global: 'StarredBoxTests', styles: true,
   });
   expect(results.filter(result => result.error)).toEqual([]);
-  expect(results).toHaveLength(4);
+  expect(results).toHaveLength(5);
 }, deadline(30_000));
