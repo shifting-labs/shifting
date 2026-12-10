@@ -82,8 +82,8 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
-  /// Comparing six digits with one other device: its key, this device's nonce, the asker's commitment, and the digits once both
-  /// nonces are in.
+  /// Comparing six digits with one other device: its key, this device's nonce, the asker's commitment, the digits once both
+  /// nonces are in, and whether the asker's person said they match.
   private struct Comparing {
     let other: UUID
     let otherKey: Data
@@ -91,6 +91,7 @@ public final class ServerLink: @unchecked Sendable {
     let nonce: Data
     var commitment: Data?
     var digits: String?
+    var confirmed = false
   }
 
   public static let pingInterval: TimeInterval = 25
@@ -290,9 +291,10 @@ public final class ServerLink: @unchecked Sendable {
     queue.sync { root }
   }
 
-  /// While asking to join: the six digits once a device of the account compared, and that device's name.
-  public var currentDigits: (digits: String, approver: String)? {
-    queue.sync { asked.flatMap { compared in compared.digits.map { ($0, compared.otherName) } } }
+  /// While asking to join: the six digits once a device of the account compared, that device's name, and whether this device's
+  /// person said they match.
+  public var currentDigits: (digits: String, approver: String, confirmed: Bool)? {
+    queue.sync { asked.flatMap { compared in compared.digits.map { ($0, compared.otherName, compared.confirmed) } } }
   }
 
   /// This device's ID on the server.
@@ -300,9 +302,25 @@ public final class ServerLink: @unchecked Sendable {
     identity.id
   }
 
-  /// The six digits this device compared with a device asking to join its account, once both nonces are in.
-  public func digits(of asking: UUID) -> String? {
-    queue.sync { comparing[asking]?.digits }
+  /// The six digits this device compared with a device asking to join its account, once both nonces are in, and whether the asking
+  /// device's person said they match.
+  public func compared(_ asking: UUID) -> (digits: String, confirmed: Bool)? {
+    queue.sync { comparing[asking].flatMap { compared in compared.digits.map { ($0, compared.confirmed) } } }
+  }
+
+  /// While asking to join: this device's person says the digits it shows match the other device's, which only then trusts what
+  /// that device tells it, and lets that device approve it. False unless these are the digits it shows.
+  public func confirm(digits: String) -> Bool {
+    queue.sync {
+      guard case .waiting = state, var started = asked, started.digits == digits else { return false }
+      if !started.confirmed, let document = try? ApprovalStep.confirmed.document() {
+        started.confirmed = true
+        asked = started
+        write(.exchange(deviceID: started.other, document: document))
+        onState(state)
+      }
+      return started.confirmed
+    }
   }
 
   /// What a setup line's or an invite's code is for, asked on a connection of its own that closes after the answer, without using
@@ -398,10 +416,11 @@ public final class ServerLink: @unchecked Sendable {
   }
 
   /// Lets a device asking to join this device's account in, once their digits matched on both screens: it hears the account's first
-  /// device, and the server gets the entry this device signs for it. False until the digits are in.
+  /// device, and the server gets the entry this device signs for it. False until the digits are in and the asking device's person
+  /// said they match.
   public func approve(_ asking: UUID) -> Bool {
     queue.sync {
-      guard isConnected, let root, let compared = comparing[asking], compared.digits != nil,
+      guard isConnected, let root, let compared = comparing[asking], compared.digits != nil, compared.confirmed,
             let waiting = account?.waiting.first(where: { $0.deviceID == asking }), waiting.publicKey == compared.otherKey,
             let word = try? AccountRoot(rootID: root.id, publicKey: root.publicKey, deviceID: asking).signed(by: identity),
             let document = try? ApprovalStep.approved(word).document(),
@@ -749,10 +768,14 @@ public final class ServerLink: @unchecked Sendable {
       started.digits = ApprovalStep.digits(approverNonce: started.nonce, askerNonce: askerNonce, approverKey: publicKey, askerKey: started.otherKey)
       comparing[other] = started
       onState(state)
-    // ponytail: the asker takes the approver's key from the server, and only the approving device's person confirms the digits,
-    // so a server that lies right here can give the asker a made-up account. A "they match" tap on the asker closes it.
+    case .confirmed:
+      guard var started = comparing[other], started.digits != nil, !started.confirmed else { return }
+      started.confirmed = true
+      comparing[other] = started
+      onState(state)
+    // Only after this device's person said the digits match: a server in the middle can't put it into an account of its making.
     case let .approved(word):
-      guard let started = asked, started.other == other, started.digits != nil,
+      guard let started = asked, started.other == other, started.confirmed,
             let told = try? AccountRoot.open(word, approverKey: started.otherKey), told.deviceID == identity.id else { return }
       learn(Root(id: told.rootID, publicKey: told.publicKey))
     }

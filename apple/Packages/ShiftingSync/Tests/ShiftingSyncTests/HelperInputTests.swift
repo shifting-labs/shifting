@@ -109,6 +109,7 @@ private actor Answers {
     try operation("checkServerCode", #"{"host":"shifting.example.com","code":"WXYZ-2345-6789-ABCD"}"#),
     case .serverStatus = try operation("serverStatus"), case .serverRetry = try operation("serverRetry"),
     case .serverCompare(device) = try operation("serverCompare", #"{"deviceID":"\#(device)"}"#),
+    case .serverConfirm("482913") = try operation("serverConfirm", #"{"digits":"482913"}"#),
     case .serverDecide(device, "remove") = try operation("serverDecide", #"{"deviceID":"\#(device)","choice":"remove"}"#),
     case .serverManage("admin", "jane@example.com") = try operation("serverManage", #"{"action":"admin","email":"jane@example.com"}"#)
   else { throw HelperError.invalidRequest }
@@ -123,7 +124,7 @@ private actor Answers {
   }
   for (name, payload) in [("serverStatus", "{}"), ("serverRetry", "{}"), ("serverDecide", #"{"deviceID":"\#(device)","choice":"ban"}"#),
                           ("serverDecide", #"{"deviceID":"\#(device)"}"#), ("serverDecide", #"{"deviceID":"\#(device)","choice":"approve","more":1}"#),
-                          ("serverDecide", #"{"macID":"\#(device)","choice":"approve"}"#), ("serverCompare", #"{"deviceID":"me"}"#),
+                          ("serverDecide", #"{"macID":"\#(device)","choice":"approve"}"#), ("serverCompare", #"{"deviceID":"me"}"#), ("serverConfirm", #"{"digits":"48291"}"#), ("serverConfirm", #"{"digits":"482 913"}"#),
                           ("serverManage", #"{"action":"promote","email":"jane@example.com"}"#), ("serverManage", #"{"action":"admin","email":"jane"}"#),
                           ("checkServerCode", #"{"host":"shifting.example.com","code":"abcd-efgh-jklm-npqr"}"#),
                           ("checkServerCode", #"{"code":"WXYZ-2345-6789-ABCD"}"#)]

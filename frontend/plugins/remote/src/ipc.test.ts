@@ -58,6 +58,8 @@ it('passes each server operation to the helper as it expects', async () => {
 
   await bridge.compareRemoteDevice(DEVICE);
   expect(helper).toHaveBeenLastCalledWith('serverCompare', { deviceID: DEVICE });
+  await bridge.confirmRemoteDigits('482913');
+  expect(helper).toHaveBeenLastCalledWith('serverConfirm', { digits: '482913' });
   await bridge.decideRemoteDevice(DEVICE, 'approve');
   expect(helper).toHaveBeenLastCalledWith('serverDecide', { deviceID: DEVICE, choice: 'approve' });
   await bridge.decideRemoteDevice(DEVICE.toLowerCase(), 'remove');
@@ -86,6 +88,7 @@ it('refuses anything else before it reaches the helper', async () => {
     await refused(bridge.checkRemoteCode(bad as never), bad);
   }
   await refused(bridge.compareRemoteDevice('not-a-device'), 'compare');
+  for (const digits of ['48291', '482 913', 'abcdef', 482913, undefined]) await refused(bridge.confirmRemoteDigits(digits as never), digits);
   await refused(bridge.decideRemoteDevice('not-a-device', 'approve'), 'decide id');
   for (const choice of ['ban', ['approve'], undefined]) await refused(bridge.decideRemoteDevice(DEVICE, choice as never), choice);
   for (const action of ['ban', ['invite'], undefined]) await refused(bridge.manageRemotePerson(action as never, 'jane@example.com'), action);

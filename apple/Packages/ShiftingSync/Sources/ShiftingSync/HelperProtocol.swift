@@ -56,6 +56,8 @@ public struct HelperRequest: Decodable, Sendable {
     case serverRetry
     /// Start comparing six digits with a device asking to join this Mac's account.
     case serverCompare(deviceID: UUID)
+    /// While asking to join: this Mac's person says the digits it shows match the other device's.
+    case serverConfirm(digits: String)
     /// Approve or decline a device asking to join this Mac's account, or remove one of its devices; an admin may remove anyone's.
     case serverDecide(deviceID: UUID, choice: String)
     /// An admin invites someone or cancels their invite, makes them an admin or a member, or removes them.
@@ -73,7 +75,7 @@ public struct HelperRequest: Decodable, Sendable {
     public var isLink: Bool {
       switch self {
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverDecide, .serverManage: true
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage: true
       default: false
       }
     }
@@ -199,6 +201,11 @@ public struct HelperRequest: Decodable, Sendable {
     case "serverCompare":
       guard keys == ["deviceID"] else { throw HelperError.invalidRequest }
       operation = try .serverCompare(deviceID: payload.decode(UUID.self, forKey: Field("deviceID")))
+    case "serverConfirm":
+      guard keys == ["digits"] else { throw HelperError.invalidRequest }
+      let digits = try payload.decode(String.self, forKey: Field("digits"))
+      guard digits.range(of: #"^[0-9]{6}$"#, options: .regularExpression) != nil else { throw HelperError.invalidRequest }
+      operation = .serverConfirm(digits: digits)
     case "serverDecide":
       guard keys == ["deviceID", "choice"] else { throw HelperError.invalidRequest }
       let choice = try payload.decode(String.self, forKey: Field("choice"))
@@ -461,9 +468,11 @@ public struct HelperServerStatus: Encodable, Equatable, Sendable {
   public var state = "paused"
   public var admin: Bool?
   public var expiresAt: Int64?
-  /// While waiting, once a device of the account compares: the six digits, and that device's name.
+  /// While waiting, once a device of the account compares: the six digits, that device's name, and whether this Mac's person
+  /// said they match.
   public var digits: String?
   public var approver: String?
+  public var confirmed: Bool?
   public var nextTryAt: Int64?
   public var closeCode: Int?
   public var account: HelperServerAccount?
@@ -480,7 +489,8 @@ public struct HelperServerStatus: Encodable, Equatable, Sendable {
   }
 }
 
-/// This Mac's account as its settings show it: the devices asking to join, with the six digits once compared, and its devices.
+/// This Mac's account as its settings show it: the devices asking to join, with the six digits once compared and whether each
+/// says they match, and its devices.
 public struct HelperServerAccount: Encodable, Equatable, Sendable {
   public struct Waiting: Encodable, Equatable, Sendable {
     public let deviceID: UUID
@@ -489,14 +499,17 @@ public struct HelperServerAccount: Encodable, Equatable, Sendable {
     public let expiresAt: Int64
     public let address: String?
     public let digits: String?
+    /// The asking device's person said the digits match.
+    public let confirmed: Bool
 
-    public init(deviceID: UUID, name: String, askedAt: Int64, expiresAt: Int64, address: String?, digits: String?) {
+    public init(deviceID: UUID, name: String, askedAt: Int64, expiresAt: Int64, address: String?, digits: String?, confirmed: Bool) {
       self.deviceID = deviceID
       self.name = name
       self.askedAt = askedAt
       self.expiresAt = expiresAt
       self.address = address
       self.digits = digits
+      self.confirmed = confirmed
     }
   }
 

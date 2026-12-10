@@ -18,10 +18,10 @@ import { companionID } from './contracts';
 export const FRAME_BYTES = 512 * 1024;
 export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishStatus' | 'publishReceipts' | 'publishReadResult'
   | 'publishSources' | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult' | 'linkStatus' | 'activityUpdates'
-  | 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverDecide' | 'serverManage';
+  | 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide' | 'serverManage';
 // The same-Wi-Fi link and the Remote server never call iCloud, so an iCloud cooldown doesn't hold them.
 const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult', 'linkStatus', 'activityUpdates', 'configureServer', 'checkServerCode',
-  'serverStatus', 'serverRetry', 'serverCompare', 'serverDecide', 'serverManage'];
+  'serverStatus', 'serverRetry', 'serverCompare', 'serverConfirm', 'serverDecide', 'serverManage'];
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean;

@@ -25,7 +25,7 @@ const invoke = vi.fn();
 const host: RemoteHost = {
   bridge: createRemoteBridge({ invoke }), macName: vi.fn(), openIPhoneAccess: vi.fn(), openExternal: vi.fn(), Dialog: () => null,
 };
-const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), check: vi.fn(), compare: vi.fn(), decide: vi.fn(), manage: vi.fn() };
+const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), check: vi.fn(), compare: vi.fn(), confirm: vi.fn(), decide: vi.fn(), manage: vi.fn() };
 const now = Date.UTC(2026, 11, 10, 12);
 const at = (day: number) => Date.UTC(2026, 11, day, 12);
 const base: RemoteServerStatus = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac', state: 'paused' };
@@ -85,14 +85,18 @@ it('shows what joining means before anything is sent', () => {
   expect(setup).toContain('Cancel Set up');
 });
 
-it('waits for one of your devices, showing the digits once it compares', () => {
+it('waits for one of your devices, showing the digits once it compares, until you say they match', () => {
   const waiting: RemoteServerStatus = { ...base, email: 'jane@example.com', name: 'Travel Mac', joining: 'ask', state: 'waiting', expiresAt: now + 86_400_000 };
   const before = page(waiting);
   expect(before).toContain('shifting.example.com Waiting for you to approve it on one of your devices Cancel request '
     + 'Your code Open Settings → Remote server on one of your devices. Requests last 24 hours. This page moves on by itself once you approve.');
   expect(before).not.toMatch(/\d{3} \d{3}/);
-  expect(page({ ...waiting, digits: '482913', approver: 'Studio Mac' })).toContain('Waiting for you to approve it on Studio Mac Cancel request '
-    + 'Your code Your other device shows the same digits. Approve there only if they match. 482 913');
+  const compared: RemoteServerStatus = { ...waiting, digits: '482913', approver: 'Studio Mac', confirmed: false };
+  expect(page(compared)).toContain('Waiting for you to approve it on Studio Mac Cancel request '
+    + 'Your code Does Studio Mac show the same digits? Tap They match, then approve it there. 482 913 They match');
+  expect(buttons(compared)).toEqual(['Cancel request', 'They match']);
+  expect(page({ ...compared, confirmed: true })).toContain('Your code Now approve it on Studio Mac. 482 913');
+  expect(buttons({ ...compared, confirmed: true })).toEqual(['Cancel request']);
 });
 
 it('draws the states that stay as they were', () => {
@@ -110,10 +114,10 @@ it('draws the states that stay as they were', () => {
   expect(page(base)).toContain('Paused while iPhone access is off Open iPhone access Remove');
 });
 
-it('lets you approve your own next devices, once the digits show', () => {
+it('lets you approve your own next devices, once the digits show and the device says they match', () => {
   const account: RemoteAccount = {
     email: 'jane@example.com', admin: false,
-    waiting: [{ deviceID: TRAVEL, name: 'Travel Mac', askedAt: now - 60_000, expiresAt: now + 86_000_000, digits: '482913' }],
+    waiting: [{ deviceID: TRAVEL, name: 'Travel Mac', askedAt: now - 60_000, expiresAt: now + 86_000_000, digits: '482913', confirmed: true }],
     devices: [
       { deviceID: '7C9E6679-7425-40DE-944B-E07FC1F90AE7', name: 'Jane’s iPhone', kind: 'phone', joinedAt: at(9), approvedBy: 'Studio Mac', thisDevice: false },
       { deviceID: '16FD2706-8BAF-433B-82EB-8C7FADA847DA', name: 'Studio Mac', kind: 'mac', joinedAt: at(8), thisDevice: true },
@@ -122,13 +126,18 @@ it('lets you approve your own next devices, once the digits show', () => {
   const member: RemoteServerStatus = { ...base, joining: null, state: 'connected', admin: false, account };
   const connected = page(member);
   expect(connected).toContain('shifting.example.com Connected as jane@example.com Remove Waiting for you Travel Mac wants to join your account '
-    + 'Approve only if Travel Mac shows these digits · asked 1 min ago 482 913 Decline Approve');
+    + 'Travel Mac says these digits match · asked 1 min ago 482 913 Decline Approve');
   expect(connected).toContain('Your devices Studio Mac This Mac · first device Jane’s iPhone Approved by Studio Mac · joined Dec 9 Remove '
     + 'Every device here reaches every computer in your account. Removing one cuts it off at once.');
   expect(connected).not.toContain('People');
   expect(buttons(member)).toEqual(['Remove', 'Decline', 'Approve', 'Remove']);
   // Until this Mac and Travel Mac have compared, there's nothing to check, so nothing to approve.
-  expect(buttons({ ...member, account: { ...account, waiting: [{ ...account.waiting[0], digits: undefined }] } })).toEqual(['Remove', 'Decline', 'Approve (off)', 'Remove']);
+  expect(buttons({ ...member, account: { ...account, waiting: [{ ...account.waiting[0], digits: undefined, confirmed: false }] } }))
+    .toEqual(['Remove', 'Decline', 'Approve (off)', 'Remove']);
+  // Until Travel Mac's person says the digits match, it can't be let in.
+  const unconfirmed = { ...member, account: { ...account, waiting: [{ ...account.waiting[0], confirmed: false }] } };
+  expect(page(unconfirmed)).toContain('Approve once Travel Mac says these digits match · asked 1 min ago 482 913 Decline Approve');
+  expect(buttons(unconfirmed)).toEqual(['Remove', 'Decline', 'Approve (off)', 'Remove']);
   const settled = page({ ...member, account: { ...account, waiting: [], devices: [{ ...account.devices[1], approvedBy: 'Jane’s iPhone' }, account.devices[0]] } });
   expect(settled).not.toContain('Waiting for you');
   expect(settled).toContain('Your devices Studio Mac This Mac · joined Dec 8');

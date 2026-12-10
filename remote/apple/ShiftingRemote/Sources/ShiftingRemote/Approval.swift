@@ -131,14 +131,17 @@ public enum AccountList {
 /// One step of comparing six digits between a device asking to join an account and a device of that account. The approver starts
 /// with its key; the asker commits to a nonce; the approver sends its nonce; the asker reveals its own. The digits come from both
 /// keys and both nonces, and the asker commits before it hears the approver's nonce, so a server in the middle can't pick keys
-/// that show the same digits on both screens, but for a one-in-a-million guess. Once the person approves, the approver tells the
-/// asker the account's first device, signed.
+/// that show the same digits on both screens, but for a one-in-a-million guess. Each side's person confirms its own screen: the
+/// asker's says the digits match, then the approver's approves, and the approver tells the asker the account's first device,
+/// signed.
 public enum ApprovalStep: Codable, Equatable, Sendable {
   /// The approver's key, and its name for the asking device to show.
   case start(publicKey: Data, name: String)
   case commit(Data)
   case nonce(Data)
   case reveal(Data)
+  /// The asker's person said the digits match.
+  case confirmed
   case approved(SignedPayload)
 
   private enum Field: String, CodingKey {
@@ -152,6 +155,7 @@ public enum ApprovalStep: Codable, Equatable, Sendable {
     case "commit": self = try .commit(values.decode(Data.self, forKey: .value))
     case "nonce": self = try .nonce(values.decode(Data.self, forKey: .value))
     case "reveal": self = try .reveal(values.decode(Data.self, forKey: .value))
+    case "confirmed": self = .confirmed
     case "approved": self = try .approved(values.decode(SignedPayload.self, forKey: .root))
     default: throw PairingError.invalidData
     }
@@ -173,6 +177,8 @@ public enum ApprovalStep: Codable, Equatable, Sendable {
     case let .reveal(value):
       try values.encode("reveal", forKey: .step)
       try values.encode(value, forKey: .value)
+    case .confirmed:
+      try values.encode("confirmed", forKey: .step)
     case let .approved(root):
       try values.encode("approved", forKey: .step)
       try values.encode(root, forKey: .root)

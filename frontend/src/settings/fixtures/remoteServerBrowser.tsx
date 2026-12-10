@@ -60,6 +60,11 @@ async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper>
       return helper.check?.(code.code) ?? null;
     },
     compareRemoteDevice: async deviceID => { calls.push(`compare ${deviceID}`); return answer(); },
+    confirmRemoteDigits: async digits => {
+      calls.push(`confirm ${digits}`);
+      if (status?.digits === digits) status = { ...status, confirmed: true };
+      return answer();
+    },
     decideRemoteDevice: async (deviceID, choice) => { calls.push(`${choice} ${deviceID}`); helper.decide?.(deviceID, choice); return answer(); },
     manageRemotePerson: async (action, email) => { calls.push(`${action} ${email}`); helper.manage?.(action, email); return answer(); },
   };
@@ -152,17 +157,21 @@ export async function run() {
       await until(() => text().includes('Waiting for you to approve it on one of your devices'), 'It asks, then waits for one of your devices');
       assert(text().includes('Open Settings → Remote server on one of your devices.') && document.querySelector('output') === null, 'No digits show until a device compares');
       assert(calls.join() === `join ${JSON.stringify({ host: 'shifting.example.com', email: 'jane@example.com', name: 'Travel Mac' })}`, 'It asks once, by email, as this Mac');
-      status = { ...server, name: 'Travel Mac', joining: 'ask', state: 'waiting', digits: '482913', approver: 'Studio Mac' };
+      status = { ...server, name: 'Travel Mac', joining: 'ask', state: 'waiting', digits: '482913', approver: 'Studio Mac', confirmed: false };
       await until(() => text().includes('482 913') && text().includes('Waiting for you to approve it on Studio Mac'), 'The digits show once Studio Mac compares');
+      assert(text().includes('Does Studio Mac show the same digits? Tap They match, then approve it there.'), 'It asks whether the digits match');
+      button('They match').click();
+      await until(() => text().includes('Now approve it on Studio Mac.') && !text().includes('They match'), 'Saying they match leaves only the approval');
+      assert(calls.includes('confirm 482913'), 'It confirms the digits it shows');
       status = connected({ email: 'jane@example.com', admin: false, waiting: [], devices: [
         { deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', joinedAt: Date.now(), approvedBy: 'Studio Mac', thisDevice: true },
         { deviceID: STUDIO, name: 'Studio Mac', kind: 'mac', joinedAt: Date.now() - DAY, thisDevice: false }] }, { name: 'Travel Mac' });
       await until(() => text().includes('Connected as jane@example.com') && !text().includes('482 913'), 'The page moves on by itself once approved');
       assert(text().includes('Travel Mac This Mac · joined') && text().includes('Studio Mac First device · joined'), 'It lists your devices, this Mac first');
     },
-    async 'approves its own next device once the digits show, and asks before removing'() {
+    async 'approves its own next device once it says the digits match, and asks before removing'() {
       const account: RemoteAccount = { email: 'jane@example.com', admin: false,
-        waiting: [{ deviceID: TRAVEL, name: 'Travel Mac', askedAt: Date.now() - 60_000, expiresAt: Date.now() + DAY }],
+        waiting: [{ deviceID: TRAVEL, name: 'Travel Mac', askedAt: Date.now() - 60_000, expiresAt: Date.now() + DAY, confirmed: false }],
         devices: [{ deviceID: STUDIO, name: 'Studio Mac', kind: 'mac', joinedAt: Date.now() - 2 * DAY, thisDevice: true },
           { deviceID: PHONE, name: 'Jane’s iPhone', kind: 'phone', joinedAt: Date.now() - DAY, approvedBy: 'Studio Mac', thisDevice: false }] };
       await mount(connected(account), {
@@ -180,7 +189,10 @@ export async function run() {
       const waiting = status?.account?.waiting[0];
       assert(waiting !== undefined, 'Travel Mac is waiting');
       waiting.digits = '731204';
-      await until(() => text().includes('731 204') && !button('Approve').disabled, 'Approve opens once the digits show');
+      await until(() => text().includes('731 204') && text().includes('Approve once Travel Mac says these digits match'), 'The digits show once compared');
+      assert(button('Approve').disabled, 'Approve waits until Travel Mac says the digits match');
+      waiting.confirmed = true;
+      await until(() => text().includes('Travel Mac says these digits match') && !button('Approve').disabled, 'Approve opens once Travel Mac says they match');
       assert(calls.filter(call => call === `compare ${TRAVEL}`).length === 1, 'It compares once, not at every read');
       button('Approve').click();
       await until(() => calls.includes(`approve ${TRAVEL}`) && !text().includes('Waiting for you') && text().includes('Travel Mac Approved by Studio Mac'),
@@ -291,7 +303,7 @@ export async function run() {
       const long = 'jane.alexandra.montgomery-smithson@engineering.example-company.com';
       const name = 'Jane Alexandra Montgomery-Smithson’s MacBook Pro (16-inch, 2026)';
       await mount(connected({ email: long, admin: true,
-        waiting: [{ deviceID: TRAVEL, name, askedAt: Date.now(), expiresAt: Date.now() + DAY, digits: '482913' }],
+        waiting: [{ deviceID: TRAVEL, name, askedAt: Date.now(), expiresAt: Date.now() + DAY, digits: '482913', confirmed: true }],
         devices: [{ deviceID: STUDIO, name, kind: 'mac', joinedAt: Date.now(), thisDevice: true }] },
       { host: 'shifting.engineering-infrastructure.example-company.com', people: {
         people: [{ email: long, admin: true, joinedAt: Date.now(), devices: [{ deviceID: STUDIO, name, kind: 'mac', joinedAt: Date.now() }] },

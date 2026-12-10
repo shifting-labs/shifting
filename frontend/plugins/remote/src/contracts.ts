@@ -21,7 +21,8 @@ export type RemoteDeviceKind = 'mac' | 'phone';
 export type RemoteAccount = {
   email: string;
   admin: boolean;
-  waiting: { deviceID: string; name: string; askedAt: number; expiresAt: number; address?: string; digits?: string }[];
+  /** `confirmed` once the asking device's person says the digits match; only then may this Mac approve it. */
+  waiting: { deviceID: string; name: string; askedAt: number; expiresAt: number; address?: string; digits?: string; confirmed: boolean }[];
   devices: { deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number; approvedBy?: string; thisDevice: boolean }[];
 };
 
@@ -51,6 +52,8 @@ export type RemoteServerStatus = {
   digits?: string;
   /** The device comparing the digits with this Mac. */
   approver?: string;
+  /** This Mac's person said the digits match. */
+  confirmed?: boolean;
   nextTryAt?: number;
   closeCode?: number;
   account?: RemoteAccount;
@@ -80,6 +83,8 @@ export type RemoteBridge = {
   checkRemoteCode: (code: RemoteServerCode) => Promise<RemoteInvitation | null>;
   /** Starts comparing six digits with a device asking to join this Mac's account. */
   compareRemoteDevice: (deviceID: string) => Promise<RemoteServerStatus | null>;
+  /** While this Mac asks to join: its person says these digits match the other device's. */
+  confirmRemoteDigits: (digits: string) => Promise<RemoteServerStatus | null>;
   decideRemoteDevice: (deviceID: string, choice: RemoteChoice) => Promise<RemoteServerStatus | null>;
   manageRemotePerson: (action: RemotePeopleAction, email: string) => Promise<RemoteServerStatus | null>;
 };

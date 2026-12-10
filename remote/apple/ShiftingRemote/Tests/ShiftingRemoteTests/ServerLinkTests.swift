@@ -432,7 +432,8 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
 }
 
 /// A device of the account and a device asking to join it compare six digits through the server, which only passes their steps
-/// on; once they match, the approver lets the asker in with an entry it signs, and the asker learns the account's first device.
+/// on. The asker's person says they match, then the approver lets it in with an entry it signs, and the asker learns the
+/// account's first device.
 @Test func aDeviceApprovesTheNextOneOnceTheirDigitsMatch() async throws {
   let studio = DeviceIdentity()
   let studioKey = try studio.publicIdentity.publicKey
@@ -477,11 +478,22 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
   // A nonce other than the one the asker committed to shows no digits.
   try studioSocket.deliver(.exchange(deviceID: travel.id, document: ApprovalStep.reveal(ApprovalStep.nonce()).document()))
   try await Task.sleep(for: .milliseconds(100))
-  #expect(approver.digits(of: travel.id) == nil)
+  #expect(approver.compared(travel.id) == nil)
   try await pass(1, from: travelSocket, travel.id, to: studioSocket)
-  try await eventually { approver.digits(of: travel.id) != nil }
-  let digits = try #require(asker.currentDigits)
-  #expect(digits.digits == approver.digits(of: travel.id) && digits.digits.count == 6 && digits.approver == "Studio Mac")
+  try await eventually { approver.compared(travel.id) != nil }
+  let shown = try #require(asker.currentDigits)
+  #expect(shown.digits == approver.compared(travel.id)?.digits && shown.digits.count == 6 && shown.approver == "Studio Mac" && !shown.confirmed)
+
+  // Before the asker's person says the digits match, the approver can't approve, and the asker takes no account's word.
+  #expect(!approver.approve(travel.id))
+  let early = try AccountRoot(rootID: studio.id, publicKey: studioKey, deviceID: travel.id).signed(by: studio)
+  try travelSocket.deliver(.exchange(deviceID: studio.id, document: ApprovalStep.approved(early).document()))
+  try await Task.sleep(for: .milliseconds(100))
+  #expect(asker.currentRoot == nil)
+  #expect(!asker.confirm(digits: "000000") || shown.digits == "000000")
+  #expect(asker.confirm(digits: shown.digits) && asker.currentDigits?.confirmed == true)
+  try await pass(2, from: travelSocket, travel.id, to: studioSocket)
+  try await eventually { approver.compared(travel.id)?.confirmed == true }
 
   #expect(approver.approve(travel.id))
   try await eventually {

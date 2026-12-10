@@ -119,6 +119,11 @@ public final class ServerPath {
     }
   }
 
+  /// While asking to join: this computer's person says the digits it shows match; a task host's types them in.
+  public func confirm(digits: String) -> Bool {
+    link?.confirm(digits: digits) ?? false
+  }
+
   /// An admin's change to who may use the server.
   public func manage(_ action: String, email: String) -> Bool {
     guard let action = ServerFrame.Action(rawValue: action) else { return false }
@@ -195,8 +200,10 @@ public final class ServerPath {
     case let .waiting(expiresAt):
       status.state = "waiting"
       status.expiresAt = expiresAt
-      status.digits = link?.currentDigits?.digits
-      status.approver = link?.currentDigits?.approver
+      let compared = link?.currentDigits
+      status.digits = compared?.digits
+      status.approver = compared?.approver
+      status.confirmed = compared?.confirmed
     case let .connected(admin):
       status.state = "connected"
       status.admin = admin
@@ -224,8 +231,9 @@ public final class ServerPath {
     let members = link.currentRoot.map { AccountList.verify(rootID: $0.id, rootKey: $0.publicKey, entries: account.entries, now: now) } ?? [:]
     return HelperServerAccount(email: account.email, admin: account.admin,
                                waiting: account.waiting.map {
-                                 .init(deviceID: $0.deviceID, name: $0.name, askedAt: $0.askedAt, expiresAt: $0.expiresAt, address: $0.address,
-                                       digits: link.digits(of: $0.deviceID))
+                                 let compared = link.compared($0.deviceID)
+                                 return .init(deviceID: $0.deviceID, name: $0.name, askedAt: $0.askedAt, expiresAt: $0.expiresAt, address: $0.address,
+                                              digits: compared?.digits, confirmed: compared?.confirmed ?? false)
                                },
                                devices: account.devices.map {
                                  .init(deviceID: $0.deviceID, name: $0.name, kind: $0.kind, joinedAt: $0.joinedAt,

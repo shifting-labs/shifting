@@ -30,11 +30,12 @@ export type RemoteActions = {
   join: (join: RemoteServerJoin) => Promise<boolean>;
   leave: () => Promise<boolean>;
   retry: () => Promise<boolean>;
-  /** What a code is for, or null when the server won't take it, which shows under the field instead. */
-  /** Null when the server turns the code away; undefined when it couldn't be asked, which the page shows as an error. */
+  /** What a code is for: null when the server turns it away, which shows under the field; undefined when it couldn't be asked. */
   check: (code: RemoteServerCode) => Promise<RemoteInvitation | null | undefined>;
   /** Starts comparing digits with a device asking to join, quietly: false when it couldn't. */
   compare: (deviceID: string) => Promise<boolean>;
+  /** While this Mac asks to join: its person says the digits it shows match. */
+  confirm: (digits: string) => Promise<boolean>;
   decide: (deviceID: string, choice: RemoteChoice) => Promise<boolean>;
   manage: (action: RemotePeopleAction, email: string) => Promise<boolean>;
 };
@@ -396,14 +397,17 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
       </SettingsCard>;
   }
   else if (status.state === 'waiting') {
-    // The digits come once a device of the account starts comparing with this Mac.
+    // The digits come once a device of the account starts comparing with this Mac; this Mac's person says they match first.
+    const { digits, confirmed } = status;
+    const other = status.approver ?? 'your other device';
     body = <SettingsCard footer={<Foot><span>Requests last 24 hours. This page moves on by itself once you approve.</span></Foot>}>
       <TileRow tile={<Tile spin><LoaderCircle {...icon} /></Tile>} title={shown} sub={`Waiting for you to approve it on ${status.approver ?? 'one of your devices'}`} live>
         <Outline disabled={busy} onClick={() => void act.leave()}>Cancel request</Outline>
       </TileRow>
-      <SettingsRow title="Your code" subtitle={status.digits === undefined ? 'Open Settings → Remote server on one of your devices.'
-        : 'Your other device shows the same digits. Approve there only if they match.'}>
-        {status.digits === undefined ? undefined : <output aria-label="Request code" className="remote-code">{spaced(status.digits)}</output>}
+      <SettingsRow title="Your code" subtitle={digits === undefined ? 'Open Settings → Remote server on one of your devices.'
+        : confirmed === true ? `Now approve it on ${other}.` : `Does ${other} show the same digits? Tap They match, then approve it there.`}>
+        {digits !== undefined && <output aria-label="Request code" className="remote-code">{spaced(digits)}</output>}
+        {digits !== undefined && confirmed !== true && <Primary disabled={busy} onClick={() => void act.confirm(digits)}>They match</Primary>}
       </SettingsRow>
     </SettingsCard>;
   }
@@ -445,10 +449,10 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
       {waiting.length > 0 && <>
         <Section>Waiting for you</Section>
         <SettingsCard>{waiting.map(device => <TileRow key={device.deviceID} tile={<Tile><Laptop {...icon} /></Tile>} title={`${device.name} wants to join your account`}
-          sub={`Approve only if ${device.name} shows these digits · asked ${ago(device.askedAt, now)}`}>
+          sub={`${device.confirmed ? `${device.name} says` : `Approve once ${device.name} says`} these digits match · asked ${ago(device.askedAt, now)}`}>
           {device.digits !== undefined && <output aria-label="Code" className="remote-code">{spaced(device.digits)}</output>}
           <Outline disabled={busy} onClick={() => void act.decide(device.deviceID, 'decline')}>Decline</Outline>
-          <Primary disabled={busy || device.digits === undefined} onClick={() => void act.decide(device.deviceID, 'approve')}>Approve</Primary>
+          <Primary disabled={busy || device.digits === undefined || !device.confirmed} onClick={() => void act.decide(device.deviceID, 'approve')}>Approve</Primary>
         </TileRow>)}</SettingsCard>
       </>}
       {account !== undefined && <>
@@ -549,6 +553,7 @@ export default function RemoteServerSettings() {
       return bridge.checkRemoteCode(code).catch(failure => { setActionError(failureText(failure)); return undefined; }).finally(() => setBusy(false));
     },
     compare: deviceID => bridge.compareRemoteDevice(deviceID).then(() => true, () => false),
+    confirm: digits => run(() => bridge.confirmRemoteDigits(digits)),
     decide: (deviceID, choice) => run(() => bridge.decideRemoteDevice(deviceID, choice)),
     manage: (action, email) => run(() => bridge.manageRemotePerson(action, email)),
   };

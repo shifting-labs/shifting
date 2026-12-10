@@ -178,7 +178,7 @@ actor CompanionTransport {
           presence(&response, authorized: true)
         }
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverDecide, .serverManage:
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
@@ -257,6 +257,9 @@ actor CompanionTransport {
         response.server = server.status()
       case let .serverCompare(deviceID):
         guard server.decide(deviceID, "compare") else { throw HelperError.invalidRequest }
+        response.server = server.status()
+      case let .serverConfirm(digits):
+        guard server.confirm(digits: digits) else { throw HelperError.invalidRequest }
         response.server = server.status()
       case let .serverDecide(deviceID, choice):
         guard server.decide(deviceID, choice) else { throw HelperError.invalidRequest }

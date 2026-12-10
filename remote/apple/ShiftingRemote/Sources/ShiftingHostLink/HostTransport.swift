@@ -155,6 +155,9 @@ actor HostTransport {
       case let .serverCompare(deviceID):
         guard server.decide(deviceID, "compare") else { throw HelperError.invalidRequest }
         response.server = server.status()
+      case let .serverConfirm(digits):
+        guard server.confirm(digits: digits) else { throw HelperError.invalidRequest }
+        response.server = server.status()
       case let .serverDecide(deviceID, choice):
         guard server.decide(deviceID, choice) else { throw HelperError.invalidRequest }
         response.server = server.status()

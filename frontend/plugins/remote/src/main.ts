@@ -15,7 +15,8 @@
 import type { IpcMain } from 'electron';
 import { CODE, EMAIL, FINGERPRINT, HOST, MAC_NAME, type RemoteInvitation, type RemoteServerCode, type RemoteServerJoin, type RemoteServerStatus } from './contracts';
 
-export type RemoteOperation = 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverDecide' | 'serverManage';
+export type RemoteOperation = 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide'
+  | 'serverManage';
 export type RemoteMainHost = {
   ipc: Pick<IpcMain, 'handle'>;
   /** One operation on this Mac's iPhone connection helper, which keeps the server connection. */
@@ -61,6 +62,10 @@ export function registerRemoteIpc({ ipc, helper }: RemoteMainHost): void {
   ipc.handle('remote:retry', () => status('serverRetry'));
   ipc.handle('remote:check', async (_event, code: unknown) => ((await helper('checkServerCode', checkedCode(code))).serverInvitation ?? null) as RemoteInvitation | null);
   ipc.handle('remote:compare', (_event, deviceID: unknown) => status('serverCompare', { deviceID: checkedDevice(deviceID) }));
+  ipc.handle('remote:confirm', (_event, digits: unknown) => {
+    if (!text(digits, /^[0-9]{6}$/, 6)) throw invalid();
+    return status('serverConfirm', { digits });
+  });
   ipc.handle('remote:decide', (_event, deviceID: unknown, choice: unknown) => {
     if (!oneOf(choice, ['approve', 'decline', 'remove'])) throw invalid();
     return status('serverDecide', { deviceID: checkedDevice(deviceID), choice });
