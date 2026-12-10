@@ -1086,6 +1086,12 @@ in the page opens on the app's side and the page stays. **⌘F**, **⌘[** and
 **⌘]** act on the side you're in; the other page keys, such as **⌘W**, act on
 the page.
 
+A page you haven't looked at for an hour sleeps: it frees its memory and shows
+faded in the column. Picking it loads it again where you left it, with its back
+history. A page playing sound, a site you allow to send notifications, and a page
+you typed in stay awake. Change the time, or turn sleeping off, under
+**Settings → Browser → Sleep unused pages**.
+
 The link button at the end of the address copies it. When a page is zoomed, its
 zoom shows there too; click it to go back to your default, which you set under
 **Settings → Browser → Page zoom**. Each site keeps the zoom you give it. The
