@@ -48,7 +48,6 @@ import CalendarPage from './calendar/CalendarPage';
 import { useCalendarScreen } from './calendar/offers';
 import { openCalendarDay } from './calendar/report';
 import RecentPage from './recent/RecentPage';
-import ResourcesPage from './resources/ResourcesPage';
 import { useScreenTimeFocus } from './resources/useScreenTimeFocus';
 import RecentPalette, { scrollToWrittenText } from './recent/RecentPalette';
 import { recentItemTarget } from './recent/routes';
@@ -98,7 +97,7 @@ function layerKey(layer: ZoomedReference): string {
 function pageFromRoute(hash: string): AppPage {
   if (hash === '#/jira' || hash.startsWith('#/jira?')) return 'jira';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
-  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail|slack|resources)$/.exec(hash);
+  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail|slack)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
 
@@ -919,7 +918,6 @@ function AppContent() {
           )}
           <RecentPage active={page === 'recent'} onOpenRow={openRecentRow} />
           {page === 'calendar' && <CalendarPage assistantOn={assistantAvailable} />}
-          {page === 'resources' && <ResourcesPage />}
           {page === 'jira' && <JiraScreen />}
           {page === 'gmail' && <GmailScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
           {page === 'teams' && <TeamsPage />}

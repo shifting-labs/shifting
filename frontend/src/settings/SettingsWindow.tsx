@@ -53,6 +53,7 @@ import {
 import { isWorkspaceSection, type SettingsSection } from './routes';
 import type { CliAccountLogin } from './model';
 import UsagePage from '../usage/UsagePage';
+import ResourcesPage from '../resources/ResourcesPage';
 import { errorMessage } from '../errorMessage';
 import '../css/settings-window.css';
 
@@ -418,7 +419,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
         }}
       />
     )}
-    <div className="setw-scroll">
+    {section === 'resources' ? <ResourcesPage /> : <div className="setw-scroll">
           {section === 'usage' && <UsagePage />}
           {section === 'general' && preferences !== null && (
             <GeneralPage
@@ -637,7 +638,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
               onDelete={() => setDeleting(true)}
             />
           )}
-    </div>
+    </div>}
     {unwatching && workspace !== null && (
         <UnwatchWorkspaceDialog
           workspace={workspace}

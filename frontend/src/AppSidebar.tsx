@@ -13,7 +13,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
-  Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, Gauge, Globe, KeyRound,
+  Activity, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDot, Gauge, Globe, KeyRound,
   Keyboard, LayoutGrid, ListChecks, ListFilter, PanelLeft, ScrollText, Search, Settings, SquareCheck,
   Pin, Plug, Server, Smartphone, Sparkles, Sun, Tags, ToggleRight, TriangleAlert, X,
 } from 'lucide-react';
@@ -49,6 +49,7 @@ export type SettingsNav = {
 
 const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
   usage: <Gauge size={16} aria-hidden="true" />,
+  resources: <Activity size={16} aria-hidden="true" />,
   general: <Settings size={16} aria-hidden="true" />,
   'remote-access': <Smartphone size={16} aria-hidden="true" />,
   'remote-server': <Server size={16} aria-hidden="true" />,
@@ -115,7 +116,7 @@ export function WindowBar({ fullScreen, settings = false, folded, onToggleWorkLi
 }
 
 /** `work` is All my work, which opens from Home and keeps Home marked in the sidebar. */
-export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'slack' | 'resources' | 'settings';
+export type AppPage = 'home' | 'work' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'slack' | 'settings';
 
 
 

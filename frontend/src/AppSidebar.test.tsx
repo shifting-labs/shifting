@@ -173,7 +173,7 @@ describe('app sidebar', () => {
     expect(navLabels(settings, 'Settings navigation')).toContain('Jira');
     expect(navLabels(settings, 'Settings navigation')).toContain('Google Workspace');
     // What is yours comes first, under no heading; the app's settings follow under theirs.
-    expect(navLabels(settings, 'Settings navigation')[0]).toBe('Usage');
+    expect(navLabels(settings, 'Settings navigation').slice(0, 2)).toEqual(['Usage', 'Resources']);
     expect(settings).not.toContain('class="app-sidebar__brand">Account<');
     expect(settings).toContain('class="app-sidebar__brand">App<');
   });

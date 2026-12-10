@@ -35,6 +35,12 @@ describe('settings routes', () => {
     expect(matchesSearch(entryFor('usage'), 'tokens')).toBe(true);
   });
 
+  it('opens Resources under Account, after Usage, and finds it by its tiles', () => {
+    expect(settingsRoute('resources')).toBe('#/settings/account/resources');
+    expect(SETTINGS_ENTRIES[1].section).toBe('resources');
+    expect(matchesSearch(entryFor('resources'), 'disk')).toBe(true);
+  });
+
   it('exposes browser behavior under App and finds it by its setting name', () => {
     expect(settingsRoute('browser')).toBe('#/settings/app/browser');
     expect(entryFor('browser').group).toBe('App');

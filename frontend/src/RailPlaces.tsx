@@ -67,7 +67,7 @@ export function RailTools(props: PlaceProps) {
     <nav className="app-sidebar__nav browser-rail__tools" aria-label="Tools">
       <UpdateButton />
       <NavRow label="Usage" icon={icon(Gauge)} active={false} onClick={() => { window.location.hash = settingsRoute('usage'); }} />
-      {place(props, 'resources', 'Resources', icon(Activity))}
+      <NavRow label="Resources" icon={icon(Activity)} active={false} onClick={() => { window.location.hash = settingsRoute('resources'); }} />
       {place(props, 'settings', 'Settings', icon(Settings))}
     </nav>
   );
