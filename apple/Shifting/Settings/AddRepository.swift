@@ -200,14 +200,14 @@ struct AddPublicSheet: View {
           }
         }
       }
-      Button { add(host: host) } label: {
+      Button { add() } label: {
         Label { Text("Add to \(host.name)") } icon: { DesignIcon("cloud", size: 16) }
       }
       .buttonStyle(SlateButtonStyle(wide: true))
     }
   }
 
-  private func add(host _: MacBadge) {
+  private func add() {
     overlays.dismiss()
     Task {
       let operation = RemoteOperation.addRepository(repositoryID: preview.repositoryID, fullName: preview.fullName, confirm: nil, createFork: preview.forkRequired)

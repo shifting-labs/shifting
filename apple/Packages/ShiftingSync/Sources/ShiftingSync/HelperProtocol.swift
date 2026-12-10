@@ -655,13 +655,6 @@ public struct ServerPeople: Codable, Equatable, Sendable {
     public let admin: Bool
     public let joinedAt: Int64
     public let devices: [ServerAccount.Device]
-
-    public init(email: String, admin: Bool, joinedAt: Int64, devices: [ServerAccount.Device]) {
-      self.email = email
-      self.admin = admin
-      self.joinedAt = joinedAt
-      self.devices = devices
-    }
   }
 
   public struct Invite: Codable, Equatable, Sendable {
@@ -669,22 +662,10 @@ public struct ServerPeople: Codable, Equatable, Sendable {
     public let madeAt: Int64
     public let expiresAt: Int64
     public let usedAt: Int64?
-
-    public init(email: String, madeAt: Int64, expiresAt: Int64, usedAt: Int64? = nil) {
-      self.email = email
-      self.madeAt = madeAt
-      self.expiresAt = expiresAt
-      self.usedAt = usedAt
-    }
   }
 
   public let people: [Person]
   public let invites: [Invite]
-
-  public init(people: [Person], invites: [Invite]) {
-    self.people = people
-    self.invites = invites
-  }
 }
 
 /// A phone of a task host's account, which the host's backend gives a grant as a Mac gives one to a phone it paired.

@@ -418,7 +418,6 @@ public final class ServerLink: @unchecked Sendable {
 
   /// Starts comparing six digits with a device asking to join this device's account; false unless it's connected and the device
   /// is waiting. Starting again begins a new comparison.
-  @discardableResult
   public func compare(_ asking: UUID) -> Bool {
     queue.sync {
       guard isConnected, let waiting = account?.waiting.first(where: { $0.deviceID == asking }),

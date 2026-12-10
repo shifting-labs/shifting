@@ -11,7 +11,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import ShiftingRemote
 import SwiftUI
 
 /// A device asking to join this phone's account, as a sheet over whatever is open: its six digits, and Approve once the device's own
