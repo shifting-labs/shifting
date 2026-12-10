@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.slack;
 
 import com.google.common.collect.ImmutableList;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,14 +28,16 @@ import static java.util.Objects.requireNonNull;
  * @param laneLabel that account's name
  * @param claude whether that account is a Claude one, the only kind that signs in to Slack for now
  * @param workspaces one per Slack MCP server; none until the user adds Slack
+ * @param checkedAt when the reader last checked Slack
  */
-public record SlackView(String laneId, String laneLabel, boolean claude, List<Workspace> workspaces)
+public record SlackView(String laneId, String laneLabel, boolean claude, List<Workspace> workspaces, Optional<Instant> checkedAt)
 {
     public SlackView
     {
         requireNonNull(laneId, "laneId is null");
         requireNonNull(laneLabel, "laneLabel is null");
         workspaces = ImmutableList.copyOf(workspaces);
+        requireNonNull(checkedAt, "checkedAt is null");
     }
 
     /**

@@ -1857,9 +1857,13 @@ site logo; mail from a personal address shows a plain person mark.
    agent's lowest effort.
 3. Under **Groups that mean me**, add the group handles you belong to in each
    workspace, such as `@platform-team`. Slack doesn't say which groups you're in.
-4. Messages that mention you or one of those groups, and DMs, come to
-   **Decide** as one card per thread, beside people's asks. With two or more
-   workspaces, each card names its workspace, and your reply goes through it.
+4. Messages that mention you or one of those groups, DMs, and others' replies
+   in threads you started or replied in come to **Decide** as one card per
+   thread, beside people's asks. With two or more workspaces, each card names
+   its workspace, and your reply goes through it. The **Slack** page in the
+   left column lists the same cards as an inbox, grouped Mentions, Threads and
+   DMs, with a filter and **Check now**; its connections button opens the
+   same settings as Settings → Slack.
 5. Write a reply under the card. **Polish** suggests better words, following a
    short last line such as `more formal`. **Send** posts it as you after five
    seconds with Undo; **More** can save it as a Slack draft instead.

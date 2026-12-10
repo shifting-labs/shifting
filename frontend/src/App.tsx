@@ -22,6 +22,7 @@ import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
 import JiraScreen, { JiraTicketLayer } from './jira/JiraScreen';
 import { GmailScreen } from './integrations/google';
+import { SlackScreen } from './slack/SlackScreen';
 import { useGoogle, type GoogleSubject } from '@shifting/google/renderer';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
 import HomePage from './home/HomePage';
@@ -97,7 +98,7 @@ function layerKey(layer: ZoomedReference): string {
 function pageFromRoute(hash: string): AppPage {
   if (hash === '#/jira' || hash.startsWith('#/jira?')) return 'jira';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
-  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail|resources)$/.exec(hash);
+  const match = /^#\/(home|work|recent|calendar|pulls|workspaces|teams|gmail|slack|resources)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
 
@@ -922,6 +923,7 @@ function AppContent() {
           {page === 'jira' && <JiraScreen />}
           {page === 'gmail' && <GmailScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
           {page === 'teams' && <TeamsPage />}
+          {page === 'slack' && <SlackScreen />}
           {page === 'pulls' && (
             <PullsScreen
               initialPr={initialPr}

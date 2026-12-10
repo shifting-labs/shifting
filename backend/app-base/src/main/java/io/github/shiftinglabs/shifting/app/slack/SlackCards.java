@@ -77,12 +77,13 @@ public class SlackCards
      * @param key the card's key for Done and Later: its thread's first message, or a DM conversation's first unanswered one
      * @param serverId the Slack workspace's server that found it, which its replies go through
      * @param threadTs the thread's first message, whose replies the card folds
-     * @param kind why the card is here: a mention of the user, of one of their groups, or a DM
+     * @param kind why the card is here: a mention of the user, of one of their groups, a DM, or a reply in the user's thread
+     * @param yours whether the user started the thread
      * @param posts the messages for the user, oldest first
      * @param handoff where the question the user handed to an agent stands
      */
-    public record Card(String key, String serverId, String channelId, String channelName, String threadTs, SlackMessage.Kind kind, Optional<String> group, List<Post> posts,
-            Optional<SlackHandoffView> handoff)
+    public record Card(String key, String serverId, String channelId, String channelName, String threadTs, SlackMessage.Kind kind, boolean yours, Optional<String> group,
+            List<Post> posts, Optional<SlackHandoffView> handoff)
     {
         public Card
         {
@@ -147,16 +148,17 @@ public class SlackCards
             return Optional.empty();
         }
         SlackMessage first = open.getFirst();
-        // A mention of the user outranks one of their groups, which outranks a plain DM.
+        // A mention of the user outranks one of their groups, which outranks a DM, which outranks a reply in their thread.
         SlackMessage strongest = open.stream().min(Comparator.comparing(SlackMessage::kind)).orElseThrow();
         String threadTs = first.threadRoot();
+        boolean yours = sorted.stream().anyMatch(message -> message.kind() == SlackMessage.Kind.OWN && message.ts().equals(threadTs));
         String key = key(first);
         boolean answered = replied;
         List<Post> posts = open.stream()
                 .map(message -> new Post(message.ts(), message.authorId(), message.authorName(), message.text(), message.permalink(), sentAt(message.ts())))
                 .collect(toImmutableList());
         Instant newest = open.stream().map(SlackMessage::firstSeen).max(Comparator.naturalOrder()).orElseThrow();
-        return Optional.of(new Open(new Card(key, first.serverId(), first.channelId(), first.channelName(), threadTs, strongest.kind(), strongest.group(), posts,
+        return Optional.of(new Open(new Card(key, first.serverId(), first.channelId(), first.channelName(), threadTs, strongest.kind(), yours, strongest.group(), posts,
                 view.filter(_ -> handoff.orElseThrow().card().equals(key)).map(found -> found.withReplied(answered))), newest));
     }
 

@@ -30,6 +30,7 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -68,6 +69,21 @@ class TestSlackCards
             assertThat(card.posts()).extracting(SlackCards.Post::authorId).containsExactly("U0JORDAN");
             assertThat(card.posts().getFirst().sentAt()).isEqualTo(Instant.ofEpochSecond(1796720200, 100_000));
         });
+    }
+
+    @Test
+    void showsOthersRepliesInTheUsersOwnThreadUntilTheyReply()
+    {
+        messages(
+                message("C0REL", "1796720000.000100", Optional.empty(), SlackMessage.Kind.OWN, "U0SAM", 0),
+                message("C0REL", "1796720100.000100", Optional.of("1796720000.000100"), SlackMessage.Kind.THREAD, "U0JORDAN", 60),
+                message("C0OPS", "1796720000.000200", Optional.of("1796719000.000100"), SlackMessage.Kind.OWN, "U0SAM", 0),
+                message("C0OPS", "1796720200.000100", Optional.of("1796719000.000100"), SlackMessage.Kind.THREAD, "U0ALEX", 120),
+                message("C0OPS", "1796720300.000100", Optional.of("1796719000.000100"), SlackMessage.Kind.MENTION, "U0ALEX", 180));
+        assertThat(cards.cards()).extracting(SlackCards.Card::key, SlackCards.Card::kind, SlackCards.Card::yours).containsExactly(
+                tuple("slack:C0REL:1796720000.000100", SlackMessage.Kind.THREAD, true),
+                // A mention in a thread the user only replied in shows as the mention.
+                tuple("slack:C0OPS:1796719000.000100", SlackMessage.Kind.MENTION, false));
     }
 
     @Test

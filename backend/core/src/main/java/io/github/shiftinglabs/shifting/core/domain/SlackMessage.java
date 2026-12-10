@@ -40,6 +40,8 @@ public record SlackMessage(String serverId, String channelId, String channelName
         GROUP,
         /** A direct or group DM to the user. */
         DM,
+        /** Someone else's reply in a thread the user started or replied in. */
+        THREAD,
         /** The user's own message, which answers what came before it in the same thread or DM. */
         OWN
     }

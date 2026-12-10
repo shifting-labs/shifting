@@ -949,7 +949,10 @@ export type SlackCardDto = {
   channelId: string;
   channelName: string;
   threadTs: string;
-  kind: 'MENTION' | 'GROUP' | 'DM';
+  /** Why it is here: a mention of the user or of one of their groups, a DM, or someone's reply in a thread the user wrote in. */
+  kind: 'MENTION' | 'GROUP' | 'DM' | 'THREAD';
+  /** Whether the user started the thread. */
+  yours: boolean;
   group: string | null;
   posts: SlackPostDto[];
   /** Where the question the user handed to an agent stands, read from its task. */
@@ -1013,6 +1016,8 @@ export type SlackViewDto = {
   laneLabel: string;
   claude: boolean;
   workspaces: SlackWorkspaceDto[];
+  /** When Shifting last checked Slack, as ISO time. */
+  checkedAt: string | null;
 };
 
 /** One Slack workspace: its Slack MCP server, who the user is there once read, the group handles that mean them there, its agent, and whether it is checked. */
@@ -2984,6 +2989,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Adds a Slack workspace to sign in to. */
   addSlackWorkspace: () => Promise<SlackViewDto>;
   getSlackCards: () => Promise<SlackCardDto[]>;
+  /** Checks Slack now, as the reader does every five minutes, and returns the cards after it. */
+  checkSlack: () => Promise<SlackCardDto[]>;
   /** Reads a card's thread through the agent's Slack sign-in; a read from the last two minutes is reused. */
   getSlackThread: (channelId: string, threadTs: string) => Promise<SlackThreadDto>;
   /** Better words for a draft from the Messages model; nothing is posted. */

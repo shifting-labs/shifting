@@ -1,0 +1,63 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/* The Slack page: the inbox beside the picked conversation, as the Gmail page lays out a list beside a message. Panes scroll; the page doesn't. */
+.slk-page { position: relative; display: flex; flex-direction: column; height: 100%; min-width: 0; overflow: hidden; background: var(--background); color: var(--foreground); }
+.slk-page :where(h1, h2, p) { margin: 0; }
+.slk-head { display: flex; flex: none; align-items: center; gap: 8px; min-height: 52px; padding: 8px 16px 6px max(20px, var(--window-row-inset, 0px)); }
+.slk-head h1 { font-size: 18px; line-height: 28px; font-weight: 600; }
+.slk-grow { flex: 1; }
+.slk-cap { color: var(--muted-foreground); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.slk-toolbar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 20px 12px; }
+.slk-search { display: flex; flex: 1 1 220px; max-width: 520px; align-items: center; gap: 8px; height: 36px; min-width: 0; padding: 0 12px; border: 1px solid var(--input);
+  border-radius: var(--radius-md); box-shadow: var(--shadow-xs); color: var(--muted-foreground); }
+.slk-search:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+.slk-search > svg { flex: none; width: 16px; height: 16px; }
+.slk-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; }
+.slk-clear { display: grid; flex: none; place-items: center; width: 24px; height: 24px; margin-right: -6px; padding: 0; border: 0; border-radius: 6px; background: none;
+  color: var(--muted-foreground); cursor: pointer; }
+.slk-clear:hover { background: var(--accent); color: var(--foreground); }
+.slk-clear svg { width: 14px; height: 14px; }
+.slk-error { margin: 0 20px 8px; color: var(--destructive); font-size: 12px; line-height: 16px; }
+.slk-panes { display: flex; flex: 1; min-height: 0; border-top: var(--divider-width, 1px) solid var(--border); }
+.slk-list { display: flex; flex: 0 1 380px; flex-direction: column; min-width: 300px; overflow-y: auto; border-right: var(--divider-width, 1px) solid var(--border); }
+.slk-group { padding: 14px 16px 6px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; font-weight: 400; }
+.slk-row { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 2px 10px; width: 100%; padding: 10px 14px 10px 16px; border: 0;
+  border-bottom: var(--divider-width, 1px) solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.slk-row:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); }
+.slk-row.is-on { background: var(--accent); }
+.slk-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.slk-avatar { display: grid; grid-row: span 3; place-items: center; width: 24px; height: 24px; border-radius: 9999px; background: var(--secondary);
+  color: var(--secondary-foreground); font-size: 11px; line-height: 16px; }
+.slk-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.slk-line.slk-cap > svg { flex: none; }
+.slk-who { flex: 1; }
+.slk-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slk-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 20px; overflow-wrap: anywhere; }
+.slk-meta { flex: none; }
+.slk-reader { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow-y: auto; }
+.slk-center { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 32px; text-align: center; }
+.slk-center.is-list { flex: none; padding: 56px 24px; }
+.slk-muted { color: var(--muted-foreground); }
+.slk-tile { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); background: var(--muted); color: var(--foreground); }
+.slk-tile.is-lg { width: 40px; height: 40px; border-radius: 10px; }
+.slk-tile svg { width: 16px; height: 16px; }
+.slk-link { color: var(--brand-text, var(--primary)); text-decoration: none; }
+.slk-link:hover { text-decoration: underline; }
+.slk-dialog { width: min(680px, calc(100vw - 48px)); max-height: calc(100vh - 96px); padding: 0; overflow: hidden; border: 1px solid var(--border);
+  border-radius: var(--radius-xl, 14px); background: var(--card); color: var(--card-foreground); box-shadow: var(--shadow-lg); }
+.slk-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+.slk-dialog[open] { display: flex; flex-direction: column; }
+.slk-dialog__head { display: flex; flex: none; align-items: center; gap: 8px; padding: 16px 16px 4px 24px; }
+.slk-dialog__head h2 { flex: 1; font-size: 18px; line-height: 28px; font-weight: 600; }
+.slk-dialog__body { min-height: 0; padding: 4px 24px 24px; overflow-y: auto; }

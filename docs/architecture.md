@@ -1098,7 +1098,9 @@ card holds the sender's exact words.
 
 A reader check every five minutes while the app runs, outside quiet hours, is
 one turn per agent and skips workspaces the user switched off. It searches each
-signed-in Slack workspace for mentions of the user and of the
+signed-in Slack workspace for others' replies in the threads the user wrote in
+during the last week (a thread search in each of the few channels they wrote in
+lately), and for mentions of the user and of the
 group handles they typed there, for DMs, and for the user's own messages. The
 turn's request names each workspace's search tool by the agent's name for it,
 and each result is matched to its workspace by the tool that returned it. Each

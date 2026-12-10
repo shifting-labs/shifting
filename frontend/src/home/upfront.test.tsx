@@ -94,7 +94,7 @@ describe('The whole queue', () => {
   });
 
   it('queues Slack conversations with people\'s asks, the longest waiting first', () => {
-    const slack = (key: string, sentAt: string): SlackCardDto => ({ key, serverId: 'slack-1', channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION',
+    const slack = (key: string, sentAt: string): SlackCardDto => ({ key, serverId: 'slack-1', channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION', yours: false,
       group: null, handoff: null, posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: 'can you check?', permalink: 'https://example.slack.com/p',
         sentAt }] });
     const waiting = [ask(34, 'people', 'review', '2026-11-24T09:00:00Z'), ask(12, 'work', 'merge', '2026-11-24T07:00:00Z')];
@@ -106,7 +106,7 @@ describe('The whole queue', () => {
 
   it('brings a Slack card back to the front once its hand-off needs the user or answered', () => {
     const slack = (key: string, status: SlackHandoffDto['status'] | null): SlackCardDto => ({ key, serverId: 'slack-1', channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100',
-      kind: 'MENTION', group: null, posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: 'can you check?',
+      kind: 'MENTION', yours: false, group: null, posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: 'can you check?',
         permalink: 'https://example.slack.com/p', sentAt: '2026-11-24T08:00:00Z' }],
       handoff: status === null ? null : { taskId: 't1', workspaceId: 'ws1', title: 'Hive 403 setting', agent: 'Claude Code', turnId: null, model: null, repository: 'acme/engine',
         branch: null, status, steps: [{ text: 'Reproduce it — fails', state: 'COMPLETED' }, { text: 'Time it', state: 'IN_PROGRESS' }], approvalId: null, answer: null,

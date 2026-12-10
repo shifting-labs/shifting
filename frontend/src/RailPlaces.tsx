@@ -20,6 +20,8 @@ import { NavRow } from './NavRow';
 import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
 import UsageMeter from './usage/UsageMeter';
 import UpdateButton from './updates/UpdateButton';
+import { SlackMark } from './slack/SlackMark';
+import { useSlackAdded } from './slack/slackWorkspaces';
 
 const icon = (Icon: typeof House) => <Icon size={16} aria-hidden="true" />;
 
@@ -48,6 +50,8 @@ export function RailPlaces(props: PlaceProps & {
   googleConnected: boolean;
 }) {
   const [googleOpen, setGoogleOpen] = useState(readGoogleOpen);
+  // Slack shows only for someone who added it in Settings.
+  const slack = useSlackAdded();
   return (
     <nav className="app-sidebar__nav browser-rail__places" aria-label="Places">
       {props.githubConnected && place(props, 'home', 'Home', icon(House))}
@@ -56,6 +60,7 @@ export function RailPlaces(props: PlaceProps & {
       {place(props, 'workspaces', 'Workspaces', icon(LayoutGrid))}
       {place(props, 'teams', 'Circles', icon(Users))}
       {place(props, 'calendar', 'Calendar', icon(Calendar))}
+      {slack && place(props, 'slack', 'Slack', <SlackMark size={16} />)}
       {props.jiraConnected && place(props, 'jira', 'Jira', <JiraIcon size={16} />)}
       {props.googleConnected && <>
         <NavRow label="Google Workspace" icon={<GoogleMark size={16} />} active={false} expanded={googleOpen}

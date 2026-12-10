@@ -37,6 +37,7 @@ export function parseSlackView(value: unknown): SlackViewDto {
         on: flag(workspace.on, 'Slack workspace on'),
       };
     }),
+    checkedAt: optionalText(row.checkedAt, 'checked'),
   };
 }
 
@@ -87,7 +88,8 @@ export function parseSlackCards(value: unknown): SlackCardDto[] {
       channelId: slackId(card.channelId),
       channelName: text(card.channelName, 'channel'),
       threadTs: slackTs(card.threadTs),
-      kind: oneOf(card.kind, ['MENTION', 'GROUP', 'DM'] as const, 'card kind'),
+      kind: oneOf(card.kind, ['MENTION', 'GROUP', 'DM', 'THREAD'] as const, 'card kind'),
+      yours: flag(card.yours, 'started the thread'),
       group: optionalText(card.group, 'group'),
       posts: list(card.posts, 'messages').map(item => {
         const post = object(item, 'message');

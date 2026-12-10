@@ -256,7 +256,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         getSlack: async () => ({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [
           { serverId: 'slack-1', profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Platform Co' }, groups: [], agent: { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true }, on: true },
           { serverId: 'slack-2', profile: { userId: 'U0SAM2', name: 'Sam Rivera', workspace: 'Partner Co' }, groups: [], agent: { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true }, on: true },
-        ] }),
+        ], checkedAt: null }),
         answerAssistantSlack: async (...args: unknown[]) => {
           answers.push(args);
           if (refuse) {

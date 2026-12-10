@@ -33,6 +33,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -83,7 +84,8 @@ public class SlackAccount
         List<SlackView.Workspace> workspaces = server.ids().stream()
                 .map(id -> new SlackView.Workspace(id, profile(id), groups(id), agent(agents.model(id)), agents.on(id)))
                 .collect(toImmutableList());
-        return new SlackView(model.configId(), model.label(), new AgentLaneId(model.configId()).usesClaude(), workspaces);
+        return new SlackView(model.configId(), model.label(), new AgentLaneId(model.configId()).usesClaude(), workspaces,
+                settings.get(SlackReader.CHECKED_KEY).map(Instant::parse));
     }
 
     /** Adds a Slack workspace for the user to sign in to. */

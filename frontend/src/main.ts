@@ -1705,6 +1705,7 @@ function registerIpc(): void {
   ipcMain.handle('slack:on', (event, serverId: unknown, on: unknown) =>
     backendJson(slackUrl(event, `/workspaces/${mcpServerId(serverId)}/on`), jsonInit('PUT', { on: on === true })).then(parseSlackView));
   ipcMain.handle('slack:cards', event => backendJson(slackUrl(event, '/cards')).then(parseSlackCards));
+  ipcMain.handle('slack:check', event => backendJson(slackUrl(event, '/check'), { method: 'POST' }).then(parseSlackCards));
   ipcMain.handle('slack:thread', (event, channelId: unknown, threadTs: unknown) =>
     backendJson(slackUrl(event, `/thread?${new URLSearchParams({ channel: slackId(channelId), ts: slackTs(threadTs) })}`)).then(parseSlackThread));
   ipcMain.handle('slack:polish', (event, reply: unknown) =>

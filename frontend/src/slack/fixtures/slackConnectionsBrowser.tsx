@@ -24,7 +24,7 @@ const PLATFORM: SlackWorkspaceDto = { serverId: 'slack-1', profile: { userId: 'U
   agent: MESSAGES, on: true };
 const PARTNER: SlackWorkspaceDto = { serverId: 'slack-2', profile: { userId: 'U0SAM2', name: 'Sam Rivera', workspace: 'Partner Co' }, groups: [],
   agent: MESSAGES, on: true };
-const VIEW: SlackViewDto = { laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [] };
+const VIEW: SlackViewDto = { laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [], checkedAt: null };
 
 const provider = (id: string, label: string, models: string[][]) => ({
   id, label, readiness: 'READY' as const, version: '1', diagnostic: '', capabilities: NO_AGENT_CAPABILITIES,

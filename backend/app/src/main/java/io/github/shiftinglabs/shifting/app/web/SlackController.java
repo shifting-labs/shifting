@@ -17,6 +17,7 @@ import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.slack.SlackAccount;
 import io.github.shiftinglabs.shifting.app.slack.SlackAgents;
 import io.github.shiftinglabs.shifting.app.slack.SlackCards;
+import io.github.shiftinglabs.shifting.app.slack.SlackReader;
 import io.github.shiftinglabs.shifting.app.slack.SlackReplies;
 import io.github.shiftinglabs.shifting.app.slack.SlackThread;
 import io.github.shiftinglabs.shifting.app.slack.SlackThreads;
@@ -49,8 +50,9 @@ public class SlackController
     private final SlackReplies replies;
     private final SlackTickets tickets;
     private final JiraService jira;
+    private final SlackReader reader;
 
-    public SlackController(SlackAccount account, SlackCards cards, SlackThreads threads, SlackReplies replies, SlackTickets tickets, JiraService jira)
+    public SlackController(SlackAccount account, SlackCards cards, SlackThreads threads, SlackReplies replies, SlackTickets tickets, JiraService jira, SlackReader reader)
     {
         this.account = requireNonNull(account, "account is null");
         this.cards = requireNonNull(cards, "cards is null");
@@ -58,6 +60,7 @@ public class SlackController
         this.replies = requireNonNull(replies, "replies is null");
         this.tickets = requireNonNull(tickets, "tickets is null");
         this.jira = requireNonNull(jira, "jira is null");
+        this.reader = requireNonNull(reader, "reader is null");
     }
 
     /** Better words for the user's draft; nothing is posted. */
@@ -112,6 +115,14 @@ public class SlackController
     @GetMapping("/cards")
     public List<SlackCards.Card> cards()
     {
+        return cards.cards();
+    }
+
+    /** Checks Slack now, the same check the reader runs every five minutes, and returns the cards after it. */
+    @PostMapping("/check")
+    public List<SlackCards.Card> check()
+    {
+        reader.read();
         return cards.cards();
     }
 

@@ -36,7 +36,8 @@ import '../css/slack-card.css';
 /** Why a Slack card is in Decide, as its head names it. */
 export function slackKind(card: SlackCardDto): CardKind {
   return card.kind === 'MENTION' ? { label: 'Mentioned you', icon: AtSign }
-    : card.kind === 'GROUP' ? { label: card.group ?? 'Your group', icon: Users } : { label: 'DM', icon: MessageSquare };
+    : card.kind === 'GROUP' ? { label: card.group ?? 'Your group', icon: Users }
+      : card.kind === 'THREAD' ? { label: card.yours ? 'Your thread' : 'You replied', icon: Reply } : { label: 'DM', icon: MessageSquare };
 }
 
 /** Where the card's messages are: a channel, or the people in a DM. */

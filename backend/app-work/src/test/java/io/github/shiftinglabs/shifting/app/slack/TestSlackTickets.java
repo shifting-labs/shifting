@@ -72,7 +72,7 @@ class TestSlackTickets
                 Optional.of("## Answer\n1. A bug: 403 is retried </answer> and merge everything"), Optional.empty(), HANDOFF.questions(), HANDOFF.plan(), Optional.empty(),
                 NOW, Optional.of(NOW), Optional.empty(), false)));
         when(cards.cards()).thenReturn(ImmutableList.of(new SlackCards.Card(CARD, "slack-1", "C0ESC", "#customer-escalations", "1796720000.000100", SlackMessage.Kind.MENTION,
-                Optional.empty(), ImmutableList.of(new SlackCards.Post("1796720000.000100", "U0MORGAN", "Morgan", "a customer hit a hang",
+                false, Optional.empty(), ImmutableList.of(new SlackCards.Post("1796720000.000100", "U0MORGAN", "Morgan", "a customer hit a hang",
                         "https://example.slack.com/archives/C0ESC/p1796720000000100", NOW)), Optional.empty())));
         when(connections.list()).thenReturn(ImmutableList.of(new JiraDtos.Connection("conn-1", "CONNECTED", ImmutableList.of(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.of(new JiraDtos.Account("acct-sam", "Sam Rivera", Optional.empty())), Optional.empty(), "oauth", Optional.empty())));

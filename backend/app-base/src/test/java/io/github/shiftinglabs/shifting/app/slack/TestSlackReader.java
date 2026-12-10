@@ -30,6 +30,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -79,7 +80,7 @@ class TestSlackReader
     @Test
     void asksForEverySearchOldestFirstFromItsOwnCursor()
     {
-        List<SlackReader.Search> searches = SlackReader.searches("slack-1", SAM, ImmutableList.of("@platform-team"));
+        List<SlackReader.Search> searches = SlackReader.searches("slack-1", SAM, ImmutableList.of("@platform-team"), ImmutableList.of());
 
         String request = SlackReader.request(searches, ImmutableMap.of("slack-1", "mcp__slack__slack_search_public_and_private"),
                 ImmutableMap.of("slack-1", ImmutableMap.of("mention", 1796725000L)), NOW);
@@ -168,6 +169,46 @@ class TestSlackReader
     }
 
     @Test
+    void watchesTheChannelsWhereTheUserWroteLatelyAndKeepsOthersRepliesInTheirThreads()
+    {
+        // Sam started a thread in #release and replied in another; Jordan answered in Sam's thread, and wrote in someone else's.
+        when(messages.since(any())).thenReturn(ImmutableList.of(
+                own("C0RELEASE", "1796725000.000100", Optional.empty()),
+                own("C0RELEASE", "1796725100.000100", Optional.of("1796724000.000100")),
+                own("D0PRIYA", "1796725200.000100", Optional.empty())));
+        String page = """
+                # Search Results for: in:<#C0RELEASE> is:thread
+
+                ## Messages (2 results)
+                ### Result 1 of 2
+                Channel: #release (ID: C0RELEASE)
+                From: Jordan Mbeki <jordan@example.com> (ID: U0JORDAN)\s
+                Message_ts: 1796725300.000100
+                Permalink: [link](https://example.slack.com/archives/C0RELEASE/p1796725300000100?thread_ts=1796725000.000100&cid=C0RELEASE)
+                Text:\s
+                > the docs PR is approved
+                ### Result 2 of 2
+                Channel: #release (ID: C0RELEASE)
+                From: Jordan Mbeki <jordan@example.com> (ID: U0JORDAN)\s
+                Message_ts: 1796725400.000100
+                Permalink: [link](https://example.slack.com/archives/C0RELEASE/p1796725400000100?thread_ts=1796723000.000100&cid=C0RELEASE)
+                Text:\s
+                > someone else's thread
+                """;
+        ArgumentCaptor<String> request = ArgumentCaptor.forClass(String.class);
+        when(turns.run(eq(ImmutableList.of("slack-1")), any(), request.capture(), any(Duration.class))).thenReturn(ImmutableList.of(new SlackTurns.Result("slack-1", page)));
+
+        assertThat(reader.read()).isEqualTo(1);
+
+        assertThat(request.getValue()).contains("{\"query\":\"in:<#C0RELEASE> is:thread\"").doesNotContain("D0PRIYA");
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SlackMessage>> kept = ArgumentCaptor.forClass(List.class);
+        verify(messages).saveNew(kept.capture());
+        assertThat(kept.getValue()).extracting(SlackMessage::ts, SlackMessage::kind).containsExactly(tuple("1796725300.000100", SlackMessage.Kind.THREAD));
+        assertThat(settings.get(SlackReader.CHECKED_KEY)).contains(NOW.toString());
+    }
+
+    @Test
     void checksNothingBeforeASignInOrInQuietHours()
     {
         when(account.checked()).thenReturn(ImmutableMap.of());
@@ -177,5 +218,11 @@ class TestSlackReader
         reader.tick();
 
         verify(turns, never()).run(any(), any(), any(), any());
+    }
+
+    private static SlackMessage own(String channel, String ts, Optional<String> threadTs)
+    {
+        return new SlackMessage("slack-1", channel, channel.startsWith("D") ? "DM" : "#release", ts, threadTs, "U0SAM", "Sam Rivera", "my words",
+                "https://example.slack.com/archives/" + channel + "/p" + ts.replace(".", ""), SlackMessage.Kind.OWN, Optional.empty(), NOW.minusSeconds(60));
     }
 }

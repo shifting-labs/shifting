@@ -68,7 +68,8 @@ class TestSlackAccount
     @Test
     void showsTheMessagesAccountBeforeAnySignIn()
     {
-        assertThat(account.view()).isEqualTo(new SlackView("claude", "Claude", true, ImmutableList.of(workspace("slack-1", Optional.empty(), ImmutableList.of()))));
+        assertThat(account.view())
+                .isEqualTo(new SlackView("claude", "Claude", true, ImmutableList.of(workspace("slack-1", Optional.empty(), ImmutableList.of())), Optional.empty()));
     }
 
     @Test

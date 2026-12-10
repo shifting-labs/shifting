@@ -17,7 +17,9 @@ import { parseSlackCards, parseSlackPolished, parseSlackSent, parseSlackThread, 
 describe('parseSlackView', () => {
   it('reads each Slack workspace, signed out or with a known profile', () => {
     expect(parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [] }))
-      .toEqual({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [] });
+      .toEqual({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [], checkedAt: null });
+    expect(parseSlackView({ laneId: 'claude', laneLabel: 'Claude', claude: true, workspaces: [], checkedAt: '2026-12-10T08:00:00Z' }).checkedAt)
+      .toBe('2026-12-10T08:00:00Z');
     const messages = { laneId: 'claude-account-work', label: 'Claude · Work', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true };
     const own = { laneId: 'claude', label: 'Claude', model: 'sonnet', modelLabel: 'Sonnet', explicit: true, claude: true };
     expect(parseSlackView({ laneId: 'claude-account-work', laneLabel: 'Claude · Work', claude: true, workspaces: [
@@ -51,8 +53,8 @@ describe('slackGroups', () => {
 });
 
 describe('Slack cards and threads', () => {
-  const card = { key: 'slack:C0REL:1796720000.000100', serverId: 'slack-1', channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION', group: null,
-    posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: '', permalink: 'https://example.slack.com/p', sentAt: '2026-12-08T10:00:00Z' }],
+  const card = { key: 'slack:C0REL:1796720000.000100', serverId: 'slack-1', channelId: 'C0REL', channelName: '#release', threadTs: '1796720000.000100', kind: 'MENTION', yours: false,
+    group: null, posts: [{ ts: '1796720000.000100', authorId: 'U0PRIYA', authorName: 'Priya Shah', text: '', permalink: 'https://example.slack.com/p', sentAt: '2026-12-08T10:00:00Z' }],
     handoff: null };
   const handoff = { taskId: 't1', workspaceId: 'ws1', title: 'Hive 403 setting', agent: 'Codex CLI', turnId: 'turn-1', model: null, repository: 'acme/engine', branch: 'release-4.12',
     status: 'RUNNING', steps: [{ text: 'Reproduce the 403 — fails on 4.12 only', state: 'COMPLETED' }], approvalId: null, answer: null, reason: null,
@@ -62,6 +64,7 @@ describe('Slack cards and threads', () => {
     expect(parseSlackCards([card])).toEqual([card]);
     expect(parseSlackCards([{ ...card, handoff }])).toEqual([{ ...card, handoff }]);
     expect(() => parseSlackCards([{ ...card, handoff: { ...handoff, status: 'DONE' } }])).toThrow();
+    expect(parseSlackCards([{ ...card, kind: 'THREAD', yours: true }])[0]).toMatchObject({ kind: 'THREAD', yours: true });
     expect(() => parseSlackCards([{ ...card, kind: 'OWN' }])).toThrow();
     expect(() => parseSlackCards([{ ...card, threadTs: 'soon' }])).toThrow();
   });

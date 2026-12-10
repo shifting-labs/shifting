@@ -25,7 +25,7 @@ const KEY = 'slack:C0ESC:1796720000.000100';
 const post = (ts: string, authorId: string, authorName: string, text: string, sentAt: string) =>
   ({ ts, authorId, authorName, text, permalink: `https://example.slack.com/archives/C0ESC/p${ts.replace('.', '')}`, sentAt });
 const CARD: SlackCardDto = {
-  key: KEY, serverId: 'slack', channelId: 'C0ESC', channelName: '#customer-escalations', threadTs: '1796720000.000100', kind: 'MENTION', group: null, handoff: null,
+  key: KEY, serverId: 'slack', channelId: 'C0ESC', channelName: '#customer-escalations', threadTs: '1796720000.000100', kind: 'MENTION', yours: false, group: null, handoff: null,
   posts: [post('1796720000.000100', 'U0MORGAN', 'Morgan Ellis-Fairbanks', '<@U0SAM> a customer hit a hang on the Hive connector, can you take a look? Two asks:\n'
     + '1. Is hive.s3.max-error-retries=1 the right setting?\n2. Why is it slower, and is it a bug?', '2026-12-09T09:54:00Z')],
 };
@@ -67,7 +67,7 @@ function stub(calls: Calls): void {
     ] }),
     getSlack: async () => ({ laneId: 'claude', laneLabel: 'Claude', claude: true,
       workspaces: [{ serverId: 'slack', profile: { userId: 'U0SAM', name: 'Sam Rivera', workspace: 'Demo' }, groups: [],
-        agent: { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true }, on: true }] }),
+        agent: { laneId: 'claude', label: 'Claude', model: 'haiku', modelLabel: 'Haiku', explicit: false, claude: true }, on: true }], checkedAt: null }),
     cardThread: async (_key: string, create: boolean) => create ? 'conv-1' : null,
     cardTalk: async () => ({ answers: [], shares: [], offers: [], startsReview: false }),
     getAssistantConversation: async () => view(),
