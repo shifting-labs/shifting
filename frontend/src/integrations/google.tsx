@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { GmailScreen as Gmail, GoogleSettings as Settings, type GoogleHost, type GoogleSubject } from '@shifting/google/renderer';
+import { DayField, TimeField } from '../calendar/DayTimeFields';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { settingsRoute } from '../settings/routes';
 
@@ -30,6 +31,8 @@ export type AskAboutGoogle = ((subject: GoogleSubject) => void) | undefined;
 export const googleHost = (askAbout?: AskAboutGoogle, askBlocked?: string): GoogleHost => ({
   bridge: window.bridge,
   ConfirmDialog,
+  DayField,
+  TimeField,
   settingsUrl: settingsRoute('google'),
   mcpSettingsUrl: settingsRoute('mcp'),
   // Mail and Calendar links open here; a video call can't, since pages here get no camera or microphone.

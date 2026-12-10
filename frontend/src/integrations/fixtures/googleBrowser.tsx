@@ -431,11 +431,22 @@ export async function run() {
       const guests = element<HTMLInputElement>('input[aria-label="Add guests"]');
       changeInput(guests, 'riley@example.com'); await settle();
       guests.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
+      const [starts, ends] = [element<HTMLInputElement>('#gw-event-start'), element<HTMLInputElement>('#gw-event-end')];
+      const shown = () => starts.value;
+      changeInput(starts, '9:3'); await settle();
+      assert(shown() === '9:3' && !button('Review').disabled, 'A half-typed time waits without changing the event');
+      changeInput(starts, '9:30'); await settle();
+      assert(shown() === '09:30', `A whole time is taken as HH:MM: ${shown()}`);
+      ends.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await settle();
+      [...document.querySelectorAll<HTMLElement>('#gw-event-end-list [role="option"]')].find(each => each.textContent === '10:15')?.click(); await settle();
+      assert(ends.value === '10:15' && document.querySelector('#gw-event-end-list') === null, 'The end is chosen from the quarter hours');
       button('Review').click(); await settle();
       assert(text().includes('Review the new event') && text().includes('riley@example.com gets an invitation email'), 'Review says who is invited');
       assert(created.length === 0, 'Nothing is saved before Save');
       button('Save and invite').click(); await settle(); await settle();
       assert(created.at(0)?.title === 'Design review: onboarding flow' && created.at(0)?.attendees.join() === 'riley@example.com', 'Save creates the event');
+      const [start, end] = [new Date(created.at(0)?.start ?? ''), new Date(created.at(0)?.end ?? '')];
+      assert(start.getHours() === 9 && start.getMinutes() === 30 && end.getHours() === 10 && end.getMinutes() === 15, `Save keeps the chosen times: ${created.at(0)?.start}`);
       assert(document.querySelector('.gw-dialog') === null, 'The dialog closes once saved');
     },
     async 'asks about an email in a task, or an event in the Calendar’s composer, or says why it cannot'() {

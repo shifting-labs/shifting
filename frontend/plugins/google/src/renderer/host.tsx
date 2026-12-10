@@ -28,6 +28,9 @@ export type GoogleHost = {
   askAbout?: (subject: GoogleSubject) => void;
   /** Why "Ask about this" cannot start a task now, such as no workspace to run it in; the button stays, disabled, with this on hover. */
   askBlocked?: string;
+  /** The app's day and time fields, so an event's date and times are chosen as everywhere else in Shifting; the time field reports only whole `HH:MM` times. */
+  DayField: ComponentType<{ id: string; value: string; onChange: (day: string) => void }>;
+  TimeField: ComponentType<{ id: string; value: string; onChange: (time: string) => void }>;
   /** The app's confirm dialog, so a destructive step looks like every other one in Shifting. */
   ConfirmDialog: ComponentType<{
     title: string; children: ReactNode; confirmLabel: string; destructive?: boolean; busy?: boolean; onConfirm: () => void; onCancel: () => void;

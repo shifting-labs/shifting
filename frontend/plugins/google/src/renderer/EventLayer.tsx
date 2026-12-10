@@ -217,6 +217,7 @@ function EventDialog({ dialog, accounts, calendars, onChange, onSave, onClose }:
   dialog: Dialog; accounts: GoogleAccount[]; calendars: Record<string, GoogleCalendar[]>;
   onChange: (dialog: Dialog) => void; onSave: () => void; onClose: () => void;
 }) {
+  const { DayField, TimeField } = useGoogleHost();
   const { form, editing } = dialog;
   const set = (change: Partial<Form>) => onChange({ ...dialog, form: { ...form, ...change } });
   const valid = form.title.trim().length > 0 && (form.allDay || form.endTime > form.startTime);
@@ -232,10 +233,11 @@ function EventDialog({ dialog, accounts, calendars, onChange, onSave, onClose }:
       {!dialog.review ? <div className="gw-dialog-body">
         <label className="gw-label"><span>Title</span><input className="gw-input" aria-label="Title" value={form.title} onChange={change => set({ title: change.target.value })} /></label>
         <div className="gw-when">
-          <label className="gw-label gw-grow"><span>Date</span><input className="gw-input" type="date" aria-label="Date" value={form.day} onChange={change => set({ day: change.target.value })} /></label>
+          <div className="gw-label gw-grow"><label htmlFor="gw-event-day">Date</label><DayField id="gw-event-day" value={form.day} onChange={day => set({ day })} /></div>
           {!form.allDay && <>
-            <label className="gw-label gw-time"><span>Starts</span><input className="gw-input" type="time" aria-label="Starts" value={form.startTime} onChange={change => set({ startTime: change.target.value })} /></label>
-            <label className="gw-label gw-time"><span>Ends</span><input className="gw-input" type="time" aria-label="Ends" value={form.endTime} onChange={change => set({ endTime: change.target.value })} /></label>
+            <div className="gw-label gw-time"><label htmlFor="gw-event-start">Starts</label>
+              <TimeField id="gw-event-start" value={form.startTime} onChange={startTime => set({ startTime })} /></div>
+            <div className="gw-label gw-time"><label htmlFor="gw-event-end">Ends</label><TimeField id="gw-event-end" value={form.endTime} onChange={endTime => set({ endTime })} /></div>
           </>}
           <label className="gw-check"><input type="checkbox" checked={form.allDay} onChange={change => set({ allDay: change.target.checked })} />All day</label>
         </div>

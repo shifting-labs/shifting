@@ -247,7 +247,7 @@
 .gw-dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 12px 20px 20px; }
 .gw-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
 .gw-label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; line-height: 16px; }
-.gw-label > span { font-size: 14px; line-height: 20px; }
+.gw-label > span, .gw-label > label { font-size: 14px; line-height: 20px; }
 .gw-input { height: 36px; min-width: 0; padding: 0 12px; border: 1px solid var(--input); border-radius: 8px;
   background: light-dark(transparent, color-mix(in oklab, var(--input) 30%, transparent)); color: var(--foreground); box-shadow: var(--shadow-xs); font: inherit; font-size: 14px; }
 .gw-input:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }

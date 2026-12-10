@@ -19,7 +19,7 @@ import { GoogleSettings, type GoogleHost } from './renderer';
 it('renders the standalone Google surfaces with an explicit host and no desktop globals', () => {
   const invoke = vi.fn();
   const host: GoogleHost = {
-    bridge: createGoogleBridge({ invoke }), ConfirmDialog: ({ children }) => <div>{children}</div>, settingsUrl: '#/settings/integrations/google', mcpSettingsUrl: '#/settings/agents/mcp', openExternal: vi.fn(),
+    bridge: createGoogleBridge({ invoke }), ConfirmDialog: ({ children }) => <div>{children}</div>, DayField: () => null, TimeField: () => null, settingsUrl: '#/settings/integrations/google', mcpSettingsUrl: '#/settings/agents/mcp', openExternal: vi.fn(),
   };
   expect(renderToStaticMarkup(<GoogleSettings host={host} />)).toContain('Loading');
   expect(invoke).not.toHaveBeenCalled();
