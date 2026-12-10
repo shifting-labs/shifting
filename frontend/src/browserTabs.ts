@@ -29,7 +29,7 @@ import { markdownLink } from './markdownLink';
 import { writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { signInAddress, withoutSecrets } from './webPageRules';
-import { faviconUrl, host, normalizeWebAddress, onThisMac } from './webAddress';
+import { faviconUrl, host, httpsFirst, normalizeWebAddress, onThisMac } from './webAddress';
 
 type Tab = {
   state: InAppBrowserTab; view: WebContentsView | null; loadVersion: number; committedUrl: string; closing: boolean; visit?: NodeJS.Timeout;
@@ -103,6 +103,8 @@ const CLOSED_PAGES = 10;
 
 /** How long a page stays open before it counts as visited. */
 const VISIT_MS = 2_000;
+/** How long an https address tried in place of an http one may take to answer before the page loads the http one. */
+const HTTPS_WAIT_MS = 3_000;
 
 const LOCAL_NETWORK_PERMISSIONS = new Set(['local-network-access', 'local-network', 'loopback-network']);
 
@@ -313,6 +315,10 @@ export class BrowserTabs {
   private readonly asking = new Map<string, (allowed: boolean) => void>();
   /** "Allow this time": until the page closes or leaves the site. */
   private readonly allowedOnce = new Map<string, Set<string>>();
+  /** Sites whose https failed in place of http, until Shifting quits. */
+  private readonly httpOnly = new Set<string>();
+  /** A page's https address tried in place of the http one it asked for, by its contents id, until it answers. */
+  private readonly upgrades = new Map<number, { http: string; https: string; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {}) {
     asker = {
@@ -665,6 +671,45 @@ export class BrowserTabs {
   private countLogins(tab: Tab): void {
     const origin = originOf(tab.committedUrl);
     tab.state.logins = origin?.startsWith('https:') ? this.passwords.forOrigin(origin).length : 0;
+  }
+
+  /**
+   * A page's plain http address loads over https when its site has it, as in Chrome: a page load that fetches, only in the rail's
+   * pages. The site sending it back to http keeps that site on http; failing, or not answering in time, loads the http address.
+   */
+  private tryHttpsFirst(session: Session): void {
+    session.webRequest.onBeforeRequest({ urls: ['http://*/*'] }, (details, callback) => {
+      const id = details.webContentsId;
+      if (details.resourceType !== 'mainFrame' || id === undefined) return callback({});
+      const upgrade = this.upgrades.get(id);
+      if (upgrade && host(upgrade.http) === host(details.url)) {
+        this.fallBack(id, false);
+        return callback({});
+      }
+      const https = details.method === 'GET' && !this.httpOnly.has(host(details.url)) && this.tabOf(webContents.fromId(id) ?? null) ? httpsFirst(details.url) : null;
+      if (!https) return callback({});
+      this.answered(id);
+      this.upgrades.set(id, { http: details.url, https, timer: setTimeout(() => this.fallBack(id, true), HTTPS_WAIT_MS) });
+      callback({ redirectURL: https });
+    });
+  }
+
+  /** The https address tried in place of http answered, or the page went elsewhere. */
+  private answered(id: number): void {
+    clearTimeout(this.upgrades.get(id)?.timer);
+    this.upgrades.delete(id);
+  }
+
+  /** The https address failed: its site stays on http, and the page loads the http address unless it already is. */
+  private fallBack(id: number, load: boolean): boolean {
+    const upgrade = this.upgrades.get(id);
+    if (!upgrade) return false;
+    this.answered(id);
+    this.httpOnly.add(host(upgrade.http));
+    // The tab's own load, so the error the replaced https load reports later is ignored.
+    const tab = load ? this.tabOf(webContents.fromId(id) ?? null) : undefined;
+    if (tab) void this.load(tab, upgrade.http);
+    return true;
   }
 
   /** Every space's pages get the sign-in preload, in Electron's isolated world; a session refuses the same one twice. */
@@ -1274,6 +1319,7 @@ export class BrowserTabs {
     limitBrowserPermissions(contents.session);
     this.downloads.watch(contents.session);
     this.preloadSignIns(contents.session);
+    this.tryHttpsFirst(contents.session);
     const current = () => this.tabs.get(tab.state.id) === tab && tab.view === view;
     const update = () => {
       if (!current() || contents.isDestroyed()) return;
@@ -1322,6 +1368,15 @@ export class BrowserTabs {
       update();
     };
     contents.on('did-navigate', committed);
+    contents.on('did-navigate', () => this.answered(contents.id));
+    // A new load is never the hook's own redirect, so it ends the try; otherwise its timer could load the old address over it.
+    contents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+      if (mainFrame && !inPlace) this.answered(contents.id);
+    });
+    // A redirect to another https address means the site answered; one back to http is the request hook's to judge.
+    contents.on('did-redirect-navigation', (_event, url, _inPlace, mainFrame) => {
+      if (mainFrame && url.startsWith('https:') && url !== this.upgrades.get(contents.id)?.https) this.answered(contents.id);
+    });
     contents.on('did-navigate-in-page', committed);
     // A pull request link on a page goes to Shifting's page instead of GitHub's.
     contents.on('will-navigate', event => {
@@ -1370,6 +1425,8 @@ export class BrowserTabs {
     });
     contents.on('did-fail-load', (_event, code, description, url, mainFrame) => {
       if (!current() || !mainFrame || code === -3) return;
+      // An https address tried in place of http fails over to http, without an error or certificate page.
+      if (this.fallBack(contents.id, true)) return;
       if (/^https?:/i.test(url)) tab.state.url = url;
       // Chromium's certificate errors are -200 to -299; the warning page shows what certificate-error saw.
       if (code > -300 && code <= -200 && pendingCert && pendingCert.url === url) tab.state.certError = pendingCert.warning;

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { describe, expect, it } from 'vitest';
-import { normalizeWebAddress, onThisMac, typedWebAddress } from './webAddress';
+import { httpsFirst, normalizeWebAddress, onThisMac, typedWebAddress } from './webAddress';
 
 describe('typed browser addresses', () => {
   it.each([
@@ -54,6 +54,15 @@ describe('address-bar text', () => {
   it.each(['', '   ', 'javascript:alert(1)', 'file:///etc/passwd'])('still rejects %s', text => {
     expect(() => typedWebAddress(text)).toThrow();
   });
+});
+
+it('tries https first only for addresses that can have a public certificate', () => {
+  expect(httpsFirst('http://example.org/a?b#c')).toBe('https://example.org/a?b#c');
+  expect(httpsFirst('http://www.example.org:80/')).toBe('https://www.example.org/');
+  for (const url of ['https://example.org/', 'http://example.org:8080/', 'http://localhost/', 'http://app.localhost/', 'http://10.0.0.1/', 'http://[::1]/',
+    'http://[2001:db8::1]/', 'http://jenkins/', 'http://printer.local/', 'http://fixture.test/', 'http://nas.lan/', 'http://router.home.arpa/', 'not an address']) {
+    expect(httpsFirst(url), url).toBeNull();
+  }
 });
 
 it('knows the addresses that are this Mac', () => {

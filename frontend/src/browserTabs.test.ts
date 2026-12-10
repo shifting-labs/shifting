@@ -30,7 +30,8 @@ vi.mock('electron', async () => {
   return {
     app: { getApplicationNameForProtocol: electron.appForProtocol, configureWebAuthn: electron.configureWebAuthn },
     clipboard: { writeText: (text: string) => { electron.copied.push(text); } },
-    webContents: { fromFrame: (frame: { contents?: unknown }) => frame.contents },
+    webContents: { fromFrame: (frame: { contents?: unknown }) => frame.contents,
+      fromId: (id: number) => (electron.views as { webContents: { id: number } }[]).find(view => view.webContents.id === id)?.webContents },
     safeStorage: { isEncryptionAvailable: () => true, encryptString: (text: string) => Buffer.from(`k${text}`), decryptString: (data: Buffer) => data.toString().slice(1) },
     systemPreferences: { canPromptTouchID: () => electron.touchId, promptTouchID: electron.promptTouchID },
     Menu: { buildFromTemplate: (template: Electron.MenuItemConstructorOptions[]) => { electron.menus.push(template); return { popup: vi.fn() }; } },
@@ -43,8 +44,9 @@ vi.mock('electron', async () => {
     }) },
     WebContentsView: class {
       webContents = Object.assign(new EventEmitter(), {
-        url: '', title: '', destroyed: false, preventUnload: false, formValue: '', scrollY: 0, history: [] as Electron.NavigationEntry[],
-        session: Object.assign(new EventEmitter(), { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), registerPreloadScript: vi.fn(), getPreloadScripts: () => [] }),
+        id: electron.views.length + 1, url: '', title: '', destroyed: false, preventUnload: false, formValue: '', scrollY: 0, history: [] as Electron.NavigationEntry[],
+        session: Object.assign(new EventEmitter(), { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), registerPreloadScript: vi.fn(), getPreloadScripts: () => [],
+          webRequest: { onBeforeRequest: vi.fn() } }),
         mainFrame: {}, send: vi.fn(),
         isDestroyed: () => this.webContents.destroyed,
         getURL: () => this.webContents.url,
@@ -90,14 +92,14 @@ vi.mock('electron', async () => {
 type MockView = {
   options: Electron.WebContentsViewConstructorOptions;
   webContents: EventEmitter & {
-    url: string; title: string; formValue: string; scrollY: number; destroyed: boolean; preventUnload: boolean;
+    id: number; url: string; title: string; formValue: string; scrollY: number; destroyed: boolean; preventUnload: boolean;
     loadURL: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn>; reload: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn>;
     reloadIgnoringCache: ReturnType<typeof vi.fn>;
     findInPage: ReturnType<typeof vi.fn>; stopFindInPage: ReturnType<typeof vi.fn>;
     navigationHistory: { goBack: ReturnType<typeof vi.fn>; restore: ReturnType<typeof vi.fn> };
     history: Electron.NavigationEntry[]; setAudioMuted: ReturnType<typeof vi.fn>; setZoomFactor: ReturnType<typeof vi.fn>; print: ReturnType<typeof vi.fn>;
     setWindowOpenHandler: ReturnType<typeof vi.fn>;
-    session: EventEmitter & { setPermissionCheckHandler: ReturnType<typeof vi.fn>; setPermissionRequestHandler: ReturnType<typeof vi.fn> };
+    session: EventEmitter & { setPermissionCheckHandler: ReturnType<typeof vi.fn>; setPermissionRequestHandler: ReturnType<typeof vi.fn>; webRequest: { onBeforeRequest: ReturnType<typeof vi.fn> } };
   };
   setVisible: ReturnType<typeof vi.fn>; setBounds: ReturnType<typeof vi.fn>;
 };
@@ -1325,6 +1327,46 @@ it('warns, in place of saving, when a page is sent a password saved for another 
   tabs.answerPasswordWarning(id, 'trust');
   send('https://login.example.org/', 'correct horse');
   expect(tabs.getState().tabs[0]).toMatchObject({ passwordWarning: null, passwordOffer: { origin: 'https://login.example.org' } });
+});
+
+it('loads a plain http page over https, and the http page when https fails, sends it back or stays silent', () => {
+  open('https://start.example.com/');
+  const contents = view(0).webContents;
+  const hook = contents.session.webRequest.onBeforeRequest.mock.lastCall?.[1] as (details: object, callback: (response: object) => void) => void;
+  const request = (url: string, details: object = {}) => {
+    let response: object | undefined;
+    hook({ url, resourceType: 'mainFrame', method: 'GET', webContentsId: contents.id, ...details }, answer => { response = answer; });
+    return response;
+  };
+  const loads = () => contents.loadURL.mock.calls.map(([url]) => url as string);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    expect(request('http://docs.example.org/image', { resourceType: 'image' })).toEqual({});
+    expect(request('http://docs.example.org/form', { method: 'POST' })).toEqual({});
+    expect(request('http://jenkins/job')).toEqual({});
+    // A load error, a certificate one included, loads the http page, without an error page, and the site stays on http.
+    expect(request('http://docs.example.org/guide')).toEqual({ redirectURL: 'https://docs.example.org/guide' });
+    contents.emit('did-fail-load', {}, -200, 'ERR_CERT_COMMON_NAME_INVALID', 'https://docs.example.org/guide', true);
+    expect(loads().at(-1)).toBe('http://docs.example.org/guide');
+    expect(tabs.getState().tabs[0].error).toBeNull();
+    expect(request('http://docs.example.org/next')).toEqual({});
+    // The https page sending it back to http keeps the site on http.
+    expect(request('http://plain.example.org/')).toEqual({ redirectURL: 'https://plain.example.org/' });
+    expect(request('http://plain.example.org/')).toEqual({});
+    expect(request('http://plain.example.org/more')).toEqual({});
+    // No answer in time loads the http page; an answer, or another page started, ends the wait.
+    expect(request('http://slow.example.org/')).toEqual({ redirectURL: 'https://slow.example.org/' });
+    vi.advanceTimersByTime(3_000);
+    expect(loads().at(-1)).toBe('http://slow.example.org/');
+    request('http://fast.example.org/');
+    contents.emit('did-navigate');
+    request('http://left.example.org/');
+    contents.emit('did-start-navigation', {}, 'https://elsewhere.example.org/', false, true);
+    vi.advanceTimersByTime(3_000);
+    expect(loads()).not.toContain('http://fast.example.org/');
+    expect(loads()).not.toContain('http://left.example.org/');
+  }
+  finally { vi.useRealTimers(); }
 });
 
 it('picks a passkey in Shifting\'s picker for a page in the rail', () => {

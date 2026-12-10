@@ -204,6 +204,29 @@ it('protects real page drafts, searches native page content and creates empty pa
           await signedIn.executeJavaScript('window.close()');
           await until(() => !tabs.getState().tabs.some(tab => tab.id === selfClosing), 'the page closing itself');
           assert.equal(tabs.getState().activeTabId, null);
+          // A plain http page tries https first and loads the http page when https fails, with no error. Redirected requests skip
+          // protocol.handle, so both go through a local proxy that serves http and refuses every https tunnel.
+          const plain = require('node:http').createServer((request, response) => {
+            response.setHeader('content-type', 'text/html');
+            response.end('<!doctype html><title>Plain ' + request.headers.host + '</title>');
+          });
+          await new Promise(resolve => plain.listen(0, '127.0.0.1', resolve));
+          const proxy = '127.0.0.1:' + plain.address().port;
+          await browserSession.setProxy({ proxyRules: 'http=' + proxy + ';https=' + proxy });
+          tabs.newPage();
+          const plainPage = tabs.getState().activeTabId;
+          const plainTab = () => tabs.getState().tabs.find(tab => tab.id === plainPage);
+          await tabs.navigate(plainPage, 'https://fixture.test/one');
+          const plainContents = await until(() => webContents.getAllWebContents().find(entry => entry.getURL() === 'https://fixture.test/one' && !entry.isLoading()), 'the page before');
+          const tried = [];
+          plainContents.on('did-redirect-navigation', (_event, url) => tried.push(url));
+          await tabs.navigate(plainPage, 'http://upgrade.example.com/page');
+          await until(() => plainTab()?.title === 'Plain upgrade.example.com' && !plainTab().loading, 'the http page after https failed');
+          await new Promise(resolve => setTimeout(resolve, 300));
+          assert.deepEqual([tried, plainTab().url, plainTab().error], [['https://upgrade.example.com/page'], 'http://upgrade.example.com/page', null]);
+          await browserSession.setProxy({ mode: 'direct' });
+          plain.close();
+          tabs.close(plainPage);
           // The page preload reports a sent sign-in form from the top frame, and fills one when told.
           require('electron').ipcMain.on('browser:sign-in', (event, data) => tabs.signedIn(event, data));
           tabs.newPage();

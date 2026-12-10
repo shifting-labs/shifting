@@ -29,6 +29,22 @@ export function normalizeWebAddress(value: unknown): string {
   return url.href;
 }
 
+/** Names that can't have a public certificate: the local network and names kept for tests and examples. */
+const PRIVATE_NAMES = /\.(?:local|test|internal|lan|home\.arpa|example|invalid)$/i;
+
+/**
+ * The https address to try first for a plain http one, or null when that couldn't work: another port, this Mac, an IP address, a
+ * one-word name such as http://jenkins/, or a private name.
+ */
+export function httpsFirst(url: string): string | null {
+  const address = URL.parse(url);
+  if (address?.protocol !== 'http:' || address.port || onThisMac(url)) return null;
+  const { hostname } = address;
+  if (!hostname.includes('.') || hostname.startsWith('[') || /^[\d.]+$/.test(hostname) || PRIVATE_NAMES.test(hostname)) return null;
+  address.protocol = 'https:';
+  return address.href;
+}
+
 /** An address's site, as example.com:8080, without its www. when `bare`; text that is no URL comes back as it is. */
 export function host(url: string, bare = false): string {
   try {
