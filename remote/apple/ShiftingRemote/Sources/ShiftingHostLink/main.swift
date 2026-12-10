@@ -39,7 +39,7 @@ guard let path = ProcessInfo.processInfo.environment["SHIFTING_HOST_LINK_DIR"], 
 let output = HelperOutput()
 let endpoint = ProcessInfo.processInfo.environment["SHIFTING_SERVER_URL"].flatMap(URL.init(string:))
 let transport = HostTransport(folder: URL(fileURLWithPath: path, isDirectory: true), endpoint: endpoint, onInput: { Task { try? await output.linkHint() } },
-                              onServerLost: { Task { try? await output.changeHint() } })
+                              onServerLost: { Task { try? await output.changeHint() } }, onCalls: { Task { try? await output.callsHint() } })
 do {
   try await HelperInput.serve(standardInput(), perform: { await transport.perform($0) }, reply: { try await output.reply($0) })
 } catch {

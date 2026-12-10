@@ -188,15 +188,20 @@ it('accepts a data-free change hint without consuming the correlated response', 
   expect(changed).toHaveBeenCalledOnce();
 });
 
-it('tells a link hint from an iCloud one', () => {
+it('tells a link hint and a calls hint from an iCloud one', () => {
   const { child, client } = fixture();
   const cloud = vi.fn();
   const link = vi.fn();
+  const calls = vi.fn();
   client.onCloudChange = cloud;
   client.onLinkChange = link;
+  client.onCallsChange = calls;
   void client.request('checkConnection').catch(() => undefined);
   child.stdin.read();
   child.stdout.write('{"version":1,"event":"linkChanged"}\n');
+  expect(link).toHaveBeenCalledOnce();
+  child.stdout.write('{"version":1,"event":"callsChanged"}\n');
+  expect(calls).toHaveBeenCalledOnce();
   expect(link).toHaveBeenCalledOnce();
   expect(cloud).not.toHaveBeenCalled();
   client.stop();

@@ -172,14 +172,18 @@ public final class ServerLink: @unchecked Sendable {
   /// On a computer: the account's other computers, Macs and task hosts, as its checked list says. They may send it backend calls
   /// and their answers, and nothing else this way.
   private var computers: [UUID: AccountList.Member] = [:]
-  /// Pieces of backend calls that arrived, checked, until the host part takes them.
+  /// Pieces of backend calls that arrived, checked, until the host part takes them; and pieces of answers, until the computer that
+  /// called takes them. Each in the order it came.
   private var calls: [BackendCall] = []
   private var callBytes = 0
+  private var answers: [BackendAnswer] = []
+  private var answerBytes = 0
   /// Each call's pieces on their way, by call, until the server says the other computer took them.
   private var flows: [UUID: Flow] = [:]
   /// Which call each piece on its way belongs to, by envelope.
   private var flowOf: [UUID: UUID] = [:]
-  private let onAnswer: @Sendable (BackendAnswer) -> Void
+  /// Pieces of calls, on a task host, or of their answers, on the computer that called, are waiting to be taken.
+  private let onCalls: @Sendable () -> Void
 
   /// One call's side of the server's mailbox: its pieces not delivered yet, and the pieces waiting for room behind them.
   private struct Flow {
@@ -191,7 +195,7 @@ public final class ServerLink: @unchecked Sendable {
   /// What a call's undelivered pieces may hold in the server's mailbox: a big call or a long answer fills neither side's box,
   /// which the server keeps at 32 MB for everything waiting for a device.
   public static let callWindow = 2 * 1024 * 1024
-  /// What waits for the host part to take it; past this a piece is dropped, and the host part fails its call at the gap.
+  /// What waits to be taken, calls or answers; past this a piece is dropped, and whoever takes the rest fails its call at the gap.
   static let mostCallBytes = 16 * 1024 * 1024
   /// How long a piece may wait for the other computer: a call is answered now or not at all.
   static let pieceLifetime: Int64 = 60000
@@ -209,7 +213,7 @@ public final class ServerLink: @unchecked Sendable {
               onAlertKinds: @escaping @Sendable ([SignedPayload]) -> Void = { _ in },
               onFollows: @escaping @Sendable ([SignedPayload]) -> Void = { _ in },
               onGrant: @escaping @Sendable (UUID, SignedPayload) -> Void = { _, _ in },
-              onAnswer: @escaping @Sendable (BackendAnswer) -> Void = { _ in })
+              onCalls: @escaping @Sendable () -> Void = {})
   {
     self.host = host
     self.name = name
@@ -231,7 +235,7 @@ public final class ServerLink: @unchecked Sendable {
     self.onAlertKinds = onAlertKinds
     self.onFollows = onFollows
     self.onGrant = onGrant
-    self.onAnswer = onAnswer
+    self.onCalls = onCalls
   }
 
   public func start() {
@@ -665,21 +669,42 @@ public final class ServerLink: @unchecked Sendable {
   /// when any waits; `more` says some still wait.
   public func drainCalls(bytes budget: Int) -> (calls: [BackendCall], more: Bool) {
     queue.sync {
-      var taken = 0
-      var size = 0
-      for call in calls {
-        let body = call.body?.count ?? 0
-        if taken > 0, size + body > budget {
-          break
-        }
-        taken += 1
-        size += body
-      }
-      let drained = Array(calls.prefix(taken))
-      calls.removeFirst(taken)
-      callBytes -= size
+      let taken = Self.prefix(calls.map { $0.body?.count ?? 0 }, within: budget)
+      let drained = Array(calls.prefix(taken.count))
+      calls.removeFirst(taken.count)
+      callBytes -= taken.bytes
       return (drained, !calls.isEmpty)
     }
+  }
+
+  /// On the computer that called: pieces of answers that arrived, as `drainCalls` takes calls.
+  public func drainAnswers(bytes budget: Int) -> (answers: [BackendAnswer], more: Bool) {
+    queue.sync {
+      let taken = Self.prefix(answers.map { $0.body?.count ?? 0 }, within: budget)
+      let drained = Array(answers.prefix(taken.count))
+      answers.removeFirst(taken.count)
+      answerBytes -= taken.bytes
+      return (drained, !answers.isEmpty)
+    }
+  }
+
+  /// The account's other computers connected to the server now.
+  public var currentOnline: Set<UUID> {
+    queue.sync { Set(computers.keys.filter { presence[$0]?.state == .connected }) }
+  }
+
+  /// How many of the first pieces fit `budget` bytes of body, always one when any waits, and their bytes.
+  private static func prefix(_ sizes: [Int], within budget: Int) -> (count: Int, bytes: Int) {
+    var count = 0
+    var bytes = 0
+    for size in sizes {
+      if count > 0, bytes + size > budget {
+        break
+      }
+      count += 1
+      bytes += size
+    }
+    return (count, bytes)
   }
 
   /// Sends one piece of a backend call to another computer of the account, signed as this one's.
@@ -1012,13 +1037,18 @@ public final class ServerLink: @unchecked Sendable {
     guard callBytes + size <= Self.mostCallBytes, calls.count < 1024 else { return }
     calls.append(piece)
     callBytes += size
-    onInput()
+    onCalls()
   }
 
-  /// A fellow computer's answer piece goes to whoever called, when it checks out against that computer's key and names both.
+  /// A fellow computer's answer piece waits for whoever called, when it checks out against that computer's key and names both; past
+  /// what may wait, it's dropped, and the caller fails its call at the gap.
   private func take(answer signed: SignedPayload, from computer: AccountList.Member) {
     guard let piece = try? BackendAnswer.open(signed, publicKey: computer.publicKey), piece.from == computer.id, piece.to == identity.id else { return }
-    onAnswer(piece)
+    let size = piece.body?.count ?? 0
+    guard answerBytes + size <= Self.mostCallBytes, answers.count < 1024 else { return }
+    answers.append(piece)
+    answerBytes += size
+    onCalls()
   }
 
   /// A phone's alert kinds replace older ones when they check out against that trusted phone's key; `from`, the phone an

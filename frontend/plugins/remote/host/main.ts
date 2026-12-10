@@ -82,10 +82,8 @@ async function serve(): Promise<void> {
   // The account's computers call this host's backend as their screens call their own.
   const calls = new BackendCalls(helper, origin, sessionToken);
   helper.onCloudChange = () => companion.cloudHint();
-  helper.onLinkChange = () => {
-    companion.linkHint();
-    calls.hint();
-  };
+  helper.onLinkChange = () => companion.linkHint();
+  helper.onCallsChange = () => calls.hint();
 
   let said = '';
   let phones = '';

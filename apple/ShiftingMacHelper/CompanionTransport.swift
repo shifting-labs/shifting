@@ -65,6 +65,8 @@ actor CompanionTransport {
 
   private let link: LinkServer
   private let onInput: @Sendable () -> Void
+  /// The answers to this Mac's backend calls wait for Electron, which carries them to the window that called.
+  private let onCalls: @Sendable () -> Void
   /// The server restarted and lost what waited for this Mac; Electron looks at iCloud, where phones keep it too.
   private let onServerLost: @Sendable () -> Void
   /// The Remote server path, which runs while iPhone access is on and a server is set; its settings stay in the helper's defaults.
@@ -73,7 +75,7 @@ actor CompanionTransport {
   }, save: {
     UserDefaults.standard.set($0.flatMap { try? JSONEncoder().encode($0) }, forKey: "remoteServer")
   }, signed: SignedFiles(folder: (try? companionFolder()) ?? FileManager.default.temporaryDirectory), onInput: onInput, onServerLost: onServerLost,
-  onChange: { [weak self] in Task { await self?.serverChanged() } })
+  onChange: { [weak self] in Task { await self?.serverChanged() } }, onCalls: onCalls)
   private var directPath = "link"
   /// Reads answered already, so the timing log tells a watched read's later answers from the first.
   private var answeredReads: Set<UUID> = []
@@ -83,10 +85,11 @@ actor CompanionTransport {
   private var core = LinkCore()
   private let timing = Logger(subsystem: "io.github.shifting-labs.shifting.companion", category: "Timing")
 
-  init(onLinkInput: @escaping @Sendable () -> Void = {}, onServerLost: @escaping @Sendable () -> Void = {}) {
+  init(onLinkInput: @escaping @Sendable () -> Void = {}, onServerLost: @escaping @Sendable () -> Void = {}, onCalls: @escaping @Sendable () -> Void = {}) {
     link = LinkServer(onInput: onLinkInput)
     onInput = onLinkInput
     self.onServerLost = onServerLost
+    self.onCalls = onCalls
   }
 
   func perform(_ request: HelperRequest) async -> HelperResponse {
@@ -178,7 +181,7 @@ actor CompanionTransport {
           presence(&response, authorized: true)
         }
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .accountPhones, .linkCalls, .linkAnswer:
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .accountPhones, .linkCalls, .linkAnswer, .callBackend, .backendAnswers:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
@@ -267,6 +270,19 @@ actor CompanionTransport {
       case let .serverManage(action, email):
         guard server.manage(action, email: email) else { throw HelperError.invalidRequest }
         response.server = server.status()
+      // Answered once the piece went, so Electron reads a window's request no faster than the host takes it.
+      case let .callBackend(call):
+        let link = server.link
+        let piece = try call.call(from: link?.deviceID ?? UUID())
+        if await link?.send(call: piece) != true {
+          response = HelperResponse(id: request.id, status: .unavailable, message: "The Cloud host can’t be reached now.")
+        }
+      // Two full pieces fit one answer line.
+      case .backendAnswers:
+        let drained = server.link?.drainAnswers(bytes: 2 * BackendAnswer.maximumBodyBytes) ?? (answers: [], more: false)
+        response.answers = drained.answers
+        response.moreChanges = drained.more
+        response.computersOnline = Array(server.link?.currentOnline ?? [])
       default:
         throw HelperError.invalidRequest
       }

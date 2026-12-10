@@ -48,12 +48,15 @@ public final class ServerPath {
   private let onInput: @Sendable () -> Void
   private let onServerLost: @Sendable () -> Void
   private let onChange: @Sendable () -> Void
+  private let onCalls: @Sendable () -> Void
 
   /// `load` and `save` keep the settings; `signed` keeps what phones signed. `onInput` hears that work or a phone arrived,
   /// `onServerLost` that the server restarted and lost what waited, and `onChange` that the connection's state changed, after
-  /// which the owner calls `changed()`. `endpoint` is where a task host reaches its server inside Docker's network.
+  /// which the owner calls `changed()`; `onCalls` that pieces of backend calls or of their answers wait. `endpoint` is where a
+  /// task host reaches its server inside Docker's network.
   public init(kind: ServerAccount.Device.Kind = .mac, endpoint: URL? = nil, load: @escaping @Sendable () -> Settings?, save: @escaping @Sendable (Settings?) -> Void, signed: SignedFiles,
-              onInput: @escaping @Sendable () -> Void, onServerLost: @escaping @Sendable () -> Void, onChange: @escaping @Sendable () -> Void)
+              onInput: @escaping @Sendable () -> Void, onServerLost: @escaping @Sendable () -> Void, onChange: @escaping @Sendable () -> Void,
+              onCalls: @escaping @Sendable () -> Void = {})
   {
     self.kind = kind
     self.endpoint = endpoint
@@ -63,6 +66,7 @@ public final class ServerPath {
     self.onInput = onInput
     self.onServerLost = onServerLost
     self.onChange = onChange
+    self.onCalls = onCalls
   }
 
   public var settings: Settings? {
@@ -149,7 +153,8 @@ public final class ServerPath {
                              onFollows: { [signed, onInput] in
                                signed.save($0, as: SignedFiles.follows)
                                onInput()
-                             })
+                             },
+                             onCalls: onCalls)
     started.trust(peers)
     started.restore(alertKinds: signed.load(SignedFiles.alertKinds))
     started.restore(follows: signed.load(SignedFiles.follows))

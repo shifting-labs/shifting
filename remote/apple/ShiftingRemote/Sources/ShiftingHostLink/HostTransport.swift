@@ -24,6 +24,7 @@ actor HostTransport {
   private let signed: SignedFiles
   private let onInput: @Sendable () -> Void
   private let onServerLost: @Sendable () -> Void
+  private let onCalls: @Sendable () -> Void
   private var core = LinkCore()
   private var authorityRevision: Int64 = -1
   /// The source the backend last checked out, which status and answers must name.
@@ -46,16 +47,19 @@ actor HostTransport {
     } else {
       try? FileManager.default.removeItem(at: settingsFile)
     }
-  }, signed: signed, onInput: onInput, onServerLost: onServerLost, onChange: { [weak self] in Task { await self?.serverChanged() } })
+  }, signed: signed, onInput: onInput, onServerLost: onServerLost, onChange: { [weak self] in Task { await self?.serverChanged() } }, onCalls: onCalls)
 
   /// `endpoint`, when given, is where the server is reached, as inside Docker's network.
-  init(folder: URL, endpoint: URL?, onInput: @escaping @Sendable () -> Void, onServerLost: @escaping @Sendable () -> Void) {
+  init(folder: URL, endpoint: URL?, onInput: @escaping @Sendable () -> Void, onServerLost: @escaping @Sendable () -> Void,
+       onCalls: @escaping @Sendable () -> Void)
+  {
     self.endpoint = endpoint
     identities = DeviceIdentityFileStore(role: .mac, folder: folder.appendingPathComponent("keys", isDirectory: true))
     settingsFile = folder.appendingPathComponent("server.json")
     signed = SignedFiles(folder: folder)
     self.onInput = onInput
     self.onServerLost = onServerLost
+    self.onCalls = onCalls
   }
 
   func perform(_ request: HelperRequest) async -> HelperResponse {
@@ -184,8 +188,9 @@ actor HostTransport {
         if await link?.send(answer: piece) != true {
           response = HelperResponse(id: request.id, status: .unavailable, message: "The computer that called can’t be reached now.")
         }
-      // A phone pairs with a host through the server, not by an invitation an iCloud record carries.
-      case .createInvitation:
+      // A phone pairs with a host through the server, not by an invitation an iCloud record carries; and a host answers calls but
+      // makes none.
+      case .createInvitation, .callBackend, .backendAnswers:
         throw HelperError.invalidRequest
       }
     } catch HelperError.identityChanged {

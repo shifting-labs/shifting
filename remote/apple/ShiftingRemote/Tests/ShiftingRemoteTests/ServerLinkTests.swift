@@ -1089,7 +1089,8 @@ private struct Fellows {
   let grant = UUID()
   let studioSockets = Sockets()
   let hostSockets = Sockets()
-  let answers = Answers()
+  let studioHints = Hints()
+  let hostHints = Hints()
   let studioLink: ServerLink
   let hostLink: ServerLink
 
@@ -1097,10 +1098,12 @@ private struct Fellows {
     let root = try ServerLink.Root(id: studio.id, publicKey: studio.publicIdentity.publicKey)
     let studioSockets = studioSockets
     let hostSockets = hostSockets
-    let answers = answers
+    let studioHints = studioHints
+    let hostHints = hostHints
     studioLink = ServerLink(host: Fellows.server, identity: studio, isMac: true, sealing: [studioSealing], root: root, socket: { studioSockets.make($0, $1) },
-                            onAnswer: { answers.add($0) })
-    hostLink = ServerLink(host: Fellows.server, kind: .host, identity: host, isMac: true, sealing: [hostSealing], root: root, socket: { hostSockets.make($0, $1) })
+                            onCalls: { studioHints.add() })
+    hostLink = ServerLink(host: Fellows.server, kind: .host, identity: host, isMac: true, sealing: [hostSealing], root: root, socket: { hostSockets.make($0, $1) },
+                          onCalls: { hostHints.add() })
     // The host's phone, as any account phone its grant names.
     try hostLink.trust([ServerLink.Peer(id: phone.id, name: "iPhone", publicKey: phone.publicIdentity.publicKey, grants: [grant], expiresAt: Int64.max)])
     let entry = try AccountEntry(rootID: studio.id, deviceID: host.id, name: "Cloud host", publicKey: host.publicIdentity.publicKey, approvedBy: studio.id,
@@ -1153,15 +1156,16 @@ private struct Fellows {
   }
 }
 
-private final class Answers: @unchecked Sendable {
+/// How often a link said pieces of calls or answers wait.
+private final class Hints: @unchecked Sendable {
   private let lock = NSLock()
-  private var heard: [BackendAnswer] = []
-  var all: [BackendAnswer] {
+  private var heard = 0
+  var count: Int {
     lock.withLock { heard }
   }
 
-  func add(_ answer: BackendAnswer) {
-    lock.withLock { heard.append(answer) }
+  func add() {
+    lock.withLock { heard += 1 }
   }
 }
 
@@ -1183,11 +1187,21 @@ private final class Answers: @unchecked Sendable {
     taken += fellows.hostLink.drainCalls(bytes: .max).calls
     return !taken.isEmpty
   }
-  #expect(taken == [call])
+  #expect(taken == [call] && fellows.hostHints.count >= 1)
   let answer = try BackendAnswer(callID: call.callID, from: fellows.host.id, to: fellows.studio.id, part: 0, response: .init(status: 200), body: Data("[]".utf8),
                                  end: true)
   #expect(await fellows.hostLink.send(answer: answer))
-  try await eventually { fellows.answers.all == [answer] }
+  var answered: [BackendAnswer] = []
+  try await eventually {
+    answered += fellows.studioLink.drainAnswers(bytes: .max).answers
+    return !answered.isEmpty
+  }
+  #expect(answered == [answer] && fellows.studioHints.count >= 1)
+  // The caller knows its host is on the server before it waits on it.
+  #expect(fellows.studioLink.currentOnline.isEmpty)
+  let since = Int64(Date.now.timeIntervalSince1970 * 1000)
+  try fellows.studioSockets.all[0].deliver(.presence(.init(deviceID: fellows.host.id, state: .connected, since: since)))
+  try await eventually { fellows.studioLink.currentOnline == [fellows.host.id] }
 
   // A phone's call, one another key signed, and one for another computer, each sealed for the host: confirmed, then dropped.
   func sealed(_ message: LinkMessage, from sender: UUID) throws -> ServerFrame {

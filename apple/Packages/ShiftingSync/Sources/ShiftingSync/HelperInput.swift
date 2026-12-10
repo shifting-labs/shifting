@@ -107,6 +107,11 @@ public actor HelperOutput {
     try FileHandle.standardOutput.write(contentsOf: Data("{\"version\":1,\"event\":\"linkChanged\"}\n".utf8))
   }
 
+  /// Pieces of backend calls wait, on a task host, or pieces of their answers, on the computer that called.
+  public func callsHint() throws {
+    try FileHandle.standardOutput.write(contentsOf: Data("{\"version\":1,\"event\":\"callsChanged\"}\n".utf8))
+  }
+
   public func reply(_ response: HelperResponse) throws {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .millisecondsSince1970

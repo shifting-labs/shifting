@@ -183,3 +183,18 @@ public struct HelperAnswer: Decodable, Sendable {
     try BackendAnswer(callID: callID, from: from, to: to, part: part, response: response, body: body, end: end, failed: failed ?? false)
   }
 }
+
+/// One piece of a call as Electron hands it to this computer's helper, which sends it as this computer's.
+public struct HelperCall: Decodable, Sendable {
+  public let callID: UUID
+  public let to: UUID
+  public let part: Int
+  public let request: BackendCall.Request?
+  public let body: Data?
+  public let end: Bool
+  public let cancel: Bool?
+
+  public func call(from: UUID) throws -> BackendCall {
+    try BackendCall(callID: callID, from: from, to: to, part: part, request: request, body: body, end: end, cancel: cancel ?? false)
+  }
+}

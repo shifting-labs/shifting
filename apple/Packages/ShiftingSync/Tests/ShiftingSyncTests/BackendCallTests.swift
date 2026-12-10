@@ -104,3 +104,26 @@ private func request(_ method: String = "GET", _ path: String = "/agent/provider
     #expect(throws: (any Error).self) { try operation(name, payload) }
   }
 }
+
+/// Electron hands this computer's helper each piece of a window's call without its sender, which the helper adds, and takes the
+/// answers with nothing more.
+@Test func aComputerHandsItsHelperCallPiecesAndTakesAnswers() throws {
+  func operation(_ name: String, _ payload: String? = nil) throws -> HelperRequest.Operation {
+    try JSONDecoder().decode(HelperRequest.self, from: Data((#"{"id":"\#(UUID())","operation":"\#(name)""# + (payload.map { #","payload":\#($0)}"# } ?? "}")).utf8))
+      .operation
+  }
+  let call = UUID()
+  guard case .backendAnswers = try operation("backendAnswers"),
+        case let .callBackend(piece) = try operation("callBackend", #"{"callID":"\#(call)","to":"\#(host.id)","part":0,"request":{"method":"GET","path":"/hello","headers":{}},"end":true}"#),
+        case let .callBackend(cancel) = try operation("callBackend", #"{"callID":"\#(call)","to":"\#(host.id)","part":1,"end":true,"cancel":true}"#)
+  else { throw HelperError.invalidRequest }
+  #expect(try piece.call(from: mac.id) == BackendCall(callID: call, from: mac.id, to: host.id, part: 0, request: .init(method: "GET", path: "/hello"), end: true))
+  #expect(try cancel.call(from: mac.id).cancel)
+  #expect(try operation("backendAnswers").isLink && !operation("callBackend", #"{"callID":"\#(call)","to":"\#(host.id)","part":1,"end":true}"#).isControl)
+  for (name, payload) in [("backendAnswers", "{}"),
+                          ("callBackend", #"{"callID":"\#(call)","to":"\#(host.id)","part":0,"request":{"method":"GET","path":"//evil.example","headers":{}},"end":true}"#),
+                          ("callBackend", #"{"callID":"\#(call)","to":"\#(host.id)","part":1,"end":true,"from":"\#(mac.id)"}"#)]
+  {
+    #expect(throws: (any Error).self) { try operation(name, payload) }
+  }
+}
