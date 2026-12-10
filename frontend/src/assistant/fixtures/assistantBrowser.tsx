@@ -348,6 +348,60 @@ async function asksFromTheBar(): Promise<void> {
   }
 }
 
+/** An empty bar offers the newest conversations; typed words offer what ↵ does, the guess first, then conversations they match. */
+async function offersWhatEnterDoes(): Promise<void> {
+  const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const past = [
+    { id: 'p1', title: 'Home page loads slowly', updatedAt: at(60), running: false },
+    { id: 'p2', title: 'Upload retries on client errors', updatedAt: at(120), running: true },
+    { id: 'p3', title: 'Which pull requests can merge?', updatedAt: at(180), running: false },
+    { id: 'p4', title: 'Old snapshot cleanup', updatedAt: at(240), running: false },
+  ];
+  const view = mount(VIEW, 0, [], [], undefined, undefined, { listAssistantConversations: async () => past });
+  const titles = () => [...view.host.querySelectorAll('.ask-bar__choice .ask-bar__choice-title')].map(each => each.textContent);
+  const chosen = () => view.host.querySelector('.ask-bar__choice.is-chosen .ask-bar__choice-title')?.textContent;
+  const field = () => element<HTMLTextAreaElement>('.ask-bar__field textarea', view.host, 'The bar has its field');
+  const sent = (index: number) => view.calls.sent[index] as [string, string, string[], string | null, string, unknown, unknown, string | undefined];
+  try {
+    await until(() => titles().length === 4, `An empty bar lists the newest conversations: ${JSON.stringify(titles())}`);
+    assert(JSON.stringify(titles()) === JSON.stringify(['Home page loads slowly', 'Upload retries on client errors', 'Which pull requests can merge?', 'All conversations']),
+      `The three newest, then All conversations: ${JSON.stringify(titles())}`);
+
+    changeInput(field(), 'why does Home load slowly?');
+    await settle();
+    assert(chosen() === 'Just answer · why does Home load slowly?' && titles()[1] === 'New task · why does Home load slowly?'
+      && titles().includes('Home page loads slowly'), `A question is answered first, and a conversation it matches follows: ${JSON.stringify(titles())}`);
+    enter(field());
+    await until(() => view.calls.sent.length === 1, 'Enter does the first row');
+    assert(sent(0)[1] === 'why does Home load slowly?' && sent(0)[7] === 'ANSWER', `It sends what was picked: ${JSON.stringify(sent(0))}`);
+
+    changeInput(field(), 'make Home read its cards together');
+    await settle();
+    assert(chosen() === 'New task · make Home read its cards together', `Other words start a task: ${chosen()}`);
+    press(field(), 'ArrowDown');
+    await settle();
+    assert(chosen() === 'Just answer · make Home read its cards together', `↓ picks the next row: ${chosen()}`);
+    press(field(), 'ArrowUp');
+    await settle();
+    enter(field());
+    await until(() => view.calls.sent.length === 2, 'Enter does the row picked');
+    assert(sent(1)[7] === 'TASK' && sent(1)[0] !== sent(0)[0], `A task asks in a conversation of its own: ${JSON.stringify(sent(1))}`);
+
+    changeInput(field(), 'slowly again');
+    await settle();
+    [...view.host.querySelectorAll<HTMLButtonElement>('.ask-bar__choice')].find(each => each.textContent?.includes('Home page loads slowly'))?.click();
+    await until(() => view.calls.sent.length === 3, 'A conversation the words match takes them');
+    assert(sent(2)[0] === 'p1' && sent(2)[1] === 'slowly again' && sent(2)[7] === undefined, `They go on in that conversation: ${JSON.stringify(sent(2))}`);
+
+    changeInput(field(), 'start the docs fix');
+    await settle();
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }));
+    await until(() => view.calls.sent.length === 4, '⌘↵ sends at once');
+    assert(sent(3)[7] === 'ANSWER', `⌘↵ is always Just answer: ${JSON.stringify(sent(3))}`);
+  }
+  finally { view.dispose(); }
+}
+
 /** With the Assistant off, the bar is the way to turn it on. */
 async function offersSetUpWithChatOff(): Promise<void> {
   const view = mount(VIEW, 0, [], [], undefined, undefined, {}, false);
@@ -4105,7 +4159,7 @@ async function foldsFinishedIntoUpdates(): Promise<void> {
 
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([
-    ['asks from the bar', asksFromTheBar], ['offers set-up with chat off', offersSetUpWithChatOff],
+    ['asks from the bar', asksFromTheBar], ['offers what Enter does', offersWhatEnterDoes], ['offers set-up with chat off', offersSetUpWithChatOff],
     ['sends words to a repository', sendsWordsToARepository], ['picks stored items', picksStoredItems],
     ['waits in line while it answers', waitsInLineWhileItAnswers],
     ['stops a running reply', stopsARunningReply], ['shows a list as rows, cards or a timeline', showsAListAsRowsCardsOrATimeline],

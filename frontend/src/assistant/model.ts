@@ -19,7 +19,7 @@ import { clockTime, dayText } from '../home/today';
 import { isoDay } from '../recent/model';
 import { isDecision, type AppNotice } from '../notices/contracts';
 import { SETTINGS_ENTRIES, isWorkspaceSection, settingsRoute } from '../settings/routes';
-import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, ReportSpan } from '../types';
+import type { AgendaTargetDto, AssistantIntent, AssistantItemDto, AssistantReceiptDto, AssistantRowDto, AssistantSummaryDto, ReportSpan } from '../types';
 import { inDecision, laneOf, waitsOnUser, type Lane, type ResultDigest } from './results';
 import { workspaceLocationFromRoute, workspaceRoute, type WorkspaceTab } from '../workspaces/model';
 import type { About } from '../ContextChip';
@@ -170,6 +170,35 @@ export function linkRefs(text: string, targets: Record<string, AgendaTargetDto>)
 /** The local day an instant falls on, as yyyy-mm-dd. */
 export function localDay(at: string | number): string {
   return isoDay(new Date(at));
+}
+
+// Words that open a question, so ↵ answers them instead of starting work.
+const QUESTION = /^(?:what|why|how|when|where|who|which|whose|is|are|was|were|am|can|could|should|would|will|do|does|did|has|have|had)\b/i;
+
+/**
+ * What the bar offers its words for, its guess first. The guess is made on this Mac with no model call: a question gets Just answer, words
+ * on a task's page go on with that task, and anything else starts one.
+ */
+export function intentChoices(text: string, onScreen: string | null): AssistantIntent[] {
+  const words = text.trim();
+  const choices: AssistantIntent[] = onScreen?.startsWith('task:') === true ? ['THIS_TASK', 'TASK', 'ANSWER'] : ['TASK', 'ANSWER'];
+  return words.endsWith('?') || QUESTION.test(words) ? ['ANSWER', ...choices.filter(each => each !== 'ANSWER')] : choices;
+}
+
+// Words too common to say two conversations are about the same thing.
+const COMMON = new Set(['does', 'what', 'when', 'where', 'which', 'with', 'this', 'that', 'from', 'have', 'your', 'about', 'there', 'their', 'they', 'them',
+  'then', 'than', 'into', 'been', 'were', 'will', 'would', 'could', 'should']);
+
+/**
+ * Past conversations whose titles have a word starting with one typed, of four or more letters and not a common one ("load" finds "loads",
+ * not "upload"), newest first as the list comes.
+ */
+export function matchingConversations(text: string, conversations: AssistantSummaryDto[]): AssistantSummaryDto[] {
+  const typed = (text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter(word => !COMMON.has(word));
+  return typed.length === 0 ? [] : conversations.filter(each => {
+    const words = each.title.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    return typed.some(word => words.some(title => title.startsWith(word)));
+  });
 }
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;

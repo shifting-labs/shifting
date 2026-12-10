@@ -2027,6 +2027,46 @@ button:is(.home-ask__person, .home-ask__about):hover, .home-ask__quick > button:
   cursor: pointer;
 }
 .ask-bar__chip > button:hover { background: var(--accent); color: var(--foreground); }
+/* Under the field: an empty bar's newest conversations, or what to do with the words typed, the guess first. */
+.ask-bar__choices {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--popover);
+  box-shadow: var(--shadow-xl);
+  color: var(--foreground);
+  font-size: 14px;
+}
+.ask-bar__section { padding: 10px 10px 4px; color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.ask-bar__choice {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ask-bar__choice.is-chosen { background: color-mix(in oklab, var(--muted) 70%, transparent); }
+.ask-bar__tile { display: flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: var(--radius-md); color: var(--muted-foreground); }
+.ask-bar__tile.is-intent { background: var(--muted); color: var(--foreground); }
+.ask-bar__choice-text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+:is(.ask-bar__choice-title, .ask-bar__choice-meta) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-bar__choice-what, .ask-bar__choice-meta { color: var(--muted-foreground); }
+.ask-bar__choice-meta { font-size: 12px; line-height: 18px; }
+.ask-bar__keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 6px; padding: 8px 10px 4px; border-top: 1px solid var(--border);
+  color: var(--muted-foreground); font-size: 12px; }
+.ask-bar .is-spinning { animation: sh-spin 1.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .ask-bar .is-spinning { animation: none; } }
+
 /* Under the field, the @ and / lists drop down instead of rising off the window's top. */
 .ask-bar .agt-mentions { position: static; width: 100%; max-width: none; box-sizing: border-box; }
 .ask-bar__panel {

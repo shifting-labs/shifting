@@ -2036,8 +2036,9 @@ function registerIpc(): void {
   ipcMain.handle('assistant:card-talk', (_event, conversationId: unknown, onScreen: unknown) =>
     backendJson(`${backendBase()}/api/assistant/conversations/${encodeURIComponent(String(conversationId))}/agents${typeof onScreen === 'string'
       ? `?${new URLSearchParams({ onScreen })}` : ''}`, { headers: agentHeaders() }));
-  ipcMain.handle('assistant:send', (_event, conversationId: unknown, text: unknown, visible: unknown, onScreen: unknown, key: unknown, shared: unknown, ask: unknown) =>
-    backendJson(`${backendBase()}/api/assistant/messages`, jsonInit('POST', { conversationId, text, visible, onScreen, key, shared, ask }, agentHeaders())));
+  ipcMain.handle('assistant:send', (_event, conversationId: unknown, text: unknown, visible: unknown, onScreen: unknown, key: unknown, shared: unknown, ask: unknown,
+    intent: unknown) =>
+    backendJson(`${backendBase()}/api/assistant/messages`, jsonInit('POST', { conversationId, text, visible, onScreen, key, shared, ask, intent }, agentHeaders())));
   ipcMain.handle('assistant:stop', (_event, conversationId: unknown) =>
     backendJson(`${backendBase()}/api/assistant/stop`, jsonInit('POST', { conversationId }, agentHeaders())));
   ipcMain.handle('assistant:retry', (_event, conversationId: unknown) =>

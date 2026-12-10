@@ -293,22 +293,24 @@ public class AssistantService
      */
     public String send(String conversationId, String text, List<String> visible, Optional<String> onScreen, String key)
     {
-        return send(conversationId, text, visible, onScreen, key, ImmutableList.of(), Optional.empty(), () -> {});
+        return send(conversationId, text, visible, onScreen, key, ImmutableList.of(), Optional.empty(), Optional.empty(), () -> {});
     }
 
     public String send(String conversationId, String text, List<String> visible, Optional<String> onScreen, String key, Runnable authorize)
     {
-        return send(conversationId, text, visible, onScreen, key, ImmutableList.of(), Optional.empty(), authorize);
+        return send(conversationId, text, visible, onScreen, key, ImmutableList.of(), Optional.empty(), Optional.empty(), authorize);
     }
 
     /**
      * @param shared the messages of the talk with the card's other agent that the user shares with words for one of them, by id
      * @param ask the pages a question in the browser is about, which the Browser model answers
+     * @param intent what the user picked the message to do: only an answer runs without the acting tool
      */
     public String send(String conversationId, String text, List<String> visible, Optional<String> onScreen, String key, List<String> shared, Optional<AssistantAsk> ask,
-            Runnable authorize)
+            Optional<AssistantItem.Intent> intent, Runnable authorize)
     {
         requireNonNull(ask, "ask is null");
+        requireNonNull(intent, "intent is null");
         checkArgument(AssistantConversation.isId(conversationId), "conversationId is not a conversation id");
         requireNonNull(text, "text is null");
         requireNonNull(key, "key is null");
@@ -339,7 +341,7 @@ public class AssistantService
             return start(conversationId, true, () -> {
                 admit(conversationId, authorize);
                 boolean fresh = store.find(conversationId).isEmpty();
-                AssistantItem message = AssistantItem.user(conversationId, clock.instant(), text, visible, onScreen, key, ask);
+                AssistantItem message = AssistantItem.user(conversationId, clock.instant(), text, visible, onScreen, key, ask, intent);
                 append(message, true);
                 if (fresh) {
                     retain();
@@ -1018,8 +1020,9 @@ public class AssistantService
         List<AssistantItem> conversation = store.items(message.conversationId());
         boolean readsSlack = AssistantSlack.asked(conversation);
         boolean readsCalendar = AssistantCalendar.asked(conversation);
-        // A web page's, Slack's or the calendars' words are in this conversation and may ask for actions, so here only the user's buttons act.
-        if (!readsPages(conversation) && !readsSlack && !readsCalendar) {
+        // A web page's, Slack's or the calendars' words are in this conversation and may ask for actions, so here only the user's buttons act;
+        // and a message the user sent to be only answered acts on nothing.
+        if (!readsPages(conversation) && !readsSlack && !readsCalendar && message.intent().filter(AssistantItem.Intent.ANSWER::equals).isEmpty()) {
             tools.add(actions.tool(message, context, this::append));
         }
         tools.add(show.tool(message, context, this::append));
@@ -1094,7 +1097,19 @@ public class AssistantService
         }
         message.ask().filter(AssistantAsk::web).ifPresent(ask -> prompt.append('\n').append(pages(ask)));
         message.onScreen().filter(_ -> AssistantHandoff.fromCard(message.onScreen())).ifPresent(card -> prompt.append('\n').append(handoff.messages(card)));
+        message.intent().ifPresent(intent -> prompt.append('\n').append(picked(intent)).append('\n'));
         return new Prompt(prompt.append("\nThe user's message:\n").append(message.text()).toString(), consumed);
+    }
+
+    /** What the user picked the message to do, which the reply does rather than guess. */
+    static String picked(AssistantItem.Intent intent)
+    {
+        return switch (intent) {
+            case ANSWER -> "The user picked Just answer: answer in words only. This reply has no assistant_act, so it starts and changes nothing.";
+            case TASK -> "The user picked New task: start a task on their words with assistant_act start_task, in the repository their message or the "
+                    + "page names; when neither names one, ask which.";
+            case THIS_TASK -> "The user picked This task: send their words to the task on screen with assistant_act reply_to_task.";
+        };
     }
 
     private static String line(AssistantItem item)

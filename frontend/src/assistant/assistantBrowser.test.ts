@@ -24,7 +24,7 @@ it('asks from the bar at the top right, picks items and repositories, queues and
     styles: true,
     width: 1000,
     height: 800,
-    // The 56 scenarios take about 30 s on a developer Mac, past the fixture's 20 s default.
+    // The 57 scenarios take about 30 s on a developer Mac, past the fixture's 20 s default.
     timeoutMs: SCREENSHOTS ? 150_000 : 60_000,
     body: `
       // A hidden window has no focus, and the words box shows its words until focus puts the caret in them.
@@ -58,5 +58,5 @@ it('asks from the bar at the top right, picks items and repositories, queues and
     `,
   });
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
-  expect(results).toHaveLength(55);
+  expect(results).toHaveLength(56);
 }, deadline(SCREENSHOTS ? 180_000 : 80_000));

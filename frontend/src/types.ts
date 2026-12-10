@@ -2505,6 +2505,8 @@ export type AssistantPageDto = { url: string; title: string; read: WebPageRead['
 
 /** A question asked in the browser: its pages, the page in front first, and the text selected there. */
 export type AssistantAskDto = { pages: AssistantPageDto[]; quote?: string | null };
+/** What the user picks a message in the bar to do: only an answer, a new task, or the next turn of the task on screen. */
+export type AssistantIntent = 'ANSWER' | 'TASK' | 'THIS_TASK';
 
 export type AgendaDay = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
 
@@ -3274,7 +3276,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** One conversation; one nobody wrote in yet is empty. */
   getAssistantConversation: (conversationId: string) => Promise<AssistantViewDto>;
   /** The reply runs in the background; the same key twice adds the message once. A conversation id the panel made up begins a new one. */
-  sendAssistantMessage: (conversationId: string, text: string, visible: string[], onScreen: string | null, key: string, shared?: string[], ask?: AssistantAskDto)
+  sendAssistantMessage: (conversationId: string, text: string, visible: string[], onScreen: string | null, key: string, shared?: string[], ask?: AssistantAskDto,
+    intent?: AssistantIntent)
     => Promise<{ itemId: string }>;
   /** What became of a conversation's messages to the agents of the card `onScreen`, and what the next one to each would share. */
   cardTalk: (conversationId: string, onScreen: string | null) => Promise<CardTalkDto>;

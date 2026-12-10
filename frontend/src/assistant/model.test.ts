@@ -18,7 +18,8 @@ import type { AgendaTargetDto, AssistantItemDto, AssistantReceiptDto, AssistantR
 import { workspaceAgentTaskRoute, workspaceIssueRoute, workspacePullRequestRoute, workspaceReviewTaskRoute, workspaceRoute } from '../workspaces/model';
 import { settingsRoute } from '../settings/routes';
 import {
-  CONVERSATIONS_ROUTE, answeredOffers, arrivedOpen, conversationFromRoute, conversationRoute, createdDrafts, dayLabel, decisionOrder, endedTurns, inAnswerOrder, linkRefs, localDay,
+  CONVERSATIONS_ROUTE, answeredOffers, arrivedOpen, conversationFromRoute, conversationRoute, createdDrafts, dayLabel, decisionOrder, endedTurns, inAnswerOrder, intentChoices,
+  linkRefs, localDay, matchingConversations,
   pageRoute, receiptPlace, reportActivity, refFromHref, refLabel, rowState, rowTitle, screenRef, takesSuggestion, timelineDays, waitingCards,
 } from './model';
 
@@ -295,6 +296,27 @@ describe('answeredOffers', () => {
     expect([...answeredOffers([item('o1', 'RULE', null), item('r1', 'RECEIPT', 'rule-offer:o1'), item('u1', 'USER', 'rule-offer:o2'), item('r2', 'RECEIPT', 'other'),
       item('p1', 'PREFERENCE', null), item('r3', 'RECEIPT', 'preference-offer:p1'), item('s1', 'SLACK', null), item('r4', 'RECEIPT', 'slack-offer:s1')])])
       .toEqual(['o1', 'p1', 's1']);
+  });
+});
+
+describe('the bar\'s choices', () => {
+  it('answers a question, goes on with the task on its page, and starts a task otherwise, the guess first', () => {
+    expect(intentChoices('why does Home load slowly?', null)).toEqual(['ANSWER', 'TASK']);
+    expect(intentChoices('How are old snapshots expired', 'pr:owner/repository#12')).toEqual(['ANSWER', 'TASK']);
+    expect(intentChoices('make Home read its cards together', null)).toEqual(['TASK', 'ANSWER']);
+    expect(intentChoices('cover the empty case too', 'task:t1')).toEqual(['THIS_TASK', 'TASK', 'ANSWER']);
+    expect(intentChoices('did the tests pass?', 'task:t1')).toEqual(['ANSWER', 'THIS_TASK', 'TASK']);
+    // A word that only starts like a question word is not one.
+    expect(intentChoices('whatever works, ship it', null)).toEqual(['TASK', 'ANSWER']);
+  });
+
+  it('matches past conversations by the start of a title word, skipping short and common words', () => {
+    const summary = (id: string, title: string) => ({ id, title, updatedAt: '2026-12-11T09:00:00Z', running: false });
+    const all = [summary('c1', 'Home page loads slowly'), summary('c2', 'Upload retries on client errors'), summary('c3', 'What does the cache keep?')];
+    expect(matchingConversations('the home cards are slow', all).map(each => each.id)).toEqual(['c1']);
+    expect(matchingConversations('why does it load', all).map(each => each.id)).toEqual(['c1']);
+    expect(matchingConversations('retries', all).map(each => each.id)).toEqual(['c2']);
+    expect(matchingConversations('is it ok', all)).toEqual([]);
   });
 });
 
