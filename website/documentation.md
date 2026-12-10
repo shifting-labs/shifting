@@ -1101,7 +1101,10 @@ Keychain or Chrome. To bring them over, export a CSV from Chrome or Apple
 Passwords, choose **Settings → Browser → Import CSV…**, then delete the file.
 **Manage** lists every sign-in to search, show or copy (after Touch ID), edit
 or delete. On a Mac without Touch ID, saved passwords still fill, but Settings
-can't show or copy them.
+can't show or copy them. If you send a page a password you saved for another
+site, a bar says which site it belongs to. **Change password on** that site
+opens its change-password page, **This site is fine** stops the warning for this
+site, and **Not now** hides it.
 
 Internal tools that ask for a name and password in a box, such as Jenkins,
 get Shifting's sign-in dialog, which can save the sign-in or use a saved one
@@ -1115,7 +1118,12 @@ A site whose certificate has expired or isn't trusted stops at
 a warning instead of loading; **Go back** leaves, and **Continue** under
 **Details** trusts that one certificate for that site until you quit, with the
 address marked Not secure. A plain http address is marked Not secure too, unless
-it is on this Mac, such as `localhost`.
+it is on this Mac, such as `localhost`. A plain http link loads over https when
+its site has it; otherwise it loads over http within 3 seconds. Addresses on your
+own network, such as `http://jenkins/` or `printer.local`, load as they are. The
+installed Shifting takes no launch options: opened with one, such as
+`--remote-debugging-port`, it says so and quits, since some let another program
+read your signed-in pages.
 
 **Ask** in the toolbar, or **⇧⌘A**, opens a column beside the page; the page
 stays live and narrows. Ask about the page you are on: **This page** sends its
