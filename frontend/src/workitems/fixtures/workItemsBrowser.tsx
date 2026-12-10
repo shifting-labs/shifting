@@ -247,7 +247,7 @@ export async function run() {
     { id: 'jira', source: 'JIRA', title: 'Add repository onboarding guidance', description: 'An existing Jira request.', status: 'In progress', closed: false, updatedAt: now,
       reference: { kind: 'JIRA', key: 'connection:site:7', label: 'SH-7', title: 'Add repository onboarding guidance', addedAt: now }, work: null }];
   Object.defineProperty(window, 'bridge', { configurable: true, value: {
-    listUnifiedWorkItems: async () => items,
+    listUnifiedWorkItems: async (_workspace, localOnly = false) => localOnly ? items.filter(value => value.work !== null) : items,
     listWorkItems: async () => [],
     fetchWorkspaceIssues: async () => ({ repositoryId: 1, repository: { owner: 'example-org', repo: 'example-repo' }, issues: [], page: 0, pageSize: 50, totalIssues: 0, hasMore: false, syncedAt: now }),
     getWorkspaceMetadata: async () => { throw new Error('Metadata is not synchronized'); },
@@ -288,7 +288,7 @@ export async function run() {
     assert(value !== undefined, `Missing tab ${name}`); value.click(); };
   const state = async (value: string) => { const select = element<HTMLSelectElement>('[aria-label="State"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); await settle(); };
   assert(tabs() === 'All|Local|GitHub|Jira', `One row of source tabs: ${tabs()}`);
-  assert(selectedTab() === 'All' && rows().length === 3, 'Work items opens on everything in one list');
+  assert(selectedTab() === 'All' && rows().length === 1, 'Work items opens on the work and what it tracks; the repository\'s own issues stay on its tab');
   assert(document.querySelectorAll('.wi-filters select').length === 0 && document.querySelectorAll('.wi-tabs select').length === 1, 'One state choice; other filters wait behind More filters');
   tab('GitHub'); await settle(); await settle();
   assert(selectedTab() === 'GitHub' && document.querySelector('.issues-page .issues-search') !== null, 'GitHub keeps the original issue UI');

@@ -81,8 +81,9 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
   const [destination, setDestination] = useState<Destination>('LOCAL');
   const [error, setError] = useState<string | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  // A repository's own open issues can run to thousands; its issue tab pages them, so this list holds the work and what it tracks.
   const reload = useCallback(async () => {
-    setRows(workspace ? await window.bridge.listUnifiedWorkItems(workspace.id) : await window.bridge.listEveryWorkItem());
+    setRows(workspace ? await window.bridge.listUnifiedWorkItems(workspace.id, true) : await window.bridge.listEveryWorkItem());
   }, [workspace]);
   useEffect(() => {
     let active = true;
@@ -118,7 +119,9 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
 
   const providers = useMemo(() => [...new Set(workspaces.map(value => value.hostingServer.provider))].sort(), [workspaces]);
   const tabs: [Tab, string][] = [['ALL', 'All'], ['LOCAL', 'Local'], ...providers.map(value => [value, PROVIDER[value]] as [Tab, string]), ['JIRA', 'Jira']];
-  const own = (tab === 'GITHUB' || tab === 'GITLAB') && issues !== undefined ? issues : tab === 'JIRA' && jira !== undefined ? jira : null;
+  // In a workspace the issue and Jira tabs are those sources' own pages, which count and page their items themselves.
+  const hasOwnPage = (value: Tab) => (value === 'GITHUB' || value === 'GITLAB') && issues !== undefined || value === 'JIRA' && jira !== undefined;
+  const own = hasOwnPage(tab) ? tab === 'JIRA' ? jira : issues : null;
   const text = query.trim().toLowerCase();
   const matching = (rows ?? []).filter(row => `${row.title} ${keyOf(row)} ${(row.repositories ?? []).join(' ')}`.toLowerCase().includes(text)
     && (epic === '' || row.work?.epicId === epic) && (kind === '' || row.work?.kind === kind)
@@ -156,7 +159,7 @@ export default function WorkItemsPage({ workspace, issues, jira }: { workspace: 
     </header>
     <div className="wi-tabs" role="tablist" aria-label="Source">
       {tabs.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>
-        {label}{(own === null || value !== tab) && rows !== null && <span className="wi-count">{count(value)}</span>}
+        {label}{rows !== null && !hasOwnPage(value) && <span className="wi-count">{count(value)}</span>}
       </button>)}
       <span className="wi-spacer" />
       {own === null && <>
