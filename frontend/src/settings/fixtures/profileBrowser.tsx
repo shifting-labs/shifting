@@ -73,7 +73,8 @@ export async function run(): Promise<ScenarioResult[]> {
     await scenario('lists every sign-in, marks the one that needs you, and opens GitHub to edit the profile', async () => {
       const fixture = await show(true, 900, 8);
       const page = fixture.host;
-      assert(element('.profile-me__name', page).textContent === 'Alex Rivera', 'The name comes from GitHub');
+      // The profile is read once the sign-ins show a GitHub account, so it lands after the rows.
+      await until(() => element('.profile-me__name', page).textContent === 'Alex Rivera', 'The name comes from GitHub');
       const warn = element('.profile-warn', page);
       assert(warn.textContent === 'Sign-in expired · alex.rivera@example.org', 'The expired Google account is named');
       assert(warn.closest('a')?.getAttribute('href') === '#/settings/integrations/google', 'Its row opens Google Workspace settings');

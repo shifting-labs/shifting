@@ -878,7 +878,7 @@ function AppContent() {
       {!inSettings && <BrowserRail state={browser} peek={railPeek} onPeek={setRailPeek} error={browserError}
         places={<RailPlaces current={currentPlace} onNavigate={openPlace} githubConnected={githubConnected} jiraConnected={jiraConnected}
           googleConnected={(googleStatus?.accounts.length ?? 0) > 0} />}
-        tools={<RailTools current={currentPlace} onNavigate={openPlace} />}
+        tools={<RailTools current={currentPlace} onNavigate={openPlace} githubConnected={githubConnected} />}
         onNewPage={space => browserAction(window.bridge.newInAppBrowserPage(space))}
         onSelect={id => browserAction(window.bridge.selectInAppBrowserTab(id))}
         onClose={id => browserAction(window.bridge.closeInAppBrowserTab(id))}
@@ -895,6 +895,7 @@ function AppContent() {
           pane={workListPane}
           settings={settingsPage === null ? undefined : {
             section: settingsPage,
+            github: githubConnected,
             workspaces: settingsWorkspaces,
             workspaceId: settingsWorkspace?.id ?? null,
             onSection: goToSettings,

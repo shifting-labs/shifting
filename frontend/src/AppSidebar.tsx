@@ -42,6 +42,8 @@ import { useUserProfile } from './settings/ProfilePage';
 /** What the sidebar needs to be the settings window's nav. Absent on every other page. */
 export type SettingsNav = {
   section: SettingsSection;
+  /** A GitHub sign-in exists, so your row may read your GitHub profile; a GitLab-only setup never asks GitHub. */
+  github: boolean;
   workspaces: WorkspaceDto[];
   workspaceId: string | null;
   onSection: (section: SettingsSection) => void;
@@ -138,7 +140,7 @@ export default function AppSidebar({
 }) {
   const [query, setQuery] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
-  const me = useUserProfile(settings !== undefined);
+  const me = useUserProfile(settings?.github === true);
   const [pinsExpanded, setPinsExpanded] = useState(true);
   const pinnedItems = usePinnedItems();
   const runningTasks = useRunningTasks();

@@ -12,12 +12,12 @@
  * limitations under the License.
  */
 import type { ReactNode } from 'react';
-import { Activity, Calendar, Gauge, History, House, LayoutGrid, ListChecks, Mail, Settings, Users } from 'lucide-react';
+import { Calendar, History, House, LayoutGrid, ListChecks, Mail, Users } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import type { AppPage } from './AppSidebar';
 import { NavRow } from './NavRow';
 import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
-import { settingsRoute } from './settings/routes';
+import { AccountButton } from './AccountMenu';
 import UpdateButton from './updates/UpdateButton';
 import { SlackMark } from './slack/SlackMark';
 import { useSlackAdded } from './slack/slackWorkspaces';
@@ -61,14 +61,12 @@ export function RailPlaces(props: PlaceProps & {
   );
 }
 
-/** The app's own tools, at the bottom of the column. */
-export function RailTools(props: PlaceProps) {
+/** The foot of the column: an update when there is one, then you, whose menu holds Usage, Resources and Settings. */
+export function RailTools({ onNavigate, githubConnected }: PlaceProps & { githubConnected: boolean }) {
   return (
     <nav className="app-sidebar__nav browser-rail__tools" aria-label="Tools">
       <UpdateButton />
-      <NavRow label="Usage" icon={icon(Gauge)} active={false} onClick={() => { window.location.hash = settingsRoute('usage'); }} />
-      <NavRow label="Resources" icon={icon(Activity)} active={false} onClick={() => { window.location.hash = settingsRoute('resources'); }} />
-      {place(props, 'settings', 'Settings', icon(Settings))}
+      <AccountButton github={githubConnected} onSettings={() => onNavigate('settings')} />
     </nav>
   );
 }

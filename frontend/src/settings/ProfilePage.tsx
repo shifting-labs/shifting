@@ -32,7 +32,8 @@ export function useUserProfile(enabled = true): UserProfileDto | null {
   useEffect(() => {
     if (!enabled) return;
     let current = true;
-    window.bridge.getUserProfile().then(value => { if (current) setProfile(value); }, () => undefined);
+    // The column shows this everywhere, so a fixture's bridge without the call must not throw in the effect.
+    Promise.resolve().then(() => window.bridge.getUserProfile()).then(value => { if (current) setProfile(value); }, () => undefined);
     return () => { current = false; };
   }, [enabled]);
   return profile;
@@ -105,8 +106,9 @@ function seen(at: number, now: number): string {
 
 /** Profile, the first page of the Account window: who you are, what Shifting is signed in to as you, and your devices. */
 export default function ProfilePage() {
-  const profile = useUserProfile();
   const [reads, setReads] = useState<ProfileReads | null>(null);
+  // Only a GitHub sign-in has a GitHub profile to read; a GitLab-only setup never asks GitHub.
+  const profile = useUserProfile(reads?.hosting.some(connection => connection.instance.provider !== 'GITLAB') === true);
   useEffect(() => {
     let current = true;
     void Promise.allSettled([

@@ -39,6 +39,7 @@ function render(workspace: WorkspaceDto | null, { settings = false }: { settings
       workspace={workspace}
       settings={settings ? {
         section: 'models',
+        github: true,
         workspaces: [WORKSPACE],
         workspaceId: 'ws-1',
         onSection: vi.fn(),
@@ -53,7 +54,7 @@ function render(workspace: WorkspaceDto | null, { settings = false }: { settings
 function column(current: AppPage | null, { githubConnected = true, jiraConnected = false, googleConnected = false } = {}) {
   return renderToStaticMarkup(<>
     <RailPlaces current={current} onNavigate={vi.fn()} githubConnected={githubConnected} jiraConnected={jiraConnected} googleConnected={googleConnected} />
-    <RailTools current={current} onNavigate={vi.fn()} />
+    <RailTools current={current} onNavigate={vi.fn()} githubConnected={githubConnected} />
   </>);
 }
 
@@ -86,17 +87,18 @@ describe('workspace bar', () => {
 });
 
 describe('places in the column', () => {
-  it('lists Home, Recent, Pull requests, Workspaces, Circles and Calendar in that order, with Resources and Settings below', () => {
+  it('lists Home, Recent, Pull requests, Workspaces, Circles and Calendar in that order, with you below', () => {
     expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Recent', 'Pull requests', 'Workspaces', 'Circles', 'Calendar']);
     expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Recent', 'Pull requests', 'Workspaces', 'Circles', 'Calendar']);
-    expect(navLabels(column('home'), 'Tools')).toEqual(['Usage', 'Resources', 'Settings']);
+    // Usage, Resources and Settings live in your menu; the column keeps only you at its foot.
+    expect(navLabels(column('home'), 'Tools')).toEqual(['Account']);
+    expect(column('home')).toContain('aria-haspopup="dialog"');
   });
 
   it('marks the place whose page shows, and none while a web page covers the app', () => {
     expect(column('teams')).toContain('aria-label="Circles" aria-current="page"');
     expect(column('recent')).toContain('aria-label="Recent" aria-current="page"');
     expect(column('workspaces')).toContain('aria-label="Workspaces" aria-current="page"');
-    expect(column('settings')).toContain('aria-label="Settings" aria-current="page"');
     expect(column(null)).not.toContain('aria-current="page"');
   });
 

@@ -287,8 +287,12 @@ export async function run(): Promise<{ name: string }[]> {
     await settle();
     window.location.hash = '#/workspaces/workspace/commits';
     await until(() => document.querySelector('[aria-label="Workspace navigation"]') !== null, 'The workspace reopens');
-    element<HTMLButtonElement>('#browser-rail [aria-label="Settings"]').click();
-    await until(() => window.location.hash === '#/settings/workspace/workspace/repository', 'The column and native Settings share the workspace destination');
+    element<HTMLButtonElement>('#browser-rail .account-button').click();
+    const settingsItem = () => [...document.querySelectorAll<HTMLButtonElement>('.account-menu:popover-open .account-menu__item')]
+      .find(item => item.textContent?.startsWith('Settings'));
+    await until(() => settingsItem() !== undefined, 'Your photo opens your menu, with Settings in it');
+    settingsItem()?.click();
+    await until(() => window.location.hash === '#/settings/workspace/workspace/repository', 'Your menu and native Settings share the workspace destination');
 
     await go('recent');
     await go('new-task', '#/workspaces');

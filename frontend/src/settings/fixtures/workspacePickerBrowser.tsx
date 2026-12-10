@@ -78,6 +78,7 @@ function Harness({ exits }: { exits: () => void }) {
         workspace={null}
         settings={{
           section: 'ws-repository',
+          github: false,
           workspaces: WORKSPACES as WorkspaceDto[],
           workspaceId: picked.id,
           onSection: () => {},
