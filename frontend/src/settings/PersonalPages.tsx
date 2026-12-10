@@ -26,6 +26,7 @@ import { HistoryDataCard } from './HistoryDataCard';
 import { LidClosedCard } from './LidClosedCard';
 import { PasswordsCard, PasswordsPage } from './PasswordsPages';
 import { ZOOM_STEPS, zoomLabel } from '../zoomSteps';
+import { SLEEP_MINUTES, sleepLabel } from '../pageSleep';
 import { Segmented, SelectPill, SettingsCard, SettingsRow, TimePill, Toggle } from './primitives';
 import { SidebarRowPreview } from '../agents/RunningTasks';
 import { saveSidebarRowStyle, useSidebarRowStyle, type SidebarRowStyle } from '../agents/sidebarRowStyle';
@@ -185,10 +186,13 @@ export function AppearancePage({ preferences, error, onChange }: {
 export function BrowserPage() {
   const [mode, setMode] = useState(readBrowserDisplayMode);
   const [zoom, setZoom] = useState<number | null>(null);
-  const [zoomError, setZoomError] = useState<string | null>(null);
+  // undefined until loaded; null never sleeps.
+  const [sleep, setSleep] = useState<number | null | undefined>(undefined);
+  const [pageError, setPageError] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
     void window.bridge.getDefaultPageZoom().then(level => { if (current) setZoom(level); }, () => {});
+    void window.bridge.getPageSleep().then(minutes => { if (current) setSleep(minutes); }, () => {});
     return () => { current = false; };
   }, []);
   // Passwords is a page under Browser: #/settings/app/browser/passwords.
@@ -226,13 +230,24 @@ export function BrowserPage() {
           <SelectPill ariaLabel="Page zoom" value={String(zoom)} label={zoomLabel(zoom)}
             options={ZOOM_STEPS.map(level => ({ value: String(level), label: zoomLabel(level) }))}
             onSelect={value => {
-              setZoomError(null);
+              setPageError(null);
               void window.bridge.setDefaultPageZoom(Number(value)).then(() => setZoom(Number(value)),
-                cause => setZoomError(cause instanceof Error ? cause.message : 'Unable to save the zoom.'));
+                cause => setPageError(cause instanceof Error ? cause.message : 'Unable to save the zoom.'));
+            }} />
+        </SettingsRow>}
+        {sleep !== undefined && <SettingsRow title="Sleep unused pages"
+          subtitle="A page you haven't looked at for this long frees its memory. It loads again where you left it when you pick it.">
+          <SelectPill ariaLabel="Sleep unused pages" value={String(sleep)} label={sleepLabel(sleep)}
+            options={[...SLEEP_MINUTES, null].map(minutes => ({ value: String(minutes), label: sleepLabel(minutes) }))}
+            onSelect={value => {
+              const minutes = value === 'null' ? null : Number(value);
+              setPageError(null);
+              void window.bridge.setPageSleep(minutes).then(() => setSleep(minutes),
+                cause => setPageError(cause instanceof Error ? cause.message : 'Unable to save when pages sleep.'));
             }} />
         </SettingsRow>}
       </SettingsCard>
-      {zoomError !== null && <div className="setw-error" role="alert">{zoomError}</div>}
+      {pageError !== null && <div className="setw-error" role="alert">{pageError}</div>}
       <div className="setw-footnote">Saved on this Mac. Applies when you open the browser.</div>
       <HistoryDataCard />
     </div>

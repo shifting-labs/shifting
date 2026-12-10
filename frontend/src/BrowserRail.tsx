@@ -89,14 +89,14 @@ function PageRow({ tab, space, active, expanded, dropBefore, onSelect, onClose, 
   const label = tab.name ?? (tab.title || tab.url);
   const rename = useRenameDraft(label, name => onRename(tab.id, name));
   return (
-    <div className={`browser-rail__row${active ? ' is-active' : ''}${dropBefore ? ' is-drop-before' : ''}`}
+    <div className={`browser-rail__row${active ? ' is-active' : ''}${tab.asleep ? ' is-asleep' : ''}${dropBefore ? ' is-drop-before' : ''}`}
       draggable={!rename.editing} {...drag}>
       {rename.editing
         ? <span className="browser-rail__page"><PageIcon tab={tab} /><input className="browser-rail__rename" {...rename.inputProps} aria-label="Page name" /></span>
         : <>
           <button type="button" className="browser-rail__page" onClick={() => onSelect(tab.id)} onKeyDown={onKeyMove}
-            title={`${label}\n${[space, host(tab.url), tab.pinned ? 'pinned' : null].filter(Boolean).join(' · ')}\nDrag or press ⌥↑ ⌥↓ to move`}
-            aria-label={`${label}${tab.pinned ? ' (pinned)' : ''}`}
+            title={`${label}\n${[space, host(tab.url), tab.pinned ? 'pinned' : null, tab.asleep ? 'sleeping' : null].filter(Boolean).join(' · ')}\nDrag or press ⌥↑ ⌥↓ to move`}
+            aria-label={`${label}${tab.pinned ? ' (pinned)' : ''}${tab.asleep ? ', sleeping' : ''}`}
             aria-current={active ? 'page' : undefined}>
             <PageIcon tab={tab} />
             {expanded && <span className="browser-rail__label">{label}</span>}

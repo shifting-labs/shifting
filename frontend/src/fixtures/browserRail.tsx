@@ -31,7 +31,7 @@ import '../css/settings-window.css';
 const WORK: BrowserSpace = { id: 'default', name: 'Work' };
 const PERSONAL: BrowserSpace = { id: 'personal', name: 'Personal' };
 
-function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, 'audible' | 'muted' | 'spaceId'>> = {}): InAppBrowserTab {
+function page(id: string, pinned = false, sound: Partial<Pick<InAppBrowserTab, 'audible' | 'muted' | 'spaceId' | 'asleep'>> = {}): InAppBrowserTab {
   return {
     id, url: `https://example.com/${id}`, title: `Page ${id}`, name: null, favicon: null, pinned,
     canGoBack: false, canGoForward: false, loading: false, error: null, audible: false, muted: false, spaceId: 'default', history: false, zoom: 1, ...sound,
@@ -126,6 +126,21 @@ async function soundMark() {
     await settle();
     assert(button('Unmute Page b').getAttribute('aria-pressed') === 'true', 'A muted page offers Unmute');
     assert(JSON.stringify(rail.mutes) === JSON.stringify([['b', true]]), 'Clicking the speaker mutes that page');
+  }
+  finally { rail.dispose(); }
+}
+
+async function sleepingPage() {
+  const rail = mount([page('a'), page('b', false, { asleep: true })]);
+  try {
+    const sleeping = button('Page b, sleeping');
+    const opacity = (row: Element, part: string) => getComputedStyle(row.querySelector(part) as Element).opacity;
+    assert(opacity(sleeping, '.browser-rail__icon') === '0.5' && opacity(sleeping, '.browser-rail__label') === '0.5', 'A sleeping page is faded');
+    assert(opacity(button('Page a'), '.browser-rail__label') === '1', 'An awake page is not');
+    assert(sleeping.title.split('\n')[1].endsWith('sleeping'), 'Its tooltip says it is sleeping');
+    rail.render([page('a'), page('b')]);
+    await settle();
+    assert(opacity(button('Page b'), '.browser-rail__icon') === '1', 'Picking it wakes it, and the fade goes');
   }
   finally { rail.dispose(); }
 }
@@ -475,4 +490,5 @@ export const run = () => runScenarios([
   ['With nothing pinned, dragging offers a place to pin', pinByDragging],
   ['⌥↑ and ⌥↓ move a page with the keyboard', moveWithKeys],
   ['A page playing sound shows a speaker that mutes it', soundMark],
+  ['A sleeping page is faded and says so in its tooltip', sleepingPage],
 ]);
