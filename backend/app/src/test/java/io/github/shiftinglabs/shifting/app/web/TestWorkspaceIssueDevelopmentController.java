@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.web;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
+import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
@@ -56,7 +57,7 @@ class TestWorkspaceIssueDevelopmentController
     private final MockMvc mvc = standaloneSetup(new WorkspaceController(
             mock(WorkspaceRepositoryService.class), mock(WorkspaceDeletionService.class), mock(OldWorkspaceFolderService.class), mock(PullRequestService.class),
             mock(PullRequestRefreshService.class), mock(WorkspaceMetadataService.class), issues, mock(ModelSettingsService.class), mock(WorkspaceCommitsSettingsService.class),
-            development, mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), writes)).build();
+            development, mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), writes, mock(ReviewRound.class))).build();
 
     @Test
     void issueProjectionStaysFlatAndRetainsExistingTaskWorkspace()

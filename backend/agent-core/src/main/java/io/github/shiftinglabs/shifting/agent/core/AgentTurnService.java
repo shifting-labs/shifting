@@ -87,6 +87,12 @@ public interface AgentTurnService
     void finishDevelopmentContinuation(TaskId taskId, TurnId sourceTurnId);
 
     /**
+     * Releases a continuation that stops before delivering, as {@code reason} says, such as while a reviewer reads the work. The work
+     * stays pending, so the next development turn delivers it even when it changes nothing.
+     */
+    void holdDevelopmentContinuation(TaskId taskId, TurnId sourceTurnId, String reason);
+
+    /**
      * Revokes live authority and stops known writers, preserving the open task after verified shutdown. The work stays
      * pending, so the next development turn retries its delivery even when it changes nothing.
      */

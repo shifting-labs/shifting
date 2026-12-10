@@ -595,20 +595,35 @@ public final class DefaultAgentTurnService
     @Override
     public void finishDevelopmentContinuation(TaskId taskId, TurnId sourceTurnId)
     {
+        settleDevelopmentContinuation(taskId, sourceTurnId, false, DEVELOPMENT_SETTLED);
+    }
+
+    @Override
+    public void holdDevelopmentContinuation(TaskId taskId, TurnId sourceTurnId, String reason)
+    {
+        checkText(reason, "reason");
+        settleDevelopmentContinuation(taskId, sourceTurnId, true, reason);
+    }
+
+    private void settleDevelopmentContinuation(TaskId taskId, TurnId sourceTurnId, boolean undelivered, String message)
+    {
         synchronized (runtimeRegistry.taskLock(taskId)) {
             requireDevelopmentOwner(taskId, sourceTurnId);
             AgentTask task = requireStartableTaskWithoutReadiness(taskId, Optional.of(sourceTurnId));
-            updateDevelopmentMarker(task, false, DEVELOPMENT_SETTLED);
+            updateDevelopmentMarker(task, false, undelivered, message);
             runtimeRegistry.releaseDevelopmentOwner(taskId, sourceTurnId);
         }
         drainPending(outboxStore, eventService, taskId);
     }
 
-    private AgentTask updateDevelopmentMarker(AgentTask task, boolean unfinished, String message)
+    /**
+     * @param undelivered for a settled continuation, whether the next development turn still delivers its work
+     */
+    private AgentTask updateDevelopmentMarker(AgentTask task, boolean unfinished, boolean undelivered, String message)
     {
         Instant now = Instant.now(clock);
         return unitOfWork.execute(() -> {
-            AgentTask updated = taskStore.update(unfinished ? task.withDevelopmentContinuation(true, now) : task.withSettledDevelopmentContinuation(false, now));
+            AgentTask updated = taskStore.update(unfinished ? task.withDevelopmentContinuation(true, now) : task.withSettledDevelopmentContinuation(undelivered, now));
             outboxStore.insert(pendingLifecycle(EventId.random(), task.id(), Optional.empty(), AgentEventPayload.LifecyclePhase.DEVELOPMENT_AUTOMATION_UPDATED, message, now));
             return updated;
         });
@@ -1887,7 +1902,7 @@ public final class DefaultAgentTurnService
                     throw new AgentConflictException("Task runtime changed since the stop was confirmed: " + taskId);
                 }
                 if (!task.developmentContinuationUnfinished() && active.filter(turn -> developmentTurnEligible(task, turn)).isPresent()) {
-                    updateDevelopmentMarker(task, true, "Development automation stopped");
+                    updateDevelopmentMarker(task, true, false, "Development automation stopped");
                 }
                 development = taskStore.require(taskId).developmentContinuationUnfinished();
                 pending = development ? runtimeRegistry.stopDevelopment(taskId) : ImmutableList.of();
@@ -2183,7 +2198,7 @@ public final class DefaultAgentTurnService
             }
             suppressFailure(failure, () -> {
                 if (!task.developmentContinuationUnfinished()) {
-                    updateDevelopmentMarker(task, true, "Development automation could not store its result");
+                    updateDevelopmentMarker(task, true, false, "Development automation could not store its result");
                 }
                 if (!runtimeRegistry.hasDevelopmentOwner(task.id()) && !runtimeRegistry.developmentStopped(task.id())) {
                     runtimeRegistry.reserveDevelopmentOwner(task.id(), sourceTurnId);

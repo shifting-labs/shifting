@@ -35,6 +35,7 @@ import io.github.shiftinglabs.shifting.app.agent.IssueSourceInput;
 import io.github.shiftinglabs.shifting.app.agent.JiraSourceInput;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
 import io.github.shiftinglabs.shifting.app.merge.AutoMergeService;
+import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.web.DevelopmentAutomationDto;
 import io.github.shiftinglabs.shifting.app.web.ci.CiAutofixHttpModels;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
@@ -64,6 +65,7 @@ final class InteractiveAgentHttpContract
             Optional<TaskPullRequestResponse> pullRequest,
             Optional<ReviewFixService.ReviewFixSummary> reviewFix,
             Optional<AutoMergeService.AutoMergeSummary> autoMerge,
+            Optional<ReviewRound.RoundSummary> reviewRound,
             Optional<IssueSourceResponse> issueSource,
             Optional<JiraSourceResponse> jiraSource)
     {
@@ -97,6 +99,7 @@ final class InteractiveAgentHttpContract
                 pullRequest,
                 reviewFix,
                 autoMerge,
+                reviewRound,
                 issueSource,
                 jiraSource);
     }
@@ -353,6 +356,7 @@ final class InteractiveAgentHttpContract
             Optional<TaskPullRequestResponse> pullRequest,
             Optional<ReviewFixService.ReviewFixSummary> reviewFix,
             Optional<AutoMergeService.AutoMergeSummary> autoMerge,
+            Optional<ReviewRound.RoundSummary> reviewRound,
             Optional<IssueSourceResponse> issueSource,
             Optional<JiraSourceResponse> jiraSource) {}
 

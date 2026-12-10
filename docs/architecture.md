@@ -1689,6 +1689,15 @@ agent reported fixed. Auto-merge merges only the head it checked, after the
 user's delay. Both record a post or merge as started before sending it, so an
 uncertain outcome is shown to the user rather than sent again.
 
+A repository's Reviewer adds one review round before a task first delivers new
+work. Delivery stops once the work is committed and leaves it pending, because a
+reviewer sharing the checkout starts only after its developer settles. When the
+reviewer's run ends, the developer gets its private comments in one turn marked
+as a reviewer's words, so they authorize no work and scope no CI repair. That
+turn's delivery publishes at the task's own level. The round writes nothing to
+the code host, and its state is read from the task's first review and that turn,
+so a restart resumes it.
+
 Starting a cherry-pick from Commits is that scope for its delivery: it pushes the
 work branch, opens one draft pull request, lets CI Autofix push repairs, and
 force-pushes rebases onto a moved target, each with a lease on the head it last

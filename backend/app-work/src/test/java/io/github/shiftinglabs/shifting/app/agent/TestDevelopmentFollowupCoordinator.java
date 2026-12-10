@@ -42,6 +42,7 @@ import io.github.shiftinglabs.shifting.app.ci.CiAutofixService;
 import io.github.shiftinglabs.shifting.app.ci.StartCiAutofixCommand;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
+import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingConnectionService;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
@@ -135,9 +136,10 @@ class TestDevelopmentFollowupCoordinator
     private final JiraService jira = mock(JiraService.class);
     private final PullRequestReplacementStore replacements = mock(PullRequestReplacementStore.class);
     private final TextOnlyHelper helper = mock(TextOnlyHelper.class);
+    private final ReviewRound reviewRound = mock(ReviewRound.class);
     private List<ReviewThreadReply> reviewReplies = ImmutableList.of();
     private final DevelopmentFollowupCoordinator coordinator = new DevelopmentFollowupCoordinator(
-            turns, turnStore, git, pending::add, ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, jira, helper);
+            turns, turnStore, git, pending::add, ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, jira, helper, reviewRound);
     private final TaskId taskId = TaskId.random();
     private final TaskWorktree worktree = new TaskWorktree(taskId, "workspace", new RepositoryIdentity("owner", "repo"),
             Path.of("/tmp", taskId.toString()), "shifting/task/" + taskId, BASE);
@@ -434,6 +436,58 @@ class TestDevelopmentFollowupCoordinator
         verify(ci).startDevelopment(any(), eq(taskId), eq(pr(HEAD, true)), eq(NOW));
         verify(writes, never()).markReady(any(), anyInt());
         verify(turns).finishDevelopmentContinuation(taskId, source.id());
+    }
+
+    @Test
+    void reviewRoundHoldsNewWorkBeforePublicationAndLeavesItForTheRoundsAnswer()
+    {
+        prepare(local(BASE, false), local(HEAD, false), FULL, true);
+        when(reviewRound.holdsDelivery(task)).thenReturn(true);
+
+        advance();
+
+        verify(turns).holdDevelopmentContinuation(taskId, source.id(), DevelopmentFollowupCoordinator.REVIEW_HOLD);
+        verify(turns, never()).finishDevelopmentContinuation(any(), any());
+        verify(git, never()).inspectPublication(any(), any());
+        verify(ci, never()).startDevelopment(any(), any(), any(), any());
+        verifyNoInteractions(writes);
+        noFollowup();
+    }
+
+    @Test
+    void reviewRoundAlsoReviewsWorkThatStaysLocal()
+    {
+        prepare(local(BASE, false), local(HEAD, false), new DevelopmentAutomation(true, AutomationLevel.COMMIT, Optional.empty()), true);
+        when(reviewRound.holdsDelivery(task)).thenReturn(true);
+
+        advance();
+
+        verify(turns).holdDevelopmentContinuation(taskId, source.id(), DevelopmentFollowupCoordinator.REVIEW_HOLD);
+        verify(git, never()).inspectPublication(any(), any());
+    }
+
+    @Test
+    void turnWithNoNewWorkNeverStartsTheReviewRound()
+    {
+        when(git.inspectPublication(worktree, route)).thenReturn(publication(Optional.of(HEAD), Optional.of(pr(HEAD, true))));
+        prepare(local(HEAD, false), local(HEAD, false), FULL, true);
+
+        advance();
+
+        verifyNoInteractions(reviewRound);
+        verify(turns).finishDevelopmentContinuation(taskId, source.id());
+    }
+
+    @Test
+    void reviewerThatCannotStartStopsAutomationAndKeepsTheWork()
+    {
+        prepare(local(BASE, false), local(HEAD, false), FULL, true);
+        when(reviewRound.holdsDelivery(task)).thenThrow(new IllegalStateException("Review model is signed out"));
+
+        advance();
+
+        verify(turns).failDevelopmentContinuation(eq(taskId), eq(source.id()), contains("Review round: Review model is signed out"));
+        verify(git, never()).inspectPublication(any(), any());
     }
 
     @Test
@@ -1071,7 +1125,7 @@ class TestDevelopmentFollowupCoordinator
         var rejected = new DevelopmentFollowupCoordinator(turns, turnStore, git, ignored -> {
             throw new RejectedExecutionException("stopped");
         },
-                ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, jira, helper);
+                ci, hosting, dispatch, clock, branches, reviewFixes, connections, replacements, jira, helper, reviewRound);
         rejected.completed(outcome);
         verify(turns).failDevelopmentContinuation(eq(taskId), eq(source.id()), contains("Could not start"));
     }

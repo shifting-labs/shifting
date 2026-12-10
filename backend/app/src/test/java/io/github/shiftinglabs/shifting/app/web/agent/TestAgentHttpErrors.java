@@ -66,6 +66,7 @@ import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.app.merge.AutoMergeService;
 import io.github.shiftinglabs.shifting.app.process.ProcessSupervisor;
+import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.recent.RecentTouchRecorder;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
@@ -203,7 +204,8 @@ class TestAgentHttpErrors
                 mock(ReviewFixService.class),
                 mock(AutoMergeService.class),
                 mock(InteractiveTaskNaming.class),
-                mock(TaskListDetailsStore.class));
+                mock(TaskListDetailsStore.class),
+                mock(ReviewRound.class));
         mvc = standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();

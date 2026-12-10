@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
+import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
@@ -86,6 +87,7 @@ public class WorkspaceController
     private final WorkspaceRelationships relationships;
     private final RelatedWorkspaceAvailability availability;
     private final WriteVersion writes;
+    private final ReviewRound reviewRound;
 
     public WorkspaceController(
             WorkspaceRepositoryService workspaces,
@@ -100,7 +102,8 @@ public class WorkspaceController
             IssueDevelopmentService issueDevelopment,
             WorkspaceRelationships relationships,
             RelatedWorkspaceAvailability availability,
-            WriteVersion writes)
+            WriteVersion writes,
+            ReviewRound reviewRound)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.deletion = requireNonNull(deletion, "deletion is null");
@@ -115,6 +118,7 @@ public class WorkspaceController
         this.relationships = requireNonNull(relationships, "relationships is null");
         this.availability = requireNonNull(availability, "availability is null");
         this.writes = requireNonNull(writes, "writes is null");
+        this.reviewRound = requireNonNull(reviewRound, "reviewRound is null");
     }
 
     @PostMapping
@@ -304,7 +308,17 @@ public class WorkspaceController
                 ModelSettingsService.workspaceTypes().stream()
                         .map(type -> models.agentModel(type, Optional.of(workspaceId)))
                         .collect(toImmutableList()),
-                commitsSettings.get(workspaceId));
+                commitsSettings.get(workspaceId),
+                reviewRound.reviewerOn(workspaceId));
+    }
+
+    /** Turns the repository's Reviewer on or off: with it on, each task gets one review before it publishes. */
+    @PutMapping("/{workspaceId}/reviewer")
+    public WorkspaceSettingsResponse setReviewer(@PathVariable String workspaceId, @RequestBody ReviewerRequest request)
+    {
+        workspaces.getWorkspace(workspaceId);
+        reviewRound.setReviewer(workspaceId, request.on());
+        return settings(workspaceId);
     }
 
     @GetMapping("/{workspaceId}/relationships")
@@ -391,7 +405,13 @@ public class WorkspaceController
 
     public record CommitsTargetRequest(String branch) {}
 
+    public record ReviewerRequest(boolean on) {}
+
+    /**
+     * @param reviewer each task gets one review before it publishes
+     */
     public record WorkspaceSettingsResponse(
             List<AgentModelSetting> agents,
-            WorkspaceCommitsTarget commitsTarget) {}
+            WorkspaceCommitsTarget commitsTarget,
+            boolean reviewer) {}
 }

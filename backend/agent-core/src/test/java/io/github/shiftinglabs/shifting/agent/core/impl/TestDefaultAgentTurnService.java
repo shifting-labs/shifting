@@ -1836,6 +1836,32 @@ class TestDefaultAgentTurnService
     }
 
     @Test
+    void heldContinuationLeavesItsWorkForTheNextDevelopmentTurn()
+    {
+        List<DevelopmentTurnCompletion> completed = new ArrayList<>();
+        enableDevelopment(completed::add);
+        AgentTurn source = service.start(command("Change the code", "held-source"));
+        reportReady(source);
+        driver.complete("Done");
+
+        service.holdDevelopmentContinuation(task.id(), source.id(), "Waiting for the reviewer");
+
+        AgentTask held = taskService.get(task.id());
+        assertThat(held.developmentContinuationUnfinished()).isFalse();
+        assertThat(held.developmentDeliveryPending()).isTrue();
+        assertThat(runtimeRegistry.hasDevelopmentOwner(task.id())).isFalse();
+        assertThat(events.readAfter(task.id(), 0, 100).getLast().payload())
+                .isEqualTo(new AgentEventPayload.Lifecycle(AgentEventPayload.LifecyclePhase.DEVELOPMENT_AUTOMATION_UPDATED, "Waiting for the reviewer"));
+
+        AgentTurn next = service.start(command("Answer the review", "held-next"));
+        reportReady(next);
+        driver.complete("Fixed");
+        service.finishDevelopmentContinuation(task.id(), next.id());
+
+        assertThat(taskService.get(task.id()).developmentDeliveryPending()).isFalse();
+    }
+
+    @Test
     void capturesUserAndQueuedTurnsBeforeProviderStartWithoutRecapturingGeneratedTurns()
     {
         List<TurnId> captured = new ArrayList<>();

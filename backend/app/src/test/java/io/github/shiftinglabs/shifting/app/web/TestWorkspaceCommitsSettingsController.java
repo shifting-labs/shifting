@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
+import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
@@ -46,6 +47,7 @@ import java.util.OptionalLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -72,17 +74,24 @@ class TestWorkspaceCommitsSettingsController
         WorkspaceRepositoryService workspaces = mock(WorkspaceRepositoryService.class);
         WorkspaceDeletionService deletion = mock(WorkspaceDeletionService.class);
         PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
+        ReviewRound reviewRound = mock(ReviewRound.class);
         WorkspaceController controller = new WorkspaceController(workspaces, deletion, mock(OldWorkspaceFolderService.class), mock(PullRequestService.class), refresh,
                 mock(WorkspaceMetadataService.class), mock(WorkspaceIssueService.class),
                 models, settings, mock(IssueDevelopmentService.class),
-                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion());
+                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion(), reviewRound);
         var mvc = standaloneSetup(controller).build();
 
         mvc.perform(get("/api/workspaces/workspace/settings"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.commitsTarget.remote").value("upstream"))
                 .andExpect(jsonPath("$.commitsTarget.branch").value("master"))
-                .andExpect(jsonPath("$.commitsTarget.overridden").value(false));
+                .andExpect(jsonPath("$.commitsTarget.overridden").value(false))
+                .andExpect(jsonPath("$.reviewer").value(false));
+        when(reviewRound.reviewerOn("workspace")).thenReturn(true);
+        mvc.perform(put("/api/workspaces/workspace/reviewer").contentType(MediaType.APPLICATION_JSON).content("{\"on\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reviewer").value(true));
+        verify(reviewRound).setReviewer("workspace", true);
         mvc.perform(put("/api/workspaces/workspace/commits-target").contentType(MediaType.APPLICATION_JSON).content("{\"branch\":\"release/next\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.remote").value("upstream"))
@@ -96,7 +105,10 @@ class TestWorkspaceCommitsSettingsController
 
         verify(settings).save("workspace", "release/next");
         verify(settings).reset("workspace");
-        verifyNoInteractions(workspaces, deletion, refresh);
+        // Only the Reviewer switch checks that the repository exists.
+        verify(workspaces).getWorkspace("workspace");
+        verifyNoMoreInteractions(workspaces);
+        verifyNoInteractions(deletion, refresh);
     }
     @Test
     void relatedWorkspaceShowsMissingCheckoutWithoutLosingItsGuidance(@TempDir Path directory)
@@ -121,7 +133,7 @@ class TestWorkspaceCommitsSettingsController
                 mock(PullRequestRefreshService.class), mock(WorkspaceMetadataService.class), mock(WorkspaceIssueService.class),
                 mock(ModelSettingsService.class),
                 mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class), relationships,
-                new RelatedWorkspaceAvailability(relationships, workspaces), new WriteVersion());
+                new RelatedWorkspaceAvailability(relationships, workspaces), new WriteVersion(), mock(ReviewRound.class));
         var mvc = standaloneSetup(controller).build();
         mvc.perform(get("/api/workspaces/repository/relationships"))
                 .andExpect(status().isOk())

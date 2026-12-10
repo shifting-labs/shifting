@@ -31,6 +31,7 @@ import io.github.shiftinglabs.shifting.app.ci.CiAutofixService;
 import io.github.shiftinglabs.shifting.app.ci.StartCiAutofixCommand;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
+import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.ai.AgentAttribution;
 import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingConnectionService;
@@ -66,6 +67,7 @@ import static java.util.Objects.requireNonNull;
 public class DevelopmentFollowupCoordinator
 {
     private static final Logger log = LoggerFactory.getLogger(DevelopmentFollowupCoordinator.class);
+    static final String REVIEW_HOLD = "Waiting for the reviewer before publishing";
 
     private final AgentTurnService turns;
     private final AgentTurnStore turnStore;
@@ -81,13 +83,15 @@ public class DevelopmentFollowupCoordinator
     private final PullRequestReplacementStore replacements;
     private final JiraService jira;
     private final TextOnlyHelper helper;
+    private final ReviewRound reviewRound;
     private final ConcurrentMap<TaskId, Accepted> accepted = new ConcurrentHashMap<>();
     private final ConcurrentMap<TaskId, PendingPublication> publications = new ConcurrentHashMap<>();
 
     public DevelopmentFollowupCoordinator(AgentTurnService turns, AgentTurnStore turnStore, DevelopmentGitInspector git, @Qualifier(IO_EXECUTOR) Executor executor,
             CiAutofixService ci, WorkspaceHostingService hosting, HostingIntegrations integrations, Clock clock, DevelopmentBranchService branches, ReviewFixService reviewFixes,
-            HostingConnectionService connections, PullRequestReplacementStore replacements, JiraService jira, TextOnlyHelper helper)
+            HostingConnectionService connections, PullRequestReplacementStore replacements, JiraService jira, TextOnlyHelper helper, ReviewRound reviewRound)
     {
+        this.reviewRound = requireNonNull(reviewRound, "reviewRound is null");
         this.jira = requireNonNull(jira, "jira is null");
         this.helper = requireNonNull(helper, "helper is null");
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
@@ -191,6 +195,7 @@ public class DevelopmentFollowupCoordinator
         {
             CHECK_RESULT("Check development result"),
             AUTO_COMMIT("Auto commit"),
+            REVIEW_ROUND("Review round"),
             CHECK_PUBLICATION("Check publication"),
             COMMENT_ON_JIRA("Comment on Jira"),
             CREATE_DRAFT_PR("Create draft PR"),
@@ -260,7 +265,19 @@ public class DevelopmentFollowupCoordinator
                 checkState(!local.headSha().equals(beforeCommit.headSha()), "Auto commit did not create a commit");
                 checkState(git.isAncestor(baseline.worktree(), beforeCommit.headSha(), local.headSha()), "Auto commit rewrote existing task history");
             }
-            if (local.commitCount() == 0 || !local.diffFromBase() || !automation.autoDraftPr()) {
+            if (local.commitCount() == 0 || !local.diffFromBase()) {
+                finish(completion);
+                return;
+            }
+            // New work waits for the repository's reviewer once; work this turn did not add was already reviewed or published.
+            if (pendingWork) {
+                action = Step.REVIEW_ROUND;
+                if (reviewRound.holdsDelivery(completion.task())) {
+                    hold(completion);
+                    return;
+                }
+            }
+            if (!automation.autoDraftPr()) {
                 finish(completion);
                 return;
             }
@@ -508,6 +525,17 @@ public class DevelopmentFollowupCoordinator
         }
         if (owns(completion)) {
             turns.finishDevelopmentContinuation(completion.task().id(), completion.turn().id());
+        }
+    }
+
+    /** Stops before publishing while the review round runs; queued input goes first, and the round's answer delivers the work. */
+    private void hold(DevelopmentTurnCompletion completion)
+    {
+        if (!owns(completion) || turns.handoffDevelopmentContinuationToQueue(completion.task().id(), completion.turn().id())) {
+            return;
+        }
+        if (owns(completion)) {
+            turns.holdDevelopmentContinuation(completion.task().id(), completion.turn().id(), REVIEW_HOLD);
         }
     }
 

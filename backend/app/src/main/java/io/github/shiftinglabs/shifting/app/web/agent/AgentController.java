@@ -63,6 +63,7 @@ import io.github.shiftinglabs.shifting.app.discussion.HeldReply;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
 import io.github.shiftinglabs.shifting.app.mcp.McpServerRegistry;
 import io.github.shiftinglabs.shifting.app.merge.AutoMergeService;
+import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.recent.RecentTouchRecorder;
 import io.github.shiftinglabs.shifting.app.service.settings.AppSettingsService;
@@ -154,6 +155,7 @@ public class AgentController
     private final TaskPullRequestOwnership ownership;
     private final ReviewFixService reviewFixes;
     private final AutoMergeService autoMerges;
+    private final ReviewRound reviewRound;
     private final InteractiveTaskNaming naming;
     private final TaskListDetailsStore taskListDetails;
 
@@ -186,7 +188,8 @@ public class AgentController
             ReviewFixService reviewFixes,
             AutoMergeService autoMerges,
             InteractiveTaskNaming naming,
-            TaskListDetailsStore taskListDetails)
+            TaskListDetailsStore taskListDetails,
+            ReviewRound reviewRound)
     {
         this.taskService = requireNonNull(taskService, "taskService is null");
         this.contextBuilds = requireNonNull(contextBuilds, "contextBuilds is null");
@@ -217,6 +220,7 @@ public class AgentController
         this.autoMerges = requireNonNull(autoMerges, "autoMerges is null");
         this.naming = requireNonNull(naming, "naming is null");
         this.taskListDetails = requireNonNull(taskListDetails, "taskListDetails is null");
+        this.reviewRound = requireNonNull(reviewRound, "reviewRound is null");
     }
 
     /**
@@ -230,6 +234,7 @@ public class AgentController
         Optional<CiAutofixRun> latestCi = ciRuns.listByParentTaskId(taskId).stream().max(comparing(CiAutofixRun::createdAt));
         Optional<PullRequest> linked = ownership.linkedPullRequest(task);
         return taskResponse(task, metrics, latestCi.map(run -> developmentCi(run, ci.pullRequestUrl(run))), linked, reviewFixes.summary(taskId), autoMerges.summary(taskId, linked),
+                reviewRound.summary(task),
                 issueDevelopment.source(taskId).map(source ->
                         new InteractiveAgentHttpContract.IssueSourceResponse(source.issue(), source.initialTurnId(), source.instructions())),
                 issueDevelopment.jiraSource(taskId).map(source ->
@@ -238,11 +243,11 @@ public class AgentController
 
     private static InteractiveAgentHttpContract.TaskResponse taskResponse(AgentTask task, AgentMetrics metrics, Optional<CiAutofixHttpModels.DevelopmentResponse> developmentCi,
             Optional<PullRequest> linked,
-            Optional<ReviewFixService.ReviewFixSummary> fixes, Optional<AutoMergeService.AutoMergeSummary> merge, Optional<InteractiveAgentHttpContract.IssueSourceResponse> issue,
-            Optional<InteractiveAgentHttpContract.JiraSourceResponse> jira)
+            Optional<ReviewFixService.ReviewFixSummary> fixes, Optional<AutoMergeService.AutoMergeSummary> merge, Optional<ReviewRound.RoundSummary> round,
+            Optional<InteractiveAgentHttpContract.IssueSourceResponse> issue, Optional<InteractiveAgentHttpContract.JiraSourceResponse> jira)
     {
         return InteractiveAgentHttpContract.task(task, metrics, developmentCi,
-                linked.map(pr -> new InteractiveAgentHttpContract.TaskPullRequestResponse(pr.number(), pr.title(), pr.state(), pr.draft())), fixes, merge, issue, jira);
+                linked.map(pr -> new InteractiveAgentHttpContract.TaskPullRequestResponse(pr.number(), pr.title(), pr.state(), pr.draft())), fixes, merge, round, issue, jira);
     }
 
     private CiAutofixHttpModels.DevelopmentResponse developmentCi(CiAutofixRun run, String url)
@@ -541,6 +546,8 @@ public class AgentController
             return taskResponse(task, running.getOrDefault(task.id(), task.metrics()), development, linked,
                     ReviewFixService.summary(details.reviewFixes().getOrDefault(id, ImmutableList.of())),
                     Optional.ofNullable(merges.get(id)),
+                    // The round reads each task's reviews, so the list leaves it to the task's own page.
+                    Optional.empty(),
                     Optional.ofNullable(details.issues().get(id)).map(source ->
                             new InteractiveAgentHttpContract.IssueSourceResponse(source.source(), initial, source.instructions().orElse(""))),
                     Optional.ofNullable(details.jira().get(id)).map(source ->
