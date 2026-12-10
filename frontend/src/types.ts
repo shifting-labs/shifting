@@ -725,6 +725,8 @@ export type InAppBrowserTab = InAppNavState & {
   logins?: number;
   /** A sign-in the page just sent, offered for saving; its password stays in main. */
   passwordOffer?: { origin: string; username: string; update: boolean } | null;
+  /** The page was just sent a password saved for another site (`savedFor`); shown until answered or the page closes. */
+  passwordWarning?: { origin: string; savedFor: string } | null;
   /** The site has several Touch ID passkeys in this space; the user picks one. `space` is named when there are several. */
   passkeyPick?: { site: string; space: string | null; accounts: { id: string; name: string; detail: string }[] } | null;
   /** The site asks for a name and password in a box (HTTP authentication), with the saved sign-ins for it. */
@@ -2803,6 +2805,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Answers the page's permission bar: allow for the site, allow this time, block for the site, or close it. */
   answerSitePermission: (id: string, choice: 'allow' | 'once' | 'block' | 'dismiss') => Promise<void>;
   answerPasswordOffer: (id: string, choice: 'save' | 'never' | 'dismiss', username?: string) => Promise<void>;
+  answerPasswordWarning: (id: string, choice: 'trust' | 'change' | 'dismiss') => Promise<void>;
   /** The picked passkey, or null to use another way. */
   answerPasskey: (id: string, credentialId: string | null) => Promise<void>;
   /** A name and password, a saved sign-in after Touch ID, or nothing to cancel. */

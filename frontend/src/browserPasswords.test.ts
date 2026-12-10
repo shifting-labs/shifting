@@ -62,3 +62,28 @@ it('edits, removes, remembers sites never to save, and imports without duplicate
   expect(new BrowserPasswords(() => file, cipher).offers()).toBe(false);
   expect(() => passwords.remove(one.id)).toThrow('This sign-in is no longer saved.');
 });
+
+it('finds a password sent to another site among the saved ones, most recently used first', () => {
+  const passwords = new BrowserPasswords(() => file, cipher);
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
+    passwords.save('https://github.com', 'dev', 'correct horse');
+    vi.setSystemTime(new Date('2026-12-02T00:00:00Z'));
+    passwords.save('https://wiki.example.com', 'dev', 'correct horse');
+    passwords.save('https://short.example.com', 'dev', 'seven77');
+  }
+  finally { vi.useRealTimers(); }
+  expect(passwords.reusedOn('https://github-login.example', 'correct horse')).toEqual(['https://wiki.example.com', 'https://github.com']);
+  passwords.used(passwords.list().find(login => login.origin === 'https://github.com')?.id ?? '');
+  expect(passwords.reusedOn('http://github-login.example', 'correct horse')).toEqual(['https://github.com', 'https://wiki.example.com']);
+  // The same site, a host inside it or around it, and another password are no reuse; a password under 8 characters isn't checked.
+  expect(passwords.reusedOn('https://www.github.com', 'correct horse')).toEqual(['https://wiki.example.com']);
+  expect(passwords.reusedOn('https://gist.github.com', 'correct horse')).toEqual(['https://wiki.example.com']);
+  expect(passwords.reusedOn('https://example.com', 'correct horse')).toEqual(['https://github.com']);
+  expect(passwords.reusedOn('https://github-login.example', 'another one')).toEqual([]);
+  expect(passwords.reusedOn('https://github-login.example', 'seven77')).toEqual([]);
+  passwords.trust('https://github-login.example');
+  expect(new BrowserPasswords(() => file, cipher).reusedOn('https://github-login.example', 'correct horse')).toEqual([]);
+  expect(new BrowserPasswords(() => file, { ...cipher, available: () => false }).reusedOn('https://other.example', 'correct horse')).toEqual([]);
+});

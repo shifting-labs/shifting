@@ -561,8 +561,18 @@ export class BrowserTabs {
     const tab = this.tabOf(event.sender);
     const origin = event.senderFrame && event.senderFrame === event.sender.mainFrame ? originOf(event.senderFrame.url) : null;
     const { username, password } = data && typeof data === 'object' ? data as Record<string, unknown> : {};
-    if (!tab || origin === null || !origin.startsWith('https:') || typeof username !== 'string' || typeof password !== 'string' || !password) return;
-    if (!this.passwords.offers() || this.passwords.isNever(origin)) return;
+    if (!tab || origin === null || typeof username !== 'string' || typeof password !== 'string' || !password) return;
+    // A fake page may well be plain http, so this looks at every page; the warning stays as the page moves on, since fake
+    // pages often send you on to the real site.
+    const [savedFor] = this.passwords.reusedOn(origin, password);
+    if (savedFor) {
+      this.offers.delete(tab.state.id);
+      tab.state.passwordOffer = null;
+      tab.state.passwordWarning = { origin, savedFor };
+      this.emit();
+      return;
+    }
+    if (!origin.startsWith('https:') || !this.passwords.offers() || this.passwords.isNever(origin)) return;
     const match = this.passwords.match(origin, username, password);
     if (match === 'same') {
       const login = this.passwords.forOrigin(origin).find(saved => saved.username === username);
@@ -583,6 +593,17 @@ export class BrowserTabs {
     if (offer && choice === 'save') this.passwords.save(offer.origin, typeof username === 'string' ? username : offer.username, offer.password);
     if (offer && choice === 'never') this.passwords.setNever(offer.origin, true);
     this.countLogins(tab);
+    this.emit();
+  }
+
+  /** The wrong-site warning's answer: this site is fine, change the password on the saved site, or not now. */
+  answerPasswordWarning(id: string, choice: unknown): void {
+    const tab = this.requireTab(id);
+    const warning = tab.state.passwordWarning;
+    tab.state.passwordWarning = null;
+    if (warning && choice === 'trust') this.passwords.trust(warning.origin);
+    // The address sites agree on for their change-password page; one without it shows its own not-found page.
+    if (warning && choice === 'change') this.open(new URL('/.well-known/change-password', warning.savedFor).href, tab.state.spaceId);
     this.emit();
   }
 
@@ -1591,6 +1612,7 @@ export function registerBrowserTabIpc(tabs: BrowserTabs, window: () => BrowserWi
   // Pages report a sent sign-in form; the sender is checked inside, since any page can send this.
   ipcMain.on('browser:sign-in', (event, data: unknown) => tabs.signedIn(event, data));
   ipcMain.handle('inapp:password:answer', (event, id: string, choice: unknown, username: unknown) => { trusted(event); tabs.answerPassword(id, choice, username); });
+  ipcMain.handle('inapp:password:warning', (event, id: string, choice: unknown) => { trusted(event); tabs.answerPasswordWarning(id, choice); });
   ipcMain.handle('inapp:password:logins', (event, id: string) => { trusted(event); return tabs.pageLogins(id); });
   ipcMain.handle('inapp:password:fill', (event, id: string, loginId: unknown) => { trusted(event); return tabs.fill(id, loginId); });
   ipcMain.handle('passwords:list', event => { trusted(event); return { logins: tabs.passwords.list(), never: tabs.passwords.never(), offers: tabs.passwords.offers() }; });

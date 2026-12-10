@@ -114,6 +114,7 @@
 .site-panel__settings:hover { color: var(--foreground); }
 .inapp-browser__bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--muted); font-size: 13px; }
 .inapp-browser__bar > svg { color: var(--muted-foreground); }
+.inapp-browser__bar.is-warning > svg { color: var(--destructive); }
 .inapp-browser__bar-text { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .inapp-browser__bar-sub { color: var(--muted-foreground); font-size: 11px; }
 .inapp-browser__bar-name { width: 200px; height: 28px; }

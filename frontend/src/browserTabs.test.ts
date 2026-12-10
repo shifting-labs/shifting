@@ -1307,6 +1307,26 @@ it('never offers for a site marked never, or with saving turned off', () => {
   expect(tabs.getState().tabs[0].passwordOffer).toBeNull();
 });
 
+it('warns, in place of saving, when a page is sent a password saved for another site, until the warning is answered', () => {
+  tabs.passwords.save('https://github.com', 'dev', 'correct horse');
+  const id = open('http://github-login.example.com/');
+  const contents = view(0).webContents as unknown as EventEmitter & { mainFrame: object };
+  const send = (url: string, password: string) => tabs.signedIn({ sender: contents, senderFrame: Object.assign(contents.mainFrame, { url }) } as unknown as Electron.IpcMainEvent,
+    { username: 'dev', password });
+  send('http://github-login.example.com/', 'correct horse');
+  expect(tabs.getState().tabs[0]).toMatchObject({ passwordWarning: { origin: 'http://github-login.example.com', savedFor: 'https://github.com' } });
+  tabs.answerPasswordWarning(id, 'dismiss');
+  expect(tabs.getState().tabs[0].passwordWarning).toBeNull();
+  send('https://login.example.org/', 'correct horse');
+  expect(tabs.getState().tabs[0]).toMatchObject({ passwordOffer: null, passwordWarning: { savedFor: 'https://github.com' } });
+  tabs.answerPasswordWarning(id, 'change');
+  expect(tabs.getState().tabs.map(tab => tab.url)).toContain('https://github.com/.well-known/change-password');
+  send('https://login.example.org/', 'correct horse');
+  tabs.answerPasswordWarning(id, 'trust');
+  send('https://login.example.org/', 'correct horse');
+  expect(tabs.getState().tabs[0]).toMatchObject({ passwordWarning: null, passwordOffer: { origin: 'https://login.example.org' } });
+});
+
 it('picks a passkey in Shifting\'s picker for a page in the rail', () => {
   const id = open('https://github.com/login');
   const contents = view(0).webContents;

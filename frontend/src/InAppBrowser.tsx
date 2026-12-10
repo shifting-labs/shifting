@@ -22,7 +22,7 @@ import WebAddressForm from './WebAddressForm';
 import FindBar from './FindBar';
 import PageMenu from './PageMenu';
 import { PermissionBar, SiteButton, SitePanel } from './SitePanel';
-import { FillList, PasswordBar } from './WebPasswords';
+import { FillList, PasswordBar, PasswordWarningBar } from './WebPasswords';
 import { CertificateWarning, PasskeyPicker, SiteSignIn } from './PageDialogs';
 import AskColumn, { ASK_MIN_WIDTH, PAGE_MIN_WIDTH, clampAskWidth, readAskWidth } from './AskColumn';
 import { DownloadsButton, DownloadsPanel, useWebDownloads } from './WebDownloads';
@@ -292,6 +292,7 @@ export default function InAppBrowser({ tab, tabs, spaces, railPeek, error, onErr
       <div className="inapp-browser__page">
       <PermissionBar tab={tab} run={run} />
       <PasswordBar tab={tab} run={run} />
+      <PasswordWarningBar tab={tab} run={run} />
       <FindBar key={`${tab.id}:${tab.url}`} browserTabId={tab.id} openRequest={findRequest} />
       {error && <div className="inapp-browser__error" role="alert">{error}</div>}
       <div className="inapp-browser__slot" ref={slotRef}>

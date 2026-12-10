@@ -307,6 +307,7 @@ const bridge: Bridge = {
   inAppStop: invoke('inapp:stop'),
   answerSitePermission: invoke('inapp:permission:answer'),
   answerPasswordOffer: invoke('inapp:password:answer'),
+  answerPasswordWarning: invoke('inapp:password:warning'),
   answerPasskey: invoke('inapp:passkey'),
   answerLogin: invoke('inapp:login'),
   continueWithCertificate: invoke('inapp:cert:continue'),

@@ -76,6 +76,7 @@ function mount(initial: InAppBrowserTab, recent: RecentWebPage[] = [], spaces: B
     getDownloadSettings: async () => ({ folder: '/Users/someone/Downloads', ask: false }),
     answerSitePermission: async (id, choice) => { actions.push(`answer ${id} ${choice}`); },
     answerPasswordOffer: async (id, choice, username) => { actions.push(`password ${id} ${choice} ${username ?? ''}`); },
+    answerPasswordWarning: async (id, choice) => { actions.push(`password warning ${id} ${choice}`); },
     getPageLogins: async () => [{ id: 'l1', origin: 'https://sso.example.com', username: 'dev@example.com', savedAt: '2026-11-30T10:00:00Z', usedAt: null }],
     fillPassword: async (id, loginId) => { actions.push(`fill ${id} ${loginId}`); },
     answerPasskey: async (id, credentialId) => { actions.push(`passkey ${id} ${credentialId}`); },
@@ -483,6 +484,14 @@ async function passwords() {
     browser.render({ ...page, url: 'https://sso.example.com/sign-in', logins: 1, passwordOffer: { origin: 'https://sso.example.com', username: 'dev', update: true } });
     await until(() => document.querySelector('[aria-label="Update your password for sso.example.com?"]') !== null, 'A changed password offers Update');
     assert(!document.body.textContent?.includes('Never for this site'), 'Update has no Never');
+    browser.render({ ...page, url: 'http://github-login.example.com/sign-in', passwordWarning: { origin: 'http://github-login.example.com', savedFor: 'https://github.com' } });
+    await until(() => document.querySelector('[aria-label="You used your github.com password on github-login.example.com"]') !== null && browser.mounted(),
+      'A password saved for another site warns, with the page live');
+    assert(document.body.textContent?.includes('If this page isn\'t really github.com, change that password now.') === true, 'The warning says what to do');
+    button('Change password on github.com').click();
+    await until(() => browser.actions.includes('password warning docs change'), 'Change goes to the saved site');
+    button('This site is fine').click();
+    await until(() => browser.actions.includes('password warning docs trust'), 'This site is fine answers it');
     browser.render({ ...page, url: 'https://sso.example.com/sign-in', logins: 1, passwordOffer: null });
     button('Fill a saved password').click();
     await until(() => document.querySelector('.fill-list__login') !== null && !browser.mounted(), 'The key lists the site\'s sign-ins over a picture of the page');

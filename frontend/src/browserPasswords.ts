@@ -30,7 +30,7 @@ export const keychainCipher: Cipher = {
 };
 
 type Stored = SavedLogin & { password: string };
-type Saved = { offer: boolean; logins: Stored[]; never: string[] };
+type Saved = { offer: boolean; logins: Stored[]; never: string[]; trusted: string[] };
 
 /** A sign-in compared with the saved ones for its site: the same, a new password for a saved name, or new. */
 export type Match = 'same' | 'changed' | 'new';
@@ -42,6 +42,12 @@ function httpsOrigin(value: unknown): string {
   }
   catch { /* Not an address. */ }
   throw new Error('Passwords are kept only for https sites.');
+}
+
+/** One site, by host, with a host inside the other counting as the same: accounts.github.com is github.com. */
+function sameSite(left: string, right: string): boolean {
+  const [a, b] = [left, right].map(origin => new URL(origin).hostname.replace(/^www\./, ''));
+  return a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
 }
 
 /** Sign-ins saved in Shifting, shared by every space. Passwords leave this store only for Touch ID-approved uses. */
@@ -63,6 +69,22 @@ export class BrowserPasswords {
     const login = this.read().logins.find(saved => saved.origin === origin && saved.username === username);
     if (!login) return 'new';
     return this.cipher.decrypt(login.password) === password ? 'same' : 'changed';
+  }
+
+  /**
+   * The saved sites, other than this one, whose password was just sent here; the most recently used first. Shorter passwords
+   * are too common to mean anything, as Chrome also judges.
+   */
+  reusedOn(origin: string, password: string): string[] {
+    if (password.length < 8 || this.read().trusted.includes(origin) || !this.cipher.available()) return [];
+    const logins = this.read().logins.filter(login => !sameSite(login.origin, origin) && this.cipher.decrypt(login.password) === password)
+      .sort((left, right) => (right.usedAt ?? right.savedAt).localeCompare(left.usedAt ?? left.savedAt));
+    return [...new Set(logins.map(login => login.origin))];
+  }
+
+  /** A site the user says may have a password saved for another one. */
+  trust(origin: string): void {
+    if (!this.read().trusted.includes(origin)) this.write({ ...this.read(), trusted: [...this.read().trusted, origin] });
   }
 
   /** Saves a new sign-in, or a new password for a saved name. */
@@ -157,11 +179,12 @@ export class BrowserPasswords {
         return [{ id, origin, username, password, savedAt, usedAt: typeof usedAt === 'string' ? usedAt : null }];
       });
       const never = (Array.isArray(value.never) ? value.never : []).filter((origin: unknown): origin is string => typeof origin === 'string');
-      this.saved = { offer: value.offer !== false, logins, never };
+      const trusted = (Array.isArray(value.trusted) ? value.trusted : []).filter((origin: unknown): origin is string => typeof origin === 'string');
+      this.saved = { offer: value.offer !== false, logins, never, trusted };
     }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to read saved passwords', error);
-      this.saved = { offer: true, logins: [], never: [] };
+      this.saved = { offer: true, logins: [], never: [], trusted: [] };
     }
     return this.saved;
   }

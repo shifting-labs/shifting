@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { ChevronRight, Fingerprint, KeyRound } from 'lucide-react';
+import { ChevronRight, Fingerprint, KeyRound, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { host } from './webAddress';
@@ -34,6 +34,23 @@ export function PasswordBar({ tab, run }: { tab: InAppBrowserTab; run: (action: 
     <button type="button" className="sh-button" onClick={() => answer('dismiss')}>Not now</button>
     {!offer.update && <button type="button" className="sh-button" onClick={() => answer('never')}>Never for this site</button>}
     <button type="button" className="sh-button sh-button--primary" onClick={() => answer('save')}>{verb}</button>
+  </div>;
+}
+
+/** After the page was sent a password saved for another site, a bar says so until it is answered. */
+export function PasswordWarningBar({ tab, run }: { tab: InAppBrowserTab; run: (action: Promise<void>) => void }) {
+  const warning = tab.passwordWarning;
+  if (!warning) return null;
+  const answer = (choice: 'trust' | 'change' | 'dismiss') => run(window.bridge.answerPasswordWarning(tab.id, choice));
+  const saved = host(warning.savedFor, true);
+  const here = host(warning.origin, true);
+  return <div className="inapp-browser__bar is-warning" role="alertdialog" aria-label={`You used your ${saved} password on ${here}`}>
+    <ShieldAlert size={16} aria-hidden="true" />
+    <span className="inapp-browser__bar-text"><span>You used your {saved} password on {here}</span>
+      <span className="inapp-browser__bar-sub">If this page isn't really {saved}, change that password now.</span></span>
+    <button type="button" className="sh-button" onClick={() => answer('dismiss')}>Not now</button>
+    <button type="button" className="sh-button" onClick={() => answer('trust')}>This site is fine</button>
+    <button type="button" className="sh-button sh-button--primary" onClick={() => answer('change')}>Change password on {saved}</button>
   </div>;
 }
 
