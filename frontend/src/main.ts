@@ -158,6 +158,7 @@ import {
   waitForBackendReady,
 } from './backendProcess';
 import { sessionToken } from './backendSession';
+import { refuseLaunchOptions } from './launchOptions';
 
 declare const __SHIFTING_PASSKEY_KEYCHAIN_GROUP__: string;
 
@@ -166,6 +167,7 @@ declare const __SHIFTING_PASSKEY_KEYCHAIN_GROUP__: string;
 const ignoreOutputError = (): void => undefined;
 process.stdout.on('error', ignoreOutputError);
 process.stderr.on('error', ignoreOutputError);
+if (app.isPackaged) refuseLaunchOptions(process.argv, (title, message) => dialog.showErrorBox(title, message));
 
 app.setName('Shifting');
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=1024');
