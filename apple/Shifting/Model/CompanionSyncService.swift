@@ -1385,6 +1385,11 @@ final class CompanionSyncService {
   /// read or request about a source deleted since, so while it is linked, iCloud being slow, busy or out of reach holds nothing
   /// up, and a checkpoint fetched in the last minute stands.
   private func checkSources(_ grant: PairingGrant, store: AppStore, generation current: UUID, reusingRecent: Bool = false) async throws {
+    // A task host's status sets its source; nothing is asked of it before one came.
+    if grant.isHost {
+      guard paired.first(where: { $0.id == grant.macID })?.sources != nil else { throw PairingError.invalidData }
+      return
+    }
     let linked = lane(grant.macID) != nil
     do {
       try await synchronizeSources(grant: grant, store: store, generation: current, reusingRecent: reusingRecent || linked)
@@ -1598,7 +1603,8 @@ final class CompanionSyncService {
       return
     }
     guard snapshotDocument.kind == .macSnapshot, snapshotDocument.macID == mac.id, snapshotDocument.expiresAt > .now else { throw PairingError.invalidData }
-    try adoptSnapshot(SignedPayload.decode(snapshotDocument.payload), from: entry.id, mac: mac, scope: scope, expiresAt: snapshotDocument.expiresAt)
+    try adoptSnapshot(SignedPayload.decode(snapshotDocument.payload), from: entry.id, mac: mac, scope: scope, store: store,
+                      expiresAt: snapshotDocument.expiresAt)
   }
 
   /// The server a Mac names, only from its own key and before the note expires.
@@ -1610,16 +1616,30 @@ final class CompanionSyncService {
   }
 
   /// A Mac's signed snapshot, from iCloud (whose record carries its expiry) or pushed over the link: from this Mac's key for this
-  /// account and source, and never older than the last one taken.
-  private func adoptSnapshot(_ signed: SignedPayload, from macID: UUID, mac: DevicePublicIdentity, scope: String, expiresAt: Date? = nil) throws {
+  /// account and source, and never older than the last one taken. A task host has no checkpoint in iCloud, so its own status names
+  /// its source; a new source drops what this phone kept under the old one, since the host can't say what was deleted.
+  private func adoptSnapshot(_ signed: SignedPayload, from macID: UUID, mac: DevicePublicIdentity, scope: String, store: AppStore,
+                             expiresAt: Date? = nil) throws
+  {
     let snapshot = try signed.verifiedSnapshot(mac: mac, accountScope: scope, now: Self.now)
-    guard let entry = paired.first(where: { $0.id == macID }), snapshot.source == entry.sources?.source,
+    guard let entry = paired.first(where: { $0.id == macID }), entry.grant.isHost || snapshot.source == entry.sources?.source,
           expiresAt.map({ $0 == Date(milliseconds: snapshot.expiresAt) }) != false else { throw PairingError.invalidData }
     let digest = Data(SHA256.hash(data: signed.payload))
     if let previous = entry.lastPublishedAt {
       guard snapshot.publishedAt > previous || snapshot.publishedAt == previous && entry.lastDigest == digest else { throw PairingError.invalidData }
     }
     guard let index = paired.firstIndex(where: { $0.id == macID }) else { return }
+    if entry.grant.isHost {
+      if let held = entry.sources?.source, held != snapshot.source {
+        guard held.epoch != snapshot.source.epoch || held.revision < snapshot.source.revision else { throw PairingError.invalidData }
+        snapshots.removeValue(forKey: macID)
+        cache.remove(documentID: macID, scope: scope)
+        store.rebuildDisplayCache(macID: macID)
+      }
+      paired[index].sources = SourceProgress(source: snapshot.source, publishedAt: snapshot.publishedAt, digest: digest, verifiedAt: Self.now)
+      reads.adoptSource(snapshot.source, macID: macID)
+      store.confirmSource(snapshot.source, macID: macID)
+    }
     paired[index].lastPublishedAt = snapshot.publishedAt
     paired[index].lastDigest = digest
     snapshots[macID] = snapshot
@@ -1631,7 +1651,7 @@ final class CompanionSyncService {
   func adoptLinkSnapshot(_ signed: SignedPayload, from macID: UUID, store: AppStore) {
     guard isEnabled, !store.isPreview, accountVerified, let grant = activeGrant(macID), versionNotes[macID] == nil,
           let mac = try? DevicePublicIdentity(id: macID, publicKey: grant.macPublicKey),
-          (try? adoptSnapshot(signed, from: macID, mac: mac, scope: grant.accountScope)) != nil else { return }
+          (try? adoptSnapshot(signed, from: macID, mac: mac, scope: grant.accountScope, store: store)) != nil else { return }
     showMacs(store: store)
   }
 

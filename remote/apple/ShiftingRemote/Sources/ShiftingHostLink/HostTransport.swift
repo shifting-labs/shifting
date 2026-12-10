@@ -34,6 +34,9 @@ actor HostTransport {
   private var alerts = PhoneAlerts.Raiser()
   /// The grant each phone was last handed, by its lease and the connection it came on.
   private var handedOut: [UUID: String] = [:]
+  /// The status last sent, signed again for each phone as it connects: the server keeps what waits for a phone only in memory, and
+  /// a host has no iCloud to keep it.
+  private var lastStatus: (projection: SnapshotProjection, source: SourceRevision, name: String)?
   private let endpoint: URL?
   private lazy var server = ServerPath(kind: .host, endpoint: endpoint, load: { [settingsFile] in
     (try? Data(contentsOf: settingsFile)).flatMap { try? JSONDecoder().decode(ServerPath.Settings.self, from: $0) }
@@ -103,8 +106,8 @@ actor HostTransport {
         let (identity, scope) = try await validate(state)
         guard Self.authorized(state) else { throw HelperError.invalidRequest }
         try sources.validate(mac: identity.publicIdentity, scope: scope, now: milliseconds())
-        // ponytail: a deleted source's marker reaches phones only through iCloud, so a host's phones keep its old views until they
-        // expire; carry the markers on the server when a phone shows a host's deleted view.
+        // ponytail: a deleted source's marker reaches phones only through iCloud, so a host's phones drop everything they kept of
+        // it when its status names a new source; carry the markers on the server if rebuilding a host's views costs too much.
         response.publishedSources = sources.pending.map {
           SourceAcknowledgement(deletionID: $0.deletionID, revision: $0.source.revision, issuedAt: $0.issuedAt, expiresAt: $0.expiresAt)
         }
@@ -212,7 +215,8 @@ actor HostTransport {
   }
 
   /// Hands each phone its grant, signed, when it comes online and whenever the grant's lease renews: a phone of the account has no
-  /// pairing to get one from. The phone checks it against its account's list before it trusts this host.
+  /// pairing to get one from. The phone checks it against its account's list before it trusts this host. The latest status follows,
+  /// so the phone shows this host without waiting for its next change.
   private func handOut(_ grants: [PairingGrant], identity: DeviceIdentity) {
     guard let link = server.link else { return }
     let online = link.currentPresence.filter { $0.value.state == .connected }
@@ -223,6 +227,12 @@ actor HostTransport {
             let signed = try? identity.sign(payload: payload, purpose: .pairingGrant),
             let document = try? HostGrant(grant: signed).document(), link.exchange(document, with: grant.phoneID) else { continue }
       handedOut[grant.phoneID] = handing
+      if let status = lastStatus, status.source == publishedSource,
+         let snapshot = try? LinkCore.signStatus(status.projection, source: status.source, name: status.name, identity: identity,
+                                                 scope: grant.accountScope, sleeping: false, now: milliseconds()).signed
+      {
+        _ = link.send(.snapshot(snapshot), to: grant.phoneID)
+      }
     }
   }
 
@@ -269,6 +279,7 @@ actor HostTransport {
       _ = server.link?.send(.snapshot(signed), to: phone)
     }
     core.linkedProjection = data
+    lastStatus = (projection, source, name)
     guard alerts else { return }
     let (raising, raised) = self.alerts.raising(projection, now: now)
     _ = await ServerPath.push(raising, via: server.link, projection: projection, name: name, identity: identity, now: now)

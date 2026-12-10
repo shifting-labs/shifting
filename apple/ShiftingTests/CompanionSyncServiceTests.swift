@@ -1397,8 +1397,9 @@ struct CompanionSyncServiceTests {
   }
 
   /// A task host has no iCloud account: its grant carries the host's own scope and lives beside the phone's Macs, and nothing of
-  /// it is read from iCloud.
-  @Test func aTaskHostsGrantHoldsItsOwnScopeAndNothingOfItIsReadFromICloud() async throws {
+  /// it is read from iCloud. Its status comes by its server and names its source, which a newer revision replaces and an older one
+  /// can't take back.
+  @Test func aTaskHostsGrantHoldsItsOwnScopeAndItsStatusSetsItsSource() async throws {
     let fixture = try SyncFixture()
     defer { fixture.clean() }
     let first = fixture.service()
@@ -1425,6 +1426,24 @@ struct CompanionSyncServiceTests {
     #expect(service.activeGrant(host.id) == grant && service.activeGrant(fixture.mac.id) != nil)
     #expect(await !fixture.cloud.readKeys.dropFirst(before).contains { $0.contains(host.id.uuidString.lowercased()) })
     #expect(service.snapshots[fixture.mac.id] != nil)
+
+    let epoch = UUID()
+    func status(_ revision: Int64, at publishedAt: Int64) throws -> SignedPayload {
+      let task = try SnapshotProjection.Task(id: "task-1", workspaceID: "workspace-1", title: "On the host", repository: "sample/app",
+                                             kind: .task, targetID: "target-1", status: .running, startedAt: fixture.now - 1000, agent: "Codex")
+      let value = try MacSnapshot(source: SourceRevision(epoch: epoch, revision: revision), macID: host.id, accountScope: hostScope,
+                                  macName: "Cloud host", publishedAt: publishedAt, expiresAt: publishedAt + 86_400_000,
+                                  snapshot: SnapshotProjection(tasks: [task], truncated: false, attention: []))
+      return try host.sign(payload: value.encoded(), purpose: .macSnapshot)
+    }
+    try service.adoptLinkSnapshot(status(3, at: fixture.now + 1), from: host.id, store: store)
+    #expect(service.snapshots[host.id]?.source.revision == 3)
+    #expect(service.paired.first { $0.id == host.id }?.sources?.source.revision == 3)
+    try service.adoptLinkSnapshot(status(4, at: fixture.now + 2), from: host.id, store: store)
+    #expect(service.snapshots[host.id]?.source.revision == 4)
+    try service.adoptLinkSnapshot(status(2, at: fixture.now + 3), from: host.id, store: store)
+    #expect(service.snapshots[host.id]?.source.revision == 4)
+    #expect(service.paired.first { $0.id == host.id }?.sources?.source.revision == 4)
   }
 
   @Test func restoredPairingsForAnotherDeviceKeyAreDropped() async throws {
